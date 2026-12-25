@@ -31,7 +31,7 @@
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
   // The intra-Library inline cite under an event target (the block cards carry `cite-card` and are already
-  // a preview, so they're skipped). Only same-page hash cites (`#/…`) qualify; external links don't.
+  // a preview, so they're skipped).
   const citeLinkAt = (t: EventTarget | null): HTMLAnchorElement | null => {
     // Any in-prose link that isn't already a block card — show()'s classifyCite decides if it's a real
     // intra-Library cite. (Don't prefilter on "#/": the static-archival publish rewrites cites to a

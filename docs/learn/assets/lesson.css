@@ -13,10 +13,6 @@
   --accent:     #3a8c5d;   /* emerald — primary actions / active state */
   --accent-bg:  #e7efe3;   /* muted emerald tint */
   --accent-2:   #9a7b39;   /* golden amber — links & connectors */
-  --good:       #3a8c5d;
-  --good-bg:    #e7efe3;
-  --bad:        #9a3b34;
-  --bad-bg:     #f6eae8;
   --code-bg:    #ecf0e3;
   --measure:    38rem;
 }
@@ -50,7 +46,6 @@ body.deck-mode { padding: 0; height: 100%; overflow: hidden; }
   padding: 0.9rem 1.3rem; border-bottom: 1px solid var(--rule); flex: none;
 }
 .deck-top .eyebrow { margin: 0; }
-.deck-top .level-toggle { margin: 0; }
 
 .deck-stage { position: relative; flex: 1 1 auto; min-height: 0; }
 .slide {
@@ -85,9 +80,6 @@ body.deck-mode { padding: 0; height: 100%; overflow: hidden; }
 .dots button.on { background: var(--accent); }
 @media (max-width: 32rem) { .deck-top { flex-wrap: wrap; } .deck-nav .dnav { padding: 0.4rem 0.7rem; } }
 
-.wrap { max-width: var(--measure); margin: 0 auto; }
-.wrap.wide { max-width: 52rem; }
-
 /* — masthead — */
 .eyebrow {
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -109,26 +101,6 @@ h1 {
   margin: 0 0 1.4rem;
   font-style: italic;
 }
-
-/* — Simple ⇄ Advanced level toggle (paired with models.js) — */
-.level-toggle {
-  display: inline-flex; align-items: center; gap: 0; margin: 0 0 0.4rem;
-  border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; background: #fff;
-}
-.level-toggle button {
-  font: inherit; font-size: 0.82rem; cursor: pointer; border: none; background: transparent;
-  color: var(--ink-soft); padding: 0.32rem 0.95rem;
-}
-.level-toggle button.on { background: var(--accent); color: #fff; }
-.level-note { font-size: 0.8rem; color: var(--ink-faint); margin: 0 0 2rem; }
-.level-note .for-simple { display: inline; }
-.level-note .for-adv { display: none; }
-body[data-level="advanced"] .level-note .for-simple { display: none; }
-body[data-level="advanced"] .level-note .for-adv { display: inline; }
-
-/* Single register (Simple version dropped 2026-06-20): depth shown to everyone. */
-.adv { display: block; }
-.adv-inline { display: inline; }
 
 /* an advanced aside callout */
 .aside-adv {
@@ -181,27 +153,6 @@ kbd {
   background: #fff; border: 1px solid var(--rule); border-bottom-width: 2px;
   border-radius: 4px; padding: 0.05em 0.4em; font-size: 0.8em; color: var(--ink-soft);
 }
-
-/* — the journey spine — */
-.spine { list-style: none; margin: 1.4rem 0; padding: 0; counter-reset: step; }
-.spine > li {
-  position: relative;
-  padding: 0.9rem 0 0.9rem 3rem;
-  border-left: 2px solid var(--rule);
-  counter-increment: step;
-}
-.spine > li::before {
-  content: counter(step);
-  position: absolute; left: -0.95rem; top: 0.85rem;
-  width: 1.7rem; height: 1.7rem;
-  background: var(--accent); color: #fff;
-  border-radius: 50%;
-  display: grid; place-items: center;
-  font-family: ui-monospace, monospace; font-size: 0.82rem;
-}
-.spine > li:last-child { border-left-color: transparent; }
-.spine .stage-name { font-weight: 600; }
-.spine .stage-why { color: var(--ink-faint); font-size: 0.92rem; display: block; margin-top: 0.15rem; }
 
 /* — transformation infographic (the one-glance value prop) — */
 .flow {
@@ -262,24 +213,6 @@ kbd {
   border-top: 1px solid var(--rule); font-size: 0.92rem; color: var(--ink-soft); min-height: 1.2rem;
 }
 
-/* — additive-layers infographic — */
-.layers { margin: 1.4rem 0; border: 1px solid var(--rule); border-radius: 12px; background: #fff; padding: 1.1rem; }
-.layers .base {
-  background: var(--paper); border: 1px dashed var(--accent-2); border-radius: 8px;
-  padding: 0.55rem 0.8rem; font-size: 0.88rem; color: var(--ink-soft); text-align: center;
-}
-.layers .base b { color: var(--ink); }
-.layers .lbl { text-align: center; font-size: 0.78rem; color: var(--ink-faint); margin: 0.55rem 0; }
-.layers .adds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
-.layers .add {
-  display: block; text-decoration: none; background: var(--accent-bg); border: 1px solid var(--rule);
-  border-radius: 8px; padding: 0.6rem 0.7rem; font-size: 0.84rem; transition: border-color 0.12s;
-}
-.layers .add:hover { border-color: var(--accent); }
-.layers .add b { color: var(--accent); display: block; }
-.layers .add small { color: var(--ink-faint); }
-@media (max-width: 30rem) { .layers .adds { grid-template-columns: 1fr; } }
-
 /* — noun cards — */
 .nouns { display: grid; gap: 0.7rem; margin: 1.2rem 0; }
 .noun {
@@ -311,30 +244,6 @@ kbd {
 .source {
   font-family: ui-monospace, monospace; font-size: 0.74rem; color: var(--ink-faint);
 }
-
-/* — primary-source + ask-teacher footers — */
-.try {
-  border: 1px dashed var(--accent); border-radius: 8px;
-  padding: 1rem 1.2rem; margin: 2rem 0;
-}
-.try h3 { margin-top: 0; color: var(--accent); }
-
-.ask {
-  margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--rule);
-  color: var(--ink-soft); font-size: 0.96rem;
-}
-.ask b { color: var(--ink); }
-
-/* — prev/next nav — */
-.lesson-nav {
-  display: flex; justify-content: space-between; gap: 1rem;
-  margin-top: 2.5rem; padding-top: 1.2rem; border-top: 1px solid var(--rule);
-  font-size: 0.92rem;
-}
-.lesson-nav a { text-decoration: none; }
-.lesson-nav .next { margin-left: auto; text-align: right; }
-.lesson-nav span { display: block; font-size: 0.72rem; color: var(--ink-faint);
-  font-family: ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.08em; }
 
 /* ====================================================================
    Interactive models (paired with models.js).
@@ -414,19 +323,9 @@ figure.real img { display: block; width: 100%; height: auto; }
 figure.real figcaption { font-size: 0.84rem; color: var(--ink-soft); padding: 0.7rem 1.1rem; border-top: 1px solid var(--rule); background: var(--paper); }
 figure.real figcaption b { color: var(--ink); }
 
-/* — clickable journey spine (expand-on-click) — */
-.spine.interactive > li { cursor: pointer; }
-.spine.interactive .stage-why { display: none; }
-.spine.interactive > li.open .stage-why { display: block; }
-.spine.interactive .stage-name::after { content: " +"; color: var(--accent); font-family: ui-monospace, monospace; }
-.spine.interactive > li.open .stage-name::after { content: " −"; }
-
 /* — print — */
 @media print {
   body { background: #fff; padding: 0; font-size: 11pt; }
-  .lesson-nav { display: none; }
-  .spine.interactive .stage-why { display: block; }
-  .spine.interactive .stage-name::after { content: ""; }
   a { color: var(--ink); text-decoration: none; }
   .model { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

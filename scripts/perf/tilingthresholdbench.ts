@@ -65,8 +65,7 @@ async function makeJpeg(w: number, h: number): Promise<Blob> {
 const EXHIBITS = 2;
 const OBJECTS_PER_EXHIBIT = 3;
 
-function makeLibrary(master: Blob) {
-  void master; // library structure doesn't carry bytes; getAsset always returns the same master
+function makeLibrary() {
   const logs: Record<string, AnnotationLog> = {};
   const exs = [];
   for (let e = 0; e < EXHIBITS; e++) {
@@ -127,8 +126,8 @@ type Mode = "untiled" | "tiled";
 
 interface RunResult { totalMs: number; files: number; bytes: number; firstPaintBytes: number; tileCount: number }
 
-async function runOnce(dim: number, mode: Mode, master: Blob): Promise<RunResult> {
-  const { library, getLog } = makeLibrary(master);
+async function runOnce(mode: Mode, master: Blob): Promise<RunResult> {
+  const { library, getLog } = makeLibrary();
   const fs: Filesystem = new MemoryFilesystem();
 
   const tileObject = async (_slug: string, name: string, bytes: ArrayBuffer | Blob) => {
@@ -186,11 +185,11 @@ async function main() {
     const analytic = dziPyramid(w, h);
 
     const untiledRuns: RunResult[] = [];
-    for (let i = 0; i < RUNS_PER_CONFIG; i++) untiledRuns.push(await runOnce(dim, "untiled", master));
+    for (let i = 0; i < RUNS_PER_CONFIG; i++) untiledRuns.push(await runOnce("untiled", master));
     const untiled = stats(untiledRuns);
 
     const tiledRuns: RunResult[] = [];
-    for (let i = 0; i < RUNS_PER_CONFIG; i++) tiledRuns.push(await runOnce(dim, "tiled", master));
+    for (let i = 0; i < RUNS_PER_CONFIG; i++) tiledRuns.push(await runOnce("tiled", master));
     const tiled = stats(tiledRuns);
 
     const deltaMs = tiled.meanMs - untiled.meanMs; // attribute by DIFFERENCE — perf-measure-the-flow

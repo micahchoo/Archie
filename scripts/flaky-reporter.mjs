@@ -17,9 +17,9 @@
 // to a GitHub annotation (visible on the PR without opening the log) and to the job summary, carrying
 // the FIRST run's error, which is the thing worth reading.
 //
-// Deliberately NOT here: failing the build on a flake. That was considered and declined — see the
-// options recorded in `ledgers/HANDOFF-viewer-ux-2026-07-26.md`. If that changes, the change is
-// `process.exitCode` in `onEnd`, and it should be a stated decision rather than a quiet tightening.
+// Deliberately NOT here: failing the build on a flake. That was considered and declined. If that
+// changes, the change is `process.exitCode` in `onEnd`, and it should be a stated decision rather
+// than a quiet tightening.
 
 import { appendFileSync } from "node:fs";
 

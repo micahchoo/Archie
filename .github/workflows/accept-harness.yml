@@ -16,7 +16,7 @@ name: Acceptance harness (capped)
 # workflow_dispatch ONLY, like scale-check.yml — a browser-driven multi-minute pipeline is run
 # deliberately, never on every PR.
 #
-# NOT wired here, with reasons (full table: ledgers/ACCEPTWIRE.md):
+# NOT wired here, with reasons:
 #   probe-dom.mjs — a debug probe for the drive's region search, not an assertion; its overlay
 #     evidence (regions by t+300 ms) is subsumed by the drive's region + real-click rows.
 #   sink.mjs / harness.mjs — libraries with no CLI; they execute inside every page-driven step.
@@ -74,7 +74,7 @@ jobs:
             exit 1
           fi
           if (( n > 48 )); then
-            echo "::error::objects=${n} exceeds the CI cap of 48 — a full-scale run belongs on bare metal (ledgers/ACCEPT-thousand-images-2026-07-27.md)"
+            echo "::error::objects=${n} exceeds the CI cap of 48 — a full-scale run belongs on bare metal"
             exit 1
           fi
 

@@ -7,8 +7,9 @@ import path from "node:path";
 // This is a STATIC WALK rather than a runtime check, deliberately. The failure it guards is an
 // import-time explosion in a Web Worker — `isomorphic-dompurify/dist/browser.mjs:4` does
 // `DOMPurify.sanitize.bind(DOMPurify)` at module scope and DOMPurify has no `.sanitize` without a
-// window. A runtime test cannot see that, because vitest runs with happy-dom, so a window always
-// exists and the import always succeeds. Same epistemic shape as `.claude/rules/bound-fetch-defaults.md`:
+// window. A runtime test cannot see that, because vitest runs this package in node, where
+// isomorphic-dompurify resolves to its node build (`dist/index.mjs`), not the `dist/browser.mjs` a
+// worker loads. Same epistemic shape as `.claude/rules/bound-fetch-defaults.md`:
 // the test runtime is more permissive than the runtime that ships.
 //
 // It also covers the DEV path, which `scripts/perf/worker-smoke.mjs` cannot: the smoke boots the BUILT

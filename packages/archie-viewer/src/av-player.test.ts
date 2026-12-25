@@ -16,11 +16,7 @@ function timeNote(id: string, start: number, end: number | undefined, text: stri
   return {
     id,
     type: "Annotation",
-    body: [{ type: "TextualBody", value, purpose: "commenting" } as never].map(() => ({
-      type: "TextualBody",
-      value: text,
-      purpose: "commenting",
-    })) as never,
+    body: [{ type: "TextualBody", value: text, purpose: "commenting" }],
     target: { source: "obj", selector: fragmentSelector(value) },
   } as unknown as W3CAnnotation;
 }
@@ -45,6 +41,17 @@ function host(): HTMLElement {
   h.style.position = "relative";
   document.body.appendChild(h);
   return h;
+}
+
+/** happy-dom media has no real timeline; make currentTime a plain writable shim so a seek is observable.
+ *  Without `dur` the duration stays happy-dom's NaN — the not-yet-finite case. */
+function shim(media: HTMLMediaElement, dur?: number): { ct: () => number; played: () => boolean } {
+  let ct = 0;
+  let played = false;
+  Object.defineProperty(media, "currentTime", { get: () => ct, set: (v: number) => (ct = v), configurable: true });
+  if (dur !== undefined) Object.defineProperty(media, "duration", { get: () => dur, configurable: true });
+  media.play = (() => { played = true; return Promise.resolve(); }) as never;
+  return { ct: () => ct, played: () => played };
 }
 
 describe("cuesOf — time-region notes become cues, sorted by start", () => {
@@ -128,14 +135,12 @@ describe("mountAvPlayer — selecting a cue seeks the media + shows the note bod
       annotations: [timeNote("a", 12, 20, "the chant begins"), wholeNote("w", "whole")],
     });
     const media = h.querySelector("audio") as HTMLMediaElement;
-    // happy-dom media has no real timeline; make currentTime a plain writable shim so the seek is observable.
-    let ct = 0;
-    Object.defineProperty(media, "currentTime", { get: () => ct, set: (v: number) => (ct = v), configurable: true });
+    const m = shim(media);
 
     const cue = h.querySelector<HTMLButtonElement>('[data-cue="a"]')!;
     cue.click();
 
-    expect(ct).toBe(12); // seeked to the cue start
+    expect(m.ct()).toBe(12); // seeked to the cue start
     const card = h.querySelector(".archie-note-card") as HTMLElement;
     expect(card.hidden).toBe(false);
     expect(card.querySelector(".archie-note-card__body")!.textContent).toContain("the chant begins");
@@ -155,9 +160,8 @@ describe("mountAvPlayer — surface.openNote is the reader note list's door (S1,
       annotations: [timeNote("a", 12, 20, "the chant begins"), wholeNote("w", "whole")],
     });
     const media = h.querySelector("audio") as HTMLMediaElement;
-    let ct = 0;
-    Object.defineProperty(media, "currentTime", { get: () => ct, set: (v: number) => (ct = v), configurable: true });
-    return { h, surface, at: () => ct };
+    const m = shim(media);
+    return { h, surface, at: m.ct };
   };
 
   const body = (h: HTMLElement) =>
@@ -215,16 +219,12 @@ describe("mountAvPlayer — a t= landing computes a clamped PAUSED seek (no auto
     const handle = mountAvPlayer(h, { object: soundObj({ duration: 100 }), annotations: [], initialSeek: "42" });
     const media = h.querySelector("audio") as HTMLMediaElement;
 
-    let ct = 0;
-    Object.defineProperty(media, "currentTime", { get: () => ct, set: (v: number) => (ct = v), configurable: true });
-    Object.defineProperty(media, "duration", { get: () => 100, configurable: true });
-    let played = false;
-    media.play = (() => { played = true; return Promise.resolve(); }) as never;
+    const m = shim(media, 100);
 
     media.dispatchEvent(new Event("loadedmetadata"));
 
-    expect(ct).toBe(42); // clamped to [0,100], landed at 42
-    expect(played).toBe(false); // section-142: landing seeks but must NOT auto-play
+    expect(m.ct()).toBe(42); // clamped to [0,100], landed at 42
+    expect(m.played()).toBe(false); // section-142: landing seeks but must NOT auto-play
     handle.destroy();
   });
 
@@ -232,53 +232,38 @@ describe("mountAvPlayer — a t= landing computes a clamped PAUSED seek (no auto
     const h = host();
     const first = mountAvPlayer(h, { object: soundObj(), annotations: [], initialSeek: "5" });
     const firstMedia = h.querySelector("audio")!;
-    let firstTime = 0;
-    Object.defineProperty(firstMedia, "currentTime", { get: () => firstTime, set: (v: number) => (firstTime = v), configurable: true });
+    const m1 = shim(firstMedia);
     firstMedia.dispatchEvent(new Event("loadedmetadata"));
-    expect(firstTime).toBe(5);
+    expect(m1.ct()).toBe(5);
     first.destroy();
 
     mountAvPlayer(h, { object: soundObj(), annotations: [], initialSeek: "42" });
     const secondMedia = h.querySelector("audio")!;
-    let secondTime = 0;
-    Object.defineProperty(secondMedia, "currentTime", { get: () => secondTime, set: (v: number) => (secondTime = v), configurable: true });
+    const m2 = shim(secondMedia);
     secondMedia.dispatchEvent(new Event("loadedmetadata"));
-    expect(secondTime).toBe(42);
+    expect(m2.ct()).toBe(42);
   });
 
   it("an out-of-range initialSeek clamps to the duration ceiling (still paused)", () => {
     const h = host();
     mountAvPlayer(h, { object: soundObj({ duration: 30 }), annotations: [], initialSeek: "999" });
     const media = h.querySelector("audio") as HTMLMediaElement;
-    let ct = 0;
-    Object.defineProperty(media, "currentTime", { get: () => ct, set: (v: number) => (ct = v), configurable: true });
-    Object.defineProperty(media, "duration", { get: () => 30, configurable: true });
+    const m = shim(media, 30);
     media.dispatchEvent(new Event("loadedmetadata"));
-    expect(ct).toBe(30); // clamped to the ceiling
+    expect(m.ct()).toBe(30); // clamped to the ceiling
   });
 
   it("no initialSeek leaves the playhead at the head (0)", () => {
     const h = host();
     mountAvPlayer(h, { object: soundObj({ duration: 50 }), annotations: [] });
     const media = h.querySelector("audio") as HTMLMediaElement;
-    let ct = 0;
-    Object.defineProperty(media, "currentTime", { get: () => ct, set: (v: number) => (ct = v), configurable: true });
-    Object.defineProperty(media, "duration", { get: () => 50, configurable: true });
+    const m = shim(media, 50);
     media.dispatchEvent(new Event("loadedmetadata"));
-    expect(ct).toBe(0);
+    expect(m.ct()).toBe(0);
   });
 });
 
 describe("mountAvPlayer — an /a/<noteId> cite to a TIMED note lands on the moment (Archie-a9f4)", () => {
-  function shim(media: HTMLMediaElement, dur: number): { ct: () => number; played: () => boolean } {
-    let ct = 0;
-    let played = false;
-    Object.defineProperty(media, "currentTime", { get: () => ct, set: (v: number) => (ct = v), configurable: true });
-    Object.defineProperty(media, "duration", { get: () => dur, configurable: true });
-    media.play = (() => { played = true; return Promise.resolve(); }) as never;
-    return { ct: () => ct, played: () => played };
-  }
-
   it("on loadedmetadata: seeks PAUSED to the cue's start, highlights it, and shows its note card", () => {
     const h = host();
     mountAvPlayer(h, {

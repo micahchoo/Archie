@@ -55,9 +55,7 @@ export const ARCHIE_WHOLE_OBJECT = "archie:wholeObject" as const;
  *  Rides alongside the pixel selector: the pixel selector is the render path every existing consumer reads
  *  (fitBounds, markers, IIIF publish), while `archie:geo` is the source-of-truth lng/lat Archie re-projects
  *  if the basemap baseline ever changes. Emitted ONLY when authored — byte-stable when absent, pure
- *  WADM/IIIF consumers ignore it (three-tier interop, Q-3) — mirroring ARCHIE_EMPHASIS exactly. NB: in the
- *  Phase-1 prototype the lng/lat readout is DERIVED from the pixel selector (the basemap baseline is fixed),
- *  so this key is the schema reservation; durable serialization through the spine is Phase-1-proper plumbing. */
+ *  WADM/IIIF consumers ignore it (three-tier interop, Q-3) — mirroring ARCHIE_EMPHASIS exactly. */
 export const ARCHIE_GEO = "archie:geo" as const;
 export const ARCHIE_REV = "archie:rev" as const;
 export const ARCHIE_PARENT = "archie:parent" as const;
@@ -179,7 +177,7 @@ export interface W3CAnnotationPage {
   id: string;
   type: "AnnotationPage";
   items: W3CAnnotation[];
-  /** Layer membership (IIIF AnnotationCollection reference). */
+  /** Reading membership (IIIF AnnotationCollection reference; ADR-0007). */
   partOf?: unknown;
 }
 

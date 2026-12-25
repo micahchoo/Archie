@@ -3,12 +3,10 @@ import {
   bindingLabel,
   recentFromBinding,
   addRecent,
-  touchRecent,
   removeRecent,
   serializeRecents,
   parseRecents,
   RECENTS_CAP,
-  type Binding,
   type RecentProject,
 } from "./binding.js";
 
@@ -58,14 +56,7 @@ describe("addRecent — front-insert, dedupe by id, cap", () => {
   });
 });
 
-describe("touchRecent / removeRecent", () => {
-  it("touch updates lastOpened and moves to front; absent id is a no-op", () => {
-    const list = [r("a", 1), r("b", 2)];
-    const touched = touchRecent(list, "a", 9);
-    expect(touched.map((x) => x.id)).toEqual(["a", "b"]);
-    expect(touched[0]?.lastOpened).toBe(9);
-    expect(touchRecent(list, "zzz", 9)).toBe(list); // unchanged reference
-  });
+describe("removeRecent", () => {
   it("remove drops the entry", () => {
     expect(removeRecent([r("a", 1), r("b", 2)], "a").map((x) => x.id)).toEqual(["b"]);
   });

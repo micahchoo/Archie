@@ -27,7 +27,7 @@
  *    column to the truth, at 0 it stays stuck on the activated beat. */
 export const ARRIVE_PX = 2;
 /** The backstop for an intent that never arrives — a target made unreachable by a reflow mid-flight
- *  (prose images landing, the pane toggle) is the realistic path. See the deadline history in `arm`. */
+ *  (prose images landing, the pane toggle) is the realistic path. See the timer in `arm`. */
 export const INTENT_MAX_MS = 1500;
 
 /** The scroll surface the machine drives — the component's live DOM column, injected so the state
@@ -68,10 +68,7 @@ export interface ScrollIntent {
   arm(top: number, behavior: ScrollBehavior): void;
   /** A direct scroll INPUT from the reader abandons the intent — see `input`'s rationale below. */
   input(): void;
-  /** The ONE exit from a live intent, so the backstop timer can never outlive the intent that armed
-   *  it and fire against a later one. */
-  end(): void;
-  /** The unmount hook — the same single exit, named for the effect cleanup that calls it. */
+  /** The unmount hook: ends any live intent and cancels its timer. */
   dispose(): void;
 }
 
@@ -83,15 +80,14 @@ export function createScrollIntent(surface: ScrollIntentSurface): ScrollIntent {
   type TimerId = ReturnType<typeof setTimeout>;
   const cancel = surface.cancel ?? ((id: unknown) => clearTimeout(id as TimerId));
 
-  // A live intent: the exact scrollTop it is travelling to, which way, and when it gives up. `armed`
-  // is the token — in the component it was the beat index, but its value was never read, only its
-  // null-ness, so a flag is the honest shape.
+  // A live intent: the exact scrollTop it is travelling to, which way, and when it gives up.
   let armed = false;
   let intentTop = 0;
   let intentDown = true;
   let intentDeadline = 0;
   let timer: unknown = undefined;
 
+  // The ONE exit from a live intent, so the backstop timer can never fire against a later one.
   function end(): void {
     armed = false;
     cancel(timer);
@@ -138,16 +134,8 @@ export function createScrollIntent(surface: ScrollIntentSurface): ScrollIntent {
    * target, no intent is armed at all. That is the exact shape review used to wedge the old design.
    *
    * `INTENT_MAX_MS` is the backstop for an intent that never arrives — a target made unreachable by a
-   * reflow mid-flight (prose images landing, the pane toggle) is the realistic path. An earlier
-   * version of this comment claimed nothing in normal operation reaches it and that therefore no test
-   * could pin it. Review disproved that in BOTH directions and it is worth recording how, because the
-   * error was structural rather than a wrong number: the deadline was read only inside
-   * `active()`, whose only caller is the observer callback. So where observer crossings kept
-   * coming the ceiling did fire (measured at 1491ms), and where they did not — the column left at rest
-   * short of its target — NOTHING consulted it at all, and the highlight stayed frozen for 3500ms with
-   * no recovery. A deadline that only a callback can notice is not a backstop, because the wedge it is
-   * meant to bound is exactly the state in which that callback stops arriving.
-   * So it is now enforced by a timer armed with the intent, which ends the intent AND re-observes the
+   * reflow mid-flight (prose images landing, the pane toggle) is the realistic path.
+   * It is enforced by a timer armed with the intent, which ends the intent AND re-observes the
    * beats so the observer re-delivers against the column's real position. `end()` is the single
    * exit, so arrival and reader input cancel that timer rather than leaving it to fire on a later
    * intent. It only ever ENDS suppression, never extends it — which is what separates it from the
@@ -202,7 +190,5 @@ export function createScrollIntent(surface: ScrollIntentSurface): ScrollIntent {
     end();
   }
 
-  function dispose(): void { end(); }
-
-  return { active, arrived, onScroll, arm, input, end, dispose };
+  return { active, arrived, onScroll, arm, input, dispose: end };
 }

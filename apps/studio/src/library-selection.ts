@@ -45,17 +45,6 @@ export function allSelected(selection: ReadonlySet<string>, selectable: readonly
 }
 
 /**
- * Drop selected slugs that no longer exist — an exhibit removed (per-card pencil) while a selection is
- * live. Pure (new Set out, inputs untouched) so the count/actions never dangle on a deleted exhibit.
- */
-export function pruneSelection(selection: ReadonlySet<string>, existing: Iterable<string>): Set<string> {
-  const live = existing instanceof Set ? existing : new Set(existing);
-  const next = new Set<string>();
-  for (const s of selection) if (live.has(s)) next.add(s);
-  return next;
-}
-
-/**
  * Reconcile a whole SelectionState against the exhibits that still EXIST — prune removed slugs out of the
  * selection AND drop a dangling anchor (its exhibit gone). The caller writes this back into the actual
  * selection STATE (not a derived view), so `selection` stays the ONE source of truth: a delete under an
@@ -69,7 +58,7 @@ export function reconcileSelection(
   existing: Iterable<string>,
 ): { state: SelectionState; selectionChanged: boolean } {
   const live = existing instanceof Set ? existing : new Set(existing);
-  const selection = pruneSelection(state.selection, live);
+  const selection = new Set([...state.selection].filter((s) => live.has(s)));
   const anchor = state.anchor !== null && live.has(state.anchor) ? state.anchor : null;
   return { state: { selection, anchor }, selectionChanged: selection.size !== state.selection.size };
 }

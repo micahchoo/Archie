@@ -1,11 +1,6 @@
-// folder-drop.ts's own doc comment says the walker is "deliberately not unit-tested (no
-// FileSystemEntry implementation in the vitest/happy-dom test env)" — true for a REAL browser
-// FileSystemEntry, but readDroppedFolderFiles only ever calls a handful of duck-typed members
-// (isFile/isDirectory/name/file()/createReader().readEntries()), so plain fake objects cast through
-// the same DOM types the source file itself casts through exercise the real walk logic headlessly.
-// Archie-bf5b: this file exists specifically to pin the `{ files, skipped }` skip-and-tally contract
-// (ledgers/ANTIPATTERN-SWEEP-2026-07-19.md real defect 1) — before this ticket the walker silently
-// dropped unreadable entries with no return-value signal at all.
+// readDroppedFolderFiles touches only a few FileSystemEntry members, so plain fakes cast through the DOM
+// types drive the real walk without a browser. This file pins the { files, skipped } skip-and-tally
+// contract (Archie-bf5b).
 import { describe, it, expect } from "vitest";
 import { readDroppedFolderFiles } from "./folder-drop.js";
 

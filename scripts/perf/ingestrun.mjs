@@ -1,8 +1,7 @@
 // Runs scripts/perf/ingestbench.ts (INGEST as the caller drives it) in real Chromium.
 //
 // Same harness shape as run.mjs — see its header for why vite + Chromium and why the pageerror race
-// matters. Different page (ingest.html) and no @render/core alias: fsbench.ts imports the fs backends by
-// direct path, so the DOMPurify-at-import-time barrel is never pulled in.
+// matters. Different page (ingest.html).
 //
 // Run:  node scripts/perf/ingestrun.mjs        (add HEADED=1 to watch it)
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -20,16 +19,10 @@ const server = await createServer({
   root: HERE,
   configFile: false,
   logLevel: "warn",
-  // publishbench pulls the REAL publish graph, which reaches isomorphic-dompurify (a CJS dep with
-  // import-time effects). configFile:false means no pre-bundling by default, and that interop failure
-  // throws at module-EVALUATION time — uncatchable by the bench, which is how it hung for 13 minutes
-  // the first time. Pre-bundle it explicitly.
-  // The dzi-tile-worker imports `@render/core` BY BARE NAME, and under a bare server that barrel's
-  // isomorphic-dompurify interop throws at module-evaluation time — inside the worker, where it
-  // surfaces only as a silent pool fallback to the inline slicer (measured: "pooled" was quietly
-  // identical to "inline" before this alias). publishbench itself imports render-core by RELATIVE
-  // path, so the real publish graph is unaffected; only the worker's bare specifier is shimmed, to
-  // the same geometry-only module bench.ts uses. worker-smoke.mjs is what covers the real graph.
+  // ingestbench reaches bake.ts, which imports `@render/core` BY BARE NAME. Under a bare server that
+  // barrel's isomorphic-dompurify interop throws at module-EVALUATION time, where the bench cannot
+  // catch it, so the bare specifier is shimmed to the same geometry-only module bench.ts uses (see
+  // its header). worker-smoke.mjs is what covers the real graph.
   resolve: { alias: { "@render/core": path.join(HERE, "render-core-shim.ts") } },
   server: { port: 5388, strictPort: true, fs: { allow: [REPO] } },
 });

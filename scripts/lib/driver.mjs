@@ -3,12 +3,7 @@
 // One home for the pieces every studio/viewer-driving script used to copy-paste: the
 // bundled-then-system chromium launch ladder, the settle idiom, dev-server discovery
 // (probe candidates, boot `pnpm dev` only if nothing answers), and the overview-plate
-// selector. Consumers: a11y-check.mjs, capture-screenshots.mjs, drive-published-tree.mjs,
-// export-fidelity.mjs, seed-fixture.mjs, scale-check.mjs, the accept/ suite (drive,
-// gen-corpus, harness, probe-dom), the perf/ suite (run, worker-smoke, fsrun, fsafolderrun,
-// heaprun, ingestrun, publishrun, readerrun, tilingthresholdrun, webptierrun), and the
-// probes/prototypes (single-file-export.mts, web-tier-selector-rescale.mts,
-// self-replicating-publish.mts). A change to any of these belongs HERE, not in a per-script copy.
+// selector. A change to any of these belongs HERE, not in a per-script copy.
 
 import { chromium } from "playwright";
 import { open, readFile } from "node:fs/promises";
@@ -54,7 +49,7 @@ export async function launchPersistentProfile(profileDir, opts = {}) {
 }
 
 /** HTTP status for a URL (0 = unreachable). A served SPA route answers 200; a wrong base path 404s. */
-export function probe(url) {
+function probe(url) {
   return new Promise((resolve) => {
     const req = http.get(url, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
     req.on("error", () => resolve(0));
@@ -62,9 +57,9 @@ export function probe(url) {
   });
 }
 
-export const live = (u) => probe(u).then((s) => s > 0 && s < 400);
+const live = (u) => probe(u).then((s) => s > 0 && s < 400);
 
-export async function firstLive(urls) {
+async function firstLive(urls) {
   for (const u of urls) if (await live(u)) return u;
   return null;
 }
@@ -73,11 +68,11 @@ export async function firstLive(urls) {
  *  { url, stop } — `stop` is a no-op when we reused an already-running server (never kill what we
  *  didn't start). The URL is DISCOVERED (probe, or parse Vite's "Local:" line from the boot log) to
  *  survive the `/studio/` base + Vite's port auto-increment. */
-export async function ensureStudioServer({ repo, candidates, log = console.log, bootLog }) {
+export async function ensureStudioServer({ repo, candidates, log = console.log }) {
   const found = await firstLive(candidates);
   if (found) { log(`• Studio dev server already up at ${found}`); return { url: found, stop: () => {} }; }
   log("• Studio dev server not running — booting `pnpm --filter @archie/studio dev`…");
-  const logPath = bootLog ?? path.join(repo, ".scratch", "seed-dev.log");
+  const logPath = path.join(repo, ".scratch", "seed-dev.log");
   const fh = await open(logPath, "w");
   const child = spawn("pnpm", ["--filter", "@archie/studio", "dev"], { cwd: repo, stdio: ["ignore", fh.fd, fh.fd], detached: true });
   let url = null;

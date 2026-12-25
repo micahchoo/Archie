@@ -1,6 +1,5 @@
 // @render/core — pure-TS rendering core (ADR-0002 / Q-2).
 // The annotation spine (ADR-0003 / Q-3) is the keystone source every projection depends on.
-// Surface is filled across Phase 0 tasks P0-2..P0-9; this file re-exports the public API.
 //
 // EXPORTS MAP IS THE CONTRACT (ticket C2): the package.json `exports` map (`.` here, `./spine`
 // -> spine/index.ts) is the whole public API. Anything not reachable through it — deep imports
@@ -8,8 +7,6 @@
 // without notice. Need something a barrel doesn't export? Add it to a barrel (or a new subpath
 // export), don't deep-import. `sideEffects` in package.json lists the ONLY module with
 // import-time effects (text/sanitize.ts's DOMPurify hook); keep it honest when adding modules.
-
-export const RENDER_CORE = "@render/core" as const;
 
 // WADM branded ids + structural types — the data-model vocabulary (ADR-0003 / Q-3).
 export * from "./wadm/index.js";
@@ -168,7 +165,6 @@ export * from "./fs/tauri.js";
 // toolbelt's writable disk store). NOT exported from this barrel: it imports node:fs/promises, which
 // breaks browser bundlers (esbuild can't resolve it). Reach it via the `@render/core/node` subpath
 // export (package.json exports map, the `./worker` precedent) — Node runtimes only.
-// export * from "./fs/node.js";
 // copy-tree (backend-agnostic recursive Filesystem→Filesystem copy). Content-first, bounded-memory;
 // the primitive under the OPFS→folder desktop migration (Archie-623e).
 export * from "./fs/copy-tree.js";

@@ -68,13 +68,6 @@ function ensurePool(): Worker[] | null {
   }
 }
 
-/** Release the pool (tests, teardown). Safe to call when no pool exists. */
-export function disposeBakePool(): void {
-  for (const wk of pool ?? []) wk.terminate();
-  pool = null;
-  pending.clear();
-}
-
 function call<T>(msg: Record<string, unknown>): Promise<T> {
   const workers = ensurePool()!;
   const id = ++seq;

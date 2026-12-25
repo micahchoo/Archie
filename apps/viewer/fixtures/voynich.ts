@@ -12,9 +12,8 @@
 // o12 is the SOUND object (the Kryptogramm sonification of folio 18v) — the AV evidence in the
 // cipher/hoax/natural-language debate (04-design §E; 02-av-and-material-manifest §1). It maps to o2 (f18v),
 // the very page it sonifies.
-import { asObjectId, type AObject, type MetadataEntry } from "@render/core";
+import { asObjectId, type AObject, type MetadataEntry, type Reading } from "@render/core";
 
-export const voynichTitle = "The Voynich Manuscript";
 export const voynichCredits =
   "Voynich folios courtesy of the Beinecke Rare Book and Manuscript Library, Yale University (MS 408), via the IIIF image service. Sound: Kryptogramm — “04-f18v” (Elias Schwerdtfeger), CC BY-NC-SA 3.0.";
 
@@ -27,8 +26,7 @@ const iiif = (imageId: string) => `https://collections.library.yale.edu/iiif/2/$
 const AV_SOURCE = "https://archive.org/download/kryptogramm/04-f18v.mp3";
 
 // 12 objects: 11 IIIF-direct images across all six MS-408 sections + 1 sound (04-design §B).
-// width/height are the manifest's native px (verified live). NO pixel coords / regions this wave (Wave 1
-// scaffold) — the per-region reading/tag notes are authored in Wave 2.
+// width/height are the manifest's native px (verified live).
 //
 // RIGHTS (per-object, on the SHARED seed so Studio + Viewer both carry it — AObject extends RightsFields).
 // Each folio o1–o11 IS a Beinecke MS 408 leaf → the attribution is truest at the OBJECT level: the
@@ -116,27 +114,16 @@ export const voynichObjects: AObject[] = [
 // human visual-tune): centred on the folio's characteristic feature, native px per voynichObjects.
 export interface VoynichNote { objectId: string; region: [number, number, number, number]; comment: string }
 export const voynichNotes: VoynichNote[] = [
-  // o1 f1r (2972×3766) Herbal — the opening page. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o1", region: [260, 240, 2400, 3300], comment: "The opening page: a single herbal plant rising the height of the leaf, with the manuscript's first lines of script flowing around it. A faded, erased inscription sits in the top margin — the earliest trace of an owner's hand." },
-  // o2 f18v (2846×3781) Herbal — the sonified folio. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o2", region: [240, 260, 2360, 3260], comment: "A herbal folio in the same plant-to-a-page grammar — one drawing, a block of text set beside it. This is the page sounded aloud in the recording that accompanies the manuscript." },
-  // o3 f25v (2863×3769) Herbal. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o3", region: [240, 260, 2380, 3260], comment: "A vivid herbal plant in strong colour, among the most often reproduced of the botanical pages. The paint sits over an earlier outline, laid on more crudely than the drawing beneath it." },
-  // o4 f33v (2871×3769) Herbal. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o4", region: [240, 260, 2380, 3260], comment: "A striking, near-fantastical herbal drawing — a plant that does not match any growing thing with certainty. Its layered paint and ink reward close looking." },
-  // o5 f67r (4972×3738) Astronomical foldout. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o5", region: [300, 240, 4300, 3250], comment: "An astronomical foldout: circular diagrams of Sun, Moon, and stars, wider than a standard leaf. Rings of small labelled words surround the central wheel." },
-  // o6 f68r (7993×3828) Astronomical foldout star-chart. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o6", region: [400, 240, 7100, 3350], comment: "A wide foldout star-chart: a dense cluster of stars, each tied to a small written label, spread across an unusually broad leaf." },
-  // o7 f75r (2852×3759) Balneological. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o7", region: [240, 300, 2360, 3200], comment: "A balneological page: small bathing figures moving through green networks of pipes, pools, and basins, with text running continuously between them." },
-  // o8 f78r (2793×3761) Balneological. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o8", region: [240, 300, 2300, 3200], comment: "The most reproduced of the bathing pages: nude figures connected by branching green tubes that carry liquid between basins — the signature imagery of this section." },
-  // o9 f85v–86r Rosettes (7925×7268) Cosmological foldout. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o9", region: [600, 600, 6700, 6100], comment: "The Rosettes — nine medallions joined by causeways and castle-like forms, the largest spread in the manuscript. A six-panel foldout that opens far beyond a single leaf." },
-  // o10 f99r (2702×3765) Pharmaceutical. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o10", region: [220, 300, 2260, 3200], comment: "A pharmaceutical page: rows of labelled containers set beside isolated roots and leaves — several of them tidier copies of plants from the opening herbal." },
-  // o11 f116v (2686×3697) Recipes — final page. // xywh APPROX — human visual-tune
   { objectId: "ex-voynich.o11", region: [200, 240, 2280, 3200], comment: "The manuscript's final page: short starred paragraphs and, set apart from the unknown script, a few lines in ordinary Latin written by a later hand." },
 ];
 
@@ -212,17 +199,8 @@ export const voynichPolygonNotes: VoynichPolygonNote[] = [
   },
 ];
 
-// MEDIA-BEARING WHOLE-OBJECT NOTES (Archie-0cc6 review, SHOULD-FIX-1) — a NEW array, appended LAST by
-// both consumers so no existing note's logical id moves.
-//
-// It exists because the sheet's "a modal REPLACES the sheet, never stacks on it" guard is implemented
-// THREE times, not twice: `Reader.svelte`, `MediaPlayer.svelte`, and `NarrativeReader.svelte`. The first
-// two were gated by the media-route tests; the narrative one was not, and reverting it left the whole
-// suite green at 137.
-//
-// The reason it could not be gated is exactly the reason this slice exists: `grep -rn '!\[' fixtures/*.ts`
-// returned two hits, both in `sampler.ts`, and the sampler is a GRID exhibit. **No fixture anywhere could
-// reach the narrative reader's sheet-media route.** A correct guard, on a path nothing could touch.
+// Media-bearing whole-object notes, appended LAST by both consumers so published ids do not move.
+// The only fixture that reaches NarrativeReader's sheet-to-lightbox route (Archie-0cc6).
 //
 // On o5 because it is section s2's object (`voynichSections`), so the narrative reader opens on it two
 // beats in — a note a reader actually arrives at rather than one parked where only a test would look.
@@ -237,16 +215,6 @@ export const voynichMediaNotes: VoynichMediaNote[] = [
       "![f1r — the opening herbal leaf, for comparison](https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg)",
   },
 ];
-
-// ─────────────────────────────────────────────────────────────────────────────────────────────────
-// AUTHORED READINGS CONTENT (ADR-0007). The SINGLE SOURCE OF TRUTH for the genuinely-plural Voynich
-// exhibit — extracted here so BOTH the Viewer (sample-data.ts → published tree) AND the Studio
-// (App.svelte → seededVoynich + DEFAULT_EXHIBITS) read the IDENTICAL authored content. Previously this
-// lived only in the Viewer's sample-data.ts, so the Studio booted the Voynich empty (no notes/readings/
-// sections — the runtime bug this extraction fixes). Prose/regions are unchanged from sample-data.
-// ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-export interface Reading { id: string; name: string; description: string; colour: string }
 
 // Three rival readings of what Voynichese IS (ADR-0007; 03 §1 / 01 §4). Locked even-handed stance:
 // equal descriptive weight, no hedging on hoax. cipher #3a6b4c (green) / hoax #a3553a (rust) pre-exist;

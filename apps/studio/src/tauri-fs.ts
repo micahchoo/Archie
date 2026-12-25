@@ -14,8 +14,7 @@ import type { StreamingZipTarget } from "./binding.js"; // type-only — erased,
 
 /** True when running inside the Tauri webview. v2 always injects __TAURI_INTERNALS__. */
 export function isTauri(): boolean {
-  return typeof window !== "undefined" &&
-    ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
 /** Build the TauriFsBridge over @tauri-apps/plugin-fs — the 1:1 adapter the conformance test stands in for. */
@@ -99,11 +98,6 @@ export async function makeTauriFilesystem(rootPath: string): Promise<TauriFilesy
 }
 
 /**
- * Native "Save As" for a generated file (the .archie.zip export). The desktop replacement for the
- * browser blob-`<a download>`, which a webview has no handler for. Returns the chosen path, or null
- * if the user cancelled.
- */
-/**
  * Fetch a remote URL through Tauri's NATIVE http (no webview CORS / cross-origin-redirect rules)
  * and hand back a same-origin blob: URL. For remote media (e.g. an archive.org MP3 that 302-redirects
  * to a mirror host) the webview's own fetch fails with "Load failed"; the native fetch follows the
@@ -137,6 +131,11 @@ export async function fetchRemoteJson(url: string): Promise<unknown> {
   return resp.json();
 }
 
+/**
+ * Native "Save As" for a generated file (the .archie.zip export). The desktop replacement for the
+ * browser blob-`<a download>`, which a webview has no handler for. Returns the chosen path, or null
+ * if the user cancelled.
+ */
 export async function saveTauriFile(suggestedName: string, bytes: Uint8Array): Promise<string | null> {
   const { save } = await import("@tauri-apps/plugin-dialog");
   const path = await save({

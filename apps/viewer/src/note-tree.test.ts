@@ -1,9 +1,9 @@
 // THE canonical note-tree walk (Phase 5) — the ONE home for the owner search, the flat list and the
 // exact-id lookup. The V100 regression suites from note-arrival.test.ts and narrative-landing.test.ts
-// moved here (those files now pin the thin public seams over this module); the ORDER unification —
-// per-object interleaved, first match wins — is pinned here too.
+// moved here (those files now pin the thin public seams over this module); the ORDER of
+// each walk (`locate` per-object interleaved, `flattenNotes` base pages first) is pinned here too.
 import { describe, it, expect } from "vitest";
-import { flattenNotes, ownerOf, locate, noteById, type NoteTreeData } from "./note-tree.js";
+import { flattenNotes, locate, noteById, type NoteTreeData } from "./note-tree.js";
 import type { W3CAnnotation } from "@render/core";
 
 const ann = (id: string): W3CAnnotation => ({ id, type: "Annotation", motivation: "commenting", target: "" });
@@ -37,98 +37,86 @@ const data: NoteTreeData = {
 };
 const objects = [{ id: "o1" }, { id: "o2" }];
 
-describe("ownerOf — the canonical owner search (V100 regression home)", () => {
+describe("locate — the canonical owner search (V100 regression home)", () => {
   it("resolves a base-page note from the ADDRESS-BAR form (a bare ULID)", () => {
     // The exact shape that never resolved: one path segment in, a full IRI in the data.
-    expect(ownerOf(ULID_BASE, data)).toEqual({
+    //
+    // `noteId` is the PUBLISHED id, the second half of V100: `arrivedNote` feeds Reader's
+    // `initialSelected`, which is matched against `annotation.id`. Returning the caller's bare ULID
+    // re-opened the same gap one layer down — the object would open and the note still never select.
+    expect(locate(ULID_BASE, data, objects)).toEqual({
       objectId: "o1", reading: null, noteId: ID_BASE,
     });
   });
 
   it("resolves a per-reading note from the address-bar form, with its reading id", () => {
-    expect(ownerOf(ULID_CIPHER, data)).toEqual({
+    expect(locate(ULID_CIPHER, data, objects)).toEqual({
       objectId: "o2", reading: "cipher", noteId: ID_CIPHER,
     });
   });
 
   it("also accepts the FULL IRI — internal callers (search, keyboard index) pass that", () => {
-    expect(ownerOf(ID_BASE, data)).toEqual({
+    expect(locate(ID_BASE, data, objects)).toEqual({
       objectId: "o1", reading: null, noteId: ID_BASE,
     });
   });
 
-  it("hands back the PUBLISHED id, not the id it was asked with", () => {
-    // The second half of V100: `arrivedNote` feeds Reader's `initialSelected`, which is matched
-    // against `annotation.id`. Returning the caller's bare ULID re-opened the same gap one layer
-    // down — the object would open and the note still never select.
-    expect(ownerOf(ULID_BASE, data)!.noteId).toBe(ID_BASE);
-  });
-
   it("ignores the VERSION — a cite minted before an edit still lands (ADR-0003)", () => {
     // ID_CIPHER is /v2; a citation captured at /v1 names the same logical note.
-    expect(ownerOf(`${BASE}/${ULID_CIPHER}/v1`, data)).toEqual({
+    expect(locate(`${BASE}/${ULID_CIPHER}/v1`, data, objects)).toEqual({
       objectId: "o2", reading: "cipher", noteId: ID_CIPHER,
     });
   });
 
   it("resolves an unknown id to null (tombstoned cite, ADR-0003)", () => {
-    expect(ownerOf(ULID_GONE, data)).toBeNull();
+    expect(locate(ULID_GONE, data, objects)).toBeNull();
   });
 
   it("degrades on a malformed id rather than throwing", () => {
     // A hand-edited address must land somewhere honest, never break the page.
     for (const bad of ["", "   ", "not-a-ulid", "../../etc/passwd", `${BASE}/nope/v1`]) {
-      expect(ownerOf(bad, data)).toBeNull();
+      expect(locate(bad, data, objects)).toBeNull();
     }
   });
 });
 
-describe("ownerOf — the canonical ORDER (Phase 5 unification)", () => {
+describe("locate — the owner-search ORDER", () => {
   it("is per-object interleaved — base(o1), readings(o1), base(o2), readings(o2) — first match wins", () => {
-    // THE unification decision. The old ownerObjectOf scanned ALL base pages before ANY reading
-    // page; the old resolveNoteArrival scanned per-object interleaved. Unified: the interleaved
-    // order, which is EXACTLY the order flattenNotes walks — so "first match wins" here IS "first
-    // in the flattened tree". Pinned consequence: a note carried in an EARLIER object's reading
-    // page outranks the same logical note in a LATER object's base page.
+    // Pinned consequence: a note carried in an EARLIER object's reading page outranks the same
+    // logical note in a LATER object's base page.
     const dup = ULID_BASE;
     const d: NoteTreeData = {
       annotationsByObject: { o1: [], o2: [ann(`${BASE}/${dup}/v1`)] },
       readingAnnotationsByObject: { o1: { cipher: [ann(`${BASE}/${dup}/v3`)] } },
     };
-    expect(ownerOf(dup, d)).toEqual({
+    expect(locate(dup, d, objects)).toEqual({
       objectId: "o1", reading: "cipher", noteId: `${BASE}/${dup}/v3`,
     });
   });
 
-  it("matches the flatten order — first in the flat list is the owner", () => {
+  it("an earlier object's base page outranks a later object's reading page", () => {
     const dup = ULID_CIPHER;
     const d: NoteTreeData = {
       annotationsByObject: { o1: [ann(`${BASE}/${dup}/v1`)] },
       readingAnnotationsByObject: { o2: { cipher: [ann(`${BASE}/${dup}/v2`)] } },
     };
-    // flattenNotes walks base(o1) before readings(o2) → o1's copy is first → ownerOf agrees.
+    // Both walks put base(o1) before readings(o2), so the owner is also first in the flat list.
     expect(flattenNotes(d)[0]!.id).toBe(`${BASE}/${dup}/v1`);
-    expect(ownerOf(dup, d)).toEqual({ objectId: "o1", reading: null, noteId: `${BASE}/${dup}/v1` });
+    expect(locate(dup, d, objects)).toEqual({ objectId: "o1", reading: null, noteId: `${BASE}/${dup}/v1` });
   });
 
-  it("still finds a reading-only note on an object whose base page is empty", () => {
+  it("still finds a reading-only note on an object with no base page key", () => {
     // An object keyed ONLY in readingAnnotationsByObject (hand-built data; published data always
     // carries the base key too, but the walk must not depend on that).
     const d: NoteTreeData = {
       annotationsByObject: { o1: [] },
       readingAnnotationsByObject: { o2: { cipher: [ann(ID_CIPHER)] } },
     };
-    expect(ownerOf(ULID_CIPHER, d)).toEqual({ objectId: "o2", reading: "cipher", noteId: ID_CIPHER });
+    expect(locate(ULID_CIPHER, d, objects)).toEqual({ objectId: "o2", reading: "cipher", noteId: ID_CIPHER });
   });
 });
 
-describe("locate — ownerOf over an explicit object list (resolveNoteArrival's seam)", () => {
-  it("resolves the same way given the layout's object list", () => {
-    expect(locate(ULID_BASE, data, objects)).toEqual({ objectId: "o1", reading: null, noteId: ID_BASE });
-    expect(locate(ULID_CIPHER, data, objects)).toEqual({ objectId: "o2", reading: "cipher", noteId: ID_CIPHER });
-    expect(locate(ULID_GONE, data, objects)).toBeNull();
-  });
-
+describe("locate — the explicit object list (resolveNoteArrival's seam)", () => {
   it("respects the given object ORDER, not the map order", () => {
     // The seam's contract: `objects` is the layout's list, and first-match wins IN THAT ORDER.
     const d: NoteTreeData = {
@@ -141,7 +129,7 @@ describe("locate — ownerOf over an explicit object list (resolveNoteArrival's 
   });
 });
 
-describe("flattenNotes — the one flat list, canonical order", () => {
+describe("flattenNotes — the one flat list, base pages first", () => {
   it("pulls base + every reading page into one array, de-duped by id (base wins)", () => {
     const base = ann(ID_BASE);
     const onlyInReading = ann(`${BASE}/01KVPP81XQ4PJ0614J4BEAC2ZZ/v1`);
@@ -158,10 +146,12 @@ describe("flattenNotes — the one flat list, canonical order", () => {
     expect(ids.filter((id) => id === ID_BASE)).toHaveLength(1);
   });
 
-  it("walks base pages and reading pages in the same per-object interleaved order ownerOf matches", () => {
-    // base(o1) → readings(o1) → base(o2) → readings(o2) — the order the owner search's
-    // first-match-wins agrees with (pinned above).
-    const flat = flattenNotes(data);
+  it("walks all base pages, then all reading pages", () => {
+    // The reading note is on the EARLIER object: a per-object interleaved walk gives the reverse.
+    const flat = flattenNotes({
+      annotationsByObject: { o1: [], o2: [ann(ID_BASE)] },
+      readingAnnotationsByObject: { o1: { cipher: [ann(ID_CIPHER)] } },
+    });
     expect(flat.map((a) => a.id)).toEqual([ID_BASE, ID_CIPHER]);
   });
 });
@@ -173,7 +163,7 @@ describe("noteById — exact published-id lookup (the cite panel's read)", () =>
   });
 
   it("does NOT resolve a bare ULID — it is the exact-id query, not the owner search", () => {
-    // Deliberately a different query from ownerOf: callers hold the published id already.
+    // Deliberately a different query from locate: callers hold the published id already.
     expect(noteById(ULID_BASE, data)).toBeUndefined();
   });
 

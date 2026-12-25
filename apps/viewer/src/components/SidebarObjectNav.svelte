@@ -17,14 +17,6 @@
   // `onoverview`, because its canvas nav is the object stepper and a second one in the aside is exactly
   // the duplication V23 measured.
   //
-  // A NOTE ON WHAT 01a6 DID AND DID NOT CHANGE HERE, because an earlier version of this comment got it
-  // wrong: this component's two channels never disagreed. Its visible `.pos` already read "Object 2 of
-  // 12" (via `positionLabel`) and its buttons already announced "Previous object: <label>". The V65
-  // channel disagreement was `NotePopup`'s `np-stepper`, which showed a bare "2 / 12" while announcing
-  // the noun — and that component is deleted, not relabelled. What changed here is the FORM (the
-  // literal "Prev"/"Next" words became arrows; see the markup) and the SOURCE of the wording (now
-  // `product-copy`, shared with the canvas nav, so the two steppers cannot drift apart).
-  //
   // Pure presentational: the host (ExhibitView, via the reader component) owns navigation.
   import { navPosition, navRegionName, navStepName } from "../product-copy.js";
 
@@ -42,19 +34,9 @@
   const next = $derived(siblings && idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : undefined);
 </script>
 
-<!-- LANDMARKS HERE ARE A DECISION, NOT AN OVERSIGHT. Measured on the built bundle: "Back to Exhibit"
-     has NO `<nav>` ancestor on either path — image or AV — and that is intended. Written out because
-     it looks like a regression from base and is not, and because two reviewers and a coordinator each
-     read it wrong before it was measured.
-     Base (85c8ba5:24) made this component's ROOT `<nav aria-label="Objects in this exhibit">`, with the
-     stepper a plain `<div>` inside it. That was right when this was the only object nav. Archie-01a6
-     moved the stepper to the canvas chrome, and the NAME went with the control: `.canvas-nav` carries
-     "Objects in this exhibit" in both readers, in both sidebar states.
-     So restoring base's shape would not restore anything — it would put TWO landmarks with the SAME
-     accessible name in the Reader, and a screen-reader user rotoring by landmark would have to visit
-     both to learn which one steps objects. Base did not have that problem; base had no canvas nav.
-     Base was also arguably wrong in a smaller way this replaces: it wrapped escape-out AND stepping in
-     one landmark named for stepping only. The split names each thing for what it is.
+<!-- "Back to Exhibit" deliberately has NO `<nav>` ancestor here. In both readers `.canvas-nav` already
+     carries the landmark "Objects in this exhibit"; a second landmark with the same name would make a
+     screen-reader user visit both to learn which one steps objects.
      What is left unwrapped is a single "Back to Exhibit" link. A landmark around one link is rotor
      noise, and the way up is ALREADY inside a landmark — ViewerShell's `nav[aria-label="Breadcrumb"]`,
      whose exhibit crumb performs the same reset. That is asserted in e2e/object-nav.spec.ts, so the
@@ -115,7 +97,6 @@
     background: var(--surface-paper);
     border-top: 1px solid var(--border-canvas);
   }
-  /* "All objects" — quiet mono label (the way back to the overview), connector-blue on hover. */
   .overview {
     display: inline-flex; align-items: center; gap: var(--space-2); align-self: start;
     background: none; border: none; padding: var(--space-1) 0; cursor: pointer;

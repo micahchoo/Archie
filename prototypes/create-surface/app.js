@@ -1,6 +1,6 @@
 // Archie Studio — new-exhibit create/import surface prototype (Archie-8482, throwaway).
 // No build step, no framework. Renders the SAME chooser/path markup into either a scrimmed
-// dialog (variant A) or the grid tile itself (variant B) — see renderSurface().
+// dialog (variant A) or the grid tile itself (variant B) — see render().
 //
 // Folder-summary logic (EXT_MIME / inferredMime / isImportableMedia / isHiddenPath /
 // folderNameFrom) is a small duplicate of apps/studio/src/folder-import.ts's real rules, kept in
@@ -206,7 +206,7 @@ function pathEmptyHtml() {
     <button type="button" class="back-link" data-action="back">‹ Back</button>
     <div class="field">
       <label class="f-label" for="titleEmpty">Exhibit title</label>
-      <input id="titleEmpty" type="text" placeholder="e.g. Herbal quires" value="${escapeAttr(state.title)}" autocomplete="off">
+      <input id="titleEmpty" type="text" placeholder="e.g. Herbal quires" value="${escapeHtml(state.title)}" autocomplete="off">
     </div>
     <div class="path-actions">
       <button type="button" class="btn btn-ghost" data-action="close">Cancel</button>
@@ -231,7 +231,7 @@ function pathFolderHtml() {
       ${f.total === 0 ? `<p class="empty-folder-note">No images, audio, or video found in that folder.</p>` : ""}
       <div class="field">
         <label class="f-label" for="titleFolder">Exhibit title</label>
-        <input id="titleFolder" type="text" value="${escapeAttr(state.title)}" autocomplete="off">
+        <input id="titleFolder" type="text" value="${escapeHtml(state.title)}" autocomplete="off">
         <span class="f-hint">We used the folder's name — change it if you like.</span>
       </div>
     ` : `
@@ -269,7 +269,7 @@ function pathIiifHtml() {
     <button type="button" class="back-link" data-action="back">‹ Back</button>
     <div class="field ${fieldClass}">
       <label class="f-label" for="iiifUrl">IIIF link</label>
-      <input id="iiifUrl" type="url" placeholder="https://…/manifest.json" value="${escapeAttr(state.iiifUrl)}" autocomplete="off">
+      <input id="iiifUrl" type="url" placeholder="https://…/manifest.json" value="${escapeHtml(state.iiifUrl)}" autocomplete="off">
       <span class="f-hint">A IIIF link (from a library or museum site) points at a set of pages Archie can import.</span>
       ${statusHtml}
       <div class="example-chips">
@@ -281,7 +281,7 @@ function pathIiifHtml() {
     ${st === "valid" ? `
       <div class="field">
         <label class="f-label" for="titleIiif">Exhibit title</label>
-        <input id="titleIiif" type="text" value="${escapeAttr(state.title)}" autocomplete="off">
+        <input id="titleIiif" type="text" value="${escapeHtml(state.title)}" autocomplete="off">
         <span class="f-hint">We used the manifest's label — change it if you like.</span>
       </div>` : ""}
     <div class="path-actions">
@@ -387,7 +387,6 @@ function syncCreateDisabled() {
 }
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-function escapeAttr(s) { return escapeHtml(s); }
 
 // ── wiring: proto-controls + surface chrome ──────────────────────────────────────────────────
 document.querySelectorAll(".variant-toggle button").forEach((btn) => {

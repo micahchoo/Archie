@@ -48,7 +48,7 @@ async function emit(
 
 self.onmessage = async (e: MessageEvent<InitMsg | StripMsg | LevelMsg>) => {
   const msg = e.data;
-  const post = (m: unknown, t?: Transferable[]) => (self as unknown as Worker).postMessage(m, t ?? []);
+  const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 
   try {
     if (msg.kind === "init") {
@@ -88,6 +88,6 @@ self.onmessage = async (e: MessageEvent<InitMsg | StripMsg | LevelMsg>) => {
     for (let col = 0; col < lvl.cols; col++) for (let row = 0; row < lvl.rows; row++) coords.push({ col, row });
     post({ kind: "done", id, tiles: await emit(lc, 0, lvl, coords, tileSize, overlap, format, quality) });
   } catch (err) {
-    (self as unknown as Worker).postMessage({ kind: "error", id: (msg as StripMsg).id ?? -1, message: String((err as Error)?.message ?? err) });
+    post({ kind: "error", message: String((err as Error)?.message ?? err) });
   }
 };

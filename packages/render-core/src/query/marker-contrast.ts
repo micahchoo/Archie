@@ -121,7 +121,6 @@ export interface PaletteConfusion {
  */
 export function paletteConfusions(
   palette: readonly string[],
-  minDeltaE: number = MARKER_DISTINCT_MIN_DELTA_E,
 ): PaletteConfusion[] {
   const out: PaletteConfusion[] = [];
   const visions: VisionType[] = ["normal", "deuteranopia", "protanopia"];
@@ -129,7 +128,7 @@ export function paletteConfusions(
     for (let j = i + 1; j < palette.length; j++) {
       for (const vision of visions) {
         const d = deltaE(simulateVision(palette[i]!, vision), simulateVision(palette[j]!, vision));
-        if (d < minDeltaE) out.push({ a: palette[i]!, b: palette[j]!, vision, deltaE: d });
+        if (d < MARKER_DISTINCT_MIN_DELTA_E) out.push({ a: palette[i]!, b: palette[j]!, vision, deltaE: d });
       }
     }
   }

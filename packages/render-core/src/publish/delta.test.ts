@@ -39,45 +39,9 @@ describe("computeDelta — Archie-c85f: does an unchanged file come out byte-ide
     expect(computeDelta(prev, next).unchanged).toEqual([]);
   });
 
-  it("a full library republish with ONE exhibit edited: only that exhibit's files + library-global projections change", () => {
-    // Mirrors publishLibrary's real shape: per-exhibit files under `{slug}/...`, plus always-rewritten
-    // library-global projections (collection.json, exhibits.json, images.json, sitemap.*, index.html).
-    const prev: Record<string, FileContent> = {
-      "collection.json": text("v1"),
-      "exhibits.json": text("v1"),
-      "images.json": text("v1"),
-      "sitemap.txt": text("v1"),
-      "sitemap.xml": text("v1"),
-      "index.html": text("v1"),
-      "archie.json": text("g1"),
-      "a/manifest.json": text("a-v1"),
-      "a/canvas/o1/annotations.json": text("a-notes-v1"),
-      "b/manifest.json": text("b-v1"),
-      "b/canvas/o1/annotations.json": text("b-notes-v1"),
-    };
-    // Only exhibit "b" changed; global projections are ALWAYS rewritten (site.ts's own contract) even
-    // though their CONTENT is unchanged here except for the generation stamp, which does change because
-    // it's a hash over exhibits.json + images.json — so archie.json changes too even on a no-op edit if
-    // the edit touched exhibits.json. Here we simulate the realistic case: only b's manifest + notes change.
-    const next: Record<string, FileContent> = {
-      ...prev,
-      "b/manifest.json": text("b-v2"),
-      "b/canvas/o1/annotations.json": text("b-notes-v2"),
-    };
-    const delta = computeDelta(prev, next);
-    expect(delta.changed).toEqual(["b/canvas/o1/annotations.json", "b/manifest.json"]);
-    expect(delta.unchanged).toEqual([
-      "a/canvas/o1/annotations.json",
-      "a/manifest.json",
-      "archie.json",
-      "collection.json",
-      "exhibits.json",
-      "images.json",
-      "index.html",
-      "sitemap.txt",
-      "sitemap.xml",
-    ]);
-    expect(delta.added).toEqual([]);
-    expect(delta.removed).toEqual([]);
+  it("reports paths sorted, whatever the input key order", () => {
+    const prev = { d: text("1"), c: text("1"), b: text("1"), a: text("1") };
+    const next = { d: text("2"), c: text("1"), b: text("2"), a: text("1") };
+    expect(computeDelta(prev, next)).toEqual({ added: [], removed: [], changed: ["b", "d"], unchanged: ["a", "c"] });
   });
 });

@@ -8,9 +8,6 @@
 //
 // Inputs:  prev = stored sections.length BEFORE this write, next = sections.length of the incoming write,
 //          seen = whether the per-exhibit FIRST-ADD cue has already been shown (localStorage flag, App-owned).
-// Outputs: commit   — write the sections now? (false ONLY for last→0, which stashes pending an inline confirm)
-//          cue      — which inline cue to raise ("first-add" once per exhibit | "clear" stash-confirm | null)
-//          markSeen — persist the FIRST-ADD "shown" flag? (true exactly when cue === "first-add")
 
 export interface NarrativeCueVerdict {
   /** Commit this write to ExhibitMeta.sections now. false ONLY for last→0 (stash pending the inline confirm). */

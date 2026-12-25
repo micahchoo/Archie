@@ -20,7 +20,7 @@
 // An estimate is never presented as a measurement; `ArchiveProbe.confidence` carries how much of the
 // image population was actually sampled.
 
-import { MAX_MASTER_DIM, ZIP_FORMAT_LIMITS, dziPyramid, fitWithin, type ZipFormatLimits } from "@render/core";
+import { MAX_MASTER_DIM, ZIP_FORMAT_LIMITS, dziPyramid, type ZipFormatLimits } from "@render/core";
 import { inferredMime, isHiddenPath, isImportableMedia, folderNameFrom, type PickedFile } from "./folder-import.js";
 // Type-only, from the platform-NEUTRAL contract — the probe models the web tier's video size from
 // the profile this machine resolved, and never imports a platform seam.
@@ -797,12 +797,12 @@ export function probeArchive(files: ProbedFile[], opts: ProbeOptions = {}): Arch
  *      more than `ARCHIVAL_FILE_RATIO_CEILING` times the files (see that constant) or REAL MONEY
  *      where web is free. That second test is the user's own question, in their own words: "free and
  *      good, or paid and archival?" — so a probe that silently answers "paid" when "free" was on the
- *      table has answered the wrong one. Where BOTH tiers cost the same (video, which no tier
- *      shrinks), the test does not fire and archival is preferred, which is correct.
+ *      table has answered the wrong one. Where BOTH tiers cost the same (video when no transcode
+ *      is reachable), the test does not fire and archival is preferred, which is correct.
  * So a small photo archive gets (GitHub Pages, archival); the map's 1,000-scan reference gets
  * (GitHub Pages, web), because archival's 19 GB has no free home; a 10,000-master TIFF archive gets
  * (folder, web), because archival's DZI pyramids cost 148x the files; and a video archive gets
- * (object storage, …), because no tier shrinks video.
+ * (object storage, …) when no transcode is reachable, because then no tier shrinks it.
  */
 function recommend(
   destinations: DestinationVerdict[],
@@ -810,8 +810,7 @@ function recommend(
   folder: FolderShape,
   pricing: StoragePricing,
 ): ProbeRecommendation | null {
-  const fileBlowup =
-    tiers.web.publishedFiles > 0 && tiers.archival.publishedFiles / tiers.web.publishedFiles > ARCHIVAL_FILE_RATIO_CEILING;
+  const fileBlowup = tiers.archival.publishedFiles / tiers.web.publishedFiles > ARCHIVAL_FILE_RATIO_CEILING;
   const costsMoney = monthlyCost(tiers.archival.publishedBytes, pricing) > 0 && monthlyCost(tiers.web.publishedBytes, pricing) === 0;
 
   for (const d of DESTINATION_ORDER) {
@@ -821,7 +820,6 @@ function recommend(
     const chosen = archival?.fits && !preferWeb ? archival : web?.fits ? web : archival?.fits ? archival : null;
     if (!chosen) continue;
 
-    const other = chosen.tier === "archival" ? web : archival;
     let why: string;
     if (chosen.tier === "archival") {
       why = `Your archive fits at full fidelity — ${humanBytes(chosen.estimatedBytes)}. ${capitalise(chosen.reason)}.`;
@@ -836,13 +834,9 @@ function recommend(
         `$${monthlyCost(tiers.archival.publishedBytes, pricing).toFixed(2)}/month to host, where ${humanBytes(tiers.web.publishedBytes)} at web quality is free. ` +
         `Your originals stay on your disk either way.`;
     } else {
-      const archivalBytes = tiers.archival.publishedBytes;
-      why =
-        other && !other.fits
-          ? `At full fidelity this is ${humanBytes(archivalBytes)}, which does not fit; at web quality it is ${humanBytes(chosen.estimatedBytes)}, which does. Your originals stay on your disk either way.`
-          : `${capitalise(chosen.reason)}. Your originals stay on your disk.`;
+      why = `At full fidelity this is ${humanBytes(tiers.archival.publishedBytes)}, which does not fit; at web quality it is ${humanBytes(chosen.estimatedBytes)}, which does. Your originals stay on your disk either way.`;
     }
-    if (tiers.web.driver === "video" && folder.video > 0) {
+    if (tiers.web.driver === "video" && folder.video > 0 && tiers.web.bytesByMedia.video === tiers.archival.bytesByMedia.video) {
       why += ` Your ${plural(folder.video, "video file")} publish unchanged at both qualities — that is what sets the size here.`;
     }
     return { destination: d, tier: chosen.tier, why };

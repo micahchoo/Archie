@@ -2,8 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   asLogicalId,
   mintLogicalId,
-  versionId,
-  parseVersionId,
   logicalIdOf,
   asClientId,
   type LogicalId,
@@ -36,27 +34,6 @@ describe("branded id constructors (Q-3)", () => {
     expect(() => asLogicalId("not-a-ulid")).toThrow();
     expect(() => asLogicalId("")).toThrow();
     expect(() => asLogicalId("01ARZ3NDEKTSV4RRFFQ69G5FA/v1")).toThrow(); // a version id, not a logical id
-  });
-
-  it("builds and parses the {logicalId}/v{n} version id grammar (round-trip)", () => {
-    const lid = mintLogicalId();
-    const vid = versionId(lid, 3);
-    expect(vid).toBe(`${lid}/v3`);
-    const parsed = parseVersionId(vid);
-    expect(parsed.logicalId).toBe(lid);
-    expect(parsed.version).toBe(3);
-  });
-
-  it("rejects non-positive-integer versions (version starts at 1, never reused)", () => {
-    const lid = mintLogicalId();
-    expect(() => versionId(lid, 0)).toThrow();
-    expect(() => versionId(lid, -1)).toThrow();
-    expect(() => versionId(lid, 1.5)).toThrow();
-  });
-
-  it("parseVersionId rejects malformed version ids", () => {
-    expect(() => parseVersionId("garbage" as never)).toThrow();
-    expect(() => parseVersionId("01ARZ3NDEKTSV4RRFFQ69G5FAV/vX" as never)).toThrow();
   });
 
   it("asClientId brands non-empty strings", () => {

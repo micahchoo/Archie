@@ -279,7 +279,7 @@ describe("convergence — replicas as plain arrays exchanged via mergeLogs", () 
     const resolved = resolveSectionConflict(merged, keyOf("sc"), { lastEditor: alice, modifiedAt: "tR", now: 4202, rng });
     const head = linearHead(resolved, keyOf("sc"));
     expect(head.deleted).toBe(false); // resolution is live always; resolve-then-delete is the path
-    expect(head.title).toBeTruthy(); // section tombstones carry content, so even a tombstone primary contributes (no OQ-3 hole)
+    expect(head.title).toBe("SC"); // section tombstones carry content, so even a tombstone primary contributes (no OQ-3 hole)
   });
 });
 

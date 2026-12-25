@@ -32,7 +32,6 @@ test("the parser finds the real methods — a silent zero-parse would make the g
   for (const m of ["readFile", "writeFile", "open", "rename", "mkdir", "readDir", "remove", "exists", "stat"]) {
     assert.ok(methods.includes(m), `parser missed ${m}()`);
   }
-  assert.ok(methods.length >= 9);
 });
 
 test("prose in a doc comment cannot masquerade as a method", () => {

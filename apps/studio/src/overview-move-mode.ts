@@ -40,9 +40,7 @@ function reinsert(order: readonly string[], id: string, to: number): string[] {
 
 /** Move the lifted row by `delta` positions (clamped to the ends). A no-op at an end returns an equal order. */
 export function moveRow(state: MoveState, delta: number): MoveState {
-  const from = indexOfMoving(state);
-  const to = Math.min(state.order.length - 1, Math.max(0, from + delta));
-  return { ...state, order: reinsert(state.order, state.movingId, to) };
+  return moveRowTo(state, indexOfMoving(state) + delta);
 }
 
 /** Move the lifted row to an absolute position — Home (0) / End (length-1). */

@@ -40,6 +40,7 @@ import {
   type VideoTargetParams,
   type VideoTranscodeResult,
 } from "./video-profiles.js";
+import { OBJECT_STORAGE_PRICING } from "./archive-probe.js";
 import { isTauri } from "./tauri-fs.js";
 
 // ---------------------------------------------------------------------------------------------------
@@ -234,14 +235,6 @@ export async function transcodeVideo(opts: TranscodeVideoOptions): Promise<Video
  *  check beats a precise-looking number nobody can reproduce. */
 export const WEB_TIER_VIDEO_KBPS = 2000 + 128;
 
-/** USD per GB-month of static hosting, for the "or budget…" half of the tell.
- *
- *  DUPLICATED ON PURPOSE. The object-storage pricing work (Archie-c85f) owns the real table and is
- *  landing in parallel; importing from it now would couple this seam to a moving file. When that
- *  lands, delete this constant and read theirs — the value is a placeholder for the shape, not a
- *  quote. */
-export const HOSTING_USD_PER_GB_MONTH = 0.015;
-
 export interface VideoInventory {
   /** How many video objects the library holds. */
   count: number;
@@ -270,7 +263,7 @@ export function estimateWebTierVideoBytes(inv: VideoInventory): VideoTierEstimat
   return {
     webTierBytes,
     fromDuration: inv.durationSec !== null && inv.durationSec > 0,
-    monthlyUsd: (inv.bytes / 1_000_000_000) * HOSTING_USD_PER_GB_MONTH,
+    monthlyUsd: (inv.bytes / 1_000_000_000) * OBJECT_STORAGE_PRICING.usdPerGbMonth,
   };
 }
 
@@ -300,21 +293,3 @@ export function videoTierTell(inv: VideoInventory, reason: string): string {
     `or publish them as they are and budget ${dollars} a month of hosting.`
   );
 }
-
-// ---------------------------------------------------------------------------------------------------
-// H3 — the Chromium/WebCodecs path: BUILT, in video-transcode-web.ts
-// ---------------------------------------------------------------------------------------------------
-//
-// This file used to end in a `webCodecsVideoAssessment()` reporting an unconditional `muxGap: true`
-// and the note "Archie would need an extra library for that". Both were true when written and are
-// now false: the user approved the dependency (ticket, DECIDED 2026-07-27) and `mediabunny` closes
-// exactly that gap. The function is DELETED rather than left returning a stale claim — a probe that
-// reports a capability the codebase no longer lacks is worse than no probe, because it reads as
-// current.
-//
-// The live browser equivalents are `probeBrowserVideoCaps()` in `video-transcode-web.ts` and the
-// ONE shared decision `pickTarget()` in `video-profiles.ts` — the browser probe reports the same
-// `VideoCapabilities` shape this seam's `probeVideoEncoders()` reports for the desktop sidecar, so
-// both platforms choose between the SAME two declared profiles and no third artifact shape can enter
-// a published tree. The measured Chromium 148 findings that shaped the choice (H.264 encode yes,
-// AAC encode NO) are recorded in that file's header.

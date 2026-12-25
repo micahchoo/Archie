@@ -111,24 +111,24 @@ describe("Section WADM-annotation export (ADR-0017) leaves the read round-trip i
   });
 });
 
+const BASE = "https://host/published";
+
+function stub(routes: Record<string, () => Response>): { src: JsonSource; requested: string[] } {
+  const requested: string[] = [];
+  const fetchImpl = (async (input: string | URL | Request) => {
+    const url = String(input);
+    requested.push(url);
+    const make = routes[url];
+    return make ? make() : new Response("not found", { status: 404 });
+  }) as typeof fetch;
+  return { src: httpJsonSource(BASE, { fetch: fetchImpl }), requested };
+}
+
 // The TREE half of the open seam (Phase 1 Wave 2): `httpJsonSource` is the ONE composition of
 // fsJsonSource over the read-only HttpFilesystem — every consumer that reads a published tree over
 // HTTP adapts over it. These pin the classification it inherits from the backend, so the seam's
 // contract is tested where it is defined.
 describe("httpJsonSource (HTTP JsonSource — the tree half of the open seam)", () => {
-  const BASE = "https://host/published";
-
-  function stub(routes: Record<string, () => Response>): { src: JsonSource; requested: string[] } {
-    const requested: string[] = [];
-    const fetchImpl = (async (input: string | URL | Request) => {
-      const url = String(input);
-      requested.push(url);
-      const make = routes[url];
-      return make ? make() : new Response("not found", { status: 404 });
-    }) as typeof fetch;
-    return { src: httpJsonSource(BASE, { fetch: fetchImpl }), requested };
-  }
-
   it("404 → getOptional null (absent); get throws the seam's canonical no-such-file error", async () => {
     const { src, requested } = stub({});
     expect(await src.getOptional("gone/readings.json")).toBeNull();
@@ -166,31 +166,20 @@ describe("httpJsonSource (HTTP JsonSource — the tree half of the open seam)", 
 // (written LAST, the commit point; render-core-data-integrity rule 1), so absence and read faults are
 // refusals, not tolerances. The lenient default — the OPEN path — stays byte-identical.
 describe("assertArchieTreeMarker (requirePresent strict option)", () => {
-  const BASE = "https://host/published";
-
-  function stub(routes: Record<string, () => Response>): JsonSource {
-    const fetchImpl = (async (input: string | URL | Request) => {
-      const url = String(input);
-      const make = routes[url];
-      return make ? make() : new Response("not found", { status: 404 });
-    }) as typeof fetch;
-    return httpJsonSource(BASE, { fetch: fetchImpl });
-  }
-
   it("absent marker under strict → throws NotAnArchieLibraryError naming the commit-point rule", async () => {
-    const src = stub({});
+    const { src } = stub({});
     await expect(assertArchieTreeMarker(src, { requirePresent: true })).rejects.toThrow(/no archie\.json marker/i);
     await expect(assertArchieTreeMarker(src, { requirePresent: true })).rejects.toThrow(/commit point/i);
   });
 
   it("failed marker read (5xx) under strict → throws (fail loud, not lenient-skip)", async () => {
-    const src = stub({ [`${BASE}/archie.json`]: () => new Response("oops", { status: 500 }) });
+    const { src } = stub({ [`${BASE}/archie.json`]: () => new Response("oops", { status: 500 }) });
     await expect(assertArchieTreeMarker(src, { requirePresent: true })).rejects.toThrow(/could not be read/i);
     await expect(assertArchieTreeMarker(src, { requirePresent: true })).rejects.toThrow(/commit point/i);
   });
 
   it("invalid marker under strict → the same refusal as the lenient gate (strictness is about absence, not the branch chain)", async () => {
-    const src = stub({
+    const { src } = stub({
       [`${BASE}/archie.json`]: () => new Response(JSON.stringify({ format: "something-else", version: SCHEMA_VERSION })),
     });
     await expect(assertArchieTreeMarker(src, { requirePresent: true })).rejects.toThrow(/isn't an Archie library/i);
@@ -198,7 +187,7 @@ describe("assertArchieTreeMarker (requirePresent strict option)", () => {
   });
 
   it("valid marker under strict → resolves to the marker (caller reuses generation without a second fetch)", async () => {
-    const src = stub({
+    const { src } = stub({
       [`${BASE}/archie.json`]: () => new Response(JSON.stringify({ ...ARCHIE_LIBRARY_MARKER, generation: "g-1" })),
     });
     await expect(assertArchieTreeMarker(src, { requirePresent: true })).resolves.toMatchObject({
@@ -209,9 +198,9 @@ describe("assertArchieTreeMarker (requirePresent strict option)", () => {
   });
 
   it("lenient default unchanged: absent → null; failed read → null (logged, never thrown)", async () => {
-    const absent = stub({});
+    const { src: absent } = stub({});
     await expect(assertArchieTreeMarker(absent)).resolves.toBeNull();
-    const failed = stub({ [`${BASE}/archie.json`]: () => new Response("oops", { status: 500 }) });
+    const { src: failed } = stub({ [`${BASE}/archie.json`]: () => new Response("oops", { status: 500 }) });
     await expect(assertArchieTreeMarker(failed)).resolves.toBeNull();
   });
 });

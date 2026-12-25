@@ -90,11 +90,9 @@ describe("toHeadsPage (Q-3)", () => {
     const page = toHeadsPage(append(append(b, a), b2), "page", opts);
     const ids = page.items.map((i) => i.id);
     expect(new Set(ids).size).toBe(2); // distinct — no duplicate id in the page
-    const lower = a.rev < b2.rev ? a : b2;
     const higher = a.rev < b2.rev ? b2 : a;
     expect(ids).toContain(`${base}${v1.logicalId}/v2`); // lexicographically-first rev keeps the bare id
     expect(ids).toContain(`${base}${v1.logicalId}/v2~${higher.rev}`);
-    void lower;
   });
 });
 
@@ -172,17 +170,6 @@ describe("heads-page authorship (Archie-3452) — created + creator", () => {
     const page = toHeadsPage(log, "page", opts);
     expect(page.items).toHaveLength(2); // both roots are heads (honest plural-head degradation)
     for (const item of page.items) expect(item.created).toBe(t); // earliest modifiedAt wins, regardless of log order
-  });
-
-  it("plural-root TIE (equal modifiedAt) breaks by lowest rev — created is that shared time, deterministically", () => {
-    const { record: seed } = appendNew([], { target: rectTarget, lastEditor: alice, modifiedAt: t, now: 1 });
-    const lo: AnnotationRecord = { logicalId: seed.logicalId, rev: mintRevId(0, () => 0.1), version: 1, parent: null, modifiedAt: t, lastEditor: alice, deleted: false, target: rectTarget };
-    const hi: AnnotationRecord = { logicalId: seed.logicalId, rev: mintRevId(0, () => 0.9), version: 1, parent: null, modifiedAt: t, lastEditor: bob, deleted: false, target: rectTarget };
-    // The lowest rev's record is selected (tied roots share the timestamp by definition, so the
-    // rev arm is a determinism guard: same `created` either way, never an omission or a crash).
-    const page = toHeadsPage([hi, lo], "page", opts); // hi listed FIRST — log order must not matter
-    expect(page.items).toHaveLength(2);
-    for (const item of page.items) expect(item.created).toBe(t);
   });
 
   it("omits created when the log holds no DAG root for the head (partial log) rather than inventing one", () => {

@@ -9,11 +9,6 @@
 // (Issue-18 territory). Plain functions (not a `.svelte.ts` rune module): ExhibitOverview.svelte seeds its
 // own local $state from this at mount, exactly like FIRST_ADD_KEY seeds App.svelte's — no cross-component
 // reactivity is needed.
-//
-// SCALE-GALLERY: the per-mode pan/zoom LEGEND flag (legendSeen/markLegendSeen/LegendMode) was retired with
-// the spatial canvas itself — the grid that replaced it has no pan/zoom gesture to teach, and its
-// drag-to-reorder guidance is a standing hint line (mirroring list mode's .list-hint), not first-use
-// chrome. Only the open hint survives; the legend's localStorage keys are simply left dormant.
 import { persistedFlag } from "./persisted.js";
 
 const HINT_SEEN_KEY = "archie.canvasHintSeen.v1";

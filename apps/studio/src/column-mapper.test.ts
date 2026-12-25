@@ -1,8 +1,3 @@
-// Characterization for the mapping-step machinery extracted from MetadataImport.svelte
-// (Archie-96e6). Written BEFORE the component was rewired: every semantic here was transcribed from
-// the shipped component (Archie-3754, c800a83) — setTarget's padding, the dropdown's group order,
-// the FieldTarget value encoding, and the DC_OPTIONS exclusion filter — so the extraction is judged
-// against the behavior that already shipped, not against a re-derivation of it.
 import { describe, it, expect } from "vitest";
 import { groupOptions, setTargetAt, type MapperOption } from "./column-mapper.js";
 import {
@@ -12,7 +7,7 @@ import {
   suggestMapping,
 } from "./metadata-import.js";
 
-describe("setTargetAt — the per-column dropdown grid (was MetadataImport.setTarget)", () => {
+describe("setTargetAt — the per-column dropdown grid", () => {
   it("pads to the header's width, so a choice made late can't misalign or crash", () => {
     expect(setTargetAt([], 2, "dcterms:creator", 5)).toEqual(["", "", "dcterms:creator", "", ""]);
   });

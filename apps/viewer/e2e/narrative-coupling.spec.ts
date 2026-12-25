@@ -1,12 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { goOffline } from "./offline.js";
-import { boxOf } from "./offline.js";
+import { boxOf, goOffline } from "./offline.js";
 
 // Archie-0d6c + Archie-c5cb — the narrative's scroll coupling, and the spine's collapse.
 //
 // Offline throughout: the spine, its beats, their prose and every control asserted here render from
 // the LOCAL manifest, so none of this needs a tile to arrive (see selection.spec.ts's header for the
-// distinction). `voynich-reading` has 6 sections over one object; `screenshots` has 21 over 21.
+// distinction). `voynich-reading` has 6 sections over 6 objects; `screenshots` has 21 over 21.
 //
 // The assertions are geometric wherever they can be, because the thing under test is a relationship
 // between a scroll position and a highlighted card — and "the highlight moved" is exactly the kind of
@@ -166,21 +165,10 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // mounts scrolled to the top with `activeIndex` already at the cited beat, and for a beat the
     // column cannot centre (the last, where the scroll clamps) the line settles over the NEIGHBOUR.
     //
-    // What this gates, third time of asking, and the two wrong answers are worth more than the right
-    // one because they were the same mistake twice:
-    //
-    //  - It does NOT redden on removing the reentrancy guard. The arrival scroll is instant, so the
-    //    observer's first delivery already sees the settled column. (Holds; re-verified.)
-    //  - It DOES redden on removing `beatAtColumnEnd`. An earlier revision of this comment claimed the
-    //    opposite and said "corrected after review re-ran the injections", which made a false statement
-    //    sound measured. The injection behind it disabled only the HEAD branch (`scrollTop <= 1`) — and
-    //    this test cites the LAST section, which the FOOT branch resolves. It never touched the
-    //    mechanism under test. Disabling the whole function reddens this test deterministically.
-    //
-    // The lesson is not about this test: an injection that does not reach the code you are attributing
-    // to is a green that means nothing, and it reads exactly like a real result. The same incomplete-
-    // injection error produced a false green on the per-exhibit collapse key earlier in this branch.
-    // `beatAtColumnEnd`'s dedicated gate is still the two-ends test below; this one pins it as well.
+    // Gates the FOOT branch of `beatAtColumnEnd` (this cites the LAST section): disable the whole
+    // function and this reddens; disabling only the `scrollTop <= 1` head branch does not. It does NOT
+    // gate the reentrancy guard: the arrival scroll is instant, so the observer's first delivery
+    // already sees the settled column. Dedicated gate for both ends: the two-ends test below.
     await openNarrative(page, "voynich-reading", 6, "/s/5");
     await expect(page.locator(ACTIVE_POS)).toHaveText("Section 6 of 6");
 
@@ -299,12 +287,12 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     //
     // Staleness has no such escape: the freeze happened, so the peak is recorded whether or not the
     // highlight recovers afterwards. It is also the property a reader actually experiences.
-    const worstLag = await page.evaluate(async () => {
+    const lag = await page.evaluate(async () => {
       const col = document.querySelector("aside.spine");
       const lis = Array.from(document.querySelectorAll<HTMLElement>(".sections li"));
       const zero = lis.at(0)?.querySelector("button");
       const away = lis.at(2)?.querySelector("button");
-      if (!(col instanceof HTMLElement) || !(zero instanceof HTMLElement) || !(away instanceof HTMLElement)) return -1;
+      if (!(col instanceof HTMLElement) || !(zero instanceof HTMLElement) || !(away instanceof HTMLElement)) throw new Error("spine column or beat buttons missing");
 
       // The component's own rule, restated from live geometry: an end of the column outranks the line.
       const shouldBe = (): number => {
@@ -335,21 +323,26 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
       // healthy build (the observer delivers at the end of a frame) and far inside a 150ms window.
       const max = col.scrollHeight - col.clientHeight;
       let worst = 0;
+      let valid = 0;
       for (const top of [max, 0, max, 0]) {
         col.scrollTop = top;
         await new Promise((r) => requestAnimationFrame(() => r(null)));
         await new Promise((r) => requestAnimationFrame(() => r(null)));
         const want = shouldBe();
         const got = showing();
-        if (want >= 0 && got >= 0) worst = Math.max(worst, Math.abs(want - got));
+        if (want >= 0 && got >= 0) {
+          valid++;
+          worst = Math.max(worst, Math.abs(want - got));
+        }
       }
-      return worst;
+      return { worst, valid };
     });
+    expect(lag.valid, "a sample had no highlight to read — its lag went unmeasured").toBe(4);
 
     // Measured on this build: the healthy design passes at or under the bar on every run; the restored
     // quiet timer reports a lag of **18** beats of 21. Three consecutive injections, each against a
     // verified-fresh build, and a full battery run — red every time. The bar sits well clear of both.
-    expect(worstLag, "the highlight fell behind the column — an intent outlived the scroll it covered")
+    expect(lag.worst, "the highlight fell behind the column — an intent outlived the scroll it covered")
       .toBeLessThanOrEqual(2);
   });
 
@@ -477,32 +470,26 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     await openNarrative(page, "screenshots", 21);
     await beatReachedLine(page, 0, "the spine did not rest on its first beat");
 
-    const parked = await page.evaluate(async () => {
+    await page.evaluate(async () => {
       const col = document.querySelector("aside.spine");
       const lis = Array.from(document.querySelectorAll<HTMLElement>(".sections li"));
       const far = lis.at(18)?.querySelector("button");
-      if (!(col instanceof HTMLElement) || !(far instanceof HTMLElement)) return { showing: -1, truth: -2 };
+      if (!(col instanceof HTMLElement) || !(far instanceof HTMLElement)) throw new Error("spine column or beat buttons missing");
       far.click();
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       // Park short of the target by assignment — no wheel/touch/key/pointer, so nothing cancels the
       // intent the way a reader would. This is the reflow-moved-the-target shape.
       col.scrollTop = 300;
       await new Promise((r) => setTimeout(r, 2200)); // past INTENT_MAX_MS (1500)
-      const r = col.getBoundingClientRect();
-      const mid = r.top + r.height / 2;
-      const truth = lis.findIndex((li) => {
-        const b = li.getBoundingClientRect();
-        return b.top <= mid && b.bottom >= mid;
-      });
-      const t = document.querySelector('.sections button[aria-current="true"] .beat-pos')?.textContent ?? "";
-      const m = /Section (\d+) of/.exec(t);
-      return { showing: m?.[1] ? Number(m[1]) - 1 : -1, truth };
     });
+    // One-shot reads: a retrying `toHaveText` would wait out a late recovery and stop pinning the ceiling.
+    const showing = await page.locator(ACTIVE_POS).textContent();
+    const truth = await beatOnCentreLine(page);
 
-    expect(parked.truth, "no beat crosses the line where the column was parked — the probe proves nothing")
+    expect(truth, "no beat crosses the line where the column was parked — the probe proves nothing")
       .toBeGreaterThanOrEqual(0);
-    expect(parked.showing, "the highlight never recovered — the intent outlived its own deadline")
-      .toBe(parked.truth);
+    expect(showing, "the highlight never recovered — the intent outlived its own deadline")
+      .toBe(`Section ${truth + 1} of 21`);
   });
 
   test("the column's two ends resolve to the first and last beat", async ({ page }) => {

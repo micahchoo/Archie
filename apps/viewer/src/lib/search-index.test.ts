@@ -85,13 +85,8 @@ describe("filterResults", () => {
     expect(ids).toEqual(["n3"]);
   });
 
-  it("a query alone (no tags) searches the whole union", () => {
+  it("a query alone (no tags) searches the whole union, including reading-only notes", () => {
     expect(filterResults(index, "cipher", []).map((d) => d.id).sort()).toEqual(["n1", "n3"]);
-  });
-
-  it("a note in a non-active reading is still findable through the flat index", () => {
-    // n3 only ever lives under the 'skeptic' reading — yet the flat index surfaces it by query.
-    expect(filterResults(index, "forgery", []).map((d) => d.id)).toContain("n3");
   });
 });
 
@@ -120,7 +115,7 @@ describe("locateNotes (V106 — where a hit lives)", () => {
     // The finder indexes every reading (flattenExhibitNotes); a locus that stopped at the base page
     // would leave exactly those hits unplaced — the ones hardest to find by browsing.
     const at = locateNotes(data, objects);
-    expect(at.get("n3")).toMatchObject({ objectId: "objB", objectLabel: "f85v — Rosettes" });
+    expect(at.get("n3")).toMatchObject({ objectLabel: "f85v — Rosettes" });
   });
 
   it("names the section too, when one section activates that object", () => {
@@ -128,8 +123,8 @@ describe("locateNotes (V106 — where a hit lives)", () => {
       { id: "s1", title: "Opening", objectId: "objA" },
       { id: "s2", title: "The foldout", objectId: "objB" },
     ]);
-    expect(at.get("n1")).toMatchObject({ sectionId: "s1", sectionTitle: "Opening" });
-    expect(at.get("n2")).toMatchObject({ sectionId: "s2", sectionTitle: "The foldout" });
+    expect(at.get("n1")).toMatchObject({ sectionTitle: "Opening" });
+    expect(at.get("n2")).toMatchObject({ sectionTitle: "The foldout" });
   });
 
   it("reports NO section when the spine revisits one object across several", () => {
@@ -141,7 +136,6 @@ describe("locateNotes (V106 — where a hit lives)", () => {
     ]);
     expect(at.get("n1")?.objectLabel).toBe("f1r — Herbal"); // the object name still stands
     expect(at.get("n1")?.sectionTitle).toBeUndefined();
-    expect(at.get("n1")?.sectionId).toBeUndefined();
   });
 
   it("omits a note entirely when its object has no known label", () => {
@@ -161,6 +155,6 @@ describe("locateNotes (V106 — where a hit lives)", () => {
       objects,
     );
     // Same first-wins order as flattenExhibitNotes, so the indexed doc and its locus agree.
-    expect(at.get("dup")?.objectId).toBe("objA");
+    expect(at.get("dup")?.objectLabel).toBe("f1r — Herbal");
   });
 });

@@ -368,7 +368,6 @@ function renderPickerList() {
   const q = pickerSearch.value.trim().toLowerCase();
   pickerItems = remainingVocab().filter((v) =>
     !q || v.l.toLowerCase().includes(q) || v.t.toLowerCase().includes(q) || v.c.toLowerCase().includes(q));
-  if (activeIndex > pickerItems.length) activeIndex = pickerItems.length;
 
   pickerList.innerHTML = "";
   if (pickerItems.length === 0) {

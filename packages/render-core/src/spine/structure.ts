@@ -4,11 +4,7 @@
 // the SAME generic DAG machinery (`append`, `linearHead`, `headsOf`, `mergeLogs`, …) via
 // `DagRecord<SectionKey>`, but its content-level append family lives here — annotations and
 // sections deliberately do NOT share content helpers (different tombstone semantics, different
-// field inventories). Promoted from the reviewed probe `probe/structure-revlog`
-// (`structure-probe.ts` @ 099f622, ledger `ledgers/PROBE-structure-revlog-2026-07-18.md`) with the probe's
-// debts paid: carry sentinels on every hand-mapper (rule render-core-data-integrity #3),
-// containment negatives on `sectionKey`, and the merge contract's C13/C14 re-derivation for
-// section fields.
+// field inventories).
 //
 // Decided semantics (Archie-494c, fixed):
 //   #1 fully collaborative  #2 same DAG machinery  #3 child-carried fractional order key
@@ -268,7 +264,7 @@ function contentOf(r: SectionRecord): Pick<SectionRecord, "order" | "objectId" |
 // EXHAUSTIVENESS GUARD (rule #3) shared by appendDeleteSection AND appendUndeleteSection (their
 // record construction is identical except the `deleted` flag and the precondition). This sentinel
 // is where the tombstone-semantics divergence from annotations is COMPILER-VISIBLE: annotation
-// `_deleteCarry` (log.ts) drops six content fields; a section tombstone carries ALL content
+// `_deleteCarry` (log.ts) drops the content fields; a section tombstone carries ALL content
 // (via `contentOf`) so un-delete is one lossless append.
 const _tombstoneFlipCarry = {
   logicalId: "carry",

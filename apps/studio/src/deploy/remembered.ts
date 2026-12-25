@@ -5,9 +5,6 @@
 // because it drags the GitHub REST + Tauri seams. Publishing now needs the remembered URL to bake
 // real canvas ids (see `publishBaseFor`), and that read must not be the thing that makes the deploy
 // bundle eager again. This module imports only `persisted.ts`.
-//
-// Storage shape and key are unchanged — `deploy-flows` re-exports these, so existing callers and the
-// persisted data both keep working.
 import { readJson, writeJson, safeRemove } from "../persisted.js";
 import type { DeployTarget } from "./types.js";
 

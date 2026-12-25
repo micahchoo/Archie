@@ -156,8 +156,7 @@ test.describe("Studio core loop: create → autosave → publish (Archie-c9ac)",
     await marker(page).overviewBack.click();
     await expect(marker(page).overviewGroup).toBeVisible();
 
-    // The reload is the proof: the note comes back only if it was persisted to OPFS. NOTE: no storage
-    // wipe here — only bootClean wipes; this reload preserves the just-saved copy exhibit + its notes.
+    // The reload is the proof: the note comes back only if it was persisted to OPFS.
     await page.reload();
     await goHash(page, editorHash(COPY_SLUG));
     await expect(marker(page).editorNav).toBeVisible();
@@ -175,15 +174,8 @@ test.describe("Studio core loop: create → autosave → publish (Archie-c9ac)",
     await forkToSavedEditor(page);
     await authorNote(page, body);
 
-    // Open the merged Publish & Share surface (identity pre-seeded → no prompt) and take the .zip
-    // destination. This used to click "Locally", which on a browser with no folder picker silently
-    // downloaded a zip — the fallback collision Archie-c367 removed. The route now says what it is:
-    // pick "One .zip file" from the one-flow list, press Publish, name it, save. Same sink, same
-    // artifact (openOpfsStagedZipSave → an <a download> anchor), which is what this suite reads.
-    // The zip is an ARTIFACT, not a home, so it is reached through "Export a copy…" (Q-15) — the
-    // header's second entry point, which opens the surface straight on the export menu. Same sink,
-    // same artifact (openOpfsStagedZipSave → an <a download> anchor), one fewer screen than the old
-    // destination-radio route.
+    // The zip is an artifact, not a home, so it is reached through "Export a copy…" (Q-15), which opens
+    // the surface on the export menu. The save ends in an <a download> anchor (openOpfsStagedZipSave).
     await page.locator('[data-action="export-a-copy"]').click();
     const dialog = page.getByRole("dialog", { name: "Publish" });
     await expect(dialog).toBeVisible();
@@ -204,6 +196,7 @@ test.describe("Studio core loop: create → autosave → publish (Archie-c9ac)",
       entriesWithBody,
       `authored note body was not found in ANY published-zip entry`,
     ).not.toHaveLength(0);
+    expect(htmlEntriesWithBody, "the note must reach a rendered .html page").not.toHaveLength(0);
     // Reopen the captured archive through Studio's real hidden ZIP input, then return to the
     // copied exhibit and verify the authored note is visible in the reopened library.
     const zipPath = await download.path();
@@ -214,15 +207,6 @@ test.describe("Studio core loop: create → autosave → publish (Archie-c9ac)",
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /Rosettes/ }).first().click();
     await expect(page.getByText(body, { exact: true })).toBeVisible({ timeout: 15_000 });
-    // Documented leg: the projection renders static viewer pages (STATIC_PAGE_OPTS). Report whether the
-    // body landed in a rendered .html page (the "renders" evidence) vs. only the annotation data — the
-    // assertion above already guarantees the note was carried; this log makes the render-leg explicit.
-    console.log(
-      `[loop-publish] note body present in ${entriesWithBody.length} zip entr${entriesWithBody.length === 1 ? "y" : "ies"}: ${entriesWithBody.join(", ")}`,
-    );
-    console.log(
-      `[loop-publish] rendered HTML page(s) containing the note body: ${htmlEntriesWithBody.length ? htmlEntriesWithBody.join(", ") : "(none — carried as annotation data only)"}`,
-    );
 
     expect(errs.pageErrors, `uncaught errors: ${errs.pageErrors.join(" | ")}`).toEqual([]);
     expect(errs.consoleErrors, `console errors: ${errs.consoleErrors.join(" | ")}`).toEqual([]);

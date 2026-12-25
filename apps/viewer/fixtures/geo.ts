@@ -41,9 +41,6 @@ const cities = [
   { name: "Nairobi", lng: 36.8219, lat: -1.2921 },
 ];
 
-/** Pre-computed seed pins (objectId · comment · pixel region · geo bbox), consumed by BOTH apps' note
- *  builders. Neither recomputes the geometry, so the Studio session seed and the Viewer's published log are
- *  pin-for-pin identical. The bbox is the SpecificResource's geo-truth (archie:geo on publish). */
 export const geoNotes = cities.map((c) => {
   const p = lngLatToPixel({ lng: c.lng, lat: c.lat }, geoBasemap);
   const x = Math.round(p.x - GEO_PIN_PX / 2), y = Math.round(p.y - GEO_PIN_PX / 2);

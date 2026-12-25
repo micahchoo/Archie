@@ -1,7 +1,8 @@
 // The webview host. App behaviour lives in the Studio/Viewer bundles, driven through the standard
 // fs + dialog plugins (see apps/studio/src/tauri-fs.ts → @render/core TauriFilesystem). The Rust side
-// adds ONE thing the web origin can't give a chromeless webview: a native menu to navigate between
-// the two same-origin apps (Studio at /, Viewer at /viewer/), since there is no URL bar.
+// adds what the webview can't do itself: the github and video modules below, and a native menu to
+// navigate between the two same-origin apps (Studio at /, Viewer at /viewer/), since there is no URL
+// bar.
 
 use tauri::menu::{MenuBuilder, SubmenuBuilder};
 use tauri::Manager;
@@ -15,7 +16,6 @@ mod github;
 // See video.rs for the measured GNOME 49 codec findings (H.264 needs the codecs-extra extension).
 mod video;
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         // Single-instance FIRST (the plugin requires it): a second launch of the app fires this

@@ -5,27 +5,17 @@
 // build, `viewer.addOverlay({element,location})`, closure-held elements, the `addOnceHandler("open")`
 // queue). Phase 0 generalized frame-overlay's ONE whole-object border to PER-annotation region shapes.
 //
-// Phase 6: the lifecycle is delegated to the ONE overlay core (overlay-core.ts) — open-queue,
-// add/remove, OSD-wrapper neutralisation, the wrapper-capture clear, the focus ring, base styling,
-// a11y attribute application and the V68 pointer-capture workaround (makeClickable). This module is
-// now a CONTENT BUILDER: shape → SVG children + the region-set keyboard wiring (roving tabindex,
-// arrow-key navigation), plus the selection state the controller exposes. Every exported name and
-// observable behavior is unchanged.
-//
-// Phase 7: the per-annotation STYLE CHANNEL (`styleFor` on ReadOnlyOverlayOptions) — the seam
-// reading-marks.ts's own header asked for ("a `styleFor` option on `createReadOnlyOverlay` would let
-// this go away"). Each shape is styled AT DRAW TIME, inside the builder, in the same pass that
-// creates it — so the embed's DOM-order pairing + deferred-draw retry post-pass cannot exist, and a
-// queued replay (the core re-runs the builder with the SAME input) styles identically to a sync
-// draw. The default (no styleFor) is byte-for-byte today's styling: transparent fill,
-// `stroke="currentColor"`, width 1.5, no opacity attributes.
+// A CONTENT BUILDER over overlay-core.ts (which owns the draw lifecycle): shape → SVG children + the
+// region set's roving-tabindex keyboard wiring. `styleFor` styles each shape inside the builder, at
+// draw time, so a draw queued until `open` styles the same as a sync one. Without it: transparent
+// fill, `stroke="currentColor"`, width 1.5, no opacity attributes.
 //
 // Geometry is pure (render-core/geometry/selector.ts): parseFragmentXYWH / parsePolygonPoints /
 // polygonBBox / selectorOf — selector VALUES reach the parsers ONLY (they extract numbers), so the raw
 // SvgSelector string never touches the DOM as markup. The v1-shape vocab gate (rect+polygon only,
-// selector.ts:124) is applied HERE in `overlayShapeFor`: a non-rect/polygon selector → null.
+// `isV1Shape`) is applied by `overlayShapeFor` (overlay-shape.ts): a non-rect/polygon selector → null.
 
-import { createOverlayLayer, makeClickable, overlayBBox, capLabel, NS, type OverlayViewerLike } from "./overlay-core.js";
+import { createOverlayLayer, makeClickable, overlayBBox, shapeElement, capLabel, NS, type OverlayViewerLike } from "./overlay-core.js";
 import { overlayShapeFor, type OverlayShape } from "./overlay-shape.js";
 import {
   selectorOf,
@@ -73,24 +63,16 @@ export interface OverlayShapeStyle {
  *  created, so there is no second pass to forget, pair by DOM order, or retry after a deferred draw.
  *
  *  THE LOUD CONTRACT survives here: a record the overlay cannot style is a record with no v1 region
- *  geometry, which setAnnotations skips with a LOUD warn (below) — the old "silence is better than a
- *  lie" count-mismatch machinery existed to detect a pairing failure that this design cannot have. */
+ *  geometry, which setAnnotations skips with a LOUD warn (below). */
 export type StyleFor = (annotationId: string, annotation: W3CAnnotation) => OverlayShapeStyle | undefined;
 
 export interface ReadOnlyOverlayController {
   /** Replace the rendered region shapes with those of `annotations` (degenerate → skipped LOUDLY). */
   setAnnotations(annotations: W3CAnnotation[]): void;
-  /** Mark one shape selected (visual state), or clear with null. */
-  setSelected(id: string | null): void;
   /** Subscribe to a user selection (shape click, or null on background click). Returns unsubscribe. */
   onSelect(cb: (id: string | null) => void): () => void;
   /** Remove all drawn shapes. */
   clear(): void;
-}
-
-interface DrawnShape {
-  id: string;
-  svg: SVGSVGElement;
 }
 
 export interface ReadOnlyOverlayOptions {
@@ -102,8 +84,8 @@ export interface ReadOnlyOverlayOptions {
 }
 
 /**
- * Create a read-only DOM-SVG overlay bound to an OSD-like `viewer`. State (the drawn shapes, the
- * selection, the subscribers) lives in this closure — ONE writer. `setAnnotations` clears prior
+ * Create a read-only DOM-SVG overlay bound to an OSD-like `viewer`. State (the roving
+ * set, the subscribers) lives in this closure — ONE writer. `setAnnotations` clears prior
  * shapes, then per annotation: `selectorOf` → `overlayShapeFor`; null is skipped with a LOUD warn
  * (mirroring mount.ts, so a legacy degenerate record diverges visibly, never silently). The draw
  * lifecycle itself is the core's (overlay-core.ts).
@@ -113,8 +95,6 @@ export function createReadOnlyOverlay(
   options: ReadOnlyOverlayOptions = {},
 ): ReadOnlyOverlayController {
   const labelFor = options.labelFor;
-  let shapes: DrawnShape[] = [];
-  let selectedId: string | null = null;
   let seq = 0;
   const selectSubs = new Set<(id: string | null) => void>();
   // The roving set, in draw order — insertion-ordered because Set is, so "next" means the next
@@ -133,7 +113,6 @@ export function createReadOnlyOverlay(
   };
 
   const emitSelect = (id: string | null): void => {
-    selectedId = id;
     for (const cb of selectSubs) cb(id);
   };
 
@@ -152,33 +131,16 @@ export function createReadOnlyOverlay(
 
   const clear = (): void => {
     layer.clear();
-    shapes = [];
     tabbable.clear(); // else the rove set holds detached elements and the tab stop lands on nothing
   };
 
   /** Build the geometry child for a shape, in the svg's bbox-local user space, and make it the hit
    *  target: transparent fill (the interior stays clickable), currentColor stroke, and the V68
    *  click routing (makeClickable owns the pointer-capture workaround). When a per-annotation style
-   *  is in play its numbers override the defaults AT DRAW TIME — the reading-marks post-pass's whole
-   *  job, now intrinsic to the draw. `stroke` stays "currentColor" either way (the hue rides the
+   *  is in play its numbers override the defaults AT DRAW TIME. `stroke` stays "currentColor" either way (the hue rides the
    *  svg's `color`, set by buildOverlaySvg, so the halo and future descendants inherit it). */
   const buildGeometry = (shape: OverlayShape, bbox: Box, id: string, style?: OverlayShapeStyle): SVGElement => {
-    let geom: SVGElement;
-    if (shape.kind === "rect") {
-      const r = document.createElementNS(NS, "rect");
-      r.setAttribute("x", "0");
-      r.setAttribute("y", "0");
-      r.setAttribute("width", String(bbox.w));
-      r.setAttribute("height", String(bbox.h));
-      geom = r;
-    } else {
-      const p = document.createElementNS(NS, "polygon");
-      // Points are shifted into the local bbox-origin user space, then joined into the `points`
-      // ATTRIBUTE via setAttribute — NEVER innerHTML.
-      const pts = shape.points.map((pt) => `${pt.x - bbox.x},${pt.y - bbox.y}`).join(" ");
-      p.setAttribute("points", pts);
-      geom = p;
-    }
+    const geom = shapeElement(shape, bbox);
     geom.setAttribute("fill", style?.fill ?? "rgba(0,0,0,0)"); // transparent fill keeps the interior a hit target
     geom.setAttribute("stroke", "currentColor");
     geom.setAttribute("stroke-width", style?.strokeWidth ?? "1.5");
@@ -198,7 +160,7 @@ export function createReadOnlyOverlay(
     const bbox = overlayBBox(shape);
     // Phase 7 style channel — resolved at draw time, before the geometry is built. The hue lands on
     // the svg's `color`; the geometry (and any future descendant like the halo) inherits it via
-    // `stroke="currentColor"` — the SAME mechanism the old reading-marks post-pass used, now intrinsic.
+    // `stroke="currentColor"`.
     const style = options.styleFor?.(id, annotation);
     const svg = document.createElementNS(NS, "svg");
     // A DOM-safe unique id, so OSD's wrapper is named `overlay-wrapper-archie-region-N` instead of
@@ -245,21 +207,10 @@ export function createReadOnlyOverlay(
   };
 
   const drawShape = (id: string, shape: OverlayShape, annotation: W3CAnnotation): void => {
-    // The core queues the draw until the image opens and replays it (with onDrawn) when it does —
-    // so the shapes/roving bookkeeping below records queued draws exactly as sync ones. The style
-    // resolver runs inside the BUILDER, so a queued replay styles identically to a sync draw — the
-    // old post-pass's "the overlay defers to open, retry in a few frames" race cannot exist.
-    layer.draw({ id, shape, annotation }, (svg) => {
-      shapes.push({ id, svg });
-      applySelectedStyle();
-    });
-  };
-
-  const applySelectedStyle = (): void => {
-    for (const s of shapes) {
-      const geom = s.svg.firstElementChild as SVGElement | null;
-      if (geom) geom.setAttribute("data-selected", String(s.id === selectedId));
-    }
+    // The core queues the draw until the image opens and replays it when it does. The roving
+    // bookkeeping and the style resolver run inside the BUILDER, so a queued replay records and
+    // styles itself identically to a sync draw.
+    layer.draw({ id, shape, annotation });
   };
 
   return {
@@ -271,18 +222,13 @@ export function createReadOnlyOverlay(
         const shape = sel ? overlayShapeFor(sel) : null;
         if (!shape) {
           // Degenerate / non-v1 geometry — skip LOUDLY (mirrors the editor mount). This is the ONLY
-          // way a style cannot be applied (no shape exists to hold it), and it is the loud contract
-          // the old post-pass approximated with its count-mismatch refusal: a visible divergence
-          // beats a silent one. The host's list still shows the note (it reads the log).
+          // way a style cannot be applied (no shape exists to hold it): a visible divergence beats a
+          // silent one. The host's list still shows the note (it reads the log).
           console.warn(`[@render/mount] read-only overlay: record ${id} has no v1 region geometry — shape not rendered`, ann);
           continue;
         }
         drawShape(id, shape, ann);
       }
-    },
-    setSelected(id: string | null): void {
-      selectedId = id;
-      applySelectedStyle();
     },
     onSelect(cb: (id: string | null) => void): () => void {
       selectSubs.add(cb);

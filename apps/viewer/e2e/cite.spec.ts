@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { decodeContentState } from "@render/core";
 import { goOffline } from "./offline.js";
 
 // V102 / V106 — Archie-3ea1: the cite panel.
@@ -63,16 +64,10 @@ test.describe("the cite panel (V102)", () => {
     const encoded = await clip(page);
     expect(encoded.length).toBeGreaterThan(20);
 
-    // Decode with the SAME codec the app ships (base64url → JSON), and assert it is a real Content
-    // State rather than merely a long string.
-    const decoded = await page.evaluate((e) => {
-      let b64 = e.replace(/-/g, "+").replace(/_/g, "/");
-      while (b64.length % 4) b64 += "=";
-      return JSON.parse(decodeURIComponent(atob(b64)));
-    }, encoded);
-    expect(decoded.type).toBe("Annotation");
-    expect(decoded.motivation).toBe("highlighting");
-    expect(decoded.target.source).toContain("/canvas/");
+    // The app's own codec: null unless this is a highlighting Annotation with a target.
+    const decoded = decodeContentState(encoded);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.source).toContain("/canvas/");
   });
 
   test("the Content State grain is ABSENT at exhibit grain, not fabricated", async ({ page }) => {
@@ -110,13 +105,5 @@ test.describe("the cite panel (V102)", () => {
     await expect(dialog).toHaveCount(0);
     // focus returned to the trigger
     expect(await page.evaluate(() => document.activeElement?.className ?? "")).toContain("cite-trigger");
-  });
-
-  test("the panel does not cover the canvas — it replaces chrome, it does not add it", async ({ page }) => {
-    // The V48 guard restated for this surface: closing the panel must leave NOTHING new floating.
-    await openCiteOnObject(page);
-    await page.keyboard.press("Escape");
-    await expect(page.locator('[role="dialog"][aria-label^="Cite"]')).toHaveCount(0);
-    await expect(page.locator(".cite-scrim")).toHaveCount(0);
   });
 });

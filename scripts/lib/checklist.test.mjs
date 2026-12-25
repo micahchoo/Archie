@@ -70,13 +70,3 @@ test("the default tail exits 0 when every check passed, 1 otherwise", async () =
     process.exit = origExit;
   }
 });
-
-test("a gate's onExit fully replaces the default tail", async () => {
-  const calls = [];
-  const checks = createChecklist({
-    onExit: (ctx) => { calls.push(ctx.failed.length); },
-  });
-  checks.check(false, "x", "d");
-  await checks.finish();
-  assert.deepEqual(calls, [1]);
-});

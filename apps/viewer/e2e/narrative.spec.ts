@@ -54,15 +54,20 @@ test.describe("the spine's section labels (V86)", () => {
     // compile time, rendering `Herbal· f1r`. If a separator is present it must have room around it.
     // Read the SEPARATOR too: it is a CSS `::before` on `.obj`, so neither innerText nor textContent
     // sees it. Ask the computed style directly, or this asserts nothing at all.
+    // On `screenshots`, because `voynich-reading`'s labels all contain their section title and so
+    // render no `.obj` to measure.
+    await page.goto("./#/screenshots");
+    await expect(page.locator(".num .obj").first()).toBeVisible();
     const seps = await page.locator(".num .obj").evaluateAll((els) =>
       els.map((e) => ({
         before: getComputedStyle(e, "::before").content,
         text: e.textContent ?? "",
       })));
+    expect(seps.length).toBeGreaterThan(0);
     for (const s of seps) {
       // Whatever the separator is, it must carry its own whitespace — the leading space inside the
       // span was being trimmed at compile time, rendering `Herbal· f1r` at 0.16em letter-spacing.
-      expect(s.before, `separator ${s.before} before "${s.text}" has no leading space`).toMatch(/^"\s|^"[^"]*\s"$|none/);
+      expect(s.before, `separator ${s.before} before "${s.text}" has no leading space`).toMatch(/^"\s|^"[^"]*\s"$/);
     }
   });
 });

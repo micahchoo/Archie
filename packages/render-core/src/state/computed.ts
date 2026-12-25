@@ -39,10 +39,6 @@ import type { Child, Signal } from "./types.js";
 export const UNINITIALIZED = Symbol.for("archie.state/UNINITIALIZED");
 export type UNINITIALIZED = typeof UNINITIALIZED;
 
-export interface ComputedOptions<Value> {
-  isEqual?(a: Value, b: Value): boolean;
-}
-
 export type Computed<Value> = Signal<Value>;
 
 class ComputedImpl<Value> implements Computed<Value>, Child {
@@ -58,19 +54,14 @@ class ComputedImpl<Value> implements Computed<Value>, Child {
   parentSet = new Set<Signal<unknown>>();
 
   private state: Value | UNINITIALIZED = UNINITIALIZED;
-  /** A thrown error is stashed and re-thrown on every subsequent read until a parent changes —
-   *  so a failing derive fails identically for every reader, rather than only the first. */
+  /** A thrown error is stashed and re-thrown on every read until a parent changes, but only once a
+   *  value has been computed: a computed that has never succeeded re-runs derive on each read. */
   private error: null | { thrownValue: unknown } = null;
-
-  private readonly isEqual: (a: Value, b: Value) => boolean;
 
   constructor(
     readonly name: string,
-    private readonly derive: (previousValue: Value | UNINITIALIZED, lastComputedEpoch: number) => Value,
-    options?: ComputedOptions<Value>,
-  ) {
-    this.isEqual = options?.isEqual ?? ((a, b) => equals(a, b));
-  }
+    private readonly derive: (previousValue: Value | UNINITIALIZED) => Value,
+  ) {}
 
   __unsafe__getWithoutCapture(ignoreErrors?: boolean): Value {
     const isNew = this.lastChangedEpoch === GLOBAL_START_EPOCH;
@@ -84,17 +75,13 @@ class ComputedImpl<Value> implements Computed<Value>, Child {
 
     try {
       startCapturingParents(this);
-      const newState = this.derive(this.state, this.lastCheckedEpoch);
+      const newState = this.derive(this.state);
       const wasUninitialized = this.state === UNINITIALIZED;
-      if (wasUninitialized || !this.isEqual(newState, this.state as Value)) {
+      if (wasUninitialized || !equals(newState, this.state)) {
         // Only bump on a real change: an unchanged recompute must not invalidate OUR children.
         // This is what stops a churny upstream atom from cascading through the whole graph.
         this.lastChangedEpoch = getGlobalEpoch();
         this.state = newState;
-      } else if (isNew) {
-        // First evaluation that happened to equal UNINITIALIZED's stand-in can't occur (the
-        // branch above covers it), but a first evaluation still has to leave `isNew` false.
-        this.lastChangedEpoch = getGlobalEpoch();
       }
       this.error = null;
       this.lastCheckedEpoch = getGlobalEpoch();
@@ -131,21 +118,12 @@ class ComputedImpl<Value> implements Computed<Value>, Child {
  * may differ between evaluations (a branch that reads a different atom is tracked correctly).
  *
  * @param name debug label; not unique, not load-bearing
- * @param derive called with the previous value (or `UNINITIALIZED`) and the epoch at which it
- *   was computed. Must be pure with respect to signals — reading is fine, writing is not.
+ * @param derive called with the previous value (or `UNINITIALIZED`). Must be pure with respect to
+ *   signals — reading is fine, writing is not.
  */
 export function computed<Value>(
   name: string,
-  derive: (previousValue: Value | UNINITIALIZED, lastComputedEpoch: number) => Value,
-  options?: ComputedOptions<Value>,
+  derive: (previousValue: Value | UNINITIALIZED) => Value,
 ): Computed<Value> {
-  return new ComputedImpl(name, derive, options);
-}
-
-export function isComputed(value: unknown): value is Computed<unknown> {
-  return value instanceof ComputedImpl;
-}
-
-export function isUninitialized(value: unknown): value is UNINITIALIZED {
-  return value === UNINITIALIZED;
+  return new ComputedImpl(name, derive);
 }

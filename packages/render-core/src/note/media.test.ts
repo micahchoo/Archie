@@ -46,12 +46,6 @@ describe("splitNoteMedia — the author's description survives (V66)", () => {
     ]);
   });
 
-  it("captures a markdown media LINK's label", () => {
-    expect(splitNoteMedia("[Bell, tolling](track.mp3)").media).toEqual([
-      { kind: "audio", url: "track.mp3", alt: "Bell, tolling" },
-    ]);
-  });
-
   it("captures an HTML alt attribute, whatever the attribute order", () => {
     expect(splitNoteMedia('<img alt="A cat" src="c.png">').media).toEqual([{ kind: "image", url: "c.png", alt: "A cat" }]);
     expect(splitNoteMedia('<img src="d.png" alt="A dog">').media).toEqual([{ kind: "image", url: "d.png", alt: "A dog" }]);
@@ -71,9 +65,8 @@ describe("splitNoteMedia — the author's description survives (V66)", () => {
     ]);
   });
 
-  it("does not let an alt containing markdown-ish characters break the split", () => {
-    const r = splitNoteMedia("![a [bracketed] word](a.jpg)");
-    expect(r.media.length + r.text.length).toBeGreaterThan(0); // never throws, never loses the body wholesale
+  it("does not lift an image with a bracketed alt into media — the body stays whole in the prose", () => {
+    expect(splitNoteMedia("![a [bracketed] word](a.jpg)")).toEqual({ media: [], text: "![a [bracketed] word](a.jpg)" });
   });
 });
 

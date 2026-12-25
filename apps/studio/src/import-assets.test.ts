@@ -5,9 +5,8 @@
 // publish exports an assetless zip that still references its images. Store primitives are mocked
 // onto capture arrays (same harness idiom as replace-structure.test.ts).
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { MemoryFilesystem, asExhibitId, asLibraryId, asObjectId } from "@render/core";
+import { MemoryFilesystem, asClientId, asExhibitId, asLibraryId, asObjectId } from "@render/core";
 import { createIngestFlows, type IngestContext } from "./ingest-flows.js";
-import { asClientId } from "@render/core";
 
 const h = vi.hoisted(() => ({
   saved: [] as { kind: "asset" | "thumb" | "original"; slug: string; name: string; text: string }[],
@@ -90,12 +89,6 @@ describe("replaceProjectFrom — carries incoming media bytes into the working s
   it("a source without byte dirs copies nothing and the replace still completes", async () => {
     const flows = createIngestFlows(makeCtx());
     await flows.replaceProjectFrom(loadedLib(), await makeSrcFs({ [`${EX}/manifest.json`]: "{}" }));
-    expect(h.saved).toHaveLength(0);
-  });
-
-  it("no source fs (legacy caller) copies nothing", async () => {
-    const flows = createIngestFlows(makeCtx());
-    await flows.replaceProjectFrom(loadedLib());
     expect(h.saved).toHaveLength(0);
   });
 

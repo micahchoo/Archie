@@ -81,25 +81,25 @@ describe("reconcileSections — create / edit / reorder / delete / un-delete as 
   });
 });
 
-describe("reconcileSections — plural-head GATE (merge contract C4)", () => {
-  /** A log whose key "a" holds a genuine conflict: two concurrent children of the same v1 root. */
-  function conflictedLog(): SectionLog {
-    const { log, record: v1 } = appendNewSection([], { key: sectionKey(ex, "a"), order: "i", objectId: "o1", title: "A", ...stamp() });
-    const child = (n: number, title: string): SectionRecord => ({
-      logicalId: v1.logicalId,
-      rev: mintRevId(1000 + n, () => 0.5),
-      version: 2,
-      parent: v1.rev,
-      modifiedAt: "t",
-      lastEditor: alice,
-      deleted: false,
-      order: v1.order,
-      objectId: v1.objectId,
-      title,
-    });
-    return [...log, child(1, "A mine"), child(2, "A theirs")];
-  }
+/** A log whose key "a" holds a genuine conflict: two concurrent children of the same v1 root. */
+function conflictedLog(): SectionLog {
+  const { log, record: v1 } = appendNewSection([], { key: sectionKey(ex, "a"), order: "i", objectId: "o1", title: "A", ...stamp() });
+  const child = (n: number, title: string): SectionRecord => ({
+    logicalId: v1.logicalId,
+    rev: mintRevId(1000 + n, () => 0.5),
+    version: 2,
+    parent: v1.rev,
+    modifiedAt: "t",
+    lastEditor: alice,
+    deleted: false,
+    order: v1.order,
+    objectId: v1.objectId,
+    title,
+  });
+  return [...log, child(1, "A mine"), child(2, "A theirs")];
+}
 
+describe("reconcileSections — plural-head GATE (merge contract C4)", () => {
   it("an edit to a conflicted section is REFUSED (no append) and reported in `gated`", () => {
     const log = conflictedLog();
     const ws = projected(log);
@@ -128,12 +128,7 @@ describe("reconcileSections — plural-head GATE (merge contract C4)", () => {
 
 describe("workingStructure — plural heads dedupe to ONE row (keyed {#each} safety)", () => {
   it("emits a single Section per conflicted key and flags it", () => {
-    const { log, record: v1 } = appendNewSection([], { key: sectionKey(ex, "a"), order: "i", objectId: "o1", title: "A", ...stamp() });
-    const child = (n: number, title: string): SectionRecord => ({
-      logicalId: v1.logicalId, rev: mintRevId(1000 + n, () => 0.5), version: 2, parent: v1.rev, modifiedAt: "t",
-      lastEditor: alice, deleted: false, order: v1.order, objectId: v1.objectId, title,
-    });
-    const ws = workingStructure([...log, child(1, "A mine"), child(2, "A theirs")], new Set());
+    const ws = projected(conflictedLog());
     expect(ws.sections).toHaveLength(1);
     expect(ws.sections[0]!.id).toBe("a");
     expect(ws.conflicted).toEqual(new Set(["a"]));

@@ -25,7 +25,7 @@ const ONLY_LINK = /^<a\s+href="([^"]+)"[^>]*>(.*?)<\/a>$/i;
  * Inline cites (a link amid other text on a line) and external / cross-library / unknown-slug links stay html.
  */
 export function splitProseCites(html: string, knownSlugs: ReadonlySet<string>): ProseSegment[] {
-  if (typeof html !== "string" || html.length === 0) return [];
+  if (html.length === 0) return [];
   const lines = html.split(BR);
   const out: ProseSegment[] = [];
   let buf: string[] = [];
@@ -50,5 +50,5 @@ export function splitProseCites(html: string, knownSlugs: ReadonlySet<string>): 
     buf.push(line);
   }
   flush();
-  return out.length > 0 ? out : [{ kind: "html", html }];
+  return out;
 }

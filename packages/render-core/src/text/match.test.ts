@@ -25,9 +25,4 @@ describe("matchesTitle — shared title-search primitive (spike-0004 §4)", () =
     expect(matchesTitle("anything", "   ")).toBe(true);
     expect(matchesTitle("", "")).toBe(true);
   });
-
-  it("returns false when the query isn't present", () => {
-    expect(matchesTitle("Coastal Survey", "archive")).toBe(false);
-    expect(matchesTitle("", "x")).toBe(false);
-  });
 });

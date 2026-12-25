@@ -5,8 +5,9 @@
 //   {slug}/canvas/{objId}/annotations.json   — PER-CANVAS heads page (what the manifest links to)
 //   {slug}/annotations/history/{logicalId}.json + index.json   — history sidecar (reload/merge)
 // The zip is the architectural primitive; the GH-Pages Contents-API adapter (~200 LOC, network)
-// is a thin browser layer over the resulting tree. Viewer HTML/JS/CSS are layered on by the app
-// build (Astro) — out of this pure core.
+// is a thin browser layer over the resulting tree. This module also writes the static
+// archival pages, sitemaps and CITATION.cff, and the tree's own viewer (viewer.html + _viewer/) when
+// the app supplies the bundle.
 
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
 import { ZipFilesystem } from "../fs/zip.js";
@@ -408,7 +409,6 @@ async function writeText(dir: FsDirectory, name: string, text: string): Promise<
  * `.nojekyll` is not decoration. GitHub Pages runs Jekyll over a pushed tree by default, and Jekyll
  * EXCLUDES every top-level directory whose name starts with `_` — so `_viewer/` would be silently
  * absent on exactly the host this feature is aimed at, while working perfectly everywhere else.
- * (The repo wrote no `.nojekyll` before this: `grep -rn nojekyll` over the tree was empty.)
  *
  * `skipBytesIfPresent` is the incremental hot path (folder autosave republishes on every save): the
  * bundle is ~1 MB and does not change between saves, so re-writing it per keystroke-save is pure
@@ -636,12 +636,11 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       // as the missing-manifest self-heal below does, and for the same reason.
       if (publishedNow && exhibit.objects.some((o) => o.source.startsWith(ASSET_PREFIX) && !publishedNow.has(o.id))) {
         runAssets = true;
-      } else if (existing && publishedNow) {
-        const published = publishedNow;
+      } else if (publishedNow) {
         manifestExhibit = {
           ...exhibit,
           objects: exhibit.objects.map((o) => {
-            const p = published.get(o.id);
+            const p = publishedNow.get(o.id);
             if (!p) return o; // no prior published projection (e.g. a just-added object) — keep the model
             // The published projection is authoritative for the asset triple — MIRROR it exactly, including
             // its ABSENCES: a working /assets-thumb/ ref or a stale tileSource in the model must be dropped
@@ -701,7 +700,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
               const filesDirName = `${name}_files`;
               await writeTilePyramid(await exDir.getDirectory(filesDirName, { create: true }), sliced.tiles);
               next.tileSource = { ...sliced.descriptor, filesPath: `${baseUrl}${exhibit.slug}/${filesDirName}` };
-            } else if (o.tileSource && isOwnPyramid(o.tileSource, name)) {
+            } else {
               // A preserved pyramid that cannot be carried would name the OLD origin in the new tree —
               // drop it rather than ship the dead ref (the same no-pyramid degraded path as a fresh
               // slice that returned nothing).
@@ -744,11 +743,10 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       );
       manifestExhibit = { ...manifestExhibit, objects };
     }
-    // Resolve in-body `archie:` cites in SECTION prose too — previously ONLY note bodies were rewritten
-    // (rewriteHeadBodies below), so a cite inside a Narrative section shipped a raw `archie:` ref the
-    // Viewer rendered as dead, non-clickable text. Project a COPY for the manifest; the working model's
-    // raw refs stay canonical (loadLibrary doesn't round-trip sections, so this can't corrupt an
-    // Open-zip reload). Broken refs degrade to plain text and report under the section id (no logicalId).
+    // Resolve in-body `archie:` cites in SECTION prose, on a COPY for the manifest: the in-memory working
+    // model keeps its raw refs. A library loaded back from this tree receives the REWRITTEN prose
+    // (sectionsFromManifest reads the Range summary). Broken refs degrade to plain text and report under
+    // the section id (no logicalId).
     if (manifestExhibit.sections?.some((s) => s.prose?.includes("archie:"))) {
       manifestExhibit = {
         ...manifestExhibit,
@@ -819,7 +817,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
 
     // History sidecar (exhibit-level, per logicalId) — the reload/merge + citation target.
     const { index, pages } = toHistory(log, { baseUrl: citeBase, historyBase: historyBaseAbs });
-    const histDir = await (await exDir.getDirectory("annotations", { create: true })).getDirectory("history", { create: true });
+    const annotationsDir = await exDir.getDirectory("annotations", { create: true });
+    const histDir = await annotationsDir.getDirectory("history", { create: true });
     // The discovery index must not reference a page until that page has landed.
     await mapLimit(Object.entries(pages), PUBLISH_CONCURRENCY, async ([logicalId, page]) => {
       await writeJson(histDir, `${logicalId}.json`, page);
@@ -858,7 +857,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       // Archie-viewer convenience index (the legend reads this); pure IIIF consumers use the
       // AnnotationCollections below instead. Three-tier, like exhibits.json for the Gallery.
       await writeJson(exDir, "readings.json", readings);
-      const rdDir = await (await exDir.getDirectory("annotations", { create: true })).getDirectory("readings", { create: true });
+      const rdDir = await annotationsDir.getDirectory("readings", { create: true });
       // One AnnotationCollection per Reading — independent {rid}.json files (readings.json written above); fan out.
       await mapLimit(readings, PUBLISH_CONCURRENCY, async (r) => {
         await writeJson(rdDir, `${r.id}.json`, toReadingCollection(r, collId(r.id)));
@@ -868,8 +867,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       // reading projections that the authored model no longer carries. Leaving the old
       // registry behind makes readExhibitTree treat deleted readings as current.
       await removeIfExists(exDir, "readings.json");
-      const annotationsDir = await getDirOptional(exDir, "annotations");
-      if (annotationsDir) await removeIfExists(annotationsDir, "readings");
+      await removeIfExists(annotationsDir, "readings");
     }
     // Narrative spine as a WADM AnnotationCollection (ADR-0017): each Section ALSO serialized as a
     // `supplementing` annotation, so pure-WADM/IIIF annotation tools (which read AnnotationPages, NOT IIIF
@@ -879,26 +877,25 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // so the prose body gets the same archie:-link rewrite the Range summaries do (above).
     const narrativeColl = sectionsToAnnotationCollection(manifestExhibit, { baseUrl });
     if (narrativeColl) {
-      const annoDir = await exDir.getDirectory("annotations", { create: true });
-      await writeJson(annoDir, "narrative.json", narrativeColl);
+      await writeJson(annotationsDir, "narrative.json", narrativeColl);
     }
     // PERF: per-object pages are independent — each writes its OWN {slug}/canvas/{objId}/ dir and
     // records its OWN `embeds` entries (distinct page ids), so fan them out instead of a per-object
-    // waterfall (the multi-object projection cost the live viewer pays at boot). Kept to one exhibit's
-    // objects at a time (the per-exhibit loop stays serial) to cap concurrent fs handles on the
-    // FSA/OPFS backend. Safe on every backend: every write targets a DISTINCT path, Memory/Zip mutate
+    // waterfall (the multi-object projection cost the live viewer pays at boot). Not bounded per exhibit:
+    // up to PUBLISH_CONCURRENCY exhibits run at once, each fanning out all its objects.
+    // Safe on every backend: every write targets a DISTINCT path, Memory/Zip mutate
     // their shared Map only on distinct keys with no await between check and set, and `brokenLinks.push`
     // / distinct-key `embeds.set` are atomic on the single JS thread.
     await Promise.all(exhibit.objects.map(async (obj) => {
       const canvasId = `${baseUrl}${exhibit.slug}/canvas/${obj.id}`;
       const objDir = await canvasDir.getDirectory(obj.id, { create: true });
-      // Resolve in-body `archie:` links on the consumer projection only (history stays canonical).
       // SELECTOR RESCALE, half 2 of 2 (Archie-4b0a). Applied HERE rather than beside the rebase at
       // `heads` because the factor is per OBJECT and this is the one place the object is known — the
-      // grouping filter above is what turns a canvas IRI back into `obj`.
+      // grouping filter below is what turns a canvas IRI back into `obj`.
       const scale = opts.scaleSelectors?.(exhibit.slug, obj.id) ?? null;
       const projected = heads
         .filter((h) => targetSource(h) === canvasId)
+        // Resolve in-body `archie:` links on the consumer projection only (history stays canonical).
         .map((h) => rewriteHeadBodies(h, exhibit.slug, rw, brokenLinks))
         .map((h) => scaleHeadTarget(h, scale, exhibit.slug, obj.id, unscaledSelectors));
       const fileFor = (r: string | undefined) => (r === undefined ? "annotations.json" : `annotations-${r}.json`);
@@ -981,8 +978,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
   const libViewerBase = viewerBaseAt(0);
   await writeText(root, "index.html", libraryPageHtml(library, { baseUrl, ...(libViewerBase !== undefined ? { viewerBase: libViewerBase } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
-  // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
-  // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
   // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
   // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
   // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
@@ -990,6 +985,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // behind it. `citationCff` returns undefined in that case; no file, no stub.
   const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
   if (cff) await writeText(root, "CITATION.cff", cff);
+  // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
+  // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
   await writeText(root, "sitemap.txt", sitemapTxt(library, baseUrl));
   await writeText(root, "sitemap.xml", sitemapXml(library, baseUrl, opts.publishedAt));
   // Library-level image index (ADR-0023, spike-0004): a cheap always-rewritten projection like
@@ -1164,11 +1161,6 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
     // can use the reporting reader on the original filesystem without modifying its bytes.
     if (annotations.corrupt.length > 0) throw new AnnotationsCorruptError(annotations.corrupt, `exhibit "${card.slug}"`);
     logs[card.slug] = annotations.log;
-    // Sections (narrative Ranges) and readings were NOT recovered here at all — a silent gap in the
-    // publish↔load symmetry this function's own doc comment claims: a narrative exhibit's Ranges
-    // vanished on any load→publish round trip (e.g. gen-published.mts regenerating a dropped zip),
-    // and every reading-scoped note's per-reading annotation page went along with it (toCanvas gates
-    // that split on the reading-id list). Confirmed missing via ISSUES.md Issue 9's showroom assembly.
     const sections = sectionsFromManifest(manifest);
     const readings = (await src.getOptional<Reading[]>(`${card.slug}/readings.json`)) ?? [];
     exhibits.push({

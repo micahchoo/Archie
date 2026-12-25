@@ -1,6 +1,5 @@
 // RecordsDiff — the three-bucket change description tldraw's history is built on, ported for
-// Archie's annotation projection (Archie-69a6 prototype; scouted in
-// `ledgers/RESEARCH-tldraw-source-scout-2026-07-22.md` §2 from
+// Archie's annotation projection (Archie-69a6; from
 // `tldraw/tldraw:packages/store/src/lib/RecordsDiff.ts` — 181 lines, main @ 2026-07-22).
 //
 // WHAT IS DIFFED, AND WHAT IS NOT. tldraw diffs its STORE, and applying a reversed diff writes
@@ -25,13 +24,14 @@ export function emptyDiff<K extends string, R>(): RecordsDiff<K, R> {
   return { added: {} as Record<K, R>, updated: {} as Record<K, [R, R]>, removed: {} as Record<K, R> };
 }
 
-/** True when the diff describes no change. `for-in` with an early return, not `Object.keys().length`
+/** True when the object has any key. `for-in` with an early return, not `Object.keys().length`
  *  — tldraw's `hasAnyKey`, kept for the same reason: this is read on every mutation. */
 function hasAnyKey(obj: object): boolean {
   for (const _ in obj) return true;
   return false;
 }
 
+/** True when the diff describes no change. */
 export function isEmptyDiff<K extends string, R>(diff: RecordsDiff<K, R>): boolean {
   return !hasAnyKey(diff.added) && !hasAnyKey(diff.updated) && !hasAnyKey(diff.removed);
 }
@@ -39,8 +39,8 @@ export function isEmptyDiff<K extends string, R>(diff: RecordsDiff<K, R>): boole
 /**
  * The inverse change: `added` ↔ `removed` swap, and every `[from, to]` becomes `[to, from]`.
  *
- * O(|updated|) — added/removed are handed over by reference (tldraw's RecordsDiff.ts does the same;
- * the returned diff is a fresh object, so no caller can alias its way into the original's buckets).
+ * O(|updated|) — added/removed are shared by reference with the input (tldraw's RecordsDiff.ts does the same),
+ * so never pass the result as a squashRecordDiffsMutable target.
  */
 export function reverseRecordsDiff<K extends string, R>(diff: RecordsDiff<K, R>): RecordsDiff<K, R> {
   const updated = {} as Record<K, [R, R]>;

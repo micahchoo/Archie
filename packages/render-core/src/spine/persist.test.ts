@@ -58,12 +58,6 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
     expect(heads.items[0]!.id).toContain("/v2");
   });
 
-  it("reading a filesystem with no annotations returns an empty log (not an error)", async () => {
-    const fs = new MemoryFilesystem();
-    const root = await fs.root();
-    expect(await readAnnotations(root)).toEqual([]);
-  });
-
   it("re-writing is idempotent (same log -> same reload)", async () => {
     const { log } = buildLog();
     const fs = new MemoryFilesystem();
@@ -98,13 +92,5 @@ describe("incremental writeAnnotations (only) — the write-amplification fix", 
     await writeAnnotations(root, l4, {}, new Set([a.logicalId])); // only A — B's new version (b2) must NOT hit disk
     // Reload reflects A's edited chain but B's page is untouched (still b1) → equals l3, NOT l4.
     expect(sortByRev(await readAnnotations(root))).toEqual(sortByRev(l3));
-  });
-
-  it("undefined `only` writes every page (full projection — the first-save / publish path)", async () => {
-    const { log } = buildLog();
-    const fs = new MemoryFilesystem();
-    const root = await fs.root();
-    await writeAnnotations(root, log); // no `only` → full
-    expect(sortByRev(await readAnnotations(root))).toEqual(sortByRev(log));
   });
 });

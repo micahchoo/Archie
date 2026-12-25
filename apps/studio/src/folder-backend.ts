@@ -3,9 +3,9 @@
 // Each picker returns a FolderBinding (the seam `fs` + a display name + an opaque reopen key), so
 // the binding store and publish flows speak ONE currency (Filesystem) regardless of platform.
 //
-// The browser (FSA) path is byte-for-byte the prior behavior — uuid handle-key + the IndexedDB
-// handle store + a permission gesture on reopen. Tauri is an ADDED branch, gated by isTauri()
-// (false in any browser), whose reopen key is just the absolute path (no IndexedDB, no gesture).
+// Browser (FSA): uuid handle-key + the IndexedDB handle store + a permission gesture on reopen.
+// Tauri (isTauri(), false in any browser): the reopen key is the absolute path — no IndexedDB, no
+// gesture.
 // Mirrors the headless-core / app-glue split documented in binding.ts.
 
 import { FsaFilesystem, type Filesystem } from "@render/core";

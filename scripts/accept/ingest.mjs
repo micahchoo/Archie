@@ -38,11 +38,10 @@ const qs = new URLSearchParams({
 const { results, memory } = await runPage({
   pageUrlPath: `/ingest.html?${qs}`,
   port: VITE_PORT,
-  allow: [CORPUS, WORK],
 });
 
-// MEASURE THE ARTIFACT (.claude/rules/svelte-no-typecheck-net.md general form): the page's own tally
-// and what is on disk are independent claims, and only the second is the deliverable.
+// MEASURE THE ARTIFACT: the page's own tally and what is on disk are independent claims,
+// and only the second is the deliverable.
 const onDisk = await walkTree(WORK);
 await corpusSink.stop();
 await workSink.stop();
@@ -61,5 +60,5 @@ const summary = {
 };
 fs.writeFileSync(path.join(ROOT, "ingest-summary.json"), JSON.stringify(summary, null, 2));
 console.log("\n--- ingest ---");
-console.log(JSON.stringify({ ...summary, memory: { ...summary.memory, timeline: summary.memory.timeline } }, null, 2));
+console.log(JSON.stringify(summary, null, 2));
 process.exit(results?.error ? 1 : 0);

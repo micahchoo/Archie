@@ -6,7 +6,7 @@
 // Run before tagging a new @vN release (see docs/adr/0019, README "Embed an exhibit").
 // `--check` compares without writing and exits 1 on any drift — no baseline file,
 // the source of truth is the package's own dist/.
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
@@ -47,6 +47,5 @@ if (process.argv.includes("--check")) {
 }
 
 rmSync(dest, { recursive: true, force: true });
-mkdirSync(dest, { recursive: true });
 cpSync(src, dest, { recursive: true });
 console.log(`[sync-dist] copied ${src} -> ${dest}`);

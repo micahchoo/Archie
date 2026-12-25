@@ -1,7 +1,10 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { TREE_MIGRATIONS, treeMigrationsSince, migrateTreeDoc, migrationGapMessage, type TreeMigration } from "./tree.js";
-import { migratingJsonSource, type JsonSource } from "../publish/read.js";
+import { fsJsonSource, migratingJsonSource, type JsonSource } from "../publish/read.js";
 import { validateArchieMarker, NotAnArchieLibraryError } from "../publish/marker.js";
+import { loadPortableGallery } from "../publish/portable.js";
+import { publishLibrary, readPublishedExhibit } from "../publish/site.js";
+import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import { SCHEMA_VERSION } from "./migrate.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 
@@ -118,8 +121,8 @@ describe("migratingJsonSource — where migration actually happens on the read p
 
 describe("validateArchieMarker — an older tree opens IFF the registry covers it (Archie-69f9)", () => {
   // These use a v0 marker against the real SCHEMA_VERSION of 1, so nothing is mocked and no constant
-  // is bumped: v0 < v1 is a genuine older-than-reader tree today. When SCHEMA_VERSION rises these
-  // keep working unchanged — the gap simply gets wider.
+  // is bumped: v0 < v1 is a genuine older-than-reader tree today. When SCHEMA_VERSION rises,
+  // the accepting tests must register a migration for every added version.
   afterEach(() => { TREE_MIGRATIONS.length = 0; }); // the registry is a module-level singleton
 
   const treeAt = async (version: number): Promise<MemoryFilesystem> => {
@@ -162,7 +165,6 @@ describe("validateArchieMarker — an older tree opens IFF the registry covers i
     TREE_MIGRATIONS.push(docMigration(1, (p) => p === "exhibits.json", (d) => ({ ...(d as object), migratedBy: "v1" })));
     const fs = await treeAt(0);
     const from = await validateArchieMarker(fs);
-    const { fsJsonSource } = await import("../publish/read.js");
     const src = migratingJsonSource(fsJsonSource(fs), from);
     expect(await src.get("exhibits.json")).toEqual({ exhibits: [], migratedBy: "v1" });
     // And a document the migration doesn't claim is untouched.
@@ -171,15 +173,11 @@ describe("validateArchieMarker — an older tree opens IFF the registry covers i
 });
 
 describe("the WIRING carries a migration through a real production read path (Archie-69f9)", () => {
-  // Everything above tests the mechanism. This tests that it is actually PLUGGED IN — the distinction
-  // that `[[svelte-no-typecheck-net]]` is about, and that bit this very ticket's sibling earlier today:
-  // a gate can be correct and measure nothing. Red-green: reverting either `migratedFsJsonSource` call
-  // site to a plain `fsJsonSource` turns these red.
+  // Everything above tests the mechanism; this tests that it is PLUGGED IN. Red-green: reverting either
+  // `migratedFsJsonSource` call site to a plain `fsJsonSource` turns these red.
   afterEach(() => { TREE_MIGRATIONS.length = 0; });
 
   const publishedThenDowngraded = async (): Promise<MemoryFilesystem> => {
-    const { publishLibrary } = await import("../publish/site.js");
-    const { asExhibitId, asLibraryId, asObjectId } = await import("../wadm/brand.js");
     const fs = new MemoryFilesystem();
     await publishLibrary(
       fs,
@@ -205,7 +203,6 @@ describe("the WIRING carries a migration through a real production read path (Ar
   };
 
   it("loadPortableGallery migrates exhibits.json on an older tree", async () => {
-    const { loadPortableGallery } = await import("../publish/portable.js");
     const fs = await publishedThenDowngraded();
     // An ungated reader on an OLDER tree with nothing registered gets the reader-facing refusal, not
     // an internal invariant error — the distinction the wiring test forced into existence.
@@ -222,7 +219,6 @@ describe("the WIRING carries a migration through a real production read path (Ar
   it("readPublishedExhibit migrates a per-exhibit manifest on an older tree", async () => {
     // A different seam AND a different document kind (a path-matched manifest, not the root index) —
     // so this doesn't merely re-test the previous line through another name.
-    const { readPublishedExhibit } = await import("../publish/site.js");
     const fs = await publishedThenDowngraded();
 
     TREE_MIGRATIONS.push(docMigration(1, (p) => p === "a/manifest.json", (d) => {
@@ -239,7 +235,6 @@ describe("the WIRING carries a migration through a real production read path (Ar
   it("a CURRENT tree is untouched by a registered migration — the version, not the registry, decides", async () => {
     // The other direction. Without this, a wiring that migrated unconditionally would pass both tests
     // above while corrupting every normal library.
-    const { loadPortableGallery } = await import("../publish/portable.js");
     const fs = await publishedThenDowngraded();
     const root = await fs.root();
     const w = await (await root.getFile("archie.json", { create: true })).writable();

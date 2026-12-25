@@ -1,6 +1,6 @@
 // Note→section attribution field (Archie-6b8e) — the `section` field's full path through the
 // spine, mirroring `reading`: append* ops, serialize/deserialize round-trip, resolveConflict
-// C14 disposition. NEW file — existing suites (log/merge/serialize/deserialize) untouched.
+// C14 disposition.
 
 import { describe, it, expect } from "vitest";
 import { asClientId, asLogicalId } from "../wadm/brand.js";

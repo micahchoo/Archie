@@ -92,17 +92,14 @@ function dedupe(log: AnnotationLog): AnnotationRecord[] {
  *  heads page then omits `created` rather than inventing one). Plural roots per logicalId CAN
  *  arise from the append family: appendNew accepts a caller-supplied logicalId, so cross-copy
  *  adoption creates a second `parent: null` root for the same id (pinned by merge-contract
- *  C9/C18). The tiebreak handles that deterministically: earliest `modifiedAt` wins, ties
- *  broken by lowest `rev`. */
+ *  C9/C18); the earliest `modifiedAt` wins. */
 function rootCreatedAt(log: AnnotationLog): Map<LogicalId, IsoDateTime> {
-  const roots = new Map<LogicalId, AnnotationRecord>();
-  for (const r of dedupe(log)) {
-    if (r.parent !== null) continue;
-    const cur = roots.get(r.logicalId);
-    if (cur === undefined || r.modifiedAt < cur.modifiedAt || (r.modifiedAt === cur.modifiedAt && r.rev < cur.rev)) roots.set(r.logicalId, r);
-  }
   const out = new Map<LogicalId, IsoDateTime>();
-  for (const [lid, r] of roots) out.set(lid, r.modifiedAt);
+  for (const r of log) {
+    if (r.parent !== null) continue;
+    const cur = out.get(r.logicalId);
+    if (cur === undefined || r.modifiedAt < cur) out.set(r.logicalId, r.modifiedAt);
+  }
   return out;
 }
 
@@ -151,9 +148,8 @@ function citationIds(log: AnnotationLog, baseUrl: string): Map<RevId, string> {
 }
 
 /** Build a base WADM Annotation from a record with an explicit id. Pure (no link-outs). */
-export function recordToAnnotation(record: AnnotationRecord, id: string, withContext = false): ArchieAnnotation {
-  const ann: ArchieAnnotation = {
-    ...(withContext ? { "@context": WADM_CONTEXT } : {}),
+export function recordToAnnotation(record: AnnotationRecord, id: string): ArchieAnnotation {
+  return {
     id,
     type: "Annotation",
     target: record.target,
@@ -161,7 +157,6 @@ export function recordToAnnotation(record: AnnotationRecord, id: string, withCon
     ...(record.body !== undefined ? { body: record.body } : {}),
     ...(record.motivation !== undefined ? { motivation: record.motivation } : {}),
   };
-  return ann;
 }
 
 // EXHAUSTIVENESS GUARD (rule render-core-data-integrity #3) for `recordsToWorking` below — the
@@ -171,19 +166,18 @@ export function recordToAnnotation(record: AnnotationRecord, id: string, withCon
 // the editing surface carries it (reading/section/emphasis/wholeObject/geo all had to be added by
 // hand before this guard existed — section was the one that nearly slipped, Archie-42f3). ONE
 // definition guards BOTH callers: AnnotationSession.workingAnnotations (over the log heads)
-// and AnnotationUndoManager.workingAnnotations (over the undo-aware overlay) — they used to be a
-// line-for-line mirror held in step by a duplicate of this sentinel.
+// and AnnotationUndoManager.workingAnnotations (over the undo-aware overlay).
 const _workingAnnotationCarry = {
   target: "carry", // recordToAnnotation
   modifiedAt: "carry", // recordToAnnotation → `modified`
   body: "carry", // recordToAnnotation
   motivation: "carry", // recordToAnnotation
   logicalId: "carry", // becomes the working annotation's stable `id` (recordToAnnotation id param)
-  reading: "carry", // re-attached as archie:reading below
-  section: "carry", // re-attached as archie:section below (Archie-6b8e attribution, Archie-42f3)
-  emphasis: "carry", // re-attached as archie:emphasis below
-  wholeObject: "carry", // re-attached as archie:wholeObject below (only when true — byte-stable)
-  geo: "carry", // re-attached as archie:geo below
+  reading: "carry", // archie:reading via withExtensions
+  section: "carry", // archie:section via withExtensions (Archie-6b8e attribution, Archie-42f3)
+  emphasis: "carry", // archie:emphasis via withExtensions
+  wholeObject: "carry", // archie:wholeObject via withExtensions (only when true — byte-stable)
+  geo: "carry", // archie:geo via withExtensions
   rev: { drop: "DAG node id — the working surface keys by logicalId; versioned ids are the publish projection (toHeadsPage)" },
   version: { drop: "citation ordinal — publish-projection concern, not part of the editing surface" },
   parent: { drop: "DAG topology — the working surface reads heads only" },
@@ -197,21 +191,13 @@ void _workingAnnotationCarry; // zero-runtime: exists only to break the build on
  * WORKING projection: records → the W3CAnnotation surface the editing surface draws, keyed by the
  * stable LOGICAL id (so selection survives version bumps — distinct from the versioned citation ids
  * of the publish projection, toHeadsPage). Shared by `AnnotationSession` (over its head records) and
- * `AnnotationUndoManager` (over its undo-aware composition) — the two used to be a line-for-line
- * mirror; the carry sentinel above guards THIS single definition for both. Each caller picks its own
- * head source: the session projects `this.heads()`, the undo manager projects `this.notes()` so an
- * undone delete re-shows the reinstated record.
+ * `AnnotationUndoManager` (over its undo-aware composition); the carry sentinel above guards
+ * THIS single definition for both. Each caller picks its own head source: the session projects
+ * `this.heads()`, the undo manager projects `this.notes()` so an undone delete re-shows the
+ * reinstated record.
  */
 export function recordsToWorking(records: AnnotationRecord[]): W3CAnnotation[] {
-  return records.map((record) => {
-    const ann = recordToAnnotation(record, record.logicalId);
-    if (record.reading !== undefined) (ann as unknown as Record<string, unknown>)[ARCHIE_READING] = record.reading;
-    if (record.section !== undefined) (ann as unknown as Record<string, unknown>)[ARCHIE_SECTION] = record.section;
-    if (record.emphasis !== undefined) (ann as unknown as Record<string, unknown>)[ARCHIE_EMPHASIS] = record.emphasis;
-    if (record.wholeObject === true) (ann as unknown as Record<string, unknown>)[ARCHIE_WHOLE_OBJECT] = true;
-    if (record.geo !== undefined) (ann as unknown as Record<string, unknown>)[ARCHIE_GEO] = record.geo;
-    return ann;
-  });
+  return records.map((record) => withExtensions(recordToAnnotation(record, record.logicalId), record));
 }
 
 function withProvLink(ann: ArchieAnnotation, parent: RevId | null, ids: Map<RevId, string>): ArchieAnnotation {
@@ -259,18 +245,12 @@ function withDagMeta(ann: ArchieAnnotation, record: AnnotationRecord): ArchieAnn
   a[ARCHIE_PARENT] = record.parent; // RevId | null
   if (record.mergeParents !== undefined && record.mergeParents.length > 0) a[ARCHIE_MERGE_PARENTS] = record.mergeParents;
   if (record.deleted) a[ARCHIE_DELETED] = true;
-  if (record.reading !== undefined) a[ARCHIE_READING] = record.reading;
-  if (record.section !== undefined) a[ARCHIE_SECTION] = record.section;
-  if (record.emphasis !== undefined) a[ARCHIE_EMPHASIS] = record.emphasis;
-  if (record.wholeObject === true) a[ARCHIE_WHOLE_OBJECT] = true;
-  if (record.geo !== undefined) a[ARCHIE_GEO] = record.geo;
-  return ann;
+  return withExtensions(ann, record);
 }
 
 /**
- * Embed a head annotation's Archie extension fields — ONE cast site for all of them (was five
- * near-identical `withX` mutators, each carrying its own `as unknown as Record` cast). Each field
- * is emitted ONLY when set, so notes without it stay byte-identical (a pure consumer ignores every
+ * Embed an annotation's Archie extension fields — ONE cast site for all of them. Each field is
+ * emitted ONLY when set, so notes without it stay byte-identical (a pure consumer ignores every
  * `archie:` key; `emphasisOf`/`geoOf` read absence as the default). `archie:layers` is NO LONGER
  * emitted: the ADR-0007 contraction landed — legacy layers fold into Tags at the load boundary
  * (deserialize.ts), so no record past load carries `layers` to serialize.
@@ -363,10 +343,6 @@ export interface HistoryOutput {
 }
 
 /**
- * The history sidecar: a per-logicalId AnnotationPage holding the FULL version chain
- * (citation-dereference targets) plus an index mapping logicalId -> page url.
- */
-/**
  * Group a log's deduped records by logicalId, each list sorted oldest-first (version, then rev as the
  * tiebreak for concurrent same-version revisions). This IS a note's biography.
  *
@@ -385,6 +361,10 @@ export function recordsByLogicalId(log: AnnotationLog): Map<LogicalId, Annotatio
   return byLogical;
 }
 
+/**
+ * The history sidecar: a per-logicalId AnnotationPage holding the FULL version chain
+ * (citation-dereference targets) plus an index mapping logicalId -> page url.
+ */
 export function toHistory(log: AnnotationLog, opts: SerializeOptions = {}): HistoryOutput {
   const baseUrl = opts.baseUrl ?? "";
   const historyBase = opts.historyBase ?? "annotations/history/";

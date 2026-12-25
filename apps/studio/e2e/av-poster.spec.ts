@@ -105,10 +105,10 @@ test.describe("AV poster extraction against really-decoded media (Archie-0c7f)",
     expect(m.r, `mean red ${m.r} (painted ${FILL.r})`).toBeGreaterThan(120);
     expect(m.b, `mean blue ${m.b} (painted ${FILL.b})`).toBeGreaterThan(80);
 
-    // Duration is BEST-EFFORT here and deliberately not asserted: a MediaRecorder webm carries no
-    // container duration, so video.duration reads Infinity and the probe correctly REFUSES to store
+    // No particular duration is asserted, only that Infinity is not stored: a MediaRecorder webm carries
+    // no container duration, so video.duration reads Infinity and the probe correctly REFUSES to store
     // it (storing it would print "Infinity" at a reader). A real muxed file does carry one. Recording
     // the reason so nobody later "fixes" this by asserting a duration and gets a confusing red.
-    expect(result.duration === undefined || result.duration > 0).toBe(true);
+    expect(result.duration === undefined || Number.isFinite(result.duration)).toBe(true);
   });
 });

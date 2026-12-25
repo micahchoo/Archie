@@ -95,11 +95,12 @@ describe("offline resources", () => {
     root.querySelector<HTMLButtonElement>(".archie-note-card__expand")!.click();
     const oldAudio = media(root);
     const oldNoteVideo = root.querySelector<HTMLVideoElement>(".archie-note-sheet video")!;
+    expect(oldNoteVideo).not.toBeNull();
     const pause = vi.spyOn(oldAudio, "pause");
     el.offline = true;
     expect(pause).toHaveBeenCalled();
     expect(oldAudio.hasAttribute("src")).toBe(false);
-    if (oldNoteVideo) expect(oldNoteVideo.hasAttribute("src")).toBe(false);
+    expect(oldNoteVideo.hasAttribute("src")).toBe(false);
     await wait(() => expect(media(root)).not.toBeNull());
     expect(media(root)).not.toBe(oldAudio);
     expect(media(root).paused).toBe(true);

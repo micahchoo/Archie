@@ -43,41 +43,36 @@ fn stage_and_commit(
     repo: &git2::Repository,
     base: Option<git2::Oid>,
 ) -> Result<git2::Oid, DeployError> {
-    let commit_oid = {
-        let mut index = repo.index().map_err(push_err)?;
-        // `*` stages every path under the work tree recursively; libgit2 never adds the `.git` dir.
-        index
-            .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
-            .map_err(push_err)?;
-        index.write().map_err(push_err)?;
-        let tree_oid = index.write_tree().map_err(push_err)?;
-        let tree = repo.find_tree(tree_oid).map_err(push_err)?;
+    let mut index = repo.index().map_err(push_err)?;
+    index
+        .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
+        .map_err(push_err)?;
+    index.write().map_err(push_err)?;
+    let tree_oid = index.write_tree().map_err(push_err)?;
+    let tree = repo.find_tree(tree_oid).map_err(push_err)?;
 
-        let sig = git2::Signature::now(COMMIT_NAME, COMMIT_EMAIL).map_err(push_err)?;
-        // Parent the commit on the fetched remote tip when there is one — and an explicit local ref
-        // name (`gh-pages`, not HEAD's default branch, which the spike found unreliable). The parent
-        // is irrelevant to ref acceptance (the push is forced, `+` below); it exists purely for pack
-        // negotiation: libgit2's push hides every advertised remote ref from the pack revwalk, but a
-        // hidden oid it can't find in the local odb is silently skipped (push.c queue_objects), so a
-        // parentless commit re-ships every blob on every deploy while a parented one ships only the
-        // changed objects.
-        let parents: Vec<git2::Commit> = base
-            .iter()
-            .filter_map(|oid| repo.find_commit(*oid).ok())
-            .collect();
-        let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
-        repo.commit(
-            Some(LOCAL_PUSH_REF),
-            &sig,
-            &sig,
-            COMMIT_MESSAGE,
-            &tree,
-            &parent_refs,
-        )
-        .map_err(push_err)?
-    };
-
-    Ok(commit_oid)
+    let sig = git2::Signature::now(COMMIT_NAME, COMMIT_EMAIL).map_err(push_err)?;
+    // Parent the commit on the fetched remote tip when there is one — and an explicit local ref
+    // name (`gh-pages`, not HEAD's default branch, which the spike found unreliable). The parent
+    // is irrelevant to ref acceptance (the push is forced, `+` below); it exists purely for pack
+    // negotiation: libgit2's push hides every advertised remote ref from the pack revwalk, but a
+    // hidden oid it can't find in the local odb is silently skipped (push.c queue_objects), so a
+    // parentless commit re-ships every blob on every deploy while a parented one ships only the
+    // changed objects.
+    let parents: Vec<git2::Commit> = base
+        .iter()
+        .filter_map(|oid| repo.find_commit(*oid).ok())
+        .collect();
+    let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
+    repo.commit(
+        Some(LOCAL_PUSH_REF),
+        &sig,
+        &sig,
+        COMMIT_MESSAGE,
+        &tree,
+        &parent_refs,
+    )
+    .map_err(push_err)
 }
 
 /// Fetch `branch`'s current tip into the staging repo and return it, so `stage_and_commit` can
@@ -133,7 +128,6 @@ fn push_tree_to_url(
 ) -> Result<PushResult, DeployError> {
     let git_repo = git2::Repository::init(Path::new(dir)).map_err(push_err)?;
 
-    // Anonymous remote: not persisted to .git/config, so nothing about this push touches disk state.
     let mut remote = git_repo.remote_anonymous(url).map_err(push_err)?;
 
     let base = fetch_base(&git_repo, &mut remote, branch, token);
@@ -217,11 +211,7 @@ mod tests {
         // With no fetched base it's a root commit (no parents) with the fixed publish identity.
         assert_eq!(commit.parent_count(), 0, "first publish (no base) is a parent-less commit");
         assert_eq!(commit.author().name(), Some(COMMIT_NAME));
-        assert_eq!(commit.author().email(), Some(COMMIT_EMAIL));
-
-        // commitSha is the oid we return to JS.
-        assert_eq!(PushResult { commit_sha: oid.to_string() }.commit_sha, oid.to_string());
-    }
+        assert_eq!(commit.author().email(), Some(COMMIT_EMAIL));    }
 
     /// Archie-35ad acceptance, measured against a LOCAL BARE repo as the remote: the first push
     /// ships the full pack; a second push with one changed blob ships only the new objects. The

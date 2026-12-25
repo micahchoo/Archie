@@ -1,7 +1,7 @@
 // Synthetic-video harness driver — the REAL-Chromium leg of Archie-e870 gap 2.
 //
-// Every test of the browser transcode seam (`apps/studio/src/video-transcode-web.ts`) runs under
-// jsdom, which has no WebCodecs, so `mediabunny` is mocked everywhere and nothing proved that real
+// Every test of the browser transcode seam (`apps/studio/src/video-transcode-web.ts`) runs in
+// Node, which has no WebCodecs, so `mediabunny` is mocked everywhere and nothing proved that real
 // Chromium produces a PLAYABLE file. This driver runs one end-to-end pass in actual Chromium:
 // synthesized source (canvas.captureStream + MediaRecorder + an oscillator) → the REAL
 // `transcodeVideoInBrowser()` → and the output is then DECODED two independent ways (mediabunny's
@@ -104,13 +104,13 @@ const checks = [];
 const check = (name, ok, detail) => checks.push({ name, ok, detail });
 
 check("real WebCodecs realm", result.caps?.webCodecsPresent === true, `caps=${JSON.stringify(result.caps)}`);
-check("a target was resolved", !!result.target, `${result.target ? result.target.codec : "null"}`);
 check("progress flowed through the real conversion", (result.transcode?.progressCalls ?? 0) > 0 && result.transcode.lastProgress > 0,
   `${result.transcode?.progressCalls} ticks, last=${result.transcode?.lastProgress}`);
-check("output demuxes with a video track", result.decode?.decodable === true, `codec=${result.decode?.codec}`);
 check("frames actually decode (WebCodecs)", (result.decode?.framesDecoded ?? 0) >= 5,
   `${result.decode?.framesDecoded} frames, first t=${result.decode?.first?.t?.toFixed(2)}s, last t=${result.decode?.last?.t?.toFixed(2)}s`);
-check("decoded picture is sized like the source", result.decode?.width > 0 && result.decode?.height > 0,
+check("decoded picture is sized like the source",
+  result.decode?.height === Math.min(result.source.height, result.target.maxHeight) &&
+    Math.abs(result.decode.width / result.decode.height - result.source.width / result.source.height) < 0.02,
   `${result.decode?.width}x${result.decode?.height} from ${result.source?.width}x${result.source?.height}`);
 check("output duration is a real ~3s file", result.decode?.durationSec > 0.6 * 3 && result.decode?.durationSec < 1.6 * 3,
   `${result.decode?.durationSec?.toFixed(2)}s`);

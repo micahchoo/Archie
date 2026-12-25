@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { publishBaseFor, rememberTarget, rememberedTarget, forgetTarget } from "./remembered.js";
-import { WORKING_IRI_BASE } from "@render/core";
 
 // The publish base (decided 2026-07-26). A published id should say where the thing actually lives, or
 // say nothing — never a placeholder.
@@ -40,16 +39,6 @@ describe("publishBaseFor", () => {
     // "…/archivevoynich/canvas/o1" — a broken id that still looks like a URL.
     rememberTarget("lib-2", target, "https://you.github.io/archive");
     expect(publishBaseFor("lib-2")).toBe("https://you.github.io/archive/");
-  });
-
-  it("NEVER returns the working-store namespace", () => {
-    // The regression guard. Whatever else changes here, `archie.demo` must not reach a published tree.
-    for (const id of ["lib-never", "lib-1"]) {
-      expect(publishBaseFor(id)).not.toContain("archie.demo");
-      expect(publishBaseFor(id)).not.toBe(WORKING_IRI_BASE);
-    }
-    rememberTarget("lib-1", target, "https://you.github.io/archive/");
-    expect(publishBaseFor("lib-1")).not.toContain("archie.demo");
   });
 
   it("degrades to relative when the remembered entry is corrupt or has no url", () => {

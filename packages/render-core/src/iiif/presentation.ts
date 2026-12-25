@@ -150,3 +150,8 @@ export interface IIIFCollection extends IIIFRightsProps {
 export function langMap(value: string): LangMap {
   return { none: [value] };
 }
+
+/** First value of a IIIF language map (Archie writes single-language `none` maps). */
+export function unLang(m: LangMap): string {
+  return Object.values(m)[0]?.[0] ?? "";
+}

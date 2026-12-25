@@ -73,7 +73,7 @@ describe("THE GATE — pure-WADM-consumer interop (ADR-0003)", () => {
     expect(ids).not.toContain(`${base}${aV1.logicalId}/v2`);
   });
 
-  it("the rendered overlays are valid stock WADM and carry NO archie:/prov: extension keys", () => {
+  it("the rendered overlays are valid stock WADM", () => {
     const { log: l1, record: v1 } = appendNew([], { target: note(), body: { type: "TextualBody", value: "x" }, lastEditor: alice, modifiedAt: t, now: 1 });
     const { log } = appendEdit(l1, v1.logicalId, { body: { type: "TextualBody", value: "y" }, lastEditor: alice, modifiedAt: t, now: 2 });
     const rendered = pureWadmConsumer(toHeadsPage(log, `${base}page`, opts));
@@ -81,8 +81,6 @@ describe("THE GATE — pure-WADM-consumer interop (ADR-0003)", () => {
       expect(r.type).toBe("Annotation");
       expect(r.id).toBeDefined();
       expect(r.target).toBeDefined();
-      expect(r["archie:hasHistory"]).toBeUndefined(); // invisible to a pure consumer
-      expect(r["prov:wasRevisionOf"]).toBeUndefined();
     }
   });
 

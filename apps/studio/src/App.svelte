@@ -10,8 +10,6 @@
   // layers in the WADM form → publish to .archie.zip. Logic lives in core; this is the thin shell.
   import { onMount, tick } from "svelte";
   import { lazyComponent } from "./lazy.svelte.js";
-  // The readings RAIL that floated over the canvas is RETIRED from the editor (Archie-b671): its controls
-  // live as the Readings panel in the navigator's "This object" zone (Archie-d48e — see the body markup).
   import SafetyState from "./SafetyState.svelte";
   // Canvas is lazy-loaded (see CanvasComp below) — it pulls OpenSeadragon + Annotorious, the studio's
   // largest dependency, and Studio boots into the library view that never mounts it. Keeping it out of
@@ -20,14 +18,8 @@
   // Publish (the merged chooser + wizard surface, Archie-1921) is lazy-loaded with the publish flows
   // (ensurePub) — see PublishComp below.
   import LibraryHome from "./LibraryHome.svelte";
-  // CmdK is lazy-loaded on first open (see CmdKComp below). Cite-by-image is CmdK's internal Browse tab
-  // now (Archie-5968) — the old standalone MediaPicker surface was already orphaned and is deleted.
+  // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorComp below (kept out of the startup bundle).
-  // The scoped add-media chooser (Archie-56cf): the SAME dialog LibraryHome uses to mint exhibits,
-  // opened here in "add-to-exhibit" scope so the overview Add-media plate + the editor "+ Add media"
-  // button funnel every "bring something in" through one surface (folder / IIIF / Map). It absorbed the
-  // retired AddMapModal's Map path, so there is no longer a standalone map modal to lazy-load.
-  // NarrativeEditor (narrative panel) is lazy-loaded — see NarrativeEditorComp below.
   import HelpMenu from "./HelpMenu.svelte";
   // Settings' diagnostics readouts (L4) — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
@@ -47,7 +39,7 @@
     AnnotationSession, asClientId, encodeLinkRef, stripMarkdown, onEpochChange,
     timeFragmentValue, mediaFragmentValue, parseTimeFragment, importTranscript, thumbnailUrl,
     tagsOf, workingToLibrary, resolveLayoutType,
-    READING_PALETTE as CORE_READING_PALETTE,
+    READING_PALETTE,
     DZI_TILE_SIZE,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
@@ -101,7 +93,6 @@
     buildCsvTemplate,
     csvHeaderConforms,
     parseCsv,
-    type CsvColumnMapping,
     type CsvPendingNote,
   } from "./csv-import.js";
   // The per-exhibit session state machine (session lifecycle + atomic open) — the DOMINO cut.
@@ -553,8 +544,6 @@
   // --- Destructive removes (Archie-3f4c). Object → tombstone its notes (ADR-0003 append-only; recoverable
   // via history, orphaned tombstones don't project), then drop the object. Exhibit → clear its annotation
   // log, then drop it; the LAST exhibit leaves a truly-empty library (no DEFAULT_EXHIBITS reseed). ---
-  // Tombstone an object's notes (ADR-0003 append-only; recoverable via history) then drop it from meta. The
-  // shared core: removeCurrentObject navigates afterwards; the overview pencil's removeObjectById stays put.
   /**
    * The logicalIds of an object's live notes, deduped (Archie-7e5b S3b).
    *
@@ -562,7 +551,7 @@
    * loop over it would call `deleteNote` on the same logicalId twice. Dedupe at the source.
    */
   function liveNoteIdsOn(objId: string): LogicalId[] {
-    return liveNoteIdsOnCanvas(sess.session.notes(), vs.canvasIdOf(objId), (t) => srcOf(t as never)) as LogicalId[];
+    return liveNoteIdsOnCanvas(sess.session.notes(), vs.canvasIdOf(objId), srcOf) as LogicalId[];
   }
 
   /**
@@ -592,7 +581,7 @@
     };
   }
 
-  async function deleteObjectNotesAndMeta(objId: string) {
+  function tombstoneObject(objId: string) {
     undoWire.batch(() => { for (const id of liveNoteIdsOn(objId)) undoWire.deleteNote(id); });
     // Tag the incremental mirror BEFORE removeObject so the trigger it fires (via onAfterPersist) sees the
     // removal: rewrite the exhibit's manifest AND prune the object's orphaned tree files (spike-0002). The
@@ -600,6 +589,10 @@
     const gone = vs.OBJECTS.find((o) => o.id === objId);
     const assetName = gone && isAsset(gone.source) ? gone.source.slice(ASSET_PREFIX.length) : undefined;
     bnd.markObjectRemoved(vs.currentSlug, objId, assetName);
+  }
+  // Shared core: removeCurrentObject navigates afterwards; the overview pencil's removeObjectById stays put.
+  async function deleteObjectNotesAndMeta(objId: string) {
+    tombstoneObject(objId);
     await lib.removeObject(vs.currentSlug, objId);
   }
   async function removeCurrentObject() {
@@ -642,12 +635,8 @@
       slugs,
     );
   }
-  // Singular delete delegates to the bulk helper so there is exactly ONE teardown definition.
-  async function removeExhibitById(slug: string) {
-    await removeExhibitsById([slug]);
-  }
   async function removeCurrentExhibit() {
-    await removeExhibitById(vs.currentSlug);
+    await removeExhibitsById([vs.currentSlug]);
     vs.view = "library";
   }
   // --- The KEYSTONE matched-pair cue state (staging spec §3 / §7). The leading published surface is a pure
@@ -689,8 +678,8 @@
     if (v.markSeen) markFirstAddSeen(vs.currentSlug);
   }
   // The last→0 confirm resolved "Remove": commit the clear (the front door reverts to the grid; the
-  // NarrativeEditor's empty state then shows the "Narrative cleared…" copy). A pending FIRST-ADD cue can't
-  // coexist with a clear, but defensively drop it.
+  // NarrativeEditor's empty state then shows the "Narrative cleared…" copy). The first-add cue may still be
+  // showing; drop it, because it is no longer true.
   function confirmClear() {
     if (!pendingClear) return;
     lib.patchExhibit(pendingClear.slug, { sections: [] });
@@ -827,7 +816,7 @@
   // inside this exhibit at a non-library scale.
   async function gotoPlace(place: Place) {
     if (place.kind === "library") {
-      if (vs.view !== "library") await backToLibrary(); else vs.view = "library";
+      if (vs.view !== "library") await backToLibrary();
       return;
     }
     if (vs.view === "library" || vs.currentSlug !== place.slug) await openExhibit(place.slug); // lands overview (#2)
@@ -898,11 +887,6 @@
     } catch { /* private mode — size simply resets next load, harmless */ }
   }
 
-  // The editor sidebar is now two labeled, always-visible SCOPE ZONES (Archie-5e96) — an "Exhibit" zone
-  // (the narrative spine) above a "This object" zone (readings, notes, detail). Sticky zone headers hold the
-  // boundary while the object zone scrolls. The old exclusive Narrative/Notes accordion (openPanel /
-  // togglePanel / openPanelTo) is retired: both scopes are present at once, so nothing to expand or reveal.
-
   // "Done" on the note editor: commit any uncommitted comment text (edits already autosave live, but a click
   // might not have blurred the textarea first), then deselect → the note's inspector card collapses back to
   // its header.
@@ -958,9 +942,9 @@
     const r = selectAllIds(rangeIds()); // all VISIBLE when filtered; the full set when not
     selection = r.selection; selAnchor = r.anchor;
   }
-  // Bulk delete — ONE persist + ONE mirror (spike-0002 dirty-set coalesces N removedObjects). Mirrors
-  // deleteObjectNotesAndMeta per id (tombstone notes + markObjectRemoved for orphan cleanup) BUT batches
-  // the meta mutation into the single lib.removeObjects call, instead of N awaited removeObject writes.
+  // Bulk delete — ONE persist + ONE mirror (spike-0002 dirty-set coalesces N removedObjects): tombstones
+  // each object, then batches the meta mutation into the single lib.removeObjects call, instead of N
+  // awaited removeObject writes.
   async function bulkRemove(ids: ReadonlySet<string>) {
     // Canonical order, NOT rangeIds(): a delete must honor the whole selection even when a live
     // search filter hides some selected plates — visible-order here would silently skip them.
@@ -972,12 +956,7 @@
     // the third object would leave the first two's notes tombstoned with no meta mutation at all.
     const blocking = conflictsBlockingRemoval(list);
     if (blocking.length > 0) { refuseForConflicts(blocking, list.length === 1 ? "That item" : "One of the selected items"); return; }
-    for (const objId of list) {
-      undoWire.batch(() => { for (const id of liveNoteIdsOn(objId)) undoWire.deleteNote(id); });
-      const gone = vs.OBJECTS.find((o) => o.id === objId);
-      const assetName = gone && isAsset(gone.source) ? gone.source.slice(ASSET_PREFIX.length) : undefined;
-      bnd.markObjectRemoved(vs.currentSlug, objId, assetName); // per-id orphan cleanup (asset name known only here)
-    }
+    for (const objId of list) tombstoneObject(objId);
     await lib.removeObjects(vs.currentSlug, list); // single persist → single onAfterPersist mirror
     clearSel(); selectMode = false;
     // ADR-0024 #2 (mirror removeObjectById): bulk delete from the overview STAYS on the overview at any
@@ -1034,7 +1013,6 @@
     await save();
     keeping = false;
   }
-  // Create a new exhibit (no objects yet — add them in the editor), persist, and open it.
   // Create an exhibit in the library and return its slug — WITHOUT navigating into it. The shared core of
   // newExhibit (which then opens it) and the collection-import batch (which must NOT open each of N exhibits:
   // opening 520 editors would thrash sess.open/thumb resolution AND unmount the create dialog that hosts the
@@ -1112,11 +1090,7 @@
    *  name a cause it cannot know. It states the one thing that IS certain — whether anything landed and
    *  what to do next — because a confident wrong reason is worse than an honest vague one.
    *
-   *  NOTE — deliberate behaviour change (flagged for review): the rejection path sets `importNote`
-   *  INSTEAD OF the `window.alert` these five call sites used to raise. Two reports of one failure (a
-   *  blocking alert plus the band's ⚠ line) is a defect, and a modal alert is the thing this whole change
-   *  exists to get away from. The message still reaches the editor too — App's status strip already
-   *  renders `importNote` at the bottom of this file. Console logging is unchanged. */
+   *  Reports through importNote only; do not add a window.alert, which would report the same failure twice. */
   function runIngest(label: string, start: () => Promise<unknown>, failMessage: string): void {
     importBusy += 1;
     importNote = null;
@@ -1130,8 +1104,7 @@
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragOver = false;
-    // SILENCE row 2 (tend Issue 4): addFiles had no .catch() anywhere in its call chain, so an OPFS
-    // write failure (e.g. quota) was an unhandled rejection — invisible, unlike every sibling ingest path.
+    // addFiles can reject on an OPFS write failure (e.g. quota).
     flows.addFiles(e.dataTransfer?.files ?? null).catch((err) => { console.error("File add failed", err); window.alert("Couldn't add that file."); });
   }
 
@@ -1221,6 +1194,8 @@
   // Canvas. The pin tool + lng/lat readout are gated on this.
   const currentTileSource = $derived(vs.current?.tileSource);
   const isMapCurrent = $derived(!!vs.current?.tileSource);
+  const xyzSource = $derived(currentTileSource?.kind === "xyz" ? currentTileSource : undefined);
+  const geoOf = (a: W3CAnnotation) => geoForTarget(oneTarget(a.target), xyzSource);
   // The image URL the Canvas mounts: imported (/assets) objects resolve to their on-demand master blob;
   // non-asset (IIIF/remote) objects use their source directly (the `assets` store owns the distinction).
   const currentSource = $derived(assets.canvasSource(vs.currentSlug, vs.current));
@@ -1301,7 +1276,6 @@
     placingPendingId = id; // arm AFTER the switch (switchObject nulls it)
   }
   function cancelPlacing() { placingPendingId = null; }
-  const placingPending = $derived(placingPendingId ? (pendingNotes.find((p) => p.id === placingPendingId) ?? null) : null);
   // "Fill in the blank" on-ramp: download a starter CSV seeded with THIS exhibit's items (csv-import).
   function downloadCsvTemplate() {
     const csv = buildCsvTemplate(vs.OBJECTS.map((o) => ({ id: o.id, label: o.label, ...(o.mediaType ? { mediaType: o.mediaType } : {}) })));
@@ -1326,10 +1300,7 @@
     const rows = parseCsv(await f.text());
     const head = rows[0] ?? [];
     if (csvHeaderConforms(head)) {
-      await flows.importNotesCsv(f).catch((err) => {
-        console.error("CSV add failed", err);
-        window.alert("Couldn't add those notes.");
-      });
+      await flows.importNotesCsv(f);
       return;
     }
     csvMappingSheet = { file: f, header: head, sample: rows[1] ?? [] };
@@ -1371,13 +1342,6 @@
   // reader who can't tell the hues apart still reads which reading a mark belongs to. reading-index.ts derives
   // it from THIS id order (the same order the panel/legend iterate) — no model/persist change.
   const readingIds = $derived(currentReadings.map((r) => r.id));
-  // (Marginalia cuts D+E reverted 2026-06-11 on user review — "does not look good". The ENGINE
-  // survives headless-tested for a future presentation redesign: core layoutMarginalia(+pinId),
-  // mount markerScreenRects, Canvas rectIds/onmarkerrects, render-svelte MarginColumn. See
-  // IMPROVEMENT-WORKLIST ledger + the marginalia-redesign seeds issue.)
-  // ADR-0024 #2: Overview is mandatory for every exhibit (the single-object skip is gone), so the editor
-  // always sits one explicit step below an Overview — the back affordance and the Esc ladder are
-  // unconditional (`← Overview`, editor→overview→library). `hasOverview` is retired.
   // The current exhibit's notes, shaped for the NarrativeEditor's "add section from a Note" shortcut
   // (ADR-0005 mitigation): objectId from the target canvas, start = the selector fragment, lead = the prose.
   const narrativeNotes = $derived.by(() => {
@@ -1393,13 +1357,6 @@
   function setReadings(readings: Reading[]) {
     lib.patchExhibit(vs.currentSlug, { readings });
   }
-  // Reading colours (ADR-0007: colour identifies the reading; the viewer legend is a colour radio). The
-  // curator may PICK one (Archie-1489) — auto-cycled as the sensible default so naming-and-go still works.
-  // The swatches now live in render-core beside the gate that guards them (Archie-eec7): every entry
-  // must survive any image (>=3:1 vs both white AND black) and no pair may be confusable under normal,
-  // deuteranopic or protanopic vision. The set this replaced collapsed its rust and ochre readings to
-  // ΔE 1.3 for a deuteranope — two different readings, indistinguishable, with no way to tell.
-  const READING_PALETTE = CORE_READING_PALETTE;
   function setNoteReading(reading: string | null) {
     if (!vs.editing) return;
     undoWire.editNote(vs.editing as LogicalId, { reading });
@@ -1456,11 +1413,6 @@
   function patchExhibitMeta(slug: string, fields: Partial<ExhibitMeta>) { lib.patchExhibit(slug, fields); }
   function patchObjectMeta(objId: string, fields: Partial<ObjectMeta>) { lib.patchObject(vs.currentSlug, objId, fields); }
 
-  // --- editor view-model (Archie P8): the ~450-line notes/annotations derivation cluster that lived here
-  // (hiddenByStructure → cycleCoLocated) moved to editor-model.svelte.ts — ONE factory, constructed below
-  // (after commentOf, a model dep). App stays the thin shell: it renders model state and keeps the two
-  // UI/DOM-bound bits that sat inside the cluster — mergeReviewOpen (a modal flag, not a derivation) and
-  // the notes list element + its marker-follow $effect (bind:this + scrollIntoView touch the DOM). ---
   let mergeReviewOpen = $state(false);
   // --- Notes-panel DISCLOSURE surface (Archie-f260 §4 obligation, re-derived for Archie-d48e).
   // The WebGL/PixiJS marks have no per-marker DOM node a screen reader can reach (confirmed: no marker-level
@@ -1472,9 +1424,6 @@
   // selecting now opens a heavy edit form, arrowing must not silently open one. The old roving/listbox
   // machinery (roving tabindex, arrow-nav, spoken position) retired WITH the listbox role it served — a native
   // button needs none of it (it's a real tab stop, natively activatable, and carries its own expanded state). ---
-  // (Archie P8: the NOTES + ANNOTATIONS derivation chain above this surface — and the marginalia rail,
-  // LOD dots, marker styler, whole-object frame and co-located stack that sat around it — moved to
-  // editor-model.svelte.ts; only the DOM-bound list element + its marker-follow effect stay here.)
   let notesListEl = $state<HTMLElement | null>(null);
   // Marker-follow (Archie-d48e): selecting a note on the CANVAS expands its card IN PLACE in the inspector
   // list — bring that card into view when it might be off-screen (the list can be taller than the panel).
@@ -1498,7 +1447,7 @@
       // consumed from the tray. Body mirrors importNotesCsv (comment + tags); reading + geo carried too.
       const p = pendingNotes.find((n) => n.id === placingPendingId);
       if (p) {
-        const geo = isMapCurrent ? geoForTarget(oneTarget(a.target), currentTileSource?.kind === "xyz" ? currentTileSource : undefined) : undefined;
+        const geo = geoOf(a);
         const id = undoWire.createNote({
           target: oneTarget(a.target),
           body: [
@@ -1518,14 +1467,14 @@
     // bounds" (replace a region's geometry) arm a draw that EDITS the open note's target instead of making a
     // new note. Only fires when explicitly armed (retargetingNoteId), so an ordinary draw still creates.
     if (retargetingNoteId) {
-      const cgeo = isMapCurrent ? geoForTarget(oneTarget(a.target), currentTileSource?.kind === "xyz" ? currentTileSource : undefined) ?? null : undefined;
+      const cgeo = isMapCurrent ? geoOf(a) ?? null : undefined;
       undoWire.editNote(retargetingNoteId as LogicalId, { target: oneTarget(a.target), ...(cgeo !== undefined ? { geo: cgeo } : {}) });
       retargetingNoteId = null;
       vs.creating = null;
       return;
     }
     // On a Map, capture the region's geo-truth (lng/lat) alongside the pixel selector (Q4/ADR-0015).
-    const geo = isMapCurrent ? geoForTarget(oneTarget(a.target), currentTileSource?.kind === "xyz" ? currentTileSource : undefined) : undefined;
+    const geo = geoOf(a);
     const id = undoWire.createNote({ target: oneTarget(a.target), ...(geo ? { geo } : {}), ...(rdg.newNoteReading() !== undefined ? { reading: rdg.newNoteReading()! } : {}) }); // the PEN, never visibility (Q1)
     vs.selected = id;
     vs.creating = null; // the gesture produced its note; disarm back to ambient selection (ADR-0011)
@@ -1567,7 +1516,7 @@
       resync(); // no log write happened — force the re-read so the dragged marker snaps back to the log's truth
       return;
     }
-    undoWire.editNote(a.id as LogicalId, { target: oneTarget(a.target), ...(isMapCurrent ? { geo: geoForTarget(oneTarget(a.target), currentTileSource?.kind === "xyz" ? currentTileSource : undefined) ?? null } : {}) });
+    undoWire.editNote(a.id as LogicalId, { target: oneTarget(a.target), ...(isMapCurrent ? { geo: geoOf(a) ?? null } : {}) });
   };
   const ondelete = (id: string) => {
     // Same gate as onUpdate: deleteNote resolves the linear head and throws on plural heads.
@@ -1598,8 +1547,8 @@
   // destructive replace, no heuristic merge. Format-agnostic (importTranscript's parser handles both).
   function onImportTranscript(text: string) {
     const cued = importTranscript([], text, { source: vs.canvasId, lastEditor: author });
-    let n = 0;
-    undoWire.batch(() => { for (const r of cued) { undoWire.createNote({ target: r.target, ...(r.body !== undefined ? { body: r.body } : {}), ...(r.motivation !== undefined ? { motivation: r.motivation } : {}) }); n++; } });
+    const n = cued.length;
+    undoWire.batch(() => { for (const r of cued) { undoWire.createNote({ target: r.target, ...(r.body !== undefined ? { body: r.body } : {}), ...(r.motivation !== undefined ? { motivation: r.motivation } : {}) }); } });
     if (n > 0) {
       importNote = { message: `Added ${n} note${n === 1 ? "" : "s"} from your captions.`, ok: true };
     } else {
@@ -1613,12 +1562,7 @@
   // --- WADM form helpers ---
   const bodies = (r: AnnotationRecord): W3CBody[] => (Array.isArray(r.body) ? r.body : r.body ? [r.body] : []);
   const commentOf = (r: AnnotationRecord) => { const b = bodies(r).find((x) => { const p = (x as { purpose?: string }).purpose; return p === undefined || p === "commenting"; }); return (b as { value?: string } | undefined)?.value ?? ""; };
-  // --- editor view-model construction (Archie P8): the notes/annotations derivation cluster, the
-  // marginalia rail's item lists, the LOD dots, and the co-located-note stack now live in
-  // editor-model.svelte.ts. Constructed HERE (after commentOf — a model dep the dot labels use) once,
-  // against App's reactive primitives; every later read of `model.X` stays live because the factory
-  // holds the same $state/$derived machinery the inline cluster did. Only the DOM-bound bits remain
-  // App-owned (notesListEl + its marker-follow $effect above, mergeReviewOpen). ---
+  // Constructed after commentOf, which the model takes as a dependency. UI-only state (notesListEl, mergeReviewOpen) stays in App.
   const model = createEditorModel({
     session: () => undoWire, // the undo-aware read surface (Archie-9da0): notes/workingAnnotations carry the overlay
     vs,
@@ -1631,8 +1575,6 @@
     srcOf,
     commentOf,
   });
-  // tagsOf now routes to @render/core's canonical filter.ts (Standard 6). NOTE: core's tagsOf drops
-  // empty/whitespace tag values; the prior local impl kept "" — empty tag chips no longer render.
 
   function applyForm(comment: string, tagsCsv: string) {
     if (!vs.editing) return;
@@ -1641,14 +1583,11 @@
     undoWire.editNote(vs.editing as LogicalId, { body }); // reading carries forward; change it via setNoteReading
   }
   // AV note time range (for the WADM form's conditional time fieldset). Null for image (xywh) notes.
-  // selectorValue + the geo selector math (geoLabelOf / geoForTarget) live in geo-notes.ts now — pure
-  // helpers taking `currentTileSource` explicitly (the DOMINO cut). App calls them with that descriptor.
   const timeOf = (r: AnnotationRecord) => parseTimeFragment(selectorValue(r));
   function applyTime(start: number, end: number) {
     if (!vs.editing) return;
     undoWire.editNote(vs.editing as LogicalId, { target: timeSel(vs.canvasId, Math.max(0, start), Math.max(start, end)) });
   }
-  // mm:ss ⇄ seconds for the AV time fieldset moved into NoteEditor.svelte (the WADM form owns them now).
 
   // --- ⌘K intra-Library linking (CONTEXT §95): cite another note/exhibit into the Comment ---
   interface CmdEntry { id: string; kind: "note" | "exhibit" | "object"; exhibitSlug: string; exhibitTitle: string; label: string; ref: string; thumb?: string; }
@@ -1705,10 +1644,6 @@
     // Confirm the outcome via the existing status idiom — the dogfood gap was "wasn't sure what the cite did".
     importNote = { message: `Added a link to “${entry.label}”. Readers can click through to it in your published exhibit.`, ok: true };
   }
-  // Cite-by-image is CmdK's internal Browse tab now (Archie-5968): the palette's `entries` already carry
-  // per-note thumbnails (buildCmdEntries), so the eyes-first path is one view of the one surface — no
-  // separate MediaPicker surface, no second `pendingCiteInsert` door. (The old requestVisualCite was
-  // already unreachable; its removal completes "MediaPicker becomes the image tab inside CmdK".)
   // The note-Comment cite target: splice at the cursor, persist via applyForm, restore focus past the link.
   async function citeIntoComment(md: string) {
     if (!model.sel) return;
@@ -1811,9 +1746,6 @@
       isTemplate: (ex: ExhibitMeta) => isTemplate(ex.slug),
     });
   }
-  // (The old local `rightsOf` helper is gone — buildFullLibrary delegates to core's workingToLibrary,
-  // whose own rightsOf carries rights + requiredStatement + metadata; a stale local copy here would be
-  // exactly the drop-the-new-field hazard the carry sentinels exist to prevent — Archie-5a9b audit.)
   // Load EVERY exhibit's annotation log for publish, keyed by exhibit id (publishLibrary's getLog):
   // the current exhibit uses the live session (freshest, incl. unsaved); others load from their dir.
   // `forPublish` gates the torn-store warns (Archie-a690): publish ships what reads, and each
@@ -1930,7 +1862,7 @@
       buildFullLibrary: () => buildFullLibrary(),
       exhibits: () => lib.meta.exhibits,
       canFolder: () => bnd.canFolder,
-      currentZipName: () => (bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || PROJECT_TITLE)),
+      currentZipName: () => suggestedZipName,
     });
     pub = created;
     // The desktop deploy seams: the module (sign-in / repo helpers) + the one-motion deploy bound to the
@@ -1966,9 +1898,6 @@
   }
   const exportableExhibits = $derived(lib.meta.exhibits.filter((e) => !isTemplate(e.slug)).map((e) => ({ slug: e.slug, title: e.title })));
   const suggestedZipName = $derived(bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || PROJECT_TITLE));
-  // ⌘S is owned by SafetyState now (Archie-c76d (a)): whichever SafetyState is mounted (library / overview /
-  // editor headers — mutually exclusive views, so exactly one is ever live) runs the universal flush. The old
-  // App-level onBindingKey ⌘S branch is deleted — it double-fired under a Saved flash and opened a picker.
 </script>
 
 <svelte:window onkeydown={onGlobalKey} />
@@ -1996,6 +1925,14 @@
     <button type="button" class="cn-x" onclick={() => (fallbackNotice = null)} aria-label="Dismiss">✕</button>
   </div>
 {/if}
+<!-- The one save UI (Archie-0b7b / Archie-c76d), shared by the overview and editor headers. Inert text when
+     Saved/Saving, the control itself when Action needed/Failed; owns ⌘S. sessDirty is passed explicitly
+     (optional prop — silent under-report if omitted, save-reviewer contract). -->
+{#snippet safetyState()}
+  <SafetyState example={isTemplate(vs.currentSlug)} destination={bindingLocationLabel(bnd.binding, isTauri())} readOnly={tabReadOnly} sessDirty={sess.storeReady && sess.dirty} saveHealth={saveStatus.health}
+    bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error}
+    hasRealWork={safetyHasRealWork} onflush={requestSave} />
+{/snippet}
 {#if vs.view === "library"}
   {#if collabNote}
     <!-- ⑧ collaboration summary (draft copy — human-gated): amber=transient, the playground
@@ -2047,7 +1984,7 @@
     ontitle={setLibraryTitle}
     onsummary={setLibrarySummary}
     onpatchexhibit={patchExhibitMeta}
-    onremoveexhibit={(slug) => void removeExhibitById(slug)}
+    onremoveexhibit={(slug) => void removeExhibitsById([slug])}
     onbulkrights={(slugs, patch) => void lib.patchExhibits(slugs, patch)}
     onbulkdelete={(slugs) => void removeExhibitsById(slugs)}
     ontutorial={() => (tutorialOpen = true)}
@@ -2058,16 +1995,9 @@
   />
 {:else if vs.view === "overview" && vs.currentExhibit}
   <div class="overview-stage">
-    <!-- The one save UI (Archie-0b7b / Archie-c76d), threaded into the overview header's save slot as a
-         snippet — the SAME SafetyState the editor + library mount, so ⌘S + the indicator are identical here. -->
-    {#snippet overviewSafety()}
-      <SafetyState example={isTemplate(vs.currentSlug)} destination={bindingLocationLabel(bnd.binding, isTauri())} readOnly={tabReadOnly} sessDirty={sess.storeReady && sess.dirty} saveHealth={saveStatus.health}
-        bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error}
-        hasRealWork={safetyHasRealWork} onflush={requestSave} />
-    {/snippet}
     {#if ExhibitOverviewLazy.current}
     <ExhibitOverviewLazy.current
-      safety={overviewSafety}
+      safety={safetyState}
       title={vs.currentExhibit.title}
       layout={currentLayout}
       objects={vs.OBJECTS}
@@ -2170,16 +2100,7 @@
     <span class="spacer"></span>
     <!-- ADR-0011: no persistent tool palette. Selection is ambient; drawing arms only from a CREATE act
          ("New note" in the notes pane, or narrative camera framing). -->
-    <!-- The reading dropdown is RETIRED (archie-ux Q-2, grill Q3): the RAIL on the canvas is the
-         one home for visibility + the pen; "Manage readings…" on the rail opens the modal. -->
-    <!-- The layout-picker trigger is RETIRED (ADR-0016): the reading mode is an EMERGENT property of
-         content (sections → narrative, >1 object → grid, else single), no longer an author choice. -->
-    <!-- The one save UI (Archie-0b7b / Archie-c76d) — replaces the old savestate span + Save button. Inert
-         text when Saved/Saving, the control itself when Action needed/Failed; owns ⌘S. sessDirty is passed
-         explicitly (optional prop — silent under-report if omitted, save-reviewer contract). -->
-    <SafetyState example={isTemplate(vs.currentSlug)} destination={bindingLocationLabel(bnd.binding, isTauri())} readOnly={tabReadOnly} sessDirty={sess.storeReady && sess.dirty} saveHealth={saveStatus.health}
-      bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error}
-      hasRealWork={safetyHasRealWork} onflush={requestSave} />
+    {@render safetyState()}
     <!-- ONE entry point, two verbs (Q-15): the primary publishes the library to its home (or runs the
          first-run setup); the menu reaches the artifact exports. They were one dialog carrying both,
          which is what made that surface unreadable. -->
@@ -2452,11 +2373,6 @@
             </label>
           {/if}
 
-          <!-- The notes LIST + new-note tools left this zone (Archie-d48e navigator/inspector split): the
-               list (with the selected card expanding in place into the edit form) is the INSPECTOR on the
-               right; the Box/Outline/Whole-image tools + filing-into indicator are a strip on the canvas's
-               top edge. This zone keeps only "what is this object" — Readings, the editor lens, and Details. -->
-
           <!-- Details (this item) — the object's description + credit/licence (rights grill Q6). Always
                visible in the object zone now (was a separate accordion panel). Label unified to "Details"
                (decision Archie-3e0a, ticket Archie-ebf4) — same word the library/exhibit chips and the
@@ -2638,7 +2554,7 @@
               onclick={() => (vs.selected = vs.selected === r.logicalId ? null : r.logicalId)}>
               <span class="comment">{stripMarkdown(commentOf(r)) || "(untitled)"}</span>
               <span class="meta">
-                  {#if isMapCurrent}{@const g = geoLabelOf(r, currentTileSource?.kind === "xyz" ? currentTileSource : undefined)}{#if g}<span class="geo" title="Longitude and latitude — the centre of this region on the map.">📍 {g}</span>{/if}{/if}
+                  {#if isMapCurrent}{@const g = geoLabelOf(r, xyzSource)}{#if g}<span class="geo" title="Longitude and latitude — the centre of this region on the map.">📍 {g}</span>{/if}{/if}
                   {#each tagsOf(r) as t}<span class="tag">#{t}</span>{/each}
                   <!-- border carries the reading colour; text stays ink so ANY user colour passes AA on paper (viewer Reader's border-only pattern).
                        The circled reading number (Archie-f260 §3) leads the chip so the note's reading is identified without relying on the border colour. -->
@@ -2835,17 +2751,12 @@
     transition: color 160ms ease, background 160ms ease;
   }
   header > button:hover { color: var(--ink-canvas-primary); background: var(--surface-canvas-overlay); }
-  header > button:disabled { color: var(--ink-canvas-muted); border-color: var(--border-canvas); background: var(--surface-canvas-raised); box-shadow: none; cursor: default; }
   /* The ONE rationed signal on the editor surface: Publish & Share. */
   .publish-entry { display: flex; align-items: stretch; gap: 1px; }
   .publish-entry > button.publish-signal { background: var(--accent); color: var(--ink-on-accent); border: none; box-shadow: var(--shadow-signal-glow); }
   .publish-entry > button.publish-signal:hover { background: var(--accent-hover); color: var(--ink-on-accent); box-shadow: var(--shadow-signal-glow); }
   /* Secondary by design: exporting a file is the rarer verb, and it must not compete with publishing. */
   .publish-entry > button.publish-more { background: transparent; border: 1px solid var(--border-strong, currentColor); font-size: 0.85em; }
-  /* The save indicator + Save button are the shared <SafetyState> now (Archie-0b7b / Archie-c76d) — its
-     styles live in SafetyState.svelte; the old .savestate rules are retired with the span it styled. */
-  /* The ? shortcuts button — a round, quiet affordance for the cheat-sheet. */
-  /* The ? help control is now the shared <HelpMenu> component (used here + on the library home). */
 
   /* Playground banner — honest ephemerality (§115). Warm clay-tinted card; the keep action stays a
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
@@ -2908,7 +2819,6 @@
   .nav-row .nav-row-chev { align-self: center; font-size: 0.7rem; color: var(--ink-paper-muted); transition: transform 0.16s ease; }
   .nav-row[aria-expanded="true"] .nav-row-chev { transform: rotate(90deg); }
   .nav-row:hover .panel-title { color: var(--accent-2); }
-  .nav-row:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: var(--radius-sm); }
 
   /* Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. The ONE slim bar between the rail and the
      canvas where the rail's non-nav cargo went: mode banners (framing / drawing) + import toasts. Canvas-toned
@@ -3115,8 +3025,6 @@
     border-left: 1px solid var(--border-canvas);
   }
   .inspector .inspector-head { margin-top: 0; }
-  /* Selected note card expanded in place → the WADM form. It sheds its own top margin/border (the card IS
-     the frame), and gets a quiet accent left-edge so it reads as the open member of the list. */
   /* The edit form / review gate revealed below the expanded note button (Archie-d48e disclosure): a quiet
      paper card tucked under its header, tied to it by the same accent left-edge, so header + form read as one
      open unit. The WADM form sheds its own top margin/border (the region IS the frame). */
@@ -3209,6 +3117,4 @@
   /* Chrome comes from .text-link; keep only the hit-box padding. */
   .np-del { padding: 3px 6px; }
   .empty { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-4); border: 1px dashed var(--border-paper-emphasis); border-radius: var(--radius-md); }
-
-  /* The WADM form CSS (.wadm family + .save/.del/.wadm-actions) lives in NoteEditor.svelte now. */
 </style>

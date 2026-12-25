@@ -10,6 +10,18 @@ import type { AnnotationLog } from "../wadm/types.js";
 // ZipFilesystem — the DownloadFilesystem core (UX-Q2: the zip IS the canonical file). Backs
 // the Filesystem seam over an in-memory file tree, serializable to/from a .archie.zip (fflate).
 
+/** Rewrite every uncompressed-size field (central dir +0x18, local header +0x16) to `size`. */
+function patchUncompressedSizes(zip: Uint8Array, size: number): Uint8Array {
+  const out = zip.slice();
+  const dv = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  for (let i = 0; i + 4 <= out.length; i++) {
+    const sig = dv.getUint32(i, true);
+    if (sig === 0x02014b50 && i + 0x18 + 4 <= out.length) dv.setUint32(i + 0x18, size >>> 0, true); // central dir: uncompressed size @ +0x18
+    else if (sig === 0x04034b50 && i + 0x16 + 4 <= out.length) dv.setUint32(i + 0x16, size >>> 0, true); // local header: uncompressed size @ +0x16
+  }
+  return out;
+}
+
 describe("ZipFilesystem — seam + zip serialization round-trip", () => {
   it("round-trips a nested file tree through toZip / fromZip", async () => {
     const fs = new ZipFilesystem();
@@ -149,14 +161,6 @@ describe("ZipFilesystem.fromZip — decompression cap (strategy 5.1, zip-bomb de
     expect(new TextDecoder().decode(await (await rroot.getFile("manifest.json")).readable())).toBe(prose);
   });
 
-  it("rejects an archive with too many entries, with a clear error", () => {
-    const tree: Zippable = {};
-    for (let i = 0; i <= 5; i++) tree[`f/${i}.b`] = [enc("x"), STORED]; // 6 tiny entries — over the injected cap of 5
-    const bytes = zipSync(tree);
-    const fewEntries = { maxTotalBytes: 4 * 1024 * 1024 * 1024, maxEntries: 5, maxRatio: 100 };
-    expect(() => ZipFilesystem.fromZip(bytes, fewEntries)).toThrow(/too many|entries/i);
-  });
-
   it("rejects an entry whose declared decompression ratio exceeds the cap, with a clear error", () => {
     // A small compressed entry that DECLARES a wildly larger uncompressed size (ratio > 100x) — the
     // classic single-entry bomb. Forged via the same directory-patch helper.
@@ -181,18 +185,7 @@ describe("ZipFilesystem.fromZip — decompression cap (strategy 5.1, zip-bomb de
     // declared uncompressed size to blow the ratio — the directory disagrees with reality on size.
     const payload = new Uint8Array(opts.compressedSize).fill(65);
     const bytes = zipSync({ "ratio.bin": [payload, STORED] });
-    return patchUncompressedSizes(bytes, () => opts.declaredOriginalSize);
-  }
-  /** Rewrite every uncompressed-size field (central dir +0x18, local header +0x16) to `f()`. */
-  function patchUncompressedSizes(zip: Uint8Array, f: () => number): Uint8Array {
-    const out = zip.slice();
-    const dv = new DataView(out.buffer, out.byteOffset, out.byteLength);
-    for (let i = 0; i + 4 <= out.length; i++) {
-      const sig = dv.getUint32(i, true);
-      if (sig === 0x02014b50 && i + 0x18 + 4 <= out.length) dv.setUint32(i + 0x18, f() >>> 0, true); // central dir: uncompressed size @ +0x18
-      else if (sig === 0x04034b50 && i + 0x16 + 4 <= out.length) dv.setUint32(i + 0x16, f() >>> 0, true); // local header: uncompressed size @ +0x16
-    }
-    return out;
+    return patchUncompressedSizes(bytes, opts.declaredOriginalSize);
   }
 });
 
@@ -308,17 +301,6 @@ describe("ZipFilesystem — hostile entry-name containment (assertSafeName gate)
 describe("ZipFilesystem.fromZip — hostile/truncated archives (friendly decode failures)", () => {
   const enc = (s: string) => new TextEncoder().encode(s);
   const STORED: ZipOptions = { level: 0 };
-  /** Rewrite every uncompressed-size field (central dir +0x18, local header +0x16) to `f()`. */
-  function patchUncompressedSizes(zip: Uint8Array, f: () => number): Uint8Array {
-    const out = zip.slice();
-    const dv = new DataView(out.buffer, out.byteOffset, out.byteLength);
-    for (let i = 0; i + 4 <= out.length; i++) {
-      const sig = dv.getUint32(i, true);
-      if (sig === 0x02014b50 && i + 0x18 + 4 <= out.length) dv.setUint32(i + 0x18, f() >>> 0, true); // central dir: uncompressed size @ +0x18
-      else if (sig === 0x04034b50 && i + 0x16 + 4 <= out.length) dv.setUint32(i + 0x16, f() >>> 0, true); // local header: uncompressed size @ +0x16
-    }
-    return out;
-  }
   /** Rewrite every compression-method field (local header +0x08, central dir +0x0A) to `method`. */
   function patchMethods(zip: Uint8Array, method: number): Uint8Array {
     const out = zip.slice();
@@ -353,7 +335,7 @@ describe("ZipFilesystem.fromZip — hostile/truncated archives (friendly decode 
     // A STORED entry whose directory declares 100 uncompressed bytes while the payload holds 6:
     // fflate's stored slice clamps at EOF, so the decoded entry would be short — silent corruption
     // unless fromZip verifies declared vs actual (the corrupt≠empty trap).
-    const bytes = patchUncompressedSizes(zipSync({ "t.txt": [enc("short!"), STORED] }), () => 100);
+    const bytes = patchUncompressedSizes(zipSync({ "t.txt": [enc("short!"), STORED] }), 100);
     expect(() => ZipFilesystem.fromZip(bytes)).toThrow(/couldn't be opened/i);
     expect(() => ZipFilesystem.fromZip(bytes)).toThrow(/truncated|declares/i);
   });
@@ -366,15 +348,5 @@ describe("ZipFilesystem.fromZip — hostile/truncated archives (friendly decode 
     expect(() => ZipFilesystem.fromZip(zipSync(tree), fewEntries)).toThrow(
       "archie.zip rejected: too many entries (> 5) — possible zip bomb",
     );
-  });
-
-  it("a well-formed zip still round-trips (declared sizes verified, not second-guessed)", async () => {
-    const fs = new ZipFilesystem();
-    const w = await (await (await fs.root()).getFile("ok.txt", { create: true })).writable();
-    await w.write("hello");
-    await w.close();
-    const reopened = ZipFilesystem.fromZip(fs.toZip());
-    const got = new TextDecoder().decode(await (await (await reopened.root()).getFile("ok.txt")).readable());
-    expect(got).toBe("hello");
   });
 });

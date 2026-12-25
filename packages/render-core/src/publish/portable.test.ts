@@ -1,8 +1,7 @@
 // Portable read seam (ADR-0010) — promoted from spikes/portable-viewer-seam/approach-p. Proves, at
 // the data layer: (1) a published zip round-trips into the published.ts data shape; (2) an embedded
-// `{slug}/assets/{name}` image resolves to a usable blob: URL on object.source; (3) blob URLs pass
-// thumbnailUrl unchanged (zero sink change); (4) note-body `/assets/` media is rewritten too; (5)
-// revoke() frees them; (6) the gallery index reads. Node v24 supplies Blob/createObjectURL and
+// `{slug}/assets/{name}` image resolves to a usable blob: URL on object.source; (3) note-body
+// `/assets/` media is rewritten too; (4) revoke() frees them; (5) the gallery index reads. Node v24 supplies Blob/createObjectURL and
 // node:buffer.resolveObjectURL reads bytes back — the <img>/<video> PAINT is BROWSER-VERIFY-OWED.
 
 import { describe, it, expect } from "vitest";
@@ -11,7 +10,6 @@ import { ZipFilesystem } from "../fs/zip.js";
 import { publishLibrary } from "./site.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
-import { thumbnailUrl } from "../iiif/resolve.js";
 import { splitNoteMedia } from "../note/media.js";
 import { bodiesOfAnnotation } from "../query/published.js";
 import type { Library } from "../model/model.js";
@@ -105,13 +103,6 @@ describe("portable read seam (ADR-0010) over a ZipFilesystem", () => {
     const src = exhibit.objects[0]!.source;
     expect(src.startsWith("blob:"), `expected a blob: URL for an "assets"-named exhibit, got ${src}`).toBe(true);
     expect(blobUrls).toContain(src);
-    revoke();
-  });
-
-  it("blob: URLs pass thumbnailUrl unchanged (zero component change at the sink)", async () => {
-    const { exhibit, revoke } = await loadPortableExhibit(openArchive(await buildArchiveBytes()), SLUG);
-    const src = exhibit.objects[0]!.source;
-    expect(thumbnailUrl(src, 480)).toBe(src);
     revoke();
   });
 

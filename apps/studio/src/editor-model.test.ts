@@ -113,7 +113,7 @@ describe("editor-model — the co-located note stack (NoteEditor's cycler)", () 
     const sibling = model.coLocated[1 - idxOf(a)]!.logicalId;
 
     // cycle forward → the overlapping sibling; back → wrap to the first. `vs.editing` follows
-    // `vs.selected` through App's $effect (line ~1122) — mirrored here between steps.
+    // `vs.selected` through App's $effect — mirrored here between steps.
     model.cycleCoLocated(1);
     expect(vs.selected).toBe(sibling);
     vs.editing = vs.selected;
@@ -145,15 +145,5 @@ describe("editor-model — the co-located note stack (NoteEditor's cycler)", () 
     expect(model.coLocatedIndex).toBe(-1);
     model.cycleCoLocated(1); // no-op — selection unchanged
     expect(vs.selected).toBe(w);
-  });
-
-  it("a disjoint note is not co-located with the selected note", () => {
-    const { session, vs, model } = makeModel();
-    const a = note(session, 0, 0);
-    note(session, 50, 50); // far away — same object, different spot
-    vs.selected = a;
-    vs.editing = a;
-
-    expect(model.coLocated.map((r) => r.logicalId)).toEqual([a]);
   });
 });

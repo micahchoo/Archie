@@ -3,7 +3,7 @@ import { createReadingState, BASE } from "./reading-state.svelte.js";
 import type { Reading } from "@render/core";
 
 // P-2 grill corpus: the visible/active split's transition rules (Q1) + the comparing threshold
-// (Q2) + the legacy-dropdown adapter (faithful until B3 retires it).
+// (Q2).
 
 const cipher: Reading = { id: "cipher", name: "Cipher", colour: "#a33" };
 const hoax: Reading = { id: "hoax", name: "Hoax", colour: "#33a" };
@@ -76,12 +76,7 @@ describe("reading-state — comparing (grill Q2: 2+ READINGS visible; base never
   it("all visible with two readings = comparing", () => {
     expect(createReadingState().comparing(REG)).toBe(true);
   });
-  it("one reading hidden = not comparing", () => {
-    const rs = createReadingState();
-    rs.toggle("hoax");
-    expect(rs.comparing(REG)).toBe(false);
-  });
-  it("base + one reading visible = not comparing (base is substrate, not a reading)", () => {
+  it("one reading hidden = not comparing (visible base never counts)", () => {
     const rs = createReadingState();
     rs.toggle("hoax");
     expect(rs.isVisible(BASE)).toBe(true);
@@ -91,6 +86,3 @@ describe("reading-state — comparing (grill Q2: 2+ READINGS visible; base never
     expect(createReadingState().comparing([])).toBe(false);
   });
 });
-
-// (The legacy readingFilter adapter and its tests were retired with the dropdown in B3 — the
-// rail is the only writer of visibility/active now.)

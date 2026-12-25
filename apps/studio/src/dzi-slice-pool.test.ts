@@ -54,7 +54,8 @@ describe("planTasks — the partition that buys byte-identity", () => {
     const pyr = dziPyramid(5000, 3800, 254, 1);
     const tasks = planTasks(pyr, 4);
     const top = pyr.levels[pyr.levels.length - 1]!;
-    expect(tasks.filter((t) => t.kind === "level").map((t) => t.level.level)).not.toContain(top.level);
+    expect(tasks.filter((t) => t.kind === "level").map((t) => t.level.level).sort((a, b) => a - b))
+      .toEqual(pyr.levels.map((l) => l.level).filter((l) => l !== top.level));
     const strips = tasks.filter((t) => t.kind === "strip");
     expect(strips.every((t) => t.level.level === top.level)).toBe(true);
     // The bands must tile the top level exactly — no gap, no overlap, or tiles go missing/duplicated.

@@ -17,7 +17,6 @@
   import { computeSafetyState } from "./safety-state.svelte.js";
   import type { Binding } from "@render/core";
   import type { SaveHealth } from "./save-queue.svelte.js";
-  import { isTauri } from "./tauri-fs.js";
 
   let {
     readOnly = false,
@@ -50,7 +49,7 @@
     /** Mirror stage (unbound only) — see `hasRealWorkIn` in safety-state.svelte.ts. */
     hasRealWork: boolean;
     /** The same location phrase the library uses, including a bound folder or file's name. */
-    destination?: string;
+    destination: string;
     /** The current exhibit is a playground example whose edits are not retained. */
     example?: boolean;
     /** The one save act: flush a stale file binding, bind an unbound library to disk, or retry a
@@ -65,9 +64,6 @@
   // Action-needed has two causes with different copy (CONTEXT.md — "Save" names exactly one act, but the
   // OBJECT differs): a stale `file` binding needs updating; an `unbound` library needs its first bind.
   const actionLabel = $derived(bindingKind === "file" ? "Save (⌘S)" : "Save to disk");
-  const location = $derived(destination ?? (bindingKind === "unbound"
-    ? (isTauri() ? "Archie’s own folder" : "this browser")
-    : `linked ${bindingKind}`));
 
   // ⌘S while clean is a harmless no-op — flash "Saved" so the keystroke visibly did something, without
   // starting any write (CONTEXT.md: "a flush request while clean briefly affirms Saved").
@@ -105,16 +101,16 @@
 {:else if example && safety !== "failed"}
   <span class="safety-state read-only" role="status">Example · edits aren't kept</span>
 {:else if safety === "saved"}
-  <span class="safety-state saved" class:affirm role="status">Saved · {location}</span>
+  <span class="safety-state saved" class:affirm role="status">Saved · {destination}</span>
 {:else if safety === "saving"}
-  <span class="safety-state saving" role="status">Saving… · {location}</span>
+  <span class="safety-state saving" role="status">Saving… · {destination}</span>
 {:else if safety === "failed"}
   <button type="button" class="text-link safety-state failed" onclick={act} title={bindingError ?? undefined}>
-    <span aria-hidden="true">⚠</span> Retry save · {location}
+    <span aria-hidden="true">⚠</span> Retry save · {destination}
   </button>
 {:else}
   <button type="button" class="text-link safety-state action-needed" onclick={act}>
-    {actionLabel} · {location}
+    {actionLabel} · {destination}
   </button>
 {/if}
 

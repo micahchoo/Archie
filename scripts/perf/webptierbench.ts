@@ -100,10 +100,6 @@ function ssim(a: Float64Array, b: Float64Array, w: number, h: number): number {
   return n === 0 ? NaN : acc / n;
 }
 
-async function bitmapOf(blob: Blob): Promise<ImageBitmap> {
-  return createImageBitmap(blob);
-}
-
 async function run() {
   const rows: Record<string, unknown>[] = [];
   const masters: Record<string, unknown>[] = [];
@@ -112,7 +108,7 @@ async function run() {
     const res = await fetch(`${MASTER_DIR}/${file}`);
     if (!res.ok) throw new Error(`master ${file}: HTTP ${res.status}`);
     const srcBlob = await res.blob();
-    const srcBmp = await bitmapOf(srcBlob);
+    const srcBmp = await createImageBitmap(srcBlob);
     const sw = srcBmp.width, sh = srcBmp.height;
 
     // ARCHIVAL tier reference: what ingest stores as the display master today. bakeDisplayMaster
@@ -155,12 +151,12 @@ async function run() {
       const canvas = drawTo(srcBmp, t.width, t.height);
       // Reference for SSIM: the SAME pixels, losslessly round-tripped through PNG so the reference
       // goes through an identical decode path (and so a decoder colour-management difference cancels).
-      const refBmp = await bitmapOf(await encode(canvas, "image/png"));
+      const refBmp = await createImageBitmap(await encode(canvas, "image/png"));
       const refLuma = luma(drawTo(refBmp, t.width, t.height));
 
       for (const quality of QUALITIES) {
         const blob = await encode(canvas, "image/webp", quality);
-        const back = luma(drawTo(await bitmapOf(blob), t.width, t.height));
+        const back = luma(drawTo(await createImageBitmap(blob), t.width, t.height));
         const s = ssim(refLuma, back, t.width, t.height);
         rows.push({
           file, maxDim, quality,

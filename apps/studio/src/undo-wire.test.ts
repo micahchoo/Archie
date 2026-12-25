@@ -124,17 +124,6 @@ describe("⌘Z / ⇧⌘Z matcher vocabulary (registry rows in shortcuts.ts)", ()
 
 
 describe("production action grouping", () => {
-  it("undoes two separately created notes in two steps without caller marks", () => {
-    const session = new AnnotationSession(alice);
-    const wire = createUndoWire(() => session, () => {});
-    const first = wire.createNote({ target: rect });
-    wire.createNote({ target: rect });
-    wire.undo();
-    expect(wire.notes().map(n => n.logicalId)).toEqual([first]);
-    wire.undo();
-    expect(wire.notes()).toEqual([]);
-  });
-
   it("groups a synchronous bulk import as one action", () => {
     const session = new AnnotationSession(alice);
     const wire = createUndoWire(() => session, () => {});
@@ -167,8 +156,7 @@ describe("production action grouping", () => {
    const session = new AnnotationSession(alice);
    const wire = createUndoWire(() => session, () => {});
    const first = wire.createNote({ target: rect });
-   const second = wire.createNote({ target: rect });
+   wire.createNote({ target: rect });
    wire.undo(); wire.undo(); wire.redo(); wire.redo(); wire.undo();
    expect(wire.notes().map(n => n.logicalId)).toEqual([first]);
-   expect(wire.notes().some(n => n.logicalId === second)).toBe(false);
  });

@@ -264,13 +264,6 @@
     });
   });
 
-  // Leaving an exhibit (back to gallery / empty hall) leaves the lifted carousel stale — clear it so the
-  // bar's center zone empties. ExhibitView also emits null on teardown, but this guards the route-change
-  // case where its effect may not have re-run yet.
-  $effect(() => {
-    if (route.view !== "exhibit") carousel = null;
-  });
-
   // Origin-drift observability (ADR-0013): canonical builds bake the expected origin
   // (PUBLIC_CANONICAL_ORIGIN, set only by build-gh-pages.sh); if this build serves from anywhere
   // else, the config and the deploy have drifted — every minted ?src=/og/sitemap URL is breaking.
@@ -280,7 +273,7 @@
   let { expectedBase }: { expectedBase?: string } = $props();
   let originDrift = $state(false);
   $effect(() => {
-    if (expectedBase && typeof window !== "undefined" && !window.location.href.startsWith(expectedBase)) {
+    if (expectedBase && !window.location.href.startsWith(expectedBase)) {
       originDrift = true;
       console.warn(`Archie: this canonical build expects to serve at ${expectedBase} but is at ${window.location.href} — minted absolute URLs (share links, og:image, sitemap) are broken. Update archie.config.json and redeploy.`);
     }
@@ -354,7 +347,7 @@
 <!-- The slug rung's honest arrival line (V3). Mirrors ExhibitView's `arrivalMessage` chrome in wording and
      dismissibility, but lives here because this rung lands on the Gallery, which ExhibitView never renders. -->
 {#if degradeNotice && phase === "ready" && !choosing}
-  <div class="degrade" class:on-paper={route.view === "gallery"} role="status">
+  <div class="degrade" role="status">
     <span class="seal" aria-hidden="true">⚐</span>
     <span>{degradeNotice}</span>
     <button type="button" class="text-link dismiss" onclick={() => (degradeNotice = "")}>Dismiss</button>
@@ -461,8 +454,7 @@
   .bar-title { color: var(--ink-canvas-secondary); font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); }
 
   /* Object carousel — ‹ prev · i/n · next › thin glyph form (dba2: lean, no thumbs/labels, so it
-     doesn't fight crumbs + open-another for width). The one floating surface reads as a soft warm-paper
-     pill — rounded, lifted by a wide soft shadow, no border (separated by shadow + tone). */
+     doesn't fight crumbs + open-another for width). */
   .carousel {
     display: flex; align-items: center; gap: var(--space-1);
     padding: 2px var(--space-2);
@@ -485,13 +477,8 @@
     font-variant-numeric: tabular-nums; padding: 0 var(--space-1); letter-spacing: 0.1em;
   }
 
-  /* Origin-drift badge — a broken-config alert. Warm-paper chip lifted by a soft shadow, rounded;
-     the alert reads through semantic-error ink + a hairline error border and the quiet uppercase mono
-     tracking (a found warning label, not a loud arcade panel) (CONTEXT §134). */
-  /* The slug rung's arrival line (V3) — deliberately the SAME object as ExhibitView's `.arrival` chrome
-     (:608): top-center under the bar, warm raised paper, accent-2 left rule. One degrade, one appearance,
-     whichever rung produced it. It sits on paper here (the Gallery) rather than over a canvas, so it takes
-     the paper ink token instead of the canvas one. */
+  /* The slug rung's arrival line (V3). Shares the accent-2 left rule with ExhibitView's `.arrival`; takes
+     paper ink because it sits on the Gallery, not over a canvas. */
   .degrade {
     /* DOCKED (2026-07-26). It was `position: fixed` and had already been moved twice to dodge whatever
        it landed on — first the "Archie Library" title, then the gallery's search field. That chase is
@@ -533,7 +520,8 @@
   }
 
   /* Over the gallery wall (light) the bar's canvas inks fail contrast (axe: 2.1) — swap the quiet
-     chrome to paper inks; the bar floats over BOTH surface families, so ink follows the backdrop. */
+     chrome to paper inks; the bar's own background is paper on the gallery and canvas on an exhibit, so
+     its ink follows. */
   /* The LINKS keep link ink here (the paper-tuned amber), or this rule would out-specify .text-link and
      silently undo the affordance on the gallery wall. Only the inert .bar-title takes the quiet ink. */
   .topbar.on-paper .crumbs a,

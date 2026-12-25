@@ -79,8 +79,7 @@ export interface NoteSurface {
   /** Dismiss the note (the card's ×). Only the card can reach this: the sheet has its own ×. */
   close(): void;
   /** ⤢ on the card — open the reading sheet. Text-only: NotePopup renders ⤢ only `{#if text}`, so
-   *  a media-only note has no expand affordance (the old `else if media → lightbox` branches in
-   *  Reader/MediaPlayer were unreachable dead code — unified away). */
+   *  a media-only note has no expand affordance. */
   expand(): void;
   /** A media tile was clicked — open the lightbox at that index. */
   media(index: number): void;

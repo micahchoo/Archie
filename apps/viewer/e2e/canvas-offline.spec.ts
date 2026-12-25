@@ -80,8 +80,7 @@ test.describe("the screenshots exhibit is self-contained (the premise every canv
 
   test("OSD stays in the DOM — the failed-mount teardown does not happen here", async ({ page }) => {
     // On the remote exhibits, a failed open tears the canvas back out: `.openseadragon-canvas` is
-    // briefly present and then `querySelector` returns null (canvas-keyboard.spec.ts's old header has
-    // the measurement). That teardown is what made every canvas assertion unassertable offline, so
+    // briefly present and then `querySelector` returns null. That teardown is what made every canvas assertion unassertable offline, so
     // assert its ABSENCE explicitly rather than inferring it from a passing test elsewhere.
     await goOfflineCounting(page);
     await openPaintedNarrative(page);

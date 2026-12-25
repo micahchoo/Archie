@@ -169,14 +169,4 @@ describe("AnnotationSession · the revision atom is the subscription seam", () =
       off();
     }
   });
-
-  it("a session with no subscriber never touches the listener set", () => {
-    // Guards the zero-subscriber fast path in epoch.ts's notifyListeners, which is what keeps
-    // the spine's per-edit hot path allocation-free (perf-measure-the-flow §3). Structural, not
-    // timed: it only checks that a mutation with nobody listening still works and still bumps.
-    const s = newSession();
-    for (let i = 0; i < 100; i++) addNote(s);
-    expect(s.revision.get()).toBe(100);
-    expect(s.workingAnnotations()).toHaveLength(100);
-  });
 });

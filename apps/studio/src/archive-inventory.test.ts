@@ -101,11 +101,10 @@ describe("libraryInventory", () => {
     const objects = Array.from({ length: INVENTORY_CHUNK * 2 + 5 }, (_, i) => imported(`o${i}`));
     const seen: [number, number][] = [];
     await libraryInventory([exhibit("big", objects)], (done, total) => seen.push([done, total]));
-    expect(seen.at(-1)).toEqual([objects.length, objects.length]);
     // Monotone and never past the total — a progress line that goes backwards or overshoots is worse
     // than none, because the author reads it as the app being confused.
-    for (let i = 1; i < seen.length; i++) expect(seen[i]![0]).toBeGreaterThanOrEqual(seen[i - 1]![0]);
-    expect(seen.every(([d, t]) => d <= t)).toBe(true);
+    const total = objects.length;
+    expect(seen).toEqual([[INVENTORY_CHUNK, total], [INVENTORY_CHUNK * 2, total], [total, total]]);
   });
 
   it("an empty library produces an empty inventory and no stats", async () => {

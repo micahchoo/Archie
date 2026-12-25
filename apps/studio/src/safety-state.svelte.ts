@@ -57,19 +57,17 @@ export interface LibraryMetaLike {
   rights?: string;
   requiredStatement?: unknown;
 }
-export function libraryMetaEdited(meta: LibraryMetaLike | undefined): boolean {
-  if (!meta) return false;
+function libraryMetaEdited(meta: LibraryMetaLike): boolean {
   return !!(meta.title?.trim() || meta.summary?.trim() || meta.rights || meta.requiredStatement);
 }
 
 /** Real, user-authored content exists when either (a) some exhibit is no longer a template/seed slug —
  *  the per-exhibit playground gate (§115) — OR (b) library-level meta has been edited (Archie-c76d
- *  decision (d): title/summary/rights count as work for the unbound Action-needed gate). `libraryMeta`
- *  is optional so the original two-arg callers (and tests) that only weigh exhibits stay valid. */
+ *  decision (d): title/summary/rights count as work for the unbound Action-needed gate). */
 export function hasRealWorkIn(
   exhibits: readonly { slug: string }[],
   isTemplate: (slug: string) => boolean,
-  libraryMeta?: LibraryMetaLike,
+  libraryMeta: LibraryMetaLike,
 ): boolean {
   return exhibits.some((e) => !isTemplate(e.slug)) || libraryMetaEdited(libraryMeta);
 }

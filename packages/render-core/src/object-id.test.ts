@@ -29,10 +29,6 @@ describe("composeLegacyObjectId", () => {
     expect(composeLegacyObjectId("ex-voynich", "o9")).toBe("ex-voynich.o9");
   });
 
-  it("is deterministic — same inputs, same id", () => {
-    expect(composeLegacyObjectId("ex-atlas", "o3")).toBe(composeLegacyObjectId("ex-atlas", "o3"));
-  });
-
   it("carries a non-`o\\d+` ordinal verbatim (maps/sampler local ids)", () => {
     expect(composeLegacyObjectId("ex-geo", "m1")).toBe("ex-geo.m1");
     expect(composeLegacyObjectId("ex-sampler", "sv1")).toBe("ex-sampler.sv1");

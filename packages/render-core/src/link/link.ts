@@ -76,9 +76,10 @@ export interface ViewerLinkOptions {
  * `{slug}/#/a/<id>` grammar is the FROZEN stored `archie:` form (it round-trips and lives in users'
  * logs — never change it). This projector instead emits the route grammar `parseRoute` consumes, via
  * `routeToHash`, so the two can't drift (the old projection emitted the dead per-exhibit-page form,
- * dropping the noteId in the single-shell router). The v1 SPA has no section route, so a section/exhibit
- * ref lands on the exhibit. With no viewerBase, degrades to the durable static-archival anchor
- * `{dataBase}{slug}/index.html#note-<id>` (ADR-0014) — always present in the published tree.
+ * dropping the noteId in the single-shell router). A section ref currently lands on the whole exhibit:
+ * rangeId is not yet mapped to the `/s/<sectionId>` route (ADR-0021). With no viewerBase, degrades
+ * to the durable static-archival anchor `{dataBase}{slug}/index.html#note-<id>` (ADR-0014) — always
+ * present in the published tree.
  */
 export function resolveViewerLink(target: LinkTarget, opts: ViewerLinkOptions = {}): string {
   if (opts.viewerBase !== undefined) {
@@ -123,8 +124,8 @@ export function citedExhibitSlug(href: string, knownSlugs: ReadonlySet<string>):
 // the cite TYPE, so the viewer first needs the type. classifyCite reads a RESOLVED viewer href (the
 // publish-time rewrite output) — both the live SPA route (`#/<slug>[/a/<id>?xywh | /o/<id>]`) and the
 // static-archival fallback (`…/<slug>/index.html[#note-<id> | #object-<id>]`). A section cite folds to
-// `exhibit` (the v1 SPA has no section route — resolveViewerLink already lands it on the exhibit). An
-// href whose slug isn't known, or any external/cross-library link, is `external` (→ plain link).
+// `exhibit` (resolveViewerLink does not emit the section route yet). An href whose slug isn't
+// known, or any external/cross-library link, is `external` (→ plain link).
 
 export type CiteKind = "exhibit" | "object" | "note" | "region" | "external";
 
@@ -139,7 +140,6 @@ export interface ClassifiedCite {
 
 /** Classify a resolved cite href into its ladder type for type-driven rendering. */
 export function classifyCite(href: string, knownSlugs: ReadonlySet<string>): ClassifiedCite {
-  if (typeof href !== "string" || href.length === 0) return { kind: "external" };
   const hashAt = href.indexOf("#");
   // Live SPA route: the fragment is the slug-qualified hash grammar parseRoute consumes.
   if (hashAt !== -1 && href.slice(hashAt).startsWith("#/")) {
@@ -251,7 +251,6 @@ const ARCHIE_LINK_RE = /\[([^\]]*)\]\((archie:[^)\s]+)\)/g;
  * source the log round-trips through, so its raw `archie:` refs are preserved.
  */
 export function rewriteArchieLinks(md: string, opts: RewriteOptions): RewriteResult {
-  if (typeof md !== "string" || md.length === 0) return { md: md ?? "", broken: [] };
   const broken: LinkTarget[] = [];
   const out = md.replace(ARCHIE_LINK_RE, (_m, text: string, uri: string) => {
     const target = parseLinkRef(uri);

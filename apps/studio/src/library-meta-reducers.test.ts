@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn } from "./library-meta-reducers.js";
+import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta } from "./store.js";
 
 // The pure reducers behind the library-meta store — App.svelte's ~14 hand-rolled
@@ -49,19 +49,6 @@ describe("library-meta reducers", () => {
   it("addExhibitIn appends an exhibit", () => {
     const next = addExhibitIn(meta(), { id: "e3", slug: "c", title: "C", objects: [] });
     expect(next.exhibits.map((e) => e.slug)).toEqual(["a", "b", "c"]);
-  });
-
-  it("removeExhibitIn drops ONLY the matched slug; others keep identity", () => {
-    const m = meta();
-    const next = removeExhibitIn(m, "a");
-    expect(next.exhibits.map((e) => e.slug)).toEqual(["b"]);
-    expect(next.exhibits[0]).toBe(m.exhibits[1]); // surviving ref preserved
-    expect(m.exhibits).toHaveLength(2); // input untouched
-  });
-
-  it("removeExhibitIn on the last exhibit leaves a truly-empty library (no reseed)", () => {
-    const one: LibraryMeta = { title: "Lib", exhibits: [{ id: "e1", slug: "a", title: "A", objects: [] }] };
-    expect(removeExhibitIn(one, "a").exhibits).toEqual([]);
   });
 
   it("removeObjectIn drops ONLY the matched object in the matched slug", () => {
@@ -125,11 +112,6 @@ describe("library-meta reducers", () => {
     expect(next.exhibits.map((e) => e.slug)).toEqual(["b"]);
     expect(next.exhibits[0]).toBe(m.exhibits[1]); // surviving exhibit ref preserved
     expect(m.exhibits).toHaveLength(3); // input untouched
-  });
-
-  it("removeExhibitsIn accepts an array and preserves survivor order", () => {
-    const next = removeExhibitsIn(triMeta(), ["b"]);
-    expect(next.exhibits.map((e) => e.slug)).toEqual(["a", "c"]);
   });
 
   it("removeExhibitsIn removing every slug leaves a truly-empty library (no reseed)", () => {

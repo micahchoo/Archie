@@ -52,7 +52,6 @@ test('STU-UX-010 citation picker supports keyboard and Browse view', async ({ pa
   await search.fill('term-that-does-not-exist');
   await expect(dialog).toContainText(/No notes, objects, or exhibits match/);
   await search.fill('article');
-  await search.fill('article');
   await search.press('ArrowDown');
   await search.press('Enter');
   await expect(editor.getByRole('textbox').first()).toHaveValue(/\[article\]\(archie:/);
@@ -70,7 +69,7 @@ test('STU-UX-003 rail keyboard activates a media item', async ({ page }) => {
   await article.focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: /balneological/ }).first()).toBeVisible();
+  await expect(rail.getByRole('button', { name: /balneological/ })).toHaveAttribute('aria-current', 'true');
 });
 
 test('STU-UX-005 second tab is read-only, then promotes after writer closes', async ({ browser }) => {

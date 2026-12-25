@@ -59,7 +59,6 @@ const qs = new URLSearchParams({
 const { results, memory } = await runPage({
   pageUrlPath: `/publish.html?${qs}`,
   port: VITE_PORT,
-  allow: [WORK, ...Object.values(dirs), controlDir],
   mounts: { "/viewer-dist": VIEWER_DIST },
   initScript: `window.__VIEWER_FILES__ = ${JSON.stringify(viewerFiles)};`,
 });

@@ -1,15 +1,14 @@
-// Ingest-flow tests (tend Issue 7, docs/state/NEGSPACE.md). This path had zero direct coverage before —
-// each test below reproduces one of the negative-space matrix's real findings against the actual
-// createIngestFlows factory (not a reimplementation), with a minimal in-memory IngestContext mock.
+// Runs the real createIngestFlows factory (not a reimplementation) against a minimal in-memory IngestContext.
+// "NEGSPACE row N" in a describe title refers to docs/state/NEGSPACE.md.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createIngestFlows, type IngestContext } from "./ingest-flows.js";
 import type { ExhibitMeta } from "./store.js";
 import type { ManifestPlan } from "./iiif-import.js";
 import type { DiscoveredManifest } from "./collection-import.js";
 
-// OPFS isn't available in the jsdom/happy-dom test env; the AV branch of addObjectFromFile is the
+// OPFS isn't available in the node test env; the AV branch of addObjectFromFile is the
 // simplest deterministic path through it (no EXIF/downscale/thumbnail image decoding either), so
-// tests below use audio files and stub the file-write calls.
+// most tests below use audio files and stub the file-write calls.
 vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
   saveAssetFile: vi.fn(async () => {}),
@@ -17,10 +16,6 @@ vi.mock("./store.js", async (importOriginal) => ({
   saveThumbFile: vi.fn(async () => {}),
 }));
 
-// The image path decodes via bake.ts (createImageBitmap), absent in the test env — mock it so an image
-// file's processing is deterministic AND so a marked "corrupt" file can REJECT the way a real undecodable
-// image does (bakeDisplayMaster/downscaleIfNeeded throw), which the defect-1 skip-and-tally test needs.
-// No existing test exercises the image path (they all use audio), so this mock is inert for them.
 // The TIFF transcode decodes via UTIF + canvas (browser-only, like bake.js) — mock it the same way so
 // the WIRING is provable headless: a tiff-MIME file must route here, and its output must become the
 // stored master. The real decode is verified in the browser (tiff-transcode.ts header).
@@ -29,6 +24,9 @@ vi.mock("./tiff-transcode.js", async (importOriginal) => ({
   transcodeTiff: vi.fn(async () => ({ blob: new Blob([new Uint8Array([1])], { type: "image/webp" }), width: 8, height: 8 })),
 }));
 
+// The image path decodes via bake.ts (createImageBitmap), absent in the test env — mock it so an image
+// file's processing is deterministic AND so a marked "corrupt" file can REJECT the way a real undecodable
+// image does (bakeDisplayMaster/downscaleIfNeeded throw), which the defect-1 skip-and-tally test needs.
 vi.mock("./bake.js", () => ({
   bakeDisplayMaster: vi.fn(async () => ({ blob: new Blob([new Uint8Array([0])]), width: 10, height: 10 })),
   downscaleIfNeeded: vi.fn(async (file: File) => {
@@ -125,12 +123,7 @@ describe("newExhibitFromManifest — mid-flow exhibit switch (NEGSPACE row 3)", 
         { type: "Canvas", items: [{ items: [{ body: { id: "https://x/2.jpg", type: "Image" } }] }] },
       ],
     };
-    const body = new TextEncoder().encode(JSON.stringify(manifest));
-    vi.stubGlobal("fetch", vi.fn(async () => ({
-      ok: true,
-      headers: new Headers({ "content-length": String(body.byteLength) }),
-      arrayBuffer: async () => body.buffer,
-    })));
+    stubSingleFetch(manifest, { contentLength: 512 });
 
     const origAppendObjects = ctx.lib.appendObjects.bind(ctx.lib);
     let calls = 0;
@@ -215,15 +208,11 @@ describe("newExhibitFromFolder / newExhibitFromManifest — optional title overr
     label: { none: ["Manifest label"] },
     items: [{ type: "Canvas", items: [{ items: [{ body: { id: "https://x/1.jpg", type: "Image" } }] }] }],
   };
-  function stubManifestFetch() {
-    const body = new TextEncoder().encode(JSON.stringify(oneCanvasManifest));
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, headers: new Headers(), arrayBuffer: async () => body.buffer })));
-  }
 
   it("uses the override title over the manifest's own label", async () => {
     const { ctx, exhibits } = makeCtx();
     const flows = createIngestFlows(ctx);
-    stubManifestFetch();
+    stubSingleFetch(oneCanvasManifest);
     await flows.newExhibitFromManifest("https://x/manifest.json", "My custom title");
     expect(exhibits[0]!.title).toBe("My custom title");
   });
@@ -231,7 +220,7 @@ describe("newExhibitFromFolder / newExhibitFromManifest — optional title overr
   it("falls back to the manifest's own label when no override is given", async () => {
     const { ctx, exhibits } = makeCtx();
     const flows = createIngestFlows(ctx);
-    stubManifestFetch();
+    stubSingleFetch(oneCanvasManifest);
     await flows.newExhibitFromManifest("https://x/manifest.json");
     expect(exhibits[0]!.title).toBe("Manifest label");
   });
@@ -239,7 +228,7 @@ describe("newExhibitFromFolder / newExhibitFromManifest — optional title overr
   it("falls back to the manifest's own label when the override is blank/whitespace", async () => {
     const { ctx, exhibits } = makeCtx();
     const flows = createIngestFlows(ctx);
-    stubManifestFetch();
+    stubSingleFetch(oneCanvasManifest);
     await flows.newExhibitFromManifest("https://x/manifest.json", "   ");
     expect(exhibits[0]!.title).toBe("Manifest label");
   });
@@ -549,25 +538,6 @@ describe("fetchCollectionPreview (PLAN §5)", () => {
 // import loops now commit a run of objects in ONE appendObjects call per IMPORT_PERSIST_CHUNK (25); each
 // appendObjects call = ONE library.json persist. These pin the count so the amplification can't creep back.
 describe("import batches library.json persists (scale-fix)", () => {
-  it("a 100-canvas manifest commits in ceil(100/25)=4 persists — not one per object — with unique ids", async () => {
-    const { ctx, exhibits } = makeCtx();
-    const flows = createIngestFlows(ctx);
-    const appendObjectsSpy = vi.spyOn(ctx.lib, "appendObjects");
-    const appendObjectSpy = vi.spyOn(ctx.lib, "appendObject");
-    const items = Array.from({ length: 100 }, (_, i) =>
-      ({ type: "Canvas", items: [{ items: [{ body: { id: `https://x/${i}.jpg`, type: "Image" } }] }] }));
-    const body = new TextEncoder().encode(JSON.stringify({ type: "Manifest", label: { none: ["Big"] }, items }));
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, headers: new Headers(), arrayBuffer: async () => body.buffer })));
-
-    await flows.newExhibitFromManifest("https://x/big.json");
-
-    const objs = exhibits[0]!.objects;
-    expect(objs.length).toBe(100); // every canvas imported
-    expect(new Set(objs.map((o) => o.id)).size).toBe(100); // mintObjectId mints a distinct ULID per object across the batch
-    expect(appendObjectsSpy).toHaveBeenCalledTimes(4); // 25 + 25 + 25 + 25 — batched, not 100 full-library rewrites
-    expect(appendObjectSpy).not.toHaveBeenCalled(); // the per-object write-amplifying path is gone
-  });
-
   it("a 100-file drop commits in 4 persists, one per 25 files", async () => {
     const { ctx, exhibits, switchTo } = makeCtx();
     const flows = createIngestFlows(ctx);
@@ -592,12 +562,12 @@ describe("import batches library.json persists (scale-fix)", () => {
     const appendObjectsSpy = vi.spyOn(ctx.lib, "appendObjects");
     const items = Array.from({ length: 60 }, (_, i) =>
       ({ type: "Canvas", items: [{ items: [{ body: { id: `https://x/${i}.jpg`, type: "Image" } }] }] }));
-    const body = new TextEncoder().encode(JSON.stringify({ type: "Manifest", label: { none: ["Mid"] }, items }));
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, headers: new Headers(), arrayBuffer: async () => body.buffer })));
+    stubSingleFetch({ type: "Manifest", label: { none: ["Mid"] }, items });
 
     await flows.newExhibitFromManifest("https://x/mid.json");
 
     expect(exhibits[0]!.objects.length).toBe(60);
+    expect(new Set(exhibits[0]!.objects.map((o) => o.id)).size).toBe(60); // a distinct ULID per canvas
     expect(appendObjectsSpy.mock.calls.map((c) => (c[1] as unknown[]).length)).toEqual([25, 25, 10]);
   });
 });
@@ -698,11 +668,10 @@ describe("newExhibitFromManifest — failure containment", () => {
     const flows = createIngestFlows(ctx);
     // Make exhibit creation reject (the realistic throw source — a save failure is non-throwing/saveStatus).
     ctx.newExhibit = async () => { throw new Error("boom"); };
-    const body = new TextEncoder().encode(JSON.stringify({
+    stubSingleFetch({
       type: "Manifest", label: { none: ["X"] },
       items: [{ type: "Canvas", items: [{ items: [{ body: { id: "https://x/1.jpg", type: "Image" } }] }] }],
-    }));
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, headers: new Headers(), arrayBuffer: async () => body.buffer })));
+    });
 
     await expect(flows.newExhibitFromManifest("https://x/m.json")).resolves.toBeUndefined(); // no unhandled rejection
     expect(alerts.at(-1)).toMatch(/Couldn't finish importing/); // surfaced through the existing alert channel
@@ -725,12 +694,7 @@ describe("newExhibitFromManifest — descriptive metadata lands on the exhibit +
         { type: "Canvas", items: [{ items: [{ body: { id: "https://x/2.jpg", type: "Image" } }] }] },
       ],
     };
-    const body = new TextEncoder().encode(JSON.stringify(manifest));
-    vi.stubGlobal("fetch", vi.fn(async () => ({
-      ok: true,
-      headers: new Headers({ "content-length": String(body.byteLength) }),
-      arrayBuffer: async () => body.buffer,
-    })));
+    stubSingleFetch(manifest, { contentLength: 1024 });
 
     await flows.newExhibitFromManifest("https://x/manifest.json");
 
@@ -962,7 +926,7 @@ describe("import steers the view once, not per chunk (Archie-4855)", () => {
 // ingested object. Since Archie-4855 steers once at flush, only the steered-to object's seed is ever
 // consumed — these pin the seed to the steer: same count, same target, seed-before-steer (Archie-9db6).
 describe("import seeds the master slot once, at the steer (ingest-reload fix)", () => {
-  it("a 100-file drop seeds AT MOST once — the steered-to tail, and BEFORE the steer", async () => {
+  it("a 100-file drop seeds EXACTLY once — the steered-to tail, and BEFORE the steer", async () => {
     const { ctx, exhibits, switchTo } = makeCtx();
     const flows = createIngestFlows(ctx);
     exhibits.push({ id: "ex-s", slug: "s", title: "S", objects: [] } as unknown as ExhibitMeta);
@@ -974,15 +938,13 @@ describe("import seeds the master slot once, at the steer (ingest-reload fix)", 
     await flows.addFiles(files);
 
     const objs = exhibits.find((e) => e.slug === "s")!.objects;
-    expect(objs.length).toBe(100); // the import really happened — otherwise 0 seeds passes vacuously
+    expect(objs.length).toBe(100);
     // Pre-fix this was 100 (one slot eviction per file). The contract: only the object the view will
     // land on may touch the slot.
-    expect(seedSpy.mock.calls.length).toBeLessThanOrEqual(1);
-    if (seedSpy.mock.calls.length === 1) {
-      expect(seedSpy).toHaveBeenLastCalledWith("s", objs[objs.length - 1]!.id, expect.any(String));
-      // 9db6's ordering survives the move: blob in the slot BEFORE `current` flips to it.
-      expect(seedSpy.mock.invocationCallOrder[0]!).toBeLessThan(steerSpy.mock.invocationCallOrder[0]!);
-    }
+    expect(seedSpy).toHaveBeenCalledTimes(1);
+    expect(seedSpy).toHaveBeenLastCalledWith("s", objs[objs.length - 1]!.id, expect.any(String));
+    // 9db6's ordering survives the move: blob in the slot BEFORE `current` flips to it.
+    expect(seedSpy.mock.invocationCallOrder[0]!).toBeLessThan(steerSpy.mock.invocationCallOrder[0]!);
   });
 
   it("a single-file add still seeds its object before the steer (the 9db6 race stays closed)", async () => {

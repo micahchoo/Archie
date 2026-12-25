@@ -22,7 +22,7 @@
 /**
  * The canonical viewer link for a hosted `.archie.zip`.
  *
- * Returns "" for empty/unusable input (a junk string must compose a junk link, not a broken one) —
+ * Returns "" for empty/unusable input (junk input must yield no link) —
  * callers branch on the empty string to hide the share affordances entirely.
  *
  * @param canonicalViewer e.g. "https://micahchoo.github.io/Archie/viewer/" (origin + viewerPath)

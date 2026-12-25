@@ -96,8 +96,7 @@ describe("expand — the reading sheet", () => {
   });
 
   it("is a no-op for a textless note — the expand affordance does not exist there", () => {
-    // Reader/MediaPlayer's old `else if (media) → lightbox` expand branches were unreachable dead
-    // code (NotePopup withholds ⤢ without text); the canonical form is the text gate only.
+    // NotePopup withholds ⤢ without text; expand() gates on text only.
     const { surface } = make();
     surface.open("n2");
     surface.expand();
@@ -129,9 +128,6 @@ describe("the lightbox", () => {
 
   it("opens via a SHEET media tile by REPLACING the sheet — one modal at a time (Archie-dbbc)", () => {
     const { surface } = make();
-    surface.open("n2");
-    surface.expand(); // no text → no sheet; use a text+media note instead
-    // (n2 has no text so expand is a no-op; the sheet's replace rule is exercised on the text note)
     surface.open("n1");
     surface.expand();
     expect(surface.readingSheet).toBe(true);

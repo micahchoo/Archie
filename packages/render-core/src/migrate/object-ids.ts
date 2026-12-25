@@ -20,8 +20,8 @@
 // SAFETY protocol (render-core-data-integrity rule 1 — content first, marker LAST):
 //   • SNAPSHOT FIRST: the pre-rewrite id-bearing tree is copied verbatim into `pre-migration/` before a
 //     single byte is rewritten (kept until the USER deletes it — never by this engine). Assets are
-//     excluded (never rewritten). If `pre-migration/` already exists (an interrupted prior attempt), it
-//     is KEPT — the FIRST snapshot wins, never clobbered by a re-run.
+//     excluded (never rewritten). A COMPLETE snapshot (its `snapshot-complete.json` sentinel is present)
+//     is KEPT, never clobbered by a re-run; a partial one is recopied.
 //   • REWRITE the five classes in place.
 //   • MARKER LAST: `id-scheme.json` (`{ idScheme: 2 }`) is the sole COMMIT POINT, written last. A torn
 //     migration (crash before the marker) leaves the marker ABSENT, so the library reads as un-migrated
@@ -134,8 +134,8 @@ async function writeJson(dir: FsDirectory, name: string, data: unknown): Promise
 }
 
 /** Read a project's object-id scheme from its marker. Absent OR unparseable ⇒ `LEGACY_ID_SCHEME` (a
- *  corrupt marker reads as un-migrated, so the idempotent engine simply re-runs). Exported for the
- *  Archie-8439 trigger points to gate on (`< CURRENT_ID_SCHEME` ⇒ run the engine). */
+ *  corrupt marker reads as un-migrated, so the idempotent engine simply re-runs). Production
+ *  triggers do not call this (the engine gates itself); tests use it to check the commit point. */
 export async function readIdScheme(fs: Filesystem, opts: MigrateIdsOptions = {}): Promise<number> {
   try {
     return await readSchemeFrom(await openProjectDir(fs, opts));
@@ -206,7 +206,7 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
     return { ...t, objectId: composeLegacyObjectId(exhibitId, t.objectId) };
   };
 
-  // --- SNAPSHOT FIRST (kept if already present — first snapshot wins) --------------------------------
+  // --- SNAPSHOT FIRST (kept if already complete — first snapshot wins) -------------------------------
   const snapshotCreated = await ensureSnapshot(projectDir);
 
   // --- 1. object metas + sections-in-library.json (the DEFAULT structure home — the structure rev-log
@@ -354,20 +354,19 @@ function transformAnnotationPage(
   mapCrossLink: (t: LinkTarget) => LinkTarget,
   counts: RewriteCounts,
 ): boolean {
-  if (!isObject(data) || !Array.isArray((data as { items?: unknown }).items)) return false;
+  if (!isObject(data) || !Array.isArray(data.items)) return false;
   let changed = false;
-  for (const item of (data as { items: unknown[] }).items) {
+  for (const item of data.items) {
     if (!isObject(item)) continue;
-    const rec = item as Record<string, unknown>;
-    if (rewriteTarget(rec, "target", mapObjId, counts)) changed = true;
-    if (rewriteBody(rec, mapCrossLink, counts)) changed = true;
+    if (rewriteTarget(item, mapObjId, counts)) changed = true;
+    if (rewriteBody(item, mapCrossLink, counts)) changed = true;
   }
   return changed;
 }
 
 /** Rewrite the canvas-IRI tail on a target that is a string, a `{ source }` object, or an array of either. */
-function rewriteTarget(rec: Record<string, unknown>, key: string, mapObjId: (id: string) => string, counts: RewriteCounts): boolean {
-  const t = rec[key];
+function rewriteTarget(rec: Record<string, unknown>, mapObjId: (id: string) => string, counts: RewriteCounts): boolean {
+  const t = rec.target;
   if (Array.isArray(t)) {
     let changed = false;
     t.forEach((v, i) => {
@@ -382,7 +381,7 @@ function rewriteTarget(rec: Record<string, unknown>, key: string, mapObjId: (id:
   }
   const [next, hit] = mapTargetValue(t, mapObjId);
   if (hit) {
-    rec[key] = next;
+    rec.target = next;
     counts.annotationTargets++;
     return true;
   }
@@ -396,10 +395,10 @@ function mapTargetValue(v: unknown, mapObjId: (id: string) => string): [unknown,
     const next = mapCanvasIri(v, mapObjId);
     return [next, next !== v];
   }
-  if (isObject(v) && typeof (v as { source?: unknown }).source === "string") {
-    const src = (v as { source: string }).source;
+  if (isObject(v) && typeof v.source === "string") {
+    const src = v.source;
     const next = mapCanvasIri(src, mapObjId);
-    if (next !== src) return [{ ...(v as object), source: next }, true];
+    if (next !== src) return [{ ...v, source: next }, true];
   }
   return [v, false];
 }
@@ -419,9 +418,8 @@ function rewriteBody(rec: Record<string, unknown>, mapCrossLink: (t: LinkTarget)
   const body = rec.body;
   const bodies = Array.isArray(body) ? body : body === undefined ? [] : [body];
   for (const b of bodies) {
-    if (isObject(b) && typeof (b as { value?: unknown }).value === "string") {
-      const bb = b as { value: string };
-      bb.value = remapArchieRefs(bb.value, mapCrossLink);
+    if (isObject(b) && typeof b.value === "string") {
+      b.value = remapArchieRefs(b.value, mapCrossLink);
     }
   }
   return counts.bodyLinks !== before;
@@ -452,20 +450,19 @@ async function rewriteStructureDir(
 }
 
 function transformStructurePage(data: unknown, exhibitId: string, mapCrossLink: (t: LinkTarget) => LinkTarget, counts: RewriteCounts): boolean {
-  if (!isObject(data) || !Array.isArray((data as { items?: unknown }).items)) return false;
+  if (!isObject(data) || !Array.isArray(data.items)) return false;
   let changed = false;
-  for (const item of (data as { items: unknown[] }).items) {
+  for (const item of data.items) {
     if (!isObject(item)) continue;
-    const rec = item as Record<string, unknown>;
-    if (typeof rec.objectId === "string" && isLegacyObjectId(rec.objectId)) {
-      rec.objectId = composeLegacyObjectId(exhibitId, rec.objectId);
+    if (typeof item.objectId === "string" && isLegacyObjectId(item.objectId)) {
+      item.objectId = composeLegacyObjectId(exhibitId, item.objectId);
       counts.sectionObjectIds++;
       changed = true;
     }
-    if (typeof rec.prose === "string") {
-      const next = remapArchieRefs(rec.prose, mapCrossLink); // increments counts.bodyLinks on a hit
-      if (next !== rec.prose) {
-        rec.prose = next;
+    if (typeof item.prose === "string") {
+      const next = remapArchieRefs(item.prose, mapCrossLink); // increments counts.bodyLinks on a hit
+      if (next !== item.prose) {
+        item.prose = next;
         changed = true;
       }
     }
@@ -486,14 +483,13 @@ async function rewritePendingNotes(
   const transform = (data: unknown): boolean => {
     if (!isObject(data)) return false;
     let changed = false;
-    for (const [slug, list] of Object.entries(data as Record<string, unknown>)) {
+    for (const [slug, list] of Object.entries(data)) {
       const exhibitId = exhibitIdBySlug.get(slug);
       if (exhibitId === undefined || !Array.isArray(list)) continue;
       for (const note of list) {
-        if (isObject(note) && typeof (note as { objectId?: unknown }).objectId === "string") {
-          const n = note as { objectId: string };
-          if (isLegacyObjectId(n.objectId)) {
-            n.objectId = composeLegacyObjectId(exhibitId, n.objectId);
+        if (isObject(note) && typeof note.objectId === "string") {
+          if (isLegacyObjectId(note.objectId)) {
+            note.objectId = composeLegacyObjectId(exhibitId, note.objectId);
             counts.pendingNotes++;
             changed = true;
           }

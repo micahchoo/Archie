@@ -16,9 +16,6 @@
 import type { FrameOverlay } from "./surface.js";
 import { createOverlayLayer, makeClickable, NS, type OverlayViewerLike } from "./overlay-core.js";
 
-// The ONE shared OSD viewer duck type (overlay-core.ts). The old per-module FrameViewerLike is
-// gone — every overlay layer speaks the same surface now.
-
 /** A drawable frame layer over the OBJECT: `draw` (re)renders the coverage border, `clear` removes it. */
 export interface FrameOverlayController {
   /** Draw (replacing any current frame) the object-spanning coverage border with 4 corner hit-targets. */
@@ -32,7 +29,7 @@ export interface FrameOverlayController {
  * (added via `viewer.addOverlay` at the world item's viewport Rect), so it pans/zooms with the object.
  */
 export function createFrameOverlay(viewer: OverlayViewerLike): FrameOverlayController {
-  const layer = createOverlayLayer<FrameOverlay>(viewer, {
+  return createOverlayLayer<FrameOverlay>(viewer, {
     id: "archie-object-frame",
     // One frame at a time — draw replaces (even across a queued wait for first paint).
     single: true,
@@ -87,10 +84,7 @@ export function createFrameOverlay(viewer: OverlayViewerLike): FrameOverlayContr
         if (opts.clickable === true) {
           r.style.pointerEvents = "stroke";
           r.style.cursor = "pointer";
-          // V68's half two, which the region overlay already does (makeClickable, overlay-core.ts)
-          // and this file did not: OSD takes POINTER CAPTURE on pointerdown, after which the browser
-          // never dispatches `click` here. The listener above is correct and simply never runs
-          // without this. makeClickable is the ONE home of the workaround now.
+          // makeClickable: OSD's pointer capture would otherwise swallow the click (V68).
           makeClickable(r, () => frame.onActivate());
         }
         return r;
@@ -106,17 +100,4 @@ export function createFrameOverlay(viewer: OverlayViewerLike): FrameOverlayContr
       return svg;
     },
   });
-
-  return {
-    draw(frame: FrameOverlay): void {
-      // Replace semantics: the core clears any current frame first (single-slot), and queues the
-      // draw until the image opens when it isn't painted yet — a whole-object note can be set
-      // before first paint. A queued draw replaces an earlier queued one, exactly as the
-      // pre-consolidation code's clear-inside-the-queued-callback did.
-      layer.draw(frame);
-    },
-    clear(): void {
-      layer.clear();
-    },
-  };
 }

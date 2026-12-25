@@ -120,7 +120,6 @@ export function reconcileSections(log: SectionLog, exhibitId: ExhibitId, next: r
       out = appendUndeleteSection(out, key, stamp).log;
       const restored = projectSections(out, new Set<string>()).sections.find((r) => r.section.id === want.id)!;
       rowByLocal.set(want.id, restored);
-      tombstonedLocals.delete(want.id);
     }
 
     const have = rowByLocal.get(want.id);

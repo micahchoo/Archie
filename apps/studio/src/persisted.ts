@@ -9,8 +9,7 @@
 // missing or unreadable key resolves to). App.svelte's own copies (FIRST_ADD_KEY, IDENTITY_KEY,
 // archie.lastPlace.v1, …) are OUT of scope here — Issue-18 territory, not this ticket.
 
-/** Read a key; `null` on absent OR any access failure (quota denied, private mode, disabled storage).
- *  This is the one place `localStorage.getItem` is allowed to throw uncaught. */
+/** Read a key; `null` on absent OR any access failure (quota denied, private mode, disabled storage). */
 export function safeGet(key: string): string | null {
   try {
     return localStorage.getItem(key);
@@ -40,11 +39,9 @@ export function safeRemove(key: string): void {
 
 /**
  * A boolean flag stored as the literal string `"1"` (true) / anything else (false) — the idiom shared
- * by canvas-first-use's hint-seen cue and view-prefs' railCollapsed. (feature-flags'
- * structureRevlogEnabled no longer uses this idiom: since Archie-b0b1 it defaults ON and reads the raw
- * key via `safeGet !== "0"` — a kill-switch, not an opt-in flag.) `set` always writes an explicit `"1"`/`"0"` (never removes the key), matching
- * railCollapsed's existing write shape — a caller that only ever marks `true` (canvas-first-use) simply
- * never calls `set(false)`.
+ * by canvas-first-use's hint-seen cue and view-prefs' railCollapsed. `set` always writes an
+ * explicit `"1"`/`"0"` (never removes the key), matching railCollapsed's existing write shape — a caller
+ * that only ever marks `true` (canvas-first-use) simply never calls `set(false)`.
  */
 export function persistedFlag(key: string): { get(): boolean; set(v: boolean): void } {
   return {

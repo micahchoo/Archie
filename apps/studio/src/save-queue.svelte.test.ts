@@ -71,7 +71,7 @@ describe("save-queue", () => {
     expect(ok).toBe(false); // refused
     expect(ran).toBe(false); // the OPFS write never happened — the writer tab is not overwritten
     expect(saveStatus.health).toBe("error");
-    expect(saveStatus.error).toContain("read-only");
+    expect(saveStatus.error).toContain("another tab is editing this library");
   });
 
   it("single-writer gate: once this tab is the writer, writes run and the read-only status clears", async () => {
@@ -120,13 +120,6 @@ describe("save-queue", () => {
     expect(saveStatus.error).toBe(
       "This tab is read-only — another tab is editing this library. Choose “Take over editing” to make changes here.",
     );
-  });
-
-  it("single-writer gate: no otherName getter installed behaves exactly as before (impersonal message)", async () => {
-    setWriterGate(() => false);
-    const ok = await enqueueSave("annotations", "Notes", async () => {});
-    expect(ok).toBe(false);
-    expect(saveStatus.error).toContain("another tab is editing this library");
   });
 
   it("pending counts across keys while writes are in flight", async () => {

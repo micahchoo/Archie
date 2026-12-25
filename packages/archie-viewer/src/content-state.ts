@@ -44,7 +44,6 @@ export interface ContentStateTarget {
  * gate is total).
  */
 export function parseContentStateTarget(encoded: string): ContentStateTarget | null {
-  if (typeof encoded !== "string" || encoded.length === 0) return null;
   // THE CODEC IS THE GATE AND THE RECOVERY. The hand re-decode ("in lock-step" with the gate's
   // base64url normalisation) died with the codec-shape change: `source` is the resource IRI
   // (`target.source`, else `target.id` fragment-stripped), and `id` keeps the authored `#…` tail.
@@ -87,7 +86,7 @@ function manifestPrefixOf(canvasIri: string): string | null {
  *   • null                     → this exhibit doesn't own the IRI (caller tries the next, else degrades)
  */
 export function matchContentStateInExhibit(exhibit: PortableExhibit, resourceIri: string): ContentStateMatch | null {
-  const byObj = exhibit.canvasIdByObject ?? {};
+  const byObj = exhibit.canvasIdByObject;
   // 1. Exact Canvas-IRI hit — the authoritative per-object map (read.ts:62). Strongest signal.
   for (const [objectId, canvasIri] of Object.entries(byObj)) {
     if (canvasIri === resourceIri) return { slug: exhibit.slug, objectId };
@@ -134,19 +133,18 @@ export function contentStateMatchToRoute(match: ContentStateMatch, fragment?: Co
 export async function resolveContentState(
   encoded: string,
   gallery: ExhibitsJson,
-  loadExhibit: (slug: string) => Promise<PortableExhibit | null>,
+  loadExhibit: (slug: string) => Promise<PortableExhibit>,
 ): Promise<ViewerRoute | null> {
   const parsed = parseContentStateTarget(encoded);
   if (!parsed) return null; // malformed → degrade to gallery
 
   for (const slug of candidateSlugs(gallery)) {
-    let exhibit: PortableExhibit | null;
+    let exhibit: PortableExhibit;
     try {
       exhibit = await loadExhibit(slug);
     } catch {
       continue; // an unreadable exhibit doesn't sink the whole resolve — try the next
     }
-    if (!exhibit) continue;
     const match = matchContentStateInExhibit(exhibit, parsed.resourceIri);
     if (match) return contentStateMatchToRoute(match, parsed.fragment);
   }

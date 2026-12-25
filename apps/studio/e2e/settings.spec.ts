@@ -29,8 +29,6 @@ test("Settings opens from the Help menu and reports real diagnostics", async ({ 
 
   await page.goto(`/studio/${HASH_EDITOR}`);
 
-  // The door. If `onsettings` were typed-but-unbound, this item would not exist and the click would
-  // time out — which is the whole reason this spec is driven rather than mounted.
   await page.getByRole("button", { name: "Help" }).click();
   await page.getByRole("menuitem", { name: /^settings$/i }).click();
 

@@ -87,11 +87,7 @@ export async function probeAvFile(
   kind: "video" | "audio",
   deps: AvProbeDeps = domDeps,
 ): Promise<AvProbe> {
-  // INSIDE the try, both of them. An earlier draft created these above it and the "never throws"
-  // promise in this module's header was simply false: `document` is undefined under the node test
-  // environment, so `createMedia` threw straight out of the probe and took the whole AV import with
-  // it (caught by asset-queue.test.ts — "a successful AV import is visible-green", ReferenceError:
-  // document is not defined). Setup is part of what can fail, so setup belongs in the guarded region.
+  // Setup can throw too (no `document` outside a DOM), so both are created inside the try.
   let url: string | undefined;
   let el: HTMLVideoElement | HTMLAudioElement | undefined;
   try {

@@ -214,7 +214,7 @@
             onchange={(e) => update(i, { title: (e.currentTarget as HTMLInputElement).value })} />
           <!-- The card's NAVIGATION control: clicking the "Go to [object]" / "Showing [object]" line jumps the rail to that
                section's object and focuses its framed region on the canvas (onnavigate) — the editor
-               counterpart of the viewer's focus={activeSection.start}. Replaces the old "Move here" rebind.
+               counterpart of the viewer's focus={activeSection.start}.
                aria-current marks the section whose frame is currently shown; the action verb lives in the
                accessible name (aria-label), not just the title (which screen readers announce unreliably). -->
           <button type="button" class="go-to" class:here onclick={() => onnavigate(s.id)}
@@ -255,11 +255,11 @@
 
 <style>
   /* The spine reads as an EXHIBIT-level region inside the object-local paper notebook: a warm paper card
-     lifted by a soft shadow, distinct from the per-object note list below it (Soft Static paper side). */
+     distinct from the per-object note list below it (Soft Static paper side). */
   .spine { display: flex; flex-direction: column; gap: var(--space-3); margin: 0 0 var(--space-4); padding: var(--space-3); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); }
-  /* Recessed (empty) spine: NOT a lifted card — a quiet hairline strip with tighter padding + a smaller CTA,
+  /* Recessed (empty) spine: a quiet hairline strip with tighter padding,
      so a not-yet-started narrative stays subordinate to the object Notes list below (staging spec §2). */
-  .spine.recessed { background: transparent; box-shadow: none; border: 1px solid var(--border-paper); padding: var(--space-2) var(--space-3); gap: var(--space-2); }
+  .spine.recessed { background: transparent; border: 1px solid var(--border-paper); padding: var(--space-2) var(--space-3); gap: var(--space-2); }
   .spine.recessed .eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.55; color: var(--ink-paper-secondary); }
   .spine.recessed .empty { font-size: 0.82rem; line-height: 1.55; opacity: 0.9; }
   .spine > header .eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.6; color: var(--ink-paper-secondary); }
@@ -279,7 +279,7 @@
   .path-preview { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); line-height: 1.6; letter-spacing: 0.03em; color: var(--ink-paper-muted); }
 
   /* The spine scrolls inside the panel (max 50vh) so a long narrative never pushes the notes + WADM form
-     below the fold of the sidebar. Raised from 40vh → 50vh to give the section list more room as the aside widens. */
+     below the fold of the sidebar. */
   .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); max-height: 50vh; overflow-y: auto; }
   /* A beat dims when it targets another object; lights when it targets the one you're viewing (scale cue).
      The lit state is a quiet signal: a subtle accent left-rule + full opacity, not a loud fill. */
@@ -298,7 +298,7 @@
     0% { outline: 3px solid var(--accent-2); outline-offset: 1px; }
     100% { outline: 3px solid transparent; outline-offset: 8px; }
   }
-  /* Code review NIT 1: the pulse is decorative motion — kill it under prefers-reduced-motion. The card's
+  /* The pulse is decorative motion — kill it under prefers-reduced-motion. The card's
      .active border-left + the focus-driven scroll/aria-label still land the reader on the right section. */
   @media (prefers-reduced-motion: reduce) {
     .card.pulse { animation: none; }
@@ -313,7 +313,7 @@
 
   .fields { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   .title { font-family: var(--font-display); font-size: 1.1rem; font-weight: 400; line-height: 1.3; padding: var(--space-1) var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-paper-primary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
-  /* The "Shown with · [object]" line is the card's NAVIGATION control: click → jump the rail to that section's
+  /* The "Go to / Showing [object]" line is the card's NAVIGATION control: click → jump the rail to that section's
      object and focus its framed region (onnavigate). A quiet full-width soft button — link-scent on hover
      (connector-blue), never the rationed orange. The ◎/↗ glyph signals "show me this section's view / go there". */
   .go-to { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0; margin: 0; padding: var(--space-1) var(--space-2); cursor: pointer; text-align: left; background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }

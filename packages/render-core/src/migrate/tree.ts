@@ -1,6 +1,6 @@
 // Tree-level schema migration (Archie-69f9) — bring an OLDER published tree forward AT READ TIME so a
-// distributed archive keeps opening after a schema bump. The complement to `migrate.ts`, which is
-// per-annotation-document and cannot touch a tree's `exhibits.json` / `collection.json` / manifests.
+// distributed archive keeps opening after a schema bump. The version constant it migrates up to is
+// `SCHEMA_VERSION` in `migrate.ts`.
 //
 // WHY READ-TIME AND NOT REWRITE-IN-PLACE. A published tree is frequently not writable by the reader:
 // the embed opens one over plain HTTP (`load.ts`), and the whole point of ADR-0020's static-publishable
@@ -10,8 +10,7 @@
 //
 // PRIOR ART — tldraw's store schema, read from source at
 // `/mnt/Ghar/2TA/DevStuff/tldraw-mcp/node_modules/@tldraw/store/dist-esm/lib/StoreSchema.mjs`
-// (the mechanism `ledgers/LEARN-tldraw-merged-2026-07-22.md` P3 recommends, verified rather than
-// quoted). Three properties taken from it, each at a line:
+// Three properties taken from it, each at a line:
 //
 //   1. `:107-109` — a persisted version NOT found in the migration sequence is
 //      `Result.err("Incompatible schema?")`. Coverage is REQUIRED; a gap refuses. It does not

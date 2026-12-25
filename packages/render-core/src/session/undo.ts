@@ -1,8 +1,7 @@
 // AnnotationUndoManager — undo/redo over the PROJECTION, on top of an append-only log.
-// Archie-69a6 prototype. Ported from tldraw's HistoryManager shape as scouted in
-// `ledgers/RESEARCH-tldraw-source-scout-2026-07-22.md` §2 (two stacks, mark-based, diffs
+// Ported from tldraw's HistoryManager shape (Archie-69a6): two stacks, mark-based, diffs
 // accumulated between marks; `tldraw/tldraw:packages/store/src/lib/RecordsDiff.ts` for the diff
-// primitives, editor `HistoryManager` for mark/bailToMark/batch and the Recording/Paused modes).
+// primitives, editor `HistoryManager` for marks.
 //
 // ── The one structural difference from tldraw, and it is the whole point ──
 //
@@ -41,7 +40,7 @@ export type NoteDiff = RecordsDiff<LogicalId, AnnotationRecord>;
  *  never re-declared beside it. */
 type ResolveChoice = Parameters<AnnotationSession["resolve"]>[1];
 
-/** Undo-stack contents. A `stop` is tldraw's named mark — a boundary `undo`/`bailToMark` halt at. */
+/** Undo-stack contents. A `stop` is tldraw's named mark — a boundary `undo` halts at. */
 type Entry = { type: "stop"; id: string } | { type: "diff"; diff: NoteDiff };
 
 /** What the overlay says about one logicalId: show this record, or show nothing. */
@@ -103,11 +102,6 @@ export class AnnotationUndoManager {
   private composed: AnnotationRecord[] | null = null;
   private composedBase: readonly AnnotationRecord[] | null = null;
 
-  /** True while a diff is being applied by undo/redo, so the projection write does not record
-   *  itself as a new user edit (tldraw's `Paused` mode). Mutations are refused outright here
-   *  rather than ignored — this manager is the only writer, so a re-entrant call is a bug. */
-  private applying = false;
-
   constructor(session: AnnotationSession, options: { limit?: number } = {}) {
     this.session = session;
     this.limit = options.limit ?? DEFAULT_UNDO_LIMIT;
@@ -116,30 +110,25 @@ export class AnnotationUndoManager {
   // ── Authoring — every mutation goes through here, not through the session directly ──
 
   createNote(input: NewNote): LogicalId {
-    this.assertNotApplying("createNote");
     const id = this.session.createNote(input);
     this.selfRevisions += 1; // create appends exactly one record (MERGE-CONTRACT C1) — one revision
-    const record = this.headOf(id);
-    if (record !== undefined) this.accumulate({ ...emptyDiff<LogicalId, AnnotationRecord>(), added: { [id]: record } as Record<LogicalId, AnnotationRecord> });
+    const record = this.headOf(id)!;
+    this.accumulate({ ...emptyDiff<LogicalId, AnnotationRecord>(), added: { [id]: record } as Record<LogicalId, AnnotationRecord> });
     return id;
   }
 
   editNote(logicalId: LogicalId, changes: NoteEdit): void {
-    this.assertNotApplying("editNote");
     const from = this.shownHead(logicalId);
     if (!from) throw new Error(`cannot edit a hidden note: ${logicalId}`);
     this.session.editNote(logicalId, changes, from.rev);
     this.selfRevisions += 1; // an edit appends exactly one version (C2)
-    const to = this.headOf(logicalId);
+    const to = this.headOf(logicalId)!;
     this.overlay.delete(logicalId);
     this.composed = null;
-    if (from !== undefined && to !== undefined) {
-      this.accumulate({ ...emptyDiff<LogicalId, AnnotationRecord>(), updated: { [logicalId]: [from, to] } as Record<LogicalId, [AnnotationRecord, AnnotationRecord]> });
-    }
+    this.accumulate({ ...emptyDiff<LogicalId, AnnotationRecord>(), updated: { [logicalId]: [from, to] } as Record<LogicalId, [AnnotationRecord, AnnotationRecord]> });
   }
 
   deleteNote(logicalId: LogicalId): void {
-    this.assertNotApplying("deleteNote");
     const from = this.shownHead(logicalId);
     if (!from) throw new Error(`cannot delete a hidden note: ${logicalId}`);
     // A restored deletion already has a tombstone in durable history. Deleting the
@@ -153,9 +142,7 @@ export class AnnotationUndoManager {
     // The tombstone is the new head but the projection drops it, so the projection-level change is
     // a REMOVAL of the record that was live. Undoing it re-shows that record; the tombstone stays
     // in the log regardless, which is exactly the immutability property this class exists to keep.
-    if (from !== undefined && !from.deleted) {
-      this.accumulate({ ...emptyDiff<LogicalId, AnnotationRecord>(), removed: { [logicalId]: from } as Record<LogicalId, AnnotationRecord> });
-    }
+    this.accumulate({ ...emptyDiff<LogicalId, AnnotationRecord>(), removed: { [logicalId]: from } as Record<LogicalId, AnnotationRecord> });
   }
 
   /**
@@ -175,23 +162,20 @@ export class AnnotationUndoManager {
    * silent. Throws (via `session.resolve`) when the id is not actually conflicted.
    */
   resolveNote(logicalId: LogicalId, choice: ResolveChoice = {}): void {
-    this.assertNotApplying("resolveNote");
     const shown = this.notes().find((n) => n.logicalId === logicalId);
     this.session.resolve(logicalId, choice);
     this.selfRevisions += 1; // a resolution appends exactly one merge node (D)
-    const merged = this.headOf(logicalId);
+    const merged = this.headOf(logicalId)!;
     // Direct delete, NOT setOverlay: the merged head may legitimately differ from everything the
     // overlay was deciding between, and the drop-agreement check must not resurrect a stale row.
     this.overlay.delete(logicalId);
     this.composed = null;
-    if (merged !== undefined) {
-      this.accumulate({
-        ...emptyDiff<LogicalId, AnnotationRecord>(),
-        ...(shown !== undefined
-          ? { updated: { [logicalId]: [shown, merged] } as Record<LogicalId, [AnnotationRecord, AnnotationRecord]> }
-          : { added: { [logicalId]: merged } as Record<LogicalId, AnnotationRecord> }),
-      });
-    }
+    this.accumulate({
+      ...emptyDiff<LogicalId, AnnotationRecord>(),
+      ...(shown !== undefined
+        ? { updated: { [logicalId]: [shown, merged] } as Record<LogicalId, [AnnotationRecord, AnnotationRecord]> }
+        : { added: { [logicalId]: merged } as Record<LogicalId, AnnotationRecord> }),
+    });
   }
 
   // ── History ──
@@ -213,7 +197,7 @@ export class AnnotationUndoManager {
    *  Pushes what it undid onto the redo stack. */
   undo(): void {
     this.flushPending();
-    const undone = this.popAndReverse(null);
+    const undone = this.popAndReverse();
     if (undone !== null) this.redos.push(undone);
   }
 
@@ -224,14 +208,6 @@ export class AnnotationUndoManager {
     this.mark("redo");
     this.applyDiff(diff);
     this.pushUndo({ type: "diff", diff });
-  }
-
-  /** Abandon everything back to a named mark — no redo entry (tldraw's `bailToMark`: cancel an
-   *  in-progress interaction). A mark id that is not on the stack unwinds nothing. */
-  bailToMark(id: string): void {
-    this.flushPending();
-    if (!this.undos.some((e) => e.type === "stop" && e.id === id)) return;
-    this.popAndReverse(id);
   }
 
   /** Re-baseline the bypass tripwire after a legitimate LOG-LEVEL mutation that by design does
@@ -341,10 +317,6 @@ export class AnnotationUndoManager {
     return head?.deleted ? undefined : head;
   }
 
-  private assertNotApplying(what: string): void {
-    if (this.applying) throw new Error(`AnnotationUndoManager: ${what} during undo/redo application`);
-  }
-
   /** Record one mutation. A new edit invalidates the redo stack (tldraw's `Recording` mode). */
   private accumulate(diff: NoteDiff): void {
     squashRecordDiffsMutable(this.pending, [diff]);
@@ -358,21 +330,17 @@ export class AnnotationUndoManager {
   }
 
   /**
-   * Pop entries off the undo stack, reverse-applying each diff, until a stop is consumed (the one
-   * named by `haltAt`, or any stop when `haltAt` is null) or the stack runs out. Returns the
-   * FORWARD diff of everything undone, for the redo stack — or null if nothing was undone.
+   * Pop entries off the undo stack, reverse-applying each diff, until a stop is consumed or the
+   * stack runs out. Returns the FORWARD diff of everything undone, for the redo stack — or null
+   * if nothing was undone.
    */
-  private popAndReverse(haltAt: string | null): NoteDiff | null {
+  private popAndReverse(): NoteDiff | null {
     const forward: NoteDiff = emptyDiff();
     let touched = false;
     while (this.undos.length > 0) {
       const entry = this.undos.pop()!;
       if (entry.type === "stop") {
-        if (haltAt !== null) {
-          if (entry.id === haltAt) break;
-          continue; // an unrelated mark passed on the way to the one we were asked for
-        }
-        // Plain undo: a mark ENDS the block only once something has been undone. A mark sitting on
+        // A mark ENDS the block only once something has been undone. A mark sitting on
         // top of the stack (mark() called with nothing since) would otherwise make undo() a no-op —
         // and "I marked, then pressed undo" must still reverse the block before the mark.
         if (touched) break;
@@ -387,14 +355,9 @@ export class AnnotationUndoManager {
 
   /** Move the overlay by one diff. Never touches the log. */
   private applyDiff(diff: NoteDiff): void {
-    this.applying = true;
-    try {
-      for (const k in diff.added) this.setOverlay(k as LogicalId, { present: true, record: diff.added[k as LogicalId]! });
-      for (const k in diff.updated) this.setOverlay(k as LogicalId, { present: true, record: diff.updated[k as LogicalId]![1] });
-      for (const k in diff.removed) this.setOverlay(k as LogicalId, { present: false });
-    } finally {
-      this.applying = false;
-    }
+    for (const k in diff.added) this.setOverlay(k as LogicalId, { present: true, record: diff.added[k as LogicalId]! });
+    for (const k in diff.updated) this.setOverlay(k as LogicalId, { present: true, record: diff.updated[k as LogicalId]![1] });
+    for (const k in diff.removed) this.setOverlay(k as LogicalId, { present: false });
     this.composed = null;
   }
 

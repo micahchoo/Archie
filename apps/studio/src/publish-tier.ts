@@ -1,7 +1,6 @@
 // Quality tiers at PUBLISH time (Archie-4b0a). Two tiers, decided on the ticket:
 //
-//   archival — the bytes as ingested. Today's behaviour, and this engine's DEFAULT, so nothing
-//              changes until Archie-c367 ships the publish-surface control.
+//   archival — the bytes as ingested; this engine's DEFAULT.
 //   web      — a derivative: images re-encoded WebP at the params Archie-7280 PINNED BY MEASUREMENT
 //              (2400 px longer edge, canvas.toBlob quality 0.80 — `archive-probe.ts` WEB_TIER, which
 //              this module IMPORTS rather than restating; there is one copy of those two numbers in
@@ -187,13 +186,18 @@ export function assetMime(name: string, format?: string): string {
 }
 
 /** Swap a file name's extension. `ext === null` returns the name untouched; a name with no extension
- *  gains one. Case is normalised away (`FOLIO.TIF` → `folio.webp`) so two spellings of one extension
- *  cannot produce two published names for the same asset. */
+ *  gains one. The extension is replaced whatever its case; the stem is kept as written
+ *  (`FOLIO.TIF` → `FOLIO.webp`). */
 export function renameForTier(name: string, ext: string | null): string {
   if (ext === null) return name;
   const dot = name.lastIndexOf(".");
   const stem = dot > 0 ? name.slice(0, dot) : name;
   return `${stem}.${ext}`;
+}
+
+export interface TierNameMap {
+  toPublished: Map<string, string>;
+  toStored: Map<string, string>;
 }
 
 /**
@@ -210,10 +214,6 @@ export function renameForTier(name: string, ext: string | null): string {
  * callback, which is handed the PUBLISHED name (site.ts derives it from the rewritten `source`) and
  * must read the real stored file.
  */
-export interface TierNameMap {
-  toPublished: Map<string, string>;
-  toStored: Map<string, string>;
-}
 export function tierNameMap(assets: readonly { name: string; format?: string }[], tier: QualityTier, caps: TierCaps): TierNameMap {
   const toPublished = new Map<string, string>();
   const toStored = new Map<string, string>();
@@ -221,12 +221,12 @@ export function tierNameMap(assets: readonly { name: string; format?: string }[]
     if (toPublished.has(a.name)) continue; // one object per stored asset is the norm; two sharing is fine
     const want = renameForTier(a.name, tierDecision(assetMime(a.name, a.format), tier, caps).ext);
     let candidate = want;
-    if (toStored.has(candidate) && toStored.get(candidate) !== a.name) {
+    if (toStored.has(candidate)) {
       const dot = want.lastIndexOf(".");
       const stem = dot > 0 ? want.slice(0, dot) : want;
       const ext = dot > 0 ? want.slice(dot) : "";
       let n = 2;
-      while (toStored.has(candidate) && toStored.get(candidate) !== a.name) candidate = `${stem}-${n++}${ext}`;
+      while (toStored.has(candidate)) candidate = `${stem}-${n++}${ext}`;
     }
     toPublished.set(a.name, candidate);
     toStored.set(candidate, a.name);
@@ -467,7 +467,7 @@ export async function applyTier(src: Blob, decision: TierDecision, enc: TierEnco
     if (reason === "no-video-encoder" || reason === "video-encode-failed") noteVideoSkipped();
     return { bytes: src, mime: srcMime, fellBack: true };
   };
-  // A passthrough the tier CHOSE (archival, video, SVG/GIF) is not a fallback. A passthrough it was
+  // A passthrough the tier CHOSE (archival, SVG/GIF) is not a fallback. A passthrough it was
   // FORCED into carries `degraded` and is counted here — that is the "never silent" half of the
   // contract, and counting it at the decision's edge keeps one counter for both routes.
   if (decision.action === "passthrough") {

@@ -2,8 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderMarkdown } from "@render/core";
 import { splitProseCites, type ProseSegment } from "./cite-cards.js";
 
-// Tested against REAL renderMarkdown output (snarkdown emits <br>, never <p>) — the prior <p><a> fixtures
-// were fiction the production path never produced. Phase 4 (ADR-0018): promotion is type-aware.
+// Tested against REAL renderMarkdown output (snarkdown emits <br>, never <p>). Promotion is type-aware (ADR-0018).
 const known = new Set(["bidar", "voynich"]);
 const VB = "https://h/Archie/viewer/"; // a resolved viewer base (publish rewrites archie: → this form)
 const cites = (md: string) => splitProseCites(renderMarkdown(md), known).filter((s): s is Extract<ProseSegment, { kind: "cite" }> => s.kind === "cite");

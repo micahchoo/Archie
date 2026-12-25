@@ -76,7 +76,6 @@ async function embedBundle(): Promise<Map<string, string | ArrayBuffer | Blob>> 
 }
 
 async function bake(baseUrl: string): Promise<{ dir: string; bytes: number; files: number }> {
-  // The fixture tree straight off disk through the node:fs backend — no memory round-trip.
   const src = new NodeFilesystem(SOURCE_TREE);
   const loaded = await loadLibrary(src);
 
@@ -114,7 +113,6 @@ async function bake(baseUrl: string): Promise<{ dir: string; bytes: number; file
   };
 
   const dir = await mkdtemp(path.join(tmpdir(), "archie-selfrep-"));
-  // Publish straight to the temp dir through the node:fs backend — no memory-tree-then-dump step.
   const out = new NodeFilesystem(dir);
   const bundle = NO_VIEWER ? undefined : await embedBundle();
   await publishLibrary(out, loaded.library, getLog, {

@@ -27,7 +27,7 @@
   // the moment this dialog mounts, so opening it structurally closes the drawer. That is the ONE mechanism:
   // LibraryHome's openers no longer hand-close the other surface (removed as redundant, Archie-5968).
   import { tick } from "svelte";
-  import { lngLatToPixel, pixelToLngLat, type XyzTileSource } from "@render/core";
+  import { fillXyzTemplate, lngLatToPixel, pixelToLngLat, type XyzTileSource } from "@render/core";
   import {
     type CreateSurfaceScope, type IiifStatus, type ManifestPreview, type PickerRow,
     surfaceTitle, createActionLabel, offersStartEmpty, offersMap, offersLink,
@@ -87,10 +87,9 @@
      *  present only in new-exhibit scope (see iiifTitleFieldApplies); undefined in add-to-exhibit
      *  scope, where callers fall back to the manifest's own label. */
     oncreatefrommanifest: (url: string, title?: string) => void;
-    /** Archie-a9e2 collection ingest (PLAN §3–5), all three OPTIONAL so the dialog degrades to today's
-     *  single-manifest behaviour when a caller (or a not-yet-wired scope) omits them. Collection mode is
-     *  active ONLY in new-exhibit scope AND when both previewcollection + oncreatefromcollection are
-     *  present — App wiring is ticket Archie-cbf6's job. `previewcollection` is ingest-flows'
+    /** Collection ingest (PLAN §3–5). Optional: the new-exhibit mount passes these; the add-to-exhibit
+     *  mount omits them and keeps the single-manifest preview. Collection mode needs new-exhibit scope plus
+     *  previewcollection and oncreatefromcollection. `previewcollection` is ingest-flows'
      *  fetchCollectionPreview (the ONE fetch head); `hydratemanifest` is its fetchManifestPlan, used by the
      *  background label-hydration pool (absent → rows keep URL-segment fallbacks, no hydration). */
     previewcollection?: (url: string, signal?: AbortSignal) => Promise<CollectionPreview>;
@@ -310,7 +309,7 @@
     for (let tx = Math.floor(origin.x / 256); tx <= Math.floor((origin.x + S) / 256); tx++) {
       for (let ty = Math.floor(origin.y / 256); ty <= Math.floor((origin.y + S) / 256); ty++) {
         if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
-        const url = t.replace("{z}", String(z)).replace("{x}", String(tx)).replace("{y}", String(ty));
+        const url = fillXyzTemplate(t, z, tx, ty);
         if (/\{[zxy]\}/.test(url)) continue; // unfilled (invalid custom template) → skip
         out.push({ key: `${z}/${tx}/${ty}`, url, left: tx * 256 - origin.x, top: ty * 256 - origin.y });
       }
@@ -328,9 +327,7 @@
   ];
   let locatorEl = $state<HTMLDivElement | null>(null);
   let drag = $state<{ mode: DragMode; ox: number; oy: number } | null>(null);
-  // Hover-only mode (no active drag) — drives the per-element cursor feedback below (review nit: the
-  // consolidated single-pointerdown container had dropped the old AddMapModal's per-element cursors —
-  // handle/box/background each had their own — when the svg+rects went handler-free/aria-hidden).
+  // Hover-only mode (no active drag); drives locatorCursor below.
   let hoverMode = $state<DragMode | null>(null);
   function ptr(e: MouseEvent): { x: number; y: number } { const r = locatorEl!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function order(): void { if (west > east) [west, east] = [east, west]; if (south > north) [south, north] = [north, south]; }
@@ -346,8 +343,8 @@
     return inBox ? "move" : "pan";
   }
   // The ONE pointerdown for the whole locator: hit-test which drag mode the press starts (handle / box
-  // move / pan), so the svg + rects stay handler-free decoration (their a11y warnings die). Mirrors the
-  // old per-element dispatch exactly — container coords == the inset:0 svg's coords. The zoom buttons AND
+  // move / pan), so the svg + rects stay handler-free decoration (their a11y warnings die).
+  // Container coords == the inset:0 svg's coords. The zoom buttons AND
   // the z-level badge (review nit: it sat inside the pan hit area, so a click meant to just read the
   // current zoom silently started a pan) are excluded — a press there is not a locator gesture.
   function locatorDown(e: PointerEvent): void {
@@ -384,9 +381,8 @@
   }
   function dragUp(): void { drag = null; }
   function locatorLeave(): void { if (!drag) hoverMode = null; }
-  // Per-element cursor feedback (mirrors the retired AddMapModal's `.sel`/`.handle`/background rules,
-  // lost when the svg+rects went pointer-events:none/handler-free — see locatorDown's docstring): a
-  // handle reads "pointer", the box body "move", the background "grab"/"grabbing" while panning.
+  // Cursor feedback lives here because the svg + rects are handler-free: a handle reads "pointer", the
+  // box body "move", the background "grab"/"grabbing" while panning.
   const locatorCursor = $derived.by(() => {
     if (drag) return drag.mode === "pan" ? "grabbing" : drag.mode === "move" ? "move" : "pointer";
     switch (hoverMode) {
@@ -611,7 +607,6 @@
   // Apply a single-manifest previewManifest result to the manifest-preview state (the pre-Archie-a9e2
   // behaviour) — reused by both the legacy path and the collection route's `manifest` fall-through.
   function applyManifestResult(result: ManifestPreview) {
-    iiifCollection = null;
     if (result.status === "valid") {
       iiifStatus = "valid";
       iiifPreview = { title: result.title, canvases: result.canvases };
@@ -620,7 +615,6 @@
     } else {
       iiifStatus = "invalid";
       iiifMessage = result.message;
-      iiifPreview = null;
     }
   }
   async function runIiifCheck(url: string, myToken: number) {
@@ -639,28 +633,21 @@
         return;
       }
       if (route.kind === "manifest") {
-        // D2: consume the carried plan instead of re-fetching (was: fall through to previewManifest, a
-        // duplicate fetch of a URL fetchCollectionPreview already fetched AND parsed).
         applyManifestResult({ status: "valid", title: route.plan.title, canvases: route.plan.objects.length });
         return;
       }
-      if (route.kind === "collection") {
-        iiifStatus = "idle";
-        iiifMessage = "";
-        iiifPreview = null;
-        iiifCollection = { rootTitle: route.rootTitle, rows: route.rows, skips: route.skips };
-        hydrationCappedOut = 0;
-        // Background label hydration (PLAN §5) — fire-and-forget, abort-aware (shares controller.signal),
-        // alerts suppressed inside the pool. Mutate the PROXIED rows (via iiifCollection.rows) so in-place
-        // label updates stay reactive.
-        if (hydratemanifest && iiifCollection) {
-          const rows = iiifCollection.rows;
-          void hydrateRowLabels(rows, planCache, hydratemanifest, { signal: controller.signal }).then((s) => {
-            if (myToken === iiifToken) hydrationCappedOut = s.cappedOut;
-          });
-        }
-        return;
+      iiifStatus = "idle";
+      iiifCollection = { rootTitle: route.rootTitle, rows: route.rows, skips: route.skips };
+      // Background label hydration (PLAN §5) — fire-and-forget, abort-aware (shares controller.signal),
+      // alerts suppressed inside the pool. Mutate the PROXIED rows (via iiifCollection.rows) so in-place
+      // label updates stay reactive.
+      if (hydratemanifest) {
+        const rows = iiifCollection.rows;
+        void hydrateRowLabels(rows, planCache, hydratemanifest, { signal: controller.signal }).then((s) => {
+          if (myToken === iiifToken) hydrationCappedOut = s.cappedOut;
+        });
       }
+      return;
     }
     // Single-manifest preview for add-to-exhibit scope (and any new-exhibit paste without collection
     // wiring): the ONLY path that still fetches via previewManifest. previewManifest itself is untouched
@@ -959,8 +946,7 @@
         {#if iiifCollection}
           <!-- Collection picker (Archie-a9e2, PLAN §3): the pasted URL is a IIIF Collection — pick which of
                its manifests become exhibits. No editable title field here (PLAN §4 — each exhibit takes its
-               own manifest label). The Create button emits the checked refs upward; the actual import is
-               Archie-cbf6 wires the actual import (progress/summary/undo). -->
+               own manifest label). -->
           <div class="collection-head">
             <span class="ch-title">{iiifCollection.rootTitle}</span>
             <span class="ch-count">{checkedRowCount} exhibit{checkedRowCount === 1 ? "" : "s"} will be created</span>
@@ -1426,7 +1412,6 @@
   .iiif-status.invalid {
     color: var(--semantic-error);
   }
-  /* (Ring spinner: the shared <Spinner> primitive now — see Spinner.svelte.) */
   .manifest-preview {
     display: flex;
     align-items: center;
@@ -1696,7 +1681,6 @@
     overflow: hidden;
     touch-action: none;
     background: #aadaff;
-    cursor: grab;
   }
   .locator .tiles {
     position: absolute;

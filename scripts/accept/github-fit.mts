@@ -105,7 +105,6 @@ if (B) {
 }
 
 console.log(JSON.stringify({
-  __JSON__: true,
   dir: A, files: files.length, bytes,
   over50: over50.length, over100: over100.length,
   largest: biggest,

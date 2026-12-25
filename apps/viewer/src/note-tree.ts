@@ -43,14 +43,12 @@ export interface NoteOwner {
 // `/v3` of the same note are the same note, so a cite minted before an edit still lands (ADR-0003).
 
 /** THE canonical owner search: per-object interleaved — base page of object 1, readings of object 1,
- *  base page of object 2, … — first match wins. This is deliberately the ONE order for the whole
- *  tree: it is exactly the order `flattenNotes` walks, so "first match wins" here IS "first in the
- *  flattened tree", and it matches deep-link intent (a note carried in an EARLIER object's reading
- *  page outranks the same logical note in a LATER object's base page — the earlier owner in the
- *  exhibit's own order wins). The older `ownerObjectOf` scanned ALL base pages before ANY reading
- *  page; that order disagreed with the flat walk and is unified here (Phase 5 decision, pinned in
- *  note-tree.test.ts). `objects` is the layout's object list (only `.id` is read), so this works
- *  against either the layout descriptor or the published objects. */
+ *  base page of object 2, … — first match wins. This matches deep-link intent: a note carried
+ *  in an EARLIER object's reading page outranks the same logical note in a LATER object's base page —
+ *  the earlier owner in the exhibit's own order wins. The order differs on purpose from
+ *  `flattenNotes`, `noteById` and `search-index.locateNotes`, which walk ALL base pages and then all
+ *  reading pages so that the base copy wins the de-dupe. `objects` is the layout's object list (only
+ *  `.id` is read), so this works against either the layout descriptor or the published objects. */
 export function locate(
   noteId: string,
   data: NoteTreeData,
@@ -71,28 +69,10 @@ export function locate(
   return null;
 }
 
-/** The canonical owner resolution over the published maps directly (no explicit object list). Every
- *  published object has a key in `annotationsByObject` (possibly `[]` — readExhibitTree mints them
- *  all), and the maps are built in published object order, so this is `locate` over the exhibit's
- *  own object order. The union with `readingAnnotationsByObject`'s keys is for hand-built data: an
- *  object keyed only as a reading page must still be findable. */
-export function ownerOf(noteId: string, data: NoteTreeData): NoteOwner | null {
-  const objectIds: string[] = [];
-  const seen = new Set<string>();
-  for (const id of Object.keys(data.annotationsByObject)) {
-    objectIds.push(id);
-    seen.add(id);
-  }
-  for (const id of Object.keys(data.readingAnnotationsByObject)) {
-    if (!seen.has(id)) objectIds.push(id);
-  }
-  return locate(noteId, data, objectIds.map((id) => ({ id })));
-}
-
-/** Pull EVERY note in the exhibit into one flat array in the canonical order — the base page per
- *  object PLUS every per-reading page (Q-4): the finder is mode-independent and scopes ALL readings,
- *  so a note that lives only in a non-active reading is still findable. A note id can repeat across
- *  the base + a reading overlay; we de-dupe by id (first wins) so the index carries one doc per note. */
+/** Pull EVERY note in the exhibit into one flat array — all base pages, then all reading pages
+ *  (Q-4): the finder is mode-independent and scopes ALL readings, so a note that lives only in a
+ *  non-active reading is still findable. A note id can repeat across the base + a reading overlay;
+ *  we de-dupe by id (first wins) so the index carries one doc per note. */
 export function flattenNotes(data: NoteTreeData): W3CAnnotation[] {
   const seen = new Set<string>();
   const out: W3CAnnotation[] = [];
@@ -109,8 +89,8 @@ export function flattenNotes(data: NoteTreeData): W3CAnnotation[] {
 
 /** Find a note by its PUBLISHED id (exact `annotation.id` match) across base + reading pages — the
  *  cite panel's lookup (what ExhibitView's old inline `findNote` did, including its null-data guard:
- *  before the exhibit loads there is nothing to find). A different query from `ownerOf`/`locate`:
- *  those resolve a logical id to its OWNER; this returns the note object itself when a caller
+ *  before the exhibit loads there is nothing to find). A different query from `locate`:
+ *  that resolves a logical id to its OWNER; this returns the note object itself when a caller
  *  already holds the published id. */
 export function noteById(noteId: string, data: NoteTreeData | null | undefined): W3CAnnotation | undefined {
   if (!data) return undefined;

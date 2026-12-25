@@ -26,17 +26,25 @@ describe("geo-notes", () => {
     const x = Math.round(p.x - W / 2), y = Math.round(p.y - W / 2);
     const label = geoLabelOf(rec(rectTarget(x, y, W, W)), geoBasemap);
     expect(label).not.toBeNull();
-    // formatLngLat renders "lat°N/S, lng°E/W" — assert the magnitudes are in the right neighbourhood.
-    expect(label).toMatch(/51\.[0-9]/);
-    expect(label).toMatch(/0\.[0-9]/);
+    // lat first; whole-pixel rounding at zoom 6 costs up to ~0.01°
+    const [lat, lng] = label!.split(", ").map(parseFloat);
+    expect(lat).toBeCloseTo(london.lat, 1);
+    expect(lng).toBeCloseTo(london.lng, 1);
   });
 
   it("geoLabelOf prefers stored geo-truth (bbox) over the pixel selector", () => {
     const r = rec(rectTarget(0, 0, 10, 10), { type: "bbox", west: 10, south: 20, east: 30, north: 40 });
     // centre of the bbox = lng 20, lat 30
     const label = geoLabelOf(r, geoBasemap);
-    expect(label).toMatch(/30/);
-    expect(label).toMatch(/20/);
+    expect(label).toBe("30.0000°, 20.0000°");
+  });
+
+  it("geoLabelOf reads a stored polygon's vertex mean, and falls back to the selector when it has no vertices", () => {
+    const target = rectTarget(0, 0, 10, 10);
+    const triangle = rec(target, { type: "polygon", coordinates: [[10, 20], [20, 20], [30, 50]] });
+    expect(geoLabelOf(triangle, geoBasemap)).toBe("30.0000°, 20.0000°");
+    const empty = rec(target, { type: "polygon", coordinates: [] });
+    expect(geoLabelOf(empty, geoBasemap)).toBe(geoLabelOf(rec(target), geoBasemap));
   });
 
   it("geoForTarget turns a drawn box into a bbox anchor (NW/SE corners)", () => {

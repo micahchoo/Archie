@@ -1,6 +1,5 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 
 const fixtureDir = "/tmp/archie-caption-fixture";
 const wavPath = `${fixtureDir}/clip.wav`;

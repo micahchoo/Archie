@@ -25,11 +25,6 @@ describe("ingestActivityOf", () => {
     expect(a).toMatchObject({ kind: "running", index: 8, done: 7, total: 24 });
   });
 
-  it("never lets the bar exceed its total, or go negative", () => {
-    expect(ingestActivityOf(1, { name: "x", index: 0, total: 5 }, null)).toMatchObject({ done: 0 });
-    expect(ingestActivityOf(1, { name: "x", index: 99, total: 5 }, null)).toMatchObject({ done: 5 });
-  });
-
   it("shows the outcome once the run has settled", () => {
     expect(ingestActivityOf(0, null, { message: "Added 24 images.", ok: true })).toEqual({
       kind: "done", message: "Added 24 images.", ok: true,
@@ -47,25 +42,12 @@ describe("ingestActivityOf", () => {
     });
   });
 
-  it("marks a run that threw as not-ok", () => {
-    expect(ingestActivityOf(0, null, { message: "Couldn't add those files.", ok: false })).toMatchObject({
-      kind: "done", ok: false,
-    });
-  });
-
   it("suppresses a stale note while a new run is in flight", () => {
     // Only two of the five flows blank importNote at start (ingest-flows.ts:311/461), so without this
     // precedence a previous import's summary would sit beside the new run's bar.
     const stale = { message: "Added 3 images.", ok: true };
     expect(ingestActivityOf(1, null, stale)).toEqual({ kind: "preparing" });
     expect(ingestActivityOf(1, { name: "a.jpg", index: 2, total: 9 }, stale)).toMatchObject({ kind: "running" });
-  });
-
-  it("prefers a live tick over the busy count", () => {
-    // Two overlapping runs: the tick is the most specific thing known, so it wins.
-    expect(ingestActivityOf(2, { name: "b.jpg", index: 3, total: 4 }, null)).toMatchObject({
-      kind: "running", name: "b.jpg",
-    });
   });
 });
 

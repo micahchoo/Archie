@@ -420,9 +420,6 @@
   .text-link {
     align-self: flex-start;
     padding: 6px 0;
-    border: none;
-    background: none;
-    cursor: pointer;
     font-family: var(--font-ui);
     font-size: var(--text-ui-sm);
     color: var(--accent);

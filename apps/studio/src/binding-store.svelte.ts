@@ -113,6 +113,12 @@ export function createBindingStore(deps: BindingDeps) {
     dRemovedObj.unshift(...snap.removedObjects);
     if (snap.library) dLibrary = true;
   }
+  /** New or no binding: the next mirror must resync and has no generation baseline. */
+  function resetMirror(fs: Filesystem | null) {
+    folderFs = fs;
+    folderResynced = false; resetDirt();
+    guard.reset(); s.externalChange = false;
+  }
 
   function rememberBinding() {
     saveLastBinding(s.binding);
@@ -227,9 +233,7 @@ export function createBindingStore(deps: BindingDeps) {
     dismissError() { s.error = null; },
     /** An opened .archie.zip is now this Library's canonical file (the open-zip path). */
     bindToFile(name: string) {
-      folderFs = null;
-      folderResynced = false; resetDirt(); // leaving any folder binding — drop its stale mirror state
-      guard.reset(); s.externalChange = false; // new binding — no generation baseline yet
+      resetMirror(null);
       s.binding = { kind: "file", name };
       s.error = null;
       s.dirty = false;
@@ -290,9 +294,7 @@ export function createBindingStore(deps: BindingDeps) {
         if (loaded.library.exhibits.length === 0) { window.alert("That folder has no exhibits."); return; }
         if (!window.confirm("Open this folder as your library? Your current library will be replaced.")) return;
         await deps.replaceProjectFrom(loaded, fb.fs);
-        folderFs = fb.fs;
-        folderResynced = false; resetDirt(); // new library + folder — resync before incremental mirrors
-        guard.reset(); s.externalChange = false; // fresh folder — reset the generation baseline
+        resetMirror(fb.fs);
         s.binding = { kind: "folder", name: fb.name, handleKey: fb.key };
         s.dirty = false; rememberBinding();
       } finally { s.busy = false; }
@@ -312,9 +314,7 @@ export function createBindingStore(deps: BindingDeps) {
         catch { s.error = `"${r.name}" is no longer an Archie library.`; return; }
         if (!window.confirm(`Open "${r.name}"? Your current library will be replaced.`)) return;
         await deps.replaceProjectFrom(loaded, reb.fs);
-        folderFs = reb.fs;
-        folderResynced = false; resetDirt(); // new library + folder — resync before incremental mirrors
-        guard.reset(); s.externalChange = false; // fresh folder — reset the generation baseline
+        resetMirror(reb.fs);
         s.binding = { kind: "folder", name: reb.name, handleKey: r.id };
         s.dirty = false; rememberBinding();
       } finally { s.busy = false; }
@@ -329,9 +329,7 @@ export function createBindingStore(deps: BindingDeps) {
     /** Detach from disk → back to this-browser-only. Keeps the OPFS working copy (Close ≠ delete). */
     closeProject() {
       if (s.binding.kind === "folder" && s.binding.handleKey) void forgetFolderBinding(s.binding.handleKey);
-      folderFs = null;
-      folderResynced = false; resetDirt(); // a new binding must resync before incremental mirrors resume
-      guard.reset(); s.externalChange = false; // detached — no generation baseline
+      resetMirror(null);
       s.binding = { kind: "unbound" };
       s.error = null; s.dirty = false;
       saveLastBinding(s.binding);
@@ -344,12 +342,8 @@ export function createBindingStore(deps: BindingDeps) {
     //   passes; `dirty`-only reruns just that exhibit's JSON/HTML (the note-edit hot path). —
     // Re-marking a slug for WRITING cancels any pending EXHIBIT removal of it (a remove-then-recreate in one
     // drain must not both write and delete the exhibit) — the inverse of markExhibitRemoved's dEx.delete.
-    // We do NOT purge dRemovedObj here. Object ids are now minted FRESH — mintObjectId (object-id.ts)
-    // hands every add a library-global ULID, so a re-add can NEVER reuse a removed object's id (the old
-    // nextObjectId len+1 probe DID reuse a freed trailing id — remove o3 from [o1,o2,o3], re-add → o3
-    // again — the id-reuse bug Archie-9ea8 closed). With fresh ids a re-add cannot name-collide with a
-    // pending removal of the same id at all. Even in the OLD reuse regime this was safe, for a subtler
-    // reason worth keeping as the load-bearing invariant: any asset-writing re-add sets `reassets` for the
+    // dRemovedObj is not purged here: object ids are minted fresh (mintObjectId, ADR-0026), so a re-add never
+    // reuses a removed id. Load-bearing invariant even if ids were reused: any asset-writing re-add sets `reassets` for the
     // exhibit (markAssetsDirty), so in a single drain site.ts PRUNES the file then RE-COPIES it in the same
     // asset pass — the tree ends consistent; across drains each drain is self-consistent (ISSUES.md Issue 25
     // row (e), docs/state/MIRROR.md: two concurrently-live objects can never share an asset name, so the

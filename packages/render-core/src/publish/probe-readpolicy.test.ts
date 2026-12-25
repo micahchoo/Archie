@@ -121,12 +121,3 @@ describe("PROBE readExhibitTree — optional layer failure policy (read.ts:64/82
     expect(ex.incomplete).toBe(true);
   });
 });
-
-describe("marker carries a generation + is the last write (Issue 24 / 25b) [st1]", () => {
-  it("archie.json carries a generation string", async () => {
-    const fs = new MemoryFilesystem();
-    await publishLibrary(fs, libWith(["a"]), () => [], { baseUrl: base });
-    const marker = await fsJsonSource(fs).getOptional<{ generation?: unknown }>("archie.json");
-    expect(typeof marker?.generation).toBe("string");
-  });
-});

@@ -15,10 +15,8 @@ const DATETIME_ORIGINAL_TAG = 0x9003; // sub-IFD "DateTimeOriginal" (capture mom
 
 /**
  * Scan a JPEG's marker segments and run `handler` over the TIFF block of each APP1/Exif segment,
- * returning the FIRST non-null handler result (or null if none / not a JPEG / malformed). This is the
- * ONE scanner both readers share — extracting it kills the ~20-line byte-identical copy and, with it,
- * the class of divergence bug where one copy silently dropped the `0xff` marker-alignment guard (the
- * guard now lives in ONE place, so the two readers can never drift again). `handler` receives the TIFF
+ * returning the FIRST non-null handler result (or null if none / not a JPEG / malformed). The one
+ * scanner both readers share, including the `0xff` marker-alignment guard. `handler` receives the TIFF
  * start (past the 6-byte "Exif\0\0" signature) and the segment end; it returns its parsed value or null
  * to keep scanning. NB: the not-found sentinel differs per caller (orientation = 1, date = null), so
  * each reader maps this function's `null` to its own — that mapping is NOT shared (different return
@@ -67,13 +65,33 @@ export function readExifCaptureDate(buf: ArrayBuffer): number | null {
   return scanJpegApp1(buf, parseTiffCaptureDate);
 }
 
-/** Walk IFD0 (DateTime + the Exif-IFD pointer), then the sub-IFD (DateTimeOriginal). */
-function parseTiffCaptureDate(v: DataView, tiff: number, end: number): number | null {
+/** Byte order and absolute IFD0 offset of the TIFF block at `tiff`. Null if the header is invalid. */
+function tiffHeader(v: DataView, tiff: number, end: number): { le: boolean; ifd0: number } | null {
   if (tiff + 8 > end) return null;
   const byteOrder = v.getUint16(tiff);
-  const le = byteOrder === 0x4949;
+  const le = byteOrder === 0x4949; // "II" little-endian; "MM" (0x4d4d) big-endian
   if (!le && byteOrder !== 0x4d4d) return null;
-  if (v.getUint16(tiff + 2, le) !== 0x002a) return null;
+  if (v.getUint16(tiff + 2, le) !== 0x002a) return null; // TIFF magic
+  return { le, ifd0: tiff + v.getUint32(tiff + 4, le) };
+}
+
+/** Offset of the first entry for `tag` in the IFD at `ifd`. Null if absent. */
+function findIfdEntry(v: DataView, ifd: number, end: number, le: boolean, tag: number): number | null {
+  if (ifd + 2 > end) return null;
+  const count = v.getUint16(ifd, le);
+  for (let i = 0; i < count; i++) {
+    const entry = ifd + 2 + i * 12;
+    if (entry + 12 > end) break;
+    if (v.getUint16(entry, le) === tag) return entry;
+  }
+  return null;
+}
+
+/** Walk IFD0 (DateTime + the Exif-IFD pointer), then the sub-IFD (DateTimeOriginal). */
+function parseTiffCaptureDate(v: DataView, tiff: number, end: number): number | null {
+  const header = tiffHeader(v, tiff, end);
+  if (header === null) return null;
+  const { le, ifd0 } = header;
   const readAscii = (entry: number): string | null => {
     const count = v.getUint32(entry + 4, le);
     if (count < 1 || count > 64) return null;
@@ -88,27 +106,16 @@ function parseTiffCaptureDate(v: DataView, tiff: number, end: number): number | 
     }
     return s;
   };
-  const walkIfd = (ifd: number, wanted: number): { entry: number } | null => {
-    if (ifd + 2 > end) return null;
-    const count = v.getUint16(ifd, le);
-    for (let i = 0; i < count; i++) {
-      const entry = ifd + 2 + i * 12;
-      if (entry + 12 > end) break;
-      if (v.getUint16(entry, le) === wanted) return { entry };
-    }
-    return null;
-  };
-  const ifd0 = tiff + v.getUint32(tiff + 4, le);
   let dateStr: string | null = null;
-  const subPtr = walkIfd(ifd0, EXIF_IFD_POINTER_TAG);
-  if (subPtr) {
-    const sub = tiff + v.getUint32(subPtr.entry + 8, le);
-    const orig = walkIfd(sub, DATETIME_ORIGINAL_TAG);
-    if (orig) dateStr = readAscii(orig.entry);
+  const subPtr = findIfdEntry(v, ifd0, end, le, EXIF_IFD_POINTER_TAG);
+  if (subPtr !== null) {
+    const sub = tiff + v.getUint32(subPtr + 8, le);
+    const orig = findIfdEntry(v, sub, end, le, DATETIME_ORIGINAL_TAG);
+    if (orig !== null) dateStr = readAscii(orig);
   }
   if (!dateStr) {
-    const dt = walkIfd(ifd0, DATETIME_TAG);
-    if (dt) dateStr = readAscii(dt.entry);
+    const dt = findIfdEntry(v, ifd0, end, le, DATETIME_TAG);
+    if (dt !== null) dateStr = readAscii(dt);
   }
   if (!dateStr) return null;
   const m = dateStr.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
@@ -117,8 +124,7 @@ function parseTiffCaptureDate(v: DataView, tiff: number, end: number): number | 
   // that silently ranks those photos first. Range-validate before trusting (review r9).
   const [y, mo, d, h, mi, sec] = [+m[1]!, +m[2]!, +m[3]!, +m[4]!, +m[5]!, +m[6]!];
   if (y < 1000 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || sec > 59) return null;
-  const ms = Date.UTC(y, mo - 1, d, h, mi, sec);
-  return Number.isFinite(ms) ? ms : null;
+  return Date.UTC(y, mo - 1, d, h, mi, sec);
 }
 
 function hasExifSignature(v: DataView, at: number): boolean {
@@ -128,21 +134,11 @@ function hasExifSignature(v: DataView, at: number): boolean {
 
 /** Parse the TIFF block (starting at `tiff`) for the Orientation SHORT in IFD0. Null if absent. */
 function parseTiffOrientation(v: DataView, tiff: number, end: number): number | null {
-  if (tiff + 8 > end) return null;
-  const byteOrder = v.getUint16(tiff);
-  const le = byteOrder === 0x4949; // "II" little-endian; "MM" (0x4d4d) big-endian
-  if (!le && byteOrder !== 0x4d4d) return null;
-  if (v.getUint16(tiff + 2, le) !== 0x002a) return null; // TIFF magic
-  const ifd0 = tiff + v.getUint32(tiff + 4, le);
-  if (ifd0 + 2 > end) return null;
-  const count = v.getUint16(ifd0, le);
-  for (let i = 0; i < count; i++) {
-    const entry = ifd0 + 2 + i * 12;
-    if (entry + 12 > end) break;
-    if (v.getUint16(entry, le) === ORIENTATION_TAG) {
-      const value = v.getUint16(entry + 8, le); // SHORT(count 1): value in first 2 bytes of the field
-      return value >= 1 && value <= 8 ? value : 1;
-    }
-  }
-  return null;
+  const header = tiffHeader(v, tiff, end);
+  if (header === null) return null;
+  const { le, ifd0 } = header;
+  const entry = findIfdEntry(v, ifd0, end, le, ORIENTATION_TAG);
+  if (entry === null) return null;
+  const value = v.getUint16(entry + 8, le); // SHORT(count 1): value in first 2 bytes of the field
+  return value >= 1 && value <= 8 ? value : 1;
 }

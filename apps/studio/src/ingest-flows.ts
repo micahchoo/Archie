@@ -542,9 +542,9 @@ export function createIngestFlows(ctx: IngestContext) {
     }
     const orientation = readExifOrientation(bytes);
     let master: Blob = file;
-    let masterMime = file.type || "image/jpeg"; // the stored master's encoding (drives the thumbnail's)
+    let masterMime = file.type; // the stored master's encoding (drives the thumbnail's)
     let name = `${id}-${safe}`;
-    let dims: { w: number; h: number } | null = null;
+    let dims: { w: number; h: number };
     let provenance: ObjectProvenance | undefined;
 
     // DECODE PHASE. bakeDisplayMaster / downscaleIfNeeded both route through createImageBitmap, which
@@ -582,7 +582,7 @@ export function createIngestFlows(ctx: IngestContext) {
       // No rotation needed. If the image exceeds the §80 cap, downscale to a display master PRESERVING
       // the source format (LARGE-MEDIA-MEMORY-CEILING #4) — a big JPEG stays JPEG. Under the cap → keep
       // the raw file untouched. Decode ONCE to read dims; downscale only if over the cap (POLISH P6).
-      const prepared = await downscaleIfNeededAsync(file, MAX_MASTER_DIM, file.type || "image/jpeg");
+      const prepared = await downscaleIfNeededAsync(file, MAX_MASTER_DIM, file.type);
       master = prepared.blob;
       dims = { w: prepared.width, h: prepared.height };
     }
@@ -592,7 +592,6 @@ export function createIngestFlows(ctx: IngestContext) {
     }
 
     const blobUrl = URL.createObjectURL(master);
-    if (!dims) dims = await imageDims(blobUrl); // orientation-1 path: probe the (upright) master
     // Master bytes THROUGH the queue, before appendObject (reference-after-bytes): a failed write is
     // visible in saveStatus AND aborts the add — library.json never references an asset that didn't land.
     if (!(await persistAsset(slug, () => saveAssetFile(slug, name, master)))) return { added: false, reason: "storage" };
@@ -617,7 +616,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // object switch, but the grid plate must survive until the exhibit is left (masters-on-demand, 1.2).
     ctx.setPlate(id, URL.createObjectURL(plateBlob));
     await place(
-      { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", ...(dims ? { width: dims.w, height: dims.h } : {}), ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
+      { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", width: dims.w, height: dims.h, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
       blobUrl,
     );
     return { added: true };

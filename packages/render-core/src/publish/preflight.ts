@@ -67,11 +67,8 @@ const MAX_EXAMPLES = 5;
 /**
  * Walk a built tree: total size, LFS pointers, and whether a 404 page exists.
  *
- * NOT CHECKED, deliberately: base-path shape. Whether a tree's absolute asset URLs match the base it
- * is being published to is exactly the question Archie-3504 ("decide how publish learns its
- * destination URL") has not answered yet, and a check written against a guess at that answer would
- * have to be rewritten with it. The ticket's own instruction — "start with LFS alone as the hard
- * block, highest damage-to-effort" — is the shape this follows.
+ * NOT CHECKED, deliberately: base-path shape. Trees are relative-first and a GitHub push derives its base
+ * from owner/repo before projecting (Archie-3504), so the base is settled upstream of this walk.
  */
 export async function preflightTree(
   root: FsDirectory,
@@ -93,8 +90,7 @@ export async function preflightTree(
       if (path === "404.html") has404 = true;
       const buf = await (await dir.getFile(entry.name)).readable();
       totalBytes += buf.byteLength;
-      // Only a small file can be a pointer, so the decode is bounded and cheap.
-      if (buf.byteLength <= 1024 && looksLikeLfsPointer(new Uint8Array(buf))) {
+      if (looksLikeLfsPointer(new Uint8Array(buf))) {
         lfsCount++;
         if (lfs.length < MAX_EXAMPLES) lfs.push(path);
       }

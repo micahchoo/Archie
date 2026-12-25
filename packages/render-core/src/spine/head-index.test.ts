@@ -28,6 +28,15 @@ function rng(seed: number): () => number {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 0x100000000; };
 }
 
+/** base → two concurrent edits, merged (unresolved). */
+function conflictLog(): { log: AnnotationLog; id: LogicalId } {
+  const base = appendNew([], { target: "https://img/a.jpg", body: { type: "TextualBody", value: "base" }, lastEditor: alice, now: 1 });
+  const id = base.record.logicalId;
+  const mine = appendEdit(base.log, id, { body: { type: "TextualBody", value: "mine" }, lastEditor: alice, now: 2 }).log;
+  const theirs = appendEdit(base.log, id, { body: { type: "TextualBody", value: "theirs" }, lastEditor: bob, now: 3 }).log;
+  return { log: mergeLogs(mine, theirs) as AnnotationLog, id };
+}
+
 describe("HeadIndex — agrees with the from-scratch projection", () => {
   it("an empty log projects to nothing", () => {
     expectAgrees(HeadIndex.from([]), []);
@@ -58,6 +67,7 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
     const r = appendEdit(log, ids[20]!, { body: { type: "TextualBody", value: "late" }, lastEditor: alice, now: clock++ });
     log = r.log; ix.append(r.record);
     expectAgrees(ix, log);
+    expectAgrees(HeadIndex.from(log), log); // from() over many notes, not just one
   });
 
   it("randomized create/edit/delete sequences agree at every step", () => {
@@ -90,12 +100,7 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
 
   it("plural heads (an unresolved merge) match, and survive resolution", () => {
     // Two clients edit the same note from a shared base — the classic concurrent-edit conflict.
-    const base = appendNew([], { target: "https://img/a.jpg", body: { type: "TextualBody", value: "base" }, lastEditor: alice, now: 1 });
-    const id = base.record.logicalId;
-    const mine = appendEdit(base.log, id, { body: { type: "TextualBody", value: "mine" }, lastEditor: alice, now: 2 }).log;
-    const theirs = appendEdit(base.log, id, { body: { type: "TextualBody", value: "theirs" }, lastEditor: bob, now: 3 }).log;
-
-    const merged = mergeLogs(mine, theirs) as AnnotationLog;
+    const { log: merged, id } = conflictLog();
     const ix = HeadIndex.from(merged);
     expect(ix.conflicts()).toEqual([id]); // the state the projection must report
     expectAgrees(ix, merged);
@@ -122,25 +127,6 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
     expectAgrees(ix, log);
   });
 
-  it("incremental append matches a from-scratch rebuild of the same log", () => {
-    let log: AnnotationLog = [];
-    const ix = HeadIndex.from(log);
-    let clock = 1;
-    const ids: LogicalId[] = [];
-    for (let i = 0; i < 40; i++) {
-      const r = appendNew(log, { target: `https://img/${i % 4}.jpg`, lastEditor: alice, now: clock++ });
-      log = r.log; ids.push(r.record.logicalId); ix.append(r.record);
-    }
-    for (const id of ids) {
-      const r = appendEdit(log, id, { body: { type: "TextualBody", value: "x" }, lastEditor: alice, now: clock++ });
-      log = r.log; ix.append(r.record);
-    }
-    const rebuilt = HeadIndex.from(log);
-    expect(ix.heads()).toEqual(rebuilt.heads());
-    expect(ix.conflicts()).toEqual(rebuilt.conflicts());
-    for (const id of ids) expect(ix.headsOf(id)).toEqual(rebuilt.headsOf(id));
-  });
-
   // The tests above drive plural/merge states through `HeadIndex.from`, which shares almost no code
   // with `append`. Mutation testing proved that gap real: dropping resplice's rev-sort, ignoring
   // mergeParents in `append`, and never clearing the plural set ALL survived the suite above. These
@@ -156,15 +142,6 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
         expectAgrees(ix, so_far as AnnotationLog);
       }
       return ix;
-    }
-
-    /** base → two concurrent edits → resolution, as one linear log to replay record-by-record. */
-    function conflictLog(): { log: AnnotationLog; id: LogicalId } {
-      const base = appendNew([], { target: "https://img/a.jpg", body: { type: "TextualBody", value: "base" }, lastEditor: alice, now: 1 });
-      const id = base.record.logicalId;
-      const mine = appendEdit(base.log, id, { body: { type: "TextualBody", value: "mine" }, lastEditor: alice, now: 2 }).log;
-      const theirs = appendEdit(base.log, id, { body: { type: "TextualBody", value: "theirs" }, lastEditor: bob, now: 3 }).log;
-      return { log: mergeLogs(mine, theirs) as AnnotationLog, id };
     }
 
     it("appending into a plural state agrees at every record", () => {
@@ -262,13 +239,7 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
     });
 
     it("agrees on plural heads (an unresolved conflict blocks editing)", () => {
-      const { log, id } = (() => {
-        const base = appendNew([], { target: "https://img/a.jpg", lastEditor: alice, now: 1 });
-        const lid = base.record.logicalId;
-        const mine = appendEdit(base.log, lid, { body: { type: "TextualBody", value: "m" }, lastEditor: alice, now: 2 }).log;
-        const theirs = appendEdit(base.log, lid, { body: { type: "TextualBody", value: "t" }, lastEditor: bob, now: 3 }).log;
-        return { log: mergeLogs(mine, theirs) as AnnotationLog, id: lid };
-      })();
+      const { log, id } = conflictLog();
       bothReject(log, id);
     });
 
@@ -314,20 +285,6 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
     expect(headsOf([], "nope" as LogicalId)).toEqual([]);
   });
 
-  it("a merge node referencing both heads via mergeParents collapses to one head", () => {
-    // Guards the `parentsOf` (parent + mergeParents) definition of "referenced" — a merge node is only
-    // the single head if mergeParents counts, which is the OQ-1 fix heads.ts calls out.
-    const base = appendNew([], { target: "https://img/a.jpg", lastEditor: alice, now: 1 });
-    const id = base.record.logicalId;
-    const mine = appendEdit(base.log, id, { body: { type: "TextualBody", value: "m" }, lastEditor: alice, now: 2 }).log;
-    const theirs = appendEdit(base.log, id, { body: { type: "TextualBody", value: "t" }, lastEditor: bob, now: 3 }).log;
-    const resolved = resolveConflict(mergeLogs(mine, theirs) as AnnotationLog, id, { lastEditor: alice, now: 4 });
-    const ix = HeadIndex.from(resolved);
-    expect(ix.headsOf(id)).toHaveLength(1);
-    expect(ix.headsOf(id)[0]!.mergeParents?.length).toBeGreaterThan(0);
-    expectAgrees(ix, resolved);
-  });
-
   it("a tombstone-only note is absent from heads() but still reported by headsOf", () => {
     const base = appendNew([], { target: "https://img/a.jpg", lastEditor: alice, now: 1 });
     const id = base.record.logicalId;
@@ -355,15 +312,15 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
   it("a rev that is referenced as a parent before it appears still projects identically", () => {
     // Out-of-order arrival (an incoming log whose child precedes its parent) — `from` must not assume
     // topological order. Hand-assembled because the append helpers always emit parent-first.
-    const parent: AnnotationRecord = {
+    const child: AnnotationRecord = {
       logicalId: "L1" as LogicalId, rev: "r2" as RevId, version: 2, parent: "r1" as RevId,
       modifiedAt: "t2", lastEditor: alice, deleted: false, target: "https://img/a.jpg",
     };
-    const child: AnnotationRecord = {
+    const parent: AnnotationRecord = {
       logicalId: "L1" as LogicalId, rev: "r1" as RevId, version: 1, parent: null,
       modifiedAt: "t1", lastEditor: alice, deleted: false, target: "https://img/a.jpg",
     };
-    const log: AnnotationLog = [parent, child]; // child (r1) arrives AFTER the record that names it
+    const log: AnnotationLog = [child, parent]; // the parent (r1) arrives AFTER the record that names it
     expectAgrees(HeadIndex.from(log), log);
   });
 });

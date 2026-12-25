@@ -7,7 +7,7 @@
 // live across modules. `persist` is injected with `onAfterPersist` (the App's `touchBinding`) so the
 // binding seam stays on the App side for the next cut — the store owns persistence, not binding state.
 import { saveLibraryMeta, type LibraryMeta, type ExhibitMeta, type ObjectMeta } from "./store";
-import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn, type ExhibitMetaPatch } from "./library-meta-reducers";
+import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn, type ExhibitMetaPatch } from "./library-meta-reducers";
 import { enqueueSave } from "./save-queue.svelte";
 import { LIVE_CHANNEL } from "@render/core";
 
@@ -106,10 +106,9 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
 
     // Destructive removes (Archie-3f4c) — meta-only; the caller tombstones/clears annotations separately
     // (object → session.deleteNote per note; exhibit → clearExhibitAnnotations) before navigating away.
-    async removeExhibit(slug: string) { s.meta = removeExhibitIn(s.meta, slug); opts.onDirty?.({ kind: "exhibit-removed", slug }); await persist(); signalLibraryChanged(); },
     /** Bulk delete (collection-import bulk-delete / undo-import) — drop N exhibits in ONE meta mutation +
      *  ONE persist + ONE signalLibraryChanged, never N sequential writes for a 520-exhibit undo. onDirty
-     *  fires the SAME per-slug `exhibit-removed` dirt the singular removeExhibit emits: its only consumer
+     *  fires one `exhibit-removed` per slug: its only consumer
      *  (App.svelte onDirty → bnd.markExhibitRemoved, which pushes each slug onto dRemovedEx to prune that
      *  exhibit's `{slug}/` directory) is inherently per-slug, so a plural dirty kind would buy nothing but
      *  an internal consumer loop. Only for slugs that were actually present (removal is idempotent) so an

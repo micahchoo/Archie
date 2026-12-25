@@ -30,12 +30,7 @@ describe("the Studio seed carries what the Viewer's bake carries", () => {
     // LITERAL counts, not `voynichPolygonNotes.length` — the grid seeds BOTH polygons, the o9-only
     // exhibit seeds one. Deriving either number from the fixture would make emptying it assert nothing.
     //
-    // SORTED, AND THAT IS A BUG FIX, NOT A WEAKENING (2026-07-26). The first version of the two-polygon
-    // assertion compared the seeded values to the fixture array with `toEqual`, which is ORDER-SENSITIVE.
-    // It failed 9 times in 20 against a completely correct tree — a FALSE RED, and it reached `main`
-    // because four people each ran it once and a single sample of a coin flip looks like a pass.
-    //
-    // The cause, read from source rather than guessed at:
+    // SORTED because the seed's head order is not deterministic:
     //   · `seededVoynich` calls `AnnotationSession.createNote`, which mints its record through
     //     `newRecord` with NO seeded rng — so the ULID's random suffix is `Math.random` per run. (The
     //     VIEWER's bake is different and deterministic: `buildVoynichLog` threads `seededRng(slugSeed)`
@@ -67,30 +62,10 @@ describe("the Studio seed carries what the Viewer's bake carries", () => {
     expect(values("voynich"), "the grid does not seed both polygons").toHaveLength(2);
     expect(values("voynich")).toEqual(expected);
     // The o9-only exhibit: one polygon, and the RIGHT one. Single-element, so order cannot bite here —
-    // but it is asserted by VALUE rather than by count for the same reason as above.
-    expect(values("voynich-rosettes"), "the o9-only exhibit seeds the wrong number").toHaveLength(1);
+    // but it is asserted by VALUE rather than by count for the same reason as above. This is the
+    // assertion that goes red when `keep()` stops filtering.
+    expect(values("voynich-rosettes"), "the o9-only exhibit no longer filters the o5 polygon out").toHaveLength(1);
     expect(values("voynich-rosettes")[0]).toBe(polygonSelectorValue(polygonOn("ex-voynich.o9").points));
-  });
-
-  it("FILTERS the o5 polygon out of the o9-only exhibit — a negative case that can fail", () => {
-    // The previous version of this test picked the ATLAS as its negative case, reasoning that rosettes
-    // and the grid both carry o9 so neither could serve. That reasoning was right up to its last step
-    // and then landed in a hole: `seededAtlas` is a different function from `seededVoynich` and never
-    // reads `voynichPolygonNotes`, so no change to `keep()` could ever seed a polygon there. Deleting
-    // the filter left this file green at 3/3. It was unrelated data wearing the costume of a negative
-    // case.
-    //
-    // `voynich-rosettes` is seeded by `seededVoynich` restricted to o9, so the o5 polygon is one the
-    // filter must actively drop — one polygon seeded, not two. This is the assertion that goes red when
-    // `keep()` does.
-    const polys = notesOf("voynich-rosettes")
-      .map((r) => selectorOf(r as unknown as W3CAnnotation))
-      .filter((s) => s !== null && shapeLabel(s) === "Polygon");
-    expect(polys, "the o9-only exhibit no longer filters the o5 polygon out").toHaveLength(1);
-    // The RIGHT one — a bare count would pass if the filter kept o5 and dropped o9.
-    const o9 = voynichPolygonNotes.find((x) => x.objectId === "ex-voynich.o9");
-    expect(o9, "no polygon fixture authored on ex-voynich.o9").toBeDefined();
-    expect(polys[0]!.value).toBe(polygonSelectorValue(o9!.points));
   });
 
   it("seeds the AV note's `reading`, which is the field a legend will read", () => {

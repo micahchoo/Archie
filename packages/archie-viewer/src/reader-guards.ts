@@ -35,8 +35,7 @@ export interface OpenObjectOptions {
   onSelect?: (id: string | null) => void;
   /** V56: annotation id → its Reading's colour (undefined = a base note, which takes the BASE
    *  colour). The reader derives the mount's per-annotation style resolver from these colours —
-   *  readingMarkerStyle + emphasis, applied at DRAW TIME via the mount's style channel (Phase 7;
-   *  the reading-marks post-pass it replaces is gone). */
+   *  readingMarkerStyle + emphasis, applied at DRAW TIME via the mount's style channel. */
   markColourOf?: (id: string) => string | undefined;
   /** The row the surface mounts its OWN note card into (the element's `.reader-note`, below the
    *  canvas). Defaults to the mount container. Phase 7: the surface owns the card — `openNote`

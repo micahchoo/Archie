@@ -131,7 +131,6 @@ describe("probeAvFile — degrades, never throws", () => {
       await vi.advanceTimersByTimeAsync(11_000);
       const out = await p;
       expect(out).toEqual({ duration: 9, width: 100, height: 50 });
-      expect(out.poster).toBeUndefined();
     } finally {
       vi.useRealTimers();
     }

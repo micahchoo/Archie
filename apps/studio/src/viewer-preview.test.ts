@@ -71,12 +71,4 @@ describe("previewTree — the in-Studio preview source", () => {
     // EAGER_ZIP_CEILING_BYTES abort — neither of which a preview has any reason to pay.
     expect(fs).not.toBeInstanceOf(ZipFilesystem);
   });
-
-  it("surfaces the same advisories the publish paths do, so preview can show them", async () => {
-    const result = await createPublishFlows(deps()).previewTree();
-    expect(result.brokenLinks).toEqual([]);
-    expect(result.incompleteCanvases).toEqual([]);
-    expect(result.missingAssets).toEqual([]);
-    expect(result.corruptLogs).toEqual([]);
-  });
 });

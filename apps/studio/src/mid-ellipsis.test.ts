@@ -43,7 +43,6 @@ describe("midEllipsis", () => {
     const s = "𝔄𝔅ℭ𝔇𝔈𝔉𝔊ℌℑ𝔍"; // 10 code points, mostly astral
     const out = midEllipsis(s, 7);
     expect([...out]).toHaveLength(7);
-    expect(out.includes("�")).toBe(false);
     expect(out).toBe("𝔄𝔅ℭ…ℌℑ𝔍");
   });
 
@@ -83,6 +82,5 @@ describe("splitForMidTruncation", () => {
     const { head, tail } = splitForMidTruncation("𝔄𝔅ℭ𝔇𝔈𝔉𝔊ℌℑ𝔍", 7); // 10 code points
     expect([...tail]).toHaveLength(7);
     expect(head).toBe("𝔄𝔅ℭ");
-    expect(tail.includes("�")).toBe(false);
   });
 });

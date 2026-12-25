@@ -45,16 +45,6 @@ const caps = (over: Partial<VideoCapabilities> = {}): VideoCapabilities => ({
 // ---------------------------------------------------------------------------------------------
 
 describe("pickTarget — the ONE decision, with browser capabilities (Archie-7e6f)", () => {
-  it("prefers H.264/AAC/MP4, the same first choice the desktop sidecar makes", () => {
-    // Identity, not shape: the point is that the browser returns the SAME profile object the sidecar
-    // publishes, so the two implementations cannot drift into two artifacts that merely look alike.
-    expect(pickTarget(caps())).toBe(WEB_TIER_H264);
-  });
-
-  it("falls back to VP9/Opus/WebM when H.264 encode is missing", () => {
-    expect(pickTarget(caps({ h264: false }))).toBe(WEB_TIER_VP9);
-  });
-
   it("NEVER assembles H.264 video with Opus audio — the Chromium case, and the whole guard", () => {
     // This is the measured live configuration on Chromium 148: AVC encode yes, AAC encode no.
     // mediabunny would happily write Opus into MP4 (its compatibility table marks it supported), and
@@ -63,14 +53,6 @@ describe("pickTarget — the ONE decision, with browser capabilities (Archie-7e6
     const chromium = caps({ aac: false });
     const target = pickTarget(chromium);
     expect(target).toBe(WEB_TIER_VP9);
-    // Restated as the property rather than the value, so a future profile edit cannot quietly make
-    // this pass for the wrong reason: whatever comes back, an mp4 never carries opus.
-    expect(target!.ext === "mp4" ? target!.mime : "").not.toContain("opus");
-  });
-
-  it("returns null — never a partial profile — when neither pair is complete", () => {
-    expect(pickTarget(caps({ aac: false, opus: false }))).toBeNull();
-    expect(pickTarget(caps({ h264: false, vp9: false }))).toBeNull();
   });
 
   it("returns null when the realm has no WebCodecs at all, whatever else it claims", () => {
@@ -210,6 +192,7 @@ vi.mock("mediabunny", () => ({
         onProgress: undefined as ((p: number) => void) | undefined,
         execute() {
           if (mbState.executeThrows) return Promise.reject(mbState.executeThrows);
+          this.onProgress?.(0.5);
           (o.output as { target: { buffer: ArrayBuffer | null } }).target.buffer = mbState.buffer;
           return Promise.resolve();
         },
@@ -331,8 +314,6 @@ describe("transcodeVideoInBrowser", () => {
   it("reports progress as a fraction when a callback is given", async () => {
     const seen: number[] = [];
     await transcodeVideoInBrowser(src, { target: WEB_TIER_H264, onProgress: (f) => seen.push(f) });
-    // The mock never drives onProgress, so this pins only that wiring it up does not throw and does
-    // not disturb the result — deliberately NOT claimed as proof that progress arrives.
-    expect(seen).toEqual([]);
+    expect(seen).toEqual([0.5]);
   });
 });

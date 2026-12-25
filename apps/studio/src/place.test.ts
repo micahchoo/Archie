@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  serializePlace, parsePlace, placesEqual, resolvePlace, librarySnapshot,
+  serializePlace, parsePlace, resolvePlace, librarySnapshot,
   LIBRARY, type Place,
 } from "./place.js";
 
@@ -45,9 +45,6 @@ describe("parsePlace tolerance", () => {
     expect(parsePlace("/voynich")).toEqual(overview("voynich"));
     expect(parsePlace("voynich/o/o1")).toEqual(editor("voynich", "o1"));
   });
-  it("tolerates a #! hashbang", () => {
-    expect(parsePlace("#!/voynich")).toEqual(overview("voynich"));
-  });
   it("degrades a deeper viewer rung UP to the exhibit overview (Studio addresses only Exhibit/Object)", () => {
     expect(parsePlace("#/voynich/a/n5")).toEqual(overview("voynich")); // Note rung → overview
     expect(parsePlace("#/voynich/s/s2")).toEqual(overview("voynich")); // Section rung → overview
@@ -63,20 +60,6 @@ describe("parsePlace tolerance", () => {
   });
   it("does not throw on a malformed percent-escape", () => {
     expect(() => parsePlace("#/%E0%A4%A")).not.toThrow();
-  });
-});
-
-describe("placesEqual", () => {
-  it("matches identical places", () => {
-    expect(placesEqual(LIBRARY, LIBRARY)).toBe(true);
-    expect(placesEqual(overview("v"), overview("v"))).toBe(true);
-    expect(placesEqual(editor("v", "o1"), editor("v", "o1"))).toBe(true);
-  });
-  it("separates by kind, slug, and object", () => {
-    expect(placesEqual(LIBRARY, overview("v"))).toBe(false);
-    expect(placesEqual(overview("v"), overview("w"))).toBe(false);
-    expect(placesEqual(overview("v"), editor("v", "o1"))).toBe(false);
-    expect(placesEqual(editor("v", "o1"), editor("v", "o2"))).toBe(false);
   });
 });
 

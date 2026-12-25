@@ -30,7 +30,7 @@
 // decorative on purpose: no focusable option, no role/label/tabindex, no focus ring, and the
 // builders never call makeClickable — the ring must not become a second click surface.
 
-import { createOverlayLayer, overlayBBox, NS, type OverlayViewerLike } from "./overlay-core.js";
+import { createOverlayLayer, overlayBBox, shapeElement, NS, type OverlayViewerLike } from "./overlay-core.js";
 import { overlayShapeFor, type OverlayShape } from "./overlay-shape.js";
 import { selectorOf, type W3CSelector, type AnnotationLike } from "@render/core";
 
@@ -94,9 +94,9 @@ export interface SelectionHaloController {
 }
 
 /**
- * Create a selection-halo controller bound to an OSD-like `viewer`. One ring at a time, held in a
- * closure var so `show` replaces and `hide` removes — the same single-element lifecycle
- * frame-overlay.ts uses for the object border, now owned by the core.
+ * Create a selection-halo controller bound to an OSD-like `viewer`. One ring at a time, held in the
+ * core's single slot so `show` replaces and `hide` removes — the same single-element lifecycle
+ * frame-overlay.ts uses for the object border.
  */
 export function createSelectionHalo(viewer: OverlayViewerLike): SelectionHaloController {
   const layer = createOverlayLayer<{ shape: OverlayShape; colour?: string | undefined }>(viewer, {
@@ -110,20 +110,7 @@ export function createSelectionHalo(viewer: OverlayViewerLike): SelectionHaloCon
       const { shape, colour } = input;
       const bbox = overlayBBox(shape);
       const path = (stroke: string, width: number): SVGElement => {
-        const el =
-          shape.kind === "rect"
-            ? document.createElementNS(NS, "rect")
-            : document.createElementNS(NS, "polygon");
-        if (shape.kind === "rect") {
-          el.setAttribute("x", "0");
-          el.setAttribute("y", "0");
-          el.setAttribute("width", String(bbox.w));
-          el.setAttribute("height", String(bbox.h));
-        } else {
-          // Shifted into the local bbox-origin user space and joined into the `points` ATTRIBUTE
-          // via setAttribute — never innerHTML (ADR-0019 §5.2, same rule as read-overlay.ts).
-          el.setAttribute("points", shape.points.map((p) => `${p.x - bbox.x},${p.y - bbox.y}`).join(" "));
-        }
+        const el = shapeElement(shape, bbox);
         el.setAttribute("fill", "none");
         el.setAttribute("stroke", stroke);
         el.setAttribute("stroke-width", String(width));
@@ -151,21 +138,12 @@ export function createSelectionHalo(viewer: OverlayViewerLike): SelectionHaloCon
     },
   });
 
-  let haloEl: SVGSVGElement | null = null;
-
-  const hide = (): void => {
-    if (!haloEl) return;
-    layer.remove(haloEl); // the core's wrapper-capture clear lifecycle
-    haloEl = null;
-  };
+  const hide = (): void => layer.clear();
 
   const show = (shape: OverlayShape, colour?: string): void => {
-    hide();
     // The input carries the colour, so a queued replay (deep link select before first paint) can
-    // never pick up a later show's colour. onDrawn records the element for hide/replace.
-    layer.draw({ shape, colour }, (el) => {
-      haloEl = el;
-    });
+    // never pick up a later show's colour.
+    layer.draw({ shape, colour });
   };
 
   return {

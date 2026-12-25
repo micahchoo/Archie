@@ -93,18 +93,19 @@ export class NotAnArchieLibraryError extends Error {
  *
  *   • `archie.json` PRESENT → classified by the ONE policy definition, `classifyArchieMarker` (above);
  *     foreign / malformed / newer / older-gap are rejected, current / older-migratable accepted. A
- *     version mismatch refuses in BOTH directions, but with different advice — newer tree: "Update
- *     Archie"; older tree: "Re-publish" (Archie-69f9 is the ticket to make the older direction migrate
- *     instead of refuse). A PRESENT-but-unreadable marker (torn body / read fault — a FailedReadError,
- *     not absence) is likewise refused with the marker's steer: the drop claims to be an Archie
- *     library, so a raw unclassified read fault must not leak through the seam (probe D13).
+ *     version the registry cannot bridge is refused, with different advice per direction — newer tree:
+ *     "Update Archie"; older tree with a migration gap: "Re-publish". A PRESENT-but-unreadable
+ *     marker (torn body / read fault — a FailedReadError, not absence) is likewise refused with the
+ *     marker's steer: the drop claims to be an Archie library, so a raw unclassified read
+ *     fault must not leak through the seam (probe D13).
  *   • `archie.json` ABSENT → accept iff the archive is STRUCTURALLY an Archie library: `collection.json`
  *     OR `exhibits.json` parses as JSON. Reject only if NEITHER exists/parses (a genuinely non-Archie zip).
  *
  * Why absent-lenient: ADR-0020 states the marker is a sanity/version GATE, not the security boundary
  * (the decompression cap + sanitization are). A PRE-MARKER real export (`collection.json` +
  * `exhibits.json`, no `archie.json`) must still open — rejecting it on the missing marker alone was a
- * regression. Throws `NotAnArchieLibraryError` with a clear message otherwise; resolves (void) when valid.
+ * regression. Throws `NotAnArchieLibraryError` with a clear message otherwise; when valid, resolves to
+ * the schema version to migrate FROM (`SCHEMA_VERSION` for an unmarked tree).
  */
 export async function validateArchieMarker(fs: Filesystem): Promise<number> {
   const src = fsJsonSource(fs);

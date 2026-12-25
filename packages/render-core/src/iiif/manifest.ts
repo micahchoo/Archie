@@ -44,6 +44,7 @@ function asTileSourceDescriptor(v: unknown): TileSourceDescriptor | undefined {
 import {
   IIIF_PRESENTATION_CONTEXT,
   langMap,
+  unLang,
   type AnnotationPageRef,
   type IIIFCanvas,
   type IIIFContentResource,
@@ -53,11 +54,6 @@ import {
 } from "./presentation.js";
 import { rightsProps, rightsFromIIIF } from "./rights.js";
 import { asObjectId } from "../wadm/brand.js";
-
-/** First value of a IIIF language map (Archie writes single-language `none` maps). */
-function unLang(m: LangMap): string {
-  return Object.values(m)[0]?.[0] ?? "";
-}
 
 export interface ManifestOptions {
   /** Absolute base for ids, e.g. `https://user.github.io/lib/`. Default "" (relative). */

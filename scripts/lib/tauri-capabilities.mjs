@@ -175,15 +175,7 @@ export function dotPathSegments(sources) {
  * gate failing against a manifest that was already correct, which is the good direction to fail in.
  */
 export function scopeWildcardRoots(manifest) {
-  const roots = [];
-  for (const p of manifest.permissions ?? []) {
-    if (!p || typeof p !== "object" || p.identifier !== "fs:scope") continue;
-    for (const a of p.allow ?? []) {
-      const m = typeof a?.path === "string" ? /^([^*]*)\/\*\*$/.exec(a.path) : null;
-      if (m) roots.push(m[1]);
-    }
-  }
-  return roots;
+  return [...scopePaths(manifest)].flatMap((p) => /^([^*]*)\/\*\*$/.exec(p)?.[1] ?? []);
 }
 
 /** Every allow-path in the manifest's fs:scope, verbatim. */

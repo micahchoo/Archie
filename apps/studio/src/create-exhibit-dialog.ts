@@ -108,7 +108,7 @@ export function prefillTitle(currentTitle: string, derived: string): string {
 
 /** @param titleApplies whether this path is currently showing an editable title field (see
  *  folderTitleFieldApplies) — when it is, the prototype gates Create on a non-blank title too. */
-export function folderPathValid(summary: { total: number } | null, titleApplies = false, title = ""): boolean {
+export function folderPathValid(summary: { total: number } | null, titleApplies: boolean, title: string): boolean {
   return !!summary && summary.total > 0 && (!titleApplies || title.trim() !== "");
 }
 
@@ -116,7 +116,7 @@ export type IiifStatus = "idle" | "checking" | "valid" | "invalid";
 
 /** @param titleApplies whether this path is currently showing an editable title field (see
  *  iiifTitleFieldApplies) — when it is, the prototype gates Create on a non-blank title too. */
-export function iiifPathValid(status: IiifStatus, titleApplies = false, title = ""): boolean {
+export function iiifPathValid(status: IiifStatus, titleApplies: boolean, title: string): boolean {
   return status === "valid" && (!titleApplies || title.trim() !== "");
 }
 
@@ -266,8 +266,8 @@ export function folderSkipNote(listing: { skippedDirs: number; skippedFiles: num
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-export const HYDRATION_CAP = 100;
-export const HYDRATION_CONCURRENCY = 4;
+const HYDRATION_CAP = 100;
+const HYDRATION_CONCURRENCY = 4;
 
 /** The injected label-hydration fetcher — ingest-flows' `fetchManifestPlan` shape. It returns `null` on
  *  ANY failure (calling its `onError`), which is why the pool passes a no-op `onError`: a hydration failure

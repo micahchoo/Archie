@@ -1,8 +1,7 @@
 // Runs scripts/perf/publishbench.ts (END-TO-END publish) in real Chromium.
 //
 // Same harness shape as run.mjs — see its header for why vite + Chromium and why the pageerror race
-// matters. Different page (publish.html) and no @render/core alias: fsbench.ts imports the fs backends by
-// direct path, so the DOMPurify-at-import-time barrel is never pulled in.
+// matters. Different page (publish.html).
 //
 // BLINDNESS, stated where the numbers get quoted (Archie-e870): this bench never exercises the
 // TIER ENGINE — no `projectLibraryForTier`/`applyTier`/`capsFor`, no WebP bake, no video transcode.
@@ -32,7 +31,7 @@ const server = await createServer({
   // publishbench pulls the REAL publish graph, which reaches isomorphic-dompurify (a CJS dep with
   // import-time effects). configFile:false means no pre-bundling by default, and that interop failure
   // throws at module-EVALUATION time — uncatchable by the bench, which is how it hung for 13 minutes
-  // the first time. Pre-bundle it explicitly.
+  // the first time.
   // The dzi-tile-worker imports `@render/core` BY BARE NAME, and under a bare server that barrel's
   // isomorphic-dompurify interop throws at module-evaluation time — inside the worker, where it
   // surfaces only as a silent pool fallback to the inline slicer (measured: "pooled" was quietly

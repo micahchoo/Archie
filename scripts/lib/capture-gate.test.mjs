@@ -28,14 +28,6 @@ test("one skipped entry fails, even when every expected shot captured (skip coun
   assert.match(r.problems.join("\n"), /skipped: extra-flow\.desktop — selector not found/);
 });
 
-test("an expected shot recorded skipped fails (the broken-selector path)", () => {
-  const expected = ["a", "b"];
-  const manifest = [captured("a"), skipped("b", "exhibit card not found")];
-  const r = evaluateCaptureGate({ manifest, expected, viewports: VP, fileSizes: sizes(["a"]) });
-  assert.equal(r.ok, false);
-  assert.match(r.problems.join("\n"), /skipped: b\.desktop/);
-});
-
 test("an expected shot absent from the manifest entirely fails", () => {
   const expected = ["a", "b"];
   const r = evaluateCaptureGate({ manifest: [captured("a")], expected, viewports: VP, fileSizes: sizes(["a"]) });

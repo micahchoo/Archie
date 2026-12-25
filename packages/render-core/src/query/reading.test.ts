@@ -102,7 +102,6 @@ describe("reading round-trips through serialize/deserialize (sub-phase 1B)", () 
   it("carries archie:reading onto the heads page, forward through an edit", () => {
     const r = note({ value: "x", reading: "cipher" });
     const { log } = appendEdit([r], r.logicalId, { body: { type: "TextualBody", value: "x2" }, lastEditor: alice, modifiedAt: t, now: 2 });
-    void projectHeads(log);
     const item = toHeadsPage(log, "p", { baseUrl: "b/" }).items[0] as unknown as Record<string, unknown>;
     expect(item["archie:reading"]).toBe("cipher");
   });

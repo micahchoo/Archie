@@ -24,9 +24,6 @@ describe("flattenLibraryImages", () => {
     expect(imgs[2]).toMatchObject({ title: "Wave", mediaType: "sound" });
     expect("width" in imgs[1]!).toBe(false); // o2 had no dims → omitted (mirrors images.json's optional dims)
   });
-  it("skips empty exhibits (no phantom tiles)", () => {
-    expect(flattenLibraryImages(lib()).some((i) => i.exhibitSlug === "empty")).toBe(false);
-  });
 });
 
 describe("coverOf (thumbnail-mitigations gap 5 — first IMAGE object, else first object)", () => {
@@ -135,9 +132,9 @@ describe("createSearchDebouncer — coalesces a keystroke burst into ONE filter 
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("commits only the LATEST query, after delayMs of silence following a burst", () => {
+  it("commits only the LATEST query, after 130ms of silence following a burst", () => {
     const commits: string[] = [];
-    const d = createSearchDebouncer((q) => commits.push(q), 130);
+    const d = createSearchDebouncer((q) => commits.push(q));
     d.schedule("d");
     d.schedule("du");
     d.schedule("dun");
@@ -151,7 +148,7 @@ describe("createSearchDebouncer — coalesces a keystroke burst into ONE filter 
 
   it("a query that clears to empty commits IMMEDIATELY — no debounce wait to show everything again", () => {
     const commits: string[] = [];
-    const d = createSearchDebouncer((q) => commits.push(q), 130);
+    const d = createSearchDebouncer((q) => commits.push(q));
     d.schedule("dune");
     vi.advanceTimersByTime(130);
     expect(commits).toEqual(["dune"]);
@@ -161,28 +158,18 @@ describe("createSearchDebouncer — coalesces a keystroke burst into ONE filter 
 
   it("a whitespace-only query also clears immediately (trimmed, not raw emptiness)", () => {
     const commits: string[] = [];
-    const d = createSearchDebouncer((q) => commits.push(q), 130);
+    const d = createSearchDebouncer((q) => commits.push(q));
     d.schedule("   ");
     expect(commits).toEqual(["   "]);
   });
 
   it("cancel() drops a pending commit (component teardown mid-debounce)", () => {
     const commits: string[] = [];
-    const d = createSearchDebouncer((q) => commits.push(q), 130);
+    const d = createSearchDebouncer((q) => commits.push(q));
     d.schedule("dune");
     d.cancel();
     vi.advanceTimersByTime(500);
     expect(commits).toEqual([]);
-  });
-
-  it("defaults to a 130ms window when delayMs is omitted", () => {
-    const commits: string[] = [];
-    const d = createSearchDebouncer((q) => commits.push(q));
-    d.schedule("x");
-    vi.advanceTimersByTime(129);
-    expect(commits).toEqual([]);
-    vi.advanceTimersByTime(1);
-    expect(commits).toEqual(["x"]);
   });
 });
 

@@ -50,7 +50,7 @@ self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) =>
     const bmp = await createImageBitmap(msg.file);
     try {
       if (!exceedsCap(bmp.width, bmp.height, msg.maxDim)) {
-        post({ kind: "done", id: msg.id, blob: msg.file, width: bmp.width, height: bmp.height, untouched: true });
+        post({ kind: "done", id: msg.id, blob: msg.file, width: bmp.width, height: bmp.height });
         return;
       }
       const t = fitWithin(bmp.width, bmp.height, msg.maxDim);

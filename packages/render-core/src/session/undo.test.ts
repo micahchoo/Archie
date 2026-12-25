@@ -35,6 +35,7 @@ describe("AnnotationUndoManager — create / undo / redo", () => {
 
     undo.undo();
     expect(undo.notes()).toHaveLength(0);
+    expect(undo.workingAnnotations()).toHaveLength(0);
     expect(session.notes().map((n) => n.logicalId)).toEqual([id]); // the SESSION still projects it
 
     undo.redo();
@@ -85,33 +86,6 @@ describe("AnnotationUndoManager — create / undo / redo", () => {
 });
 
 describe("AnnotationUndoManager — marks", () => {
-  it("bailToMark abandons everything after the mark and pushes no redo", () => {
-    const { undo } = fresh();
-    const a = undo.createNote({ target: rect(0, 0, 10, 10), body: text("A") });
-    undo.mark("m");
-    undo.createNote({ target: rect(20, 20, 10, 10), body: text("B") });
-    expect(undo.notes()).toHaveLength(2);
-
-    undo.bailToMark("m");
-    expect(undo.notes().map((n) => n.logicalId)).toEqual([a]);
-    expect(undo.canRedo).toBe(false);
-  });
-
-  it("bailToMark unwinds past intervening marks, and an unknown mark unwinds nothing", () => {
-    const { undo } = fresh();
-    const a = undo.createNote({ target: rect(0, 0, 10, 10), body: text("A") });
-    undo.mark("outer");
-    undo.createNote({ target: rect(20, 20, 10, 10), body: text("B") });
-    undo.mark("inner");
-    undo.createNote({ target: rect(40, 40, 10, 10), body: text("C") });
-
-    undo.bailToMark("nope");
-    expect(undo.notes()).toHaveLength(3);
-
-    undo.bailToMark("outer");
-    expect(undo.notes().map((n) => n.logicalId)).toEqual([a]);
-  });
-
   it("undo reverses one marked block at a time", () => {
     const { undo } = fresh();
     undo.mark("one");
@@ -129,7 +103,7 @@ describe("AnnotationUndoManager — marks", () => {
 });
 
 describe("AnnotationUndoManager — the log is append-only, whatever the projection says", () => {
-  it("every version survives undo, bail and redo (ADR-0003 immutability pin)", () => {
+  it("every version survives undo and redo (ADR-0003 immutability pin)", () => {
     const { session, undo } = fresh();
     const id = undo.createNote({ target: rect(0, 0, 10, 10), body: text("v1") });
     undo.mark("e1");
@@ -144,11 +118,6 @@ describe("AnnotationUndoManager — the log is append-only, whatever the project
     undo.undo();
     expect(bodyText(undo.notes()[0]!)).toBe("v1");
     undo.redo();
-    expect(bodyText(undo.notes()[0]!)).toBe("v2");
-    // "e1" was CONSUMED by the second undo — a mark is a one-shot boundary, as in tldraw — so this
-    // bail has nothing to unwind. Pinned deliberately: the alternative reading (marks persist and
-    // can be bailed to repeatedly) would make undo and bail disagree about the same stack.
-    undo.bailToMark("e1");
     expect(bodyText(undo.notes()[0]!)).toBe("v2");
 
     // Not merely the same length — the same records, in the same order, byte for byte.
@@ -198,16 +167,6 @@ describe("AnnotationUndoManager — the log is append-only, whatever the project
     const reloadedUndo = new AnnotationUndoManager(reloaded);
     expect(reloadedUndo.notes()).toHaveLength(1);
     expect(bodyText(reloadedUndo.notes()[0]!)).toBe("undone");
-  });
-
-  it("an undone create is invisible to the surface and present in the log", () => {
-    const { session, undo } = fresh();
-    const id = undo.createNote({ target: rect(0, 0, 10, 10), body: text("ghost") });
-    undo.undo();
-    expect(undo.notes()).toHaveLength(0);
-    expect(undo.workingAnnotations()).toHaveLength(0);
-    expect(session.entries).toHaveLength(1);
-    expect(session.entries[0]!.logicalId).toBe(id);
   });
 });
 

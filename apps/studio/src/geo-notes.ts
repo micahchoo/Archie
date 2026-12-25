@@ -5,7 +5,7 @@
 // basemap, never a DZI pyramid), so they are pure and unit-testable. The underlying
 // projection (pixel↔lng/lat) is core's geometry/geo — this module only composes it over a note's shape.
 import {
-  formatLngLat, parseFragmentXYWH, parsePolygonPoints, pixelToLngLat,
+  formatLngLat, geoCenter, parseFragmentXYWH, parsePolygonPoints, pixelToLngLat,
   type AnnotationRecord, type W3CTarget, type GeoAnchor, type XyzTileSource,
 } from "@render/core";
 
@@ -18,11 +18,7 @@ export const selectorValue = (r: AnnotationRecord): string =>
 // null off a Map (no tileSource) or when the shape can't be located.
 export function geoLabelOf(r: AnnotationRecord, ts: XyzTileSource | undefined): string | null {
   if (!ts) return null;
-  if (r.geo?.type === "bbox") return formatLngLat({ lng: (r.geo.west + r.geo.east) / 2, lat: (r.geo.south + r.geo.north) / 2 });
-  if (r.geo?.type === "polygon" && r.geo.coordinates.length) {
-    const cs = r.geo.coordinates;
-    return formatLngLat({ lng: cs.reduce((s, c) => s + c[0], 0) / cs.length, lat: cs.reduce((s, c) => s + c[1], 0) / cs.length });
-  }
+  if (r.geo?.type === "bbox" || (r.geo?.type === "polygon" && r.geo.coordinates.length)) return formatLngLat(geoCenter(r.geo));
   const box = parseFragmentXYWH(selectorValue(r));
   if (!box) return null;
   return formatLngLat(pixelToLngLat({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, ts));

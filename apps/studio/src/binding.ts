@@ -40,12 +40,6 @@ function triggerBlobDownload(blob: Blob, name: string, revokeAfterMs: number): v
   setTimeout(() => URL.revokeObjectURL(url), revokeAfterMs);
 }
 
-/** Download zip bytes as a file — the non-Chromium "Save = download .archie.zip" (the Word-doc-2003 model). */
-export function downloadZip(bytes: Uint8Array, filename: string): void {
-  const name = filename.endsWith(".archie.zip") ? filename : `${filename}.archie.zip`;
-  triggerBlobDownload(new Blob([bytes as unknown as BlobPart], { type: "application/zip" }), name, 60_000);
-}
-
 /**
  * Save a BagIt deposit bag (Archie-039e / Archie-c367). Deliberately NOT `saveZipToDisk`, which forces
  * an `.archie.zip` suffix: a bag is not an Archie library archive — it is `data/` plus manifests, and
@@ -67,7 +61,7 @@ export async function saveBagZip(bytes: Uint8Array, filename: string): Promise<s
 }
 
 /** Download the self-contained export as ONE .html file (archie-linkability Q-3). Same download
- *  mechanism as `downloadZip`; a different type and extension because the artifact is a document the
+ *  mechanism as `saveZipToDisk`; a different type and extension because the artifact is a document the
  *  recipient opens directly, not an archive they feed to something. */
 export function downloadHtml(html: string, filename: string): void {
   const name = filename.endsWith(".html") ? filename : `${filename}.html`;
@@ -113,7 +107,7 @@ export async function saveZipToDisk(fs: ZipFilesystem, filename: string): Promis
     if (!path) return { kind: "cancelled" };
     return { kind: "streamed", name: path.split("/").pop() || name };
   }
-  downloadZip(fs.toZip(), name);
+  triggerBlobDownload(new Blob([fs.toZip() as unknown as BlobPart], { type: "application/zip" }), name, 60_000);
   return { kind: "downloaded", name };
 }
 
@@ -298,19 +292,14 @@ export function zipNameFor(title: string): string {
   return `${base}.archie.zip`;
 }
 
-/** Load the recent-projects list from localStorage (tolerant; [] if disabled/empty/corrupt).
- *  `parseRecents` itself is the tolerant-parse (it takes the raw string, not JSON.parse output), so this
- *  uses the persisted.ts CORE (safeGet) rather than the JSON helpers — the outer try/catch stays as a
- *  defensive wrapper in case `parseRecents` itself ever throws, mirroring the original behavior. */
+/** Load the recent-projects list from localStorage (tolerant; [] if disabled/empty/corrupt). */
 export function loadRecents(): RecentProject[] {
-  try { return parseRecents(safeGet(RECENTS_KEY)); }
-  catch { return []; }
+  return parseRecents(safeGet(RECENTS_KEY));
 }
 
 /** Persist the recent-projects list. No-op if storage is disabled (private mode). */
 export function saveRecents(list: RecentProject[]): void {
-  try { safeSet(RECENTS_KEY, serializeRecents(list)); }
-  catch { /* storage unavailable, or serializeRecents itself threw */ }
+  safeSet(RECENTS_KEY, serializeRecents(list));
 }
 
 /**
@@ -335,10 +324,7 @@ export function subscribeRecents(onChange: (list: RecentProject[]) => void): () 
 
 /** Restore the active binding DESCRIPTOR across reloads so the UI shows continuity ("bound to X").
  *  The folder handle itself lives in IndexedDB (handleKey); permission is re-granted lazily on the
- *  next write (a user gesture). Returns unbound if nothing was stored or the record is malformed.
- *  `readJson` (no validator — trust-the-parse) collapses absent/denied/malformed-JSON to null exactly
- *  like the original's `!raw` check + catch-all; the shape check + field-picking reshape below is
- *  unchanged. */
+ *  next write (a user gesture). Returns unbound if nothing was stored or the record is malformed. */
 export function loadLastBinding(): Binding {
   const b = readJson<Binding>(BINDING_KEY);
   if (b && (b.kind === "folder" || b.kind === "file") && typeof b.name === "string") {

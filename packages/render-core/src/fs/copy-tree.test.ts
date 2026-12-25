@@ -62,12 +62,12 @@ describe("copyTree", () => {
     const w = await f.writable();
     await w.write(new Blob([big]));
     await w.close();
+    f.readable = () => { throw new Error("copyTree must not materialize the source"); };
 
     const dst = new MemoryFilesystem();
     await copyTree(src, dst);
     const out = new Uint8Array(await (await (await dst.root()).getFile("big.bin")).readable());
-    expect(out.byteLength).toBe(big.byteLength);
-    expect(Array.from(out.slice(0, 8))).toEqual(Array.from(big.slice(0, 8)));
+    expect(out).toEqual(big);
   });
 
   it("overwrites pre-existing target files in place (idempotent re-run after a torn copy)", async () => {

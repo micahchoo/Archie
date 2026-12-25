@@ -47,7 +47,7 @@ export const atlasObjects = [
 
 export interface AtlasNote {
   objectId: string;
-  /** APPROXIMATE pixel rect on the 2550x3301 page — review pass adjusts. */
+  /** Pixel rect [x, y, w, h] on the 2550x3301 page. */
   region: [number, number, number, number];
   comment: string;
   reading?: "linguist" | "community";

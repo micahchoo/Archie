@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { dispatchFitBounds, fitBoundsRect, type FitOptions, type ViewportLike, type AnnotationLike } from "./fitbounds.js";
-import type { W3CSelector } from "@render/core";
+import { dispatchFitBounds, fitBoundsRect, type FitOptions, type ViewportLike } from "./fitbounds.js";
+import type { AnnotationLike, W3CSelector } from "@render/core";
 
 // ════════════════════════════════════════════════════════════════════════════════════
 // THE PHASE-1 GATE (spike-0001 acceptance criterion).

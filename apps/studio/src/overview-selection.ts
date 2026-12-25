@@ -94,10 +94,9 @@ export function applyMarquee(hitIds: readonly string[]): SelectionState {
 
 /**
  * Reorder `orderedIds` by lifting the `movingIds` block (in its canonical relative order) and re-inserting
- * it before `before` (START → position 0; END/null → the end; a real id → before that id). Generalizes the
- * old single-item commitReorder/commitToStart into one path and SUBSUMES their first-position edge case:
- * the moving ids are filtered out of `rest` before `indexOf`, so a dragged-item-is-first never hits the
- * `indexOf(self) = -1 → wrong append` bug. Dropping the block onto one of its OWN members is a no-op.
+ * it before `before` (START → position 0; END/null → the end; a real id → before that id). The moving
+ * ids leave `rest` before `indexOf`, so dragging the first item cannot yield -1. Dropping the block onto
+ * one of its OWN members is a no-op.
  */
 export function moveBlock(
   orderedIds: readonly string[],

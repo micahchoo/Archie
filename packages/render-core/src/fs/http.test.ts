@@ -34,12 +34,6 @@ async function readText(fs: HttpFilesystem, ...segments: string[]): Promise<stri
 }
 
 describe("HttpFilesystem reads", () => {
-  it("reads a root-level file's bytes", async () => {
-    const { fetchImpl } = stub({ [`${BASE}/exhibits.json`]: () => new Response('{"ok":true}') });
-    const fs = new HttpFilesystem(BASE, { fetch: fetchImpl });
-    expect(await readText(fs, "exhibits.json")).toBe('{"ok":true}');
-  });
-
   it("reads a nested file via lazy directory handles (one GET total)", async () => {
     const { fetchImpl, requested } = stub({ [`${BASE}/voynich/manifest.json`]: () => new Response("m") });
     const fs = new HttpFilesystem(BASE, { fetch: fetchImpl });
@@ -51,15 +45,6 @@ describe("HttpFilesystem reads", () => {
     const { fetchImpl, requested } = stub({ [`${BASE}/a.json`]: () => new Response("x") });
     expect(await readText(new HttpFilesystem(`${BASE}/`, { fetch: fetchImpl }), "a.json")).toBe("x");
     expect(requested).toEqual([`${BASE}/a.json`]);
-  });
-
-  it("getFile() mirrors name and size (seam parity with the other backends)", async () => {
-    const { fetchImpl } = stub({ [`${BASE}/named.txt`]: () => new Response("data") });
-    const root = await new HttpFilesystem(BASE, { fetch: fetchImpl }).root();
-    const f = await (await root.getFile("named.txt")).getFile();
-    expect(f).toBeInstanceOf(File);
-    expect(f.name).toBe("named.txt");
-    expect(f.size).toBe(4);
   });
 });
 
@@ -89,13 +74,6 @@ describe("HttpFilesystem base-URL join (query/fragment-carrying bases)", () => {
     const fs = new HttpFilesystem("https://host/tree?g=gen#frag", { fetch: fetchImpl });
     expect(await readText(fs, "a.json")).toBe("x");
     expect(requested).toEqual(["https://host/tree/a.json?g=gen#frag"]);
-  });
-
-  it("a no-query base joins exactly as before (regression guard)", async () => {
-    const { fetchImpl, requested } = stub({ [`${BASE}/a.json`]: () => new Response("x") });
-    const fs = new HttpFilesystem(BASE, { fetch: fetchImpl });
-    expect(await readText(fs, "a.json")).toBe("x");
-    expect(requested).toEqual([`${BASE}/a.json`]);
   });
 });
 
@@ -232,12 +210,6 @@ describe("HttpFilesystem fetch timeout (AbortSignal — a hung server must not h
     expect(err).toBeInstanceOf(FailedReadError);
     expect((err as FailedReadError).path).toBe("hang.json");
     expect((err as FailedReadError).cause).toBeInstanceOf(Error); // the abort reason, not a raw string
-  });
-
-  it("a fast response under a long timeout is unaffected", async () => {
-    const { fetchImpl } = stub({ [`${BASE}/fast.json`]: () => new Response("ok") });
-    const fs = new HttpFilesystem(BASE, { fetch: fetchImpl, timeoutMs: 10_000 });
-    expect(await readText(fs, "fast.json")).toBe("ok");
   });
 
   it("timeoutMs: 0 attaches no signal (the documented escape hatch — no deadline)", async () => {

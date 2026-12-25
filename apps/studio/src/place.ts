@@ -3,7 +3,7 @@
 // (CONTEXT.md → Navigation). Selected notes, panels, viewports and toggles are NEVER a
 // place — those are transient screen state.
 //
-// This module is PURE (parse/serialize the URL grammar, compare places, resolve a place
+// This module is PURE (parse/serialize the URL grammar, resolve a place
 // against the current library). It is a plain `.ts`, not `.svelte.ts`, so vitest runs it
 // without the rune harness — the wiring that pushes history + drives the view lives in
 // App.svelte, over this vocabulary.
@@ -44,9 +44,8 @@ export function serializePlace(p: Place): string {
 
 /** Parse a `location.hash` ("#/a/o/b"), a bare fragment ("/a"), or "" into a place. Never throws. */
 export function parsePlace(hash: string): Place {
-  let h = hash ?? "";
+  let h = hash;
   if (h.startsWith("#")) h = h.slice(1);
-  if (h.startsWith("!")) h = h.slice(1); // tolerate a legacy "#!" hashbang
   const segs = h.split("/").filter((s) => s.length > 0).map(decodeSegment);
   if (segs.length === 0) return { kind: "library" };
   const slug = segs[0]!;
@@ -58,14 +57,6 @@ export function parsePlace(hash: string): Place {
 
 function decodeSegment(s: string): string {
   try { return decodeURIComponent(s); } catch { return s; } // a malformed %xx degrades to the raw text
-}
-
-/** Structural equality — two places name the same position. */
-export function placesEqual(a: Place, b: Place): boolean {
-  if (a.kind === "library" || b.kind === "library") return a.kind === b.kind;
-  if (a.slug !== b.slug) return false;
-  if (a.kind === "editor" && b.kind === "editor") return a.objectId === b.objectId;
-  return a.kind === b.kind; // both overview of the same slug
 }
 
 // --- Resolution / degradation (ADR-0024 #4) ---

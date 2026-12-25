@@ -1,10 +1,7 @@
 // The ONE per-item-tolerant gate checklist (Archie Phase 9, Slice B).
 //
-// The four gate scripts (verify-publish-run.mts, bag-validate.mjs, export-fidelity.mjs,
-// drive-published-tree.mjs) each re-implemented the same loop: a results array, a `check()` that
-// prints PASS/FAIL with a subject-carrying DETAIL and NEVER stops at an earlier failure, a summary
-// count, and an exit code. This module owns that loop once; the gates keep their check lists and
-// pass their per-gate tail (summary text, exit-policy mapping) as parameters.
+// Owns the results array, the PASS/FAIL line with its subject-carrying DETAIL, the count and the exit.
+// Each gate keeps its own check list and passes its tail (summary text, exit policy) as onExit.
 //
 //   const checks = createChecklist({ indent, onExit });
 //   checks.check(pass, label, detail); // tolerant: every check runs and prints, whatever came before

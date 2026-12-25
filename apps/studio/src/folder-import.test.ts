@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  folderNameFrom, inferredMime, isHiddenPath, isImportableMedia, mediaFilesInOrder, planFolderImportGroups,
+  folderNameFrom, inferredMime, isHiddenPath, isImportableMedia, planFolderImportGroups,
   summarizeFolderFiles, folderGroupCount, flattenedRelativePaths,
 } from "./folder-import.js";
 
@@ -57,26 +57,6 @@ describe("isHiddenPath — dotfiles and OS junk never become objects", () => {
   });
 });
 
-describe("mediaFilesInOrder — the import plan", () => {
-  it("filters junk and natural-sorts numbered scans into reading order", () => {
-    const plan = mediaFilesInOrder([
-      f("box/page-10.jpg", "image/jpeg"),
-      f("box/notes.txt"),
-      f("box/page-2.jpg", "image/jpeg"),
-      f("box/.DS_Store"),
-      f("box/page-1.jpg", "image/jpeg"),
-    ]);
-    expect(plan.map((x) => x.name)).toEqual(["page-1.jpg", "page-2.jpg", "page-10.jpg"]);
-  });
-  it("orders across subfolders by relative path", () => {
-    const plan = mediaFilesInOrder([
-      f("box/2-verso/a.jpg", "image/jpeg"),
-      f("box/1-recto/a.jpg", "image/jpeg"),
-    ]);
-    expect(plan.map((x) => x.relativePath)).toEqual(["box/1-recto/a.jpg", "box/2-verso/a.jpg"]);
-  });
-});
-
 describe("planFolderImportGroups — one exhibit per subfolder (slice B)", () => {
   it("splits first-level subfolders into exhibits, loose files into a root-named one", () => {
     const groups = planFolderImportGroups([
@@ -84,9 +64,12 @@ describe("planFolderImportGroups — one exhibit per subfolder (slice B)", () =>
       f("Box 7/loose.jpg", "image/jpeg"),
       f("Box 7/1-recto/a.jpg", "image/jpeg"),
       f("Box 7/1-recto/.DS_Store"),
+      f("Box 7/1-recto/._a.jpg", "image/jpeg"),
+      f("Box 7/1-recto/notes.txt"),
     ]);
     expect(groups.map((g) => g.name)).toEqual(["Box 7", "1-recto", "2-verso"]);
     expect(groups[0]!.files.map((x) => x.name)).toEqual(["loose.jpg"]);
+    expect(groups[1]!.files.map((x) => x.name)).toEqual(["a.jpg"]);
   });
   it("deeper nesting stays inside its first-level subfolder", () => {
     const groups = planFolderImportGroups([

@@ -14,7 +14,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parse, type AST } from "svelte/compiler";
+import { parse } from "svelte/compiler";
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const astOf = (rel: string, filename: string) => parse(read(rel), { modern: true, filename });
@@ -112,6 +112,3 @@ describe("narrative index escape contract (S-2 / MF-1 — ADR-0016 §137/§223)"
     expect(imageBackWired).toBe(true);
   });
 });
-
-// Pre-empt unused-import lint on the type-only AST import while keeping it documented.
-export type _Unused = AST.Root;

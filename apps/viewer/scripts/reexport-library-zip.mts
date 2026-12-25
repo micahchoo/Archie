@@ -15,41 +15,18 @@
 // zip overrides and re-break the union `gen-published.mts` performs (its "THE SEED IS ALWAYS OWNED"
 // note is the fossilisation this would recreate).
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import {
-  MemoryFilesystem, ZipFilesystem, loadLibrary, libraryToZip, type Library,
+  ZipFilesystem, loadLibrary, libraryToZip, type Library,
 } from "@render/core";
+import { NodeFilesystem } from "@render/core/node";
 import { BASE, VIEWER_BASE } from "../src/published-base.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TREE = join(HERE, "..", "public", "published");
 const LIBRARIES = join(HERE, "..", "libraries");
-
-/** Load a disk tree into a MemoryFilesystem. No node `Filesystem` backend exists in render-core (the
- *  four are FSA / OPFS / Zip / Tauri), and inventing a fifth for a one-off script would be a real
- *  surface to maintain — walking the tree is a dozen lines and has no contract to keep. */
-async function treeToMemory(root: string): Promise<MemoryFilesystem> {
-  const fs = new MemoryFilesystem();
-  const memRoot = await fs.root();
-  const walk = async (abs: string): Promise<void> => {
-    for (const name of await readdir(abs)) {
-      const child = join(abs, name);
-      if ((await stat(child)).isDirectory()) { await walk(child); continue; }
-      const parts = relative(root, child).split(sep);
-      let dir = memRoot;
-      for (const seg of parts.slice(0, -1)) dir = await dir.getDirectory(seg, { create: true });
-      const file = await dir.getFile(parts[parts.length - 1]!, { create: true });
-      const w = await file.writable();
-      const bytes = await readFile(child);
-      await w.write(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
-      await w.close();
-    }
-  };
-  await walk(root);
-  return fs;
-}
 
 /** Which exhibits does the existing zip own? Re-exporting exactly those preserves the drop semantics. */
 async function ownedSlugs(zipPath: string): Promise<string[]> {
@@ -67,7 +44,7 @@ const zipPath = join(LIBRARIES, zipName);
 const owned = new Set(await ownedSlugs(zipPath));
 console.log(`re-exporting ${zipName} — owns: ${[...owned].join(", ")}`);
 
-const { library, logs } = await loadLibrary(await treeToMemory(TREE));
+const { library, logs } = await loadLibrary(new NodeFilesystem(TREE));
 const kept: Library = { ...library, exhibits: library.exhibits.filter((e) => owned.has(e.slug)) };
 if (kept.exhibits.length !== owned.size) {
   throw new Error(

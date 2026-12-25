@@ -23,17 +23,14 @@ function mockViewport() {
 
 function fakeOverlay(): ReadOnlyOverlayLike & {
   annotations: W3CAnnotation[] | null;
-  selected: string | null;
   cleared: number;
   fireSelect: (id: string | null) => void;
 } {
   let sub: ((id: string | null) => void) | null = null;
   const state = {
     annotations: null as W3CAnnotation[] | null,
-    selected: null as string | null,
     cleared: 0,
     setAnnotations(anns: W3CAnnotation[]) { this.annotations = anns; },
-    setSelected(id: string | null) { this.selected = id; },
     onSelect(cb: (id: string | null) => void) { sub = cb; return () => { sub = null; }; },
     clear() { this.cleared++; },
     fireSelect(id: string | null) { sub?.(id); },
@@ -76,12 +73,15 @@ describe("wireReadOnlySurface — setAnnotations / onSelect / destroy", () => {
     expect(overlay.cleared).toBe(1);
   });
 
-  it("setSelected forwards to the overlay", () => {
+  it("setSelected rings the selected mark, and null removes the ring", () => {
     const { viewport } = mockViewport();
-    const overlay = fakeOverlay();
-    const s = wireReadOnlySurface(viewport, overlay, () => annotations);
+    const halo = { showFor: vi.fn(() => true), hide: vi.fn() };
+    const s = wireReadOnlySurface(viewport, fakeOverlay(), () => annotations, halo);
     s.setSelected("poly-note");
-    expect(overlay.selected).toBe("poly-note");
+    expect(halo.showFor).toHaveBeenCalledExactlyOnceWith(annotations, "poly-note");
+    expect(halo.hide).not.toHaveBeenCalled();
+    s.setSelected(null);
+    expect(halo.hide).toHaveBeenCalledOnce();
   });
 });
 

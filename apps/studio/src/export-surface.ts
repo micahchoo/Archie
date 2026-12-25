@@ -147,19 +147,12 @@ export function rowsFor(probe: ArchiveProbe, tier: QualityTier): DestinationRow[
  * The (destination, tier) pair the surface opens on — the probe's recommendation, confirmed rather than
  * re-posed.
  *
- * Falls back to the first AVAILABLE destination at the default tier when the probe declines to
- * recommend (it returns null only when nothing fits at all, in which case this returns null too and the
- * surface shows `probe.blockers` instead of a menu). It never falls back to an UNAVAILABLE row — that is
- * the swap this ticket exists to kill, and pre-selecting a greyed row is the same error wearing a
- * different hat.
+ * Returns null when the probe recommends nothing, which happens only when nothing fits; the surface then
+ * shows `probe.blockers` instead of a menu.
  */
 export function chooseInitial(probe: ArchiveProbe): { destination: DestinationId; tier: QualityTier } | null {
   if (probe.recommendation) {
     return { destination: probe.recommendation.destination, tier: probe.recommendation.tier };
-  }
-  for (const tier of ["archival", "web"] as const) {
-    const first = ROW_ORDER.map((id) => probe.destinations.find((d) => d.destination === id && d.tier === tier)).find((v) => v?.fits);
-    if (first) return { destination: first.destination, tier: first.tier };
   }
   return null;
 }

@@ -56,9 +56,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 /* Form fields already carry the soft accent-muted glow on :focus; layer the keyboard ring over it
    without doubling the offset border. */
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 1px; }
-@media (prefers-reduced-motion: reduce) {
-  a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline-offset: 2px; }
-}
 
 /* ── Scrollbars — quiet warm ── */
 * { scrollbar-color: var(--mist-blue) transparent; scrollbar-width: thin; }

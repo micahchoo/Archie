@@ -8,16 +8,11 @@
 import {
   FsaFilesystem, MemoryFilesystem, loadPortableExhibit, loadPortableGallery, readExhibitTree,
   loadWorkingLibrary, publishLibrary, asClientId, WORKING_IRI_BASE,
-  // The untrusted-archive open seam (ISSUES.md Issue 5 canonicalization): the zip-bomb-cap +
-  // ADR-0020-marker-validate + capped-fetch logic used to be copy-pasted here and in
-  // packages/archie-viewer/src/load.ts — both now compose these instead of redefining them.
+  // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
+  // redefine here (ISSUES.md Issue 5).
   openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
   migratingJsonSource,
-  // The tree half of the open seam (Phase 1 Wave 2): core's `httpJsonSource` (the ONE composition
-  // of fsJsonSource over the read-only HttpFilesystem) replaces this file's hand-rolled
-  // fetchJson/fetchJsonOptional — absent-vs-failed classification, name containment, and the
-  // SRC_MAX_BYTES cap all live in core now. `fetchZipBytesIfAny` is the shared zip-fallback byte
-  // sniff that replaces this file's `fetchIfZipBytes`.
+  // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
   assetUrlAgainst,
@@ -25,8 +20,6 @@ import {
 } from "@render/core";
 import { BASE } from "./published-base.js";
 import { mergeImageIndex } from "./gallery-view.js";
-
-export { SRC_MAX_BYTES };
 
 const OWN_TREE = `${import.meta.env.BASE_URL}published`;
 
@@ -216,12 +209,6 @@ export function isLiveSlug(slug: string): boolean {
   return liveSlugs.has(slug);
 }
 
-/**
- * Probe the same-origin Studio working store (OPFS) and project it into an in-memory published
- * tree. True = live exhibits joined the hall. Quiet no on every miss — no OPFS, no store, nothing
- * authored (templates don't count), or a failed read — with one console line either way: the probe
- * outcome must be observable, or "why isn't my exhibit here" is undebuggable (Q-3).
- */
 function clearLiveSource(): void {
   liveSeq++;
   liveRevoke?.();
@@ -231,6 +218,12 @@ function clearLiveSource(): void {
   liveSlugs = new Set();
 }
 
+/**
+ * Probe the same-origin Studio working store (OPFS) and project it into an in-memory published
+ * tree. True = live exhibits joined the hall. Quiet no on every miss — no OPFS, no store, nothing
+ * authored (templates don't count), or a failed read — with one console line either way: the probe
+ * outcome must be observable, or "why isn't my exhibit here" is undebuggable (Q-3).
+ */
 export async function initLiveSource(): Promise<boolean> {
   try {
     const storage = (navigator as Navigator & { storage?: { getDirectory?: () => Promise<FileSystemDirectoryHandle> } }).storage;
@@ -558,11 +551,8 @@ function syncHostedGeneration(generation: string | null): void {
  * so the caller's own fallback still fires.
  *
  * NOT applied in portable mode, where assets are blob URLs minted by `loadPortableExhibit` (ADR-0010).
- * Whether covers are inside that rewrite set is the open half of audit V11 — see Archie-a897.
  *
- * The RULE now lives in `@render/core` (`assetUrlAgainst`) and this is a thin binding of it to this
- * app's base. V11 turned out to be the same bug in the embed, against a different base — and a
- * second copy of the rule is precisely how the two drifted apart. One definition, two bases.
+ * The rule is core's `assetUrlAgainst`, shared with the embed; this binds it to this app's base.
  */
 export function publishedAssetUrl(ref: string | undefined | null): string | undefined {
   return assetUrlAgainst(PUBLISHED, ref);
@@ -572,12 +562,6 @@ export function publishedAssetUrl(ref: string | undefined | null): string | unde
  *  half of the open seam: core's `httpJsonSource` (the ONE composition of `fsJsonSource` over the
  *  read-only `HttpFilesystem` backend) — absent-vs-failed classification, name containment on every
  *  path segment, and the `SRC_MAX_BYTES` response cap all live in core.
- *
- *  HARDENING (Phase 1 Wave 2): the old hand-rolled `fetchJson` had NO response cap — every hosted
- *  read now inherits HttpFilesystem's canonical `SRC_MAX_BYTES` cap (a cheap content-length
- *  pre-check before the body is read, plus a post-read byte-length check). Manifest/page reads sit
- *  far under the cap for legitimate trees, so this is a real gap closed, not a behavior change for
- *  them.
  *
  *  The `?g=<generation>` cache key is applied at the fetch boundary via `genFetch`, so a caching
  *  layer can't serve one file from generation A next to another from B — and the BASE is read live

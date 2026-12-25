@@ -22,7 +22,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parse, type AST } from "svelte/compiler";
+import { parse } from "svelte/compiler";
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const astOf = (rel: string, filename: string) => parse(read(rel), { modern: true, filename });
@@ -94,6 +94,3 @@ describe("Details-tab expansion does not survive an object change (Archie-b50f n
     expect(keyedBy.get("Canvas")).toBeDefined();
   });
 });
-
-// Keep the AST type import meaningful to tsc (parse's modern return type), mirroring narrative-escape.
-export type _Ast = AST.Root;

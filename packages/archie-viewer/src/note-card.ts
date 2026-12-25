@@ -226,6 +226,12 @@ function renderNote(
   }
   if (parts.media.length === 0) return;
 
+  const failFor = (url: string) => (): void => {
+    if (!body.isConnected) return;
+    opts.failed.add(url);
+    renderNote(body, parts, opts);
+  };
+
   if (opts.size === "card") {
     const strip = doc.createElement("div");
     strip.className = "archie-note-media";
@@ -243,17 +249,12 @@ function renderNote(
       // The BUTTON carries the accessible name; its child image is decorative-by-default. Labelling
       // both double-announces (NoteMedia.svelte:23-25, :33).
       tile.setAttribute("aria-label", mediaLabel(m, "Open"));
-      const fail = (): void => {
-      if (!body.isConnected) return;
-      opts.failed.add(m.url);
-      renderNote(body, parts, opts);
-    };
       if (m.kind === "image") {
         const img = doc.createElement("img");
         img.src = m.url;
         img.alt = "";
         img.loading = "lazy";
-        img.addEventListener("error", fail);
+        img.addEventListener("error", failFor(m.url));
         tile.appendChild(img);
       } else if (m.kind === "video") {
         const vid = doc.createElement("video");
@@ -261,7 +262,7 @@ function renderNote(
         vid.muted = true;
         vid.preload = "metadata"; // yields the first frame as a poster without a full fetch
         vid.tabIndex = -1; // the button is the control; keep the media out of the tab order
-        vid.addEventListener("error", fail);
+        vid.addEventListener("error", failFor(m.url));
         const badge = doc.createElement("span");
         badge.className = "badge";
         badge.setAttribute("aria-hidden", "true");
@@ -302,11 +303,6 @@ function renderNote(
       figures.appendChild(fig);
       continue;
     }
-    const fail = (): void => {
-      if (!body.isConnected) return;
-      opts.failed.add(m.url);
-      renderNote(body, parts, opts);
-    };
     if (m.kind === "image") {
       const img = doc.createElement("img");
       img.src = m.url;
@@ -314,14 +310,14 @@ function renderNote(
       // so the description belongs on the image. `""` is the correct fallback for "no description"
       // (an unnamed image is decorative), which is the one place the empty string is right.
       img.alt = m.alt ?? "";
-      img.addEventListener("error", fail);
+      img.addEventListener("error", failFor(m.url));
       fig.appendChild(img);
     } else {
       const el = doc.createElement(m.kind === "video" ? "video" : "audio");
       el.src = m.url;
       el.controls = true;
       if (m.alt) el.setAttribute("aria-label", m.alt);
-      el.addEventListener("error", fail);
+      el.addEventListener("error", failFor(m.url));
       fig.appendChild(el);
     }
     if (m.alt) {

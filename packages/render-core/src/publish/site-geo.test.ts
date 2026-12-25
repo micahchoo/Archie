@@ -1,15 +1,6 @@
-// Regression: the live-source published with baseUrl=`${PUBLISHED}/` (a tree path) while the Studio writes
-// annotation targets against BASE (https://archie.demo/). site.ts groups per-canvas annotations by
-// `targetSource(h) === ${baseUrl}{slug}/canvas/{id}`, so a mismatched base silently DROPPED every annotation —
-// invisible for images (baked via a consistent base) but fatal for maps (live-source only).
-//
-// UPDATED 2026-07-25. That hazard is GONE: `publishLibrary` now rebases a head's canvas target onto the
-// base being published to before grouping (`rebaseCanvasId`), because the same defect was found to be
-// dropping every note from any re-publish at a new origin — the committed `archie-library.archie.zip`
-// shipped 21 canvases with zero inline annotations for exactly this reason. The second test below used to
-// PIN the drop ("DROPS the annotations when baseUrl ≠ the target base"); it now asserts the opposite,
-// which is a strictly stronger claim: a base mismatch is survivable, not fatal. Callers matching the base
-// is still the tidy thing to do — it is no longer load-bearing for data survival.
+// The Studio writes annotation targets against its own base, which can differ from the publish baseUrl.
+// publishLibrary must rebase each target onto the published canvas (`rebaseCanvasId`); without that the
+// per-canvas grouping silently drops every note.
 import { describe, it, expect } from "vitest";
 import { publishLibrary } from "./site.js";
 import { fsJsonSource } from "./read.js";
@@ -46,8 +37,7 @@ describe("publishLibrary — Map annotation projection (live-source baseUrl regr
   });
 
   it("SURVIVES a baseUrl ≠ the target base — the geo note rebases onto the published canvas", async () => {
-    // Was: `expect(...).toBe(0)`, pinning the drop. The map note is the sharpest case for the rebase,
-    // because a Map object exists ONLY on the live-source path, where the base mismatch was guaranteed.
+    // A Map object is the sharpest case: it exists ONLY on the live-source path, where the bases differ.
     const page = await mapPage("/published/");
     expect(page.items?.length ?? 0).toBe(1);
     // and it lands on the canvas the published manifest actually names

@@ -46,10 +46,13 @@ describe("zip-sink Save — export options and the partial-save rule", () => {
     await store.saveProject({ name: "field-notes.archie.zip" });
     expect(downloadProjectZip).toHaveBeenCalledWith({ name: "field-notes.archie.zip" });
     expect(store.binding).toEqual({ kind: "file", name: "field-notes.archie.zip" });
+    store.touch();
+    expect(store.dirty).toBe(true);
+    await store.saveProject({ name: "field-notes.archie.zip" });
     expect(store.dirty).toBe(false);
   });
 
-  it("partial save: the subset ships, but the project stays unbound and DIRTY", async () => {
+  it("partial save: the subset ships, but the project stays unbound", async () => {
     const { store, downloadProjectZip } = makeStore();
     await store.saveProject({ name: "just-herbal.archie.zip", slugs: ["herbal"] });
     expect(downloadProjectZip).toHaveBeenCalledWith({ name: "just-herbal.archie.zip", slugs: ["herbal"] });
@@ -73,6 +76,9 @@ describe("zip-sink Save — export options and the partial-save rule", () => {
     await store.saveProject();
     expect(downloadProjectZip).toHaveBeenCalledWith(undefined);
     expect(store.binding).toEqual({ kind: "file", name: "lib.archie.zip" });
+    store.touch();
+    expect(store.dirty).toBe(true);
+    await store.saveProject();
     expect(store.dirty).toBe(false);
   });
 });

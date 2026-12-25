@@ -1,14 +1,14 @@
 // Shared drive for the Archie-c74e acceptance pages: a bare vite server, a real Chromium, and a
 // memory sampler that can actually see what this run is about.
 //
-// MEMORY — why the sampler is OS RSS over the whole browser process tree, and not `Runtime.getHeapUsage`.
+// MEMORY — why the sampler is OS RSS over the whole process tree, and not `Runtime.getHeapUsage`.
 // Archie-c74e absorbed Archie-b9c4 (heap-aware cache budgets) and its own text disqualifies the V8
 // heap number in advance: `Runtime.getHeapUsage` does NOT include decoded image surfaces, OSD tile
 // textures, or GPU memory — *exactly* what a cache budget would be about. Chromium puts decoded
 // bitmaps and canvas backing stores in the RENDERER and GPU processes' address spaces, so the
-// instrument that sees them is the operating system's. `/proc/<pid>/statm` summed over the launched
-// browser's whole process tree is that instrument, and it is honest about what it is: resident set,
-// including shared mappings, sampled at 1 Hz. It over-counts shared pages across processes and it
+// instrument that sees them is the operating system's. `/proc/<pid>/statm` summed over this Node
+// process and the browser it launched is that instrument, and it is honest about what it is:
+// resident set, including shared mappings, sampled at 1 Hz. It over-counts shared pages across processes and it
 // cannot attribute a byte to a cache. It CAN answer the two questions the ticket asks — what was the
 // peak, and does it grow without bound across a walk — which the heap number cannot.
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -48,7 +48,7 @@ async function processTree(root) {
 }
 
 const PAGE_BYTES = 4096;
-async function treeRssBytes(root) {
+export async function treeRssBytes(root) {
   let total = 0, n = 0;
   for (const pid of await processTree(root)) {
     try {
@@ -63,10 +63,8 @@ async function treeRssBytes(root) {
 /**
  * Boot vite on `port` rooted at scripts/accept, open `page` in Chromium, and resolve when the page
  * sets `window.__BENCH__`.
- *
- * `onSample` is called ~1 Hz with `{ t, rssBytes, procs }` so a caller can build its own timeline.
  */
-export async function runPage({ pageUrlPath, port, allow = [], timeoutMs = 6 * 3600_000, onConsole, sampleMs = 1000, mounts = {}, initScript = null }) {
+export async function runPage({ pageUrlPath, port, allow = [], mounts = {}, initScript = null }) {
   const req = createRequire(path.join(REPO, "apps/studio/package.json"));
   const { createServer } = await import(pathToFileURL(req.resolve("vite")).href);
   const server = await createServer({
@@ -115,13 +113,14 @@ export async function runPage({ pageUrlPath, port, allow = [], timeoutMs = 6 * 3
   const browser = await launchBrowser({ headless: !process.env.HEADED });
   const page = await browser.newPage();
   if (initScript) await page.addInitScript(initScript);
-  page.on("console", (m) => { const s = `  [${m.type()}] ${m.text()}`; console.log(s); onConsole?.(m); });
+  page.on("console", (m) => console.log(`  [${m.type()}] ${m.text()}`));
   let onPageError;
   const failed = new Promise((_, reject) => { onPageError = reject; });
   page.on("pageerror", (e) => { console.log(`  [pageerror] ${e.message}`); onPageError(e); });
 
-  // The browser's own pid — Playwright exposes it via the underlying process.
-  const rootPid = browser.process?.()?.pid ?? process.pid;
+  // Playwright's Browser exposes no pid. Chromium is a child of this Node process, so the tree
+  // sampled is Node + vite + Chromium.
+  const rootPid = process.pid;
   const samples = [];
   let peak = { bytes: 0, procs: 0, t: 0 };
   const t0 = Date.now();
@@ -130,15 +129,13 @@ export async function runPage({ pageUrlPath, port, allow = [], timeoutMs = 6 * 3
     const sample = { t: (Date.now() - t0) / 1000, rssBytes: s.bytes, procs: s.procs };
     samples.push(sample);
     if (s.bytes > peak.bytes) peak = { bytes: s.bytes, procs: s.procs, t: sample.t };
-    onSampleHook?.(sample);
-  }, sampleMs);
-  let onSampleHook = null;
+  }, 1000);
 
   await page.goto(url, { waitUntil: "load" });
   let results;
   try {
     results = await Promise.race([
-      page.waitForFunction(() => window.__BENCH__, null, { timeout: timeoutMs }).then((h) => h.jsonValue()),
+      page.waitForFunction(() => window.__BENCH__, null, { timeout: 6 * 3600_000 }).then((h) => h.jsonValue()),
       failed,
     ]);
   } finally {

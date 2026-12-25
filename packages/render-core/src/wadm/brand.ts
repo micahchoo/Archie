@@ -14,12 +14,10 @@ export type Brand<T, B extends string> = T & { readonly [__brand]: B };
 export type LogicalId = Brand<string, "LogicalId">;
 /**
  * The DAG-node id: per-record-unique ULID, the `parent` pointer's target.
- * Distinct from VersionId because `{logicalId}/v{n}` collides under concurrency
- * (ADR-0003 Refinement 2026-05-25). This is git's commit-hash to VersionId's tag.
+ * Distinct from the citation id `{logicalId}/v{n}` (n >= 1), which collides under concurrency
+ * (ADR-0003 Refinement 2026-05-25). This is git's commit-hash to the citation id's tag.
  */
 export type RevId = Brand<string, "RevId">;
-/** A specific version's resolvable CITATION id: `{logicalId}/v{n}` (n >= 1). Not the DAG node id. */
-export type VersionId = Brand<string, "VersionId">;
 /** The author/agent that wrote a version (merge `lastEditor`). */
 export type ClientId = Brand<string, "ClientId">;
 /** An Exhibit identity (IIIF Manifest scope). */
@@ -69,11 +67,7 @@ export function mintUlid(now: number = Date.now(), rng: () => number = Math.rand
   return encodeTime(now, TIME_LEN) + encodeRandom(RAND_LEN, rng);
 }
 
-/**
- * Mint a fresh ULID logical id. `now` (ms) and `rng` are injectable for
- * deterministic tests; defaults use wall-clock + Math.random. The time prefix is
- * big-endian, so larger timestamps sort lexicographically later (ADR-0003 spine).
- */
+/** Mint a fresh LogicalId (see mintUlid for the injectable clock/rng and time ordering). */
 export function mintLogicalId(now: number = Date.now(), rng: () => number = Math.random): LogicalId {
   return mintUlid(now, rng) as LogicalId;
 }
@@ -103,27 +97,8 @@ export function asLogicalId(s: string): LogicalId {
   return s as LogicalId;
 }
 
-/** Build the resolvable version id `{logicalId}/v{n}` (n must be a positive integer). */
-export function versionId(logicalId: LogicalId, version: number): VersionId {
-  if (!Number.isInteger(version) || version < 1) {
-    throw new RangeError(`version must be a positive integer (>=1), got ${version}`);
-  }
-  return `${logicalId}/v${version}` as VersionId;
-}
-
-// ONE source for the `{ULID}/v{n}` shape, composed from ULID_RE so the charset is never spelled
-// twice. Both the bare-version parser and the published-IRI extractor below are built from it.
+// The `{ULID}/v{n}` shape, composed from ULID_RE so the charset is never spelled twice.
 const VERSION_ID_SRC = `(${ULID_RE.source.replace(/^\^|\$$/g, "")})\\/v([1-9][0-9]*)`;
-const VERSION_ID_RE = new RegExp(`^${VERSION_ID_SRC}$`);
-
-/** Parse a version id back into its logical id + version number. Throws on malformed input. */
-export function parseVersionId(vid: VersionId): { logicalId: LogicalId; version: number } {
-  const m = typeof vid === "string" ? vid.match(VERSION_ID_RE) : null;
-  if (!m) {
-    throw new TypeError(`invalid VersionId (expected {ULID}/v{n}): ${JSON.stringify(vid)}`);
-  }
-  return { logicalId: m[1] as LogicalId, version: Number(m[2]) };
-}
 
 // A PUBLISHED annotation id is `{baseUrl}{slug}/annotations/{ULID}/v{n}` (publish/site.ts `citeBase`).
 // Anchored on `/annotations/` AND on the end of the string, so a base path that happens to contain
@@ -152,36 +127,31 @@ export function logicalIdOf(id: string | null | undefined): LogicalId | null {
   return m ? (m[1] as LogicalId) : null;
 }
 
+function nonEmpty(s: string, what: string): string {
+  if (typeof s !== "string" || s.length === 0) {
+    throw new TypeError(`${what} must be a non-empty string`);
+  }
+  return s;
+}
+
 /** Brand a non-empty string as a ClientId. */
 export function asClientId(s: string): ClientId {
-  if (typeof s !== "string" || s.length === 0) {
-    throw new TypeError(`ClientId must be a non-empty string`);
-  }
-  return s as ClientId;
+  return nonEmpty(s, "ClientId") as ClientId;
 }
 
 /** Brand a non-empty string as an ExhibitId. */
 export function asExhibitId(s: string): ExhibitId {
-  if (typeof s !== "string" || s.length === 0) {
-    throw new TypeError(`ExhibitId must be a non-empty string`);
-  }
-  return s as ExhibitId;
+  return nonEmpty(s, "ExhibitId") as ExhibitId;
 }
 
 /** Brand a non-empty string as a LibraryId. */
 export function asLibraryId(s: string): LibraryId {
-  if (typeof s !== "string" || s.length === 0) {
-    throw new TypeError(`LibraryId must be a non-empty string`);
-  }
-  return s as LibraryId;
+  return nonEmpty(s, "LibraryId") as LibraryId;
 }
 
 /** Brand a non-empty string as an ObjectId. */
 export function asObjectId(s: string): ObjectId {
-  if (typeof s !== "string" || s.length === 0) {
-    throw new TypeError(`ObjectId must be a non-empty string`);
-  }
-  return s as ObjectId;
+  return nonEmpty(s, "ObjectId") as ObjectId;
 }
 
 // ---- Path-segment containment (the ONE name-safety predicate) ----

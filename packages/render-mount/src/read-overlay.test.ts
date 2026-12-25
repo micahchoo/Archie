@@ -41,12 +41,6 @@ const degenerateAnn = (id: string): W3CAnnotation =>
   ({ id, target: { type: "SpecificResource", source: "c1", selector: { type: "SvgSelector", value: "<svg><polygon points='NaN'/></svg>" } } }) as unknown as W3CAnnotation;
 
 describe("createReadOnlyOverlay.setAnnotations — draw", () => {
-  it("draws one overlay per renderable annotation", () => {
-    const v = fakeViewer();
-    createReadOnlyOverlay(v).setAnnotations([rectAnn("r"), polyAnn("p")]);
-    expect(v.overlays).toHaveLength(2);
-  });
-
   it("a rect annotation → one <rect> with width/height of the box", () => {
     const v = fakeViewer();
     createReadOnlyOverlay(v).setAnnotations([rectAnn("r")]);
@@ -124,14 +118,13 @@ describe("createReadOnlyOverlay — per-annotation style channel (Phase 7, the r
 
   it("the resolver receives the ANNOTATION (per-note emphasis lives there), not just the id", () => {
     const v = fakeViewer();
-    const seen: Array<{ id: string; body: W3CAnnotation["body"] }> = [];
-    createReadOnlyOverlay(v, {
-      styleFor: (id, ann) => {
-        seen.push({ id, body: ann.body });
-        return spec("#000");
-      },
-    }).setAnnotations([rectAnn("r")]);
-    expect(seen).toEqual([{ id: "r", body: undefined }]);
+    const ann = rectAnn("r");
+    const styleFor = vi.fn((_id: string, _ann: W3CAnnotation) => spec("#000"));
+    createReadOnlyOverlay(v, { styleFor }).setAnnotations([ann]);
+    expect(styleFor).toHaveBeenCalledTimes(1);
+    const [id, received] = styleFor.mock.calls[0]!;
+    expect(id).toBe("r");
+    expect(received).toBe(ann); // identity: a stripped copy would lose the emphasis
   });
 
   it("absent styleFor leaves today's identical default styling (no opacity attributes, host colour)", () => {

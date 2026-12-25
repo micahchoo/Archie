@@ -176,10 +176,6 @@ describe("metadataRows — native slots are never rows", () => {
     // line that ADDS a shelfmark and a rights phrase to it. Neither string contains the other exactly,
     // and we cannot know which is the fuller statement — so both survive, and the panel's FORM (mono
     // tracked credit line vs. the list's key/value voice) is what keeps them legible.
-    //
-    // The seed itself no longer ships this pair (its Archive row is the Yale catalog record, clearly
-    // distinct from the credit) — the flagship sample shouldn't showcase the awkward case as its
-    // default impression. The CASE lives here instead: this test is the near-match example.
     const rows = metadataRows(
       md([{ property: "dcterms:source", label: "Archive", value: "Beinecke Rare Book & Manuscript Library, Yale University" }], {
         requiredStatement: { label: "Source", value: "Beinecke Rare Book & Manuscript Library, Yale University — MS 408 (public domain)" },
@@ -220,9 +216,5 @@ describe("isExactEcho", () => {
     expect(isExactEcho("Beinecke", undefined)).toBe(false);
     expect(isExactEcho("", "")).toBe(false);
     expect(isExactEcho("   ", undefined)).toBe(false);
-  });
-
-  it("distinct statements do not match", () => {
-    expect(isExactEcho("Beinecke Rare Book Library", "Beinecke, gift of J. Voynich")).toBe(false);
   });
 });

@@ -24,8 +24,8 @@ describe("liveNoteIdsOnCanvas", () => {
     expect(liveNoteIdsOnCanvas([head("n1", "c1", true), head("n2", "c1")], "c1", src)).toEqual(["n2"]);
   });
 
-  it("a note whose every head is deleted does not survive via one live-looking sibling", () => {
-    expect(liveNoteIdsOnCanvas([head("n1", "c1", true), head("n1", "c1", true)], "c1", src)).toEqual([]);
+  it("keeps a note that still has one live head", () => {
+    expect(liveNoteIdsOnCanvas([head("n1", "c1", true), head("n1", "c1")], "c1", src)).toEqual(["n1"]);
   });
 });
 

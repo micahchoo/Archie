@@ -8,7 +8,7 @@
   //
   // Changing the home is deliberately a quiet link rather than a control: it is rare, and it is the
   // one action here that throws away a decision.
-  import { humanBytes } from "./archive-probe.js";
+  import { factsFor } from "./export-surface.js";
   import type { ArchiveProbe } from "./archive-probe.js";
   import type { RememberedHome } from "./deploy/remembered.js";
 
@@ -16,7 +16,6 @@
     home,
     probe = null,
     canPublish = true,
-    carriesViewer = true,
     onpublish,
     onviewsite,
     onchangehome,
@@ -31,10 +30,8 @@
     /** False ⇒ something blocks this publish (a preflight finding). The reason is shown by the caller;
      *  the button simply refuses rather than redirecting. */
     canPublish?: boolean;
-    /** Whether the tree carries its own reader (Archie-e09d — true for the folder and GitHub sinks). */
-    carriesViewer?: boolean;
     onpublish: () => void;
-    /** Absent ⇒ no address to visit (a folder home has no URL to open). */
+    /** Absent ⇒ no address to visit. */
     onviewsite?: () => void;
     onchangehome: () => void;
     onexport?: () => void;
@@ -64,11 +61,7 @@
   const facts = $derived.by(() => {
     const v = probe?.destinations.find((d) => d.destination === "github-pages");
     if (!v) return "";
-    const parts = [humanBytes(v.estimatedBytes), `${v.estimatedFiles.toLocaleString()} files`];
-    if (typeof v.estimatedUploadMinutes === "number" && v.estimatedUploadMinutes >= 2) {
-      parts.push(`about ${Math.round(v.estimatedUploadMinutes)} minutes to upload`);
-    }
-    return parts.join(" · ");
+    return factsFor(v);
   });
 </script>
 
@@ -77,13 +70,13 @@
   <h2>Publish your changes</h2>
 </header>
 
-<div class="home" data-home={home.target.repo ? "github-pages" : "folder"}>
+<div class="home">
   <p class="h-label">Your library lives at</p>
   <p class="h-url" data-home-url={home.url}>{home.url}</p>
   <p class="h-meta">
     {#if lastPublished}<span data-last-published>Last published {lastPublished}</span>{/if}
     {#if facts}<span class="h-facts">{facts}</span>{/if}
-    {#if carriesViewer}<span class="h-facts">The site carries its own reader, so it works on any host.</span>{/if}
+    <span class="h-facts">The site carries its own reader, so it works on any host.</span>
   </p>
 </div>
 

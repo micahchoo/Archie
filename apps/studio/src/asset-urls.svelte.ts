@@ -49,12 +49,11 @@ export function createAssetUrls(deps: AssetUrlDeps) {
   const s = $state<{
     thumbUrls: Record<string, string>;
     railFallbackUrls: Record<string, string>;
-    ready: boolean; // the eager thumb wave completed for the open exhibit
     masterSlug: string | null; // which EXHIBIT the slot's object belongs to (object ids repeat across exhibits)
     masterId: string | null; // which object's master fills the slot
     masterUrl: string | null; // the current object's canvas/OSD master blob
     masterReady: boolean; // the current object's source is resolved (the canvas mount gate)
-  }>({ thumbUrls: {}, railFallbackUrls: {}, ready: false, masterSlug: null, masterId: null, masterUrl: null, masterReady: false });
+  }>({ thumbUrls: {}, railFallbackUrls: {},masterSlug: null, masterId: null, masterUrl: null, masterReady: false });
   // Monotonic mint token: ensureMaster stamps each call, and a resolve commits only if still current —
   // a rapid switch bumps the token, so an in-flight older mint drops its URL instead of clobbering.
   let mintSeq = 0;
@@ -80,10 +79,6 @@ export function createAssetUrls(deps: AssetUrlDeps) {
 
   return {
     // — reactive reads (live getters) —
-    /** The eager thumb wave finished for the open exhibit. */
-    get ready(): boolean { return s.ready; },
-    /** The current object's canvas/OSD source is resolved — the raw mint flag (tests / debugging). */
-    get masterReady(): boolean { return s.masterReady; },
     /** Is `obj`'s canvas/OSD source ready to mount? The gate the Canvas/AvEditor `{#key}` mounts behind:
      *  a non-asset is ready at once; an asset is ready only when its master is minted AND in the slot for
      *  THIS exhibit (so a switch away — or a same-id object in another exhibit — can't mount against the
@@ -113,7 +108,6 @@ export function createAssetUrls(deps: AssetUrlDeps) {
       // Also drop the master slot on exhibit open (belt-and-braces vs. object-id reuse across exhibits, and
       // it restores the blank-during-open canvas; the current object's master re-mints via ensureMaster).
       revokeMaster();
-      s.ready = false;
       const assets = objs
         .map((o) => ({ o, name: deps.assetName(o.source) }))
         .filter((a): a is { o: AssetObject; name: string } => a.name !== null);
@@ -128,7 +122,6 @@ export function createAssetUrls(deps: AssetUrlDeps) {
       for (const f of fallbacks) if (f.url) fbMap[f.id] = f.url;
       s.thumbUrls = thumbMap;
       s.railFallbackUrls = fbMap;
-      s.ready = true;
     },
 
     /**
@@ -193,7 +186,6 @@ export function createAssetUrls(deps: AssetUrlDeps) {
     revokeAll(): void {
       revokeThumbs();
       revokeMaster();
-      s.ready = false;
     },
   };
 }

@@ -41,10 +41,7 @@ export async function readDroppedFolderFiles(items: readonly DataTransferItem[])
         skipped++;
         return;
       }
-      // webkitRelativePath goes through withRelativePath, NOT Object.assign. This comment used to
-      // claim it was "a plain own property, not a prototype-locked accessor" — true in Chromium,
-      // FALSE in JavaScriptCore, where an assign throws TypeError and broke this walker in the
-      // packaged desktop app (Archie-ce7a). See webkit-relative-path.ts.
+      // MUST go through withRelativePath — a bare assign throws on WebKitGTK (see that module).
       out.push(withRelativePath(file, `${prefix}${entry.name}`));
     } else if (entry.isDirectory) {
       const reader = (entry as FileSystemDirectoryEntry).createReader();

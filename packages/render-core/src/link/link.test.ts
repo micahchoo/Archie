@@ -39,7 +39,7 @@ describe("resolveViewerLink — cite projection to the single-shell Viewer route
     // Regression for the grammar bug: parseRoute reads `#/<slug>/a/<id>`; the old `{slug}/#/a/<id>` dropped the noteId.
     expect(resolveViewerLink(t, { viewerBase: "https://host/viewer/" })).toBe(`https://host/viewer/#/main/a/${n2.logicalId}`);
   });
-  it("carries xywh through, and lands a section/exhibit ref on the exhibit (no v1 SPA section route)", () => {
+  it("carries xywh through, and lands a section/exhibit ref on the exhibit (section route not emitted yet)", () => {
     expect(resolveViewerLink({ exhibitSlug: "main", noteLogicalId: n2.logicalId, xywh: "1,2,3,4" }, { viewerBase: "https://host/viewer/" })).toBe(`https://host/viewer/#/main/a/${n2.logicalId}?xywh=1,2,3,4`);
     expect(resolveViewerLink({ exhibitSlug: "main", rangeId: "sec-3" }, { viewerBase: "https://host/viewer/" })).toBe("https://host/viewer/#/main");
     expect(resolveViewerLink({ exhibitSlug: "main" }, { viewerBase: "https://host/viewer/" })).toBe("https://host/viewer/#/main");

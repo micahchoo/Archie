@@ -73,10 +73,9 @@ describe("the committed published tree is not stale", () => {
     }
   });
 
-  it("canvas directories use the composed id grammar the seed mints (Archie-9ea8)", () => {
-    // Carried exhibits kept bare `o1`/`m1` dirs long after the grammar changed, so the published
-    // canvas IRIs disagreed with the ids in the fixture that generates them — a silent break for
-    // anything citing a canvas (ADR-0021's ladder).
+  it("every canvas directory is a canvas the manifest declares", () => {
+    // A leftover directory from an older id scheme is a published canvas path that nothing declares.
+    // This checks agreement with the manifest, not the id grammar itself (screenshots uses bare ids).
     for (const slug of exhibitSlugs()) {
       const canvasDir = join(PUBLISHED, slug, "canvas");
       if (!existsSync(canvasDir)) continue;

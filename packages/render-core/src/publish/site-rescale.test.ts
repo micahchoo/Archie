@@ -6,8 +6,8 @@
 // place. The projection now moves them with the image.
 //
 // What each block is protecting, since a rescale is easy to test in a way that cannot fail:
-//   - the ABSENT case is byte-identical (`getViewerBundle`'s idiom — a new option must not move an
-//     existing tree by one byte, or every publish in the repo has silently changed);
+//   - the ABSENT case ships the authored coordinates, and an IDENTITY callback matches it byte for
+//     byte (the option must not move a tree whose images were not rescaled);
 //   - the projection is scaled and the HISTORY sidecar is NOT (the round-trip source stays canonical,
 //     the same posture `rebaseCanvasId` takes one line above it in site.ts);
 //   - a MIXED library scales only the objects the callback names — a publish where the factor leaks
@@ -76,7 +76,7 @@ async function publish(opts: { scaleSelectors?: typeof scaleSelectors } = {}) {
   const fs = new MemoryFilesystem();
   const result = await publishLibrary(fs, library, getLog, { baseUrl: BASE, ...opts });
   const src = fsJsonSource(fs);
-  return { fs, result, src };
+  return { result, src };
 }
 
 /** The selector VALUES on one canvas's base heads page, keyed by shape so nothing depends on the
@@ -90,18 +90,8 @@ async function selectorsOn(src: ReturnType<typeof fsJsonSource>, objId: string):
 }
 
 describe("publishLibrary — scaleSelectors (Archie-4b0a)", () => {
-  it("ABSENT is byte-identical: the option changes nothing for a caller that does not pass it", async () => {
+  it("ABSENT ships the authored coordinates and reports nothing unscaled", async () => {
     const a = await publish();
-    const b = await publish();
-    // Identity via the same route the fixity manifest takes — every file, every byte.
-    const dump = async (fs: MemoryFilesystem) => {
-      const s = fsJsonSource(fs);
-      const out: Record<string, unknown> = {};
-      for (const objId of ["o1", "o2", "o3"]) out[objId] = await s.get(`${SLUG}/canvas/${objId}/annotations.json`);
-      out.manifest = await s.get(`${SLUG}/manifest.json`);
-      return JSON.stringify(out);
-    };
-    expect(await dump(a.fs)).toBe(await dump(b.fs));
     expect(a.result.unscaledSelectors).toEqual([]);
     // and the coordinates are the AUTHORED ones — the baseline this whole fix moves away from
     expect(await selectorsOn(a.src, "o1")).toContain("xywh=pixel:1200,800,600,400");

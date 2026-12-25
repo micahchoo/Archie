@@ -8,7 +8,7 @@
 // Svelte").
 
 import { describe, it, expect } from "vitest";
-import { atom, computed, transact, transaction, onEpochChange, unsafe__withoutCapture, isInTransaction, UNINITIALIZED } from "./index.js";
+import { atom, computed, transact, transaction, onEpochChange, isInTransaction, UNINITIALIZED } from "./index.js";
 
 describe("atom", () => {
   it("holds and updates a value", () => {
@@ -28,13 +28,6 @@ describe("atom", () => {
     expect(a.lastChangedEpoch).toBe(before);
     a.set(2);
     expect(a.lastChangedEpoch).toBeGreaterThan(before);
-  });
-
-  it("honours a custom isEqual", () => {
-    const a = atom("pt", { x: 1 }, { isEqual: (p, q) => p.x === q.x });
-    const before = a.lastChangedEpoch;
-    a.set({ x: 1 }); // structurally equal, different identity
-    expect(a.lastChangedEpoch).toBe(before);
   });
 });
 
@@ -177,7 +170,7 @@ describe("computed", () => {
     expect(seen[1]).toBe(1);
   });
 
-  it("re-throws a stashed error on every read until a dependency changes", () => {
+  it("a computed whose FIRST run fails retries on every read, then recovers", () => {
     let runs = 0;
     const boom = atom("boom", true);
     const c = computed("c", () => {
@@ -192,18 +185,24 @@ describe("computed", () => {
     expect(c.get()).toBe("ok");
   });
 
-  it("unsafe__withoutCapture reads without subscribing", () => {
+  it("once a value has been computed, a thrown error is stashed and re-thrown until a dependency changes", () => {
+    // Injection that fails this: drop the `throw this.error.thrownValue` on the cache-hit path.
     let runs = 0;
-    const tracked = atom("tracked", 1);
-    const untracked = atom("untracked", 1);
+    const boom = atom("boom", false);
     const c = computed("c", () => {
       runs += 1;
-      return tracked.get() + unsafe__withoutCapture(() => untracked.get());
+      if (boom.get()) throw new Error("nope");
+      return "ok";
     });
-    expect(c.get()).toBe(2);
-    untracked.set(100);
-    expect(c.get()).toBe(2); // stale ON PURPOSE — that is what withoutCapture means
+    expect(c.get()).toBe("ok");
     expect(runs).toBe(1);
+    boom.set(true);
+    expect(() => c.get()).toThrow("nope");
+    expect(() => c.get()).toThrow("nope");
+    expect(runs).toBe(2);
+    boom.set(false);
+    expect(c.get()).toBe("ok");
+    expect(runs).toBe(3);
   });
 });
 

@@ -72,11 +72,9 @@ export type StoredDoc = Pick<SearchDoc, "id" | "logicalId" | "tags" | "body">;
  * the finder never needs (and must never grow) an address model of its own.
  */
 export type NoteLocus = {
-  objectId: string;
   /** The object's authored label — what a reader calls it. Never a ULID. */
   objectLabel: string;
   /** Present only in a narrative, and only when ONE section activates this object (see below). */
-  sectionId?: string;
   sectionTitle?: string;
 };
 
@@ -109,12 +107,12 @@ export function locateNotes(
 ): Map<string, NoteLocus> {
   const labelOf = new Map(objects.map((o) => [o.id, o.label]));
 
-  // Sections that activate each object. Only a SOLE occupant is reported (see the doc comment).
-  const sectionsByObject = new Map<string, { id: string; title: string }[]>();
+  // Titles of the sections that activate each object. Only a SOLE occupant is reported (see the doc comment).
+  const sectionsByObject = new Map<string, string[]>();
   for (const s of sections ?? []) {
     const list = sectionsByObject.get(s.objectId);
-    if (list) list.push({ id: s.id, title: s.title });
-    else sectionsByObject.set(s.objectId, [{ id: s.id, title: s.title }]);
+    if (list) list.push(s.title);
+    else sectionsByObject.set(s.objectId, [s.title]);
   }
 
   const out = new Map<string, NoteLocus>();
@@ -126,9 +124,8 @@ export function locateNotes(
     for (const a of notes) {
       if (!a.id || out.has(a.id)) continue; // first wins — base before readings
       out.set(a.id, {
-        objectId,
         objectLabel,
-        ...(sole ? { sectionId: sole.id, sectionTitle: sole.title } : {}),
+        ...(sole !== undefined ? { sectionTitle: sole } : {}),
       });
     }
   };

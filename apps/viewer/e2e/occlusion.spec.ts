@@ -6,15 +6,7 @@ import { HALO, goOffline, openPaintedNote, screenshotNotes } from "./offline.js"
 // being measured however the surfaces are painted. A restyle that moves a control 4px is not a
 // regression; a restyle that puts it back on top of the image is.
 //
-// WHAT THIS FILE USED TO ASSERT, AND WHY NONE OF IT HAS A SUBJECT ANY MORE (rewritten 2026-07-26).
-// Four suites measured Archie-40fe's reservation model — the finder pill clearing the filmstrip band
-// (V22), an open note card clearing it (V71), the pill and the card clearing each other, and the
-// narrative spine's last card scrolling clear of the pill (V87). Every one of those pairs is now a set
-// of SIBLINGS in a flow row or column: the pill and the filmstrip are both children of ExhibitView's
-// `.chrome-dock`, the note card is a row of the reader's stage, and the spine is a flex sibling of the
-// whole stage. Siblings in normal flow cannot overlap, so those tests would assert a property of CSS
-// rather than of this app. They are replaced, not dropped: the suites below assert the stronger
-// statement the four were approximating — no chrome touches the canvas at all.
+// Pairwise chrome-vs-chrome checks are absent on purpose: those surfaces are flow siblings and cannot overlap.
 //
 // The V48 sweep survives and gets STRICTER. It swept all 67 halo-drawing notes on `screenshots` and
 // ratcheted a known gap at TWO offenders, because `fitBoundsRect`'s reservation could only slide a
@@ -222,16 +214,6 @@ test.describe("a fitted region is not clipped by chrome (V48)", () => {
     // an injection that gave `.canvas-dock` `position: absolute`, this sweep stayed green while the
     // dock demonstrably sat on the image. The chrome-vs-canvas claim is the two suites at the top of
     // this file; keep the two questions apart.
-    //
-    // `getFitOptions` was @render/mount's reservation seam, and it WAS wired — `Reader.svelte:375/:392`
-    // fed it and `:406` passed it, with the narrative twin at `NarrativeReader.svelte:647/:662/:695`.
-    // An earlier draft of this comment said the viewer "never passed it", which was false when written
-    // and stayed false through an edit that only changed its tense. So the deletion is a real behaviour
-    // change, not the removal of dead code: fits used to be widened and slid left by `leftInsetW` to
-    // clear the legend and the note card (measured with a note open at 9.3x, the two stacked into a
-    // contiguous 502px column, ~22% of a 924x800 canvas, down its whole left edge). The seam is deleted
-    // because **nothing floats any more**, so the region the camera frames is the region the reader
-    // sees — not because nobody was using it.
     //
     // The sweep stays because it is the only end-to-end check that the fit lands where the reader can
     // see it, and its ratchet drops from TWO known offenders to ZERO. The two were both ~1:4 regions

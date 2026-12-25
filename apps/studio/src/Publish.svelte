@@ -6,8 +6,7 @@
  * @constraint {single-scrim invariant; surface is mounted for app lifetime, machine state survives close; in-surface "← Back" for nested flow}
  */
   // Publish & Share — the ONE merged surface (Archie-1921, decision Archie-7d9b) for every "Library → the
-  // world" path. Formerly two dialogs that opened one behind the other (PublishDialog.svelte → Publish.svelte);
-  // now a single scrimmed surface with an in-surface step sequence:
+  // world" path. A single scrimmed surface with an in-surface step sequence:
   //   Step 1 (`menuPhase === "choose"`) — the SITE half, and which screen it draws depends on whether the
   //   library already has a home (Q-15): `PublishSheet` states the remembered destination and offers one
   //   button, `SetupFlow` asks where it should live when there is no home yet. `menuPhase === "export"` is
@@ -39,23 +38,21 @@
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
   import type { ArchiveProbe, DestinationId, QualityTier } from "./archive-probe.js";
-  import { humanBytes } from "./archive-probe.js";
   import {
-    BUCKET_CORS_NOTE, RCLONE_REMOTE_PLACEHOLDER, TIER_BLURB, TIER_LABEL,
+    BUCKET_CORS_NOTE, RCLONE_REMOTE_PLACEHOLDER,
     chooseInitial, isPublishable, rcloneCommands, rowsFor, SITE_DESTINATIONS,
   } from "./export-surface.js";
   import type { CorruptLogFinding } from "./publish-warnings.js";
   import { blocksPublish, REPO_SIZE_SOFT_LIMIT_BYTES, type PreflightFinding } from "@render/core";
   import type { DeploySession, DeployTarget, DeployProgress } from "./deploy/types.js";
   import type { DeployResult } from "./deploy/deploy-flows.svelte.js";
-  import { untrack } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { createPublishMachine, isResumableState } from "./publish-machine.svelte.js";
   import Spinner from "./Spinner.svelte";
   import ViewerPreview from "./ViewerPreview.svelte";
   import { isTauri } from "./tauri-fs.js";
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return, single-scrim
-  // invariant. ONE `use:scrimmed` now (was two, one per dialog) — merging removes the unmount/remount that
-  // used to happen when the old chooser closed and the wizard dialog opened in its place.
+  // invariant.
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   // ?src= share path (contributor-broadening ④, Archie-fd32): the zero-GitHub publish — host the .archie.zip
   // anywhere public, share one link into the canonical Viewer instance (ADR-0009). ONE config source
@@ -92,7 +89,7 @@
     unscaledSelectors = [],
     exhibits = [],
     suggestedZipName = "",
-    // --- desktop device-flow seams (App.svelte wires these from deploy-flows in Task 13) ---
+    // --- desktop device-flow seams (App.svelte wires these from deploy-flows) ---
     library = { id: "", title: "" },
     deviceFlowAvailable = false,
     intent = "publish",
@@ -167,14 +164,14 @@
     initialSession?: DeploySession | null;
     signIn?: (onCode: (c: { userCode: string; verificationUri: string; expiresIn: number }) => void) => Promise<DeploySession>;
     persistSession?: (s: DeploySession) => Promise<boolean>;
-    /** Forget the stored token (sign out) — the return-visit "Sign out" affordance. Wired in Task 13. */
+    /** Forget the stored token (sign out) — the return-visit "Sign out" affordance. */
     signOut?: () => Promise<void>;
     deploy?: (session: DeploySession, target: DeployTarget, onProgress: (p: DeployProgress) => void) => Promise<DeployResult>;
-    /** Pre-flight name check for a NEW site (never force-overwrites an existing repo). Wired in Task 13. */
+    /** Pre-flight name check for a NEW site (never force-overwrites an existing repo). */
     checkRepoExists?: (session: DeploySession, target: DeployTarget) => Promise<boolean>;
-    /** The author's repo names, for the "update an existing site" picker. Wired in Task 13. */
+    /** The author's repo names, for the "update an existing site" picker. */
     listRepos?: (session: DeploySession) => Promise<string[]>;
-    /** Re-attempt the Pages enable for the manual-pages fallback ([recheck]). Wired in Task 13. */
+    /** Re-attempt the Pages enable for the manual-pages fallback ([recheck]). */
     recheckPages?: (session: DeploySession, target: DeployTarget) => Promise<boolean>;
     onpublish: (target: GitHubTarget, opts: { includeOriginals: boolean }, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>;
     /** Intra-Library links that won't resolve in the published site — they degrade to plain text. */
@@ -245,16 +242,11 @@
     copy: defaultCopy,
   });
 
-  // === step 1: the destination chooser (former PublishDialog.svelte) ===================================
+  // === step 1: the destination chooser ===================================
   // "preview" is a PHASE of this surface, not a second scrim — the modality contract's nested-flow
   // rule (see this file's header): opening one surface from inside another replaces it, with an
   // in-surface back affordance. A preview overlay on top of the dialog would break the single-scrim
   // invariant.
-  //
-  // `local` is GONE (Archie-c367). It was the screen that, on a browser with no folder picker, quietly
-  // turned "to a local folder" into a .zip download — the fallback collision that made two buttons
-  // produce the identical file on Firefox and Safari, and the thing this ticket exists to kill. The
-  // folder row is now greyed with its reason instead, and nothing anywhere swaps a destination.
   type MenuPhase = "choose" | "export" | "zip-options" | "working" | "done-folder" | "done-object" | "done-download" | "done-deposit" | "error" | "wizard" | "preview";
   let menuPhase = $state<MenuPhase>("choose");
   let folderName = $state("");
@@ -272,13 +264,9 @@
   let rcloneRemote = $state("");
 
   const rows = $derived(probe ? rowsFor(probe, tier) : []);
-  const chosenRow = $derived(rows.find((r) => r.id === destination) ?? null);
   /** Publish is live only on an AVAILABLE destination. A refusal, never a redirect — the greyed row's
    *  own reason is already on screen saying why. */
   const canPublishHere = $derived(!!probe && !!destination && isPublishable(probe, destination, tier) && !blocksPublish(preflight));
-  /** Non-empty exactly when NO (destination, tier) pair fits — the honest dead end, shown instead of a
-   *  menu of four things that all refuse. */
-  const deadEnd = $derived(probe !== null && probe.blockers.length > 0);
 
   /** Pre-select the probe's recommendation — the surface CONFIRMS a decision rather than posing a fresh
    *  one. Also pushes the tier into the ENGINE: a pre-checked control the engine cannot see would
@@ -314,10 +302,6 @@
 
   const rcloneLines = $derived(rcloneCommands(folderName || "./my-library", rcloneRemote));
 
-  // Feature flag (Task 13): when the build offers the one-motion desktop deploy, "Publish to the web" LEADS
-  // the chooser (durability-first, Q-3). Off (a fork with no deploy infra) → today's quieter "To GitHub
-  // Pages" card as the escape hatch; both route into the same wizard (the machine self-degrades honestly —
-  // web-intro on the web, the token form via "I already use GitHub").
   const CANONICAL_VIEWER = `${archieConfig.canonicalOrigin}${archieConfig.viewerPath}`;
   const CANONICAL_HOST = new URL(CANONICAL_VIEWER).host;
   let zipUrl = $state("");
@@ -356,9 +340,8 @@
     if (!open) return;
     untrack(() => {
       destErrorMsg = ""; zipUrl = ""; copiedKey = null;
-      // Changing the home is a decision about THIS visit, never a mode the surface stays in — and
-      // re-read the home itself, because a deploy that landed since the last open wrote one.
-      changingHome = false; homeNonce += 1;
+      // Re-read the home on every open: a deploy that landed since the last open wrote one.
+      homeNonce += 1;
       machine.open();
       // Resumable machine state wins over any intent: a device code pending or a publish in flight is
       // real progress, and dropping the author onto the export menu instead would discard it
@@ -436,16 +419,11 @@
   function backToChooser() { menuPhase = "choose"; }
 
   // === the export menu (Q-15) =========================================================================
-  // The facts the menu needs to grey a row BEFORE the author enters a flow that cannot finish. Both are
-  // read-only projections of things that already exist — no new probe, no new guard.
+  // Lets the menu grey the folder row before the author enters a flow that cannot finish.
   const folderSupported = folderSinkSupported();
   function openExportMenu() { destErrorMsg = ""; menuPhase = "export"; }
 
   // === the home (Q-15) ================================================================================
-  /** True once the author has pressed "Change where this publishes…" — routes to SetupFlow for the rest
-   *  of this visit even though a home still exists. Reset on every open, because changing the home is a
-   *  decision about THIS visit, not a mode the surface stays in. */
-  let changingHome = $state(false);
   /** Re-read on every open rather than derived once: a deploy that lands while the surface is open
    *  updates the store, and the next visit must see it. */
   let homeNonce = $state(0);
@@ -453,22 +431,10 @@
     homeNonce; // re-read trigger
     return library.id ? rememberedTarget(library.id) : null;
   });
-  /** The sheet is shown only when there IS a home and the author has not asked to change it. Everything
-   *  else — first run, or a home just disowned — is the setup flow. */
-  const showSheet = $derived(!!home && !changingHome);
   function changeHome() {
     if (library.id) forgetTarget(library.id);
     homeNonce += 1;
-    changingHome = true;
     destErrorMsg = "";
-  }
-  /** "Publish changes" — straight to the home's own flow. GitHub enters the wizard, which computes
-   *  `update-confirm` from the remembered target (publish-machine `computeInitial`); a folder home
-   *  re-picks the folder, because a directory handle cannot be persisted across a reload. */
-  function publishToHome() {
-    if (!home) return;
-    if (home.target.repo) { void enterWizard(); return; }
-    void chooseFolder("done-folder");
   }
   // The single-file export reuses the working/error phases the other destinations use — same shape,
   // same recovery. `false` means the size guard declined, which already told the author why: return
@@ -530,7 +496,7 @@
    *  explicit, deliberate dismissal of a completed attempt does. */
   function finishWizard() { machine.dismissResult(); close(); }
 
-  // === the GitHub wizard (former Publish.svelte) ==========================================================
+  // === the GitHub wizard ==========================================================
   // The commit link on the success screen (the ▸ Details disclosure).
   const commitUrl = $derived(
     machine.result ? `https://github.com/${machine.owner.trim()}/${machine.repo.trim()}/commit/${machine.result.commitSha}` : "",
@@ -546,7 +512,7 @@
   // canonical viewer, which is what the done-download panel's snippet is for (a zip has no address).
   let showEmbed = $state(false);
   const sitEmbedSnippet = $derived(viewerEmbedSnippet(machine.result?.url ?? ""));
-  // ONE clipboard seam for every "Copy …" affordance on the surface (was five byte-identical helpers).
+  // ONE clipboard seam for every "Copy …" affordance on the surface.
   // The five destinations differ only in WHAT they copy, so the payloads are data keyed by destination
   // and the write + flash is a single function. The flash is per-key so two "Copied" labels can't light
   // at once; a clipboard denial is silent, because every payload stays selectable above its button.
@@ -567,20 +533,11 @@
   // GitHub's own custom-domain walkthrough — we point at it rather than automating CNAME (PRFAQ item 5).
   const CUSTOM_DOMAIN_DOCS = "https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages";
 
-  // ===========================================================================================
-  // Advanced (token) form — the pre-Task-10 flow, now MACHINE state (publish-machine.svelte.ts §
-  // "advanced"): the form fields, phase, validation, progress copy, and the token-secret lifecycle
-  // (dropped on success/error/close) all live in the machine; this view only renders them. What stays
-  // here is the display-only derivation of the advisory props below. (CONTEXT: token not stored — it
-  // lives for the duration of one publish and is dropped after.)
-  // ===========================================================================================
+  // Display-only derivations of the advisory props, rendered by the advanced (token) form.
 
   // A broken link's target, typed for display (the cited exhibit/note that isn't in this library).
   const tgt = (b: BrokenLink) => b.target as { exhibitSlug?: string; noteLogicalId?: string };
 
-  // Torn-store advisory (Archie-a690), split on the load-bearing distinction: an all-corrupt store
-  // drops that content from the export entirely (reads as never-authored); a partial one still ships
-  // its readable pages. Reader-facing family words.
   // Preflight (Archie-0cd6 / Archie-8772), split by what the author can do about it. The severity
   // model is decided in render-core's preflight.ts and is NOT re-litigated here — this dialog groups
   // by it and honours `block`, which is the whole point of deciding it once.
@@ -589,10 +546,27 @@
   const rightsGap = $derived(preflight.find((f) => f.code === "rights-gap"));
   const gb = (bytes: number | undefined) => `${((bytes ?? 0) / 1e9).toFixed(2)} GB`;
 
+  // Torn-store advisory (Archie-a690), split on the load-bearing distinction: an all-corrupt store
+  // drops that content from the export entirely (reads as never-authored); a partial one still ships
+  // its readable pages. Reader-facing family words.
   const lostLogs = $derived(corruptLogs.filter((c) => c.allCorrupt));
   const partialLogs = $derived(corruptLogs.filter((c) => !c.allCorrupt));
   const familyWord = (f: CorruptLogFinding["family"]) => (f === "annotations" ? "annotations" : "section history");
 </script>
+
+{#snippet cappedList<T>(items: T[], row: Snippet<[T]>)}
+  <ul>
+    {#each items.slice(0, 5) as item}
+      <li>{@render row(item)}</li>
+    {/each}
+    {#if items.length > 5}<li class="more">…and {items.length - 5} more</li>{/if}
+  </ul>
+{/snippet}
+{#snippet brokenLinkRow(b: BrokenLink)}in <code>/{b.exhibitSlug}</code>{#if tgt(b).exhibitSlug} → <code>/{tgt(b).exhibitSlug}</code>{/if}{#if tgt(b).noteLogicalId} · a cited note{/if}{/snippet}
+{#snippet missingAssetRow(m: MissingAsset)}<code>/{m.exhibitSlug}</code> · {m.name}{/snippet}
+{#snippet incompleteCanvasRow(c: IncompleteCanvas)}{c.label}{/snippet}
+{#snippet lostLogRow(c: CorruptLogFinding)}<code>/{c.slug}</code> · {familyWord(c.family)}{/snippet}
+{#snippet partialLogRow(c: CorruptLogFinding)}<code>/{c.slug}</code> · {familyWord(c.family)} · {c.corruptCount} unreadable {c.corruptCount === 1 ? "page" : "pages"}{/snippet}
 
 {#if open}
   <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
@@ -618,14 +592,14 @@
         <button type="button" class="ghost" onclick={close}>Close</button>
       </div>
 
-    {:else if menuPhase === "choose" && showSheet && home}
+    {:else if menuPhase === "choose" && home}
       <!-- THE RETURN VISIT (Q-15): the destination was decided once and remembered, so this states
            where the library lives and offers one button. The ≤2-click publish. -->
       <PublishSheet
         {home}
         {probe}
         canPublish={!blocksPublish(preflight)}
-        onpublish={publishToHome}
+        onpublish={() => void enterWizard()}
         onviewsite={home.url ? () => void machine.openExternal(home.url) : undefined}
         onchangehome={changeHome}
         onexport={ondeposit || onexportselfcontained ? openExportMenu : undefined}
@@ -708,12 +682,7 @@
           <div class="broken" role="status">
             <p class="b-head">{missingAssets.length} {missingAssets.length === 1 ? "image isn't" : "images aren't"} in the saved file</p>
             <p class="b-sub">Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.</p>
-            <ul>
-              {#each missingAssets.slice(0, 5) as m}
-                <li><code>/{m.exhibitSlug}</code> · {m.name}</li>
-              {/each}
-              {#if missingAssets.length > 5}<li class="more">…and {missingAssets.length - 5} more</li>{/if}
-            </ul>
+            {@render cappedList(missingAssets, missingAssetRow)}
           </div>
         {/if}
         <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, annotate their pass, and send it back. Open their copy here and Archie shows who added what.</p>
@@ -773,7 +742,7 @@
         <p class="lede">Archie wrote it into <code>{folderName}</code>. Two commands send it to your bucket — Archie never sees your keys.</p>
       </header>
       <div class="result">
-        <label class="field remote-field">Your bucket
+        <label>Your bucket
           <input class="filter" bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
             autocomplete="off" spellcheck="false" aria-label="Your rclone remote and bucket" />
         </label>
@@ -919,7 +888,7 @@
           <h2>Name your site.</h2>
         </header>
         <div class="stack">
-          <label class="field">Site name<input bind:value={machine.repo} autocomplete="off" spellcheck="false" /></label>
+          <label>Site name<input bind:value={machine.repo} autocomplete="off" spellcheck="false" /></label>
           {#if machine.nameError}
             <p class="err">{machine.nameError}</p>
           {:else}
@@ -1103,7 +1072,6 @@
         <div class="actions"><button type="button" class="ghost" onclick={backToChooser}>← Back</button></div>
 
       {:else if machine.state === "advanced"}
-        <!-- ADVANCED (token) form — the pre-Task-10 flow, now machine state (see the script's §advanced). -->
         <header>
           <p class="eyebrow">Publish</p>
           <h2>Connect to GitHub</h2>
@@ -1129,36 +1097,21 @@
               <div class="broken" role="status">
                 <p class="b-head">{brokenLinks.length} cited {brokenLinks.length === 1 ? "link" : "links"} will publish as plain text</p>
                 <p class="b-sub">These links point to a note or exhibit that isn't in this library, so they have nowhere to go. Publishing continues — the words stay readable, just without the link.</p>
-                <ul>
-                  {#each brokenLinks.slice(0, 5) as b}
-                    <li>in <code>/{b.exhibitSlug}</code>{#if tgt(b).exhibitSlug} → <code>/{tgt(b).exhibitSlug}</code>{/if}{#if tgt(b).noteLogicalId} · a cited note{/if}</li>
-                  {/each}
-                  {#if brokenLinks.length > 5}<li class="more">…and {brokenLinks.length - 5} more</li>{/if}
-                </ul>
+                {@render cappedList(brokenLinks, brokenLinkRow)}
               </div>
             {/if}
             {#if missingAssets.length > 0}
               <div class="broken" role="status">
                 <p class="b-head">{missingAssets.length} {missingAssets.length === 1 ? "image isn't" : "images aren't"} in this library's storage</p>
                 <p class="b-sub">The published site will reference these images but can't show them. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals to fix it, or publish anyway with those images broken.</p>
-                <ul>
-                  {#each missingAssets.slice(0, 5) as m}
-                    <li><code>/{m.exhibitSlug}</code> · {m.name}</li>
-                  {/each}
-                  {#if missingAssets.length > 5}<li class="more">…and {missingAssets.length - 5} more</li>{/if}
-                </ul>
+                {@render cappedList(missingAssets, missingAssetRow)}
               </div>
             {/if}
             {#if incompleteCanvases.length > 0}
               <div class="broken" role="status">
                 <p class="b-head">{incompleteCanvases.length} {incompleteCanvases.length === 1 ? "image has" : "images have"} no known width/height</p>
                 <p class="b-sub">Some IIIF viewers need an image's pixel dimensions to display it — these will still publish, but may not render correctly outside Archie. This usually means the image couldn't be loaded when added; try re-adding it.</p>
-                <ul>
-                  {#each incompleteCanvases.slice(0, 5) as c}
-                    <li>{c.label}</li>
-                  {/each}
-                  {#if incompleteCanvases.length > 5}<li class="more">…and {incompleteCanvases.length - 5} more</li>{/if}
-                </ul>
+                {@render cappedList(incompleteCanvases, incompleteCanvasRow)}
               </div>
             {/if}
             <!-- PREFLIGHT (Archie-0cd6 / Archie-8772), rendered into the advisory surface this dialog
@@ -1206,24 +1159,14 @@
               <div class="broken" role="status">
                 <p class="b-head">Some saved work won't be in the published site</p>
                 <p class="b-sub">These histories can't be read at all, so the site will look as if that content was never made. Publishing goes ahead without them — your local copy is untouched, so you can repair it and publish again.</p>
-                <ul>
-                  {#each lostLogs.slice(0, 5) as c}
-                    <li><code>/{c.slug}</code> · {familyWord(c.family)}</li>
-                  {/each}
-                  {#if lostLogs.length > 5}<li class="more">…and {lostLogs.length - 5} more</li>{/if}
-                </ul>
+                {@render cappedList(lostLogs, lostLogRow)}
               </div>
             {/if}
             {#if partialLogs.length > 0}
               <div class="broken" role="status">
                 <p class="b-head">Some saved work is partly unreadable — the readable part still publishes</p>
                 <p class="b-sub">A few history pages couldn't be read and are skipped; everything readable publishes as usual. Your local copy is untouched.</p>
-                <ul>
-                  {#each partialLogs.slice(0, 5) as c}
-                    <li><code>/{c.slug}</code> · {familyWord(c.family)} · {c.corruptCount} unreadable {c.corruptCount === 1 ? "page" : "pages"}</li>
-                  {/each}
-                  {#if partialLogs.length > 5}<li class="more">…and {partialLogs.length - 5} more</li>{/if}
-                </ul>
+                {@render cappedList(partialLogs, partialLogRow)}
               </div>
             {/if}
             <div class="row">
@@ -1256,9 +1199,7 @@
       {/if}
 
     {:else}
-      <!-- menuPhase: working | error. The old `local` screen — the one that quietly downloaded a .zip
-           when the browser could not pick a folder — is gone; the folder row states that refusal on the
-           chooser instead, where the author can still see the destinations they DO have. -->
+      <!-- menuPhase: working | error. -->
       <header>
         <p class="eyebrow">Publish</p>
         <h2>{menuPhase === "working" ? "Building your site…" : "That didn't work."}</h2>
@@ -1301,7 +1242,6 @@
   h2 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; line-height: 1.15; margin: var(--space-1) 0 var(--space-2); color: var(--ink-paper-primary); text-shadow: var(--shadow-text-haze); }
   .lede { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; }
 
-  /* Step 1 — the destination chooser. */
   /* The nothing-to-publish screen's one paragraph: the way FORWARD, held apart from the lede (which
      says why there's nothing) so the reader's next action isn't buried in the explanation. */
   .empty-note {
@@ -1311,41 +1251,13 @@
     border: 1px solid var(--border-paper); border-radius: var(--radius-lg);
     background: var(--surface-paper-hover);
   }
-  .probe-status { display: flex; align-items: center; gap: var(--space-2); }
-  .remote-field { text-transform: none; letter-spacing: normal; font-size: 0.8rem; }
-
-  /* The additional export actions — deliberately quieter than a destination row, because they answer a
-     different question ("a file of this shape") rather than a different where. */
-  .extras { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--border-paper); display: flex; flex-direction: column; gap: var(--space-2); }
-  /* The artifact rows moved to ExportMenu.svelte (Q-15); what remains here is the one link out to it. */
-  .x-link { font-family: var(--font-body); font-size: 0.85rem; text-align: left; cursor: pointer; padding: var(--space-2) 0; background: transparent; border: 0; color: var(--ink-paper-secondary); text-decoration: underline; text-underline-offset: 3px; }
-  .x-link:hover { color: var(--ink-paper-primary); }
-
-  .choices { display: flex; flex-direction: column; gap: var(--space-3); }
-  .choice {
-    display: flex; flex-direction: column; gap: var(--space-1); text-align: left; cursor: pointer;
-    padding: var(--space-4) var(--space-5);
-    background: var(--surface-paper-card); border: none; border-radius: var(--radius-md);
-    transition: background 160ms ease, transform 160ms ease;
-  }
-  .choice:hover { background: var(--surface-paper-hover); transform: translateY(-1px); }
-  /* The leading card — marked with the CALM accent (accent-2), not the rationed signal-orange (that stays
-     reserved for the publish action inside the wizard). A hairline + eyebrow, not a loud fill. */
-  .choice.lead { border: 1px solid var(--accent-2); }
-  .c-eyebrow { font-family: var(--font-ui); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-2); }
-  .c-title { font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; color: var(--ink-paper-primary); }
-  .c-desc { font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-paper-secondary); }
 
   .body, .result { display: flex; flex-direction: column; gap: var(--space-3); }
   .result a { color: var(--accent-2); }
   .result .primary { align-self: flex-end; margin-top: var(--space-2); }
   .share-url {
     width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: 0.8rem;
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: 1px solid var(--border-canvas); border-radius: var(--radius-sm);
   }
-  .share-url:focus { outline: none; border-color: var(--accent-2); }
   .share-actions { justify-content: flex-start; margin: 0; }
   .line { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; word-break: break-all; }
   .line.muted { color: var(--ink-paper-muted); font-size: 0.82rem; }
@@ -1357,21 +1269,17 @@
   /* Vertical stack used by the wizard states (intro / device-code / name-site / success / web). */
   .stack { display: flex; flex-direction: column; gap: var(--space-3); }
   .quiet-links { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
-  /* Chrome comes from .text-link (this class was one of three hand-rolled copies of that recipe);
-     only the body font + left alignment are local. */
+  /* Chrome comes from .text-link; only the body font + left alignment are local. */
   .linkish { text-align: left; font-family: var(--font-body); font-size: 0.875rem; }
   .linkish.inline { display: inline; font-size: inherit; }
 
   /* return-visit "Signed in as @handle · Sign out" — a quiet footer under the confirm. */
   .signed-in { font-family: var(--font-body); font-size: 0.8125rem; color: var(--ink-paper-muted); margin: 0; }
-  .signed-in .handle { color: var(--ink-paper-secondary); }
 
   /* manual-pages fallback — the three numbered switches on GitHub. */
   .steps { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
   .steps li { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); }
   .steps a { color: var(--accent-2); }
-
-  .field { display: flex; flex-direction: column; gap: var(--space-1); font-family: var(--font-ui); font-size: 0.7rem; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-paper-muted); }
 
   /* name-site live preview — the calm "your site will live at ___" address. */
   .preview { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); box-shadow: var(--shadow-inset-fog); }
@@ -1382,11 +1290,7 @@
   /* repo picker — a filterable list of the author's existing sites. */
   .filter {
     width: 100%; box-sizing: border-box; font-family: var(--font-body); font-size: 0.95rem;
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: 1px solid var(--border-canvas); border-radius: var(--radius-sm);
   }
-  .filter:focus { outline: none; border-color: var(--accent-2); }
   .repo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); max-height: 16rem; overflow-y: auto; }
   .repo-item {
     width: 100%; text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: 0.9rem;
@@ -1405,7 +1309,6 @@
     background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); box-shadow: var(--shadow-inset-fog);
   }
   .waiting { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-body); font-size: 0.9rem; color: var(--ink-paper-secondary); margin: 0; }
-  /* (Ring spinner: the shared <Spinner> primitive now — see Spinner.svelte.) */
 
   /* Publishing checklist — steps tick in order. */
   .checklist { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
@@ -1432,7 +1335,7 @@
   .cb-sub { color: var(--ink-paper-secondary); }
 
 
-  /* --- advanced (token) form — styles carried over with the fold --- */
+  /* --- advanced (token) form --- */
   form { display: flex; flex-direction: column; gap: var(--space-3); }
   .row { display: flex; gap: var(--space-3); }
   .row label { flex: 1; }

@@ -114,7 +114,7 @@
     /** Open the bulk metadata import (Archie-3754). OPTIONAL: a host that can't write omits it and the
      *  control is absent rather than inert. Both halves of this prop matter — the type annotation AND the
      *  destructuring above; a prop typed but not destructured renders nothing and no gate says so
-     *  (.claude/rules/svelte-no-typecheck-net.md). */
+     *  (.claude/rules/two-typescript-compilers.md). */
     onimportmetadata?: () => void;
     onback: () => void;
     /** New reading order, by object id — the overview's reason to exist (Grid/Narrative sequence). */
@@ -184,10 +184,7 @@
      *  density, mode toggle, opening plates/details all keep working. */
     canWrite?: boolean;
     /** Live ingest feedback, folded by ingest-activity.ts from App's run count + per-item tick + terminal
-     *  note. Before this the overview showed NOTHING during an import it had itself started: App's status
-     *  strip (which carries the same signals as a text toast) renders only in the editor branch. NOT a
-     *  modal — the band is a real flex child above the scroller, so it reserves space instead of covering
-     *  plates, the call `.selection-tray` already made and documented below. */
+     *  note. */
     ingest?: IngestActivity | null;
     /** Dismiss the settled outcome line. Absent → the line renders without its ✕ (App owns the note). */
     onimportdismiss?: () => void;
@@ -205,7 +202,7 @@
   // Reading intent per derived reading-mode (Archie-1f0e): name what the VISITOR experiences, not the
   // feature. `layout` is the DERIVED LayoutType — now the canonical render-core resolveLayoutType result
   // (ADR-0016 single source), display-only here. The exhaustive Record over the unchanged LayoutType
-  // union keeps this total. (LAYOUT_NAME chip retired — ADR-0016.)
+  // union keeps this total.
   const LAYOUT_INTENT: Record<LayoutType, string> = {
     single: "one media item, full attention",
     grid: "a wall of media to browse",
@@ -360,9 +357,6 @@
     const next = ids[Math.min(ids.length - 1, Math.max(0, (at === -1 ? 0 : at) + delta))]!;
     roveId = next;
     if (extend) onselect(next, { meta: false, shift: true });
-    // Both modes now scroll natively (grid: overflow-y:auto, list: overflow-y:auto), so a plain focus()
-    // scrolling an off-screen plate into view is exactly what we want — no preventScroll special-case
-    // (that existed only for the retired canvas's hidden-overflow transform panning).
     plateEl(next)?.focus();
   }
   function onGridKeyDown(e: KeyboardEvent) {
@@ -489,7 +483,7 @@
   // The block that travels with the drag: the selection if the grabbed plate is in it, else just it.
   const movingIds = () => (dragId && selection.has(dragId) ? selection : new Set(dragId ? [dragId] : []));
   const sameOrder = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
-  function commit(before: string | null) {
+  function commit(before: string) {
     if (!dragId) { overId = null; return; }
     const cur = objects.map((o) => o.id);
     const next = moveBlock(cur, movingIds(), before);
@@ -498,8 +492,6 @@
       onreorder(next); // skip a no-op drop — no spurious persist + folder mirror
     }
   }
-  const commitReorder = (beforeId: string | null) => commit(beforeId ?? END);
-  const commitToStart = () => commit(START);
   function onDragEnd() { dragId = null; overId = null; }
 
   // --- Keyboard "move mode" reorder (Archie-f260, docs/research/a11y-interactions.md §1 — the WAI-ARIA APG
@@ -509,7 +501,7 @@
   // The pure reducer + announcement grammar live in overview-move-mode.ts (headless-tested). A lift snapshots
   // the canonical order into moveState.order (the list renders THAT while lifted); arrows re-index within the
   // copy so Escape is a pure discard and only a Drop reaches onreorder — same single commit channel the drag
-  // uses. The announcement text feeds the one mounted polite live region (#move-live) below. ---
+  // uses. The announcement text feeds the sr-only status region at the top of <main>. ---
   let moveState = $state<MoveState | null>(null);
   let announce = $state(""); // the live-region text (position announcements); the region stays mounted, text toggles
   const byId = $derived(new Map(objects.map((o) => [o.id, o] as const)));
@@ -609,8 +601,6 @@
          mount, threaded in as a snippet so App keeps the save/binding wiring. Its ⌘S handler is live while
          the overview shows, so ⌘S flushes here too. -->
     {@render safety?.()}
-    <!-- The "Exhibit layout" chip is RETIRED (ADR-0016): the reading mode is no longer a picked layout but
-         an emergent property of content; the intent line under the title still names what visitors get. -->
     <!-- The ONE "Details" affordance (decision Archie-3e0a, ticket Archie-ebf4): word + ✎, never the
          retired ⓘ. Title leads with "Details" per the copy rule, then names the scope it opens;
          aria-label mirrors it (label-in-name: starts with "Details", then the exhibit) so it doesn't
@@ -653,18 +643,16 @@
       <!-- Archie-3b9f: turn the current sort INTO the reading order. Disabled (with the reason as its
            title) rather than hidden, so the affordance is discoverable from the sorted view where you
            actually want it — and so "why can't I?" is answerable without guessing. -->
-      {#if sortMode !== "reading" || undoOrder}
-        {#if undoOrder}
-          <button type="button" class="tb-commit" onclick={undoCommitSort}>Undo reading order</button>
-        {:else}
-          <button
-            type="button"
-            class="tb-commit"
-            disabled={!commitSortAvailable}
-            title={commitSortReason}
-            onclick={commitSortAsReadingOrder}
-          >Set as reading order</button>
-        {/if}
+      {#if undoOrder}
+        <button type="button" class="tb-commit" onclick={undoCommitSort}>Undo reading order</button>
+      {:else if sortMode !== "reading"}
+        <button
+          type="button"
+          class="tb-commit"
+          disabled={!commitSortAvailable}
+          title={commitSortReason}
+          onclick={commitSortAsReadingOrder}
+        >Set as reading order</button>
       {/if}
       {#if mode === "grid"}
         <!-- Density (grid only): a per-device preference driving the plate min-width AND the virtualization
@@ -792,8 +780,6 @@
                      wasn't pruned (deleteObjectNotesAndMeta drops the object, not orphaned sections). No
                      sensible editor target exists for it, so the row goes inert rather than link to a
                      nonexistent object — never a button/link, so it's out of the tab order too. -->
-                <!-- aria-disabled dropped (code review NIT 2): a role-less div doesn't map it to anything
-                     for AT — the visible "Media item removed" text already carries the meaning. -->
                 <div class="ns-beat ns-beat-gone" title="This section's media item was removed">
                   <span class="ns-n">{i + 1}</span>
                   <span class="ns-title">{s.title || `Section ${i + 1}`}</span>
@@ -836,7 +822,7 @@
              the content-visibility scope (a reserved-height sentinel would break the insert-line). -->
         <div class="dropstart" class:armed={dragId && objects[0]?.id !== dragId} class:over={overId === START}
           ondragover={(e) => { if (dragId && objects[0]?.id !== dragId) { e.preventDefault(); overId = START; } }}
-          ondrop={(e) => { e.preventDefault(); commitToStart(); }}
+          ondrop={(e) => { e.preventDefault(); commit(START); }}
           ondragleave={() => { if (overId === START) overId = null; }}
           role="presentation" aria-hidden="true"></div>
         {#each displayObjects as o (o.id)}
@@ -848,7 +834,7 @@
               draggable={reorderable}
               ondragstart={(e) => onPlateDragStart(e, o.id)}
               ondragover={(e) => onPlateDragOver(e, o.id)}
-              ondrop={(e) => { e.preventDefault(); commitReorder(o.id); }}
+              ondrop={(e) => { e.preventDefault(); commit(o.id); }}
               ondragend={onDragEnd}
               onpointerdown={(e) => e.stopPropagation()}
               onclick={(e) => onPlateClick(e, o.id)}
@@ -890,7 +876,7 @@
         <button class="plate add" class:over={overId === END} class:ro={!canWrite}
           aria-disabled={!canWrite || undefined} title={canWrite ? undefined : READ_ONLY_MSG}
           ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }}
-          ondrop={(e) => { e.preventDefault(); commitReorder(null); }}
+          ondrop={(e) => { e.preventDefault(); commit(END); }}
           ondragleave={() => { if (overId === END) overId = null; }}
           onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (canWrite) onaddobject(); }}>
           <span class="frame add-frame"><span class="glyph" aria-hidden="true">{dragId ? "↧" : "+"}</span></span>
@@ -926,7 +912,7 @@
       bind:this={listRoot} onkeydown={onGridKeyDown} onfocusout={onGridFocusOut}>
       <div class="dropstart-row" class:armed={dragId && objects[0]?.id !== dragId} class:over={overId === START}
         ondragover={(e) => { if (dragId && objects[0]?.id !== dragId) { e.preventDefault(); overId = START; } }}
-        ondrop={(e) => { e.preventDefault(); commitToStart(); }}
+        ondrop={(e) => { e.preventDefault(); commit(START); }}
         ondragleave={() => { if (overId === START) overId = null; }}
         role="presentation" aria-hidden="true"></div>
       {#each listRows as o (o.id)}
@@ -934,11 +920,11 @@
           class:moving={moveState?.movingId === o.id}
           aria-selected={selectMode ? selection.has(o.id) : undefined}
           ondragover={(e) => onPlateDragOver(e, o.id)}
-          ondrop={(e) => { e.preventDefault(); commitReorder(o.id); }}>
+          ondrop={(e) => { e.preventDefault(); commit(o.id); }}>
           <!-- The reorder handle (docs §1 grip spec): drag with a pointer, OR Enter/Space to enter keyboard
                move mode, then arrows to move, Enter/Space to drop, Escape to cancel — announced by position
-               in #move-live above. aria-roledescription names it a reorder handle; aria-pressed reflects the
-               lifted state. -->
+               in the sr-only status region at the top of <main>. aria-roledescription names it a reorder
+               handle; aria-pressed reflects the lifted state. -->
           <span role="gridcell" class="cell-grip">
             <button type="button" class="grip" class:off={!reorderable} class:lifted={moveState?.movingId === o.id}
               data-grip-id={o.id}
@@ -982,7 +968,7 @@
       <!-- Trailing "add / move-to-end" affordance — a real grid row (role=row > gridcell) rather than a
            role=presentation div holding a focusable button as a direct grid child, so the grid's owned
            structure stays honest (review S3). It doubles as the END drop target for pointer reorder. -->
-      <div class="end" role="row" tabindex="-1" class:over={overId === END} ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }} ondrop={(e) => { e.preventDefault(); commitReorder(null); }} ondragleave={() => { if (overId === END) overId = null; }}>
+      <div class="end" role="row" tabindex="-1" class:over={overId === END} ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }} ondrop={(e) => { e.preventDefault(); commit(END); }} ondragleave={() => { if (overId === END) overId = null; }}>
         <span role="gridcell" class="cell-main">
           <button class="li-add" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
             title={canWrite ? undefined : READ_ONLY_MSG}
@@ -993,9 +979,10 @@
   {/if}
 
   <!-- Selection tray (decision Archie-315e, closes audit W10). The toolbar above NEVER morphs — this is a
-       DISTINCT surface that slides in only while select-mode is active ("appears-when-real": the element
-       itself is mount/unmount via {#if}, not just opacity-toggled — unlike the always-mounted #move-live
-       region above, a toolbar doesn't need that live-region nuance). Entering select-mode (the toolbar toggle, OR starting a
+       DISTINCT surface that slides in only while select-mode is on or something is selected
+       ("appears-when-real": the element itself is mount/unmount via {#if}, not just opacity-toggled —
+       unlike the always-mounted sr-only status region at the top of <main>, a toolbar doesn't need that
+       live-region nuance). Entering select-mode (the toolbar toggle, OR starting a
        marquee — background-drag-to-marquee only fires once already in select-mode, so it lands here too)
        shows the tray; Done (same onselectmode as the toolbar toggle) or the app's Esc ladder
        (App.svelte onGlobalKey "Phase 2 rungs": clears the selection first, THEN exits select-mode) leaves
@@ -1089,7 +1076,6 @@
   /* Inert rows drop the channel too — the cue must mean "actionable", so a dead row keeps none of it. */
   .ns-beat-gone { cursor: default; opacity: 0.5; border-left-color: transparent; }
   .ns-beat-gone:hover { background: transparent; border-left-color: transparent; }
-  .ns-beat-gone:hover { background: transparent; }
   .ns-beat-gone .ns-with { font-style: italic; }
 
   header { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
@@ -1282,17 +1268,8 @@
   .tb-add { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
   .tb-add:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
 
-  /* Selection tray (Archie-315e / audit W10) — a DISTINCT bottom-centre surface, deliberately NOT part of
-     the toolbar's flex flow (the toolbar never morphs — see the .toolbar rule above, unchanged by this
-     ticket). A REAL flex child of .overview (last, after the {#if mode}grid/list{/if} block) — NOT a
-     position:absolute overlay: .grid-scroll/.list are flex:1, so this sibling's own height comes out of
-     THEIR share, reserving real space instead of floating on top of live plate content underneath it
-     (verified in-browser: an earlier absolute-overlay version visually covered the last plate row —
-     reserved flow space is the fix, matching how bottom bulk-action bars behave in Photos/Drive-shaped
-     apps). tray-in plays on every mount (the tray is {#if selectMode}-gated — mount/unmount, not an
-     opacity toggle — so "exists only during selection" is structural, not just visual; unlike the
-     always-mounted #move-live region above, this is a toolbar of live buttons, not a status announcement,
-     so it doesn't need to stay mounted for AT reasons). */
+  /* Selection tray: a real flex child of .overview, NOT an absolute overlay. .grid-scroll/.list are flex:1,
+     so its height comes out of their share; an earlier overlay version covered the last plate row. */
   .selection-tray { align-self: center; display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
   @keyframes tray-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   .tray-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-canvas-secondary); white-space: nowrap; }

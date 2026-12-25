@@ -45,6 +45,9 @@ test('STU-VIEW-003 search and sort controls', async ({ page }) => {
   await search.fill('article');
   const filteredMedia = page.getByRole('group', { name: 'Media items — reading order' });
   await expect(filteredMedia.getByRole('button', { name: /^1 article$/ })).toBeVisible();
+  await expect(filteredMedia.getByRole('button', { name: /balneo logical/ })).toHaveCount(0);
+  await search.fill('');
+  await expect(filteredMedia.getByRole('button', { name: /balneo logical/ })).toBeVisible();
   const sort = page.getByRole('combobox', { name: 'Sort media items' });
   await sort.selectOption('name');
   await expect(sort).toHaveValue('name');

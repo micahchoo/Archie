@@ -10,10 +10,6 @@ import { isRemoteSource, openObject, labelFromAnnotations, OfflineRemoteBlockedE
 import { BASE_MARK_COLOUR } from "./reader-chrome.js";
 import type { AObject, W3CAnnotation } from "@render/core";
 
-// The mount is faked — a live OSD can't run under happy-dom (read-mount.test.ts idiom). Phase 7:
-// reader.ts no longer reaches back into the REAL @render/mount for anything (the reading-marks
-// post-pass that needed overlayShapeFor is gone — the style channel lives in the mount's own
-// draw), so the mock no longer has to spread the real module.
 vi.mock("@render/mount", () => ({
   createReadOnlyMount: vi.fn(async () => ({
     setAnnotations: vi.fn(),
@@ -98,13 +94,6 @@ describe("labelFromAnnotations — human names for overlay shapes (Archie-9413)"
   it("a note with no comment body announces the canonical (untitled)", () => {
     const label = labelFromAnnotations([noteAnn("a1")]);
     expect(label("a1")).toBe("(untitled)");
-  });
-
-  it("never reads selector values — label comes from the body only", () => {
-    const ann = noteAnn("a1", "Safe name");
-    const label = labelFromAnnotations([ann]);
-    expect(label("a1")).toBe("Safe name");
-    expect(label("a1")).not.toContain("xywh");
   });
 });
 

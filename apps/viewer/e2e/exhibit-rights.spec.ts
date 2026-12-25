@@ -50,14 +50,13 @@ test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
 
     // The rosettes object carries its own credit distinct from the exhibit's, so both lines show —
     // and an unnamed pair of credit sentences is indistinguishable from the same one printed twice.
-    if (await page.locator(objectLine).count()) {
-      await expect(page.locator(`${exhibitLine} .lvl`)).toHaveText("Exhibit");
-      await expect(page.locator(`${objectLine} .lvl`)).toHaveText(/This /);
-      // The echo rule's whole point: when both are shown they are NOT the same sentence.
-      const ex = ((await page.locator(exhibitLine).textContent()) ?? "").trim();
-      const ob = ((await page.locator(objectLine).textContent()) ?? "").trim();
-      expect(ex).not.toBe(ob);
-    }
+    await expect(page.locator(objectLine)).toHaveCount(1);
+    await expect(page.locator(`${exhibitLine} .lvl`)).toHaveText("Exhibit");
+    await expect(page.locator(`${objectLine} .lvl`)).toHaveText(/This /);
+    // The echo rule's whole point: when both are shown they are NOT the same sentence.
+    const ex = ((await page.locator(exhibitLine).textContent()) ?? "").trim();
+    const ob = ((await page.locator(objectLine).textContent()) ?? "").trim();
+    expect(ex).not.toBe(ob);
   });
 
   test("the NARRATIVE reader carries the exhibit metadata run too", async ({ page }) => {

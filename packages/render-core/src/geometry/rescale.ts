@@ -39,6 +39,7 @@
 // draw, so inventing a transform for it would be inventing behaviour for geometry nothing renders.
 
 import type { W3CSelector, W3CSpecificResource, W3CTarget } from "../wadm/types.js";
+import { XYWH_UNIT_RE } from "./mediafragment.js";
 
 /** The per-axis linear factor from AUTHORED (master) pixel space to SERVED pixel space.
  *  `sx = served.width / master.width`; both axes are carried separately because `fitWithin` rounds
@@ -70,8 +71,6 @@ const svgNum = (n: number): string => String(Math.round(n * 100) / 100);
 // Media fragments (`xywh=` / `t=`, `&`-joined in any order — geometry/mediafragment.ts)
 // ---------------------------------------------------------------------------------------------
 
-const XYWH_RE = /^xywh=(?:(pixel|percent):)?(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/;
-
 /**
  * Scale the spatial dimension of a media-fragment value, leaving every other dimension byte-identical.
  *
@@ -81,13 +80,11 @@ const XYWH_RE = /^xywh=(?:(pixel|percent):)?(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),
 export function scaleMediaFragmentValue(value: string, s: SelectorScale): ScaleOutcome<string> {
   if (isIdentityScale(s)) return { value };
   const dims = value.split("&");
-  let sawSpatial = false;
   let unscalable: string | undefined;
   const next = dims.map((dim) => {
     const d = dim.trim();
     if (!d.startsWith("xywh=")) return dim; // t=… and anything else: not this module's coordinate space
-    sawSpatial = true;
-    const m = d.match(XYWH_RE);
+    const m = d.match(XYWH_UNIT_RE);
     if (!m) {
       unscalable ??= `unparseable spatial fragment: ${d}`;
       return dim;
@@ -103,7 +100,6 @@ export function scaleMediaFragmentValue(value: string, s: SelectorScale): ScaleO
     return `xywh=${unit}${x1},${y1},${x2 - x1},${y2 - y1}`;
   });
   if (unscalable !== undefined) return { value, unscalable };
-  if (!sawSpatial) return { value }; // pure `t=…` — correct untouched, and not a finding
   return { value: next.join("&") };
 }
 

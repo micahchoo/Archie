@@ -12,7 +12,7 @@
   //
   // 1. The element is LAZY-imported. A static import would pull the embed's graph into Studio's
   //    startup bundle — the same class of mistake .claude/rules/archie-viewer-eager-closure.md
-  //    documents on the embed's own side. `import()` inside onMount keeps it in its own chunk,
+  //    documents on the embed's own side. `import()` inside the $effect below keeps it in its own chunk,
   //    fetched the first time an author actually previews.
   //
   // 2. The tree is handed over as a Filesystem, never a URL or a Blob. previewTree() returns the

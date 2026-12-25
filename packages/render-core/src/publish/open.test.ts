@@ -1,6 +1,5 @@
-// The untrusted-archive OPEN SEAM (ISSUES.md Issue 5 canonicalization) — one module composing
-// ZipFilesystem.fromZip + validateArchieMarker so no consumer can skip the marker check the way
-// apps/studio/src/ingest-flows.ts's openZip used to.
+// The untrusted-archive OPEN SEAM (ISSUES.md Issue 5) — one module composing ZipFilesystem.fromZip +
+// validateArchieMarker so no consumer can skip the marker check.
 import { describe, it, expect, vi } from "vitest";
 import { openArchieLibrary, fetchArchieLibraryBytes, fetchZipBytesIfAny, openArchieLibraryFromUrl, looksLikeZip, SRC_MAX_BYTES } from "./open.js";
 import { libraryToZipFs } from "./site.js";
@@ -60,10 +59,6 @@ describe("open seam — openArchieLibrary (bytes/Blob → validated Filesystem)"
     const fs = await openArchieLibrary(zfs.toZip());
     const gallery = await readJson<ExhibitsJson>(fs, "exhibits.json");
     expect(gallery.library.title).toBe("Recovered");
-  });
-
-  it("normalizes a non-Error throw to the generic message (defensive — fromZip/validateArchieMarker only ever throw Error today)", async () => {
-    await expect(openArchieLibrary(new Uint8Array([1, 2, 3]))).rejects.toThrow(Error);
   });
 
   it("refuses in-hand bytes over the cap BEFORE decoding (Blob.size and Uint8Array.byteLength)", async () => {
@@ -144,9 +139,10 @@ describe("open seam — fetchArchieLibraryBytes (capped fetch, no decode/validat
   });
 
   it("defaults maxBytes to SRC_MAX_BYTES when not given", async () => {
-    const bytes = new Uint8Array(10);
-    const fakeFetch = vi.fn(async () => new Response(new Blob([bytes as BlobPart]), { status: 200 })) as unknown as typeof fetch;
-    await expect(fetchArchieLibraryBytes("https://host/small.zip", { fetch: fakeFetch })).resolves.toHaveLength(10);
+    const fakeFetch = vi.fn(async () =>
+      new Response("x", { status: 200, headers: { "content-length": String(SRC_MAX_BYTES + 1) } }),
+    ) as unknown as typeof fetch;
+    await expect(fetchArchieLibraryBytes("https://host/huge.zip", { fetch: fakeFetch })).rejects.toThrow(/too large/i);
     expect(SRC_MAX_BYTES).toBe(1024 * 1024 * 1024); // 1 GiB (SCALE-rescaled from 256 MB)
   });
 });
@@ -210,12 +206,5 @@ describe("open seam — openArchieLibraryFromUrl (fetch → openArchieLibrary co
     const fs = await openArchieLibraryFromUrl("https://host/lib.archie.zip", { fetch: fakeFetch });
     const gallery = await readJson<ExhibitsJson>(fs, "exhibits.json");
     expect(gallery.exhibits.map((e) => e.slug)).toContain("a");
-  });
-
-  it("never attempts to decode when the fetch step itself fails (fetch-fully-before-decode ordering)", async () => {
-    const fakeFetch = vi.fn(async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
-    await expect(openArchieLibraryFromUrl("https://host/broken.zip", { fetch: fakeFetch })).rejects.toThrow(
-      /couldn't open the library/i,
-    );
   });
 });

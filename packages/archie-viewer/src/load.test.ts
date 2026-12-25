@@ -42,10 +42,10 @@ const library: Library = {
   ],
 };
 
-async function buildArchiveBytes(): Promise<Uint8Array> {
+async function buildArchiveBytes(lib: Library = library): Promise<Uint8Array> {
   const fs = new ZipFilesystem();
   const logs: Record<string, AnnotationLog> = {};
-  await publishLibrary(fs, library, (id) => logs[id] ?? [], { baseUrl: "https://u.gh.io/lib/" });
+  await publishLibrary(fs, lib,(id) => logs[id] ?? [], { baseUrl: "https://u.gh.io/lib/" });
   return fs.toZip();
 }
 
@@ -120,9 +120,14 @@ describe("load seam — open vectors (no module globals)", () => {
 
   it("two opens produce INDEPENDENT libraries (instance-context seam — no shared global)", async () => {
     const a = await openZipBytes(await buildArchiveBytes());
-    const b = await openZipBytes(await buildArchiveBytes());
-    expect(a.fs).not.toBe(b.fs);
-    expect(a).not.toBe(b);
+    const exhibit = library.exhibits[0]!;
+    const variant: Library = {
+      ...library,
+      exhibits: [{ ...exhibit, objects: [{ ...exhibit.objects[0]!, label: "Plate II" }] }],
+    };
+    const b = await openZipBytes(await buildArchiveBytes(variant));
+    expect((await readExhibit(a, SLUG)).exhibit.objects[0]?.label).toBe("Plate I");
+    expect((await readExhibit(b, SLUG)).exhibit.objects[0]?.label).toBe("Plate II");
   });
 
   it("readExhibit returns the exhibit and a library carrying a fresh revoke (revoke lifecycle)", async () => {

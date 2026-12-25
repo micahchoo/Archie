@@ -25,8 +25,6 @@ export function resolveLayoutType(
 }
 
 export function resolveLayout(exhibit: Exhibit): LayoutDescriptor {
-  // Derive from content only — `exhibit.layout` is deprecated and intentionally NOT consulted
-  // (ADR-0016): the reading mode emerges from what the exhibit contains, not a stored declaration.
   const type: LayoutType = resolveLayoutType(exhibit.objects, exhibit.sections);
   return {
     type,

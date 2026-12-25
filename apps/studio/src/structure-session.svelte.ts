@@ -22,7 +22,6 @@ import {
   type FsDirectory,
   type LogicalId,
   type Section,
-  type SectionKey,
   type SectionLog,
 } from "@render/core";
 import { reconcileSections, workingStructure, type WorkingStructure } from "./structure-reconcile.js";
@@ -44,7 +43,6 @@ export interface StructureSessionDeps {
 }
 
 const EMPTY_LOCALS: ReadonlySet<string> = new Set();
-const EMPTY_KEYS: ReadonlySet<SectionKey> = new Set();
 const EMPTY_IDS: ReadonlySet<LogicalId> = new Set();
 
 export function createStructureSession(deps: StructureSessionDeps) {
@@ -184,12 +182,6 @@ export function createStructureSession(deps: StructureSessionDeps) {
       return project(slug)?.conflicted ?? EMPTY_LOCALS;
     },
 
-    /** Keys whose every head is a tombstone — the hide-by-ancestry input. */
-    tombstonedKeys(slug: string): ReadonlySet<SectionKey> {
-      if (!enabled()) return EMPTY_KEYS;
-      return project(slug)?.tombstoned ?? EMPTY_KEYS;
-    },
-
     /** Note logicalIds hidden by ancestry (attributed to a tombstoned section) — spine/visibility. */
     hiddenIds(slug: string, annLog: AnnotationLog): ReadonlySet<LogicalId> {
       if (!enabled()) return EMPTY_IDS;
@@ -198,30 +190,15 @@ export function createStructureSession(deps: StructureSessionDeps) {
       return hiddenNoteIds(annLog, tombstoned);
     },
 
-    /** Is this slug's structure store torn (writes paused)? Read by tests + future surfacing. */
-    isCorrupt(slug: string): boolean {
-      return corrupt.has(slug);
-    },
-
     /** Await the latest queued structure write for a slug before an export/save reads the tree. */
     async flush(slug: string): Promise<void> {
       while (true) {
         const write = pendingWrites.get(slug);
         if (!write) return;
         if (!(await write)) throw new Error(`Narrative structure for "${slug}" could not be stored`);
-        if (pendingWrites.get(slug) === write) return;
       }
     },
 
-    /**
-     * Drop everything this session holds for `slug` (Archie-2a9a): the in-memory log, the dir
-     * handle, the loaded/corrupt marks, and the projection memo. Called on exhibit delete so a
-     * recreated same-slug exhibit (ids are deterministic `ex-${slug}`) loads/seeds CLEAN instead
-     * of inheriting the deleted exhibit's cached log; an in-flight ensureLoaded for the slug is
-     * abandoned via the generation bump (it must not resurrect the log — or, via schedulePersist,
-     * the on-disk dir the delete removed). Deliberately flag-independent cache hygiene: with the
-     * flag off nothing was ever cached, so it is a no-op.
-     */
     forget,
 
     /** Forget every slug — the project-replace teardown (open zip/folder swaps the whole library,

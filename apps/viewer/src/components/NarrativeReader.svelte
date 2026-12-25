@@ -185,13 +185,6 @@
   //     An IntersectionObserver measures the target's geometry RELATIVE TO ITS ROOT, and a document
   //     scroll translates root and target by the same delta — so the measurement is invariant under the
   //     scroll its own callback triggers. Structurally immune, not solved.
-  //     (An earlier version of this note added "and `.quire-entry__content` carries no CSS rule anywhere
-  //     in the repo, so it is not a scroller". True of that checkout and worthless as evidence: the
-  //     checkout vendors no 11ty theme stylesheets AT ALL — zero `.scss`, no `node_modules`, and its
-  //     only two `.css` files belong to an unrelated React app. An absence proved against a tree with no
-  //     stylesheets in it is exactly the shape `prior-art-citation-discipline.md` warns about. Dropped:
-  //     the root-relative argument above holds whether or not the root is a scroller, so the weaker
-  //     claim was never load-bearing.)
   //   - annomea/anvil have no scroll-coupled surface at all.
   // Here the observer's root IS the scroller we scroll, so the re-entry is real. So this is ours:
   //
@@ -398,7 +391,6 @@
     surface.reset();
     if (opts.scroll !== false) scrollToBeat(i, reducedMotion() ? "auto" : "smooth");
   }
-  const activate = (i: number) => goToSection(i);
 
   // Scroll → camera (V81). quire's `intersection-observer-factory.js`, ported: the column as root, a
   // -50%/-50% margin collapsing it to a centre line, threshold 0, act on `isIntersecting`.
@@ -477,24 +469,11 @@
 
   // Archie-01a6 — SECTION nav belongs to the canvas, in BOTH aside states.
   //
-  // The narrative's mirror of the grid reader's object nav, and the same finding (V65): the spine is the
-  // only way to change section, the spine lives in a collapsible aside, and the gap that left had been
-  // filled by a stepper inside the NOTE CARD — a control acting on sections from inside a note, present
-  // only while the aside was collapsed. Now the nav is anchored to the canvas the sections drive.
-  //
-  // It behaves exactly like `activate()` (selection cleared), NOT like the popup stepper it replaces:
-  // that one deliberately carried the reading forward, selecting the next section-object's first note so
-  // the card would survive the step. A note from the section you just left has no claim on the section
-  // you just arrived at, and auto-opening one is the nav deciding what to read for you.
+  // The spine lives in a collapsible aside, so the nav is anchored to the canvas the sections drive (V65).
+  // A step clears the selection: auto-opening a note on arrival would be the nav deciding what to read
+  // for you.
   const canvasNav = $derived(sections.length > 1);
-  function stepSection(delta: number) {
-    const ni = activeIndex + delta;
-    if (ni < 0 || ni >= sections.length) return;
-    activate(ni);
-  }
 
-  // Note popup on marker click (CONTEXT §123 "Both: annomea popup/drawer on marker click"). Narrative
-  // was missing this entirely — a clicked marker selected but showed nothing, so notes never surfaced.
   // Hide-all: the canvas shows only the selected note's mark (or nothing) — declutter the basemap while a
   // marker pick still surfaces its single pin. The spine + popup keep the full active-notes set. The framed
   // note's own rect is dropped too (mirrors Reader.svelte's canvasAnnotations) — its coverage border IS its
@@ -544,9 +523,6 @@
     if (onindex) { onindex(); e.preventDefault(); }
   }
 
-  // V48 (Archie-40fe)'s left-flank reservation was wired here too, and is gone for the same reason it
-  // is gone from Reader.svelte: under ADR-0019's layout row the legend and the note card are flow rows,
-  // not overlays, so the canvas is the visible window and the plain fit is the correct one.
   let mainEl = $state<HTMLElement | undefined>(undefined);
 </script>
 
@@ -579,12 +555,12 @@
              absolute corner, which is what keeps it off the readout beside it (Archie-40fe). -->
         <nav class="canvas-nav" aria-label={navRegionName("section")}>
           <button type="button" class="cn-step" disabled={activeIndex <= 0}
-            onclick={() => stepSection(-1)}
+            onclick={() => goToSection(activeIndex - 1)}
             aria-label={navStepName("section", "prev", sections[activeIndex - 1]?.title)}
             title={navStepName("section", "prev", sections[activeIndex - 1]?.title)}><span aria-hidden="true">‹</span></button>
           <span class="cn-pos">{navPosition(activeIndex, sections.length, "section")}</span>
           <button type="button" class="cn-step" disabled={activeIndex >= sections.length - 1}
-            onclick={() => stepSection(1)}
+            onclick={() => goToSection(activeIndex + 1)}
             aria-label={navStepName("section", "next", sections[activeIndex + 1]?.title)}
             title={navStepName("section", "next", sections[activeIndex + 1]?.title)}><span aria-hidden="true">›</span></button>
         </nav>
@@ -680,8 +656,9 @@
        the reader's only way through the narrative with it. The ResizeDivider is a sibling, so
        re-expanding stays reachable (§223 anti-trap). -->
   <!-- `bind:this`: this column IS the scroll container (`overflow: auto`), so it is both the observer's
-       root and the surface whose quiet ends a programmatic scroll's intent (Archie-0d6c). Its scroll
-       and input listeners are attached by that effect, not here — see the comment there. -->
+       root and the surface whose arrival at the target ends a programmatic scroll's intent
+       (Archie-0d6c). Its scroll and input listeners are attached by that effect, not here — see
+       the comment there. -->
   <aside bind:this={asideEl} class="spine" class:collapsed={asideCollapsed} inert={asideCollapsed} style:--narr-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
     <p class="eyebrow">Narrative · {sections.length} {sections.length === 1 ? "section" : "sections"}
       {#if sections.length > 1}<span class="spine-pos">· {navPosition(activeIndex, sections.length, "section")}</span>{/if}</p>
@@ -689,14 +666,10 @@
     <p class="hint">{asidePane === "sections"
       ? `Read down the page, or jump to any section. The image follows along, zooming to what each section is about${multiObject ? ", and switching between items as you go" : ""}.`
       : "Notes written on the item you’re reading. Select one to open it — its marker lights up on the image."}</p>
-    <!-- `rights` here is ALREADY the exhibit's (ExhibitView passes exhibitRights to this reader), so the
-         credit line was correct — what was missing is its metadata run (Archie-36e6).
-
-         The credit stays UNCONDITIONALLY VISIBLE and must never move inside the disclosure below: it
+    <!-- The credit stays UNCONDITIONALLY VISIBLE and must never move inside the disclosure below: it
          renders the IIIF `requiredStatement`, which is MUST-display, and a closed `<details>` is not
          displayed. The metadata run is `metadata` — additive, not MUST-display (presentation.ts:31) —
-         so that is the half that folds. Archie-1474: adding the run at :793 grew this header enough to
-         push the pane toggle off-screen on a scrolled narrative, which is the defect being fixed. -->
+         so that is the half that folds. -->
     <p class="credit-row"><Credit {rights} tone="paper" /></p>
     {#if exhibitMeta.length > 0}
       <details class="meta-fold">
@@ -714,7 +687,7 @@
     <ol class="sections">
       {#each sections as s, i (s.id)}
         <li bind:this={beatEls[i]}>
-          <button class:active={i === activeIndex} aria-current={i === activeIndex ? "true" : undefined} onclick={() => activate(i)}>
+          <button class:active={i === activeIndex} aria-current={i === activeIndex ? "true" : undefined} onclick={() => goToSection(i)}>
             <!-- V85: number the beats. Once the active beat moves under the reader — the scroll now
                  drives it — "where am I" cannot be answered by typographic emphasis alone: the reader
                  has to look at the highlight and count. Every beat states its own position, in the
@@ -815,14 +788,8 @@
   aside {
     /* Width = a token: responsive by default (clamp), drag-resizable via --narr-aside-w (Phase 2). */
     width: var(--narr-aside-w, clamp(360px, 32vw, 620px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
-    /* Plain padding. Two reservations used to live in this one declaration and both are retired: the
-       top reserved the FIXED top bar (`--pane-top`), and the bottom reserved the fixed finder pill's
-       whole footprint (`--strip-h` + `--finder-h`) because the pill lived at the viewport's
-       bottom-right, inside this column's x range (spine 860–1280, pill 1102–1260), and sat on whatever
-       the reader had scrolled to — measured cutting section 1's embedded cite card mid-word
-       ("→ open obj|"), and getting WORSE when V22 lifted the pill clear of the filmstrip. Both the bar
-       and the pill are docked now, so the spine's last card cannot be under either of them. That is
-       V87 closing the same way V22/V71/V48 do: obviated. */
+    /* Plain padding: the top bar and finder pill are docked, so there is no fixed band overhead to
+       reserve against. */
     padding: var(--space-5) var(--space-5) var(--space-6);
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
@@ -887,7 +854,7 @@
   .pane-toggle button:hover { color: var(--ink-paper-primary); }
   .pane-toggle button.active { background: var(--accent-muted); color: var(--ink-paper-primary); }
 
-  .sections { list-style: none; margin: 0; padding: 0; counter-reset: none; }
+  .sections { list-style: none; margin: 0; padding: 0; }
   .sections li { margin-bottom: var(--space-3); }
   .sections button {
     display: block; width: 100%; text-align: left; cursor: pointer;
@@ -932,9 +899,9 @@
   }
   /* Section nav (Archie-01a6) — the twin of Reader.svelte's object nav, ported verbatim so the two
      readers' canvas chrome reads as one control (its legibility rationale is documented there: the
-     plate is opaque, not a scrim). Deliberate duplication, on the same grounds as `getFitOptions`
-     above: the two readers differ in container structure and in what they step, and the only shared
-     part is a pill of markup whose WORDING already lives in `product-copy`. */
+     plate is opaque, not a scrim). Deliberate duplication: the two readers differ in
+     container structure and in what they step, and the only shared part is a pill of markup whose
+     WORDING already lives in `product-copy`. */
   .canvas-nav {
     display: inline-flex; align-items: center; gap: var(--space-2);
     padding: var(--space-1) var(--space-2);

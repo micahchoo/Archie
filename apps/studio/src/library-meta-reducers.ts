@@ -70,20 +70,12 @@ export function patchObjectIn(meta: LibraryMeta, slug: string, objId: string, fi
   };
 }
 
-/** Append an object to one exhibit (matched by slug). */
 export function appendObjectIn(meta: LibraryMeta, slug: string, obj: ObjectMeta): LibraryMeta {
   return { ...meta, exhibits: meta.exhibits.map((e) => (e.slug === slug ? { ...e, objects: [...e.objects, obj] } : e)) };
 }
 
-/** Append an exhibit to the library. */
 export function addExhibitIn(meta: LibraryMeta, ex: ExhibitMeta): LibraryMeta {
   return { ...meta, exhibits: [...meta.exhibits, ex] };
-}
-
-/** Remove one exhibit (matched by slug); others keep identity. Removing the last → empty `exhibits[]`
- *  (a truly-empty library — the caller does NOT reseed DEFAULT_EXHIBITS; Archie-3f4c). */
-export function removeExhibitIn(meta: LibraryMeta, slug: string): LibraryMeta {
-  return { ...meta, exhibits: meta.exhibits.filter((e) => e.slug !== slug) };
 }
 
 /** Remove one object (matched by id) from one exhibit (matched by slug); others keep identity.
@@ -111,11 +103,11 @@ export function removeObjectsIn(meta: LibraryMeta, slug: string, ids: ReadonlySe
   };
 }
 
-/** Remove a SET of exhibits in one pass (bulk delete / undo-import, collection-import Phase 2 — the
- *  plural sibling of removeExhibitIn). Survivors keep their order; unknown slugs are ignored (removal is
- *  idempotent). One filter over `slugs` (a Set) so a 520-slug undo is O(exhibits), not O(exhibits × slugs).
+/** Remove a SET of exhibits in one pass (bulk delete / undo-import, collection-import Phase 2).
+ *  Survivors keep their order; unknown slugs are ignored (removal is idempotent).
+ *  One filter over `slugs` (a Set) so a 520-slug undo is O(exhibits), not O(exhibits × slugs).
  *  Removing every exhibit → empty `exhibits[]` (a truly-empty library — the caller does NOT reseed
- *  DEFAULT_EXHIBITS; cf. removeExhibitIn / Archie-3f4c). */
+ *  DEFAULT_EXHIBITS; Archie-3f4c). */
 export function removeExhibitsIn(meta: LibraryMeta, slugs: ReadonlySet<string> | readonly string[]): LibraryMeta {
   const drop = slugs instanceof Set ? slugs : new Set(slugs);
   if (drop.size === 0) return meta; // nothing to remove — preserve identity (no spurious persist/re-render)

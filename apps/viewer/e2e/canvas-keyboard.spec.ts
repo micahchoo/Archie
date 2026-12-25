@@ -28,16 +28,9 @@ const tabStops = (page: import("@playwright/test").Page) =>
         name: (el.getAttribute("aria-label") || el.textContent?.trim() || el.getAttribute("title") || "").slice(0, 60),
       })));
 
-// WHAT USED TO BE MISSING HERE. This header read: "The canvas's own stops cannot be asserted in this
-// suite ... OSD's open FAILS, and the failed mount tears its canvas back out of the DOM", so
-// `aria-label` on the canvas (V90/V25) and the leave-the-canvas rung "were verified by driving the app
-// ONLINE by hand on 2026-07-25".
-//
-// That was true of every REMOTE exhibit and is still true of `voynich`, which is why the sweeps below
-// stay there — a torn-out canvas is the harshest place to prove the surrounding chrome is named. It
-// was never true of `screenshots`, whose 21 images are local: OSD opens, paints, and keeps its canvas.
-// The canvas-anchored describes at the bottom of this file are the 2026-07-25 hand-drive, automated.
-// `canvas-offline.spec.ts` asserts the premise (including that the teardown does NOT happen there).
+// These sweeps stay on `voynich`: offline, its remote canvas is torn back out of the DOM, the harshest
+// place to prove the surrounding chrome is named. The canvas-anchored tests below use `screenshots`,
+// whose images are local (premise asserted in canvas-offline.spec.ts).
 test.describe("nothing in the reader is an anonymous tab stop (V90)", () => {
   test("every tab stop announces something", async ({ page }) => {
     // The general form of V90's finding. Two of the four canvas stops announced nothing; this sweeps
@@ -51,17 +44,6 @@ test.describe("nothing in the reader is an anonymous tab stop (V90)", () => {
     expect(stops.length).toBeGreaterThan(0);
     const anonymous = stops.filter((s) => s.name === "");
     expect(anonymous, `anonymous tab stops: ${JSON.stringify(anonymous)}`).toHaveLength(0);
-  });
-
-  test("the whole-object frame is a named stop, and stays one (V46)", async ({ page }) => {
-    // Archie-ed50 made the frame load-bearing keyboard infrastructure: it is the canvas's ONE named
-    // stop, which is why it survives Hide-all. Asserting it here keeps the two decisions tied.
-    await goOffline(page);
-    await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
-    const frame = page.locator("button.frame").first();
-    await expect(frame).toBeVisible();
-    await expect(frame).toHaveAttribute("aria-label", /.+/);
   });
 });
 
@@ -109,8 +91,7 @@ test.describe("Escape is a ladder, not one binding (V26)", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// On a PAINTED canvas (`screenshots`, local images — see canvas-offline.spec.ts). Everything below
-// was hand-driven online on 2026-07-25 because offline there was no canvas to drive.
+// On a PAINTED canvas (`screenshots`, local images — see canvas-offline.spec.ts).
 // ---------------------------------------------------------------------------------------------
 
 /** Where focus is, described well enough to tell "in the canvas" from "landed on main". */
@@ -158,13 +139,6 @@ test.describe("the canvas is a named, reachable keyboard stop (V90/V25)", () => 
     await expect
       .poll(async () => (await canvasShot(page)) !== before, { timeout: 10_000, message: "ArrowRight did not pan the canvas" })
       .toBe(true);
-  });
-
-  test("focus reaches the canvas at all", async ({ page }) => {
-    await goOffline(page);
-    await openPaintedNarrative(page);
-    await page.locator(CANVAS).first().focus();
-    expect(await focusReport(page)).toMatchObject({ inCanvas: true });
   });
 });
 

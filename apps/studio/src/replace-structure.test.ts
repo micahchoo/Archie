@@ -83,22 +83,7 @@ beforeEach(() => {
 });
 
 describe("replaceProjectFrom — structure-log merge wiring (Archie-2a9a, ungated Archie-b0b1)", () => {
-  it("merges the incoming exhibit's structure log into the local store (plural heads kept)", async () => {
-    const { local, incoming } = divergedLogs();
-    const localFs = new MemoryFilesystem();
-    const dir = await (await localFs.root()).getDirectory("structure", { create: true });
-    await writeStructure(dir, local);
-    h.openStruct = async () => dir;
-
-    const flows = createIngestFlows(makeCtx());
-    await flows.replaceProjectFrom(loadedLib(), await makeSrcFs(incoming));
-
-    const merged = (await readStructureReport(dir, exId)).log;
-    expect(merged.length).toBe(3); // shared base deduped by rev
-    expect(headsOf(merged, k1).length).toBe(2); // concurrent edits from the two copies — gated, not auto-resolved
-  });
-
-  it("UNGATED (Archie-b0b1): incoming structure pages merge with NO flag set — the round-trip does not depend on archie.structureRevlog", async () => {
+  it("UNGATED (Archie-b0b1): incoming structure pages merge (plural heads kept) with NO flag set — the round-trip does not depend on archie.structureRevlog", async () => {
     // The asymmetry Archie-b0b1 closes: the publish/export leg wrote structure/history/ driven by log
     // existence, but the import leg used to require the flag — so a default (kill-switch / pre-enact)
     // reopen silently dropped the history the export wrote. Here NO flag is passed and the merge still
@@ -115,7 +100,7 @@ describe("replaceProjectFrom — structure-log merge wiring (Archie-2a9a, ungate
     expect(h.structOpens).toBeGreaterThan(0); // the local structure dir WAS opened, flag or no flag
     const merged = (await readStructureReport(dir, exId)).log;
     expect(merged.length).toBe(3); // shared base deduped by rev — the incoming history landed
-    expect(headsOf(merged, k1).length).toBe(2);
+    expect(headsOf(merged, k1).length).toBe(2); // concurrent edits from the two copies — gated, not auto-resolved
   });
 
   it("incoming tree WITHOUT structure pages: local structure store never opened (seed-from-array stays)", async () => {

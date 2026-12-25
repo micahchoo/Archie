@@ -10,11 +10,8 @@ import "./atmosphere.css"; // Soft Static atmosphere (gradient ground + grain + 
 import { mount } from "svelte";
 import App from "./App.svelte";
 
-// Phase 0 boundary shell entry. Phase 2 mounts anvil's adopted editor shell here.
 const target = document.getElementById("app");
 if (!target) throw new Error("missing #app mount target");
 
-const app = mount(App, { target });
+mount(App, { target });
 target.querySelector("[data-archie-boot-shell]")?.remove();
-
-export default app;

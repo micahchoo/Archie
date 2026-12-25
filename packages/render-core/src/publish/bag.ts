@@ -23,7 +23,6 @@
 // missing or short fails loudly rather than passing on a subset.
 
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
-import { ZipFilesystem } from "../fs/zip.js";
 import { sha256Hex } from "../fs/hashing.js";
 import type { Library, MetadataEntry } from "../model/model.js";
 import { publishLibrary, type LogLookup, type PublishOptions, type PublishResult } from "./site.js";
@@ -46,10 +45,6 @@ export interface BagOptions {
    * `new Date().toISOString().slice(0, 10)`.
    */
   baggingDate: string;
-  /** Overrides {@link bagInfoFromLibrary}'s derivation of `Source-Organization`. */
-  sourceOrganization?: string;
-  /** Extra `bag-info.txt` fields, appended in the order given. Repeats are allowed by the RFC. */
-  extraInfo?: { label: string; value: string }[];
 }
 
 export interface BagResult extends PublishResult {
@@ -71,13 +66,12 @@ class SubtreeFilesystem implements Filesystem {
   }
 }
 
-async function writeText(dir: FsDirectory, name: string, text: string): Promise<{ sha256: string; bytes: number }> {
+async function writeText(dir: FsDirectory, name: string, text: string): Promise<string> {
   const file = await dir.getFile(name, { create: true });
   const w = await file.writable();
   await w.write(text);
   await w.close();
-  const bytes = new TextEncoder().encode(text);
-  return { sha256: await sha256Hex(bytes), bytes: bytes.byteLength };
+  return sha256Hex(new TextEncoder().encode(text));
 }
 
 /** The first metadata entry whose dcterms property or display label matches `want` (case-insensitive
@@ -107,10 +101,10 @@ function metadataValue(entries: MetadataEntry[] | undefined, want: string): stri
  */
 export function bagInfoFromLibrary(
   library: Library,
-  opts: { baggingDate: string; oxum: string; baseUrl?: string; sourceOrganization?: string; extra?: { label: string; value: string }[] },
+  opts: { baggingDate: string; oxum: string; baseUrl?: string },
 ): { label: string; value: string }[] {
   const fields: { label: string; value: string }[] = [];
-  const org = opts.sourceOrganization ?? metadataValue(library.metadata, "publisher") ?? library.requiredStatement?.value;
+  const org = metadataValue(library.metadata, "publisher") ?? library.requiredStatement?.value;
   if (org) fields.push({ label: "Source-Organization", value: org });
   const contact = metadataValue(library.metadata, "creator");
   if (contact) fields.push({ label: "Contact-Name", value: contact });
@@ -121,7 +115,6 @@ export function bagInfoFromLibrary(
   fields.push({ label: "Bagging-Date", value: opts.baggingDate });
   fields.push({ label: "Payload-Oxum", value: opts.oxum });
   fields.push({ label: "Bag-Software-Agent", value: "Archie (publishLibrary)" });
-  for (const e of opts.extra ?? []) fields.push(e);
   return fields;
 }
 
@@ -183,7 +176,7 @@ export async function writeBag(
   // Tag files, in commit order. Each is hashed as it is written; the tag manifest closes the bag.
   const tags: FixityEntry[] = [];
   const record = async (name: string, text: string): Promise<void> => {
-    const { sha256 } = await writeText(root, name, text);
+    const sha256 = await writeText(root, name, text);
     tags.push({ path: name, sha256 });
   };
   await record(BAGIT_TXT_NAME, BAGIT_TXT);
@@ -195,24 +188,10 @@ export async function writeBag(
         baggingDate: bagOpts.baggingDate,
         oxum,
         ...(publishOpts.baseUrl !== undefined ? { baseUrl: publishOpts.baseUrl } : {}),
-        ...(bagOpts.sourceOrganization !== undefined ? { sourceOrganization: bagOpts.sourceOrganization } : {}),
-        ...(bagOpts.extraInfo !== undefined ? { extra: bagOpts.extraInfo } : {}),
       }),
     ),
   );
   await writeText(root, BAG_TAGMANIFEST_NAME, formatFixityManifest(tags));
 
   return { ...result, oxum, payloadFiles: payload.length, payloadBytes };
-}
-
-/** Assemble a deposit bag as an in-memory `.zip` — the "Deposit a copy" download. */
-export async function libraryToBagZip(
-  library: Library,
-  getLog: LogLookup,
-  publishOpts: PublishOptions,
-  bagOpts: BagOptions,
-): Promise<{ zip: Uint8Array } & BagResult> {
-  const fs = new ZipFilesystem();
-  const result = await writeBag(fs, library, getLog, publishOpts, bagOpts);
-  return { zip: fs.toZip(), ...result };
 }

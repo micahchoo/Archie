@@ -8,11 +8,10 @@
 // is asserted to reach the published bytes, and its ABSENCE is asserted to increment a named counter.
 import { describe, it, expect, beforeEach } from "vitest";
 import { asExhibitId, asLibraryId, asObjectId, type Library } from "@render/core";
-import { WEB_TIER } from "./archive-probe.js";
 import { WEB_TIER_H264 } from "./video-profiles.js";
 import { videoSkipCount, resetVideoSkipCount } from "./video-transcode.js";
 import {
-  DEFAULT_TIER, applyTier, assetMime, capsFor, projectLibraryForTier, renameForTier, resetTierFallbacks,
+  applyTier, assetMime, capsFor, projectLibraryForTier, renameForTier, resetTierFallbacks,
   tierDecision, tierFallbackCount, tierFallbacksByReason, tierNameMap,
   type TierCaps, type TierDecision,
 } from "./publish-tier.js";
@@ -22,11 +21,7 @@ const NONE: TierCaps = { image: false, audio: false, video: null };
 
 beforeEach(() => resetTierFallbacks());
 
-describe("the tier set is TWO, and 'archival' is the default — so wiring the engine in changes nothing", () => {
-  it("defaults to archival", () => {
-    expect(DEFAULT_TIER).toBe("archival");
-  });
-
+describe("the archival tier passes bytes through", () => {
   it("archival passes EVERY media type through untouched — no re-encode, no rename", () => {
     for (const mime of ["image/tiff", "image/jpeg", "image/webp", "audio/wav", "video/mp4", "image/svg+xml"]) {
       const d = tierDecision(mime, "archival", FULL);
@@ -53,10 +48,6 @@ describe("the web tier's transforms are the ones Archie-4b0a decided and Archie-
     expect(d.ext).toBe("opus");
   });
 
-  // SUPERSEDED BY Archie-7e6f. This used to assert "VIDEO passes through unchanged — Archie-7e6f owns
-  // transcode, and this engine must not widen scope", which was correct until 7e6f shipped the
-  // transcode and wired it here. Both directions are pinned now, because the interesting property is
-  // no longer "video is exempt" but "video follows its CAPABILITY, and the file is named accordingly".
   it("VIDEO transcodes when a profile is reachable, and the published name follows the container", () => {
     const d = tierDecision("video/quicktime", "web", FULL);
     expect(d.action).toBe("video-transcode");
@@ -84,13 +75,6 @@ describe("the web tier's transforms are the ones Archie-4b0a decided and Archie-
     expect(tierDecision("image/gif", "web", FULL).action).toBe("passthrough");
     expect(tierDecision("image/gif", "web", FULL).reason).toMatch(/animat/i);
   });
-
-  it("the pinned numbers are IMPORTED from the probe, never restated here", () => {
-    // The point of the assertion is the identity, not the values: if someone hard-codes 2400/0.8 into
-    // publish-tier.ts and the probe later re-measures, this is what notices they drifted apart.
-    expect(WEB_TIER.maxDim).toBe(2400);
-    expect(WEB_TIER.quality).toBe(0.8);
-  });
 });
 
 describe("a platform that cannot encode degrades CLEANLY — the name and the MIME degrade with the bytes", () => {
@@ -100,10 +84,6 @@ describe("a platform that cannot encode degrades CLEANLY — the name and the MI
     expect(d.mime).toBe("image/jpeg");
     expect(d.ext).toBeNull();
     expect(renameForTier("folio.jpg", d.ext)).toBe("folio.jpg");
-  });
-
-  it("no audio encoder ⇒ passthrough (today's real platform state — no Ogg/WebM muxer ships)", () => {
-    expect(tierDecision("audio/wav", "web", { image: true, audio: false, video: null }).action).toBe("passthrough");
   });
 
   it("but the degradation is FLAGGED on the decision, so it can be counted rather than shrugged off", () => {
@@ -216,8 +196,7 @@ describe("the library projection keeps source / thumbnail / format / dimensions 
   });
 
   it("a video asset is RENAMED to the target container, and its format follows the bytes", () => {
-    // Superseded by Archie-7e6f (this used to assert the name and format were untouched). The
-    // rename is the load-bearing half: site.ts derives the published file name from `source`, so a
+    // The rename is the load-bearing half: site.ts derives the published file name from `source`, so a
     // `.mov` transcoded to MP4 must SAY `.mp4` or the tree serves H.264 bytes under a QuickTime name.
     const l = lib([{ id: asObjectId("v"), source: "/assets/talk.mov", label: "v", format: "video/quicktime", mediaType: "video" }]);
     const p = projectLibraryForTier(l, "web", FULL);

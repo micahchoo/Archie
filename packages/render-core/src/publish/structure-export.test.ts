@@ -50,7 +50,6 @@ describe("publishLibrary — structure rev-log emission (Archie-aef4)", () => {
     await publishLibrary(withEmpty, library, getLog, { ...OPTS, getStructure: () => [] });
     const a = await collectFiles(await without.root());
     const b = await collectFiles(await withEmpty.root());
-    expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort());
     expect(b).toEqual(a); // exactly today's output, byte for byte — and no structure/ path at all
     expect(Object.keys(a).some((p) => p.includes("structure"))).toBe(false);
   });

@@ -44,9 +44,6 @@ export interface DeploySource {
  *  could not be auto-enabled — the author flips it on themselves (drives the `manual-pages` state). */
 export type DeployResult = { url: string; commitSha: string; manualPagesNeeded?: boolean };
 
-/** The remembered-target keys — deliberately NOT the token/session (see TOKEN SAFETY above). */
-
-
 const KNOWN_KINDS: ReadonlySet<string> = new Set<DeployError["kind"]>([
   "auth-pending", "slow-down", "expired", "denied", "device-flow-disabled", "network", "rate-limited", "push", "gh",
 ]);

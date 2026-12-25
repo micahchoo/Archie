@@ -17,6 +17,7 @@ const rect = (x: number, y: number, w: number, h: number): W3CSpecificResource =
   source: canvas,
   selector: { type: "FragmentSelector", value: `xywh=pixel:${x},${y},${w},${h}` },
 });
+const text = (value: string) => ({ type: "TextualBody" as const, value });
 
 describe("AnnotationSession — log-boundary degenerate guard (worklist 0.2)", () => {
   const degenerateSvg = (): W3CSpecificResource => ({
@@ -79,9 +80,6 @@ describe("AnnotationSession — create / edit / delete", () => {
     expect(s.notes()).toHaveLength(0);
     expect(s.entries).toHaveLength(2); // create + tombstone
   });
-  // (Removed: the `archie:layers` working-annotation assertion — `layers` is retired by the ADR-0007
-  //  contraction; legacy values fold into Tags at load. Reading/emphasis/geo working-annotation
-  //  carries are covered in reading.test.ts + the geo/emphasis suites.)
 });
 
 describe("AnnotationSession — collaboration (Import changes / resolve)", () => {
@@ -146,7 +144,6 @@ describe("AnnotationSession — persistence round-trip", () => {
 
   // Incremental persist (write-amplification fix): the session writes only changed pages after the first
   // full save. These guard data SAFETY — every mutation kind must reach disk, and a seed must full-write.
-  const text = (value: string) => ({ type: "TextualBody" as const, value });
   const valueOf = (r: { body?: unknown } | undefined): string | undefined => {
     const b = r?.body as { value?: string } | Array<{ value?: string }> | undefined;
     return Array.isArray(b) ? b[0]?.value : b?.value;
@@ -188,8 +185,6 @@ describe("AnnotationSession — persistence round-trip", () => {
 });
 
 describe("AnnotationSession — section attribution threading (Archie-42f3, follows `reading`)", () => {
-  const text = (value: string) => ({ type: "TextualBody" as const, value });
-
   it("createNote sets `section`; editNote carries it when omitted, replaces on a value, clears on null", () => {
     const s = new AnnotationSession(alice);
     const id = s.createNote({ target: rect(0, 0, 10, 10), body: text("v1"), section: "s-1" });
@@ -250,8 +245,6 @@ describe("AnnotationSession — section attribution threading (Archie-42f3, foll
 });
 
 describe("AnnotationSession — editor thunk (Archie-7e5b S4: mid-session rename reaches new stamps)", () => {
-  const text = (value: string) => ({ type: "TextualBody" as const, value });
-
   it("a thunk editor is resolved at ACTION time — a rename stamps the very next append", async () => {
     let who = asClientId("anonymous");
     const s = new AnnotationSession(() => who);

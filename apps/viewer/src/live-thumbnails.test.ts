@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { MemoryFilesystem } from "@render/core";
+import { seededMemoryFs } from "./fake-opfs.js";
 import { treeAssetBlobUrl } from "./published.js";
 
 // Archie-f34b — a LIVE (OPFS-fronted) exhibit rendered no thumbnails.
@@ -13,9 +13,7 @@ import { treeAssetBlobUrl } from "./published.js";
 // "a live/OPFS-fronted exhibit already hands us a usable URL" — which is the false premise that let
 // this sit.
 //
-// What this file covers: the RULE. What it does NOT cover: the end-to-end live path, which is reached
-// through `navigator.storage.getDirectory()` and has no test harness in this suite at all. That
-// absence is why the bug shipped; it is stated here rather than papered over.
+// This file covers the RULE; live-source.test.ts covers the end-to-end live path.
 
 describe("treeAssetBlobUrl — resolving a live tree's asset refs (Archie-f34b)", () => {
   let created: string[];
@@ -29,19 +27,8 @@ describe("treeAssetBlobUrl — resolving a live tree's asset refs (Archie-f34b)"
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const treeWith = async (path: string, bytes: number[]): Promise<MemoryFilesystem> => {
-    const fs = new MemoryFilesystem();
-    const parts = path.split("/");
-    let dir = await fs.root();
-    for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!, { create: true });
-    const w = await (await dir.getFile(parts[parts.length - 1]!, { create: true })).writable();
-    await w.write(new Uint8Array(bytes).buffer as ArrayBuffer);
-    await w.close();
-    return fs;
-  };
-
   it("mints a blob URL for a TREE-RELATIVE ref — the shape a live cover actually has", async () => {
-    const fs = await treeWith("mine/assets-thumb/photo.jpg", [1, 2, 3]);
+    const fs = await seededMemoryFs({ "mine/assets-thumb/photo.jpg": new Uint8Array([1, 2, 3]).buffer });
     const url = await treeAssetBlobUrl(fs, "mine/assets-thumb/photo.jpg", new Map());
     expect(url).toMatch(/^blob:/);
     expect(created).toHaveLength(1);
@@ -49,7 +36,7 @@ describe("treeAssetBlobUrl — resolving a live tree's asset refs (Archie-f34b)"
   });
 
   it("passes an ABSOLUTE ref through untouched — a remote IIIF cover needs no help", async () => {
-    const fs = await treeWith("mine/assets-thumb/photo.jpg", [1]);
+    const fs = await seededMemoryFs({ "mine/assets-thumb/photo.jpg": new Uint8Array([1]).buffer });
     const cache = new Map<string, string>();
     for (const ref of ["https://iiif.example/x/full/400,/0/default.jpg", "//cdn/x.jpg", "/published/x.jpg", "data:image/png;base64,AA", "blob:already"]) {
       expect(await treeAssetBlobUrl(fs, ref, cache)).toBe(ref);
@@ -60,13 +47,13 @@ describe("treeAssetBlobUrl — resolving a live tree's asset refs (Archie-f34b)"
   it("returns undefined when the bytes are NOT in the tree, so the caller's fallback fires", async () => {
     // The gallery's broken-cover path falls back to the exhibit title. Handing it a blob URL over an
     // empty Blob would render a broken image instead — worse than no cover.
-    const fs = await treeWith("mine/assets-thumb/photo.jpg", [1]);
+    const fs = await seededMemoryFs({ "mine/assets-thumb/photo.jpg": new Uint8Array([1]).buffer });
     expect(await treeAssetBlobUrl(fs, "mine/assets-thumb/absent.jpg", new Map())).toBeUndefined();
     expect(await treeAssetBlobUrl(fs, "nosuchexhibit/assets-thumb/x.jpg", new Map())).toBeUndefined();
   });
 
   it("mints ONCE per ref — a wall re-render must not leak a URL per paint", async () => {
-    const fs = await treeWith("mine/assets-thumb/photo.jpg", [1, 2]);
+    const fs = await seededMemoryFs({ "mine/assets-thumb/photo.jpg": new Uint8Array([1, 2]).buffer });
     const cache = new Map<string, string>();
     const a = await treeAssetBlobUrl(fs, "mine/assets-thumb/photo.jpg", cache);
     const b = await treeAssetBlobUrl(fs, "mine/assets-thumb/photo.jpg", cache);

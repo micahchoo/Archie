@@ -26,13 +26,6 @@ import { withRecording } from "./media-fixtures.js";
  * (`test/unit/`), `hyperaudio-lite`'s suite is jsdom too, and `clover-iiif` neuters canvas
  * in `src/setupTests.ts`. The transferable idea is `offline.ts`'s own — serve the real bytes from the
  * same origin as the app — applied to a media element instead of a tile pyramid.
- *
- * CORRECTED 2026-07-26. This sentence used to say `hyperaudio-lite` "ships no test directory at all".
- * It ships `__TEST__/hyperaudio-lite.test.js`, 311 lines of jest. The CONCLUSION survives and is if
- * anything better supported: the file's first line is `@jest-environment jsdom` (`:2`), so it cannot
- * decode media — it asserts the `data-media-src` STRING (`:183`) against an HTML fixture (`:65`) that
- * jsdom never loads. It even commits a 289 KB `__TEST__/test.mp3` that nothing in the suite decodes,
- * which is its own argument against committing a seed media binary here (see the V49 block below).
  */
 
 /**
@@ -89,11 +82,7 @@ test.describe("V53 · the note surface the AV reader had no way to reach", () =>
     //
     // Measured at 1280x720 on this tree: the aside header ends at 354px, cue row 0 runs 354-460, and the
     // sticky nav runs 488-576 — **0px overlap**, `elementFromPoint` at row 0's centre returns
-    // `SPAN.line`. An earlier draft of this comment reported 77% coverage and called it pre-existing.
-    // That figure was real but came from an INTERMEDIATE state of this branch: the `<p>` → `<button>`
-    // conversion pushed the header to 464px, and the `.wt-note` 3-line clamp added afterwards pulled it
-    // back to 354. Corrected rather than deleted — "a stale measurement reported as current" is exactly
-    // the failure mode this file exists under.
+    // `SPAN.line`.
     const row = cueRow(page, 0);
     const hit = await row.evaluate((el) => {
       el.scrollIntoView({ block: "center" });
@@ -214,28 +203,8 @@ test.describe("V53 · a note's picture, on a TIME-RANGED note", () => {
     // before it, EVERY AV note in EVERY fixture was comment-only, so `NoteMedia`/`NoteLightbox` on a
     // temporal note was wired and unprovable).
     //
-    // ON PRIOR ART — corrected 2026-07-26 by re-reading the files, not by argument. An earlier draft of
-    // this comment claimed nobody in the corpus ships note media on a time range, citing clover-iiif as a
-    // case where the feature exists but is "structurally unreachable" for a temporal selector. That
-    // conflated two independent things and overstated the claim. What the files actually say:
-    //   · `videojs-annotation` (`src/js/components/comment.js:29` — `format: 'text/plain'`) and
-    //     `osd-audio-video` (`audio-canvas.html:562` — escaped body) are genuinely absent. Those hold.
-    //   · clover-iiif is NOT a counter-example — it is the DONOR. `Item.tsx:181-191` renders an `image/*`
-    //     BODY through `AnnotationItemImage`, and `imageUri` (`:182-184`) is the BODY's own `id` — real
-    //     note-authored media, not a target crop. That branch is blocked only for a `PointSelector`
-    //     (`:76` forces those to the VTT renderer); a `t=` FragmentSelector annotation carrying an image
-    //     body reaches it. And the control is the SAME SHAPE as the one this test drives —
-    //     `Image.tsx:16-19` is `<ButtonStyled onClick={handleClick}><img src={imageUri} …/><span>{caption}
-    //     </span></ButtonStyled>`, i.e. a clickable image tile with a caption, which is structurally
-    //     `NoteMedia.svelte:26-42`'s `<button class="tile">` + `<img>` + label.
-    //   · The `!NaN,NaN` bug is real but lives elsewhere, and is wider than described: `thumbnail`
-    //     (`:52`) is a decorative region crop painted as a `backgroundImage` on the `<span>` that wraps
-    //     EVERY item (`:207-215`), in every format branch. `:41-42`'s `xywh.split(",").slice(2)` yields
-    //     `[]` for `t=240,270`, so w/h are `undefined` and every row of a temporal panel requests
-    //     `…/240,270/!NaN,NaN/0/default.jpg`. Borrow the intent; never the geometry math.
-    // So Archie's version is NOT an original at the tile level at all — clover already ships that
-    // control. What is original here is only the reach: a note carrying media, on a TIME-RANGED target,
-    // opening the same renderer the image reader uses. Claim that and no more.
+    // Prior art: clover-iiif Item.tsx:181-191 / Image.tsx:16-19 ship the same clickable image tile for an image
+    // body. Original here is only the reach: that tile on a TIME-RANGED note, opening the shared lightbox.
     //
     // The remote image is BLOCKED by `goOffline` and that is fine: the tile is a `<button>` that renders
     // and stays clickable either way (`NoteMedia.svelte:26-42`, with `.tile-failed` inside it), so the
@@ -297,28 +266,8 @@ test.describe("V53 · an AV note's tags are a real door into the finder", () => 
     const chips = card(page).locator("button.tag-btn");
     await expect(chips).toHaveText(["#cadence", "#transcript"]);
 
-    // EVERY CHIP IS HIT-TESTED, AND THE FIRST ONE IS DRIVEN — `Archie-d37d` CLOSED, OBVIATED BY THE
-    // DOCK. This block used to drive the SECOND chip and say why, because the cite trigger sat on top
-    // of the first one and a real `click()` on it timed out with
-    // `<button class="cite-trigger"> subtree intercepts pointer events`. The two measurements, same
-    // route, same viewport (1280x720), same fixture note:
-    //
-    //   BEFORE (floating chrome, the state d37d was filed against)
-    //     `.cite-trigger`  x 20-100,  y 556-588
-    //     `#cadence`       x 38-122,  y 560-572  → elementFromPoint at its centre = SPAN.lbl ← OCCLUDED
-    //     `#transcript`    x 134-245, y 560-572  → elementFromPoint at its centre = BUTTON.tag
-    //   AFTER (docked chrome, measured 2026-07-27 on a clean tree at origin/main `0c0b121`)
-    //     `.note-pop`      y 479-592     `.chrome-dock`   y 592-720
-    //     `.cite-trigger`  x 20-100,  y 641-673
-    //     `#cadence`       x 22-106,  y 564-576  → elementFromPoint at its centre = BUTTON.tag
-    //     `#transcript`    x 118-229, y 564-576  → elementFromPoint at its centre = BUTTON.tag
-    //
-    // The 62px of HORIZONTAL overlap is still there (78px, now) and it no longer means anything: the
-    // note card and the chrome bar are flow siblings in the same column, so the card ends at y 592 and
-    // the bar begins at y 592, and no amount of x-overlap can make one cover the other. That is the
-    // ticket's second reading confirmed — the trigger was canvas chrome after all, and it left the
-    // canvas with the rest of it — so d37d needed no fix of its own. What remains is this assertion,
-    // which is the thing that would have caught it and now keeps it caught.
+    // Hit-test every chip: the cite trigger once sat on top of the first one (Archie-d37d). The docked
+    // chrome bar now keeps them apart; this keeps it so.
     const hits = await chips.evaluateAll((els) =>
       els.map((el) => {
         const r = el.getBoundingClientRect();
@@ -336,10 +285,8 @@ test.describe("V53 · an AV note's tags are a real door into the finder", () => 
     const finder = page.locator(".finder[role='dialog']");
     await expect(finder).toBeVisible();
 
-    // The load-bearing assertion: `cadence` arrived and is ACTIVE, and its neighbour is not.
-    // `onopenfinder={() => openFinder()}` — the tag dropped on the floor — would open the finder just
-    // as well and satisfy a `[role=dialog]` check; only the facet state can tell the two apart. The
-    // second half also proves the facet was SEEDED from the chip rather than every facet defaulting on.
+    // The load-bearing assertion: `cadence` is ACTIVE and its neighbour is not, so the facet was SEEDED
+    // from the chip rather than every facet defaulting on.
     await expect(finder.locator("button.facet", { hasText: "cadence" })).toHaveAttribute("aria-pressed", "true");
     await expect(finder.locator("button.facet", { hasText: "transcript" })).toHaveAttribute("aria-pressed", "false");
 
@@ -443,14 +390,6 @@ test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () 
   // (`__TEST__/hyperaudio-lite.test.js:2`) and therefore never decodes it — it only asserts the
   // `data-media-src` STRING (`:183`). A binary paying no rent is the outcome to avoid.
   //
-  // (That same file falsified a "ships no test directory at all" claim, now CORRECTED in this file's
-  // header. An earlier version of this comment said the claim appeared in TWO places, naming
-  // `offline.ts` as the second. It does not — `grep -rn -i hyperaudio apps/viewer/e2e/` returns hits in
-  // this file only, and `offline.ts` never mentioned the library. That miscount was written here, and
-  // an independent reviewer then repeated it back as a should-fix without grepping, which is
-  // `.claude/rules/prior-art-citation-discipline.md`'s own lesson landing on the file that cites it:
-  // a plausible claim, in a comment about citation discipline, that two people passed over.)
-  //
   // WHY THE GEOMETRY AND NOT A SCREENSHOT: `.claude/rules/` records Archie-40fe's reasoning — a
   // restyle that moves the strip 4px is not a regression, a restyle that puts it back over the map is.
   // `occlusion.spec.ts` is the sibling file for the image reader; this is the AV column's version, and
@@ -484,42 +423,8 @@ test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () 
     }
   });
 
-  // ⚠ THIS TEST IS KNOWINGLY RED ON `dca4215` AND MUST NOT BE LOOSENED TO MAKE IT GREEN.
-  //
-  // It passes on `49327c0` (V49's original fix in place) and fails on `dca4215` (the docking work).
-  // Measured by applying ONLY the fixture/spec changes to a clean worktree at `49327c0`: 85/85 pass,
-  // this test among them. On `dca4215`, `.tl-track` reports `toBeInViewport` **ratio 0** — geometry
-  // below. So the assertion distinguishes the two states, which is exactly what a gate has to do; the
-  // red is a defect in the docked layout, filed to that slice, not a defect in this test.
-  //
-  // The temptation to re-scope this to "reachable by scrolling" is the thing to refuse. `Archie-40fe`'s
-  // whole premise is that floating chrome kept covering the controls; a design answering that by
-  // pushing a control 153px below the fold has not satisfied it. An overlapped control is at least
-  // visibly there. `.claude/rules/post-review-fixes-are-unreviewed.md` names the general form — a gate
-  // that goes green by lowering its own bar has stopped constraining anything.
   test("the map is on screen ON ARRIVAL, not pushed off the bottom INSTEAD of being covered", async ({ page }) => {
-    // THE HALF THAT MAKES THIS ITS OWN TEST, and it is written against the OUTCOME rather than the
-    // mechanism — deliberately, because the mechanism changed under this test while it was being
-    // written, which is the best possible argument for not asserting one.
-    //
-    // V49's original fix was `padding-bottom: var(--strip-h)` + `box-sizing: border-box` on a 100vh
-    // `.player`, and `Archie-b135` asks for the `box-sizing` removal as the red-green.
-    //
-    // THAT RED-GREEN IS NOT AVAILABLE, and that is a stronger reason to write an outcome assertion than
-    // "the mechanism was superseded". Deleting `box-sizing: border-box` from `.player` is a **no-op**:
-    // `packages/render-core/src/tokens.css:201-203` is a global `* { box-sizing: border-box; }`, so the
-    // computed style does not change. Measured by a reviewer who checked the injection did what it
-    // claimed — with the declaration deleted, `.player` still reports `border-box`, `.tl-track` still
-    // sits at y 556→580, and the suite is green *because nothing changed*. The ticket's proposed
-    // red-green would have proved nothing. (Forcing `content-box` explicitly is what reproduces it, and
-    // that injection does go red against the overlap assertion above.)
-    //
-    // The mechanism is also gone on top of that: the docking work retired the reservation entirely and
-    // moved the strip into `ExhibitView`'s chrome bar BELOW the column (`MediaPlayer.svelte:485-488`).
-    // So an assertion on `.player`'s computed style would be both unfalsifiable AND aimed at code that
-    // no longer exists.
-    //
-    // What is invariant across both designs is the reader's side of it: **the temporal map has to be
+    // What must hold however the strip is laid out: **the temporal map has to be
     // ON SCREEN, on arrival, without scrolling.** That last clause is the claim, and it is why nothing
     // here scrolls into view first: the temporal map is a persistent position signal — the AV analogue
     // of the image reader's marks — and a position signal you must go looking for is not one. (It is
@@ -527,14 +432,8 @@ test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () 
     // word is re-homed to `document.title` precisely so the signal survives its surface being hidden.)
     //
     // "Not overlapping the strip" (the test above) is satisfied just as well by a map shoved below the
-    // fold — a different defect wearing the fix's clothes, and the one thing neither design gets for
+    // fold — a different defect wearing the fix's clothes, and not something the layout gives for
     // free. Asserting arrival visibility is what separates them.
-    //
-    // Measured on `dca4215` at 1280x720, offline, with a decoded duration:
-    //   viewport   720          .player    y 53  → bottom 917  (h 864, i.e. 197px past the fold)
-    //   .timeline  y 837 → 917  .tl-track  y 873 → bottom 897  ← starts 153px BELOW the fold
-    //   .filmstrip y 926 → 1037 ← also entirely below the fold
-    //   document   scrollHeight 1045 vs clientHeight 720; every ancestor `overflow-y: visible`
     await openAudioObject(page, { media: true });
     await expect(page.locator(".timeline")).toBeVisible();
 
@@ -580,8 +479,6 @@ test.describe("Archie-4524 · the reading legend the AV surface did not have", (
     // The base count is 5 and the transcript is 4 lines, which is not a discrepancy: `readingCount`
     // counts NOTES on the recording and the spine renders the TIME-RANGED ones, and o12 also carries a
     // whole-track note (the band above the transcript — `the whole-track note opens too` drives it).
-    // Measured, not assumed; the first draft of this assertion said 4 and went red, which is the count
-    // doing its job.
     await expect(legend(page).locator("[role='radio']")).toHaveText([
       "General notes5",
       "Natural-language reading1",
@@ -600,10 +497,7 @@ test.describe("Archie-4524 · the reading legend the AV surface did not have", (
     await expect(page.locator(".cues li")).toHaveCount(5);
     // Matched on the abjad note's OPENING clause, not on "root-and-pattern morphology" — the base
     // cue at 45,80 uses that phrase too ("Under the abjad reading this resembles a root-and-pattern
-    // morphology (Bax)"), so the first draft of this line matched TWO rows and went red. Worth
-    // recording rather than quietly fixing: a `hasText` that matches a neighbour would have made the
-    // colour assertion below ambiguous instead of failing, on a fixture written to argue about the
-    // very phrase being matched.
+    // morphology (Bax)").
     const added = page.locator(".cues li button", { hasText: "Listen to this stretch for word length" });
     await expect(added).toHaveCount(1);
     // 165,205 sorts fourth of five (0,30 · 45,80 · 120,160 · 165,205 · 250,296) — asserted so a note

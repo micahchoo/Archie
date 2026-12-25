@@ -2,8 +2,7 @@
 //
 // LAZY BY CONSTRUCTION, like reader.ts: element.ts imports this module with `await import(...)`, so
 // none of it — its reader-chrome + render-core query edges — is in the entry's static closure
-// (.claude/rules/archie-viewer-eager-closure.md). It replaces the element's four scattered fields
-// (#activeReading / #markColours / #reloadAnnotations / #layerNotes) with ONE controller handle.
+// (.claude/rules/archie-viewer-eager-closure.md).
 //
 // WHAT IT OWNS (the projection):
 //   - the ACTIVE READING id — the layer of an interpretive pass overlaid on the always-visible base
@@ -18,8 +17,7 @@
 //     cache and the repaint live behind the SAME handle, and setObject() runs before any surface
 //     mounts.
 //
-// THE LIFETIME RULES ARE CODE, NOT PROSE. The element's docblock used to describe them and was wrong
-// twice; this module asserts them:
+// THE LIFETIME RULES:
 //
 //   PERSIST ACROSS OBJECTS — the layer is EXHIBIT-scoped: `setObject(objectId)` re-binds the
 //   projection (notes + colours) to the next object while the ACTIVE READING stays put. A reader
@@ -36,7 +34,7 @@
 // stepping to the next object (V56)" / "a Reading does not follow you into another exhibit (V56)").
 
 import type { PortableExhibit, W3CAnnotation } from "@render/core";
-import { annotationsFor, readingColourById, BASE_MARK_COLOUR } from "./reader-chrome.js";
+import { annotationsFor, readingColourById } from "./reader-chrome.js";
 
 export interface ReadingLayerOptions {
   /** The exhibit this layer is scoped to. One layer per exhibit — see the header's reset rule. */

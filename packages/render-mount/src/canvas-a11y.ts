@@ -24,7 +24,7 @@
 // degrades to a no-op rather than throwing.
 
 /** The OSD canvas's accessible name. States the keys BECAUSE the canvas silently owns them (V25). */
-export const CANVAS_LABEL = "Deep-zoom image — arrow keys pan, plus and minus zoom";
+const CANVAS_LABEL = "Deep-zoom image — arrow keys pan, plus and minus zoom";
 
 /** Annotorious's own layers. Painted, never operable (WebGL: no per-shape node to focus). */
 const DECORATIVE_LAYER_SELECTORS = [
@@ -42,10 +42,10 @@ export interface A11yViewerLike {
  * Name the OSD canvas and drop Annotorious's decorative layers out of the tab order. Safe to call
  * more than once (a redraw can re-add a layer) and safe to call against a viewer that has neither.
  */
-export function applyCanvasA11y(viewer: A11yViewerLike, label: string = CANVAS_LABEL): void {
+export function applyCanvasA11y(viewer: A11yViewerLike): void {
   const canvas = viewer.canvas ?? viewer.element?.querySelector<HTMLElement>(".openseadragon-canvas") ?? null;
   if (canvas && !canvas.getAttribute("aria-label")) {
-    canvas.setAttribute("aria-label", label);
+    canvas.setAttribute("aria-label", CANVAS_LABEL);
     // `role="application"` would tell a screen reader to pass arrow keys straight through, which is
     // what OSD wants — but it also suppresses browse-mode entirely for everything inside, and the
     // overlays underneath ARE browsable controls. `img` is the honest role: this is a picture the

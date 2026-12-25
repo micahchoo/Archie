@@ -23,11 +23,11 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
+if (!arg("web", "") || !arg("work", "")) throw new Error("pass --web <published web tree> --work <working store>");
 const WEB = path.resolve(arg("web", ""));
 const WORK = path.resolve(arg("work", ""));
 const N = Number(arg("n", "20"));
 const SEED = Number(arg("seed", "20260727"));
-if (!WEB || !WORK) throw new Error("pass --web <published web tree> --work <working store>");
 
 const results = [];
 const record = (ok, label, detail) => { results.push({ ok, label, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${label} — ${detail}`); };

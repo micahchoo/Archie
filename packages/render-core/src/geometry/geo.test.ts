@@ -87,13 +87,6 @@ describe("regionPixelRect — Map extent → world-pixel rectangle", () => {
     expect(r.w).toBeGreaterThan(0);
     expect(r.h).toBeGreaterThan(0);
   });
-  it("pixel space is bounds-INDEPENDENT — re-framing the extent never moves a coordinate (Q8)", () => {
-    const p = { lng: 0.1, lat: 51.5 };
-    const wide = lngLatToPixel(p, d);
-    // lngLatToPixel reads only tileSize+maxZoom; bounds (the frame) cannot shift the pixel
-    expect(lngLatToPixel(p, { tileSize: 256, maxZoom: 6 })).toEqual(wide);
-    expect(regionPixelRect({ ...d, bounds: [-1, 51, 1, 52] }).w).not.toBe(regionPixelRect({ ...d, bounds: [-0.2, 51.4, 0.2, 51.6] }).w);
-  });
 });
 
 describe("geoInBounds — off-frame check (Q8)", () => {

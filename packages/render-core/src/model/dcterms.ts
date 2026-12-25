@@ -82,15 +82,10 @@ export const DCTERMS_PROPERTIES: readonly DctermsProperty[] = [
   P("accrualPeriodicity", "Accrual Periodicity", "The frequency with which items are added to a collection."),
   P("accrualPolicy", "Accrual Policy", "The policy governing the addition of items to a collection."),
   P("instructionalMethod", "Instructional Method", "A process the resource is designed to support (knowledge/attitudes/skills)."),
-] as const;
+];
 
 const byProperty = new Map(DCTERMS_PROPERTIES.map((p) => [p.property as string, p]));
 const byLowerLabel = new Map(DCTERMS_PROPERTIES.map((p) => [p.label.toLowerCase(), p]));
-
-/** Look up a dcterms property record by its prefixed name ("dcterms:creator"), or undefined. */
-export function dctermsProperty(property: string): DctermsProperty | undefined {
-  return byProperty.get(property);
-}
 
 /** The vocabulary's preferred display label for a prefixed name, or undefined for an unknown one. */
 export function dctermsLabel(property: string): string | undefined {
@@ -140,8 +135,8 @@ export const METADATA_EXCLUDED_PROPERTIES: ReadonlySet<string> = new Set([
 ]);
 
 /** The default field set offered per level (research asset §4 — Tropy generic / Omeka defaults,
- *  minus what Archie owns natively). Data for the coming picker UI; the pipeline itself accepts
- *  any non-excluded dcterms property. */
+ *  minus what Archie owns natively). Seeds the blank rows of the Studio metadata editor; the pipeline
+ *  itself accepts any non-excluded dcterms property. */
 export const DEFAULT_METADATA_FIELDS: Readonly<Record<"library" | "exhibit" | "object", readonly `dcterms:${string}`[]>> = {
   library: ["dcterms:creator", "dcterms:publisher", "dcterms:date", "dcterms:identifier"],
   exhibit: ["dcterms:creator", "dcterms:date", "dcterms:subject"],

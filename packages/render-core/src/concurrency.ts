@@ -32,7 +32,6 @@ export async function mapLimit<T, R>(
 ): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
-  let failure: unknown;
   let failed = false;
   const worker = async (): Promise<void> => {
     // Stop pulling new items the instant a sibling has failed — in-flight awaits finish naturally.
@@ -41,12 +40,11 @@ export async function mapLimit<T, R>(
       try {
         out[i] = await fn(items[i]!, i);
       } catch (e) {
-        if (!failed) { failed = true; failure = e; }
+        failed = true;
         throw e;
       }
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  if (failed) throw failure;
   return out;
 }

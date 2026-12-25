@@ -43,7 +43,7 @@ describe("collectionToRefs — P3 items", () => {
       p3CollectionRef("https://c/sub", "Sub"),
       p3ManifestRef("https://c/m2", "Manifest Two"),
     ]);
-    expect(collectionToRefs(doc, "https://c/root")).toEqual([
+    expect(collectionToRefs(doc)).toEqual([
       { id: "https://c/m1", kind: "manifest", label: "Manifest One" },
       { id: "https://c/sub", kind: "collection", label: "Sub" },
       { id: "https://c/m2", kind: "manifest", label: "Manifest Two" },
@@ -52,14 +52,14 @@ describe("collectionToRefs — P3 items", () => {
 
   it("omits label when the collection inlined none (SHOULD, not MUST)", () => {
     const doc = p3Collection("https://c/root", "Root", [p3ManifestRef("https://c/m1")]);
-    const refs = collectionToRefs(doc, "https://c/root");
+    const refs = collectionToRefs(doc);
     expect(refs).toEqual([{ id: "https://c/m1", kind: "manifest" }]);
     expect("label" in refs[0]!).toBe(false);
   });
 
   it("defaults a member with no type to a manifest", () => {
     const doc = p3Collection("https://c/root", "Root", [{ id: "https://c/m1", label: { none: ["Untyped"] } }]);
-    expect(collectionToRefs(doc, "https://c/root")[0]).toEqual({
+    expect(collectionToRefs(doc)[0]).toEqual({
       id: "https://c/m1",
       kind: "manifest",
       label: "Untyped",
@@ -77,7 +77,7 @@ describe("collectionToRefs — P2 shapes", () => {
         { "@id": "http://c/sub", "@type": "sc:Collection", label: "Sub" },
       ],
     };
-    expect(collectionToRefs(doc, "http://c/root")).toEqual([
+    expect(collectionToRefs(doc)).toEqual([
       { id: "http://c/m1", kind: "manifest", label: "M1" },
       { id: "http://c/sub", kind: "collection", label: "Sub" },
     ]);
@@ -90,7 +90,7 @@ describe("collectionToRefs — P2 shapes", () => {
       collections: [{ "@id": "http://c/sub", label: "Sub" }],
       manifests: [{ "@id": "http://c/m1", label: "M1" }],
     };
-    expect(collectionToRefs(doc, "http://c/root")).toEqual([
+    expect(collectionToRefs(doc)).toEqual([
       { id: "http://c/sub", kind: "collection", label: "Sub" },
       { id: "http://c/m1", kind: "manifest", label: "M1" },
     ]);
@@ -107,15 +107,15 @@ describe("collectionToRefs — P2 shapes", () => {
       collections: [{ "@id": "http://c/sub", label: "Sub (dup)" }],
       manifests: [{ "@id": "http://c/m1", label: "M1 (dup)" }],
     };
-    expect(collectionToRefs(doc, "http://c/root")).toEqual([
+    expect(collectionToRefs(doc)).toEqual([
       { id: "http://c/m1", kind: "manifest", label: "M1" },
       { id: "http://c/sub", kind: "collection", label: "Sub" },
     ]);
   });
 
   it("returns [] for a non-object", () => {
-    expect(collectionToRefs(null, "u")).toEqual([]);
-    expect(collectionToRefs("nope", "u")).toEqual([]);
+    expect(collectionToRefs(null)).toEqual([]);
+    expect(collectionToRefs("nope")).toEqual([]);
   });
 });
 

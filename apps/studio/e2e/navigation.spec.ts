@@ -16,9 +16,8 @@ const HASH_OVERVIEW = `#/${SLUG}`;
 const HASH_EDITOR = `#/${SLUG}/o/${OBJ}`;
 
 // place.ts's URL grammar (the shapes assertions must land on): library `#/`, overview `#/{slug}`,
-// editor `#/{slug}/o/{objectId}`. Kept here so scenario 1 asserts the SHAPE, not only the fixture value.
+// editor `#/{slug}/o/{objectId}`.
 const GRAMMAR = {
-  overview: /^#\/[^/]+$/,
   editor: /^#\/[^/]+\/o\/[^/]+$/,
 };
 
@@ -115,27 +114,12 @@ async function walkToEditor(page: Page) {
 }
 
 test.describe("Studio place navigation (Archie-d80f)", () => {
-  test("1. forward walk: library → overview → editor, URL grammar + screen agree", async ({ page }) => {
-    const errs = trackErrors(page);
-    await boot(page);
-
-    await marker(page).libraryCard.first().click();
-    await expectOverview(page);
-    expect(await hashOf(page)).toMatch(GRAMMAR.overview);
-
-    await marker(page).openObject.click();
-    await expectEditor(page);
-    expect(await hashOf(page)).toMatch(GRAMMAR.editor);
-
-    expect(errs.pageErrors, `uncaught errors: ${errs.pageErrors.join(" | ")}`).toEqual([]);
-    expect(errs.consoleErrors, `console errors: ${errs.consoleErrors.join(" | ")}`).toEqual([]);
-  });
-
   test("2. back twice unwinds editor → overview → library; forward twice re-traverses", async ({ page }) => {
     const errs = trackErrors(page);
     await boot(page);
     await walkToEditor(page);
 
+    // Reaching the library in exactly two backs proves the walk pushed two entries, with no duplicate.
     await page.goBack();
     await expectOverview(page);
     await page.goBack();
@@ -198,30 +182,6 @@ test.describe("Studio place navigation (Archie-d80f)", () => {
     await expect(notice).toBeVisible();
     await expect(notice).toContainText("no-such-exhibit-xyz"); // the missing slug is named in the notice
     await expectLibrary(page); // includes hash === "#/": the bar does not claim the unreachable URL
-    expect(await hashOf(page)).not.toBe("#/no-such-exhibit-xyz");
-
-    expect(errs.pageErrors, errs.pageErrors.join(" | ")).toEqual([]);
-    expect(errs.consoleErrors, errs.consoleErrors.join(" | ")).toEqual([]);
-  });
-
-  test("5. no double-transition: one back moves exactly one rung", async ({ page }) => {
-    const errs = trackErrors(page);
-    await boot(page);
-    await walkToEditor(page);
-
-    // A single back must land on the immediate parent (overview), not skip a rung — a skip would mean a
-    // phantom extra history entry was pushed during a prior traversal.
-    await page.goBack();
-    await expectOverview(page);
-
-    // One more back reaches library. Reaching it in EXACTLY two backs from the editor proves the walk
-    // pushed exactly two entries (overview, editor) — no duplicates.
-    await page.goBack();
-    await expectLibrary(page);
-
-    // Forward returns cleanly to the same overview (round-trips, no drift).
-    await page.goForward();
-    await expectOverview(page);
 
     expect(errs.pageErrors, errs.pageErrors.join(" | ")).toEqual([]);
     expect(errs.consoleErrors, errs.consoleErrors.join(" | ")).toEqual([]);

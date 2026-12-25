@@ -6,11 +6,8 @@ test("FLOW-029 shows saved Studio work in the same-origin Viewer live source", a
   const note = `Live source note ${Date.now()}`;
   await page.goto("http://localhost:5173/studio/#/voynich-rosettes/o/ex-voynich.o9");
   await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
-  const keepCopy = page.getByRole("button", { name: "Keep a copy" });
-  if (await keepCopy.count()) {
-    await keepCopy.click();
-    await expect(page).toHaveURL(/voynich-rosettes-copy/);
-  }
+  await page.getByRole("button", { name: "Keep a copy" }).click();
+  await expect(page).toHaveURL(/voynich-rosettes-copy/);
   await page.goto("http://localhost:5173/studio/#/voynich-rosettes-copy/o/ex-voynich.o9");
   await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
   await page.getByRole("button", { name: /Whole image/ }).click();

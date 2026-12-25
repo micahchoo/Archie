@@ -46,7 +46,6 @@ test('STU-ANN-005A/B and STU-ANN-012A-F reading management', async ({ page }) =>
   const emptyNew = reopened.getByRole('textbox', { name: 'New reading name' });
   await emptyNew.fill('   ');
   await expect(reopened.getByRole('button', { name: /Add/i })).toBeDisabled();
-  const readingId = await reopened.getByRole('textbox', { name: 'Reading name', exact: true }).getAttribute('data-reading-id').catch(() => null);
   await reopened.getByRole('button', { name: 'Done' }).click();
   const note = page.locator('.note-editor-region'); await expect(note).toBeVisible();
   const readingSelect = note.getByRole('combobox', { name: 'Reading' });

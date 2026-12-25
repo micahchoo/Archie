@@ -7,7 +7,7 @@
 // opt-in cascade (child borrows parent) resolves in the later `inherit` phase, not here.
 
 import type { RightsFields } from "../model/model.js";
-import { langMap, type IIIFRightsProps } from "./presentation.js";
+import { langMap, unLang, type IIIFRightsProps } from "./presentation.js";
 import { metadataProps, metadataFromIIIF } from "./metadata.js";
 
 /** Default `requiredStatement` label when the author leaves it blank (CONTEXT Q3). */
@@ -15,7 +15,8 @@ export const DEFAULT_ATTRIBUTION_LABEL = "Attribution";
 
 /** A selectable license (the Studio picker is an approved-URI list, not free text — IIIF `rights`
  *  must be a CC / RightsStatements.org URI; CONTEXT Q3). One source of truth for the Studio picker
- *  AND the Viewer's URI→label display. CC = canonical https; RightsStatements.org = canonical http. */
+ *  AND the Viewer's URI→label display. Both the CC and RightsStatements.org URIs use the http
+ *  form; licenseLabel matches exactly. */
 export interface LicenseOption {
   /** The IIIF `rights` URI, or "" for the no-license sentinel. */
   uri: string;
@@ -63,11 +64,6 @@ export function rightsProps(fields: RightsFields | undefined): IIIFRightsProps {
   // Descriptive metadata (Archie-c6bf): display pairs + the lossless archieMetadata extension —
   // emitted only when entries exist (byte-stable when absent, same contract as the fields above).
   return { ...out, ...metadataProps(fields) };
-}
-
-/** First value of a IIIF language map (Archie writes single-language `none` maps). */
-function unLang(m: { [k: string]: string[] }): string {
-  return Object.values(m)[0]?.[0] ?? "";
 }
 
 /**

@@ -4,8 +4,7 @@
   // Exhibit-layout orchestrator (v1: Single + Grid + Narrative). Loads the exhibit from the PUBLISHED
   // form (published.ts: publish → read back as a consumer) — so the Viewer renders what the publish
   // pipeline emits. The layout DECISION comes from `@render/core` `resolveLayout`: sections ⇒
-  // narrative; >1 object ⇒ grid; else single. Sections come from sample-data `sectionsFor` (the
-  // authored prose-spine; round-tripping them through manifest Ranges is a follow-up).
+  // narrative; >1 object ⇒ grid; else single.
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
   import {
@@ -116,7 +115,7 @@
   onMount(async () => {
     try {
       const d = await loadPublishedExhibit(slug);
-      const secs = d.sections; // narrative spine round-tripped from the published manifest (was sample-data sectionsFor)
+      const secs = d.sections; // narrative spine round-tripped from the published manifest
       const exhibit: Exhibit = {
         id: asExhibitId(`ex-${slug}`), slug, title: d.title, objects: d.objects,
         ...(secs.length ? { sections: secs } : {}),
@@ -142,9 +141,7 @@
           // Object-announce (4.4): the cited object isn't in the exhibit — degrade to the overview, but
           // SAY SO (the note path's honest "couldn't find that" chrome), never silently.
           objectMissing = true;
-          chromeVisible = true;
-          normalizeAddressToExhibit(); // V4 — don't leave the dead object id in the address bar
-          setTimeout(() => (chromeVisible = false), 8000);
+          announceMiss();
         }
       }
 
@@ -155,9 +152,7 @@
         if (idx !== null) arrivedSection = idx;
         else {
           sectionMissing = true;
-          chromeVisible = true;
-          normalizeAddressToExhibit(); // V4 — same for a dead section id
-          setTimeout(() => (chromeVisible = false), 8000);
+          announceMiss();
         }
       }
       status = "ready";
@@ -177,10 +172,6 @@
     }
   });
 
-  // The selection seam (A0): resolve a note id to its owner+reading and apply the land-in-context state
-  // (active reading · selected object · arrived note · arrival chrome). Called from onMount for a deep
-  // link AND exposed for imperative use — the search overlay (Q-4) and keyboard index (Q-5) jump to a
-  // note by calling this, so every "go to this note" path lands identically. No-ops before load (no data).
   /**
    * V4 (Archie-4635): a missed target degraded the VIEW but left the dead address in the bar — so a reader
    * who copied the URL propagated the broken link they'd just been rescued from, and every reload re-fired
@@ -189,12 +180,18 @@
    * `replaceState`, NOT `location.hash =`, for two reasons: assigning the hash fires `hashchange`, which
    * remounts this component through the shell's `{#key}` and would wipe the very notice being raised; and
    * replaceState leaves no history entry, so Back returns where the reader came from instead of bouncing
-   * off the dead target. The shell's slug rung (`degradeToGallery`) now uses the same policy — before this,
-   * that rung rewrote the address while these three did not, which is the inconsistency V4 names.
+   * off the dead target. The shell's slug rung (`degradeToGallery`) uses the same policy.
    */
   function normalizeAddressToExhibit() {
     const want = address({ view: "exhibit", slug });
     if (location.hash !== want) history.replaceState(null, "", want);
+  }
+
+  /** V4 — announce a missed cite target and drop its dead id from the address. */
+  function announceMiss() {
+    chromeVisible = true;
+    normalizeAddressToExhibit();
+    setTimeout(() => (chromeVisible = false), 8000);
   }
 
   /**
@@ -295,7 +292,7 @@
     const s = citeSubject;
     // The link is READ from the live address, never re-derived: two derivations of "where am I"
     // drift, and then one of them is wrong. `locus` is what was just written there.
-    const url = typeof location !== "undefined" ? location.href : (locus ?? "");
+    const url = location.href;
     const { text } = citationFor({
       title: s.title,
       ...(s.type !== "webpage" && data?.title ? { containerTitle: data.title } : {}),
@@ -306,6 +303,10 @@
     return { label: s.title, link: url, citation: text, contentState: citeContentState };
   });
 
+  // The selection seam (A0): resolve a note id to its owner+reading and apply the land-in-context state
+  // (active reading · selected object · arrived note · arrival chrome). Called from onMount for a deep
+  // link AND exposed for imperative use — the search overlay (Q-4) and keyboard index (Q-5) jump to a
+  // note by calling this, so every "go to this note" path lands identically. No-ops before load (no data).
   function arriveAtNote(targetNote: string) {
     if (!data || !layout) return;
     const arrival = locate(targetNote, data, layout.objects);
@@ -327,9 +328,7 @@
       // outlive their targets. Don't strand a link-follower silently (#8): still raise the arrival
       // chrome, honestly, and land them on the exhibit instead of somewhere generic with no word.
       linkMissing = true;
-      chromeVisible = true;
-      normalizeAddressToExhibit(); // V4 — and for a dead note id
-      setTimeout(() => (chromeVisible = false), 8000);
+      announceMiss();
     }
   }
 
@@ -386,8 +385,6 @@
   // Canvas IRI from the published manifest (SNAG fix — matches annotation targets for any publish
   // origin); falls back to the demo BASE reconstruction only if the map lacks it.
   const canvasIdOf = (objectId: string): string => data?.canvasIdByObject[objectId] ?? canvasIdFor(slug, objectId);
-  // The reading projections (annotationsOf / readingCountOf / readingColourById / readingStyleOf /
-  // frameFor — the style minting) all live on the reading session (reading-session.svelte.ts).
 
   // Rights/credit (Q5): the Viewer renders ALREADY-RESOLVED published values and never re-runs the
   // opt-in cascade (that collapsed at publish) — so the exhibit chrome shows the exhibit's own credit and
@@ -640,20 +637,9 @@
        existed to keep those three surfaces off each other and off the image. Siblings in a row cannot
        overlap, so the reservation has nothing left to do.
 
-       PRIOR ART, corrected 2026-07-26 — tropy is the COUNTER-example, not the supporting one. An
-       earlier version of this comment read tropy's `hasOverlayToolbar = false`
-       (`esper/container.js:11`) as its default and claimed the same posture. That `:11` is a React
-       default-PARAMETER fallback; the prop is always passed explicitly (`item/container.js:106` ←
-       `:43-46`), `reducers/settings.js:38` sets it from `ARGS.frameless`, and `main/tropy.js:59`
-       defaults `frameless: true`. Tropy ships overlay toolbars ON. Its header's BASE rule is
-       `flex: 0 0 auto; position: relative` (`_esper.scss:174-175`) — the `position: absolute` at
-       `:179-184` is class-gated on `.esper.overlay-mode`, applied at `esper/container.js:36-40`; cited
-       unconditionally it would die the moment a reader opened line 175. It had this
-       exact choice and took the other branch. The supporting citation is clover-iiif, which docks its
-       item strip below the canvas as flow siblings (`Content.tsx:128-146`) — see ADR-0019's layout
-       row for the full reading. -->
+       Prior art: clover-iiif docks its item strip below the canvas as flow siblings; tropy is the
+       counter-example. See ADR-0019, layout row. -->
   <div class="chrome-dock">
-    <!-- Cite affordance (V102, Archie-3ea1). -->
     <button class="cite-trigger" onclick={() => (citeOpen = true)} aria-label="Cite this view">
       <span class="mark" aria-hidden="true">❝</span><span class="lbl">Cite</span>
     </button>
@@ -783,9 +769,7 @@
   .to-read:hover { color: var(--accent-2); }
   .to-read .back-mark { font-size: 1.05rem; line-height: 1; }
 
-  /* Cold-arrival chrome — a soft warm-paper toast; understated, fades, not a gate. Sits just BELOW the
-     top-bar band (--topbar-h): at top:space-5 it landed on the centered carousel when a deep-link opened
-     a multi-object exhibit (both centered) — now it clears it and stacks under it. */
+  /* Cold-arrival chrome — a soft warm-paper toast; understated, fades, not a gate. */
   .arrival {
     position: fixed; z-index: 30; top: var(--space-3); left: 50%; transform: translateX(-50%);
     display: flex; align-items: center; gap: var(--space-3); cursor: pointer;
@@ -798,16 +782,8 @@
     letter-spacing: 0; text-transform: none;
   }
   /* Finder trigger — a quiet warm-paper pill, the discoverable home for the ⌘K / `/` accelerators.
-     Recedes (canvas inks, connector-blue hover) so the read stays the star.
-
-     V22 (Archie-40fe) is HISTORY, and worth keeping as a record of why this is a flow child now: as a
-     fixed pill at `bottom: var(--space-5)` it sat INSIDE the filmstrip band — measured rect
-     (1102,748)–(1260,780) against frames running y 706–800, covering two of twelve including the
-     exhibit's only audio object, i.e. the one a reader is most likely hunting for. The strip does not
-     scroll at 12 items, so those frames could not be moved out from under it. The fix then was a
-     measured `--strip-h` reservation; the fix now is that the pill and the strip are siblings in a row
-     and neither can be on top of the other. */
-  .finder-trigger {
+     Recedes (canvas inks, connector-blue hover) so the read stays the star. */
+  .cite-trigger, .finder-trigger {
     flex: none; align-self: center;
     display: inline-flex; align-items: center; gap: var(--space-2);
     padding: var(--space-2) var(--space-4);
@@ -817,20 +793,8 @@
     font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); letter-spacing: 0.04em;
     transition: color 160ms ease;
   }
-  .finder-trigger:hover { color: var(--accent-2); }
-  /* Beside the finder pill in the same docked bar — the leading end of the row. */
-  .cite-trigger {
-    flex: none; align-self: center;
-    display: inline-flex; align-items: center; gap: var(--space-2);
-    padding: var(--space-2) var(--space-4);
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary);
-    border: none; border-radius: var(--radius-md); cursor: pointer;
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); letter-spacing: 0.04em;
-    transition: color 160ms ease;
-  }
-  .cite-trigger:hover { color: var(--accent-2); }
-  .cite-trigger .mark { font-size: 1rem; line-height: 1; }
-  .finder-trigger .glass { font-size: 1rem; line-height: 1; }
+  .cite-trigger:hover, .finder-trigger:hover { color: var(--accent-2); }
+  .cite-trigger .mark, .finder-trigger .glass { font-size: 1rem; line-height: 1; }
   .finder-trigger .kbd { font-family: var(--font-mono), monospace; font-size: 0.65rem; letter-spacing: 0.1em; color: var(--ink-canvas-muted); }
 
   .arrival .seal { color: var(--accent-2); font-size: 1rem; }

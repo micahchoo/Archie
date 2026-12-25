@@ -6,7 +6,7 @@
    Three models:
      .model.drill  — drill-down containment explorer (data in <script class="drill-data">)
      .model.flip   — grid ⇄ narrative "front door" flipper
-     .spine.interactive — click a stage to expand its motivation
+     .pipeline     — tap a journey step to show its purpose
 */
 
 (function () {
@@ -86,13 +86,6 @@
     render();
   }
 
-  /* ---- interactive journey spine ---- */
-  function wireSpine(spine) {
-    spine.querySelectorAll(":scope > li").forEach(function (li) {
-      li.addEventListener("click", function () { li.classList.toggle("open"); });
-    });
-  }
-
   /* ---- journey pipeline (tap a step → show its purpose) ---- */
   function wirePipeline(root) {
     var steps = Array.prototype.slice.call(root.querySelectorAll(".pstep"));
@@ -105,28 +98,9 @@
     });
   }
 
-  /* ---- Simple ⇄ Advanced level toggle (persisted across lessons) ---- */
-  var LEVEL_KEY = "archie-learn-level";
-  function wireLevel(toggle) {
-    var btns = Array.prototype.slice.call(toggle.querySelectorAll("button"));
-    function apply(level) {
-      document.body.setAttribute("data-level", level);
-      btns.forEach(function (b) { b.classList.toggle("on", b.dataset.level === level); });
-      try { localStorage.setItem(LEVEL_KEY, level); } catch (e) {}
-    }
-    btns.forEach(function (b) {
-      b.addEventListener("click", function () { apply(b.dataset.level); });
-    });
-    var saved = "simple";
-    try { saved = localStorage.getItem(LEVEL_KEY) || "simple"; } catch (e) {}
-    apply(saved);
-  }
-
   function init() {
-    document.querySelectorAll(".level-toggle").forEach(wireLevel);
     document.querySelectorAll(".model.drill").forEach(wireDrill);
     document.querySelectorAll(".model.flip").forEach(wireFlip);
-    document.querySelectorAll(".spine.interactive").forEach(wireSpine);
     document.querySelectorAll(".pipeline").forEach(wirePipeline);
   }
 

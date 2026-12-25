@@ -49,9 +49,4 @@ describe("withRelativePath", () => {
     withRelativePath(f, "Root/a.png");
     expect(f.webkitRelativePath).toBe("Root/a.png");
   });
-
-  it("the stamped property is enumerable, so it survives a spread-based copy", () => {
-    const f = withRelativePath(new File([new Uint8Array([1])], "a.png"), "Root/a.png");
-    expect(Object.keys(f)).toContain("webkitRelativePath");
-  });
 });

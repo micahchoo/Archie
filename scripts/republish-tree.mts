@@ -85,7 +85,6 @@ async function readPyramid(dir: FsDirectory): Promise<Map<string, Blob>> {
 }
 
 async function main(): Promise<void> {
-  // The source tree straight off disk through the node:fs backend — no memory round-trip.
   // preservePublishFields (loadLibrary's lossless-on-request): the DZI descriptor + baked-thumbnail
   // ref ride through on the objects, so publish can REUSE them (see the header) — no manifest walk
   // for `archie:tileSource`, no objId↔asset join table, no thumbnail presence stamping. The DEFAULT
@@ -127,8 +126,7 @@ async function main(): Promise<void> {
   };
 
   const bundle = NO_VIEWER ? undefined : await embedBundle();
-  // Publish straight to disk through the node:fs backend — no memory-tree-then-dump step. The
-  // destination is cleared first so stale files from an earlier run cannot linger in the tree.
+  // The destination is cleared first so stale files from an earlier run cannot linger in the tree.
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
   const out = new NodeFilesystem(OUT);

@@ -1,4 +1,4 @@
-// exhibit-session.svelte.ts (ledgers/ANTIPATTERN-SWEEP-2026-07-19.md real defect 2 / Archie-94b6):
+// exhibit-session.svelte.ts (Archie-94b6):
 // a characterization test for the atomic `open()` transition. The module's own header comment says
 // it exists SPECIFICALLY to fix a partial-state-visibility bug ("the old inline openExhibit
 // interleaved 7 mutations across 2 awaits — partial states visible"). This test pins the invariant
@@ -6,11 +6,6 @@
 // session/annDir/storeReady triple — reads mid-transition see only the OLD triple, reads after
 // open() settles see only the NEW one, landed together. It also pins what happens when open() fails
 // partway through (does state stay on the OLD coherent triple, or does it partially move?).
-//
-// No live bug is known here (the sweep read the ordering in full and found it correct) — this is a
-// coverage gap being closed, not a fix. If any assertion below turns up behavior that actually
-// VIOLATES the invariant, it is pinned as-is (characterization, not correction) and flagged in the
-// handoff, per the ticket.
 //
 // Observational limit (review, Archie-94b6): these are black-box tests — they can only observe at
 // await suspension points that ALREADY exist in open(). A mutation that introduces a NEW await

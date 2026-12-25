@@ -14,9 +14,9 @@
 // loopback. It is therefore structurally the desktop folder sink, with a different transport.
 //
 // WHAT THAT COSTS, stated so the numbers can be read honestly: HTTP framing per file is not free, and
-// the publish wall-clock reported through this sink INCLUDES it. `thousand.mjs` measures the same
-// publish into an in-page `MemoryFilesystem` as a paired control, so the transport's share is a
-// DIFFERENCE rather than a guess (.claude/rules/perf-measure-the-flow.md).
+// the publish wall-clock reported through this sink INCLUDES it. `publish.ts` (its CONTROL block)
+// measures the same publish into an in-page `MemoryFilesystem` as a paired control, so the
+// transport's share is a DIFFERENCE rather than a guess (.claude/rules/perf-measure-the-flow.md).
 //
 // Protocol (deliberately dumb — every request is one file):
 //   PUT  /w/<rel-path>   body = bytes           -> write, creating parents
@@ -24,13 +24,12 @@
 //   HEAD /r/<rel-path>                          -> 200 + content-length, or 404
 //   DELETE /w/<rel-path>                        -> remove (recursive), 404-tolerant
 //   GET  /ls/<rel-path>                         -> JSON [{name, kind}] of a directory, or 404
-//   GET  /stats                                 -> {writes, bytes} since boot
 import { createServer } from "node:http";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
-/** Start the sink. `root` must exist. Returns { port, stop, stats }. */
+/** Start the sink; `root` is created if missing. Returns { port, stop, stats }. */
 export async function startSink(root, port) {
   await fsp.mkdir(root, { recursive: true });
   const stats = { writes: 0, bytes: 0, reads: 0 };
@@ -58,11 +57,6 @@ export async function startSink(root, port) {
     try {
       if (req.method === "OPTIONS") { res.writeHead(204, cors).end(); return; }
       const url = req.url ?? "/";
-
-      if (url === "/stats") {
-        res.writeHead(200, { ...cors, "content-type": "application/json" }).end(JSON.stringify(stats));
-        return;
-      }
 
       if (req.method === "PUT" && url.startsWith("/w/")) {
         const abs = resolveRel(url, "/w/");

@@ -8,13 +8,9 @@
 import {
   AnnotationSession, WORKING_IRI_BASE,
   type Section, type W3CBody, type ClientId,
-  type WorkingExhibitMeta,
+  type AObject, type WorkingExhibitMeta,
   timeFragmentValue, mediaFragmentValue, fragmentSelector, canvasIdFor,
 } from "@render/core";
-// The canonical authored-structure type is core's WorkingExhibitMeta (store.ts re-exports it as
-// ExhibitMeta). Reference the core type directly here so DEFAULT_EXHIBITS' Map basemap object — whose
-// `tileSource` lives on WorkingObjectMeta — types cleanly regardless of store.ts's re-export shape.
-type ExhibitMeta = WorkingExhibitMeta;
 import { atlasTitle, atlasSummary, atlasRights, atlasReadings, atlasObjects, atlasNotes } from "../../viewer/fixtures/atlas.js";
 import { voynichObjects, voynichNotes, voynichReadings, voynichReadingNotes, voynichAvNotes, voynichWholeObjectNotes, voynichPolygonNotes, voynichMediaNotes, polygonSelectorValue, voynichSections } from "../../viewer/fixtures/voynich.js";
 // The geo-annotation prototype's content lives in the SHARED fixture (single source of truth, §A) — the
@@ -53,15 +49,16 @@ export const polySel = (canvas: string, points: string) => ({
 
 // §B object set: 11 IIIF-direct images + 1 sound (o12). Spread width/height/mediaType/duration
 // conditionally — o12 (sound) carries no dims, and exactOptionalPropertyTypes forbids `width: undefined`.
-const voynichObjMeta = voynichObjects.map((o) => ({ id: o.id, source: o.source, label: o.label, ...(o.width !== undefined ? { width: o.width } : {}), ...(o.height !== undefined ? { height: o.height } : {}), ...(o.mediaType ? { mediaType: o.mediaType } : {}), ...(o.duration !== undefined ? { duration: o.duration } : {}) }));
+const objMeta = (o: AObject) => ({ id: o.id, source: o.source, label: o.label, ...(o.width !== undefined ? { width: o.width } : {}), ...(o.height !== undefined ? { height: o.height } : {}), ...(o.mediaType ? { mediaType: o.mediaType } : {}), ...(o.duration !== undefined ? { duration: o.duration } : {}) });
+const voynichObjMeta = voynichObjects.map(objMeta);
 // Sampler object set: sv1 (video) + sa1 (sound). WorkingObjectMeta has no `format` field, so carry only
 // mediaType/duration — `mediaType === "video"` is the load-bearing field that opens sv1 in AvEditor's
 // VIDEO (frame-draw) mode.
-const samplerObjMeta = samplerObjects.map((o) => ({ id: o.id, source: o.source, label: o.label, ...(o.width !== undefined ? { width: o.width } : {}), ...(o.height !== undefined ? { height: o.height } : {}), ...(o.mediaType ? { mediaType: o.mediaType } : {}), ...(o.duration !== undefined ? { duration: o.duration } : {}) }));
+const samplerObjMeta = samplerObjects.map(objMeta);
 
 // The default exhibits on first run: the imported Voynich manuscript (../../viewer/src/voynich.ts),
 // one shared seed rendered three ways (rosettes / grid / narrative), the atlas, and the geo-map.
-export const DEFAULT_EXHIBITS: ExhibitMeta[] = [
+export const DEFAULT_EXHIBITS: WorkingExhibitMeta[] = [
   // THE THREE-LAYOUT EXERCISE — one shared seed (../../viewer/src/voynich.ts), three exhibits, each a
   // different Archie layout. The authored readings/sections come from the SHARED voynich.ts (§G / ADR-0007).
   // seedVersion forces the onMount reconcile to treat a pre-exercise persisted copy as STALE and reseed
@@ -123,17 +120,17 @@ function seededVoynich(author: ClientId, slug: string, opts: { objectIds?: Set<s
       s.createNote({ target: timeSel(canvasIdFor(BASE, slug, "ex-voynich.o12"), start, end), body, ...(a.reading ? { reading: a.reading } : {}) });
     }
   }
-  // Whole-object (Object-level) Notes — a BARE canvas IRI target string, no selector (ADR-0018). Seeded
-  // LAST so existing notes are unchanged; the Studio frames the whole object like the published Viewer.
+  // Whole-object (Object-level) Notes — a BARE canvas IRI target string, no selector (ADR-0018). The Studio
+  // frames the whole object like the published Viewer.
   for (const n of voynichWholeObjectNotes) {
     if (!keep(n.objectId)) continue;
     s.createNote({ target: canvasIdFor(BASE, slug, n.objectId), body: [{ type: "TextualBody", value: n.comment, purpose: "commenting" }] });
   }
-  // POLYGON regions (Archie-f4fb) — the SvgSelector analogue of rectSel above. Seeded LAST, matching
-  // sample-data.ts's append order, so the Studio session and the published bake carry the same notes in
-  // the same order. THE CARRY CONTRACT: `VoynichPolygonNote` is read HERE and in
-  // `apps/viewer/fixtures/sample-data.ts` — a field only one of them carries is a silent seed
-  // divergence, which is why `reading` is spread on both sides.
+  // POLYGON regions (Archie-f4fb) — the SvgSelector analogue of rectSel above. Seeded after the
+  // whole-object notes, matching sample-data.ts's append order, so the Studio session and the
+  // published bake carry the same notes in the same order. THE CARRY CONTRACT:
+  // `VoynichPolygonNote` is read HERE and in `apps/viewer/fixtures/sample-data.ts` — a field only one
+  // of them carries is a silent seed divergence, which is why `reading` is spread on both sides.
   for (const n of voynichPolygonNotes) {
     if (!keep(n.objectId)) continue;
     s.createNote({

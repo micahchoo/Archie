@@ -12,11 +12,11 @@ import { ZipFilesystem } from "./zip.js";
 import type { Filesystem } from "./seam.js";
 
 // ZipStreamFilesystem — the WRITE-THROUGH streaming .archie.zip sink (SCALE LARGE-MEDIA-MEMORY-CEILING
-// A). Unlike ZipFilesystem (whole tree in a Map, serialized after), this feeds each file into an
-// fflate Zip as it closes and RELEASES media bytes immediately. These tests pin the byte production +
+// A). Unlike ZipFilesystem (whole tree in a Map, serialized after), this hand-writes each
+// file's zip entry as it closes and RELEASES media bytes immediately. These tests pin the byte production +
 // the memory-release contract headlessly; the browser file-handle sink is verified in the browser.
 
-/** A sink that concatenates every emitted chunk (fflate may reuse buffers → copy each) and records
+/** A sink that concatenates every emitted chunk (copying each) and records
  *  the event order, so we can assert close() fires only after the writes have drained. */
 function collector() {
   const chunks: Uint8Array[] = [];
@@ -46,7 +46,6 @@ function collector() {
   };
 }
 
-const enc = (s: string) => new TextEncoder().encode(s);
 /** Mirror site.ts writeJson/writeText: STRUCTURAL files are written as STRINGS (→ retained for read-back). */
 async function writeText(fs: Filesystem, path: string, text: string): Promise<void> {
   const parts = path.split("/");
@@ -108,7 +107,7 @@ describe("ZipStreamFilesystem — write-through streaming zip sink", () => {
   it("interleaved CONCURRENT writes serialize into a valid archive with contiguous entries", async () => {
     const c = collector();
     const fs = new ZipStreamFilesystem(c.sink);
-    // Fan writes out concurrently (as the concurrent publishLibrary will), each yielding microtasks
+    // Fan writes out concurrently (as the concurrent publishLibrary does), each yielding microtasks
     // between getFile/write/close so their commits genuinely interleave at the queue.
     const N = 24;
     await Promise.all(
@@ -141,9 +140,6 @@ describe("ZipStreamFilesystem — write-through streaming zip sink", () => {
     await writeBin(fs, "voynich/f1_files/0/0_0.jpg", new Uint8Array(120_000)); // DZI tile → released
 
     const retained = fs.retainedPaths();
-    expect(retained).toContain("voynich/manifest.json"); // read-back surface keeps structural JSON
-    expect(retained).not.toContain("voynich/assets/big.jpg"); // media ref dropped
-    expect(retained).not.toContain("voynich/f1_files/0/0_0.jpg");
     // The retained surface is structural-only — its footprint is independent of media volume.
     expect(retained).toEqual(["voynich/manifest.json"]);
     await fs.finish();
@@ -203,8 +199,8 @@ describe("ZipStreamFilesystem — write-through streaming zip sink", () => {
   // The real acceptance criterion (Archie-1cf0): the 65,535-entry classic-ZIP ceiling is gone at
   // PRODUCTION scale, not just under an injected tiny limit — and the result is readable back through
   // the repo's own untrusted-open path (ZipFilesystem.fromZip / the Filesystem seam), not merely by
-  // fflate's raw unzipSync. 66,001 tiny entries is cheap in CI; a >4 GiB archive is not (that dimension
-  // is documented, not tested here — see the byte-cap test above and zip.ts's ZIP_FORMAT_LIMITS doc).
+  // fflate's raw unzipSync. 66,001 tiny entries is cheap in CI; a real >4 GiB archive is not, so the
+  // byte dimension is tested below with an injected threshold (see also zip.ts's ZIP_FORMAT_LIMITS doc).
   it("Archie-1cf0: 66,001 entries — past the classic 65,535 cap for real — round-trip via ZipFilesystem.fromZip", async () => {
     const c = collector();
     const fs = new ZipStreamFilesystem(c.sink); // production ZIP_FORMAT_LIMITS — the real 65,535 threshold
@@ -259,15 +255,6 @@ describe("ZipStreamFilesystem — write-through streaming zip sink", () => {
     const assets = await (await root.getDirectory("ex")).getDirectory("assets");
     expect(Array.from(new Uint8Array(await (await assets.getFile("m0.bin")).readable()))).toEqual(Array.from(m0));
     expect(Array.from(new Uint8Array(await (await assets.getFile("m1.bin")).readable()))).toEqual(Array.from(m1));
-  });
-
-  it("format guard: a full stream at the production limits is untouched (round-trips)", async () => {
-    const c = collector();
-    const fs = new ZipStreamFilesystem(c.sink); // default ZIP_FORMAT_LIMITS
-    await writeText(fs, "ex/manifest.json", '{"ok":true}');
-    await writeBin(fs, "ex/assets/m.bin", new Uint8Array(10_000));
-    await fs.finish();
-    expect(Object.keys(unzipSync(c.bytes()))).toHaveLength(2);
   });
 });
 
@@ -373,9 +360,30 @@ describe("buildLocalHeader — Archie-1cf0 byte dimension", () => {
     expect(edv.getBigUint64(12, true)).toBe(BigInt(size));
   });
 
-  it("sets the UTF-8 flag bit (0x0800) only when the name needed it — the caller's own check", () => {
+  it("writes the caller's general-purpose flag into the local header", () => {
     const h = buildLocalHeader(new TextEncoder().encode("a.bin"), 0x0800, 10, 0, 0, 0xffff_ffff);
     expect(decodeLocalHeader(h).flag).toBe(0x0800);
+  });
+
+  it("a streamed entry sets the UTF-8 flag bit (0x0800) only when its name is non-ASCII", async () => {
+    const c = collector();
+    const fs = new ZipStreamFilesystem(c.sink);
+    await writeText(fs, "ex/é.json", '{"accent":true}');
+    await writeText(fs, "ex/a.json", '{"accent":false}');
+    await fs.finish();
+
+    const bytes = c.bytes();
+    const first = decodeLocalHeader(bytes);
+    expect(first.name).toBe("ex/é.json");
+    expect(first.flag & 0x0800).toBe(0x0800);
+    const second = decodeLocalHeader(bytes.subarray(30 + first.nameLen + first.extraLen + first.compressedSize));
+    expect(second.name).toBe("ex/a.json");
+    expect(second.flag & 0x0800).toBe(0);
+
+    const ex = await (await ZipFilesystem.fromZip(bytes).root()).getDirectory("ex");
+    const read = async (name: string) => new TextDecoder().decode(await (await ex.getFile(name)).readable());
+    expect(await read("é.json")).toBe('{"accent":true}');
+    expect(await read("a.json")).toBe('{"accent":false}');
   });
 });
 

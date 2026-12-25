@@ -20,7 +20,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { sleep, PLATE_SELECTOR, settle, launchPersistentProfile, ensureStudioServer } from "./lib/driver.mjs";
+import { sleep, PLATE_SELECTOR, launchPersistentProfile, ensureStudioServer } from "./lib/driver.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROFILE_DIR = process.env.SEED_PROFILE ?? path.join(REPO, ".scratch", "seed-profile");
@@ -78,7 +78,7 @@ async function main() {
   try {
     const page = context.pages()[0] ?? (await context.newPage());
 
-    // 1+2 — library mount: all three seeded cards visible, then their counts add up to 70.
+    // 1+2 — library mount: all three seeded cards visible, then each reports its full count.
     const t0 = Date.now();
     await page.goto(STUDIO, { waitUntil: "domcontentloaded", timeout: 30_000 });
     const libMs = await timeUntil(async () => {
@@ -88,15 +88,12 @@ async function main() {
     assert(`library mounts all ${EXPECTED.length} seeded exhibits within ${BUDGET_LIBRARY_MS / 1000}s`, libMs !== null,
       libMs !== null ? `${((Date.now() - t0) / 1000).toFixed(1)}s` : "timed out");
 
-    let total = 0;
     for (const ex of EXPECTED) {
       const meta = await page.locator("button.card", { hasText: ex.name }).first().locator(".meta").innerText().catch(() => "");
       const m = meta.match(/(\d+)\s+media item/i);
       const n = m ? Number(m[1]) : 0;
-      total += n;
       assert(`"${ex.name}" carries its full ${ex.count} objects`, n === ex.count, `card reports ${n}`);
     }
-    assert(`asset-count threshold: ${TOTAL} objects survived ingest + OPFS reload`, total === TOTAL, `${total}/${TOTAL}`);
 
     // 3 — overview open: the 30-object exhibit renders every plate (DOM count; plates are
     // content-visibility-virtualized so presence, not paint, is the stable signal).
@@ -106,7 +103,6 @@ async function main() {
     const openMs = await timeUntil(async () => (await page.locator(PLATE_SELECTOR).count()) >= big.count, BUDGET_OVERVIEW_MS);
     assert(`overview of "${big.name}" renders ${big.count} plates within ${BUDGET_OVERVIEW_MS / 1000}s`, openMs !== null,
       openMs !== null ? `${((Date.now() - tOpen) / 1000).toFixed(1)}s` : `timed out at ${await page.locator(PLATE_SELECTOR).count()} plates`);
-    await settle(page, 500);
   } finally {
     await context.close();
     stopServer();

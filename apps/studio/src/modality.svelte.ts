@@ -131,10 +131,10 @@ function focusablesWithin(container: HTMLElement): HTMLElement[] {
 export function scrimmed(node: HTMLElement, params: { onClose: () => void }) {
   const id = nextModalityId();
   let onClose = params.onClose;
-  const opener = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+  const opener = document.activeElement as HTMLElement | null;
   presentScrim({ id, onClose: () => onClose(), restore: () => opener?.focus?.(), node, opener });
   const first = focusablesWithin(node)[0];
-  (first ?? node).focus?.();
+  (first ?? node).focus();
   return {
     update(p: { onClose: () => void }) {
       onClose = p.onClose;

@@ -38,8 +38,8 @@ export interface GalleryImage {
   height?: number;
 }
 
-/** The object a card shows as its cover — an explicit exhibit cover (the model has none today) or the
- *  first object; null for an empty exhibit. Just enough for GalleryThumb to resolve a thumbnail. */
+/** The object a card shows as its cover, chosen by coverOf. Just enough for GalleryThumb to resolve a
+ *  thumbnail. */
 export interface Cover {
   slug: string;
   objectId: string;
@@ -104,14 +104,14 @@ export function filterImages(images: ReadonlyArray<GalleryImage>, query: string)
   const trimmed = query.trim();
   if (!trimmed) return images;
   const q = foldForSearch(trimmed);
-  // A query that folds away to nothing (e.g. a lone combining-diacritic keystroke) matches every title —
-  // same as matchesTitle("", title) — but as an explicit filter, not the identity fast-path above.
-  return images.filter((im) => q === "" || im.searchKey.includes(q));
+  return images.filter((im) => im.searchKey.includes(q));
 }
+
+const SEARCH_DEBOUNCE_MS = 130;
 
 /**
  * A debounced "commit" for the wall's search box (SCALE-GALLERY perf fix): call `schedule(query)` on every
- * keystroke; `onCommit` fires with the LATEST query after `delayMs` of typing silence — EXCEPT an empty
+ * keystroke; `onCommit` fires with the LATEST query after `SEARCH_DEBOUNCE_MS` of typing silence — EXCEPT an empty
  * (trimmed) query commits immediately (clearing the box shouldn't wait to show everything again). At 10k
  * Objects, filterImages is the expensive part of a keystroke (not updating the input), so the box itself
  * stays instant while the FILTER recompute is what's coalesced. Framework-free (setTimeout/clearTimeout
@@ -119,13 +119,13 @@ export function filterImages(images: ReadonlyArray<GalleryImage>, query: string)
  * headless, same reasoning as the rest of this module — LibraryHome.svelte just wires an oninput handler
  * to `schedule` and reads the committed query back out of `onCommit`.
  */
-export function createSearchDebouncer(onCommit: (query: string) => void, delayMs = 130): { schedule: (query: string) => void; cancel: () => void } {
+export function createSearchDebouncer(onCommit: (query: string) => void): { schedule: (query: string) => void; cancel: () => void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {
     schedule(query: string) {
       clearTimeout(timer);
       if (query.trim() === "") { onCommit(query); return; }
-      timer = setTimeout(() => onCommit(query), delayMs);
+      timer = setTimeout(() => onCommit(query), SEARCH_DEBOUNCE_MS);
     },
     cancel() { clearTimeout(timer); },
   };

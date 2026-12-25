@@ -1,13 +1,12 @@
 <script lang="ts">
  /**
-  * @surface {popover}
+  * @surface {inline inspector form}
   * @composes {WADM note form}
   * @variants {region scope, whole-object scope; AV time fieldset visible/hidden; stacked notes co-location stepper}
-  * @constraint {popover is NOT a modal — dismiss on Done/close; click-away dismisses via App's popover chrome}
+  * @constraint {NOT a modal — expands in place under the selected note; closes on Done}
   */
- // The WADM note-edit form (ADR-0006), promoted from App.svelte's `noteForm` snippet to a component
- // (the DOMINO cut — the seam was already drawn). Rendered as a marker-anchored POPOVER over the canvas
- // (App's <main>); its drag-grip + position stay in App (the popover chrome), this owns the FORM only.
+ // The WADM note-edit form (ADR-0006). App expands it in place under the selected note in the
+ // inspector's notes list; this owns the FORM only.
  // Comment + tags + reading + emphasis + (for AV) a mm:ss time fieldset. Edits autosave live via the
  // injected `applyForm`/`applyTime`; "Done" commits any uncommitted comment then closes (`closeNote`).
  //
@@ -161,7 +160,7 @@
  {#if trange}
   <fieldset class="time">
    <legend>Time (m:ss)</legend>
-   <label class="t"
+   <label
     >Start<input
      type="text"
      inputmode="numeric"
@@ -174,7 +173,7 @@
       )}
     /></label
    >
-   <label class="t"
+   <label
     >End<input
      type="text"
      inputmode="numeric"
@@ -407,8 +406,7 @@
   border: 1px solid var(--border-paper-emphasis);
   border-radius: var(--radius-sm);
  }
- /* The comment is the primary authoring field — let it grow with content (drag the handle).
-     Proven on sibling textareas (DetailsEditor:78, NarrativeEditor); the popover's overflow-y absorbs growth. */
+ /* The comment is the primary authoring field — let it grow with content (drag the handle). */
  .wadm textarea {
   resize: vertical;
   min-height: 4.5rem;
@@ -426,10 +424,6 @@
   padding: var(--space-2) var(--space-3);
  }
  /* AV time fieldset — start/end mm:ss inputs (the time note's geometry) */
- .wadm .time .t {
-  flex-direction: column;
-  gap: var(--space-1);
- }
  .wadm .time input {
   width: 6rem;
   font-family: var(--font-mono);
@@ -474,13 +468,13 @@
   background: var(--surface-paper-hover);
   border-color: var(--semantic-error);
  }
- /* Note-editor action row — Done (commit + close the popover) beside Delete. */
+ /* Note-editor action row — Done (commit + close the form) beside Delete. */
  .wadm-actions {
   display: flex;
   align-items: center;
   gap: var(--space-3);
  }
- /* Done = the ONE focal action in this popover → the orange signal. */
+ /* Done = the ONE focal action in this form → the orange signal. */
  .save {
   cursor: pointer;
   font-family: var(--font-ui);
@@ -497,15 +491,5 @@
  }
  .save:hover {
   background: var(--accent-hover);
-  box-shadow: var(--shadow-signal-glow);
- }
- /* When inside App's marker popover, the form sheds its top margin/border (the popover IS the frame).
-     The override lived in App as `.note-popover .wadm`; it now travels with the form via :global on the
-     popover ancestor (App's .note-popover is a global class as far as this scoped style is concerned). */
- :global(.note-popover) .wadm {
-  margin-top: 0;
-  border-top: none;
-  padding-top: 0;
-  padding: var(--space-4);
  }
 </style>

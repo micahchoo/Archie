@@ -49,7 +49,6 @@ describe("structure-session — flag OFF is inert (the Archie-42f3 off-path pin)
     expect(counters.openStructDir).toBe(0); // no structure/ dir opened or created
     expect(counters.enqueue).toBe(0); // nothing written
     expect(s.conflictedLocalIds("ex").size).toBe(0);
-    expect(s.tombstonedKeys("ex").size).toBe(0);
     const ann = appendNew([], { target: { type: "SpecificResource", source: "c", selector: { type: "FragmentSelector", value: "xywh=pixel:0,0,5,5" } }, lastEditor: alice, section: "a" }).log;
     expect(s.hiddenIds("ex", ann).size).toBe(0);
   });
@@ -88,7 +87,7 @@ describe("structure-session — flag ON: load / seed / apply / persist / reload"
     await s2.ensureLoaded("ex", "ex-id", []);
     const ws = s2.apply("ex", "ex-id", [sec("b", "B")]);
     expect(ws!.sections).toEqual([sec("b", "B")]);
-    expect(s2.tombstonedKeys("ex").size).toBe(1); // a's tombstone survived the round trip
+    expect(ws!.tombstoned.size).toBe(1); // a's tombstone survived the round trip
   });
 
   it("flush waits for an in-flight structure write before a caller reads the tree", async () => {
@@ -112,10 +111,8 @@ describe("structure-session — flag ON: load / seed / apply / persist / reload"
   });
 
   it("reports a rejected structure write to the Save/Publish boundary", async () => {
-    const { deps, flush } = makeDeps({ enqueue: async () => false });
+    const { deps } = makeDeps({ enqueue: async () => false });
     const s = createStructureSession(deps);
-    // No persisted seed is needed for this probe: install a loaded log through the normal path, then
-    // replace the queue seam before the mutation that schedules the failing write.
     await s.ensureLoaded("ex", "ex-id", [sec("a", "A")]);
     s.apply("ex", "ex-id", [sec("a", "A revised")]);
     await expect(s.flush("ex")).rejects.toThrow("could not be stored");

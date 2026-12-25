@@ -49,6 +49,22 @@ async function openSamplerGrid(page: Page) {
   return cards;
 }
 
+/** Walk the sampler grid to the first object on the AV surface, and return its sidebar stepper. */
+async function openFirstAvObject(page: Page) {
+  await goOffline(page);
+  const cards = await openSamplerGrid(page);
+  const n = await cards.count();
+  expect(n, "the sampler is no longer multi-object — this gate has lost its subject").toBeGreaterThan(1);
+  for (let i = 0; i < n; i++) {
+    await openSamplerGrid(page);
+    await cards.nth(i).click();
+    await expect(page.locator("aside")).toBeVisible(); // the reader surface mounted
+    const stepper = page.locator("aside .object-nav .stepper");
+    if ((await stepper.count()) > 0) return stepper;
+  }
+  throw new Error("no AV object in the sampler — the fixture no longer exercises this");
+}
+
 test.describe("the nav is present in BOTH sidebar states (V65's discoverability half)", () => {
   test("grid reader — sidebar open, then collapsed", async ({ page }) => {
     await openGridObject(page);
@@ -170,9 +186,8 @@ test.describe("the note card carries no stepper, in any of the four states", () 
       await expect(page.locator(".note-pop")).toBeVisible();
       if (collapsed) await toggleAside(page, "notes");
       await expect(page.locator(".note-pop")).toBeVisible();
-      // Nothing inside the card navigates anything: no nav landmark, and no leftover stepper markup.
+      // Nothing inside the card navigates anything: no nav landmark.
       await expect(page.locator(".note-pop nav")).toHaveCount(0);
-      await expect(page.locator(".np-stepper")).toHaveCount(0);
     });
   }
 
@@ -187,7 +202,6 @@ test.describe("the note card carries no stepper, in any of the four states", () 
       if (collapsed) await toggleAside(page, "narrative");
       await expect(page.locator(".note-pop")).toBeVisible();
       await expect(page.locator(".note-pop nav")).toHaveCount(0);
-      await expect(page.locator(".np-stepper")).toHaveCount(0);
     });
   }
 });
@@ -240,22 +254,10 @@ test.describe("EXACTLY ONE object-nav landmark, on every surface", () => {
   });
 
   test("AV: one, and it is the SIDEBAR stepper — the surface with no canvas chrome", async ({ page }) => {
-    await goOffline(page);
-    const cards = await openSamplerGrid(page);
-    const n = await cards.count();
-    let found = false;
-    for (let i = 0; i < n; i++) {
-      await openSamplerGrid(page);
-      await cards.nth(i).click();
-      await expect(page.locator("aside")).toBeVisible(); // the reader surface mounted
-      if ((await page.locator("aside .object-nav .stepper").count()) === 0) continue;
-      found = true;
-      await expect(page.locator(".canvas-nav")).toHaveCount(0); // no canvas chrome on this surface…
-      await expect(objectNavLandmarks(page)).toHaveCount(1); // …so the aside's stepper carries the name
-      expect(await objectNavLandmarks(page).evaluate((e) => e.classList.contains("stepper"))).toBe(true);
-      break;
-    }
-    expect(found, "no AV object in the sampler — the fixture no longer exercises this").toBe(true);
+    await openFirstAvObject(page);
+    await expect(page.locator(".canvas-nav")).toHaveCount(0); // no canvas chrome on this surface…
+    await expect(objectNavLandmarks(page)).toHaveCount(1); // …so the aside's stepper carries the name
+    expect(await objectNavLandmarks(page).evaluate((e) => e.classList.contains("stepper"))).toBe(true);
   });
 });
 
@@ -264,36 +266,20 @@ test.describe("the AV path keeps its stepper — the opt-in this slice's argumen
     // MediaPlayer is the sanctioned (and only) opter into SidebarObjectNav's stepper: an AV object has
     // no canvas chrome for the nav to live in, so deleting it there would strand an AV reader with no
     // way to the next object at all. That claim had no gate; this is it.
-    await goOffline(page);
-    const cards = await openSamplerGrid(page);
-    const n = await cards.count();
-    expect(n, "the sampler is no longer multi-object — this gate has lost its subject").toBeGreaterThan(1);
-
-    // Walk the grid until an object renders the AV surface (no canvas nav, a sidebar stepper instead).
-    let found = false;
-    for (let i = 0; i < n; i++) {
-      await openSamplerGrid(page);
-      await cards.nth(i).click();
-      await expect(page.locator("aside")).toBeVisible(); // the reader surface mounted
-      const stepper = page.locator("aside .object-nav .stepper");
-      if ((await stepper.count()) === 0) continue;
-      found = true;
-      // The AV surface has NO canvas nav — that is why the sidebar one must exist.
-      await expect(page.locator(".canvas-nav")).toHaveCount(0);
-      const pos = stepper.locator(".pos");
-      await expect(pos).toHaveText(/^Object \d+ of \d+$/); // same wording as the canvas nav
-      const before = await pos.innerText();
-      // Step in whichever direction is live, so the assertion holds whether the AV object the walk
-      // landed on is first, middle or last. A `test.skip` on "last sibling" would quietly stop
-      // exercising the navigation on the day the fixture's object order changed.
-      const next = stepper.locator("button.step").last();
-      const prev = stepper.locator("button.step").first();
-      const live = (await next.isDisabled()) ? prev : next;
-      await expect(live).toBeEnabled(); // a 1-object list would fail here, and should
-      await live.click();
-      await expect(pos).not.toHaveText(before); // it really navigates, not just renders
-      break;
-    }
-    expect(found, "no AV object in the sampler — the fixture no longer exercises this").toBe(true);
+    const stepper = await openFirstAvObject(page);
+    // The AV surface has NO canvas nav — that is why the sidebar one must exist.
+    await expect(page.locator(".canvas-nav")).toHaveCount(0);
+    const pos = stepper.locator(".pos");
+    await expect(pos).toHaveText(/^Object \d+ of \d+$/); // same wording as the canvas nav
+    const before = await pos.innerText();
+    // Step in whichever direction is live, so the assertion holds whether the AV object the walk
+    // landed on is first, middle or last. A `test.skip` on "last sibling" would quietly stop
+    // exercising the navigation on the day the fixture's object order changed.
+    const next = stepper.locator("button.step").last();
+    const prev = stepper.locator("button.step").first();
+    const live = (await next.isDisabled()) ? prev : next;
+    await expect(live).toBeEnabled(); // a 1-object list would fail here, and should
+    await live.click();
+    await expect(pos).not.toHaveText(before); // it really navigates, not just renders
   });
 });

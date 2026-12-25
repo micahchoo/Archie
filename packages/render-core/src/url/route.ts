@@ -4,13 +4,13 @@
 //   `#/`                          → the Library Gallery
 //   `#/<slug>`                    → an Exhibit
 //   `#/<slug>/o/<objectId>`       → an Exhibit, landing on a whole Object (cite ladder, ADR-0018)
+//   `#/<slug>/s/<sectionId>`      → an Exhibit, landing on a Section (cite ladder, ADR-0021)
 //   `#/<slug>/a/<noteId>[?xywh=]` → an Exhibit, landing on a note (cold-arrival)
 //   `?src=<zip-url>`              → a hosted-zip pointer (ADR-0009) that COMPOSES with any of the
 //                                   above: open that `.archie.zip` first, then apply the rest of the
 //                                   hash. A query param, NOT a path segment — so it can't collide
 //                                   with a slug and `#/voynich/a/n3?src=…` opens AND deep-links.
-// Pure + corpus-tested here; the shell (apps/viewer ViewerShell) consumes it. Within-exhibit note
-// parsing still delegates to parseNoteDeepLink (deeplink.ts) on the `#/a/<id>` tail.
+// Pure + corpus-tested here; the shell (apps/viewer ViewerShell) consumes it.
 
 export type ViewerRoute =
   | { view: "gallery"; src?: string }

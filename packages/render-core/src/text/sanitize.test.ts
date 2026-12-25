@@ -16,9 +16,6 @@ describe("sanitizeHtml", () => {
     expect(out).not.toContain("onerror");
     expect(out).not.toContain("onclick");
   });
-  it("strips javascript: hrefs", () => {
-    expect(sanitizeHtml('<a href="javascript:alert(1)">x</a>')).not.toContain("javascript:");
-  });
   it("keeps safe links and their text", () => {
     const out = sanitizeHtml('<a href="https://example.org">link</a>');
     expect(out).toContain("https://example.org");
@@ -26,9 +23,6 @@ describe("sanitizeHtml", () => {
   });
   it("unwraps an anchor whose href was stripped — no dead, link-colored link (javascript:)", () => {
     expect(sanitizeHtml('<a href="javascript:evil()">click</a>')).toBe("click");
-  });
-  it("keeps an anchor with a safe href intact (only href-less anchors unwrap)", () => {
-    expect(sanitizeHtml('<a href="https://example.org">link</a>')).toContain("<a");
   });
   it("returns empty string for empty / non-string input", () => {
     expect(sanitizeHtml("")).toBe("");

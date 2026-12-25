@@ -4,7 +4,7 @@ import {
   emptyPathValid, folderPathValid, iiifPathValid, looksLikeUrl, previewManifest,
   folderTitleFieldApplies, iiifTitleFieldApplies, prefillTitle, linkPathValid,
   routeCollectionPreview, buildPickerRows, checkedCount, selectedRefs, setAllChecked,
-  hydrateRowLabels, overCapRefusal, skipNote, skipDetail, type PickerRow,
+  hydrateRowLabels, overCapRefusal, skipNote, skipDetail,
   summarizeImport, IMPORT_FAILURE_LIST_CAP,
   buildFolderRows, selectedLinks, folderSkipNote,
 } from "./create-exhibit-dialog.js";
@@ -13,7 +13,7 @@ import type { DiscoveredManifest, TraverseResult, TraverseSkip } from "./collect
 import type { ManifestPlan } from "./iiif-import.js";
 
 describe("CreateSurfaceScope copy (Archie-beb6's prop-level parameter)", () => {
-  it("titles + labels the new-exhibit scope (the only one wired/shipped by Archie-51cc)", () => {
+  it("titles + labels the new-exhibit scope", () => {
     expect(surfaceTitle({ kind: "new-exhibit" })).toBe("New exhibit");
     expect(createActionLabel({ kind: "new-exhibit" })).toBe("Create exhibit");
     expect(offersStartEmpty({ kind: "new-exhibit" })).toBe(true);
@@ -25,9 +25,8 @@ describe("CreateSurfaceScope copy (Archie-beb6's prop-level parameter)", () => {
     expect(offersStartEmpty(scope)).toBe(false);
     expect(offersMap(scope)).toBe(true);
   });
-  it("the new-exhibit scope offers Start-empty but NOT the Map path (a map needs an existing exhibit)", () => {
+  it("the new-exhibit scope does not offer the Map path (a map needs an existing exhibit)", () => {
     expect(offersMap({ kind: "new-exhibit" })).toBe(false);
-    expect(offersStartEmpty({ kind: "new-exhibit" })).toBe(true);
   });
 });
 
@@ -79,29 +78,23 @@ describe("path validity — gates the primary button per path (mirrors the proto
     expect(emptyPathValid("Herbal quires")).toBe(true);
   });
   it("folder path needs a summary with at least one importable file", () => {
-    expect(folderPathValid(null)).toBe(false);
-    expect(folderPathValid({ total: 0 })).toBe(false);
-    expect(folderPathValid({ total: 1 })).toBe(true);
+    expect(folderPathValid(null, false, "")).toBe(false);
+    expect(folderPathValid({ total: 0 }, false, "")).toBe(false);
+    expect(folderPathValid({ total: 1 }, false, "")).toBe(true);
   });
   it("IIIF path needs a resolved-valid preview", () => {
-    expect(iiifPathValid("idle")).toBe(false);
-    expect(iiifPathValid("checking")).toBe(false);
-    expect(iiifPathValid("invalid")).toBe(false);
-    expect(iiifPathValid("valid")).toBe(true);
+    expect(iiifPathValid("idle", false, "")).toBe(false);
+    expect(iiifPathValid("checking", false, "")).toBe(false);
+    expect(iiifPathValid("invalid", false, "")).toBe(false);
+    expect(iiifPathValid("valid", false, "")).toBe(true);
   });
   it("folder/IIIF paths additionally gate on a non-blank title when the title field applies (Archie-46bf)", () => {
-    // titleApplies defaults to false — the pre-Archie-46bf callers (and any future caller that never
-    // shows the field) keep gating on the summary/status alone.
-    expect(folderPathValid({ total: 1 })).toBe(true);
     expect(folderPathValid({ total: 1 }, true, "")).toBe(false);
     expect(folderPathValid({ total: 1 }, true, "   ")).toBe(false);
     expect(folderPathValid({ total: 1 }, true, "Herbal quires")).toBe(true);
-    expect(folderPathValid({ total: 1 }, false, "")).toBe(true); // field hidden -> no title gate
 
-    expect(iiifPathValid("valid")).toBe(true);
     expect(iiifPathValid("valid", true, "")).toBe(false);
     expect(iiifPathValid("valid", true, "Voynich MS")).toBe(true);
-    expect(iiifPathValid("valid", false, "")).toBe(true); // field hidden -> no title gate
   });
 });
 
@@ -333,15 +326,6 @@ describe("overCapRefusal + skip note copy (PLAN §2/§5)", () => {
       { reason: "depth-cap", id: "b", kind: "collection", trail: [] },
     ])).toBe("2 items skipped");
   });
-  it("skipDetail groups counts by reason in plain language", () => {
-    const detail = skipDetail([
-      { reason: "duplicate", id: "a", kind: "manifest", trail: [] },
-      { reason: "duplicate", id: "b", kind: "manifest", trail: [] },
-      { reason: "fetch-failed", id: "c", kind: "collection", trail: [] },
-    ]);
-    expect(detail).toContain("2 already listed elsewhere");
-    expect(detail).toContain("1 couldn't be read");
-  });
 });
 
 describe("hydrateRowLabels — background label pool (PLAN §5): cap, cache, silent-fallback, abort", () => {
@@ -475,20 +459,7 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
     expect(s.headline).toBe("Couldn't save to this device — nothing was imported.");
     expect(s.createdCount).toBe(0); // no Undo offered — nothing to remove
   });
-
-  it("the reject-insurance shape (dialog's catch: unknown slugs → empty + fatal message) yields a dismissible fatal done-summary", () => {
-    // submitCollection maps a batch REJECTION (unreachable today) to exactly this outcome so the dialog can't
-    // stick at 'running'. createdSlugs is unknown on a throw → empty, so the summary is fatal + Undo-less.
-    const s = summarizeImport({ createdSlugs: [], skipped: [], cancelled: false, fatal: "boom" }, 8);
-    expect(s.tone).toBe("fatal");
-    expect(s.createdCount).toBe(0);
-    expect(s.headline).toBe("Couldn't save to this device — nothing was imported.");
-  });
 });
-
-// Type-only guard: PickerRow shape stays what the component binds to (checked is a plain boolean).
-const _pickerRowShape: PickerRow = { ref: dm("https://x/a"), label: "a", context: "", needsHydration: true, checked: true };
-void _pickerRowShape;
 
 describe("folder picker helpers (folder-by-URL — same picker grammar as the collection picker)", () => {
   const entries = [

@@ -29,8 +29,6 @@ gh-pages-dist/
 # Caches
 # ─────────────────────────────────────────────────────────────
 .cache/
-.turbo/
-.eslintcache
 node-compile-cache/
 v8-compile-cache-*/
 playwright-transform-cache-*/
@@ -40,7 +38,6 @@ playwright-transform-cache-*/
 # Test / coverage / browser-runner droppings
 # ─────────────────────────────────────────────────────────────
 coverage/
-.nyc_output/
 test-results/
 playwright-report/
 blob-report/

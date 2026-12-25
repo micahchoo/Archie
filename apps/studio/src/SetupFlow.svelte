@@ -193,10 +193,6 @@
 {/if}
 
 <style>
-  /* The destination/tier row styling is MOVED VERBATIM from Publish.svelte's wall — this refactor
-     changes when each question is asked, not how a row looks. The one deliberate change is the
-     refusal colour (see `.d-reason` below). */
-  /* The one-flow option set (Archie-c367): four destination rows, always all four. */
   .dests, .tiers {
     display: flex; flex-direction: column; gap: var(--space-2);
     border: none; margin: 0 0 var(--space-4); padding: 0; min-width: 0;
@@ -215,20 +211,18 @@
   }
   .dest:hover:not(.unavailable), .tier:hover { background: var(--surface-paper-hover); }
   .dest.chosen, .tier.chosen { border-color: var(--accent-2); box-shadow: var(--shadow-lift-mid); }
-  /* GREYED WITH ITS REASON. Dimmed and not selectable — but still drawn, still legible, and its
-     reason line keeps full contrast, because the reason is the entire point of leaving it on screen. */
+  /* GREYED WITH ITS REASON. Dimmed and not selectable — but still drawn with its reason, because the
+     reason is the entire point of leaving it on screen. */
   .dest.unavailable { cursor: not-allowed; opacity: 0.62; box-shadow: none; background: transparent; }
   .dest input, .tier input { margin-top: 0.28rem; flex: none; accent-color: var(--accent-2); }
   .d-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .d-title { font-family: var(--font-display); font-size: 1.1rem; font-weight: 400; color: var(--ink-paper-primary); display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
   .d-rec { font-family: var(--font-ui); font-size: 0.62rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-2); }
   .t-size { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-muted); }
-  .d-reason { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.5; color: var(--ink-paper-primary); }
   /* The refusal is QUIET (spec LD5). The wall drew it `--semantic-error` red, which made the two
      things an author could NOT do the loudest text on the screen — see the screenshot that opened
-     this redesign. It keeps full legibility against the dimmed row (the reason is the whole point of
-     leaving the row on screen); it just no longer shouts. */
-  .d-reason { opacity: 1; color: var(--ink-paper-secondary); }
+     this redesign. */
+  .d-reason { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.5; color: var(--ink-paper-secondary); }
   .d-blurb { font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; color: var(--ink-paper-secondary); }
   .d-facts { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-paper-muted); }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

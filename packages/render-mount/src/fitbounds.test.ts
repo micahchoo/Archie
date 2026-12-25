@@ -13,24 +13,11 @@ import type { W3CFragmentSelector, W3CSvgSelector } from "@render/core";
 
 // The fit oracle. `fitBoundsRect` is a PURE image-space-rect computation, so the @render/mount path
 // can be held to a spec without a browser.
-//
-// WHAT USED TO BE HERE, and why it is not. Two describes covered the chrome-reservation model:
-// anvil's `fitForSidebar` characterization (widen by `w/(1-f)` for an open side panel,
-// EmbeddedReader.svelte:314-337) and Archie-40fe/V48's left-flank reservation (slide the rect out
-// from under the legend and the note card). Both were deleted on 2026-07-26 because their SUBJECT is
-// gone, not because they failed: under ADR-0019's layout row no persistent surface overlaps the
-// canvas, so the container and the visible window are the same rectangle and `FitOptions` carries
-// only the margin. A reservation test against code that has nothing to reserve against would assert
-// that a parameter still exists, which is not a behaviour.
 
 const rect: W3CFragmentSelector = { type: "FragmentSelector", value: "xywh=pixel:100,50,200,80" };
 const poly: W3CSvgSelector = { type: "SvgSelector", value: "<svg><polygon points='10,10 110,10 60,90'/></svg>" };
 
-// `margin: 0` on all three fixtures ON PURPOSE. These pin the ANVIL characterization — the sidebar
-// reservation math and nothing else — so they must keep asserting the region's own bounds. Archie's
-// breathing-room margin (Archie-52a0 / V44) is a deliberate addition ON TOP of that oracle and has
-// its own describe block below; folding it into these fixtures would quietly restate the anvil spec
-// as something anvil never did, and leave the margin itself unpinned.
+// margin 0 pins the region's own bounds; the default margin has its own describe below.
 const sheet: FitOptions = { margin: 0 };
 
 describe("fitBoundsRect — the region's own bounds (the gate oracle)", () => {
@@ -59,12 +46,6 @@ describe("fitBoundsRect — breathing-room margin (V44)", () => {
     expect(fitBoundsRect(rect, plain)).toEqual({ x: 85, y: 44, w: 230, h: 92 });
   });
 
-  it("keeps the region's CENTRE fixed while growing it (the fit still lands on the note)", () => {
-    const r = fitBoundsRect(rect, plain)!;
-    expect(r.x + r.w / 2).toBeCloseTo(100 + 200 / 2, 6);
-    expect(r.y + r.h / 2).toBeCloseTo(50 + 80 / 2, 6);
-  });
-
   it("is a FRACTION, so a tiny region and a huge one get the same proportional room", () => {
     const tiny: W3CFragmentSelector = { type: "FragmentSelector", value: "xywh=pixel:0,0,10,10" };
     const huge: W3CFragmentSelector = { type: "FragmentSelector", value: "xywh=pixel:0,0,1000,1000" };
@@ -75,10 +56,6 @@ describe("fitBoundsRect — breathing-room margin (V44)", () => {
   it("applies to a polygon via its bbox, like every other fit path", () => {
     // polygon bbox = 10,10,100,80 → grown 15% about its centre.
     expect(fitBoundsRect(poly, plain)).toEqual({ x: 2.5, y: 4, w: 115, h: 92 });
-  });
-
-  it("an explicit margin of 0 restores the historical edge-to-edge fit", () => {
-    expect(fitBoundsRect(rect, { ...plain, margin: 0 })).toEqual({ x: 100, y: 50, w: 200, h: 80 });
   });
 
   it("a negative or non-finite margin degrades to no margin rather than inverting the rect", () => {

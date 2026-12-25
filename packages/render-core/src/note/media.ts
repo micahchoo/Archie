@@ -5,6 +5,8 @@
 // `![](url)`, markdown links `[label](url)`, and inline `<img|audio|video src>`. Non-media links
 // (web pages) stay in the prose.
 
+import { VIDEO_EXT } from "../model/model.js";
+
 export type NoteMediaKind = "image" | "audio" | "video";
 export interface NoteMediaItem {
   kind: NoteMediaKind;
@@ -30,7 +32,7 @@ export interface NoteContent {
 const EXT: Record<NoteMediaKind, RegExp> = {
   image: /\.(?:jpe?g|png|gif|webp|avif|svg|bmp)(?:[?#]|$)/i,
   audio: /\.(?:mp3|wav|m4a|ogg|oga|aac|flac)(?:[?#]|$)/i,
-  video: /\.(?:mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i,
+  video: VIDEO_EXT,
 };
 
 /** Classify a URL by its file extension; null if it isn't a known media file (e.g. a web page). */
@@ -71,11 +73,10 @@ function altOf(raw: string | undefined): { alt?: string } {
 }
 
 export function splitNoteMedia(markdown: string): NoteContent {
-  const src = markdown ?? "";
   const media: NoteMediaItem[] = [];
 
   // HTML media tags first (they'd otherwise be left as raw text).
-  let text = src.replace(HTML_MEDIA, (m: string, url: string) => {
+  let text = markdown.replace(HTML_MEDIA, (m: string, url: string) => {
     const k = kindOf(url);
     if (!k || !isSafeMediaUrl(url)) return m;
     media.push({ kind: k, url, ...altOf(HTML_ALT.exec(m)?.[1]) });

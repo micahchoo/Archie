@@ -171,42 +171,30 @@ export class HttpFilesystem implements Filesystem {
     // appending segments to the raw string instead lands them INSIDE the query/fragment, which a
     // static host reads as a missing file (absent, not a fault; probe 8a/8b). Two base shapes:
     //   • ABSOLUTE (`https://host/tree?g=gen`) — parse via `new URL`: segments splice into the
-    //     pathname, origin preserved. Trailing-slash normalization comes from the pathname splice.
+    //     pathname, origin preserved.
     //   • RELATIVE (`/published` — the viewer's OWN_TREE, `import.meta.env.BASE_URL` + 'published'):
     //     no origin to parse against in an env-agnostic core, so split the raw string at the first
     //     `?`/`#`; the browser resolves the joined relative URL against the page origin naturally.
     const firstSplit = base.search(/[?#]/);
     const head = firstSplit === -1 ? base : base.slice(0, firstSplit);
     const suffix = firstSplit === -1 ? "" : base.slice(firstSplit);
+    let root = head;
     if (/^[a-z][a-z0-9+.-]*:/i.test(head)) {
-      // Absolute — parse via `new URL` (segments splice into the pathname, origin preserved).
       // Scheme-prefixed but unparseable is a broken base — fail loud.
       const parsed = new URL(head);
-      const pathBase = parsed.pathname.endsWith("/") ? parsed.pathname : `${parsed.pathname}/`;
-      this.cfg = {
-        base: `${parsed.origin}${pathBase}`,
-        suffix,
-        // BOUND, never bare `fetch`: cfg stores this and `fetchBytes` invokes it as `this.cfg.fetchImpl(…)`
-        // — a method call whose receiver is `cfg`, not `Window`. Browsers brand-check the receiver and
-        // throw "Illegal invocation"; Node's fetch doesn't, so vitest is structurally blind to the
-        // difference (recipes/smoke.mjs is the browser gate). See .claude/rules/bound-fetch-defaults.md.
-        fetchImpl: opts?.fetch ?? globalThis.fetch.bind(globalThis),
-        maxBytes: opts?.maxBytes ?? SRC_MAX_BYTES,
-        timeoutMs: opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      };
-    } else {
-      // RELATIVE (`/published` — the viewer's OWN_TREE, `import.meta.env.BASE_URL` + 'published'):
-      // no origin to parse against in an env-agnostic core, so join the raw string (the suffix split
-      // above already kept ?/# out of the path); the browser resolves it against the page origin.
-      const pathBase = head.endsWith("/") ? head : `${head}/`;
-      this.cfg = {
-        base: pathBase,
-        suffix,
-        fetchImpl: opts?.fetch ?? globalThis.fetch.bind(globalThis),
-        maxBytes: opts?.maxBytes ?? SRC_MAX_BYTES,
-        timeoutMs: opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      };
+      root = `${parsed.origin}${parsed.pathname}`;
     }
+    this.cfg = {
+      base: root.endsWith("/") ? root : `${root}/`,
+      suffix,
+      // BOUND, never bare `fetch`: cfg stores this and `fetchBytes` invokes it as `this.cfg.fetchImpl(…)`
+      // — a method call whose receiver is `cfg`, not `Window`. Browsers brand-check the receiver and
+      // throw "Illegal invocation"; Node's fetch doesn't, so vitest is structurally blind to the
+      // difference (recipes/smoke.mjs is the browser gate). See .claude/rules/bound-fetch-defaults.md.
+      fetchImpl: opts?.fetch ?? globalThis.fetch.bind(globalThis),
+      maxBytes: opts?.maxBytes ?? SRC_MAX_BYTES,
+      timeoutMs: opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    };
   }
   async root(): Promise<FsDirectory> {
     return new HttpDir(this.cfg, "", "");

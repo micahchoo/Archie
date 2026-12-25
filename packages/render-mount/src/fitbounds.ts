@@ -1,16 +1,11 @@
-// fitBounds region computation (spike-0001 module 1 — the de-duplicated polygon→bbox + the
-// sidebar-expansion math, delaminated from anvil EmbeddedReader.svelte:314-337 into pure TS).
+// fitBounds region computation: polygon→bbox fit with a breathing-room margin, the image-bounds clamp,
+// and the bounded-map clamps (delaminated from anvil EmbeddedReader.svelte into pure TS, spike-0001 module 1).
 //
 // Returns the IMAGE-space rectangle to fit. @render/mount feeds it to OSD's
 // viewport.imageToViewportRectangle + viewport.fitBounds (P1-2). Kept pure so it is the
 // behavioral ORACLE both anvil-stock and the new mount path are held to (the Phase-1 gate).
 
 import { selectorBBox, selectorOf, type Box, type W3CSelector, type AnnotationLike } from "@render/core";
-
-// `selectorOf` + `AnnotationLike` now live in @render/core (the canonical pure selector-extraction
-// home both the viewer and @render/mount share) — re-exported here so existing importers of
-// "./fitbounds" (gate.test.ts: `type AnnotationLike`) keep resolving from the same module.
-export { selectorOf, type AnnotationLike };
 
 /**
  * What the fit still needs to know — which, since ADR-0019's layout contract, is only the margin.
@@ -59,11 +54,6 @@ function inflate(box: Box, m: number): Box {
 /**
  * Compute the image-space rect to fit for a selected annotation: the region's own bbox, given its
  * breathing-room margin (`opts.margin` ?? `FIT_MARGIN`). Null if the selector has no parseable region.
- *
- * There is nothing else to compute. The chrome reservation that used to live here — widen the rect by
- * `w/(1-f)` and slide it away from whatever is covering a flank — retired with the surfaces that made
- * it necessary: the canvas's box is now exactly the visible window (ADR-0019's layout row), so the
- * region the camera frames is the region the reader sees.
  */
 export function fitBoundsRect(selector: W3CSelector, opts: FitOptions): Box | null {
   const raw = selectorBBox(selector);

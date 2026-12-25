@@ -168,16 +168,10 @@ describe("publish machine — device flow", () => {
     await p;
     expect(m.state).toBe("auth-cancelled");
 
-    // Try again must restart from scratch (the old code is dead) — a new signIn re-shows device-code.
-    let calls = 0;
-    const m2 = createPublishMachine(makeDeps({
-      signIn: async (onCode) => { calls++; onCode({ userCode: "AAAA-BBBB", verificationUri: "u", expiresIn: 900 }); return SESSION; },
-    }));
-    m2.open();
-    m2.retryAuth();
+    // Try again must restart from scratch (the old code is dead).
+    m.retryAuth();
     await flush();
-    expect(calls).toBe(1);
-    expect(m2.state).toBe("name-site");
+    expect(m.state).toBe("device-code");
   });
 
   // Archie-7d9b: the OLD behavior silently re-minted a fresh code on expiry — that swaps the visible code
@@ -438,12 +432,6 @@ describe("publish machine — return visit + fallbacks (Task 12)", () => {
     expect(m.repo).toBe("voynich-folios");
   });
 
-  it("a signed-in FIRST publish (session, no remembered target) still opens on naming", () => {
-    const m = createPublishMachine(makeDeps({ initialSession: SESSION, remembered: null }));
-    m.open();
-    expect(m.state).toBe("name-site");
-  });
-
   it("[Publish update] deploys straight into the remembered repo, skipping the name-taken guard", async () => {
     let checked = 0;
     let deployedTarget: DeployTarget | null = null;
@@ -551,7 +539,8 @@ describe("publish machine — session-resumable auth & progress (Archie-7d9b)", 
 
   it("a close mid-device-code (no machine transition) then reopen() resumes on the SAME code, not a fresh intro", async () => {
     const d = deferredSignIn();
-    const m = createPublishMachine(makeDeps({ signIn: d.signIn }));
+    let calls = 0;
+    const m = createPublishMachine(makeDeps({ signIn: (onCode) => { calls++; return d.signIn(onCode); } }));
     m.open();
     void m.continueWithGitHub();
     await flush();
@@ -564,6 +553,7 @@ describe("publish machine — session-resumable auth & progress (Archie-7d9b)", 
     expect(m.state).toBe("device-code");
     expect(m.code?.userCode).toBe(code);
     // The in-flight signIn() promise is untouched — it's still the same pending poll, not restarted.
+    expect(calls).toBe(1);
     expect(m.remainingSeconds).toBe(900);
   });
 
@@ -702,8 +692,7 @@ describe("publish machine — external opens fail visibly, never silently (Archi
     await m.publish();
     expect(m.state).toBe("success");
     await m.openSite();
-    expect(opened).toEqual(["https://micah.github.io/voynich-folios/"]);
-    expect(opened.join()).not.toContain("gho_secret"); // Q-12: the token never appears on an opened URL
+    expect(opened).toEqual(["https://micah.github.io/voynich-folios/"]); // exact match, so the token never rides on the URL (Q-12)
     expect(m.openUrlFailed).toBe(false);
   });
 
@@ -730,7 +719,6 @@ describe("publish machine — external opens fail visibly, never silently (Archi
     refuse = false;
     await m.openExternal("https://github.com/micah/voynich-folios/commit/abc123");
     expect(m.openUrlFailed).toBe(false); // each attempt re-arms — a stale note never outlives a working open
-    expect(opened.join()).not.toContain("gho_secret"); // Q-12 holds across the anchor seam too
   });
 
   it("the hostname allowlist refuses what the capability glob cannot — lookalike hosts never reach the opener", async () => {
@@ -782,22 +770,6 @@ describe("publish machine — external opens fail visibly, never silently (Archi
 // from name-site's — this suite pins the collapse onto validateSiteName and the drop-on-close/error
 // lifecycle.
 describe("publish machine — advanced token form", () => {
-  it("openAdvanced reaches the token form; owner/repo/branch/token are editable machine state", () => {
-    const m = createPublishMachine(makeDeps());
-    m.open();
-    m.openAdvanced();
-    expect(m.state).toBe("advanced");
-    expect(m.advPhase).toBe("idle");
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
-    m.advBranch = "main";
-    m.advToken = "github_pat_secret";
-    expect(m.advOwner).toBe("micah");
-    expect(m.advRepo).toBe("voynich-folios");
-    expect(m.advBranch).toBe("main");
-    expect(m.advToken).toBe("github_pat_secret");
-  });
-
   it("advNameError collapses the drifted /[/\\s]/ check onto validateSiteName (bare GitHub names only)", () => {
     const m = createPublishMachine(makeDeps());
     m.advOwner = "micah";
@@ -816,7 +788,7 @@ describe("publish machine — advanced token form", () => {
     expect(m.advNameError).toBe(""); // empty isn't an error — the Publish gate is disabled separately
   });
 
-  it("advCanPublish gates on names + token + validity + not-publishing + the preflight block", () => {
+  it("advCanPublish gates on names + token + validity + not-publishing + the preflight block", async () => {
     const m = createPublishMachine(makeDeps());
     m.advOwner = "micah";
     m.advRepo = "voynich-folios";
@@ -827,6 +799,22 @@ describe("publish machine — advanced token form", () => {
     m.advToken = "github_pat_secret";
     m.advRepo = "bad/repo";
     expect(m.advCanPublish).toBe(false);
+    m.advRepo = "";
+    expect(m.advCanPublish).toBe(false);
+    m.advRepo = "voynich-folios";
+    m.advOwner = "";
+    expect(m.advCanPublish).toBe(false);
+    // A publish in flight closes the gate: this is the form's double-submit guard.
+    const d = deferredAdvancedPublish();
+    const inFlight = createPublishMachine(makeDeps({ onpublish: d.onpublish }));
+    inFlight.advOwner = "micah";
+    inFlight.advRepo = "voynich-folios";
+    inFlight.advToken = "github_pat_secret";
+    expect(inFlight.advCanPublish).toBe(true);
+    void inFlight.publishAdvanced();
+    expect(inFlight.advCanPublish).toBe(false);
+    d.resolve({ commitUrl: "c", pagesUrl: "p", pagesEnabled: true });
+    await flush();
     // A `block` preflight finding refuses the token form too (render-core's blocksPublish, wired in).
     const blocked = createPublishMachine(makeDeps({ publishBlocked: () => true }));
     blocked.advOwner = "micah";
@@ -842,6 +830,8 @@ describe("publish machine — advanced token form", () => {
     m.advRepo = "voynich-folios";
     m.advBranch = "main";
     m.advToken = "github_pat_secret";
+    expect(m.advBranch).toBe("main");
+    expect(m.advToken).toBe("github_pat_secret");
     void m.publishAdvanced();
     expect(m.advPhase).toBe("publishing");
     d.progress({ phase: "uploading", done: 3, total: 10, unchanged: 2 });

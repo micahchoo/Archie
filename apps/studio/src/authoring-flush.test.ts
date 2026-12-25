@@ -28,7 +28,6 @@ describe("authoring export barrier", () => {
     const boundary = writer();
     await Promise.resolve();
     expect(events).toEqual(["notes", "structure:ex"]);
-    expect(events).not.toContain("write");
     releaseStructure();
     await boundary;
     expect(events).toEqual(["notes", "structure:ex", "write"]);

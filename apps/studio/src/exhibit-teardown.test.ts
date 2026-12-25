@@ -38,8 +38,6 @@ describe("teardownAndRemoveExhibits", () => {
     expect(deps.removeMeta).toHaveBeenCalledWith(["a", "b", "c"]);
     // ...and it lands LAST — every on-disk clear precedes the meta commit (content-first / marker-last).
     expect(log.at(-1)).toBe("removeMeta:a,b,c");
-    expect(log.filter((e) => e.startsWith("clearAnnotations")).length).toBe(3);
-    expect(log.indexOf("removeMeta:a,b,c")).toBeGreaterThan(log.lastIndexOf("clearAnnotations:c"));
   });
 
   it("forgets the session + revokes assets ONLY when the loaded exhibit is in the batch", async () => {

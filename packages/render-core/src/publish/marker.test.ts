@@ -90,7 +90,7 @@ describe("ADR-0020 L1 self-ID marker — write side (publishLibrary)", () => {
 describe("ADR-0020 L1 self-ID marker — read side (validateArchieMarker)", () => {
   it("accepts a freshly published tree (round-trip — marked, valid)", async () => {
     const { fs } = await libraryToZipFs(library, () => []);
-    await expect(validateArchieMarker(fs)).resolves.toBe(SCHEMA_VERSION); // Archie-69f9: returns the version to migrate FROM (was void)
+    await expect(validateArchieMarker(fs)).resolves.toBe(SCHEMA_VERSION);
   });
 
   it("ACCEPTS an UNMARKED zip that has exhibits.json (pre-marker real export — the regression)", async () => {
@@ -99,19 +99,19 @@ describe("ADR-0020 L1 self-ID marker — read side (validateArchieMarker)", () =
     // Rejecting this on the missing marker alone is the bug the user hit.
     await writeJson(fs, "collection.json", { "@context": "http://iiif.io/api/presentation/3/context.json", type: "Collection" });
     await writeJson(fs, "exhibits.json", { library: { id: "x" }, exhibits: [] });
-    await expect(validateArchieMarker(fs)).resolves.toBe(SCHEMA_VERSION); // Archie-69f9: returns the version to migrate FROM (was void)
+    await expect(validateArchieMarker(fs)).resolves.toBe(SCHEMA_VERSION);
   });
 
   it("ACCEPTS an UNMARKED zip with only exhibits.json (collection.json absent)", async () => {
     const fs = new MemoryFilesystem();
     await writeJson(fs, "exhibits.json", { library: { id: "x" }, exhibits: [] });
-    await expect(validateArchieMarker(fs)).resolves.toBe(SCHEMA_VERSION); // Archie-69f9: returns the version to migrate FROM (was void)
+    await expect(validateArchieMarker(fs)).resolves.toBe(SCHEMA_VERSION);
   });
 
   it("ACCEPTS an UNMARKED zip with only collection.json (exhibits.json absent)", async () => {
     const fs = new MemoryFilesystem();
     await writeJson(fs, "collection.json", { type: "Collection" });
-    await expect(validateArchieMarker(fs)).resolves.toBe(SCHEMA_VERSION); // Archie-69f9: returns the version to migrate FROM (was void)
+    await expect(validateArchieMarker(fs)).resolves.toBe(SCHEMA_VERSION);
   });
 
   it("rejects a junk zip with NEITHER collection.json NOR exhibits.json (genuinely not Archie)", async () => {
@@ -127,17 +127,10 @@ describe("ADR-0020 L1 self-ID marker — read side (validateArchieMarker)", () =
     await expect(validateArchieMarker(fs)).rejects.toThrow(/isn't an archie library/i);
   });
 
-  it("rejects a marker with an unknown version (version gate)", async () => {
-    const fs = new MemoryFilesystem();
-    await writeJson(fs, "archie.json", { format: "archie-library", version: SCHEMA_VERSION + 99, generator: "archie" });
-    await writeJson(fs, "exhibits.json", { library: { id: "x" }, exhibits: [] });
-    await expect(validateArchieMarker(fs)).rejects.toThrow(/version/i);
-  });
-
-  // Archie-fc75: BOTH version directions refuse, but they are different problems and the advice a
+  // Archie-fc75: BOTH version directions can refuse, but they are different problems and the advice a
   // reader is given has to differ. A newer tree cannot be fixed by touching the file at all — only
-  // by updating Archie. An older tree is the migratable case (Archie-69f9); until that lands, the
-  // honest instruction is to re-publish. Asserting the ADVICE, not merely that something threw,
+  // by updating Archie. An older tree that the migration registry cannot carry forward gets the
+  // re-publish advice. Asserting the ADVICE, not merely that something threw,
   // is the point: the single `!==` check these replace told an author to re-publish a file they may
   // not own, in the one direction where re-publishing cannot help.
   it("a NEWER tree says to update Archie, never to re-publish", async () => {

@@ -5,7 +5,6 @@ import {
   IMPORT_LABEL_ALIASES,
   METADATA_EXCLUDED_PROPERTIES,
   dctermsLabel,
-  dctermsProperty,
   matchDctermsProperty,
 } from "./dcterms.js";
 import { isMetadataEntry, sanitizeMetadataEntries } from "./model.js";
@@ -22,8 +21,8 @@ describe("dcterms vocabulary data", () => {
     }
   });
 
-  it("looks up a property record and its preferred label", () => {
-    expect(dctermsProperty("dcterms:creator")?.label).toBe("Creator");
+  it("looks up a property's preferred label", () => {
+    expect(dctermsLabel("dcterms:creator")).toBe("Creator");
     expect(dctermsLabel("dcterms:spatial")).toBe("Spatial Coverage");
     expect(dctermsLabel("dcterms:nope")).toBeUndefined();
   });
@@ -33,7 +32,7 @@ describe("dcterms vocabulary data", () => {
       "dcterms:abstract", "dcterms:description", "dcterms:license", "dcterms:rights", "dcterms:title",
     ]);
     // every excluded property is a real vocabulary member
-    for (const p of METADATA_EXCLUDED_PROPERTIES) expect(dctermsProperty(p)).toBeDefined();
+    for (const p of METADATA_EXCLUDED_PROPERTIES) expect(dctermsLabel(p)).toBeDefined();
   });
 
   it("default field sets are the fixed per-level sets, all valid + non-excluded", () => {
@@ -42,7 +41,7 @@ describe("dcterms vocabulary data", () => {
     expect(DEFAULT_METADATA_FIELDS.object).toEqual(["dcterms:creator", "dcterms:date", "dcterms:subject", "dcterms:type", "dcterms:identifier", "dcterms:source"]);
     for (const set of Object.values(DEFAULT_METADATA_FIELDS)) {
       for (const p of set) {
-        expect(dctermsProperty(p)).toBeDefined();
+        expect(dctermsLabel(p)).toBeDefined();
         expect(METADATA_EXCLUDED_PROPERTIES.has(p)).toBe(false);
       }
     }
@@ -61,7 +60,7 @@ describe("matchDctermsProperty — case-insensitive label + alias matching", () 
     expect(matchDctermsProperty("Call Number")).toBe("dcterms:identifier");
     for (const [alias, prop] of Object.entries(IMPORT_LABEL_ALIASES)) {
       expect(alias).toBe(alias.toLowerCase()); // matcher lowercases — keys must be lowercase
-      expect(dctermsProperty(prop)).toBeDefined();
+      expect(dctermsLabel(prop)).toBeDefined();
     }
   });
   it("still MATCHES an excluded property's label (exclusion is the caller's check)", () => {

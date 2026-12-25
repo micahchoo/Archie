@@ -45,7 +45,7 @@ describe("exportOpts — name and subset composition", () => {
     expect(exportOpts("notes.zip", allSelected(EXHIBITS), EXHIBITS).name).toBe("notes.archie.zip");
   });
 
-  it("an empty/whitespace name falls back to the caller's derived name (no `name` key)", () => {
+  it("an empty/whitespace name falls back to 'library'", () => {
     expect(exportOpts("   ", allSelected(EXHIBITS), EXHIBITS).name).toBe("library.archie.zip");
   });
 });

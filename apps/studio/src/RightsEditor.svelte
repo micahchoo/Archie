@@ -2,14 +2,14 @@
 /**
  * @surface {paper}
  * @composes {hosted at Library/Exhibit/Object levels; reads/writes RightsFields}
- * @variants {collapsed (credit + license only), expanded (+ provider, metadata, contributors)}
+ * @variants {none — credit + license fields only}
  * @constraint {host-agnostic — fields only, chrome belongs to host; curator voice copy}
  */
   // The shared rights/credit form (CONTEXT "Exhibit / Library rights & metadata"; rights grill Q6).
   // ONE component, rendered at THREE levels (Library / Exhibit / Object) — host-agnostic: it renders
-  // only the FIELDS; the host supplies the chrome (a slide-in drawer for Library + Exhibit, an inline
-  // panel for the Object editor). Core-first = credit + license; provider/metadata/contributors/inherit
-  // are the additive "More fields" phase. Copy is CURATOR voice — no "requiredStatement"/"metadata" jargon.
+  // only the FIELDS; the host supplies the chrome. Mounted through DetailsEditor (a drawer for Library,
+  // Exhibit and Object, plus the inline panel in the object editor). Metadata is edited by DetailsEditor,
+  // not here. Copy is CURATOR voice — no "requiredStatement"/"metadata" jargon.
   import { LICENSES, type RightsFields } from "@render/core";
 
   let {

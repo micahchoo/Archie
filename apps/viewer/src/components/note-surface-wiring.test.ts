@@ -5,14 +5,14 @@
 // canvas nav present in all four sidebar/mode states — is driven in `e2e/note-surface.spec.ts` and
 // `e2e/object-nav.spec.ts`, which is where it belongs; jsdom could not hit-test or lay out either.
 //
-// What this file is FOR is the gap `.claude/rules/svelte-no-typecheck-net.md` documents: svelte-check
+// What this file is FOR is the gap `.claude/rules/two-typescript-compilers.md` documents: svelte-check
 // is blind to prop WIRING. A prop can be typed and not bound and nothing static complains, and — the
 // case here — a prop can be REMOVED from a component while a host still passes it, or removed from the
 // host while the component still declares it. The removal of `step` is exactly that shape.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parse, type AST } from "svelte/compiler";
+import { parse } from "svelte/compiler";
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const astOf = (rel: string, filename: string) => parse(read(rel), { modern: true, filename });
@@ -115,7 +115,7 @@ describe("Archie-01a6 — the note card carries no stepper", () => {
   it("SidebarObjectNav still ACCEPTS the stepper props MediaPlayer passes", () => {
     // The pair to the above: the opt-in is a handshake, and either side going quiet breaks it. A prop
     // passed to a component that no longer declares it is exactly the wiring class svelte-check is
-    // blind to (.claude/rules/svelte-no-typecheck-net.md).
+    // blind to (.claude/rules/two-typescript-compilers.md).
     const props = propsOf("./SidebarObjectNav.svelte", "SidebarObjectNav.svelte");
     expect(props).toEqual(expect.arrayContaining(["siblings", "currentId", "onstep", "onoverview"]));
   });
@@ -155,6 +155,3 @@ describe("Archie-dbbc — the sheet is the same note, not a text snapshot", () =
     }
   });
 });
-
-// Pre-empt unused-import lint on the type-only AST import while keeping it documented.
-export type _Unused = AST.Root;

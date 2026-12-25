@@ -51,14 +51,11 @@ test('STU-LIB-009 modifiers and filtered Select all exclude other exhibits', asy
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await page.getByRole('button', { name: /Select all \(3\)/ }).click();
   await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
-  const rosettes = page.getByRole('button', { name: /The Rosettes/ }).first();
-  if (await rosettes.count()) await expect(rosettes).not.toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await card(page, 'Alpha').click();
   await page.keyboard.down('Shift');
   await card(page, 'Gamma').click();
   await page.keyboard.up('Shift');
-  await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
   await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
   const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
   await page.getByRole('button', { name: 'Clear', exact: true }).click();

@@ -1,6 +1,5 @@
 // Dependency capture. Ported from tldraw `packages/state/src/lib/capture.ts` (clone a91c1d1):
-// the `CaptureStackFrame` + `offset` protocol (:5-14, :70-81, :100-128, :150-182) and
-// `unsafe__withoutCapture` (:41-49).
+// the `CaptureStackFrame` + `offset` protocol (:5-14, :70-81, :100-128, :150-182).
 //
 // DIVERGENCE — no `attach`/`detach`, and therefore no `maybeRemoved`. tldraw's
 // `maybeCaptureParent` (:163) attaches a back-edge when the child `isActivelyListening`, and
@@ -64,20 +63,6 @@ export function maybeCaptureParent(p: Signal<unknown>): void {
   child.parents[stack.offset] = p;
   child.parentEpochs[stack.offset] = p.lastChangedEpoch;
   stack.offset++;
-}
-
-/**
- * Run `fn` with capture suspended: signals read inside do NOT become dependencies of the
- * enclosing computed. For reading a value you want without subscribing to its changes.
- */
-export function unsafe__withoutCapture<T>(fn: () => T): T {
-  const old = stack;
-  stack = null;
-  try {
-    return fn();
-  } finally {
-    stack = old;
-  }
 }
 
 /**

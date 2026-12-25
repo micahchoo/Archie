@@ -77,11 +77,7 @@ describe("NOTE rung (/a/<id> [+ xywh / t])", () => {
     const r = resolveExhibitTarget(fixture(), route({ noteId: "note-1" }));
     expect(r).toEqual({ kind: "object", objectId: "obj-img", selectId: "note-1", fragment: { kind: "xywh", value: "pixel:10,20,30,40" } });
   });
-  it("an explicit ?xywh on the route WINS over the note's own selector", () => {
-    const r = resolveExhibitTarget(fixture(), route({ noteId: "note-1", xywh: "pixel:1,1,2,2" }));
-    expect(r.fragment).toEqual({ kind: "xywh", value: "pixel:1,1,2,2" });
-  });
-  it("an explicit ?xywh carries BOTH the select id and the region — the element selects the note, then fitRegions the cite (Archie-69a7)", () => {
+  it("an explicit ?xywh WINS over the note's own selector and carries BOTH the select id and the region — the element selects the note, then fitRegions the cite (Archie-69a7)", () => {
     const r = resolveExhibitTarget(fixture(), route({ noteId: "note-1", xywh: "pixel:1,1,2,2" }));
     expect(r).toEqual({ kind: "object", objectId: "obj-img", selectId: "note-1", fragment: { kind: "xywh", value: "pixel:1,1,2,2" } });
   });

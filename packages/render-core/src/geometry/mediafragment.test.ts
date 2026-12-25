@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseMediaFragment, mediaFragmentOfAnnotation, mediaFragmentValue, fragmentSelector, MEDIA_FRAGS_CONFORMS_TO } from "./mediafragment.js";
+import { parseMediaFragment, mediaFragmentOfAnnotation, mediaFragmentValue, fragmentSelector } from "./mediafragment.js";
 
 describe("parseMediaFragment", () => {
   it("parses a pixel xywh (image)", () => {
@@ -74,11 +74,6 @@ describe("fragmentSelector", () => {
       conformsTo: "http://www.w3.org/TR/media-frags/",
       value: "xywh=pixel:1,2,3,4",
     });
-  });
-  it("carries the canonical conformsTo IRI for a temporal value too", () => {
-    const sel = fragmentSelector("t=3,9");
-    expect(sel.conformsTo).toBe(MEDIA_FRAGS_CONFORMS_TO);
-    expect(sel.value).toBe("t=3,9");
   });
 });
 

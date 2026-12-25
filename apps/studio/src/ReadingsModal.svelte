@@ -5,15 +5,10 @@
  * @variants {open, closed}
  * @constraint {single-scrim invariant; scrim-click + Esc + focus trap/return via shared modality helper}
  */
-  // The Readings surface: a centered modal that EXPLAINS the concept where it's edited (user: the
-  // side-drawer felt fragmented and under-explained). Replaces the two-step gate (ReadingHelp teaching
-  // modal → drawer, ADR-0007's first-add flow) — the copy that taught the concept once now lives
-  // permanently in the modal header, so there is nothing to gate or remember in localStorage.
-  // Editing itself stays in ReadingsEditor (id-stable renames, descriptions, palette swatches).
+  // The teaching copy lives permanently in this header, so there is no first-add gate to remember.
+  // Editing itself is ReadingsEditor.
   import type { Reading } from "@render/core";
   import ReadingsEditor from "./ReadingsEditor.svelte";
-  // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return, replacing
-  // the bare scrim-only dismissal this modal had (it never trapped focus or handled Esc before).
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
   let { open, readings, palette, onchange, onadd, onclose }: {

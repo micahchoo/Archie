@@ -102,7 +102,7 @@ async function build(outdir) {
 async function buildSingleFile(outfile) {
   rmSync(dirname(outfile), { recursive: true, force: true });
   mkdirSync(dirname(outfile), { recursive: true });
-  const result = await esbuild.build({
+  await esbuild.build({
     entryPoints: [join(__dirname, "src", "index.ts")],
     bundle: true,
     minify: true,
@@ -110,11 +110,9 @@ async function buildSingleFile(outfile) {
     splitting: false,
     platform: "browser",
     outfile,
-    metafile: true,
     logLevel: "info",
     plugins: [archieTokens], // same shared token layer as the ESM target — the shadow root needs the bytes inline
   });
-  return result;
 }
 
 // The EAGER closure: every chunk reachable from the entry through STATIC (`import-statement`) edges

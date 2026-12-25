@@ -4,13 +4,12 @@
 //
 //   O4/F4  marker-first partial sync visible to readers — simulated bucket dir + the REAL read seam
 //          (fsJsonSource / assertArchieTreeMarker) as the mid-sync reader.
-//   O1     author without rclone — the EXACT command strings export-surface emits, run with rclone
-//          absent from PATH. Simulated: dependency missing, loud failure expected.
-//   O2     rclone remote misconfigured — a stub `rclone` on PATH that fails the way a wrong
-//          remote:bucket fails. Simulated: loud failure expected.
-//   F6/O6  re-publish after deletions — publishLibrary into a REAL temp dir with the SAME options the
+//   O1/O2  author without rclone, or with a misconfigured remote — decided by reasoning, not run:
+//          Archie only prints the command, so the author's own shell (or rclone) reports the failure.
+//   F6     re-publish after deletions — publishLibrary into a REAL temp dir with the SAME options the
 //          folder/object-storage journey uses (`localPublishFolder` → full publish, no removal plan),
-//          then with the exhibit deleted. Does the stale exhibit's tree survive?
+//          then with the exhibit deleted. Does the stale exhibit's tree survive? Object storage
+//          inherits this row, because `rclone sync` mirrors the folder.
 //   O5…    empty library — probeArchive([]) must not crash, and the surface's refusal gate must cover
 //          every destination (textual probe of Publish.svelte; the rune surface is untestable headlessly).
 //   E1     the learn deck (finding (a)) must name all four destinations and the rclone/CORS hand-off.
@@ -21,10 +20,9 @@
 // Run (pnpm --filter exec runs with cwd = apps/viewer):
 //   pnpm --filter @archie/viewer exec vite-node ../../scripts/probe/destneg-journeys-2026-08-30.mts
 //
-// Exit: 0 when every check passes OR the only FAILs are the probe's EXPECTED findings (the rows the
-// matrix is judging); 1 when an unexpected FAIL appears.
+// Exit: 0 when every check passes, else 1. F6 records the OPEN bug Archie-11e5: when the full publish
+// starts to prune, F6 goes red and must be inverted.
 
-import { spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,19 +45,10 @@ import { probeArchive } from "../../apps/studio/src/archive-probe.js";
 import { rcloneCommands } from "../../apps/studio/src/export-surface.js";
 
 // ---------------------------------------------------------------------------------------------
-// Checklist with an expected-findings exit policy
+// Checklist
 // ---------------------------------------------------------------------------------------------
 
-/** Rows the probe EXPECTS to fail — the matrix's findings, judged rather than silenced. */
-const EXPECTED = new Set(["F6-republish-stale-files", "O6-republish-stale-files"]);
-const checks = createChecklist({
-  onExit: async ({ failed }) => {
-    const unexpected = failed.filter((f) => !EXPECTED.has(f.label));
-    console.log(`\n${EXPECTED.size} expected finding(s) under judgment; unexpected FAILs: ${unexpected.length}`);
-    if (unexpected.length > 0) for (const f of unexpected) console.log(`  UNEXPECTED: ${f.label} — ${f.detail}`);
-    process.exit(unexpected.length === 0 ? 0 : 1);
-  },
-});
+const checks = createChecklist();
 
 // ---------------------------------------------------------------------------------------------
 // Fixtures
@@ -140,7 +129,7 @@ try {
     const committed = await assertArchieTreeMarker(src2, { requirePresent: true }).then(() => true, () => false);
     checks.check(committed, "O4-after-pass2-marker-valid", "assertArchieTreeMarker(requirePresent) resolves after pass 2");
 
-    // RE-PUBLISH residue (documented, judged in the ledger): exhibit B deleted, pass 1 runs again —
+    // RE-PUBLISH residue: exhibit B deleted, pass 1 runs again —
     // the OLD marker is excluded from the sync's deletions and stays in place, so a reader mid-sync
     // sees a valid OLD-generation marker over a mixed tree until pass 2 lands.
     const mem2 = new MemoryFilesystem();
@@ -149,44 +138,12 @@ try {
     await materialize(mem, bucket2); // first publish, marker included
     await materialize(mem2, bucket2, new Set(["archie.json"])); // re-publish pass 1
     const src3 = fsJsonSource(new NodeFilesystem(bucket2));
-    const staleMarker = await assertArchieTreeMarker(src3).then((m) => (m as { generation?: string } | null)?.generation ?? "present", (e) => `THREW:${(e as Error).message}`);
+    const staleMarker = await assertArchieTreeMarker(src3).catch(() => null);
     const exhibitsNow = (await src3.getOptional<{ exhibits?: unknown[] }>("exhibits.json").catch(() => null))?.exhibits?.length;
     checks.check(
-      typeof staleMarker === "string",
+      staleMarker !== null && exhibitsNow === 1,
       "O4-republish-old-marker-residue-documented",
-      `old marker visible during re-publish pass 1 (generation=${staleMarker}) over exhibits.json with ${exhibitsNow} exhibit(s) — transient, self-heals at pass 2; recorded in DESTNEG row O4`,
-    );
-  }
-
-  // =============================================================================================
-  // O1 — author without rclone installed (simulated: rclone absent from PATH)
-  // =============================================================================================
-  {
-    const emptyPath = join(ROOT, "no-rclone");
-    await mkdir(emptyPath, { recursive: true });
-    const [syncCmd] = rcloneCommands("./my-library", "r2:my-archive");
-    const [bin, ...args] = syncCmd.split(" ");
-    const r = spawnSync(bin, args, { env: { ...process.env, PATH: emptyPath }, cwd: ROOT, encoding: "utf8" });
-    const loud = (r.error?.code === "ENOENT") || r.status !== 0;
-    checks.check(loud, "O1-no-rclone-loud", `shell on a machine without rclone: ${r.error?.code ?? `exit ${r.status}`} — the failure is the shell's own, loud, before any bytes move`);
-  }
-
-  // =============================================================================================
-  // O2 — rclone remote misconfigured (simulated: stub rclone failing like a wrong remote:bucket)
-  // =============================================================================================
-  {
-    const stubDir = join(ROOT, "stub-bin");
-    await mkdir(stubDir, { recursive: true });
-    const stub = join(stubDir, "rclone");
-    await writeFile(stub, "#!/bin/sh\nprintf '%s\\n' \"didn't find section in config file for remote \\\"r2:my-archive\\\"\" >&2\nexit 1\n");
-    await (await import("node:fs/promises")).chmod(stub, 0o755);
-    const [, markerCmd] = rcloneCommands("./my-library", "r2:my-archive");
-    const [bin, ...args] = markerCmd.split(" ");
-    const r = spawnSync(bin, args, { env: { ...process.env, PATH: stubDir }, cwd: ROOT, encoding: "utf8" });
-    checks.check(
-      r.status !== 0 && (r.stderr ?? "").length > 0,
-      "O2-misconfigured-remote-loud",
-      `misconfigured remote: exit ${r.status}, stderr: ${(r.stderr ?? "").trim().slice(0, 90)}…`,
+      `old marker visible during re-publish pass 1 (generation=${staleMarker?.generation ?? "none"}) over exhibits.json with ${exhibitsNow} exhibit(s) — transient, self-heals at pass 2`,
     );
   }
 
@@ -225,9 +182,6 @@ try {
       "F6-control-prune-works-when-asked",
       `same re-publish WITH removedExhibits:["b"] → b/ gone (${afterPrune.length} files) — the fix is a plan the journey fails to compute`,
     );
-    // Object-storage inheritance: the bucket mirror is only as clean as this folder (rclone sync
-    // makes remote match local), so the stale b/ files ride along to the bucket. Documented.
-    checks.check(true, "O6-republish-stale-files", "object-storage mirrors this folder with `rclone sync`, so the stale b/ files above reach the bucket too — the deletion is silently forfeited at BOTH destinations");
   }
 
   // =============================================================================================

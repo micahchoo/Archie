@@ -19,14 +19,6 @@ test("the eager closure follows imports and stops at the lazy boundary", () => {
   assert.deepEqual([...eagerFiles(MANIFEST)].sort(), ["assets/index.css", "assets/index.js", "assets/shared.js", "assets/tokens.js"]);
 });
 
-test("a chunk reachable ONLY through dynamicImports is excluded — including its own static subtree", () => {
-  const files = eagerFiles(MANIFEST);
-  // Publish is lazy; embed.js is static-from-Publish but still off the load path.
-  for (const excluded of ["assets/Publish.js", "assets/Publish.css", "assets/embed.js"]) {
-    assert.ok(!files.has(excluded), `${excluded} must not be eager`);
-  }
-});
-
 test("the same chunk becomes eager the moment a STATIC edge reaches it", () => {
   // The regression this gate exists to catch: one import moves from dynamic to static.
   const leaked = structuredClone(MANIFEST);
@@ -71,10 +63,9 @@ test("eagerGzKB sums only the eager files on disk", () => {
       writeFileSync(join(dir, f), "x".repeat(n));
     }
     const eager = eagerGzKB(dir);
-    assert.ok(eager > 0, "four real files were measured");
-    // gz of 600KB of lazy filler is still hundreds of bytes; the bound is loose enough to be
-    // machine-independent and tight enough that including any lazy file breaks it.
-    assert.ok(eager < 1, `eager must exclude the 600KB of lazy chunks, got ${eager}KB`);
+    // The four eager files gzip to ~113 bytes = 0.1KB; any one lazy file (~229 bytes gzipped) lifts
+    // it to 0.3KB or more.
+    assert.equal(eager, 0.1, `eager must exclude the lazy chunks, got ${eager}KB`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -52,7 +52,7 @@ export function labelToString(label: unknown, fallback: string): string {
  *  P3 language map: the FIRST language's values ("none", then "en", then first key) — each array
  *  element becomes one repeated entry. P2 forms: plain string, `{"@value"}`, or arrays of either.
  *  Blank strings are dropped. */
-export function valuesToStrings(value: unknown): string[] {
+function valuesToStrings(value: unknown): string[] {
   if (typeof value === "string") return value.trim() ? [value.trim()] : [];
   if (Array.isArray(value)) return value.flatMap(valuesToStrings);
   if (value && typeof value === "object") {
@@ -78,7 +78,7 @@ export function valuesToStrings(value: unknown): string[] {
 export function metadataEntriesFromPairs(raw: unknown): MetadataEntry[] {
   const out: MetadataEntry[] = [];
   for (const pair of asArray(raw)) {
-    const label = labelToString(pair["label"] ?? pair["@label"], "").trim();
+    const label = labelToString(pair["label"] ?? pair["@label"], "");
     if (!label) continue; // a pair with no legible label can't be displayed or matched — skip it
     const values = valuesToStrings(pair["value"] ?? pair["@value"]);
     const property = matchDctermsProperty(label);
@@ -105,15 +105,14 @@ export const idOf = (o: Json | undefined): string => String(o?.["id"] ?? o?.["@i
 /** Sniff a fetched IIIF document by its type field (P3 `type` / P2 `@type`) and shape. Shared by
  *  manifestToExhibit (one-manifest contract) and collection traversal (Archie-cc77, PLAN §7).
  *  "unknown" folds BOTH non-objects and object shapes we don't read — manifestToExhibit maps it to
- *  the same "didn't return a IIIF manifest" refusal it has always thrown, so behavior is unchanged. */
+ *  the "didn't return a IIIF manifest" refusal. */
 export function classifyIiifDocument(json: unknown): "manifest" | "collection" | "unknown" {
   if (!json || typeof json !== "object") return "unknown";
   const m = json as Json;
   const type = String(m["type"] ?? m["@type"] ?? "");
   if (/Collection/i.test(type)) return "collection";
-  const isP3 = /Manifest$/i.test(type) && Array.isArray(m["items"]);
-  const isP2 = /Manifest$/i.test(type) || Array.isArray((asArray(m["sequences"])[0] ?? {})["canvases"]);
-  return isP3 || isP2 ? "manifest" : "unknown";
+  const isManifest = /Manifest$/i.test(type) || Array.isArray((asArray(m["sequences"])[0] ?? {})["canvases"]);
+  return isManifest ? "manifest" : "unknown";
 }
 
 /** Is this `service` entry a IIIF Image API service? Bodies on real institutional manifests also
@@ -203,16 +202,16 @@ export function manifestToExhibit(json: unknown, url: string): ManifestPlan {
   // The IIIF TYPED slots land on the NATIVE fields (they ARE those fields — research asset §4):
   // summary/description → summary, rights/license → rights, requiredStatement/attribution → credit.
   // The free-form `metadata` pairs map to the exhibit's entries.
-  const summary = labelToString(m["summary"] ?? m["description"], "").trim();
+  const summary = labelToString(m["summary"] ?? m["description"], "");
   const rightsRaw = m["rights"] ?? m["license"];
   const rights = typeof rightsRaw === "string" ? rightsRaw.trim() : idOf(asArray(rightsRaw)[0]);
   const requiredStatement = (() => {
     const rs = m["requiredStatement"] as Json | undefined;
     if (rs && typeof rs === "object") {
-      const value = labelToString(rs["value"], "").trim();
+      const value = labelToString(rs["value"], "");
       if (value) return { label: labelToString(rs["label"], DEFAULT_ATTRIBUTION_LABEL), value };
     }
-    const attribution = labelToString(m["attribution"], "").trim(); // P2
+    const attribution = labelToString(m["attribution"], ""); // P2
     return attribution ? { label: DEFAULT_ATTRIBUTION_LABEL, value: attribution } : undefined;
   })();
   const manifestMeta = metadataEntriesFromPairs(m["metadata"]);

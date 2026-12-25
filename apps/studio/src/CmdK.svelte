@@ -13,11 +13,6 @@
   // the note-writing surface — and each candidate is a catalog card in the exact idiom of the sidebar
   // note cards (forest-green active border = the "link affordance" accent, system.md §19). Presentation
   // only: the parent builds the entries (incl. the encoded `archie:` ref) and performs the insertion.
-  //
-  // Modality (Archie-5968, CONTEXT.md → Surfaces): a scrimmed surface via the shared helper — the Browse
-  // (tile) view is where the old cite-by-image MediaPicker was absorbed, so this is ONE surface with two
-  // internal views and ONE Esc. Scrim-click + Esc + focus trap/return come from `modality`; only the
-  // list-navigation keys (↑↓ / ↵) stay local.
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
   interface CmdEntry {

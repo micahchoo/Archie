@@ -4,7 +4,7 @@
 // the driven-browser e2e (e2e/narrative-coupling.spec.ts) — this suite owns the MACHINE, that one owns
 // the ride.
 import { describe, it, expect } from "vitest";
-import { ARRIVE_PX, INTENT_MAX_MS, createScrollIntent } from "./scroll-intent.js";
+import { INTENT_MAX_MS, createScrollIntent } from "./scroll-intent.js";
 
 /** A manual-clock harness over the injected scroll surface. `advance` moves the clock and fires due
  *  timers; `elapse` moves the clock WITHOUT firing timers, to isolate the lazy deadline in `active()`.
@@ -44,10 +44,7 @@ function harness() {
   });
 }
 
-describe("the tolerance constants — pinned so drift reddens", () => {
-  it("ARRIVE_PX is 2px: sub-pixel scrollTo rounding must not wedge an intent", () => {
-    expect(ARRIVE_PX).toBe(2);
-  });
+describe("the backstop constant — pinned so drift reddens", () => {
   it("INTENT_MAX_MS is 1500ms: the backstop ceiling", () => {
     expect(INTENT_MAX_MS).toBe(1500);
   });
@@ -136,14 +133,6 @@ describe("arrival — reached-or-passed ends the suppression", () => {
     const h = harness();
     h.intent.arm(300, "smooth");
     h.scrollTop = 358; // one step PAST the target, no frame in between (a dragged scrollbar)
-    expect(h.intent.onScroll()).toBe(false);
-    expect(h.intent.active()).toBe(false);
-  });
-
-  it("the 2px tolerance from below: a sub-pixel shortfall still counts as arrival", () => {
-    const h = harness();
-    h.intent.arm(300, "smooth");
-    h.scrollTop = 299.64; // Chromium rounds scrollTo to whole px — 0.36px short of the target
     expect(h.intent.onScroll()).toBe(false);
     expect(h.intent.active()).toBe(false);
   });

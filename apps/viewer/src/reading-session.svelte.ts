@@ -1,11 +1,5 @@
-// ONE Reading concept (Phase 5, reading-surface home; ADR-0007/0016). The exhibit's reading state
-// used to be ~15 locals scattered through ExhibitView — activeReading, notesHidden, the wall-text
-// threshold machine (wallSeen/openReading/dismissWallText/reopenWallText/wallStats), the per-object
-// note counts, and the style minting (readingColourById/readingStyleOf/frameFor/annotationById) —
-// with the PURE gating rules living in reading-walltext.ts and the seen-set hand-rolled in ~6
-// functions INSIDE the component. Everything the readers + legend + wall-text dialog need now
-// lives here; ExhibitView constructs one session per exhibit and threads the SAME prop surface it
-// always did (the readers and ReadingLegend are unchanged consumers).
+// The exhibit's reading state (ADR-0007/0016): everything the readers, legend and wall-text dialog need.
+// ExhibitView constructs one session per exhibit.
 //
 // The wall-text threshold machine (plan 2026-07-29) is the session's own: raise on activation
 // (first entry per visit), record on dismiss, ignore-seen reopen via the legend's (i). The pure
@@ -103,15 +97,7 @@ export interface ReadingSession {
 
 // Forest-green neutral default for reading-less (base) marks (system.md §"Base notes") — same
 // stroke-over-stroke opacities as the reading style, so emphasis modulates a VISIBLE base mark.
-const ACCENT = "#3A8C5D"; // emerald base mark (--accent) — clears ~4.7:1 on the near-black light-table canvas
-// 0045 contrast rule: the frame draws over the near-black light-table canvas (#181714), NOT the
-// grey overlay (#252420) the rule actually targets — and forest-green-on-canvas is the established
-// normal (the active-object ring is green here). A raw WCAG ratio would wrongly fail green on the
-// dark canvas (~2.9:1) and flip every frame to amber, so per the contract we default to the reading
-// colour (or the green base) and leave the amber rescue as a TODO.
-// TODO(0045): surface-aware contrast rescue to golden-amber (--accent-2 #d6a23e) — needs the actual
-// surface luminance under the frame (light-table vs grey overlay vs photo region), not a fixed pair.
-const frameColour = (colour: string): string => colour;
+const ACCENT = "#3A8C5D"; // emerald base mark (--accent) — clears ~4.3:1 on the near-black light-table canvas
 const noNotes: W3CAnnotation[] = [];
 
 export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
@@ -196,12 +182,16 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
       readingMarkerStyle(colourBy[id] ?? ACCENT, annBy[id] ? emphasisOf(annBy[id]!) : "normal", { highlighted: hovered === id });
   }
 
+  // The frame draws over the light-table canvas (#181714), where the green base is the established
+  // normal, so it uses the reading colour or the green base with no contrast rescue yet.
+  // TODO(0045): surface-aware contrast rescue to golden-amber (--accent-2 #d6a23e) — needs the actual
+  // surface luminance under the frame (light-table vs grey overlay vs photo region), not a fixed pair.
   function frameFor(objectId: string, w?: number, h?: number): { markId: string; colour: string } | null {
     const colourBy = readingColourById(objectId);
     for (const a of annotationsOf(objectId)) {
       if (!a.id) continue;
       if (isWholeObjectFor(selectorOf(a), w ?? 0, h ?? 0, wholeObjectFlagOf(a))) {
-        return { markId: a.id, colour: frameColour(colourBy[a.id] ?? ACCENT) };
+        return { markId: a.id, colour: colourBy[a.id] ?? ACCENT };
       }
     }
     return null;

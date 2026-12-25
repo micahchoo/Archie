@@ -126,13 +126,8 @@ export function isTranscodableVideoMime(mime: string): boolean {
  *  claim — a browser without WebCodecs maps to `ffmpeg: false` (see the probe), so a stale caps
  *  object can never mint a target. `h264Decode` is desktop-only (ffmpeg's decode capability, which
  *  decides whether typical H.264 input can be READ) and `webCodecsPresent` is browser-only (what
- *  lets the one `unavailableReason` quote the browser copy); both are absent on the other platform.
- *
- *  `webCodecs?: never` is a TYPE-LEVEL migration guard: the old browser-only `BrowserVideoCaps`
- *  shape (which carried `webCodecs`) is gone, and an object literal that still spells it fails to
- *  typecheck as this shape. */
+ *  lets the one `unavailableReason` quote the browser copy); both are absent on the other platform. */
 export interface VideoCapabilities {
-  webCodecs?: never;
   ffmpeg: boolean;
   h264: boolean;
   vp9: boolean;

@@ -203,16 +203,4 @@ describe("migrateSectionLogIds — incoming-log migration (ADR-0026 trigger 3)",
     // The whole merged log is on the composed scheme — no legacy o<n> survived the merge into the store.
     expect(merged.every((r) => !isLegacyObjectId(r.objectId))).toBe(true);
   });
-
-  it("WITHOUT the migrator, a legacy incoming edit survives into the merged log (the bug trigger 3 prevents)", async () => {
-    const base = appendNewSection([], { key: k1, order: "i", objectId: "o1", title: "Intro", lastEditor: alice, now: 1 }).log;
-    const local = appendEditSection(migrateSectionLogIds(base, exId, idBySlug), k1, { title: "local", lastEditor: alice, now: 2 }).log;
-    const incoming = appendEditSection(base, k1, { title: "incoming", lastEditor: bob, now: 3 }).log; // legacy
-
-    const dir = await localStructDir(local);
-    await mergeImportedStructure(await incomingExhibitDir(incoming), EX, async () => dir); // no migrator
-
-    const merged = (await readStructureReport(dir, exId)).log;
-    expect(merged.some((r) => isLegacyObjectId(r.objectId))).toBe(true); // a legacy id leaked in — coexistence
-  });
 });

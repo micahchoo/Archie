@@ -3,7 +3,6 @@ import {
   encodeContentState,
   decodeContentState,
   parseMediaFragmentHead,
-  detectLegacyAnnotationParam,
   buildNoteDeepLink,
   parseNoteDeepLink,
 } from "./deeplink.js";
@@ -62,11 +61,6 @@ describe("IIIF Content State (round-trip, anvil share-url.ts)", () => {
     };
     const enc = btoa(encodeURIComponent(JSON.stringify(cs))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     expect(decodeContentState(enc)).toBeNull();
-  });
-
-  it("detects legacy ?annotation=urn: params for redirect", () => {
-    expect(detectLegacyAnnotationParam("?annotation=urn:archie:note:x&image=y")).toBe("urn:archie:note:x");
-    expect(detectLegacyAnnotationParam("?image=y")).toBeNull();
   });
 });
 

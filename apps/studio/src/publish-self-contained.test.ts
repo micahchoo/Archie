@@ -42,7 +42,7 @@ vi.mock("./store.js", async (importOriginal) => ({
 }));
 
 // Force the EAGER zip path and capture the archive instead of writing it — the real
-// `saveProjectZip` → `publishInto` → `zipPublishOpts()` chain, same shape as publish-base-wiring.
+// `saveProjectZip` → `publishInto` → `publishOpts()` chain, same shape as publish-base-wiring.
 vi.mock("./binding.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./binding.js")>()),
   supportsStreamingZipSave: () => false,

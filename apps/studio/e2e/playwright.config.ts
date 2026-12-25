@@ -6,9 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
 // is invisible to the repo's pure-module vitest posture, which never has a `history` to traverse.
 //
 // Scoped to apps/studio only: this config lives under apps/studio/e2e and its webServer boots the
-// STUDIO vite dev server alone (no front-door proxy, no viewer). Chromium-only — the annotation
-// stack (Annotorious/PixiJS) is the app's only browser-engine concern and it ships to a single
-// Chromium webview (Tauri) anyway, so cross-browser coverage would buy nothing here.
+// STUDIO vite dev server alone (no front-door proxy, no viewer). Chromium-only to keep the
+// gate cheap. It does NOT cover the desktop app, whose webview is WebKitGTK.
 
 // Dedicated port so a running `pnpm dev` (:5174, strictPort) never collides with the gate.
 // Env-overridable (STUDIO_E2E_PORT) so concurrent sessions/agents can each pick a free port.

@@ -1,8 +1,5 @@
-// THE DOMINO (ADR-0010 debt paid down): one source-parameterized reader for the published exhibit
-// tree. site.ts (preview, fs), portable.ts (fs + blob rewrite), and the viewer's HTTP reader were
-// three byte-identical copies of this traversal. They now adapt over `readExhibitTree`, varying on
-// exactly two axes: the byte SOURCE (JsonSource — fs-walk vs HTTP fetch) and an optional fs-coupled
-// note TRANSFORM (identity vs blob-rewrite). Behavior-preserving: the read sequence is unchanged.
+// One source-parameterized reader for the published exhibit tree (ADR-0010). Callers vary on two axes:
+// the byte SOURCE (JsonSource: fs walk or HTTP) and an optional note TRANSFORM (portable's blob rewrite).
 
 import { objectsFromManifest, canvasIdMap, sectionsFromManifest, annotationsFromManifest } from "../iiif/manifest.js";
 import { rightsFromIIIF } from "../iiif/rights.js";
@@ -37,10 +34,9 @@ export interface NoteTransform {
 // reader is its documented surface.
 import { FailedReadError } from "../errors.js";
 export { FailedReadError };
-// Absent-vs-failed classification — ONE definition, in the seam layer (Archie-623e Phase 2 lifted it
-// there so asset-store.ts can share it once it re-points off raw OPFS DOMExceptions onto the seam).
+// Absent-vs-failed classification — ONE definition, in the seam layer.
 import { isNotFound } from "../fs/seam.js";
-// The ONE classified absent-vs-failed traversal — readBytes collapses its hand-rolled walk onto it.
+// The ONE classified absent-vs-failed traversal.
 import { tryResolveFile } from "../fs/resolve.js";
 // The READ-ONLY HTTP backend — `httpJsonSource` below is this file's composition of it over
 // `fsJsonSource` (the tree half of the open seam; the zip half lives in open.ts).
@@ -110,7 +106,6 @@ export function migratingJsonSource(src: JsonSource, from: number, migrations = 
     );
   }
   const chain = resolved.migrations;
-  if (chain.length === 0) return src;
   return {
     get: async <T>(path: string): Promise<T> => migrateTreeDoc(await src.get<T>(path), path, chain) as T,
     getOptional: async <T>(path: string): Promise<T | null> => {
@@ -134,7 +129,7 @@ export function migratingJsonSource(src: JsonSource, from: number, migrations = 
  * predates versioning, so there is no version to migrate FROM, and guessing v0 would run it through a
  * chain written for trees that actually declared v0).
  */
-export async function migratedFsJsonSource(fs: Filesystem, migrations = TREE_MIGRATIONS): Promise<JsonSource> {
+export async function migratedFsJsonSource(fs: Filesystem): Promise<JsonSource> {
   const src = fsJsonSource(fs);
   const marker = await src.getOptional<Partial<ArchieMarker>>("archie.json").catch(() => null);
   const from = typeof marker?.version === "number" && Number.isFinite(marker.version) ? marker.version : SCHEMA_VERSION;
@@ -144,14 +139,9 @@ export async function migratedFsJsonSource(fs: Filesystem, migrations = TREE_MIG
   // `readPublishedExhibit` are called on a tree whose marker was checked elsewhere (openArchieLibrary)
   // or, for Studio's own preview, never needed checking. So raise the SAME friendly error the gate
   // would have raised, not `migratingJsonSource`'s internal invariant throw.
-  //
-  // (Found by the wiring test rather than by reading the code: routing an ungated reader through the
-  // gate-adjacent primitive surfaced "the marker gate should have refused this tree before it got
-  // here" — a sentence about our own bug — where a reader deserves "re-publish it from a current
-  // Archie". The two layers need different failure modes and now have them.)
-  const resolved = treeMigrationsSince(from, SCHEMA_VERSION, migrations);
+  const resolved = treeMigrationsSince(from, SCHEMA_VERSION);
   if (!resolved.ok) throw new NotAnArchieLibraryError(migrationGapMessage(from, resolved.gap));
-  return migratingJsonSource(src, from, migrations);
+  return migratingJsonSource(src, from);
 }
 
 /**
@@ -338,6 +328,6 @@ export async function readExhibitTree(src: JsonSource, slug: string, transform?:
   ]);
 
   const title = manifest.label?.none?.[0] ?? slug;
-  const summary = (manifest as { summary?: { none?: string[] } }).summary?.none?.[0];
+  const summary = manifest.summary?.none?.[0];
   return { slug, title, objects, annotationsByObject, readings, readingAnnotationsByObject, sections, canvasIdByObject, ...rightsFromIIIF(manifest), ...(summary !== undefined ? { summary } : {}), ...(incomplete ? { incomplete: true } : {}) };
 }

@@ -180,16 +180,8 @@ export const CSV_ROLE_LABELS: Record<CsvRole, string> = {
  *  prefilled with that role (first occurrence wins), the rest blank — the same "a guessed mapping
  *  the author corrects beats empty dropdowns" reasoning as MetadataImport.pickFile. */
 export function suggestRoleGrid(header: readonly string[]): string[] {
-  const grid = Array.from<string>({ length: header.length }).fill("");
-  const taken = new Set<CsvRole>();
-  header.forEach((h, i) => {
-    const role = h.trim().toLowerCase();
-    if ((CSV_ROLES as readonly string[]).includes(role) && !taken.has(role as CsvRole)) {
-      taken.add(role as CsvRole);
-      grid[i] = role as CsvRole;
-    }
-  });
-  return grid;
+  const mapping = csvRoleMapping(header);
+  return header.map((_, i) => CSV_ROLES.find((r) => mapping[r] === i) ?? "");
 }
 
 /** The REQUIRED roles still unresolvable by this grid — the Import button's gate. A role is
@@ -265,14 +257,13 @@ export function planCsvImport(text: string, ctx: CsvImportContext, mapping?: Csv
     if (comment === "") { skipped.push({ row: r + 1, reason: "empty comment" }); continue; }
 
     // Reading + tags apply to BOTH placed and pending notes (region-independent), so resolve them first.
-    const readingRaw = col("reading") === -1 ? "" : cell("reading");
+    const readingRaw = cell("reading");
     let reading: string | undefined;
     if (readingRaw !== "") {
       reading = readingById.get(readingRaw.toLowerCase()) ?? readingByName.get(readingRaw.toLowerCase());
       if (!reading) { skipped.push({ row: r + 1, reason: `no reading named "${readingRaw}" — add it to this exhibit first` }); continue; }
     }
-    const tagsRaw = col("tags") === -1 ? "" : cell("tags");
-    const tags = tagsRaw.split(/[|\s]+/).map((t) => t.trim().replace(/^#/, "")).filter(Boolean);
+    const tags = cell("tags").split(/[|\s]+/).map((t) => t.trim().replace(/^#/, "")).filter(Boolean);
 
     // Region is OPTIONAL. All four cells blank/absent → PENDING (placed later via "Set area"). All four
     // present & valid → a placed note. Some-but-not-all (or non-numeric) → an ERROR: a malformed region

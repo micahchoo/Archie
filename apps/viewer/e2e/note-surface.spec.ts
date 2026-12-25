@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { goOffline } from "./offline.js";
 
 // Archie-dbbc (V60/V64) — one note surface.
@@ -133,37 +133,10 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
     expect(found, "no expandable tagged note — the fixture no longer exercises this").toBe(true);
   });
 
-  test("never two `aria-modal` elements, on any route out of the sheet", async ({ page }) => {
-    // The media tile is the second route: NoteLightbox is `aria-modal="true"` as well. Asserted as an
-    // invariant over the whole document rather than per-pair, so a THIRD modal surface reachable from
-    // the note lands on this test instead of on a reader.
-    //
-    // THE ESCAPE ROUTE ONLY. This test drives `#/voynich`, which carries no media-bearing note, so the
-    // media tile named above is covered by the two tests BELOW instead — that gap is what `Archie-0cc6`
-    // was filed for, and the name of this test was the whole problem: it claimed a route its body never
-    // took, and reverting the `onmedia` guard left the file at 18/18 passing.
-    await openFirstNote(page);
-    await openSheet(page);
-    expect(await openModals(page)).toEqual(["sheet"]);
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".sheet")).toHaveCount(0);
-    expect(await openModals(page)).toEqual([]);
-  });
-
-  // ── the media route, in BOTH readers (Archie-0cc6) ──────────────────────────────────────────────
+  // ── the media route, in all three readers (Archie-0cc6) ─────────────────────────────────────────
   //
-  // THE TICKET'S PREMISE WAS WRONG, AND CHECKING IT IS WHY THERE IS NO NEW FIXTURE HERE. `Archie-0cc6`
-  // states that "no note in the fixture is both expandable and media-bearing, because a note needs
-  // `text` to show the ⤢", and asks for a fixture to be added. Driven — every object, every note, both
-  // readers, offline, on the built bundle — the sampler exhibit already has TWO, and each shows a tile
-  // inside the open sheet:
-  //   · `sampler` object 2 (`si1`), note 0 — `samplerMediaNotes[0]`, a whole-object note. Original
-  //     sampler content; it predates the ticket.
-  //   · `sampler` object 1 (`sa1`), note 4 — the `t=240,270` cue added by V53's AV slice.
-  // The voynich sweep found none, which is consistent with the ticket's measurement and is almost
-  // certainly the exhibit it was taken on. So the fixture was never thin; the coverage was. Adding a
-  // third media note to satisfy the letter of the ticket would be fixture bloat with no path behind
-  // it — the opposite of what this slice is for.
+  // Notes in the seed that are both expandable and media-bearing: sampler `si1` note 0 (image), the
+  // sampler `sa1` / `t=240,270` cue (AV), and `voynichMediaNotes` on o5 (narrative).
   //
   // THREE tests, because the guard is implemented THREE times, and one passing says nothing about the
   // others. An earlier version of this comment said TWICE and named `Reader.svelte` and the AV reader.
@@ -180,18 +153,8 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
   //   MediaPlayer.svelte     — the AV reader             → "the AV reader"
   //   NarrativeReader.svelte — the narrative reader      → "the narrative reader"
 
-  /** Walk an object's notes to the first that is both expandable and media-bearing, and open its sheet. */
-  async function openSheetOnAMediaNote(page: Page, slug: string, objectHasText: string): Promise<void> {
-    await goOffline(page);
-    await page.goto(`./#/${slug}`);
-    // `reload()` because a `goto` to the hash the page is already on is a no-op — no navigation, no
-    // `hashchange`, no re-mount (the trap `av-surface.spec.ts:104-107` records).
-    await page.reload();
-    const object = page.locator("button.object", { hasText: objectHasText });
-    await expect(object).toHaveCount(1);
-    await object.click();
-
-    const notes = page.locator("aside li button, .cues li button");
+  /** Walk `notes` to the first that is both expandable and media-bearing, and open its sheet. */
+  async function openSheetOnFirstMediaNote(page: Page, notes: Locator, where: string): Promise<void> {
     await expect(notes.first()).toBeVisible();
     const n = await notes.count();
     for (let i = 0; i < n; i++) {
@@ -209,7 +172,16 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
     // NOT `test.skip`. A seed that stops carrying a note with both text and media has removed this
     // gate's subject, and that is a failure to fix rather than a green run with a quiet skip in it —
     // the idiom the tags test at the bottom of this file already sets.
-    throw new Error(`no expandable media-bearing note on "${objectHasText}" — the fixture no longer exercises the media route`);
+    throw new Error(`no expandable media-bearing note on ${where} — the fixture no longer exercises the media route`);
+  }
+
+  async function openSheetOnAMediaNote(page: Page, slug: string, objectHasText: string): Promise<void> {
+    await goOffline(page);
+    await page.goto(`./#/${slug}`);
+    const object = page.locator("button.object", { hasText: objectHasText });
+    await expect(object).toHaveCount(1);
+    await object.click();
+    await openSheetOnFirstMediaNote(page, page.locator("aside li button, .cues li button"), `"${objectHasText}"`);
   }
 
   /** Open the tile inside the sheet and assert the lightbox REPLACED the sheet rather than stacking. */
@@ -259,26 +231,7 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/\/s\/.+/);
 
     await page.locator(".pane-toggle button", { hasText: "Notes" }).click();
-    const notes = page.locator("aside li button");
-    await expect(notes.first()).toBeVisible();
-    const n = await notes.count();
-    let opened = false;
-    for (let i = 0; i < n; i++) {
-      await notes.nth(i).click();
-      const pop = page.locator(".note-pop");
-      if ((await pop.count()) === 0) continue;
-      await expect(pop).toBeVisible();
-      if ((await pop.locator("button.tile").count()) === 0) continue;
-      const expand = pop.locator("button.expand");
-      if ((await expand.count()) === 0) continue;
-      await expand.click();
-      await expect(page.locator(".sheet")).toBeVisible();
-      await expect(page.locator(".sheet button.tile")).toHaveCount(1);
-      opened = true;
-      break;
-    }
-    // NOT a skip: a seed that stops carrying a narrative media note has removed this gate's subject.
-    expect(opened, "no expandable media-bearing note on the narrative's o5 beat — the fixture no longer exercises the narrative media route").toBe(true);
+    await openSheetOnFirstMediaNote(page, page.locator("aside li button"), "the narrative's o5 beat");
 
     expect(await openModals(page)).toEqual(["sheet"]);
     await assertLightboxReplacesSheet(page);

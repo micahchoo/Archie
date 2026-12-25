@@ -123,9 +123,8 @@ describe("readExifCaptureDate — capture moment for folder-import ordering (⑫
     expect(readExifOrientation(buildExifJpegWithDate("2021:07:04 12:30:01", { inSubIfd: true }))).toBe(1);
   });
 
-  // The 0xff marker-alignment guard, shared via scanJpegApp1 (was a per-copy guard the capture-date
-  // path had silently dropped). A buffer whose first segment boundary after SOI is NOT 0xff-aligned is
-  // malformed; BOTH readers must degrade cleanly (date → null, orientation → 1) rather than mis-read a
+  // The 0xff marker-alignment guard, shared via scanJpegApp1. A buffer whose first segment
+  // boundary after SOI is NOT 0xff-aligned is malformed; BOTH readers must degrade cleanly (date → null, orientation → 1) rather than mis-read a
   // bogus length from misaligned bytes. The aligned twin is the positive control (same TIFF, real date).
   it("the 0xff marker guard degrades a misaligned segment boundary cleanly (date → null, orientation → 1)", () => {
     const aligned = new Uint8Array(buildExifJpegWithDate("2021:07:04 12:30:01", { inSubIfd: true }));

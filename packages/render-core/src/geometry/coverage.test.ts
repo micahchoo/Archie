@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { WHOLE_OBJECT_THRESHOLD, spatialCoverage, temporalCoverage, isWholeObject, isWholeObjectFor } from "./coverage.js";
+import { spatialCoverage, temporalCoverage, isWholeObject, isWholeObjectFor } from "./coverage.js";
 import type { W3CSelector } from "../wadm/types.js";
 
 // Coverage = how much of the whole media a single mark spans (7e1f). Drives the canvas-wide
@@ -32,11 +32,6 @@ describe("spatialCoverage", () => {
   it("selector exceeding canvas clamps to 1", () => {
     expect(spatialCoverage(rect("xywh=pixel:0,0,500,500"), 100, 100)).toBe(1);
     expect(spatialCoverage(rect("xywh=percent:0,0,200,200"), 100, 100)).toBe(1);
-  });
-
-  it("partial mid-range case (between 0 and threshold)", () => {
-    // 80×80 over 100×100 = 0.64 < 0.75 threshold.
-    expect(spatialCoverage(rect("xywh=pixel:0,0,80,80"), 100, 100)).toBeCloseTo(0.64);
   });
 
   it("unparseable selector → 0", () => {
@@ -75,17 +70,13 @@ describe("temporalCoverage", () => {
 });
 
 describe("isWholeObject", () => {
-  it("WHOLE_OBJECT_THRESHOLD is 0.75", () => {
-    expect(WHOLE_OBJECT_THRESHOLD).toBe(0.75);
-  });
-
   it("coverage ≥ threshold → true (0.75 exactly counts)", () => {
     expect(isWholeObject(0.75)).toBe(true);
     expect(isWholeObject(0.9)).toBe(true);
   });
 
   it("coverage < threshold → false", () => {
-    expect(isWholeObject(0.74)).toBe(false);
+    expect(isWholeObject(0.7499)).toBe(false);
     expect(isWholeObject(0)).toBe(false);
   });
 

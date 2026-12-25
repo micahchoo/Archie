@@ -6,11 +6,6 @@
 // $state/$derived declarations inside the factory behave exactly like the component-scoped ones they
 // replaced (cf. view-state.svelte.ts / publish-flows.svelte.ts — the same `.svelte.ts` factory idiom).
 //
-// ORDER MATTERS. App's original comments warn "$derived reads eagerly" — the derivations are evaluated
-// in declaration order and several read ones declared earlier (notes → marginaliaItems/dotItems;
-// annById → markerStyleOf; sel + objNotes → coLocated). The cluster was extracted VERBATIM, in App's
-// original order — do not reorder.
-//
 // NOT here (still App-owned): the DOM-bound bits — notesListEl + its marker-follow $effect
 // (scrollIntoView touches the DOM, and bind:this must reference a component-scope variable) and
 // mergeReviewOpen (a modal flag, not a derivation). The pure helpers App still calls directly
@@ -72,8 +67,7 @@ export const oneTarget = <T,>(t: T | T[]): T => (Array.isArray(t) ? (t[0] as T) 
 
 // Is the open note a region note (has a spatial/temporal selector)? Drives the note-form Scope control
 // AND (Archie-e913) marginaliaItems' `wholeImage` flag — one definition, both readers (the model's
-// marginaliaItems + App's setNoteScope); "moved up from its original spot beside setNoteScope so both
-// readers see one definition (script order matters: $derived reads eagerly)".
+// marginaliaItems + App's setNoteScope).
 export const selHasSelector = (r: AnnotationRecord | undefined): boolean =>
   !!r && typeof r.target !== "string" && r.target.selector != null;
 
@@ -181,9 +175,8 @@ export function createEditorModel(deps: EditorModelDeps) {
   const activeReading = $derived(currentReadings().find((r) => r.id === rdg.active) ?? null);
   const activeReadingLabel = $derived(activeReading?.name ?? "General notes");
   const activeReadingColour = $derived(activeReading?.colour ?? BASE_MARKER);
-  // Solo (rail-row hover, B4): the soloed reading's fill returns while comparing. null = none.
-  // Per-NOTE solo: hovering a note in the list lights its mark on the canvas (the rail's hover
-  // affordance applied to annotations) — `vs.hoverNote`, driven by the notes list + the marginalia rail.
+  const colourOf = (rid: string | null | undefined): string =>
+    (rid ? currentReadings().find((r) => r.id === rid)?.colour : undefined) ?? BASE_MARKER;
 
   // --- Marginalia rail (Archie-dff3, direction B — collapsed tick rail) — the surviving marginalia
   // engine, re-presented as a near-invisible tick rail beside the canvas (NOT the reverted floating
@@ -203,7 +196,7 @@ export function createEditorModel(deps: EditorModelDeps) {
   const marginaliaItems = $derived(
     notes.map((r) => ({
       id: r.logicalId,
-      colour: (r.reading ? currentReadings().find((x) => x.id === r.reading)?.colour : undefined) ?? BASE_MARKER,
+      colour: colourOf(r.reading),
       wholeImage: !selHasSelector(r),
     })),
   );
@@ -217,7 +210,7 @@ export function createEditorModel(deps: EditorModelDeps) {
   const dotItems = $derived(
     notes.map((r) => ({
       id: r.logicalId,
-      colour: (r.reading ? currentReadings().find((x) => x.id === r.reading)?.colour : undefined) ?? BASE_MARKER,
+      colour: colourOf(r.reading),
       label: stripMarkdown(commentOf(r)).slice(0, 120) || "Untitled note",
     })),
   );
@@ -244,7 +237,7 @@ export function createEditorModel(deps: EditorModelDeps) {
     const a = annById.get(id);
     if (!a) return undefined;
     const rid = readingIdOf(a);
-    const colour = (rid ? currentReadings().find((r) => r.id === rid)?.colour : undefined) ?? BASE_MARKER;
+    const colour = colourOf(rid);
     // ONE style source for both apps (render-core readingMarkerStyle) carrying the comparing
     // regime (archie-ux Q-2): 2+ readings visible → outline-only; solo-on-hover restores a fill.
     const base = readingMarkerStyle(colour, emphasisOf(a), {
@@ -267,9 +260,7 @@ export function createEditorModel(deps: EditorModelDeps) {
     for (const a of annotations) {
       if (!a.id) continue;
       if (isWholeObjectFor(selectorOf(a), w ?? 0, h ?? 0, wholeObjectFlagOf(a))) {
-        const rid = readingIdOf(a);
-        const colour = (rid ? currentReadings().find((r) => r.id === rid)?.colour : undefined) ?? BASE_MARKER;
-        return { markId: a.id, colour };
+        return { markId: a.id, colour: colourOf(readingIdOf(a)) };
       }
     }
     return null;
@@ -297,7 +288,7 @@ export function createEditorModel(deps: EditorModelDeps) {
   const coLocatedIndex = $derived(coLocated.findIndex((r) => r.logicalId === vs.editing));
   function cycleCoLocated(dir: 1 | -1) {
     if (coLocated.length < 2) return;
-    const i = ((coLocatedIndex < 0 ? 0 : coLocatedIndex) + dir + coLocated.length) % coLocated.length;
+    const i = (coLocatedIndex + dir + coLocated.length) % coLocated.length;
     vs.selected = coLocated[i]!.logicalId;
   }
 

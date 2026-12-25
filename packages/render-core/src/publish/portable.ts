@@ -41,13 +41,15 @@ export interface PortableLoad {
 
 const ASSET_SEG = "/assets/";
 const THUMB_SEG = "/assets-thumb/";
+/** Originals and baked thumbnails. `/assets-thumb/` does not contain `/assets/`, so each needs its own match. */
+type AssetDir = "assets" | "assets-thumb";
 
 /**
- * Mint a `blob:` URL for an embedded asset at `{slug}/assets/{name}`. Returns null if the file isn't
+ * Mint a `blob:` URL for an embedded asset at `{slug}/{dir}/{name}`. Returns null if the file isn't
  * in the archive — leave the source as-is, like publishLibrary's "bytes unavailable" branch (site.ts).
  */
-async function mintAssetBlob(fs: Filesystem, slug: string, name: string, mime: string, sink: string[]): Promise<string | null> {
-  const file = await tryResolveFile(fs, [slug, "assets", name]);
+async function mintAssetBlob(fs: Filesystem, slug: string, dir: AssetDir, name: string, mime: string, sink: string[]): Promise<string | null> {
+  const file = await tryResolveFile(fs, [slug, dir, name]);
   if (file === null) return null; // absent — leave the source as-is, like publishLibrary's "bytes unavailable" branch (site.ts)
   const bytes = await file.readable();
   const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
@@ -67,42 +69,18 @@ function guessMime(name: string): string {
 /**
  * Rewrite an asset-relative URL to a blob URL. The published `object.source` for an imported asset is
  * `${baseUrl}${slug}/assets/${name}` (site.ts); note-body media may carry an absolute published url or
- * a bare `assets/name`. Match on the `/assets/` segment, mint a blob for what follows. Returns the
+ * a bare `assets/name`. Match on the `/{dir}/` segment, mint a blob for what follows. Returns the
  * input unchanged if it isn't an embedded asset (external IIIF / http / blob / data — resolve.ts passthrough).
  */
-async function rewriteAssetUrl(fs: Filesystem, slug: string, url: string, sink: string[]): Promise<string> {
+async function rewriteAssetUrl(fs: Filesystem, slug: string, dir: AssetDir, url: string, sink: string[]): Promise<string> {
+  const seg = `/${dir}/`;
   // lastIndexOf, NOT indexOf: the published source is `${baseUrl}${slug}/assets/${name}`, and the slug
   // may ITSELF be "assets" (→ `…/assets/assets/plate.png`). The LAST `/assets/` is always the asset-dir
   // boundary right before the filename, so the name extracts cleanly whatever the slug is named.
-  const idx = url.lastIndexOf(ASSET_SEG);
+  const idx = url.lastIndexOf(seg);
   if (idx === -1) return url;
-  const name = url.slice(idx + ASSET_SEG.length).split(/[?#]/)[0]!;
-  const blob = await mintAssetBlob(fs, slug, name, guessMime(name), sink);
-  return blob ?? url;
-}
-
-/**
- * Mint a `blob:` URL for a baked thumbnail at `{slug}/assets-thumb/{name}` — the sibling of
- * `mintAssetBlob`'s `assets/` dir. A separate matcher because `/assets-thumb/` does NOT contain the
- * `/assets/` segment `rewriteAssetUrl` keys on, so the thumbnail would otherwise pass through unrewritten
- * (and a portable viewer has no server to resolve the embedded path). Null if absent — leave as-is.
- */
-async function mintThumbBlob(fs: Filesystem, slug: string, name: string, mime: string, sink: string[]): Promise<string | null> {
-  const file = await tryResolveFile(fs, [slug, "assets-thumb", name]);
-  if (file === null) return null; // absent — leave the thumbnail reference as-is
-  const bytes = await file.readable();
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-  sink.push(url);
-  return url;
-}
-
-/** Rewrite a baked-thumbnail URL (`…/assets-thumb/{name}`) to a `blob:` URL; input unchanged if it isn't
- *  an embedded thumbnail (external/IIIF thumbnails pass through, like rewriteAssetUrl). */
-async function rewriteThumbUrl(fs: Filesystem, slug: string, url: string, sink: string[]): Promise<string> {
-  const idx = url.lastIndexOf(THUMB_SEG);
-  if (idx === -1) return url;
-  const name = url.slice(idx + THUMB_SEG.length).split(/[?#]/)[0]!;
-  const blob = await mintThumbBlob(fs, slug, name, guessMime(name), sink);
+  const name = url.slice(idx + seg.length).split(/[?#]/)[0]!;
+  const blob = await mintAssetBlob(fs, slug, dir, name, guessMime(name), sink);
   return blob ?? url;
 }
 
@@ -120,7 +98,7 @@ async function rewriteNoteBodyMedia(fs: Filesystem, slug: string, note: W3CAnnot
       const matches = [...v.matchAll(/[^\s"'()]*\/assets\/[^\s"'()]+/g)].map((m) => m[0]);
       let out = v;
       for (const url of matches) {
-        const blob = await rewriteAssetUrl(fs, slug, url, sink);
+        const blob = await rewriteAssetUrl(fs, slug, "assets", url, sink);
         if (blob !== url) {
           out = out.split(url).join(blob);
           changed = true;
@@ -144,8 +122,8 @@ export async function loadPortableExhibit(fs: Filesystem, slug: string): Promise
   // object source, then each note body's `/assets/` tokens, minting into `blobUrls` for revoke().
   const transform: NoteTransform = {
     object: async (o) => {
-      const src = await rewriteAssetUrl(fs, slug, o.source, blobUrls);
-      let thumb = o.thumbnail !== undefined ? await rewriteThumbUrl(fs, slug, o.thumbnail, blobUrls) : undefined;
+      const src = await rewriteAssetUrl(fs, slug, "assets", o.source, blobUrls);
+      let thumb = o.thumbnail !== undefined ? await rewriteAssetUrl(fs, slug, "assets-thumb", o.thumbnail, blobUrls) : undefined;
       // Gap-7 fallback (docs/thumbnail-mitigations.md §7-A): an embedded `…/assets-thumb/…` reference
       // whose file is NOT in the archive is a dead absolute URL offline. When that happens AND the
       // object's own master asset DID mint, degrade to the master's blob — the plate shows the full

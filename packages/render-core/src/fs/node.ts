@@ -21,7 +21,8 @@
 import * as fsp from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
-import { assertSafeName } from "./names.js";
+import { lazyFile } from "./lazy-file.js";
+import { assertSafeName, joinPath } from "./names.js";
 
 /** Does the path exist? ENOENT → false (absent); any other stat fault (EACCES, ENOSPC) → rethrown (failed). */
 async function exists(path: string): Promise<boolean> {
@@ -32,11 +33,6 @@ async function exists(path: string): Promise<boolean> {
     if (e instanceof Error && "code" in e && e.code === "ENOENT") return false;
     throw e;
   }
-}
-
-/** Join a directory path and a child name with a single "/" — the same shape fs/tauri.ts uses. */
-function join(dir: string, name: string): string {
-  return dir.endsWith("/") ? dir + name : `${dir}/${name}`;
 }
 
 /** Drain ONE chunk fully into a file handle, looping over POSIX short writes (a bare call can silently
@@ -53,40 +49,6 @@ async function writeAllToHandle(handle: FileHandle, chunk: Uint8Array): Promise<
 // Monotonic suffix for atomic-write temp files. Unique-per-process is sufficient: writes to any one
 // path are serialized by the app's save-queue, and a temp exists only between writeFile and rename.
 let tmpSeq = 0;
-
-/**
- * A lazily-read `File` for the node backend — the seam's "getFile() never pre-materializes" contract
- * (Archie-623e). `new File([], name)` is a real, `instanceof File` handle; `size` is redefined from a
- * stat (no read) and the READ methods (`arrayBuffer`/`stream`/`text`) pull the bytes on demand.
- * `slice()` throws — a lazy backend can't produce a synchronous sub-Blob and no seam consumer slices
- * getFile() (they read arrayBuffer()/stream(); a blob: URL uses `readable()`). Do NOT pass this to
- * `URL.createObjectURL` / `createImageBitmap` / `createWritable().write`: those read the (empty)
- * internal byte sequence — MATERIALIZE via `new Blob([await f.arrayBuffer()])` first (seam.ts).
- */
-function lazyNodeFile(path: string, name: string, size: number): File {
-  const read = async (): Promise<Uint8Array> => new Uint8Array(await fsp.readFile(path));
-  const file = new File([], name);
-  const def = (key: string, value: unknown): void => {
-    Object.defineProperty(file, key, { value, configurable: true });
-  };
-  def("size", size);
-  def("arrayBuffer", async (): Promise<ArrayBuffer> => (await read()).buffer as ArrayBuffer);
-  def("text", async (): Promise<string> => new TextDecoder().decode(await read()));
-  def("stream", (): ReadableStream<Uint8Array> =>
-    new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        controller.enqueue(await read());
-        controller.close();
-      },
-    }),
-  );
-  def("slice", () => {
-    throw new Error(
-      "lazy Node File does not support slice(); read via arrayBuffer()/stream() or the seam's readable()",
-    );
-  });
-  return file;
-}
 
 class NodeFile implements FsFile {
   constructor(
@@ -178,7 +140,7 @@ class NodeFile implements FsFile {
   async getFile(): Promise<File> {
     // LAZY (Archie-623e seam contract): stat for the size, defer the byte read. NEVER readFile() here.
     const { size } = await fsp.stat(this.path);
-    return lazyNodeFile(this.path, this.name, size);
+    return lazyFile(this.name, size, async () => new Uint8Array(await fsp.readFile(this.path)));
   }
 
   async size(): Promise<number> {
@@ -191,7 +153,7 @@ class NodeDir implements FsDirectory {
 
   async getDirectory(name: string, opts?: { create?: boolean }): Promise<FsDirectory> {
     assertSafeName(name);
-    const childPath = join(this.path, name);
+    const childPath = joinPath(this.path, name);
     if (opts?.create === true) {
       await fsp.mkdir(childPath, { recursive: true }); // idempotent (recursive), like FSA/tauri
     } else if (!(await exists(childPath))) {
@@ -202,7 +164,7 @@ class NodeDir implements FsDirectory {
 
   async getFile(name: string, opts?: { create?: boolean }): Promise<FsFile> {
     assertSafeName(name);
-    const childPath = join(this.path, name);
+    const childPath = joinPath(this.path, name);
     if (!(await exists(childPath))) {
       if (opts?.create !== true) throw new Error(`no such file: ${name}`);
       // Eager-touch an empty file so it exists before the first write (matches FSA's
@@ -214,7 +176,7 @@ class NodeDir implements FsDirectory {
 
   async remove(name: string): Promise<void> {
     assertSafeName(name);
-    await fsp.rm(join(this.path, name), { recursive: true });
+    await fsp.rm(joinPath(this.path, name), { recursive: true });
   }
 
   async *entries(): AsyncIterable<{ name: string; kind: "file" | "directory" }> {

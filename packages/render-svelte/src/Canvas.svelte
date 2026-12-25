@@ -95,22 +95,13 @@
     if (surface && onzoom) onzoom(surface.getZoomRatio());
   }
 
-  // LOD far-band dots (Archie-c1d9) — at the FAR band a region outline is a near-invisible few-pixel
-  // box, so we paint a small dot per note at its marker's on-screen centre as a LOCATION signal; the
-  // dots hide in mid/near where the real WebGL marks carry it. The SOLVER lives in createDotLayer
-  // (plain TS, headless-tested — controller.ts): it owns the band gate, the rAF throttle (at most one
-  // solve per frame, riding the SAME markerScreenRects stream the marginalia rail uses) and the band
-  // re-read off getZoomRatio each frame, pushing solved frames through onSolve. This component keeps
-  // only the rendered $state + the subscription; `dotsVisibleForBand` owns the band gate in the
-  // template, `rectCenter` the placement.
+  // Far-band dots (Archie-c1d9): createDotLayer (controller.ts) solves them; only the rendered $state lives here.
   //
   // These dots ARE the marker-level a11y contract now (Archie-3e12): each is a real, positioned,
   // clickable <button> carrying the note's aria-label (its prose snippet) but tabindex="-1" — OUT of
-  // the tab order. The former labelMarkers() post-pass stamped ARIA onto `.a9s-annotation[data-id]`
-  // SVG nodes that Annotorious 3 never renders (marks go to a WebGL canvas — probe 2026-07-19), so it
-  // matched zero elements and did nothing; deleted. The INDEX (note cards / section beats) remains the
-  // PRIMARY keyboard surface — dots are a mouse hit-target + a screen-reader label at fit-width, not a
-  // tab maze through off-screen marks.
+  // the tab order. Annotorious 3 paints marks to WebGL, so a mark has no node of its own to label. The
+  // INDEX (note cards / section beats) remains the PRIMARY keyboard surface — dots are a mouse
+  // hit-target + a screen-reader label at fit-width, not a tab maze through off-screen marks.
   let dotBand = $state<ZoomBand>("far");
   let dotRects = $state<Record<string, ScreenRect | null>>({});
   let dotLayer: DotLayer | undefined;
@@ -157,8 +148,8 @@
       // re-run on tool/drawing CHANGES, so a state set during the async mount gap would be lost.
       surface.setDrawingTool(tool);
       surface.setDrawingEnabled(drawing);
-      // Same mount-gap catch-up for the focus region (a narrative Section.start, ADR-0005): the line-130
-      // $effect only fires on focus CHANGES, but a REMOUNT (switching objects via {#key canvasId}) sets
+      // Same mount-gap catch-up for the focus region (a narrative Section.start, ADR-0005): the focus
+      // $effect below only fires on focus CHANGES, but a REMOUNT (switching objects via {#key canvasId}) sets
       // `focus` BEFORE this async mount resolves — surface was undefined when the effect first ran, and it
       // is not reactive, so it never re-fires. Fit it once here, or a cross-object navigate (studio's
       // narrative card → another object, and the viewer's cross-object section) never frames its region.
@@ -252,11 +243,6 @@
   .marker-dot:hover { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
   .marker-dot:focus-visible { outline: 2px solid var(--accent, #d98a2b); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .marker-dot { transition: none; } }
-  /* NOTE (Archie-a6fb): the mark drop-shadow + zoom-band weighting CSS that used to live here
-     targeted `.a9s-annotation`, which Annotorious 3 never renders (marks go to a WebGL canvas, no
-     per-shape SVG node — probe 2026-07-19). It matched zero elements for a month; deleted. The
-     zoom-band weight is now applied through the style channel (withZoomBand → setStyle) by the
-     host that wants it (studio App.svelte); the arrival pulse likewise (viewer Reader.svelte). */
   /* Loading / error states (Soft Static §Reader States). Quiet Spline-mono caption chrome —
      wide tracking, uppercase, reduced opacity — over warm paper. Reads as a found label, not
      announced arcade status. */

@@ -17,6 +17,17 @@ const canvas = `${base}a/canvas/o1`;
 const library: Library = { id: asLibraryId("lib"), title: "Lib", exhibits: [{ id: asExhibitId("a"), slug: "a", title: "A", objects: [{ id: asObjectId("o1"), source: "https://img/a.jpg", label: "A", width: 10, height: 10 }] }] };
 const logA = appendNew([], { target: { type: "SpecificResource", source: canvas, selector: { type: "FragmentSelector", value: "xywh=pixel:0,0,3,3" } }, body: { type: "TextualBody", value: "n" }, lastEditor: alice, modifiedAt: "t", now: 1 }).log;
 
+type Route = { method?: string; match: string; status?: number; json?: unknown };
+const stub = (routes: Route[]) =>
+  vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
+    const u = String(url);
+    const method = (init?.method ?? "GET").toUpperCase();
+    const r = routes.find((x) => u.includes(x.match) && (x.method ?? "GET") === method);
+    if (!r) throw new Error(`unmocked ${method} ${u}`);
+    const status = r.status ?? 200;
+    return { ok: status >= 200 && status < 300, status, json: async () => r.json ?? {} } as Response;
+  }));
+
 describe("collectFiles — flatten the published tree from the seam", () => {
   it("walks the directory recursively into a path -> FileContent map (JSON pages are text)", async () => {
     const fs = new MemoryFilesystem();
@@ -74,17 +85,6 @@ describe("pagesUrlFor — project- vs user-site address", () => {
 
 describe("publishToGitHub — network sequence + error mapping (mocked fetch)", () => {
   afterEach(() => vi.unstubAllGlobals());
-
-  type Route = { method?: string; match: string; status?: number; json?: unknown };
-  const stub = (routes: Route[]) =>
-    vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
-      const u = String(url);
-      const method = (init?.method ?? "GET").toUpperCase();
-      const r = routes.find((x) => u.includes(x.match) && (x.method ?? "GET") === method);
-      if (!r) throw new Error(`unmocked ${method} ${u}`);
-      const status = r.status ?? 200;
-      return { ok: status >= 200 && status < 300, status, json: async () => r.json ?? {} } as Response;
-    }));
 
   const files = { "index.json": { text: "{}" }, "a/assets/pic.png": { base64: "AAEC" } } as const;
   const target = { owner: "alice", repo: "exhibit", token: "github_pat_x" };
@@ -172,17 +172,6 @@ describe("publishToGitHub — network sequence + error mapping (mocked fetch)", 
 
 describe("publishToGitHub — incremental push: upload only what GitHub can't already name (Archie-53e3)", () => {
   afterEach(() => vi.unstubAllGlobals());
-
-  type Route = { method?: string; match: string; status?: number; json?: unknown };
-  const stub = (routes: Route[]) =>
-    vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
-      const u = String(url);
-      const method = (init?.method ?? "GET").toUpperCase();
-      const r = routes.find((x) => u.includes(x.match) && (x.method ?? "GET") === method);
-      if (!r) throw new Error(`unmocked ${method} ${u}`);
-      const status = r.status ?? 200;
-      return { ok: status >= 200 && status < 300, status, json: async () => r.json ?? {} } as Response;
-    }));
 
   const calls = () => (globalThis.fetch as unknown as { mock: { calls: [string | URL, RequestInit?][] } }).mock.calls;
   /** Every `POST /git/blobs` this publish made — the request the ticket is about. */
@@ -325,17 +314,6 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
 
 describe("ensureRepo — create the target repo (creation only, never mutate an existing one)", () => {
   afterEach(() => vi.unstubAllGlobals());
-
-  type Route = { method?: string; match: string; status?: number; json?: unknown };
-  const stub = (routes: Route[]) =>
-    vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
-      const u = String(url);
-      const method = (init?.method ?? "GET").toUpperCase();
-      const r = routes.find((x) => u.includes(x.match) && (x.method ?? "GET") === method);
-      if (!r) throw new Error(`unmocked ${method} ${u}`);
-      const status = r.status ?? 200;
-      return { ok: status >= 200 && status < 300, status, json: async () => r.json ?? {} } as Response;
-    }));
 
   it("201 → 'created', POSTs /user/repos with {name, private:false} and NO auto_init", async () => {
     stub([{ method: "POST", match: "/user/repos", status: 201, json: { id: 1 } }]);

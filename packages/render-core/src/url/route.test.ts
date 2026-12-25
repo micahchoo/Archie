@@ -10,7 +10,7 @@ describe("parseRoute", () => {
   });
 
   it("#/<slug> → exhibit", () => {
-    expect(parseRoute("#/voynich")).toEqual({ view: "exhibit", slug: "voynich" });
+    expect(parseRoute("#/voynich-rosettes")).toEqual({ view: "exhibit", slug: "voynich-rosettes" });
   });
 
   it("trailing slash is tolerated", () => {
@@ -67,10 +67,6 @@ describe("parseRoute", () => {
     expect(() => parseRoute("#//")).not.toThrow();
     expect(parseRoute("#//")).toEqual({ view: "gallery" });
   });
-
-  it("a well-formed unknown slug still parses as an exhibit (existence is the shell's call)", () => {
-    expect(parseRoute("#/does-not-exist")).toEqual({ view: "exhibit", slug: "does-not-exist" });
-  });
 });
 
 describe("routeToHash (inverse)", () => {
@@ -111,11 +107,6 @@ describe("?src= hosted-zip pointer (ADR-0009) — composes with any route", () =
     expect(parseRoute("#/voynich/a/n7?xywh=1,2,3,4&src=https://h/x.zip")).toEqual({
       view: "exhibit", slug: "voynich", noteId: "n7", xywh: "1,2,3,4", src: "https://h/x.zip",
     });
-  });
-
-  it("a routeless src is absent → no src key (existing equalities hold)", () => {
-    expect(parseRoute("#/voynich")).toEqual({ view: "exhibit", slug: "voynich" });
-    expect(parseRoute("#/")).toEqual({ view: "gallery" });
   });
 
   it("round-trips a src whose own url carries :/?& (percent-encoded, then decoded back)", () => {

@@ -225,8 +225,7 @@ p { margin: 0; }
   border-radius: var(--radius-sm);
   opacity: 0; pointer-events: none; transition: opacity 120ms ease;
 }
-.mrow:hover .mrow-actions, .mrow:focus-within .mrow-actions { pointer-events: auto; }
-.mrow:hover .mrow-actions, .mrow:focus-within .mrow-actions { opacity: 1; }
+.mrow:hover .mrow-actions, .mrow:focus-within .mrow-actions { opacity: 1; pointer-events: auto; }
 .rbtn {
   width: 24px; height: 24px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -259,7 +258,6 @@ p { margin: 0; }
   display: flex; flex-direction: column;
   z-index: 10;
 }
-.picker[hidden] { display: none; }
 .picker-search {
   font-family: var(--font-ui); font-size: 13px;
   border: none; border-bottom: 1px solid var(--line);

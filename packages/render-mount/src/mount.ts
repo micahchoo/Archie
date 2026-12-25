@@ -30,7 +30,7 @@ import type { MountSurface, SelectionId, FrameOverlay, MarkerStyle } from "./sur
 // The native-fetch escape hatch + tile-source resolver moved to osd-open.ts (the ONE OSD
 // construction home); re-exported here so every existing importer — index.ts, mount-fetch.test.ts —
 // keeps resolving them from "./mount.js".
-export { resolveOsdTileSources, type NativeFetch, type ResolvedTileSources } from "./osd-open.js";
+export { resolveOsdTileSources, type NativeFetch } from "./osd-open.js";
 
 /** Plain fit (no sidebar reservation) — used when the adapter supplies no fit options. */
 
@@ -48,9 +48,6 @@ export interface MountOptions {
    * image `source` — annotations reference the Canvas, OSD loads the image. Defaults to `source`.
    */
   canvasId?: string;
-  /** Fired on user selection (the inversion of anvil's $effect). */
-  onSelect?: (id: SelectionId | null) => void;
-  drawingEnabled?: boolean;
   /** Worklist 1.1: show the locator mini-map (OSD navigator, bottom-right, auto-fading) — the
    *  viewport-within-image answer to "where am I at 8×?". Off by default (opt-in per surface). */
   locator?: boolean;
@@ -75,6 +72,10 @@ export function selectorValue(a: unknown): string | undefined {
   const v = (a as { target?: { selector?: { value?: unknown } } })?.target?.selector?.value;
   return typeof v === "string" ? v : undefined;
 }
+
+/** Image-space bbox of a raw selector value; markup means an SVG selector, anything else a fragment. */
+const bboxOfValue = (v: string | undefined) =>
+  v ? selectorBBox({ type: v.includes("<") ? "SvgSelector" : "FragmentSelector", value: v } as W3CSelector) : null;
 
 /**
  * Mount an OSD deep-zoom surface with an Annotorious annotator over `container`. Resolves once
@@ -155,7 +156,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
 
   const annotator = createOSDAnnotator<ImageAnnotation, W3CImageAnnotation>(viewer, {
     adapter: W3CImageFormat(sourceIRI),
-    drawingEnabled: opts.drawingEnabled ?? false,
+    drawingEnabled: false,
     // SELECT (not EDIT): clicking fires selectionChanged for the sidebar sync without entering
     // shape-edit mode (anvil viewer.ts:108-111).
     userSelectAction: UserSelectAction.SELECT,
@@ -212,7 +213,6 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     if (guard.onDelete(id) === "swallow") return; // the echo of our own degenerate-draw removal
     if (id !== undefined) for (const l of deleteL) l(id);
   });
-  if (opts.onSelect) selectL.add(opts.onSelect);
 
   const subscribe = <T>(set: Set<T>, cb: T): (() => void) => {
     set.add(cb);
@@ -221,19 +221,16 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     };
   };
 
-  // Coverage-border overlay (7e1f) — a standalone rendering concern (createFrameOverlay). It frames the
-  // WHOLE OBJECT: the SVG is added as an OSD overlay at the image's bounds, so it tracks the object through
-  // pan/zoom (not a fixed viewport border). setFrame re-draws (replacing any current frame); null clears it.
-  // OverlayViewerLike is the ONE duck-typed capability every overlay layer shares (overlay-core.ts);
-  // OSD's real Viewer satisfies it at runtime (addOverlay takes {element, location}) but its own types
-  // are narrower/wider than the duck type in ways TS can't verify structurally — asserted once here,
-  // at the wiring point.
   // V90 (Archie-3d55) — name the OSD canvas, drop Annotorious's decorative layers out of the tab
   // order. Applied after the annotator exists (its layer is only in the DOM by then), and again on
   // `open`, because Annotorious rebuilds its layer when the image changes.
   applyCanvasA11y(viewer as unknown as A11yViewerLike);
   viewer.addHandler("open", () => applyCanvasA11y(viewer as unknown as A11yViewerLike));
 
+  // OverlayViewerLike is the ONE duck-typed capability every overlay layer shares (overlay-core.ts);
+  // OSD's real Viewer satisfies it at runtime (addOverlay takes {element, location}) but its own types
+  // are narrower/wider than the duck type in ways TS can't verify structurally — asserted once here,
+  // at the wiring point.
   const frameOverlay = createFrameOverlay(viewer as unknown as OverlayViewerLike);
 
   // Selection halo (Archie-52a0) — the ring that says WHICH mark is open. A third overlay layer
@@ -274,8 +271,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     if (!size) return; // image not painted yet — re-render fires again on open/resize
     const anns = annotator.getAnnotations() as Array<{ id?: string; target?: { selector?: { value?: string } } }>;
     for (const d of navDots) {
-      const v = anns.find((a) => a.id === d.id)?.target?.selector?.value;
-      const box = v ? selectorBBox({ type: v.includes("<") ? "SvgSelector" : "FragmentSelector", value: v } as W3CSelector) : null;
+      const box = bboxOfValue(anns.find((a) => a.id === d.id)?.target?.selector?.value);
       const px = box
         ? imageToNavigatorPixel({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, { w: size.x, h: size.y }, { w: navW, h: navH })
         : null;
@@ -314,8 +310,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     v: string | undefined,
     o: { left: number; top: number },
   ): { left: number; top: number; right: number; bottom: number } | null => {
-    if (!v) return null;
-    const box = selectorBBox({ type: v.includes("<") ? "SvgSelector" : "FragmentSelector", value: v } as W3CSelector);
+    const box = bboxOfValue(v);
     if (!box) return null;
     const tl = viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(box.x, box.y));
     const br = viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(box.x + box.w, box.y + box.h));

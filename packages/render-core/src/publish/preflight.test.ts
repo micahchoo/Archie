@@ -168,13 +168,4 @@ describe("the severity model itself", () => {
     expect(findings.filter((f) => f.severity === "block").map((f) => f.code)).toEqual(["lfs-pointer"]);
     expect(blocksPublish(findings)).toBe(true);
   });
-
-  it("a rights gap added to that set does not change what blocks", () => {
-    const gap = rightsCoverageFinding({
-      id: asLibraryId("L"), title: "Lib",
-      exhibits: [{ id: asExhibitId("e1"), slug: "a", title: "A", objects: [] }],
-    })!;
-    expect(gap.severity).toBe("report");
-    expect(blocksPublish([gap])).toBe(false);
-  });
 });

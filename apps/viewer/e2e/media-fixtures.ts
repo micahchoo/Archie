@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 
 /** Serve the seed recording with real bytes and Range support so Chromium can seek it. */
-export async function withRecording(page: Page, seconds = 296): Promise<void> {
+export async function withRecording(page: Page): Promise<void> {
+  const seconds = 296;
   const rate = 8000;
   const samples = rate * seconds;
   const header = Buffer.alloc(44);

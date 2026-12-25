@@ -1,5 +1,5 @@
-// read-path-transport-adversarial.mts — Probe 1 of the read-path adversarial pair (shared
-// contract: local://read-path-adversarial-contract.md). Owns the HTTP/TRANSPORT surface of the
+// read-path-transport-adversarial.mts — Probe 1 of the read-path adversarial pair.
+// Owns the HTTP/TRANSPORT surface of the
 // published-tree read path, driven against a REAL local fault-injection node:http server over the
 // committed published tree (apps/viewer/public/published — 7 exhibits, valid archie.json marker).
 // Probe 2 (read-path-in-core-adversarial.mts) owns the in-core surface; this probe never touches
@@ -13,11 +13,6 @@
 //   pnpm --filter @archie/viewer exec vite-node ../../scripts/probe/read-path-transport-adversarial.mts
 //
 // Exit: 0 when every check passes; 1 when any FAIL line (a FINDING) is reported.
-//
-// Former expected-finding cases now PASS: the hang case is bounded by the per-read timeout
-// (HttpFilesystem's AbortSignal — case 1) and query/fragment-carrying base URLs keep their
-// query/fragment as a SUFFIX after the joined path (cases 8a/8b). Any remaining FAIL is a
-// genuine finding.
 
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from "node:http";
 import { readdir, readFile } from "node:fs/promises";
@@ -59,7 +54,7 @@ async function loadTree(dir: string): Promise<Map<string, Uint8Array>> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Fault server — the shared contract shape (local://read-path-adversarial-contract.md), plus the
+// Fault server — fault kinds per path, plus the
 // two additions this probe's cases need: `slowbody` (dribbled body for fail-fast / mid-transfer
 // chaos) and `gen` (per-?g= content for the generation-keying concurrency case).
 // ---------------------------------------------------------------------------------------------
@@ -69,7 +64,6 @@ type Fault =
   | { kind: "torn"; status?: number; contentLength: number; body: string } // declares more than it sends
   | { kind: "gzip"; status?: number; body: Uint8Array } // served with content-encoding: gzip
   | { kind: "redirect"; to: string; status?: number } // 302 by default
-  | { kind: "delay"; ms: number; then: Fault } // slowloris-style: stall, then serve
   | { kind: "hang" } // never respond, never close
   | { kind: "slowbody"; status?: number; headers?: Record<string, string>; total: number; chunk: number; gapMs: number }
   | { kind: "gen"; by: Record<string, string | Uint8Array>; fallback?: string | Uint8Array };
@@ -77,8 +71,6 @@ type Fault =
 interface RequestRecord {
   pathname: string; // RAW (percent-encoded) pathname as the client sent it
   query: string; // raw search string ("" when none)
-  status?: number;
-  closeInfo?: { premature: boolean; writableEnded: boolean; bytesFlushed?: number };
 }
 
 class FaultServer {
@@ -89,11 +81,7 @@ class FaultServer {
   private stopped = false;
   private port = 0;
 
-  constructor(
-    private readonly files: Map<string, Uint8Array>,
-    faults: Record<string, Fault> = {},
-  ) {
-    for (const [p, f] of Object.entries(faults)) this.faults.set(p, f);
+  constructor(private readonly files: Map<string, Uint8Array>) {
     this.server = createServer((req, res) => this.handle(req, res));
     this.server.on("clientError", (_err, socket) => socket.destroy());
   }
@@ -109,11 +97,6 @@ class FaultServer {
 
   base(): string {
     return `http://127.0.0.1:${this.port}/`;
-  }
-
-  /** The bound port — NOT named `port()` because the private field `port` shadows a same-named method. */
-  portNumber(): number {
-    return this.port;
   }
 
   setFault(path: string, fault: Fault | null): void {
@@ -133,22 +116,14 @@ class FaultServer {
     await new Promise<void>((resolve) => this.server.close(() => resolve()));
   }
 
-  // --- routing: exact path first, then longest prefix, then default (serve the real file) ---
+  // --- routing: a fault on the exact path, else serve the real file ---
 
   private handle(req: IncomingMessage, res: ServerResponse): void {
     const u = new URL(req.url ?? "/", "http://127.0.0.1");
-    const rec: RequestRecord = { pathname: u.pathname, query: u.search };
-    this.requests.push(rec);
-    res.on("finish", () => {
-      rec.status = res.statusCode;
-    });
-    res.on("close", () => {
-      rec.status ??= res.statusCode;
-      rec.closeInfo = { premature: !res.writableEnded, writableEnded: res.writableEnded, bytesFlushed: res.socket?.bytesWritten };
-    });
+    this.requests.push({ pathname: u.pathname, query: u.search });
     res.on("error", () => {}); // client gone mid-write — nothing to do
 
-    const fault = this.matchFault(u.pathname);
+    const fault = this.faults.get(u.pathname);
     if (!fault) {
       this.serveFile(u.pathname, res);
       return;
@@ -177,11 +152,6 @@ class FaultServer {
       }
       case "hang":
         break; // never respond, never close
-      case "delay": {
-        const t = setTimeout(() => this.handle(req, res), fault.ms);
-        this.pendingTimers.add(t);
-        break;
-      }
       case "slowbody": {
         res.writeHead(fault.status ?? 200, fault.headers ?? {});
         this.dribble(res, fault.total, fault.chunk, fault.gapMs);
@@ -190,24 +160,12 @@ class FaultServer {
       case "gen": {
         const g = u.searchParams.get("g") ?? "";
         const body = fault.by[g] ?? fault.fallback ?? "{}";
-        const buf = Buffer.from(typeof body === "string" ? body : body);
+        const buf = Buffer.from(body);
         res.writeHead(200, { "content-length": String(buf.length) });
         res.end(buf);
         break;
       }
     }
-  }
-
-  private matchFault(pathname: string): Fault | null {
-    const exact = this.faults.get(pathname);
-    if (exact) return exact;
-    let best: { prefix: string; fault: Fault } | null = null;
-    for (const [prefix, fault] of this.faults) {
-      if (prefix.endsWith("/") && pathname.startsWith(prefix) && (!best || prefix.length > best.prefix.length)) {
-        best = { prefix, fault };
-      }
-    }
-    return best?.fault ?? null;
   }
 
   private serveFile(pathname: string, res: ServerResponse): void {
@@ -257,6 +215,7 @@ class FaultServer {
 // ---------------------------------------------------------------------------------------------
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const thrownBy = (p: Promise<unknown>): Promise<unknown> => p.then(() => null, (e: unknown) => e);
 
 type Outcome =
   | { kind: "ok"; value: unknown }
@@ -477,7 +436,7 @@ try {
 
   // ---- Case 8: base URL carrying a query or fragment ----------------------------------------------
   {
-    const baseQ = `http://127.0.0.1:${server.portNumber()}/?g=gen`;
+    const baseQ = `${base}?g=gen`;
     const r = await classifyRead(httpJsonSource(baseQ).getOptional("exhibits.json"));
     const wire = server.requests.at(-1);
     checks.check(
@@ -490,7 +449,7 @@ try {
       `segments join into the PATH after the query — wire request was pathname '${wire?.pathname}' query '${wire?.query}' and the read succeeded (${r.kind === "ok" && isExhibitsJson(r.value) ? `${r.value.exhibits.length} exhibits` : outcomeDetail(r)})`,
     );
 
-    const r2 = await classifyRead(httpJsonSource(`http://127.0.0.1:${server.portNumber()}/#frag`).getOptional("exhibits.json"));
+    const r2 = await classifyRead(httpJsonSource(`${base}#frag`).getOptional("exhibits.json"));
     const wire2 = server.requests.at(-1);
     checks.check(
       r2.kind === "ok" &&
@@ -619,12 +578,7 @@ try {
   // ---- Case 13: marker gate over HTTP -------------------------------------------------------------
   {
     server.setFault("/archie.json", { kind: "status", status: 500, body: "boom" });
-    let strictErr: unknown = null;
-    try {
-      await assertArchieTreeMarker(src, MARKER_STRICT);
-    } catch (e) {
-      strictErr = e;
-    }
+    const strictErr = await thrownBy(assertArchieTreeMarker(src, MARKER_STRICT));
     checks.check(
       strictErr instanceof NotAnArchieLibraryError && /could not be read/.test(strictErr.message),
       "13a marker read fault (500) under requirePresent strict",
@@ -640,12 +594,7 @@ try {
     );
 
     server.setFault("/archie.json", { kind: "status", status: 200, body: '{"format": "archie-library", "vers' });
-    let tornStrict: unknown = null;
-    try {
-      await assertArchieTreeMarker(src, MARKER_STRICT);
-    } catch (e) {
-      tornStrict = e;
-    }
+    const tornStrict = await thrownBy(assertArchieTreeMarker(src, MARKER_STRICT));
     const tornLenient = await quietWarn(() => assertArchieTreeMarker(src));
     server.setFault("/archie.json", null);
     checks.check(
@@ -661,12 +610,7 @@ try {
 
     server.setFault("/archie.json", { kind: "status", status: 404, body: "nope" });
     const absentL = await assertArchieTreeMarker(src);
-    let absentStrict: unknown = null;
-    try {
-      await assertArchieTreeMarker(src, MARKER_STRICT);
-    } catch (e) {
-      absentStrict = e;
-    }
+    const absentStrict = await thrownBy(assertArchieTreeMarker(src, MARKER_STRICT));
     server.setFault("/archie.json", null);
     checks.check(
       absentL === null,
@@ -688,18 +632,8 @@ try {
     );
 
     server.setFault("/archie.json", { kind: "status", status: 200, body: JSON.stringify({ format: "not-archie", version: 1 }) });
-    let foreignL: unknown = null;
-    let foreignS: unknown = null;
-    try {
-      await assertArchieTreeMarker(src);
-    } catch (e) {
-      foreignL = e;
-    }
-    try {
-      await assertArchieTreeMarker(src, MARKER_STRICT);
-    } catch (e) {
-      foreignS = e;
-    }
+    const foreignL = await thrownBy(assertArchieTreeMarker(src));
+    const foreignS = await thrownBy(assertArchieTreeMarker(src, MARKER_STRICT));
     server.setFault("/archie.json", null);
     checks.check(
       foreignL instanceof NotAnArchieLibraryError && foreignS instanceof NotAnArchieLibraryError,
@@ -708,12 +642,7 @@ try {
     );
 
     server.setFault("/archie.json", { kind: "status", status: 200, body: JSON.stringify({ format: "archie-library" }) });
-    let malformedL: unknown = null;
-    try {
-      await assertArchieTreeMarker(src);
-    } catch (e) {
-      malformedL = e;
-    }
+    const malformedL = await thrownBy(assertArchieTreeMarker(src));
     server.setFault("/archie.json", null);
     checks.check(
       malformedL instanceof NotAnArchieLibraryError,
@@ -724,53 +653,12 @@ try {
 
   // ---- Case 14: wrong-shape valid JSON ------------------------------------------------------------
   {
-    server.setFault("/exhibits.json", { kind: "status", status: 200, body: "[]" });
-    const v = await src.get<unknown>("exhibits.json");
-    server.setFault("/exhibits.json", null);
-    let consumed: unknown = null;
-    try {
-      // Mirrors loadGallery/mergeGalleries (apps/viewer/src/published.ts): the consumer reads
-      // `.exhibits` off the parsed JSON with NO schema validation — the point is that a wrong
-      // shape must throw HERE (`hosted.exhibits.filter` on undefined), never render an empty hall.
-      const asExhibits = v as { exhibits?: unknown[] };
-      asExhibits.exhibits.map(() => 0);
-    } catch (e) {
-      consumed = e;
-    }
-    checks.check(
-      consumed instanceof TypeError,
-      "14a exhibits.json = []",
-      `the JSON source is shape-blind (parses to an array), but consuming it as ExhibitsJson throws ${consumed instanceof Error ? consumed.constructor.name : String(consumed)} — loud failure, never silent-empty`,
-    );
-
-    server.setFault("/exhibits.json", { kind: "status", status: 200, body: '"string"' });
-    const v2 = await src.get<unknown>("exhibits.json");
-    server.setFault("/exhibits.json", null);
-    let consumed2: unknown = null;
-    try {
-      // Same unvalidated consumer access as 14a — must throw, never be silent-empty.
-      const asExhibits2 = v2 as { exhibits?: unknown[] };
-      asExhibits2.exhibits.map(() => 0);
-    } catch (e) {
-      consumed2 = e;
-    }
-    checks.check(
-      consumed2 instanceof TypeError,
-      "14b exhibits.json = \"string\"",
-      `parses to a JSON string; consuming it as ExhibitsJson throws ${consumed2 instanceof Error ? consumed2.constructor.name : String(consumed2)} — loud, never silent-empty`,
-    );
-
     for (const [label, body] of [
       ["{\"foo\":1}", '{"foo":1}'],
       ["a JSON string", '"string"'],
     ] as const) {
       server.setFault("/sampler/manifest.json", { kind: "status", status: 200, body });
-      let exErr: unknown = null;
-      try {
-        await readExhibitTree(src, "sampler");
-      } catch (e) {
-        exErr = e;
-      }
+      const exErr = await thrownBy(readExhibitTree(src, "sampler"));
       server.setFault("/sampler/manifest.json", null);
       checks.check(
         exErr instanceof TypeError && !(exErr instanceof FailedReadError),
@@ -783,12 +671,7 @@ try {
   // ---- Case 15: fsJsonSource.get (non-optional) on torn JSON ---------------------------------------
   {
     server.setFault("/torn.json", { kind: "status", status: 200, body: '{"a": ' });
-    let getErr: unknown = null;
-    try {
-      await src.get("torn.json");
-    } catch (e) {
-      getErr = e;
-    }
+    const getErr = await thrownBy(src.get("torn.json"));
     checks.check(
       getErr instanceof SyntaxError && !(getErr instanceof FailedReadError),
       "15a get() (non-optional) on torn JSON",

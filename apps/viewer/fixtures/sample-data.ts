@@ -2,15 +2,12 @@
 // one shared seed rendered three ways (rosettes / grid / narrative). `published.ts` runs this through
 // publishLibrary and reads it back per-exhibit, exactly as a static consumer would. One log per exhibit;
 // each note targets its object's canvas.
-import { appendNew, asClientId, asExhibitId, asLibraryId, type AObject, type AnnotationLog, type Library, type Section } from "@render/core";
+import { appendNew, asClientId, asExhibitId, asLibraryId, type AObject, type AnnotationLog, type Library } from "@render/core";
 import { voynichObjects, voynichNotes, voynichReadings, voynichReadingNotes, voynichAvNotes, voynichWholeObjectNotes, voynichPolygonNotes, voynichMediaNotes, polygonSelectorValue, voynichSections, voynichCredits, voynichExhibitMetadata, BEINECKE_RIGHTS } from "./voynich.js";
-// Single source of truth lives in the viewer-owned base module (not this demo file), so the shell
-// can import canvasIdFor without pulling in demo fixtures. Re-exported for gen-published.mts.
-import { BASE, canvasIdFor } from "../src/published-base.js";
+import { canvasIdFor } from "../src/published-base.js";
 import { atlasTitle, atlasSummary, atlasRights, atlasReadings, atlasObjects, atlasNotes } from "./atlas.js";
 import { geoTitle, geoSummary, geoRights, geoObjects, geoCover, geoNotes } from "./geo.js";
 import { samplerTitle, samplerSummary, samplerCredits, samplerObjects, samplerVideoNotes, samplerAudioNotes, samplerMediaNotes } from "./sampler.js";
-export { BASE, canvasIdFor };
 
 const author = asClientId("curator");
 
@@ -43,23 +40,13 @@ function slugSeed(slug: string): number {
   return h >>> 0;
 }
 
-// ADR-0007 — the Voynich reconceived as a genuinely-plural Readings exhibit: rival scholarly camps
-// read the SAME marks incompatibly (the demo's payoff). The authored content (readings, the per-region
-// reading/tag notes, the AV notes, the narrative sections) lives in the SHARED ./voynich.ts as the
-// single source of truth so the Studio reads the IDENTICAL content. The SAME seed now feeds THREE
-// exhibits — one per Archie layout, each a different story (the three-layout exercise):
-//   • voynich-rosettes (SINGLE) — only o9 (the Rosettes foldout), only its R7 reading-notes.
-//   • voynich          (GRID)   — all 11 folios + o12 sound, every reading-note (the main exhibit).
-//   • voynich-reading  (NARRATIVE) — all + o12, every reading-note + the AV notes, the 6-beat spine.
-// Notes target canvasIdFor(slug, objectId), so each exhibit needs its OWN log built against its OWN
-// slug (a published note targets the canvas IRI baked with that slug). buildVoynichLog is the factory:
-// it owns its log/running-now LOCALLY and filters by object id, so the three logs never share state.
-// Append ORDER inside a log is load-bearing (appendNew needs a monotonic, distinct `now`, and the
-// published logical IDs depend on it): base notes → reading notes in array order → AV notes.
+const addBody = (comment: string, tags?: string[]) => [
+  { type: "TextualBody" as const, value: comment, purpose: "commenting" as const },
+  ...(tags ?? []).map((tg) => ({ type: "TextualBody" as const, value: tg, purpose: "tagging" as const })),
+];
 
-// "Where Languages Go Silent" — the atlas template's published log (③+⑬, Archie-eaae). Same
-// append-order contract as buildVoynichLog: base notes after reading notes? NO — array order of
-// atlasNotes is load-bearing (appendNew needs monotonic distinct `now`).
+// "Where Languages Go Silent" — the atlas template's published log (Archie-eaae). Array order of
+// atlasNotes is load-bearing: appendNew needs a monotonic, distinct `now`.
 function buildAtlasLog(slug: string): AnnotationLog {
   let log: AnnotationLog = [];
   let now = 0;
@@ -68,7 +55,7 @@ function buildAtlasLog(slug: string): AnnotationLog {
     const [x, y, w, h] = n.region;
     ({ log } = appendNew(log, {
       target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=pixel:${x},${y},${w},${h}` } },
-      body: [{ type: "TextualBody" as const, value: n.comment, purpose: "commenting" as const }],
+      body: addBody(n.comment),
       motivation: "commenting", lastEditor: author, now: ++now, rng,
       ...(n.reading ? { reading: n.reading } : {}),
     }));
@@ -87,7 +74,7 @@ function buildGeoLog(slug: string): AnnotationLog {
   for (const n of geoNotes) {
     ({ log } = appendNew(log, {
       target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=pixel:${n.x},${n.y},${n.w},${n.h}` } },
-      body: [{ type: "TextualBody" as const, value: n.comment, purpose: "commenting" as const }],
+      body: addBody(n.comment),
       geo: n.geo, // geo-truth (Q4) → archie:geo on the published canvas annotation
       motivation: "commenting", lastEditor: author, now: ++now, rng,
     }));
@@ -96,7 +83,7 @@ function buildGeoLog(slug: string): AnnotationLog {
 }
 
 // "Showroom Sampler" — the AV + note-media demo log. Time-ranged notes on the video (sv1) and audio
-// (sa1) objects (→ MediaPlayer transcript), then a whole-object media-bearing note on the audio (→
+// (sa1) objects (→ MediaPlayer transcript), then a whole-object media-bearing note on the image (si1) (→
 // NoteMedia tile → NoteLightbox). Same seeded-rng / monotonic-now contract (ADR-0014). Distinct seed
 // (4) keeps its logicalIds disjoint from the other builders.
 function buildSamplerLog(slug: string): AnnotationLog {
@@ -108,10 +95,7 @@ function buildSamplerLog(slug: string): AnnotationLog {
       target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `t=${n.t}` } },
       // Tagging bodies alongside the comment (V53) — `SamplerTimeNote.tags` is read HERE and in
       // `apps/studio/src/seed-data.ts`; a tag only one of them carries is a silent seed divergence.
-      body: [
-        { type: "TextualBody" as const, value: n.comment, purpose: "commenting" as const },
-        ...(n.tags ?? []).map((tg) => ({ type: "TextualBody" as const, value: tg, purpose: "tagging" as const })),
-      ],
+      body: addBody(n.comment, n.tags),
       motivation: "commenting", lastEditor: author, now: ++now, rng,
     }));
   }
@@ -120,23 +104,24 @@ function buildSamplerLog(slug: string): AnnotationLog {
   for (const n of samplerMediaNotes) {
     ({ log } = appendNew(log, {
       target: canvasIdFor(slug, n.objectId),
-      body: [{ type: "TextualBody" as const, value: n.comment, purpose: "commenting" as const }],
+      body: addBody(n.comment),
       motivation: "commenting", lastEditor: author, now: ++now, rng,
     }));
   }
   return log;
 }
 
+// Notes target canvasIdFor(slug, objectId), so each exhibit needs its OWN log built against its OWN
+// slug (a published note targets the canvas IRI baked with that slug). buildVoynichLog is the factory:
+// it owns its log/running-now LOCALLY and filters by object id, so the three logs never share state.
+// Append ORDER inside a log is load-bearing (appendNew needs a monotonic, distinct `now`, and the
+// published logical IDs depend on it): base → reading → AV → whole-object → polygon → media.
 function buildVoynichLog(slug: string, opts: { objectIds?: Set<string>; includeAv: boolean }): AnnotationLog {
   const keep = (objectId: string) => !opts.objectIds || opts.objectIds.has(objectId);
   let log: AnnotationLog = [];
   let now = 0; // running `now` — appendNew needs monotonic, distinct timestamps
   const rng = seededRng(slugSeed(slug)); // PER-SLUG seed — distinct logicalIds per exhibit, reproducible (ADR-0014; §258 SNAG)
-  const addBody = (comment: string, tags?: string[]) => [
-    { type: "TextualBody" as const, value: comment, purpose: "commenting" as const },
-    ...(tags ?? []).map((tg) => ({ type: "TextualBody" as const, value: tg, purpose: "tagging" as const })),
-  ];
-  // Base captions (EMPTY this wave — shape preserved). Filtered by object id.
+  // Base captions, one per image folio.
   for (const n of voynichNotes) {
     if (!keep(n.objectId)) continue;
     const [x, y, w, h] = n.region;
@@ -202,44 +187,14 @@ const rosettesLog = buildVoynichLog("voynich-rosettes", { objectIds: new Set(["e
 const voynichLog = buildVoynichLog("voynich", { includeAv: true }); // all folios + o12 (grid main)
 const readingLog = buildVoynichLog("voynich-reading", { includeAv: true }); // all + AV (narrative)
 
-// 11 IIIF-direct images + o12 (sound) — carry through the AV fields. Spread conditionally so o12 (which
-// has no width/height) doesn't assign `width: undefined` (exactOptionalPropertyTypes), and so the sound
-// canvas publishes with its mediaType/format/duration (Sound canvas, audio/mpeg, 296s — §B/§E).
-// Each folio IS a Beinecke folio → the credit + license is TRUEST at the object level (CONTEXT Q2), and
-// now lives on the SHARED seed (voynich.ts) so Studio carries it too — preserved through (no longer
-// overwritten here): per-object `rights` (Public Domain Mark for the folios, CC BY-NC-SA 3.0 for the
-// sound) + `requiredStatement` publish onto the canvas, so Mirador shows it free and the Reader renders
-// the object's OWN credit — NOT a Viewer-side display fallback (Q5: the Viewer never re-runs inheritance).
-const voynichObjs: AObject[] = voynichObjects.map((o) => ({
-  id: o.id, source: o.source, label: o.label,
-  ...(o.width !== undefined ? { width: o.width } : {}),
-  ...(o.height !== undefined ? { height: o.height } : {}),
-  ...(o.mediaType ? { mediaType: o.mediaType } : {}),
-  ...(o.format ? { format: o.format } : {}),
-  ...(o.duration !== undefined ? { duration: o.duration } : {}),
-  ...(o.rights ? { rights: o.rights } : {}),
-  ...(o.requiredStatement ? { requiredStatement: o.requiredStatement } : {}),
-  // Descriptive metadata (Archie-b50f) rides the same object-level carry as the credit — dropping it
-  // here would publish folios whose Details tab is empty while the seed says otherwise.
-  ...(o.metadata?.length ? { metadata: o.metadata } : {}),
-}));
+// Credits and licences live per object on the shared seed (voynich.ts).
 // The SINGLE exhibit's object set: only o9 (the Rosettes foldout), carrying its own Beinecke credit.
-const rosettesObjs: AObject[] = voynichObjs.filter((o) => o.id === "ex-voynich.o9");
-
-// §G — the 6-beat narrative spine (03 §3) now lives in the shared ./voynich.ts (imported above as
-// voynichSections). A Section is a self-contained reading beat (ADR-0005): its own camera target
-// (`start`) + curator prose. Attached to ex-voynich-reading below; publishes as IIIF Ranges and
-// round-trips via sectionsFromManifest. The imported VoynichSection is structurally a
-// Section; the explicit annotation keeps the Library type-checked.
-const voynichSectionsTyped: Section[] = voynichSections;
+const rosettesObjs: AObject[] = voynichObjects.filter((o) => o.id === "ex-voynich.o9");
 
 export const library: Library = {
   id: asLibraryId("archie-lib"),
   title: "The Archie Library",
-  // A genuine library summary now that the Beinecke credit moved to its EXHIBIT (rights grill un-hack):
-  // `voynichCredits` was abusing `library.summary` to surface the Voynich folio attribution, but the
-  // Beinecke isn't the LIBRARY's provider. The credit now lives on each voynich exhibit's
-  // `requiredStatement`; the library carries no library-wide credit.
+  // No library-wide credit: each exhibit carries its own requiredStatement.
   summary: "A contested manuscript read more than one way — Beinecke MS 408, the same undeciphered marks read three ways across three exhibits.",
   exhibits: [
     // THE THREE-LAYOUT EXERCISE — one shared seed (./voynich.ts), three exhibits, each a different story,
@@ -250,13 +205,8 @@ export const library: Library = {
     // own Beinecke credit lives on the object (rights un-hack); the exhibit `requiredStatement` is the chrome
     // credit line. Each summary EXPLICITLY names its layout word.
     //
-    // THE LICENCE LADDER (V103, Archie-a5b1). The finding was that the OBJECT is licensed and the levels
-    // above it are not — a reader looking for "may I use this?" finds the answer only at the deepest
-    // level. That was true, and it was a SEED gap: no exhibit and no library set `rights` anywhere in
-    // the corpus, measured across all six. It is fixed here for every exhibit whose objects agree on
-    // ONE licence — rosettes (1 folio, Public Domain Mark), language-atlas (8 pages, all CC BY-SA 4.0),
-    // geo-map (1 map, ODbL). Those three previously lifted only the CREDIT half of their rights to the
-    // exhibit and dropped the licence half; they now spread both.
+    // LICENCES (Archie-a5b1): an exhibit states `rights` when all its objects share one licence
+    // (rosettes, language-atlas, geo-map).
     //
     // Three levels stay deliberately unlicensed, because a blanket statement there would be FALSE, and
     // a false licence is worse than an absent one:
@@ -274,10 +224,10 @@ export const library: Library = {
     { id: asExhibitId("ex-voynich-rosettes"), slug: "voynich-rosettes", title: "The Rosettes", summary: "A single-folio deep-zoom study: the Rosettes foldout (f85v–86r), the largest spread in MS 408, read three ways — cipher, hoax, and natural language — over one canvas.", cover: "https://collections.library.yale.edu/iiif/2/1006231/full/400,/0/default.jpg", objects: rosettesObjs, readings: voynichReadings, rights: BEINECKE_RIGHTS, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
     // GRID — "The Whole Manuscript" (the MAIN voynich slug): all 11 folios + the sounded page, NO sections →
     // resolveLayout = grid → ObjectGrid; click a folio → Reader with the prev/next carousel + legend + tags.
-    { id: asExhibitId("ex-voynich"), slug: "voynich", title: "The Whole Manuscript", summary: "A grid of all eleven folios of MS 408 across its six sections — herbal, astronomical, balneological, cosmological, pharmaceutical, and recipes — to browse side by side, each readable three ways, with a sounded page.", cover: "https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg", objects: voynichObjs, readings: voynichReadings, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
+    { id: asExhibitId("ex-voynich"), slug: "voynich", title: "The Whole Manuscript", summary: "A grid of all eleven folios of MS 408 across its six sections — herbal, astronomical, balneological, cosmological, pharmaceutical, and recipes — to browse side by side, each readable three ways, with a sounded page.", cover: "https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg", objects: voynichObjects, readings: voynichReadings, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
     // NARRATIVE — "Reading the Unreadable": all + the sounded page, the 6-beat voynichSections attached →
     // resolveLayout = narrative → NarrativeReader (the section spine + the readings-legend fix + AV notes).
-    { id: asExhibitId("ex-voynich-reading"), slug: "voynich-reading", title: "Reading the Unreadable", summary: "A narrative walk through the six divisions of MS 408 — herbal to recipes — pausing on each to read the same undeciphered marks three ways, ending on a page sounded aloud.", cover: "https://collections.library.yale.edu/iiif/2/1006231/full/400,/0/default.jpg", objects: voynichObjs, sections: voynichSectionsTyped, readings: voynichReadings, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
+    { id: asExhibitId("ex-voynich-reading"), slug: "voynich-reading", title: "Reading the Unreadable", summary: "A narrative walk through the six divisions of MS 408 — herbal to recipes — pausing on each to read the same undeciphered marks three ways, ending on a page sounded aloud.", cover: "https://collections.library.yale.edu/iiif/2/1006231/full/400,/0/default.jpg", objects: voynichObjects, sections: voynichSections, readings: voynichReadings, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
     // GRID — "Where Languages Go Silent" (③+⑬): UNESCO's endangered-languages atlas via the Internet
     // Archive's IIIF (CC BY-SA 4.0 on every object). Two Readings (Linguist's/Community) carry the
     // rival-interpretations differentiator beyond manuscripts. cover = a 400px IIIF derivative of the

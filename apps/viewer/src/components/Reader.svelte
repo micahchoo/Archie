@@ -1,7 +1,6 @@
 <script lang="ts">
-  // Viewer reader island (Phase-2 UI, browser-verify pending). Adopts annomea's read pattern:
-  // a 3-state pane (list ⇄ detail) + popup on marker select, over a READ-ONLY OSD canvas. Reads
-  // the published heads-page form (toHeadsPage) exactly as a consumer would — no editing.
+  // Viewer reader island: a note list beside a READ-ONLY OSD canvas, with the open note in a docked
+  // NotePopup. Reads the published heads-page form (toHeadsPage) exactly as a consumer would — no editing.
   // Object-parameterized (Phase-2 Grid): the parent (ExhibitView) supplies which object to read
   // and that object's projected annotations; `onback` returns to the exhibit's object grid.
   import Canvas from "@render/svelte/Canvas.svelte";
@@ -21,6 +20,7 @@
   import { type MarkerStyle, formatZoomRatio, zoomBand } from "@render/svelte";
   import { commentOfAnnotation as commentOf, tagsOfAnnotation as tagsOf, readingIdOf, arrivalPulseIntensity, withArrivalPulse, withZoomBand, type MarkerStyleSpec, type RightsFields, type W3CAnnotation, type Reading, type TileSourceDescriptor } from "@render/core";
   import { createNoteSurface } from "../note-surface.svelte.js";
+  import { stepObjectId } from "../exhibit-nav.js";
 
   // Resizable / collapsible reader sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE of the
   // responsive clamp() default (null ⇒ default); persisted per the archie.*.v1 metadata idiom. Drag math
@@ -151,11 +151,8 @@
   // and a note card fuse into one thing in the first place.
   const canvasNav = $derived(!!siblings && siblings.length > 1 && !!currentId && !!onstep && navIdx >= 0);
   function stepObject(delta: number) {
-    if (!siblings) return;
-    const i = navIdx + delta;
-    const target = siblings[i]; // bounds-checked below; the local narrows the indexed access for TS
-    if (i < 0 || i >= siblings.length || !target) return;
-    onstep?.(target.id);
+    const target = siblings && stepObjectId(siblings, currentId ?? null, delta);
+    if (target) onstep?.(target);
   }
   // NOTE (dba2): the prev/next carousel that occluded the image TOP-CENTER stays lifted out into the
   // persistent top bar (ViewerShell). The canvas nav added here anchors TOP-RIGHT, joining the same
@@ -202,9 +199,6 @@
     return rid !== undefined ? readings.find((r) => r.id === rid)?.colour : undefined;
   };
 
-  // Selection lives on the shared note surface (`surface.selected`, seeded from `initialSelected` by
-  // the factory — same initial-capture contract as the old `$state(initialSelected)`; LATER changes
-  // are adopted by the re-selection $effect below via prevInitialSelected).
   // Scale cue (Archie-93fd): current zoom / home zoom, streamed live from Canvas's onzoom. Defaults
   // to 1 (home/fit) — the value it settles back to once the canvas mounts and reports its own home.
   let zoomRatio = $state(1);
@@ -236,9 +230,8 @@
   // re-minting the styleOf identity each frame so Canvas re-applies it (setStyle) and the sweep shows.
   let pulseIntensity = $state(0);
   let pulseRaf = 0;
-  // Respect prefers-reduced-motion (parity with the retired `animation: none` rule): no sweep, marks
-  // sit at their resting weight. Guarded for SSR (Astro renders this island server-side first).
-  const reduceMotion = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  // Respect prefers-reduced-motion: no sweep, marks sit at their resting weight.
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function pulseMarks() {
     if (reduceMotion) return;
     cancelAnimationFrame(pulseRaf);
@@ -345,8 +338,6 @@
     if (notesHidden) { const sel = annotations.find((a) => a.id === surface.selected); return sel ? [sel] : []; }
     return frame ? annotations.filter((a) => a.id !== frame.markId) : annotations;
   });
-  // `current`/`noteParts`/`geoCoord`/`lightbox` all live on `surface` now (note-surface.svelte.ts) —
-  // the popup, sheet and lightbox below render from its state.
 
   // Esc closes the open note (#3): the most-travelled loop is open-read-dismiss-next, and until now Esc
   // worked in the lightbox/reading-sheet but NOT in the note state itself. Guarded so the lightbox/sheet
@@ -382,12 +373,6 @@
 
   // Escape's landing place (V25) — the canvas frame itself, so a keyboard reader leaving OSD does not
   // blur to <body>.
-  //
-  // V48 (Archie-40fe) used to be wired beside it: a `getFitOptions` callback that measured the legend
-  // and the note card and told the camera which flank of the canvas was covered, so `fitBounds` could
-  // frame a region in the part the reader could actually see. It is GONE, with its subject. Under the
-  // layout row (ADR-0019) the legend, the object nav, the readout and the note card are all flow
-  // siblings of the canvas box, so the canvas IS the visible window and the plain fit is the right fit.
   let mainEl = $state<HTMLElement | undefined>(undefined);
 </script>
 
@@ -578,9 +563,9 @@
     {#if onback && !objectNav}
       <button class="exhibit-back soft-btn" onclick={() => onback?.()}>← Back to Exhibit</button>
     {/if}
-    <!-- The sidebar is ALWAYS the note list now (parity with the narrative spine): selecting a note floats
-         the shared NotePopup over the canvas rather than swapping this pane to a detail view. The selected
-         note's list card stays lit (.active) so the open list shows which note the floating card holds. -->
+    <!-- The sidebar is ALWAYS the note list now (parity with the narrative spine): selecting a note opens
+         the docked NotePopup rather than swapping this pane to a detail view. The selected
+         note's list card stays lit (.active) so the open list shows which note the docked card holds. -->
     <h1 class="object-label">{object.label}</h1>
     {#if object.summary}<p class="object-summary">{object.summary}</p>{/if}
     <!-- The credit sits ABOVE the tab pair, visible from both tabs: the IIIF requiredStatement is a
@@ -746,13 +731,8 @@
     font-family: var(--font-ui), sans-serif; font-size: 0.65rem; font-weight: 500;
     letter-spacing: 0.18em; text-transform: uppercase; margin-right: 2px;
   }
-  /* Worklist 1.3 arrival reveal (Archie-a6fb): the marks' one-shot emphasis-and-settle used to be a
-     CSS breathe here on `.a9s-annotation`, but Annotorious 3 renders marks to WebGL (no per-shape
-     SVG node), so that selector was inert for a month. It now rides the style channel — see
-     pulseMarks / pulsedStyleOf in the script (prefers-reduced-motion honoured there via reduceMotion). */
-
-  /* Reader panel — warm paper, quiet catalog entries; separated from the canvas by a soft shadow
-     and a hair-thin warm border, not a hard rule. */
+  /* Reader panel — warm paper, quiet catalog entries; separated from the canvas by a
+     hair-thin warm border, not a hard rule. */
   aside {
     /* Width = a token: responsive by default (clamp), drag-resizable via --reader-aside-w (Phase 2). */
     width: var(--reader-aside-w, clamp(320px, 27vw, 560px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
@@ -762,7 +742,7 @@
     border-left: 1px solid var(--border-canvas);
   }
   /* Collapsed = give the canvas the whole width (image-first close looking). Divider stays (anti-trap). */
-  aside.collapsed { width: 0; min-width: 0; padding: 0; border-left: 0; box-shadow: none; overflow: hidden; }
+  aside.collapsed { width: 0; min-width: 0; padding: 0; border-left: 0; overflow: hidden; }
   /* The only h2 is the `.eyebrow` — let the global Soft Static eyebrow (tracked mono, low-opacity)
      own its colour/type; just give it bottom rhythm here. */
   aside h2 { margin: 0 0 var(--space-4); }
@@ -819,8 +799,6 @@
   .object-summary { font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0 0 var(--space-2); }
   .credit-row { margin: 0 0 var(--space-3); }
 
-  /* (Detail-state styles removed — the selected note now floats in the shared NotePopup, not an
-     in-sidebar drawer; the note prose / media / tag styles live in NotePopup.svelte.) */
   /* Quiet found-meta chips (mono, tinted) — not loud orange fills; the orange stays rationed. */
   .tag { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); padding: 2px var(--space-3); border-radius: var(--radius-sm); }
   /* Clickable tag chip (Q-4 facet trigger) — button reset over the chip look; hover signals the

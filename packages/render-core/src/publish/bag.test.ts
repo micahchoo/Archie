@@ -7,7 +7,6 @@ import {
   BAG_TAGMANIFEST_NAME,
   bagInfoFromLibrary,
   formatBagInfo,
-  libraryToBagZip,
   writeBag,
 } from "./bag.js";
 import { FIXITY_MANIFEST_NAME, parseFixityManifest } from "./fixity.js";
@@ -149,16 +148,6 @@ describe("writeBag — the bag's structure (RFC 8493)", () => {
       writeBag(fs, library, () => [], { ...PUBLISH_OPTS, incremental: { exhibits: new Set(["a"]), reassets: new Set() } }, BAG_OPTS),
     ).rejects.toThrow(/incremental is not supported/);
   });
-
-  it("libraryToBagZip produces a zip whose entries are the bag", async () => {
-    const { zip, oxum } = await libraryToBagZip(library, () => [], PUBLISH_OPTS, BAG_OPTS);
-    expect(zip.byteLength).toBeGreaterThan(0);
-    const text = new TextDecoder("latin1").decode(zip);
-    for (const name of [BAGIT_TXT_NAME, BAG_INFO_NAME, BAG_TAGMANIFEST_NAME, "data/archie.json"]) {
-      expect(text, `zip is missing an entry for ${name}`).toContain(name);
-    }
-    expect(oxum).toMatch(/^\d+\.\d+$/);
-  });
 });
 
 describe("bag-info.txt fields derived from the Library", () => {
@@ -190,22 +179,15 @@ describe("bag-info.txt fields derived from the Library", () => {
     expect(labels).toContain("Bagging-Date");
   });
 
-  it("an explicit sourceOrganization overrides the derivation", () => {
-    const by = new Map(
-      bagInfoFromLibrary(library, { baggingDate: "d", oxum: "1.1", sourceOrganization: "Somewhere Else" }).map((f) => [f.label, f.value]),
-    );
-    expect(by.get("Source-Organization")).toBe("Somewhere Else");
-  });
-
   it("collapses a newline in a value so it cannot forge a second field", () => {
     expect(formatBagInfo([{ label: "External-Description", value: "one\nSource-Organization: forged" }])).toBe(
       "External-Description: one Source-Organization: forged\n",
     );
   });
 
-  it("Bagging-Date is injected, never read from the clock — the same library twice gives identical bytes", async () => {
-    const a = await libraryToBagZip(library, () => [], PUBLISH_OPTS, BAG_OPTS);
-    const b = await libraryToBagZip(library, () => [], PUBLISH_OPTS, BAG_OPTS);
-    expect(a.zip).toEqual(b.zip);
+  it("Bagging-Date is the injected date, never the clock", async () => {
+    const fs = new MemoryFilesystem();
+    await writeBag(fs, library, () => [], PUBLISH_OPTS, BAG_OPTS);
+    expect(await readText(fs, BAG_INFO_NAME)).toContain("Bagging-Date: 2026-07-27\n");
   });
 });

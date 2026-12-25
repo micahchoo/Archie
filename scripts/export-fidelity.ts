@@ -305,7 +305,6 @@ async function run() {
     baseUrl: BASE_URL,
     elapsedMs: Math.round(performance.now() - t0),
     writeOrder,
-    treeFiles: emitted,
     zipBytes: zipBytes.length,
     workers: {
       poolAvailable: typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined",

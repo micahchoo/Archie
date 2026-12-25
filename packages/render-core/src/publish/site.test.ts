@@ -254,6 +254,23 @@ describe("loadLibrary — inverse of publishLibrary (publish↔load symmetry)", 
     expect(after.library.exhibits[0]!.readings).toBeUndefined();
   });
 
+  /** One imported-asset object, published with every byte pass wired (asset, thumbnail, tiles). */
+  const publishAssetZip = async (slug: string) => {
+    const assetBytes = new Uint8Array([1, 2, 3, 4]).buffer;
+    const dzi: DziTileSource = { kind: "dzi", width: 8, height: 8, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath: "photo.jpg_files" };
+    const library: Library = {
+      id: asLibraryId(slug),
+      exhibits: [{ id: asExhibitId(slug), slug, title: slug, objects: [{ id: asObjectId("o1"), source: "/assets/photo.jpg", label: "P", width: 8, height: 8, thumbnail: "/assets-thumb/photo.jpg" }] }],
+    };
+    const { zip } = await libraryToZip(library, () => [], {
+      baseUrl: base,
+      getAsset: async () => assetBytes,
+      getThumbnail: async () => new Uint8Array([5, 6]).buffer,
+      tileObject: async () => ({ descriptor: dzi, tiles: new Map([["0/0_0.jpg", new Blob([new Uint8Array([9])])]]) }),
+    });
+    return { zip, dzi, assetBytes };
+  };
+
   // The publish→import→re-publish asset round trip (2026-07-19): publish bakes `/assets/{name}`
   // sources to `{base}{slug}/assets/{name}`, but loadLibrary handed that ABSOLUTE URL back, so a
   // re-publish saw no ASSET_PREFIX match, copied no bytes, and silently emitted an assetless zip
@@ -261,18 +278,7 @@ describe("loadLibrary — inverse of publishLibrary (publish↔load symmetry)", 
   // rewrite — recover `/assets/{name}` (and drop the publish-derived tileSource/thumbnail
   // projections, which the next publish re-derives) — whenever the bytes are actually in the tree.
   it("recovers /assets/ sources (and strips publish projections) so a re-publish keeps the bytes", async () => {
-    const assetBytes = new Uint8Array([1, 2, 3, 4]).buffer;
-    const dzi: DziTileSource = { kind: "dzi", width: 8, height: 8, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath: "photo.jpg_files" };
-    const libA: Library = {
-      id: asLibraryId("R"),
-      exhibits: [{ id: asExhibitId("r"), slug: "r", title: "R", objects: [{ id: asObjectId("o1"), source: "/assets/photo.jpg", label: "P", width: 8, height: 8, thumbnail: "/assets-thumb/photo.jpg" }] }],
-    };
-    const { zip } = await libraryToZip(libA, () => [], {
-      baseUrl: base,
-      getAsset: async () => assetBytes,
-      getThumbnail: async () => new Uint8Array([5, 6]).buffer,
-      tileObject: async () => ({ descriptor: dzi, tiles: new Map([["0/0_0.jpg", new Blob([new Uint8Array([9])])]]) }),
-    });
+    const { zip, assetBytes } = await publishAssetZip("r");
     const { library } = await loadLibrary(ZipFilesystem.fromZip(zip));
     const o = library.exhibits[0]!.objects[0]!;
     expect(o.source).toBe("/assets/photo.jpg"); // recovered working form, not the baked absolute URL
@@ -297,18 +303,7 @@ describe("loadLibrary — inverse of publishLibrary (publish↔load symmetry)", 
   // pyramid + thumbnail bytes instead of re-deriving them (re-slicing needs browser-only
   // OffscreenCanvas). The preserved values name the ORIGINAL tree's origin — publish re-bases them.
   it("preservePublishFields keeps the baked tileSource/thumbnail on the recovered objects", async () => {
-    const assetBytes = new Uint8Array([1, 2, 3, 4]).buffer;
-    const dzi: DziTileSource = { kind: "dzi", width: 8, height: 8, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath: "photo.jpg_files" };
-    const libP: Library = {
-      id: asLibraryId("P"),
-      exhibits: [{ id: asExhibitId("p"), slug: "p", title: "P", objects: [{ id: asObjectId("o1"), source: "/assets/photo.jpg", label: "P", width: 8, height: 8, thumbnail: "/assets-thumb/photo.jpg" }] }],
-    };
-    const { zip } = await libraryToZip(libP, () => [], {
-      baseUrl: base,
-      getAsset: async () => assetBytes,
-      getThumbnail: async () => new Uint8Array([5, 6]).buffer,
-      tileObject: async () => ({ descriptor: dzi, tiles: new Map([["0/0_0.jpg", new Blob([new Uint8Array([9])])]]) }),
-    });
+    const { zip, dzi } = await publishAssetZip("p");
     const { library } = await loadLibrary(ZipFilesystem.fromZip(zip), { preservePublishFields: true });
     const o = library.exhibits[0]!.objects[0]!;
     expect(o.source).toBe("/assets/photo.jpg"); // recovered working form, as always
@@ -322,18 +317,7 @@ describe("loadLibrary — inverse of publishLibrary (publish↔load symmetry)", 
     // at a DIFFERENT base with tileObject re-using the tree's own pyramid (the descriptor rides on
     // the object — publish hands it over as the 4th argument) and getThumbnail re-baking the baked
     // thumbnail — the new manifest's tileSource.filesPath / thumbnail must name the NEW origin.
-    const assetBytes = new Uint8Array([1, 2, 3, 4]).buffer;
-    const dzi: DziTileSource = { kind: "dzi", width: 8, height: 8, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath: "photo.jpg_files" };
-    const libR: Library = {
-      id: asLibraryId("R2"),
-      exhibits: [{ id: asExhibitId("r2"), slug: "r2", title: "R2", objects: [{ id: asObjectId("o1"), source: "/assets/photo.jpg", label: "P", width: 8, height: 8, thumbnail: "/assets-thumb/photo.jpg" }] }],
-    };
-    const { zip } = await libraryToZip(libR, () => [], {
-      baseUrl: base,
-      getAsset: async () => assetBytes,
-      getThumbnail: async () => new Uint8Array([5, 6]).buffer,
-      tileObject: async () => ({ descriptor: dzi, tiles: new Map([["0/0_0.jpg", new Blob([new Uint8Array([9])])]]) }),
-    });
+    const { zip } = await publishAssetZip("r2");
     const srcRoot = await ZipFilesystem.fromZip(zip).root();
     const { library } = await loadLibrary(ZipFilesystem.fromZip(zip), { preservePublishFields: true });
 
@@ -759,10 +743,9 @@ describe("publishLibrary — incremental scope (spike-0002)", () => {
     // unconditionally would pass both tests above.
     const fs = new MemoryFilesystem();
     const res = await publishLibrary(fs, libPQ, logsFor(log0), fullOpts());
+    // libPQ's q1 is a REMOTE source (https://img/q.jpg), so an empty list also shows that refs the
+    // publisher does not own are skipped.
     expect(res.danglingRefs).toEqual([]);
-    // libPQ's q1 is a REMOTE source (https://img/q.jpg) — proof the invariant skips refs it doesn't own
-    // rather than reporting every non-asset URL as missing.
-    expect(libPQ.exhibits[1]!.objects[0]!.source).toMatch(/^https:\/\/img\//);
   });
 
   it("prunes a removed exhibit's whole directory — on a FULL write too (removals decoupled from scope, defect 1)", async () => {
@@ -889,10 +872,6 @@ describe("publishLibrary — archie.json is the COMMIT MARKER, written LAST unde
 // `loadLibrary` → `publishLibrary` (gen-published.mts baking a dropped zip) re-publishes a tree
 // whose log still carries the ORIGINAL base. Each of those is a base change, and before the rebase
 // every one of them emitted zero annotations with a completely successful publish.
-//
-// The committed `apps/viewer/libraries/archie-library.archie.zip` is the artifact: manifest + canvas
-// ids at the deploy origin, 182 history records at `https://archie.demo/`, and 0 inline annotations
-// across all 21 canvases. These tests fail against the pre-rebase publisher.
 describe("publishLibrary — annotations survive a change of base", () => {
   const WORKING = "https://archie.demo/";
   const DEPLOY = "https://u.gh.io/lib/";

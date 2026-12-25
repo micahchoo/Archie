@@ -16,9 +16,9 @@
 //   • MEDIA is written as `Blob`/`ArrayBuffer` (masters, baked thumbnails, tiles, originals) — large
 //     and never read back. Streamed into the archive and released; nothing keeps a reference.
 //
-// Concurrency: a sibling change makes `publishLibrary`'s writes CONCURRENT (bounded fan-out across
-// exhibits/objects). Commits are serialized internally through a `tail` promise chain so entries never
-// interleave in the stream — each entry's bytes are contiguous — while any number of writers may close
+// Concurrency: `publishLibrary` writes CONCURRENTLY (bounded fan-out across exhibits/objects).
+// Commits are serialized internally through a `tail` promise chain so entries never interleave
+// in the stream — each entry's bytes are contiguous — while any number of writers may close
 // concurrently. Each `close()` resolves only once its entry has drained to the sink, which both bounds
 // memory (a slow disk can't queue the whole archive back into RAM) and provides natural backpressure.
 
@@ -41,13 +41,12 @@ const ZIP64_EXTRA_TAG = 0x0001;
  * Archie-1cf0, BYTE dimension. fflate's writer is NOT used at all in this file (below) — traced (fflate
  * 0.8.3 `esm/index.mjs`) and found insufficient even as an intercept:
  *
- *  - `wzh` (`:1893-1931`, called from `Zip.prototype.e` at `:2190` — the SAME "final" chunk this module
- *    used to intercept) writes the CENTRAL DIRECTORY entry's local-header-OFFSET field via
+ *  - `wzh` (`:1893-1931`, called from `Zip.prototype.e` at `:2190` — the same "final" chunk that carries
+ *    the EOCD) writes the CENTRAL DIRECTORY entry's local-header-OFFSET field via
  *    `wbytes(d, b+10, ce)` (`:1916`). `wbytes` (`:980-983`) does `d[b]=v; v>>>=8` in a loop — `>>>=`
  *    performs ToUint32 on its LHS BEFORE shifting, so any `ce` (offset) ≥ 2**32 is silently truncated
- *    mod 2**32 in the WRITTEN BYTES. This is INSIDE the central-directory bytes the old intercept
- *    treated as "unaffected, kept as-is" (true only for the entries-count dimension) — so patching only
- *    the trailing EOCD, as the entries-dimension fix did, is NOT sufficient once total archive bytes
+ *    mod 2**32 in the WRITTEN BYTES. This is INSIDE the central-directory bytes, so intercepting
+ *    fflate's final chunk and patching only the trailing EOCD is NOT sufficient once total archive bytes
  *    cross 4 GiB: every entry whose local header lands past that point gets a corrupted CD offset field.
  *  - Per-entry SIZES have the same exposure a level earlier: `Zip.prototype.add`'s streaming mode uses a
  *    DATA DESCRIPTOR (general-purpose bit 3) — a 16-byte block written via `wbytes(dd, 8, cl_1)` /
@@ -273,9 +272,9 @@ export function buildCentralDirectoryEntry(e: CdEntry, threshold: number): Uint8
 /**
  * Build the archive's TRAILING block — the classic End Of Central Directory record, preceded by a
  * Zip64 EOCD Record + Locator once EITHER dimension needs it: `entries` past `maxClassicEntries`
- * (Archie-1cf0, entries dimension, unchanged from the merged fix), or `cdSize`/`cdOffset` at or past
- * `bytesThreshold` (Archie-1cf0, bytes dimension — new: once total archive bytes ahead of the central
- * directory cross 4 GiB, the CLASSIC EOCD's 4-byte cdOffset field can no longer hold it).
+ * (entries dimension), or `cdSize`/`cdOffset` at or past `bytesThreshold` (bytes dimension: once total
+ * archive bytes ahead of the central directory cross 4 GiB, the CLASSIC EOCD's 4-byte cdOffset field can
+ * no longer hold it).
  *
  * `cdSize`/`cdOffset` are sentinelled to 0xFFFFFFFF INDEPENDENTLY of what triggered `useZip64` (APPNOTE
  * 4.4.1.4's "only sentinel what doesn't fit") — even when only the entry count forced Zip64, a small
@@ -371,7 +370,7 @@ class StreamState {
   private tail: Promise<void> = Promise.resolve();
   /** Central-directory metadata, one entry per commit, in commit order. */
   private readonly cdEntries: CdEntry[] = [];
-  /** Bytes emitted into the archive so far — the offset of the NEXT thing written. */
+  /** Entry bytes emitted into the archive so far — the offset of the next entry, then of the central directory. */
   private written = 0;
 
   constructor(
@@ -425,7 +424,6 @@ class StreamState {
     const cd = concat(this.cdEntries.map((e) => buildCentralDirectoryEntry(e, this.limits.maxBytes)));
     const tail = buildEocdTail(this.cdEntries.length, cd.length, cdOffset, this.limits.maxEntries, this.limits.maxBytes);
     this.outbox.push(cd, tail);
-    this.written += cd.length + tail.length;
     await this.drain();
     await this.sink.close();
   }

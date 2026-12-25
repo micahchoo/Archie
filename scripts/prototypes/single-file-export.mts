@@ -107,7 +107,6 @@ const record = (ok: boolean, label: string, detail: string): void => {
 interface Baked { html: string; htmlBytes: number; zipBytes: number; bundleBytes: number; objects: number; notes: number; covers: number }
 
 async function bake(): Promise<Baked> {
-  // The fixture tree straight off disk through the node:fs backend — no memory round-trip.
   const src = new NodeFilesystem(SOURCE_TREE);
   const loaded = await loadLibrary(src);
 
@@ -270,8 +269,8 @@ async function main(): Promise<void> {
       try {
         await page.waitForFunction(`!!${sr}?.querySelector('.reader-surface')?.querySelector('.openseadragon-canvas, canvas')`, { timeout: 25000, polling: 300 });
         canvas = true;
-        // Sample the drawing buffer: count pixels that are neither transparent nor the flat page
-        // background. An image that never decoded leaves this at 0 while the element looks healthy.
+        // Sample the drawing buffer: count non-transparent pixels. An image that never decoded leaves
+        // this at 0 while the element looks healthy.
         await page.waitForFunction(`(() => {
           const c = ${sr}?.querySelector('.reader-surface canvas');
           if (!c || !c.width || !c.height) return false;

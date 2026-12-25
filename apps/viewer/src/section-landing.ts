@@ -1,5 +1,5 @@
 // Section deep-link landing (Phase 3, 4.6). A `#/<slug>/s/<sectionId>` cite (ADR-0021) lands the
-// narrative spine on a Section. `sectionId` may be a stable section id OR a 1-based / 0-based numeric
+// narrative spine on a Section. `sectionId` may be a stable section id OR a 0-based numeric
 // index (a hand-typed or older cite); either way an out-of-range target must FLOOR/DEGRADE to the
 // nearest valid section rather than silently snapping to section 0 (which pairs the wrong prose with
 // the wrong image). Pure + headless-tested; NarrativeReader/ExhibitView consume the resolved index.
@@ -10,11 +10,10 @@ export interface SectionRef {
 }
 
 /**
- * Resolve a route `sectionId` (id OR numeric index) to a valid section INDEX, or null when there are
- * no sections at all.
+ * Resolve a route `sectionId` (id OR numeric index) to a valid section INDEX, or null (cases below).
  *
  *  - exact id match           → that index.
- *  - a numeric string         → treated as an index. A 0-based or 1-based number that lands in range is
+ *  - a numeric string         → treated as an index. A 0-based number that lands in range is
  *                               used as-is; OUT-OF-RANGE clamps to the nearest valid index (floor at 0,
  *                               ceil at len-1) — never wraps, never resets to 0 from the high end.
  *  - unknown id / unparsable  → null (caller keeps its current/landing default — honest "not found"

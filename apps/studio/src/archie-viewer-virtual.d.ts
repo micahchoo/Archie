@@ -12,7 +12,7 @@
 //   • Widening Studio's `include` to reach into a sibling package — that pulls the whole dependency's
 //     source into Studio's program, which is worse than one duplicated declaration.
 //   • Typing the dynamic import as `any` to stop TS traversing — that would hide REAL breakage at the
-//     one boundary where a silent break is most costly (see .claude/rules/svelte-no-typecheck-net.md).
+//     one boundary where a silent break is most costly.
 //
 // So: a deliberate, documented duplicate. If the virtual id is ever renamed, BOTH files change —
 // `packages/archie-viewer/tokens-source.mjs` holds the single runtime declaration of the id, and a

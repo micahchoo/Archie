@@ -23,7 +23,7 @@
   //     `PrimaryWindow.jsx:46-70`, on the canvas alone.
   // So the note surface, the sheet, the lightbox and the rich prose renderer are shared components
   // here, not re-implementations: ONE note renderer (Archie-c982/dbbc), reached from a temporal spine.
-  import { mediaFragmentOfAnnotation, activeNoteIndex, transcriptTextOf, metadataRows, stripMarkdown, tagsOfAnnotation as tagsOf, readingIdOf, type Reading, type RightsFields, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { mediaFragmentOfAnnotation, activeNoteIndex, transcriptTextOf, metadataRows, stripMarkdown, readingIdOf, type Reading, type RightsFields, type W3CAnnotation, type TimeRange } from "@render/core";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import { clampSeekStart } from "../av-landing.js";
   import { loadAsideWidth, saveAside, type AsideState } from "../aside-persistence.js";
@@ -348,24 +348,10 @@
     mediaEl.currentTime = Math.max(0, dur ? Math.min(dur, t) : t);
     void mediaEl.play();
   }
-  // Deep-link landing seek (4.7): once metadata is in (duration known), place the playhead at the route's
-  // `t=` offset — clamped to the real duration — and LEAVE IT PAUSED. This is the section-142 split: it
-  // does NOT call `seekTo` (which auto-plays for the in-read affordance); it sets currentTime directly.
-  // Fired once per metadata load; a garbage / absent offset resolves to 0 (head), so this is a safe no-op
-  // for an ordinary (no-`t=`) landing. The remount-on-step `{#key}` (ExhibitView) gives each AV sibling a
-  // fresh mount, so this can't replay a stale offset onto the wrong recording.
-  let didLandSeek = false;
   let appliedInitialSeek: string | undefined;
-  function landSeek() {
-    if (didLandSeek || !mediaEl) return;
-    didLandSeek = true;
-    if (!initialSeek) return; // ordinary landing — leave the playhead at 0, paused
-    const at = clampSeekStart(initialSeek, mediaDuration);
-    if (at > 0) { mediaEl.currentTime = at; currentTime = at; } // paused — no play() (section-142)
-    appliedInitialSeek = initialSeek;
-  }
-  // Narrative sections can change while the same AV object stays keyed and mounted. Reapply a new
-  // temporal section start after metadata instead of relying on the one-shot landing handler.
+  // Deep-link landing (4.7) and later narrative-section starts on the same mounted player: seek once
+  // metadata is in, clamped to the real duration, and LEAVE IT PAUSED. Do not call `seekTo`, which
+  // auto-plays.
   $effect(() => {
     if (!mediaEl || !mediaReady || !initialSeek || initialSeek === appliedInitialSeek) return;
     const at = clampSeekStart(initialSeek, mediaDuration);
@@ -389,7 +375,6 @@
     mediaDuration = mediaEl?.duration ?? 0;
     mediaReady = true;
     if (isVideo) noVideoTrack = (mediaEl as HTMLVideoElement | undefined)?.videoWidth === 0;
-    landSeek(); // after mediaDuration is set, so the clamp uses the real length
   }
   // Click the bare strip (not a mark) → travel to that point in the recording (scrub the time axis).
   function trackSeek(e: MouseEvent, el: HTMLElement) {
@@ -489,12 +474,12 @@
         <div class="tl-track" role="presentation" onclick={(e) => trackSeek(e, e.currentTarget)}>
           {#each cues as c, i (c.id)}
             <button type="button" class="tl-mark" class:active={i === activeIdx}
-              style={`left:${(c.range.start / (dur || 1)) * 100}%; width:${Math.max(0.8, (((c.range.end ?? c.range.start) - c.range.start) / (dur || 1)) * 100)}%`}
+              style={`left:${(c.range.start / dur) * 100}%; width:${Math.max(0.8, (((c.range.end ?? c.range.start) - c.range.start) / dur) * 100)}%`}
               title={`${fmt(c.range.start)} · ${c.preview}`}
               aria-label={`Note at ${fmt(c.range.start)}: ${c.preview}`}
               onclick={(e) => { e.stopPropagation(); surface.open(c.id); }}></button>
           {/each}
-          {#if dur}<div class="tl-cursor" style={`left:${(currentTime / dur) * 100}%`} aria-hidden="true"></div>{/if}
+          <div class="tl-cursor" style={`left:${(currentTime / dur) * 100}%`} aria-hidden="true"></div>
         </div>
       </div>
     {/if}
@@ -630,12 +615,6 @@
 <style>
   /* Listening station: warm paper media ground (left) + warm paper transcript spine (right); the active
      line is a quiet signal — the NarrativeReader idiom, applied to time instead of space. */
-  /* V49 (Archie-7b86): the temporal map — this surface's ONE novel affordance, the thing that makes a
-     recording navigable the way an image's marks do — shipped FULLY covered by the item strip, because
-     the player was a 100vh column with `.timeline` as its last child and the strip was a fixed bottom
-     band sitting straight on top of it. The fix then was a `--strip-h` padding reservation. The fix now
-     is that the strip is docked in ExhibitView's chrome bar BELOW this whole column, so the map cannot
-     be covered by it and the player simply takes the height it is given. */
   .player {
     position: relative; display: flex; height: 100%; min-height: 0; box-sizing: border-box;
     background: var(--surface-canvas);
@@ -738,8 +717,6 @@
        OVERRIDE from the drag. The ResizeDivider's min/max (320/560) are the same numbers, so the handle
        cannot drag the transcript outside its designed measure. */
     width: var(--av-aside-w, 420px); min-width: 320px; flex-shrink: 0; overflow: auto; box-sizing: border-box;
-    /* (The `--pane-top` reservation retired with the fixed bar.) Transcript header (eyebrow · label · hint ·
-       credit) keeps its own space, clear of the bar overhead. */
     padding: var(--space-5) var(--space-5) var(--space-6);
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);

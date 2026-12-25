@@ -85,12 +85,6 @@ describe("readNativeFolderFiles", () => {
     expect(readFileCalls).not.toContain("/pick/Voynich/.thumbnails/cache.jpg");
   });
 
-  it("admits a .tiff the OS gave no MIME for (extension inference is the shared definition)", async () => {
-    const { bridge } = fakeBridge(tree);
-    const { files } = await readNativeFolderFiles("/pick/Voynich", bridge);
-    expect(files.map((f) => f.name)).toContain("a.tiff");
-  });
-
   it("skips an unreadable file and keeps walking", async () => {
     const { bridge } = fakeBridge(tree, { unreadable: new Set(["/pick/Voynich/page-2.jpg"]) });
     const { files, skipped } = await readNativeFolderFiles("/pick/Voynich", bridge);

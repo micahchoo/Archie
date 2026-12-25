@@ -137,7 +137,7 @@ describe("libraryToWorking (inverse of workingToLibrary)", () => {
     expect("unlisted" in working.exhibits[0]!).toBe(false); // listed exhibit carries no flag
     expect(working.exhibits[1]!.unlisted).toBe(true); // hidden exhibit survives the import into the working store
 
-    const back = workingToLibrary(working, { id: "demo" });
+    const back = workingToLibrary(working);
     expect("unlisted" in back.exhibits[0]!).toBe(false); // still listed on republish
     expect(back.exhibits[1]!.unlisted).toBe(true); // still hidden on republish — the re-list bug is closed
   });
@@ -200,7 +200,7 @@ describe("Issue 21 — Library↔Working round trip is lossless for cover/format
     expect(working.exhibits[0]!.objects[0]!.format).toBe("image/jpeg");
     expect(working.exhibits[0]!.objects[0]!.originalName).toBe("A-original.tiff");
 
-    const back = workingToLibrary(working, { id: "demo" });
+    const back = workingToLibrary(working);
     expect(back.exhibits[0]!.cover).toBe("https://cdn.example/cover.jpg"); // the live-drop that used to VANISH
     expect(back.exhibits[0]!.objects[0]!.format).toBe("image/jpeg");
     expect(back.exhibits[0]!.objects[0]!.originalName).toBe("A-original.tiff");

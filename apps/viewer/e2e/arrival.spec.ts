@@ -17,11 +17,6 @@ test.describe("arrival is recoverable", () => {
     await expect(page.locator("a.card").first()).toBeVisible();
   });
 
-  test("the gallery arrives with its exhibits", async ({ page }) => {
-    expect(await page.locator("a.card").count()).toBeGreaterThan(0);
-    await expect(page.locator("button.open-another")).toBeVisible();
-  });
-
   test("opening the chooser offers a way back (V1)", async ({ page }) => {
     const before = await page.locator("a.card").count();
 

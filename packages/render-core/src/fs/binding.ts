@@ -58,15 +58,8 @@ export function recentFromBinding(b: Binding, now: number): RecentProject | null
 }
 
 /** Insert/refresh `entry` at the front (most-recent-first), dedupe by id, cap the list. Pure. */
-export function addRecent(list: RecentProject[], entry: RecentProject, cap = RECENTS_CAP): RecentProject[] {
-  return [entry, ...list.filter((r) => r.id !== entry.id)].slice(0, cap);
-}
-
-/** Refresh an existing entry's `lastOpened` and move it to the front. Unchanged if id is absent. Pure. */
-export function touchRecent(list: RecentProject[], id: string, now: number): RecentProject[] {
-  const found = list.find((r) => r.id === id);
-  if (!found) return list;
-  return addRecent(list, { ...found, lastOpened: now }, RECENTS_CAP);
+export function addRecent(list: RecentProject[], entry: RecentProject): RecentProject[] {
+  return [entry, ...list.filter((r) => r.id !== entry.id)].slice(0, RECENTS_CAP);
 }
 
 /** Drop an entry (e.g. a binding whose handle was lost and the user chose "forget"). Pure. */

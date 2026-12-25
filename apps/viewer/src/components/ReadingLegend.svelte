@@ -1,9 +1,8 @@
 <script lang="ts">
-  // The Reading legend (ADR-0007 / Q2 / Q16): a canvas-anchored radio of the exhibit's competing
+  // The Reading legend (ADR-0007 / Q2 / Q16): a radio of the exhibit's competing
   // interpretive passes. Base-only by default (no camp privileged — scholarly-honest); selecting a
-  // reading overlays its (colour-coded) notes on the always-visible base. Styled as a canvas overlay
-  // to match the Reader's `.popup` (curator's-study system); the active reading's description is the
-  // one intent line shown (principle #1), kept compact. Rendered inside Reader's relative container.
+  // reading overlays its (colour-coded) notes on the always-visible base. Docked at the leading end of the
+  // host's chrome bar; the active reading's prose lives in ReadingWallText.
   import { readingMarkerStyle } from "@render/core";
   import type { Reading } from "@render/core";
   import { visibleReadings } from "../reading-walltext.js";
@@ -58,11 +57,11 @@
     <span class="gloss">Compare interpretations</span>
     <div class="opts" class:dimmed={hidden} role="radiogroup" aria-label="Readings of this source">
       <button type="button" role="radio" aria-checked={active === null} class="opt" class:on={active === null && !hidden} style="--rd: var(--ink-canvas-muted)" onclick={() => pick(null)}>
-        {@render swatch("var(--ink-canvas-muted)")}<span class="nm">General notes</span>{#if count}<span class="ct" title="{count(null)} notes on this image">{count(null)}</span>{/if}
+        {@render swatch("var(--ink-canvas-muted)")}<span>General notes</span>{#if count}<span class="ct" title="{count(null)} notes on this image">{count(null)}</span>{/if}
       </button>
       {#each visible as r (r.id)}
         <button type="button" role="radio" aria-checked={active === r.id} class="opt" class:on={active === r.id && !hidden} style="--rd:{r.colour ?? 'var(--accent)'}" onclick={() => pick(r.id)}>
-          {@render swatch(r.colour ?? "var(--accent)")}<span class="nm">{r.name}</span>{#if count}<span class="ct" title="{count(r.id)} notes on this image">{count(r.id)}</span>{/if}
+          {@render swatch(r.colour ?? "var(--accent)")}<span>{r.name}</span>{#if count}<span class="ct" title="{count(r.id)} notes on this image">{count(r.id)}</span>{/if}
         </button>
       {/each}
     </div>
@@ -135,7 +134,7 @@
     transition: color 160ms ease, background 160ms ease;
   }
   .opt:hover { color: var(--ink-canvas-primary); }
-  /* Selected = the reading's OWN colour (ADR-0007), a left stripe over a neutral fill — never the
+  /* Selected = the reading's OWN colour (ADR-0007), a bottom rule over a neutral fill — never the
      global accent, and border-only so any user-picked hue stays AA-legible behind ink text. */
   .opt.on { color: var(--ink-canvas-primary); font-weight: 600; background: var(--surface-canvas-overlay); box-shadow: inset 0 -2px 0 var(--rd); }
   /* The swatch is a miniature of the MARK (V47) — its fill/stroke come from readingMarkerStyle, so
@@ -145,9 +144,6 @@
      system.md contrast rule). `overflow: visible` because the mark's stroke is centred on the rect
      edge, exactly as it is on the canvas. */
   .sw { flex: none; width: 14px; height: 14px; overflow: visible; border-radius: 2px; box-shadow: 0 0 0 1px var(--border-canvas-emphasis); }
-  /* Name takes the row and may wrap — a long reading name (e.g. "Natural-language reading") must NOT
-     shove the count off the legend's capped width; min-width:0 lets it shrink/wrap instead of overflowing. */
-  .nm { min-width: 0; }
   /* Per-layer note count on the current image — a quiet tabular figure pinned to the trailing edge
      (flex:none so it never shrinks or gets pushed out). Tabular nums so multi-digit counts don't jitter. */
   .ct { flex: none; padding-left: var(--space-3); font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; font-size: 0.78rem; color: var(--ink-canvas-muted); }
@@ -163,7 +159,7 @@
   }
   .info:hover { color: var(--ink-canvas-primary); border-color: var(--ink-canvas-secondary); }
   .info:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
-  /* Hide-all toggle — a quiet footer action under a hairline rule, distinct from the layer radios.
+  /* Hide-all toggle — a quiet trailing action after a hairline divider, distinct from the layer radios.
      Pressed (notes hidden) flips to the rationed cord-blue connector accent so the off-state reads. */
   .hide-toggle {
     flex: none; padding: var(--space-1) var(--space-2);

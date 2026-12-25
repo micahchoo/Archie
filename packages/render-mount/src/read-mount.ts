@@ -71,22 +71,12 @@ locator?: boolean;
 /** The read subset of the overlay this surface drives — kept minimal so the seam is test-injectable. */
 export interface ReadOnlyOverlayLike {
  setAnnotations(annotations: W3CAnnotation[]): void;
- setSelected(id: string | null): void;
  onSelect(cb: (id: string | null) => void): () => void;
  clear(): void;
 }
 
-/** The frame-overlay subset this surface drives for whole-object notes (donor: frame-overlay.ts). The
- *  frame is a clickable object-spanning border whose `onActivate` routes the note id through onSelect —
- *  the SAME path region shapes use, so the element's note-card opens identically. Minimal so the seam
- *  is test-injectable (a fake frame controller mirrors the fake overlay). */
-export interface ReadOnlyFrameLike {
- draw(frame: { colour: string; onActivate: () => void }): void;
- clear(): void;
-}
-
 /** The selection-halo subset this surface drives (Archie-52a0). Minimal for the same reason as the
- *  two above — the wiring seam is unit-tested with fakes, never a live OSD. Optional at the wiring
+ *  overlay type above — the wiring seam is unit-tested with fakes, never a live OSD. Optional at the wiring
  *  seam so every existing 4-arg caller (and its tests) keeps compiling; the live mount always
  *  passes one. */
 export interface SelectionHaloLike {
@@ -98,9 +88,9 @@ export interface SelectionHaloLike {
  * PURE partition of a published note list into the REGION shapes the SVG overlay draws and the
  * WHOLE-OBJECT notes the frame draws. A note is whole-object when it has NO renderable region
  * geometry — either a bare-canvas-target / null selector (`selectorOf == null`, the voynich/o1 case)
- * OR the authored `archie:wholeObject: true` override (`wholeObjectFlagOf`). This is the read-path
- * fix for read-overlay.ts:197-201 warn-and-dropping the null-selector case: instead of vanishing, a
- * whole-object note becomes a clickable frame (mirrors the editor's frameFor partition, mount.ts).
+ * OR the authored `archie:wholeObject: true` override (`wholeObjectFlagOf`). read-overlay skips a
+ * note with no region geometry, so the caller draws these as a clickable frame (mirrors the editor's
+ * frameFor partition).
  */
 export function partitionWholeObject(annotations: W3CAnnotation[]): {
  regions: W3CAnnotation[];
@@ -131,9 +121,8 @@ export function wireReadOnlySurface(
  const selectSubs = new Set<(id: SelectionId | null) => void>();
  let selectedId: SelectionId | null = null;
 
- // Archie-52a0 — the ring that answers "which mark is open". `data-selected` was already set on
- // the geometry (read-overlay.ts) and NOTHING in the repo styled it; this is what fills that hook,
- // and it is the SAME overlay the editor mount draws, so the two renderers agree by construction.
+ // Archie-52a0 — the ring that answers "which mark is open". It is the SAME overlay the editor
+ // mount draws, so the two renderers agree by construction.
  // No colour is passed: the embed's regions stroke with `currentColor` and there is no per-mark
  // colour in JS to read, so the halo takes its neutral white-on-dark-shadow default.
  const paintHalo = (id: SelectionId | null): void => {
@@ -179,7 +168,6 @@ export function wireReadOnlySurface(
   },
   setSelected(id: SelectionId | null): void {
    selectedId = id;
-   overlay.setSelected(id);
    paintHalo(id);
   },
   fitBounds,
@@ -242,21 +230,16 @@ export async function createReadOnlyMount(
   // Decode-cap guard: once OSD reports the source dims, reject an oversized non-tiled bitmap
   // BEFORE it is decoded for display — degrade to an error rather than crashing the webview.
   onOpen(viewer, reject) {
-   try {
-    const item = viewer.world.getItemAt(0) as unknown as OpenedSourceLike | undefined;
-    if (item) {
-     const guard = guardOpenedImageSource(item, tiled);
-     if (!guard.ok) {
-      console.error(
-       `[@render/mount] read-only source exceeds decode cap (${guard.declared.width}×${guard.declared.height} > ${MAX_DECODE_DIM}px); skipping.`,
-      );
-      reject(new Error("Couldn't load this media item."));
-      return;
-     }
+   const item = viewer.world.getItemAt(0) as unknown as OpenedSourceLike | undefined;
+   if (item) {
+    const guard = guardOpenedImageSource(item, tiled);
+    if (!guard.ok) {
+     console.error(
+      `[@render/mount] read-only source exceeds decode cap (${guard.declared.width}×${guard.declared.height} > ${MAX_DECODE_DIM}px); skipping.`,
+     );
+     reject(new Error("Couldn't load this media item."));
+     return;
     }
-   } catch (err) {
-    // A missing world item / API shape is non-fatal — degrade upward, let the open succeed.
-    console.warn("[@render/mount] read-only decode-cap guard skipped:", err);
    }
   },
  });
@@ -276,13 +259,9 @@ export async function createReadOnlyMount(
    ...(opts.styleFor ? { styleFor: opts.styleFor } : {}),
   },
  );
- // The object-spanning clickable frame for WHOLE-OBJECT notes (donor: frame-overlay.ts, already wired
- // into the editor mount). A whole-object note has no region geometry, so instead of read-overlay
- // warn-and-dropping it (invisible + unclickable), it gets a frame whose click routes its id through
- // the same onSelect path the region shapes use.
- const frame: ReadOnlyFrameLike = createFrameOverlay(
-  viewer as unknown as OverlayViewerLike,
- );
+ // The clickable object-spanning frame for WHOLE-OBJECT notes, which have no region geometry; its
+ // click routes the id through the same onSelect path region shapes use.
+ const frame = createFrameOverlay(viewer as unknown as OverlayViewerLike);
  // The selection ring (Archie-52a0) — a third DOM addOverlay layer, drawer-independent like the
  // other two, and the SAME module the editor mount draws so both renderers agree.
  const halo: SelectionHaloLike = createSelectionHalo(
@@ -310,13 +289,15 @@ export async function createReadOnlyMount(
  const applyAnnotations = (annotations: W3CAnnotation[]): void => {
   const { regions, wholeObjects } = partitionWholeObject(annotations);
   surface.setAnnotations(regions);
-  for (const whole of wholeObjects) {
-   const id = String((whole as AnnotationLike).id ?? "");
-   // currentColor inherits the host's accent (same as the region shapes' stroke), since the read
-   // path has no Reading-colour registry the editor's frameFor draws from.
-   frame.draw({ colour: "currentColor", onActivate: () => surface.emitSelect(id) });
+  const whole = wholeObjects.at(-1);
+  if (!whole) {
+   frame.clear();
+   return;
   }
-  if (wholeObjects.length === 0) frame.clear();
+  const id = String((whole as AnnotationLike).id ?? "");
+  // currentColor inherits the host's accent (same as the region shapes' stroke), since the read
+  // path has no Reading-colour registry the editor's frameFor draws from.
+  frame.draw({ colour: "currentColor", onActivate: () => surface.emitSelect(id) });
  };
 
  return {

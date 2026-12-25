@@ -89,7 +89,7 @@ export function positionLabel(index: number, total: number, unit: string): strin
  *  `stripMarkdown(commentOf(it))` card preview — the SAME render-core strip the overlay's accessible
  *  name uses (reader.ts labelFromAnnotations), so a row and its mark announce the same words. */
 export function previewOf(ann: W3CAnnotation): string {
-  const text = stripMarkdown(commentOfAnnotation(ann)).replace(/\s+/g, " ").trim();
+  const text = stripMarkdown(commentOfAnnotation(ann));
   if (text.length === 0) return "Untitled note";
   return text.length > 180 ? `${text.slice(0, 179)}…` : text;
 }
@@ -170,7 +170,7 @@ export interface ReaderChromeOptions {
   annotations: readonly W3CAnnotation[];
   /** The active reading id, or null for base-only (the shell's `activeReading`; ADR-0007 / Q16). */
   activeReading: string | null;
-  /** A row (or a legend layer) was chosen. */
+  /** A note row was chosen. */
   onselect(id: string): void;
   onreading(id: string | null): void;
   onstep(objectId: string): void;
@@ -280,9 +280,6 @@ function swatch(doc: Document, colour: string): SVGSVGElement {
  * `.reader-dock`) receives the reading legend. Both are children of the element's shadow root, which is
  * re-rendered wholesale per view — so `destroy()` is about the CURRENT view's teardown (object change,
  * back), not about surviving a re-render.
- *
- * `dock` used to be the positioned canvas host, because the legend was an absolute overlay on it.
- * Handing it the ROW instead is the whole of the embed's half of ADR-0019's layout row.
  */
 export function mountReaderChrome(
   aside: HTMLElement,
@@ -304,7 +301,6 @@ export function mountReaderChrome(
 
   const heading = doc.createElement("p");
   heading.className = "rc-eyebrow";
-  heading.textContent = `${annotations.length} ${annotations.length === 1 ? "note" : "notes"}`;
   pane.append(heading);
 
   // ---- the finder (Archie-1820) ------------------------------------------------------------------

@@ -13,12 +13,8 @@ const CLEAN: SafetyStateInputs = {
 };
 
 describe("computeSafetyState", () => {
-  it("is Saved when nothing is dirty, in flight, or failed", () => {
+  it("is Saved when nothing is dirty, in flight, or failed — including an untouched, unbound seed library (never Action needed)", () => {
     expect(computeSafetyState(CLEAN)).toBe("saved");
-  });
-
-  it("is Saved for an untouched seed/template library even though unbound (never Action needed)", () => {
-    expect(computeSafetyState({ ...CLEAN, bindingKind: "unbound", hasRealWork: false })).toBe("saved");
   });
 
   describe("Saving", () => {
@@ -95,10 +91,6 @@ describe("computeSafetyState", () => {
       expect(computeSafetyState({ ...CLEAN, readOnly: true, bindingKind: "file", bindingDirty: true })).toBe("read-only");
       expect(computeSafetyState({ ...CLEAN, readOnly: true, sessDirty: true })).toBe("read-only");
     });
-
-    it("omitting readOnly keeps the original decision (pre-writer-lock callers stay valid)", () => {
-      expect(computeSafetyState({ ...CLEAN, saveHealth: "error" })).toBe("failed");
-    });
   });
 
   describe("precedence: Failed > Action needed > Saving > Saved", () => {
@@ -126,18 +118,18 @@ describe("hasRealWorkIn", () => {
   const isTemplate = (slug: string) => slug.startsWith("seed-");
 
   it("is false when every exhibit is still a template/seed slug", () => {
-    expect(hasRealWorkIn([{ slug: "seed-a" }, { slug: "seed-b" }], isTemplate)).toBe(false);
+    expect(hasRealWorkIn([{ slug: "seed-a" }, { slug: "seed-b" }], isTemplate, {})).toBe(false);
   });
 
   it("is false for an empty library", () => {
-    expect(hasRealWorkIn([], isTemplate)).toBe(false);
+    expect(hasRealWorkIn([], isTemplate, {})).toBe(false);
   });
 
   it("is true once any exhibit has left template status", () => {
-    expect(hasRealWorkIn([{ slug: "seed-a" }, { slug: "my-exhibit" }], isTemplate)).toBe(true);
+    expect(hasRealWorkIn([{ slug: "seed-a" }, { slug: "my-exhibit" }], isTemplate, {})).toBe(true);
   });
 
   it("is true for a library made entirely of user-created exhibits", () => {
-    expect(hasRealWorkIn([{ slug: "my-exhibit" }], isTemplate)).toBe(true);
+    expect(hasRealWorkIn([{ slug: "my-exhibit" }], isTemplate, {})).toBe(true);
   });
 });

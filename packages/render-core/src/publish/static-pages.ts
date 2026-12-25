@@ -87,21 +87,19 @@ function citationTags(item: CslItem | undefined): string[] {
 const abs = (u: string | undefined): string | undefined => (u && /^https?:\/\//.test(u) ? u : undefined);
 
 /** og:image for an exhibit: the cover if absolute, else the first object's absolute source, else NONE.
- *  Mirrors apps/viewer ogImageFor but works from the baseUrl render-core already holds (the viewer
- *  module reads archie.config.json — not importable cleanly into core).
  *
  *  There is deliberately no fallback. The old one named `${baseUrl}og-card.png`, which no code path in
  *  this repo has ever written (Archie-5a15) — so every card-less exhibit advertised a 404 to every
  *  crawler and social unfurler that asked. Callers must be handed the PUBLISHED object projection for
  *  this to resolve: a working `/assets/…` path is not absolute and falls through to undefined. */
-function ogImageForExhibit(exhibit: Exhibit, _baseUrl: string): string | undefined {
+function ogImageForExhibit(exhibit: Exhibit): string | undefined {
   return abs(exhibit.cover) ?? abs(exhibit.objects[0]?.source);
 }
 
 /** og:image for the library landing: the first listed exhibit that offers one. Same no-fallback rule. */
 function ogImageForLibrary(library: Library): string | undefined {
   for (const e of library.exhibits) {
-    const img = abs(e.cover) ?? abs(e.objects[0]?.source);
+    const img = ogImageForExhibit(e);
     if (img) return img;
   }
   return undefined;
@@ -143,9 +141,9 @@ function metaTags(meta: PageMeta): string {
     `<meta name="twitter:title" content="${esc(meta.title)}">`,
     ...(meta.description ? [`<meta name="twitter:description" content="${esc(meta.description)}">`] : []),
     ...(meta.ogImage ? [`<meta name="twitter:image" content="${esc(meta.ogImage)}">`] : []),
+    ...citationTags(meta.csl),
     // JSON.stringify already escapes the JSON; guard the one HTML-significant sequence that can break
     // out of a <script> element (`</` → `<\/`).
-    ...citationTags(meta.csl),
     `<script type="application/ld+json">${JSON.stringify(meta.jsonLd).replace(/<\//g, "<\\/")}</script>`,
   ];
   return lines.join("\n");
@@ -266,8 +264,8 @@ export function treeViewerBase(depth: number): string {
  * The inline script is a CLASSIC (non-module) script at the end of the body, so it runs before the
  * deferred module bundle: both attributes are already on the element when it upgrades.
  */
-export function viewerShellHtml(library: Library, opts: { title?: string } = {}): string {
-  const title = esc(opts.title ?? library.title ?? "Library");
+export function viewerShellHtml(library: Library): string {
+  const title = esc(library.title ?? "Library");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -283,7 +281,6 @@ export function viewerShellHtml(library: Library, opts: { title?: string } = {})
 <script>
 (function () {
   var el = document.querySelector("archie-viewer");
-  if (!el) return;
   el.setAttribute("src", new URL(".", location.href).href);
   function sync() {
     var h = location.hash;
@@ -467,13 +464,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   if (exRights) parts.push(exRights);
   if (opts.viewerBase) parts.push(`<p><a href="${esc(opts.viewerBase)}#/${esc(exhibit.slug)}">Open this exhibit in the interactive viewer</a></p>`);
 
-  // V110 — the ADR-0014 archival page had NO CONCEPT of a section (`grep -n sections` over this file
-  // returned nothing), so a narrative exhibit's authored prose — the thing the exhibit exists to say —
-  // was absent from the durable artifact entirely. Measured on the seed: 13,491 characters of body text
-  // and zero of the six sections' prose. The notes were all there; the argument tying them together
-  // wasn't.
-  //
-  // Sections lead, before the per-object notes: in a narrative exhibit the spine IS the reading, and the
+  // Sections lead, before the per-object notes (V110): in a narrative exhibit the spine IS the reading, and the
   // notes are what it cites. Each carries a deep link on the section rung of the cite ladder (ADR-0021)
   // so a reader can cross from the archive back into the live spine at the right place.
   const sections = exhibit.sections ?? [];
@@ -547,7 +538,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   const meta: PageMeta = {
     title: exhibit.title,
     ...(exhibit.summary ? { description: exhibit.summary } : {}),
-    ...(ogImageForExhibit(exhibit, opts.baseUrl) ? { ogImage: ogImageForExhibit(exhibit, opts.baseUrl)! } : {}),
+    ...(ogImageForExhibit(exhibit) ? { ogImage: ogImageForExhibit(exhibit)! } : {}),
     canonical: `${opts.baseUrl}${exhibit.slug}/index.html`,
     ogType: "article",
     jsonLd,

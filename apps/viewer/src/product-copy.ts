@@ -21,8 +21,6 @@ import { positionLabel } from "./exhibit-nav.js";
 /** What a canvas-chrome stepper steps. The grid reader steps OBJECTS; the narrative steps SECTIONS. */
 export type NavUnit = "object" | "section";
 
-/** Sentence-case noun for a unit, as it appears mid-phrase ("Previous object: f2r"). */
-const NOUN: Record<NavUnit, string> = { object: "object", section: "section" };
 /** Title-case noun for a unit, as it leads a position label ("Object 2 of 12"). */
 const NOUN_CAP: Record<NavUnit, string> = { object: "Object", section: "Section" };
 
@@ -42,8 +40,8 @@ export function navRegionName(unit: NavUnit): string {
  *  control says so rather than going silent (a disabled button with no name is unexplained). */
 export function navStepName(unit: NavUnit, direction: "prev" | "next", label?: string): string {
   const word = direction === "prev" ? "Previous" : "Next";
-  if (label) return `${word} ${NOUN[unit]}: ${label}`;
-  return direction === "prev" ? `This is the first ${NOUN[unit]}` : `This is the last ${NOUN[unit]}`;
+  if (label) return `${word} ${unit}: ${label}`;
+  return direction === "prev" ? `This is the first ${unit}` : `This is the last ${unit}`;
 }
 
 /** The accessible name BOTH note surfaces carry — the floating card's `role="region"` label and the

@@ -9,7 +9,7 @@
  * a `tileSize·2^maxZoom` square (Web-Mercator world); @render/mount builds the custom OSD TileSource from
  * this, and @render/core/geometry/geo maps lng/lat ↔ pixel in that square. Carried on `AObject.tileSource`
  * as the explicit classification hint (a bare `{z}/{x}/{y}` template has no extension and would otherwise
- * mis-type as a plain image — DESIGN.md R1). v1 = whole-world Web-Mercator; regional `bounds` is Phase 2.
+ * mis-type as a plain image — DESIGN.md R1).
  */
 export interface XyzTileSource {
   kind: "xyz";
@@ -135,12 +135,4 @@ export function thumbnailUrl(source: string | TileSourceDescriptor, width = 240)
     return `${base}/full/${width},/0/default.jpg`;
   }
   return t.url;
-}
-
-/** Recognise a pasted IIIF Image API `info.json` object (v2 or v3). */
-export function isIiifImageInfo(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  const ctx = (value as { "@context"?: unknown })["@context"];
-  const ctxStr = Array.isArray(ctx) ? ctx.join(" ") : typeof ctx === "string" ? ctx : "";
-  return /iiif\.io\/api\/image\/[23]/.test(ctxStr);
 }

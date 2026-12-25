@@ -77,9 +77,9 @@
     {#if open}
       <div class="panel">
         {#if exCreditValue}<p><span class="k">Exhibit · {exCreditLabel}</span><span class="v">{exCreditValue}</span></p>{/if}
-        {#if exLicense}<p><span class="k">Exhibit · License</span><span class="v">{#if exhibitRights?.rights}<a href={exhibitRights.rights} target="_blank" rel="noopener noreferrer">{exLicense}</a>{:else}{exLicense}{/if}</span></p>{/if}
+        {#if exLicense}<p><span class="k">Exhibit · License</span><span class="v"><a href={exhibitRights?.rights} target="_blank" rel="noopener noreferrer">{exLicense}</a></span></p>{/if}
         {#if showObject && creditValue}<p><span class="k">{named ? `${objectLevelLabel} · ` : ""}{creditLabel}</span><span class="v">{creditValue}</span></p>{/if}
-        {#if showObject && license}<p><span class="k">{named ? `${objectLevelLabel} · ` : ""}License</span><span class="v">{#if rights?.rights}<a href={rights.rights} target="_blank" rel="noopener noreferrer">{license}</a>{:else}{license}{/if}</span></p>{/if}
+        {#if showObject && license}<p><span class="k">{named ? `${objectLevelLabel} · ` : ""}License</span><span class="v"><a href={rights?.rights} target="_blank" rel="noopener noreferrer">{license}</a></span></p>{/if}
       </div>
     {/if}
   </div>

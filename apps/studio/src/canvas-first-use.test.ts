@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-// localStorage is stubbed (node env) — same idiom as binding.test.ts. The per-mode pan/zoom legend flag
-// was retired with the spatial canvas (SCALE-GALLERY); only the open hint survives.
+// localStorage is stubbed (node env) — same idiom as binding.test.ts.
 import { hintSeen, markHintSeen } from "./canvas-first-use.js";
 
 const store = new Map<string, string>();

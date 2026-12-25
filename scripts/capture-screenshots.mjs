@@ -45,25 +45,23 @@ const VIEWPORTS = {
 // TITLE (not the slug), so these regexes match the seeded titles (apps/studio/src/seed-data.ts):
 //   "The Whole Manuscript" (voynich/grid) · "The Rosettes" (voynich-rosettes/single) ·
 //   "Reading the Unreadable" (voynich-reading/narrative) · the atlas + geo-map titles.
-// The o12 sound object (the only AV in the seed) lives INSIDE the Voynich exhibits — there is
-// no standalone audio exhibit, so the AV editor is reached by opening that object (see below).
+// The studio-editor-av shot uses the o12 sound object, which lives INSIDE the Voynich exhibits, so
+// the AV editor is reached by opening that object (see below).
 // Match the exhibit TITLE exactly — a loose substring like /voynich/ also hits each card's slug
 // subtitle span ("· /voynich-rosettes"), so `.first()` would grab the wrong card and never navigate.
 const EXHIBITS = {
   voynich: /^The Whole Manuscript$/, // grid exhibit — all 11 folios + the o12 sound page
-  narrative: /^Reading the Unreadable$/, // narrative exhibit — the 6-beat spine
   av: /^Reading the Unreadable$|^The Whole Manuscript$/, // exhibit containing the o12 sound object
   sampler: /^Showroom Sampler$/, // AV + note-media demo — carries the sv1 video object
 };
 
 // Click an exhibit card by its title. `getByText(exact)` lands on the `span.title` inside
-// `button.card`; clicking the span bubbles to the card's onclick (openExhibit). Returns the
-// card-title locator (already clicked). Throws if no card matches.
+// `button.card`; clicking the span bubbles to the card's onclick (openExhibit). Throws if
+// no card matches.
 async function clickExhibitCard(page, titleRe) {
   const title = page.getByText(titleRe, { exact: true }).first();
   if (!(await title.count())) throw new Error(`exhibit card not found: ${titleRe}`);
   await title.click();
-  return title;
 }
 
 // Every shot this sweep DECLARES (the capture gate's contract, Archie-b975): a run is only
@@ -109,23 +107,11 @@ async function captureViewer(browser, viewport) {
     ["viewer-geo-map", `${VIEWER}/geo-map`],
   ];
   for (const [name, url] of pages) {
-    const ctx = await browser.newContext({ viewport: VIEWPORTS[viewport] });
-    const page = await ctx.newPage();
-    try {
-      await gotoOk(page, url);
-      await settle(page);
-      await shoot(page, name, viewport);
-    } catch (e) {
-      record(name, viewport, "skipped", String(e.message).slice(0, 120));
-    }
-    await ctx.close();
+    await onePage(browser, viewport, name, url);
   }
   await captureViewerStates(browser, viewport);
 }
 
-// Open a note popup in the viewer Reader by selecting the first note in the sidebar list.
-// The list card is a `<button>` carrying the note prose; clicking it selects the note,
-// which floats the NotePopup (NotePopup.svelte) over the canvas. Returns true on success.
 // Open a note popup with an expand control in the grid Reader. The grid index lists objects as
 // `button.object`; clicking one enters that object's reader, whose sidebar lists notes as
 // `aside li button`. Clicking a note card floats the NotePopup (`.note-pop`); notes with prose
@@ -154,7 +140,6 @@ async function selectFirstViewerNote(page) {
 }
 
 // ---- Viewer NEW states: narrative route + finder overlay + reading sheet ----
-// (viewer-lightbox needs a note carrying media — no seed fixture has one; recorded skipped.)
 async function captureViewerStates(browser, viewport) {
   // viewer-narrative — the NarrativeReader route (sections present ⇒ narrative layout).
   await onePage(browser, viewport, "viewer-narrative", `${VIEWER}/voynich-reading`, async (page) => {
@@ -387,13 +372,11 @@ async function captureStudioStates(browser, viewport) {
     await page.waitForTimeout(600);
   });
 
-  // studio-narrative — the editor sidebar's Narrative accordion (`button.panel-head` controlling
-  // the narrative panel). Expanding it reveals the NarrativeEditor section composer.
+  // studio-narrative — the navigator's collapsed Narrative row (`button.nav-row`). Expanding it
+  // reveals the NarrativeEditor section composer.
   await studioEditorOne(browser, viewport, "studio-narrative", async (page) => {
-    const head = page.locator('button.panel-head[aria-controls="panel-body-narrative"]').first();
-    const fallback = page.getByRole("button", { name: /narrative/i }).first();
-    const btn = (await head.count()) ? head : fallback;
-    if (!(await btn.count())) throw new Error("narrative panel head not found");
+    const btn = page.getByRole("button", { name: /narrative/i }).first();
+    if (!(await btn.count())) throw new Error("narrative row not found");
     await btn.click();
     await page.waitForTimeout(600);
   });
@@ -539,18 +522,11 @@ function serveEmbedHost() {
 }
 
 async function captureEmbed(browser, viewport) {
-  let host = null;
-  try {
-    host = await serveEmbedHost();
-  } catch (e) {
-    record("embed-host", viewport, "skipped", `embed host server failed: ${String(e.message).slice(0, 80)}`);
-    return;
-  }
+  const host = await serveEmbedHost();
   const url = `http://127.0.0.1:${host.port}/`;
   await onePage(browser, viewport, "embed-host", url, async (page) => {
     // The element fetches exhibits.json + manifest.json from the tree, then mounts OSD — give it time.
     await page.waitForTimeout(2500);
-    try { await page.waitForFunction(() => !!document.querySelector("archie-viewer"), { timeout: 5000 }); } catch {}
     await settle(page, 1500);
   });
   host.server.close();

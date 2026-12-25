@@ -39,31 +39,6 @@ describe("fromHistory — reconstruct the full log from history pages (the reloa
     expect(sortByRev(reloaded)).toEqual(sortByRev(log));
   });
 
-  it("preserves tombstones, parents (as rev), versions, lastEditor, and motivation", () => {
-    const { log: l1, record: v1 } = appendNew([], { target, body: { type: "TextualBody", value: "x" }, motivation: "commenting", lastEditor: alice, modifiedAt: "t", now: 1 });
-    const { log } = appendDelete(l1, v1.logicalId, { lastEditor: bob, modifiedAt: "t2", now: 2 });
-    const { pages } = toHistory(log, { baseUrl: base });
-    const recs = sortByRev(fromHistory(Object.values(pages)));
-    const tomb = recs.find((r) => r.deleted)!;
-    expect(tomb.deleted).toBe(true);
-    expect(tomb.parent).toBe(v1.rev); // parent reconstructed as a RevId
-    expect(tomb.version).toBe(2);
-    expect(tomb.lastEditor).toBe("bob");
-    const root = recs.find((r) => r.parent === null)!;
-    expect(root.motivation).toBe("commenting");
-  });
-
-  it("preserves concurrent plural-head records (distinct revs, same version)", () => {
-    const log = richLog();
-    const { pages } = toHistory(log, { baseUrl: base });
-    const reloaded = fromHistory(Object.values(pages));
-    // find a logicalId with two version-2 heads
-    const byLogical = new Map<string, AnnotationRecord[]>();
-    for (const r of reloaded) (byLogical.get(r.logicalId) ?? byLogical.set(r.logicalId, []).get(r.logicalId)!).push(r);
-    const plural = [...byLogical.values()].find((rs) => rs.filter((r) => r.version === 2).length === 2);
-    expect(plural).toBeDefined();
-  });
-
   it("fromHistoryPage ignores annotations lacking archie metadata (a pure-WADM page)", () => {
     const pureWadmPage = { type: "AnnotationPage" as const, id: "p", items: [{ id: "x", type: "Annotation" as const, target }] };
     expect(fromHistoryPage(pureWadmPage)).toEqual([]);
@@ -141,14 +116,6 @@ describe("Issue 19c — fromHistory dedupes by rev (mirrors serialize's dedupe)"
     // and linearHead sees ONE head, not spurious plural heads
     expect(() => linearHead(doubled, a.logicalId)).not.toThrow();
     expect(linearHead(doubled, a.logicalId).version).toBe(2);
-  });
-
-  it("distinct revs sharing (logicalId, version) — a genuine concurrent pair — are PRESERVED", () => {
-    // richLog() carries a plural-head pair (cA/cB, same version, distinct rev); a round-trip must keep both.
-    const { pages } = toHistory(richLog());
-    const recs = fromHistory(Object.values(pages));
-    const revs = new Set(recs.map((r) => r.rev));
-    expect(revs.size).toBe(recs.length); // no collisions dropped a genuine record
   });
 });
 

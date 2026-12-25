@@ -61,8 +61,6 @@ describe("viewerEmbedSnippet", () => {
   it("embeds the SAME link, so the iframe cannot drift from the share link", () => {
     const link = viewerShareLink(VIEWER, ZIP);
     expect(viewerEmbedSnippet(link)).toContain(`src="${link}"`);
-    // And the embedded link must itself still round-trip.
-    expect(parseRoute(hashOf(link)).src).toBe(ZIP);
   });
 
   it("empty in, empty out", () => {

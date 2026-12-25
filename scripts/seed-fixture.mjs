@@ -5,14 +5,11 @@
 // masters, overview virtualization) needs to exercise. This script builds a REAL OPFS-backed library
 // of 70 imported-asset objects by driving the Studio UI exactly as a user would.
 //
-// ROUTE TAKEN (spike S2 caveat): REAL folder ingest via `page.setInputFiles` on the hidden
-// `<input webkitdirectory>` (LibraryHome.svelte:248-253, deliberately chosen "cross-browser +
-// testable"). We generate placeholder PNGs IN-PAGE via canvas.toDataURL (no image files committed,
-// no canvas npm dep), write them to a throwaway .scratch dir as three flat folders, and upload each
-// folder separately — a flat folder's 2-segment webkitRelativePath makes `planFolderImportGroups`
-// (folder-import.ts:72) treat it as one exhibit named by `folderNameFrom` (the folder basename). This
-// runs the SAME ingest a human triggers (newExhibitFromFolder → addObjectFromFile → OPFS master +
-// baked thumbnail), NOT a store-writer shortcut, so the fixture matches production bytes.
+// ROUTE TAKEN (spike S2 caveat): REAL folder ingest. We generate placeholder PNGs IN-PAGE via
+// canvas.toDataURL (no image files committed, no canvas npm dep), write them to three subfolders of
+// .scratch/seed-src, and upload that wrapper once through CreateExhibitDialog's folder input (see
+// ingestAll). This runs the SAME ingest a human triggers (newExhibitFromFolder → addObjectFromFile →
+// OPFS master + baked thumbnail), NOT a store-writer shortcut, so the fixture matches production bytes.
 //
 // PERSISTENCE: OPFS is per-origin and ephemeral in a fresh Playwright context, so we use
 // `launchPersistentContext(profileDir)` under .scratch/ (gitignored) — the library survives across

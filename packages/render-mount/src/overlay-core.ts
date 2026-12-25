@@ -1,8 +1,6 @@
 // overlay-core — the ONE deep overlay lifecycle owner (Phase 6 of the architecture deepening).
 //
-// Replaces the three near-identical OSD overlay controllers (read-overlay / frame-overlay /
-// selection-halo) with one core + content builders. The core owns what the three used to
-// duplicate:
+// One core + content builders (read-overlay / frame-overlay / selection-halo). The core owns:
 //
 //   - the open-queue (`addOnceHandler("open")` redraw — shapes can be set before first paint),
 //   - add / remove + OSD injected-wrapper neutralisation (overlay-wrapper.ts, V68),
@@ -26,7 +24,7 @@ import { neutraliseOverlayWrapper, isOverlayWrapper } from "./overlay-wrapper.js
 import { polygonBBox, type Box } from "@render/core";
 import type { OverlayShape } from "./overlay-shape.js";
 
-/** SVG namespace — the ONE constant (was duplicated across all three overlay modules). */
+/** SVG namespace. */
 export const NS = "http://www.w3.org/2000/svg";
 
 /** Cap for a shape's accessible name (Archie-9413 review): a hostile `.archie.zip` can carry a
@@ -36,7 +34,7 @@ export const NS = "http://www.w3.org/2000/svg";
  *  POINTS (Archie-09a0 review), not UTF-16 units — see capLabel. */
 const MAX_LABEL_CHARS = 160;
 
-const capLabel = (s: string): string => {
+export const capLabel = (s: string): string => {
   // `Array.from` iterates a string by CODE POINT (surrogate-pair aware); `String#slice` counts
   // UTF-16 units. A plain `s.slice(0, 160)` can land mid-surrogate-pair — an emoji or other
   // outside-BMP character straddling the cut — and emit a lone surrogate right before the "…",
@@ -45,10 +43,6 @@ const capLabel = (s: string): string => {
   const codePoints = Array.from(s);
   return codePoints.length > MAX_LABEL_CHARS ? `${codePoints.slice(0, MAX_LABEL_CHARS).join("")}…` : s;
 };
-
-/** The shared accessible-name cap (Archie-9413). Exported so the builders' aria-label paths
- *  (labelFor / id fallback) all truncate at the same chokepoint. */
-export { capLabel };
 
 /** Explicit `:focus-visible` ring (Archie-09a0): the UA default focus outline is not enough here —
  *  the overlay sits on a dark deep-zoom surface, and a host embed page may reset outlines globally
@@ -91,8 +85,7 @@ const addFocusRing = (el: SVGSVGElement): void => {
 };
 
 /**
- * V68, HALF TWO — the ONE home of the pointer-capture workaround (was duplicated in read-overlay's
- * styleGeometry and frame-overlay's hit rect).
+ * V68, HALF TWO — the ONE home of the pointer-capture workaround.
  *
  * OSD binds a MouseTracker to the canvas/container and takes POINTER CAPTURE on pointerdown. Once
  * captured, the rest of the sequence is retargeted to the capturing element, so the browser never
@@ -128,11 +121,27 @@ export function overlayBBox(shape: OverlayShape): Box {
   return shape.kind === "rect" ? shape.box : polygonBBox(shape.points)!;
 }
 
+/** Shape → its unstyled SVG geometry element, in the bbox-local user space (origin at the bbox
+ *  corner). The builders add their own fill and strokes. */
+export function shapeElement(shape: OverlayShape, bbox: Box): SVGElement {
+  if (shape.kind === "rect") {
+    const r = document.createElementNS(NS, "rect");
+    r.setAttribute("x", "0");
+    r.setAttribute("y", "0");
+    r.setAttribute("width", String(bbox.w));
+    r.setAttribute("height", String(bbox.h));
+    return r;
+  }
+  const p = document.createElementNS(NS, "polygon");
+  // Points are shifted into the local bbox-origin user space, then joined into the `points`
+  // ATTRIBUTE via setAttribute — NEVER innerHTML (ADR-0019 §5.2).
+  p.setAttribute("points", shape.points.map((pt) => `${pt.x - bbox.x},${pt.y - bbox.y}`).join(" "));
+  return p;
+}
+
 /**
- * The minimal OSD viewer surface every overlay layer needs — ONE duck type replacing the three
- * near-identical `*ViewerLike` surfaces (donor: read-overlay.ts's OverlayViewerLike, which
- * frame-overlay.ts and selection-halo.ts each copied minus the `viewport`). OSD's real Viewer
- * satisfies it at runtime; the mounts assert the cast once, at their wiring points.
+ * The minimal OSD viewer surface every overlay layer needs. OSD's real Viewer satisfies it at
+ * runtime; the mounts assert the cast once, at their wiring points.
  */
 export interface OverlayViewerLike {
   addOverlay(options: { element: HTMLElement | SVGElement; location: unknown }): void;
@@ -156,10 +165,8 @@ export interface OverlayLayerA11y<T> {
 /** A layer controller — the core's lifecycle surface, owned once. */
 export interface OverlayLayer<T> {
   /** Draw the layer for `input`. Returns the drawn element, or null when the image isn't painted
-   *  yet (the draw is queued on `open` and replayed with the SAME input + onDrawn when it fires).
-   *  `onDrawn` runs after a successful draw, sync or replayed — the builders' bookkeeping (track
-   *  the element for selection/clear) must live there so a replayed draw records itself too. */
-  draw(input: T, onDrawn?: (el: SVGSVGElement) => void): SVGSVGElement | null;
+   *  yet (the draw is queued on `open` and replayed with the SAME input when it fires). */
+  draw(input: T): SVGSVGElement | null;
   /** Remove one drawn element via the full clear lifecycle: capture the wrapper BEFORE
    *  removeOverlay detaches the element, remove the element, then remove the wrapper if it is
    *  OSD's (an empty overlay-wrapper div would otherwise shield the layers beneath it). */
@@ -168,26 +175,18 @@ export interface OverlayLayer<T> {
   clear(): void;
 }
 
-export interface OverlayLayerOptions<T> {
+interface OverlayLayerBaseOptions<T> {
   /** Layer identity — the element's id when the builder didn't set one (OSD names its injected
    *  wrapper after the element's id; see overlay-wrapper.ts). */
   id: string;
   /** Content builder: input → fully-built SVG element (children, per-overlay styles, keyboard
    *  wiring). The core applies the base style, focus ring, a11y attributes and the id fallback on
    *  top, then adds it to OSD and neutralises the wrapper. */
-  build(input: T, viewer: OverlayViewerLike): SVGSVGElement;
-  /** The input's geometry, for the default anchor (the shape's image-space bbox → viewport rect).
-   *  The region + halo layers pass it; the frame is not shape-driven and supplies `locationFor`
-   *  instead. */
-  shapeOf?: (input: T) => OverlayShape;
-  /** Custom anchor (overrides the default shape-bbox anchor). The frame anchors at the whole
-   *  world item's viewport bounds — a different coordinate space from a region's image bbox. */
-  locationFor?: (input: T, viewer: OverlayViewerLike) => unknown;
+  build(input: T): SVGSVGElement;
   /** Single-slot replace semantics: every draw — sync or replayed after a queued wait — first
-   *  clears what this layer already drew. The frame and halo are single-element layers, and their
-   *  pre-consolidation code re-ran the clear inside each queued `open` callback (so a draw issued
-   *  before the image opened REPLACED an earlier queued one instead of stacking next to it); this
-   *  preserves that. Omit for accumulating layers (the region overlay draws many shapes at once). */
+   *  clears what this layer already drew. The frame and halo are single-element layers, so a draw
+   *  issued before the image opened REPLACES an earlier queued one instead of stacking next to it.
+   *  Omit for accumulating layers (the region overlay). */
   single?: boolean;
   /** Apply the explicit `:focus-visible` ring (operable layers — region + frame). The halo is
    *  decorative and opts out. */
@@ -195,6 +194,23 @@ export interface OverlayLayerOptions<T> {
   /** A11y attributes to apply (role/aria-label/tabindex/aria-hidden), setAttribute-only. */
   a11y?: OverlayLayerA11y<T>;
 }
+
+/** A layer anchors by exactly one of `shapeOf` or `locationFor`. */
+export type OverlayLayerOptions<T> = OverlayLayerBaseOptions<T> &
+  (
+    | {
+        /** The input's geometry, for the default anchor (the shape's image-space bbox → viewport
+         *  rect). The region + halo layers pass it. */
+        shapeOf: (input: T) => OverlayShape;
+        locationFor?: never;
+      }
+    | {
+        shapeOf?: never;
+        /** Custom anchor. The frame anchors at the whole world item's viewport bounds — a
+         *  different coordinate space from a region's image bbox. */
+        locationFor: (input: T, viewer: OverlayViewerLike) => unknown;
+      }
+  );
 
 /** The common base svg style the core applies to every layer (all three overlays set exactly
  *  these); per-overlay extras (the halo's `overflow: visible`) stay in the builders. */
@@ -208,12 +224,9 @@ const BASE_SVG_STYLE: Partial<CSSStyleDeclaration> = {
 function defaultLocation<T>(
   input: T,
   viewer: OverlayViewerLike,
-  shapeOf: ((input: T) => OverlayShape) | undefined,
+  shapeOf: (input: T) => OverlayShape,
 ): unknown {
-  // `shapeOf` is the region/halo contract; the cast handles a bare OverlayShape input (no current
-  // caller — kept so the layer is usable shape-driven without ceremony).
-  const shape = shapeOf ? shapeOf(input) : (input as unknown as OverlayShape);
-  const box = overlayBBox(shape);
+  const box = overlayBBox(shapeOf(input));
   return viewer.viewport.imageToViewportRectangle(box.x, box.y, box.w, box.h);
 }
 
@@ -229,12 +242,11 @@ function applyA11y<T>(el: SVGSVGElement, input: T, a11y: OverlayLayerA11y<T> | u
 }
 
 /**
- * Create an OSD overlay layer bound to an OSD-like `viewer`: the single home of the lifecycle the
- * three overlay controllers used to duplicate. `draw` queues until the image opens, builds the
- * content, applies the base style + focus ring + a11y attributes, anchors it (shape bbox by
- * default, `locationFor` when given), neutralises OSD's injected wrapper, and reports the element
- * through `onDrawn` — sync or after the queued replay. `remove`/`clear` own the wrapper-capture
- * teardown. Decoupled from the full OSD type, so the tests drive it with a fake.
+ * Create an OSD overlay layer bound to an OSD-like `viewer`: the single home of the overlay
+ * lifecycle. `draw` queues until the image opens, builds the content, applies the base style +
+ * focus ring + a11y attributes, anchors it (shape bbox by default, `locationFor` when given) and
+ * neutralises OSD's injected wrapper. `remove`/`clear` own the wrapper-capture teardown. Decoupled
+ * from the full OSD type, so the tests drive it with a fake.
  */
 export function createOverlayLayer<T>(
   viewer: OverlayViewerLike,
@@ -242,7 +254,7 @@ export function createOverlayLayer<T>(
 ): OverlayLayer<T> {
   const drawn = new Set<SVGSVGElement>();
 
-  const draw = (input: T, onDrawn?: (el: SVGSVGElement) => void): SVGSVGElement | null => {
+  const draw = (input: T): SVGSVGElement | null => {
     // Single-slot layers replace on every draw — INCLUDING the queued replay, so a draw issued
     // before the image opened wipes an earlier queued one at open time (the frame/halo contract).
     if (opts.single) clear();
@@ -251,11 +263,11 @@ export function createOverlayLayer<T>(
       // arrive before first paint). Replays with the SAME input, so a builder's per-draw state
       // (the region id, the halo colour) can never go stale.
       viewer.addOnceHandler?.("open", () => {
-        draw(input, onDrawn);
+        draw(input);
       });
       return null;
     }
-    const el = opts.build(input, viewer);
+    const el = opts.build(input);
     Object.assign(el.style, BASE_SVG_STYLE);
     if (opts.focusable) addFocusRing(el);
     applyA11y(el, input, opts.a11y);
@@ -267,7 +279,6 @@ export function createOverlayLayer<T>(
     // pointer-events declarations mean what they say (V68; overlay-wrapper.ts).
     neutraliseOverlayWrapper(el);
     drawn.add(el);
-    onDrawn?.(el);
     return el;
   };
 

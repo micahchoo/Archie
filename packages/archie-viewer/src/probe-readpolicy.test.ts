@@ -1,5 +1,5 @@
-// PROBE (Issue 23) — the embed tree path's getOptional swallow (load.ts:175-184) + marker gate.
-import { describe, it, expect, vi } from "vitest";
+// The embed tree path must tell an ABSENT optional file (404) from a FAILED one (5xx): Issue 23.
+import { describe, it, expect } from "vitest";
 import { openLibraryFromTree } from "./load.js";
 
 type Handler = (path: string) => { status: number; body?: unknown };

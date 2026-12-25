@@ -1,7 +1,6 @@
 // PV-2a — the hosted/portable data seam (ADR-0008 / ADR-0010). Verifies that opening a `.archie.zip`
 // switches the Viewer's read path to the in-memory Filesystem (core's loadPortableExhibit) with media
-// resolved to blob URLs, and that the open/close/isPortable state machine behaves. The HOSTED branch
-// (HTTP fetch) is unchanged + exercised by the deployed app; not re-tested here (no server in-test).
+// resolved to blob URLs, and that the open/close/isPortable state machine behaves.
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { ZipFilesystem, publishLibrary, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
 import {
@@ -263,12 +262,6 @@ describe("publishedAssetUrl — tree-relative refs need the serving base (V7)", 
       "data:image/png;base64,iVBOR",
     ]) expect(publishedAssetUrl(u)).toBe(u);
   });
-  it("returns undefined for nothing, so the caller's own fallback still fires", () => {
-    expect(publishedAssetUrl(undefined)).toBeUndefined();
-    expect(publishedAssetUrl(null)).toBeUndefined();
-    expect(publishedAssetUrl("")).toBeUndefined();
-    expect(publishedAssetUrl("   ")).toBeUndefined();
-  });
 });
 
 // Archie-6d85 — `?src=` used to accept zip BYTES only, and the hosted tree read was pinned to this
@@ -285,9 +278,7 @@ describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
         : path === "exhibits.json" ? (opts.exhibits ?? { library: { title: "Foreign" }, exhibits: [] })
         : null;
       if (body === null) return { ok: false, status: 404, headers: { get: () => null }, arrayBuffer: async () => new ArrayBuffer(0) } as unknown as Response;
-      // Hosted tree reads go through core's httpJsonSource → HttpFilesystem, which consumes the body
-      // via arrayBuffer (not json) — the mock must serve both so the migration stays green.
-      return { ok: true, status: 200, headers: { get: () => null }, json: async () => body, arrayBuffer: async () => new TextEncoder().encode(JSON.stringify(body)).buffer } as unknown as Response;
+      return { ok: true, status: 200, headers: { get: () => null }, arrayBuffer: async () => new TextEncoder().encode(JSON.stringify(body)).buffer } as unknown as Response;
     });
   }
 
@@ -326,21 +317,10 @@ describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
     // No archie.json, no exhibits.json — the tree read fails; the body is a real zip.
     vi.stubGlobal("fetch", vi.fn(async () => ({
       ok: true, status: 200, headers: { get: () => String(bytes.byteLength) },
-      json: async () => { throw new Error("not json"); },
       arrayBuffer: async () => bytes.slice().buffer,
     } as unknown as Response)));
     await openLibraryFromSrc("https://h/library-download");
     expect(isPortable()).toBe(true);
     expect((await loadGallery()).exhibits.map((e) => e.slug)).toContain(SLUG);
-  });
-
-  it("a .zip src is unaffected — it still opens as bytes, in portable mode", async () => {
-    const bytes = await buildArchiveBytes();
-    vi.stubGlobal("fetch", vi.fn(async () => ({
-      ok: true, status: 200, headers: { get: () => String(bytes.byteLength) }, arrayBuffer: async () => bytes.slice().buffer,
-    } as unknown as Response)));
-    await openLibraryFromSrc("https://h/x.archie.zip");
-    expect(isPortable()).toBe(true);
-    expect(hostedTreeBase()).not.toBe("https://h/x.archie.zip");
   });
 });

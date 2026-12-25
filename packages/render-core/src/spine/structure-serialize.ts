@@ -158,11 +158,6 @@ export function sectionRecordFromSerialized(v: unknown, exhibitId: ExhibitId): S
   };
 }
 
-export interface StructureSerializeOptions {
-  /** Prefix for per-section history page urls in the index. Default `structure/history/`. */
-  historyBase?: string;
-}
-
 export interface StructureHistoryOutput {
   /** localId -> history page url. */
   index: Record<string, string>;
@@ -192,8 +187,7 @@ function dedupe(log: SectionLog): SectionRecord[] {
  * version-then-rev, as the annotation history pages are), plus the index mapping localId → page
  * url. A pure idempotent function of the log.
  */
-export function toStructureHistory(log: SectionLog, opts: StructureSerializeOptions = {}): StructureHistoryOutput {
-  const historyBase = opts.historyBase ?? "structure/history/";
+export function toStructureHistory(log: SectionLog): StructureHistoryOutput {
   const byLocal = new Map<string, SectionRecord[]>();
   for (const r of dedupe(log)) {
     const localId = localSectionId(r.logicalId);
@@ -204,7 +198,7 @@ export function toStructureHistory(log: SectionLog, opts: StructureSerializeOpti
   const index: Record<string, string> = {};
   const pages: Record<string, StructurePage> = {};
   for (const [localId, recs] of byLocal) {
-    const url = `${historyBase}${localId}.json`;
+    const url = `structure/history/${localId}.json`;
     index[localId] = url;
     const items = [...recs].sort((a, b) => a.version - b.version || cmp(a.rev, b.rev)).map(serializeSectionRecord);
     pages[localId] = { format: STRUCTURE_PAGE_FORMAT, id: url, localId, items };

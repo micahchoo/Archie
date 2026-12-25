@@ -96,23 +96,22 @@ describe("layoutMarginalia — gutters & overflow", () => {
 
 describe("layoutMarginalia — pinned (focused) item: no self-eviction", () => {
   it("a tall pinned card ALWAYS places, even when capacity would evict it", () => {
-    // The Playwright-found bug: 3 cards of 100px fit a 350px column, but the focused card's open
+    // The Playwright-found bug: 3 cards of 100px fit a 450px column, but the focused card's open
     // editor makes it 400px — the plain capacity check evicted the card being edited.
     const its = [item("a", 60, 100), item("b", 170, 400), item("c", 280, 100)];
-    const r = layoutMarginalia(its, { viewportH: 600, gap: 8, pinId: "b" });
+    expect(layoutMarginalia(its, { viewportH: 450, gap: 8 }).below).toContain("b");
+    const r = layoutMarginalia(its, { viewportH: 450, gap: 8, pinId: "b" });
     expect(r.placed.map((p) => p.id)).toContain("b");
     const b = r.placed.find((p) => p.id === "b")!;
     expect(b.top).toBeGreaterThanOrEqual(0);
-    expect(b.top + 400).toBeLessThanOrEqual(600);
+    expect(b.top + 400).toBeLessThanOrEqual(450);
   });
 
   it("neighbours chain around the pinned card without overlap", () => {
     const its = [item("a", 200, 40), item("pin", 210, 200), item("c", 220, 40)];
     const r = layoutMarginalia(its, { ...opts, pinId: "pin" });
     const tops = Object.fromEntries(r.placed.map((p) => [p.id, p.top]));
-    expect(tops["pin"]).toBeDefined();
-    if ("a" in tops) expect(tops["a"]! + 40 + 8).toBeLessThanOrEqual(tops["pin"]! + 0.001);
-    if ("c" in tops) expect(tops["c"]!).toBeGreaterThanOrEqual(tops["pin"]! + 200 + 8 - 0.001);
+    expect(tops).toEqual({ a: 62, pin: 110, c: 318 });
   });
 
   it("a pinned card with an OFF-SCREEN anchor is pulled into view (the editor stays reachable)", () => {

@@ -9,9 +9,6 @@
 // bookkeeping, history buffers), because Archie's consumers are frameworks that already have
 // their own scheduler. What remains is the epoch-comparison core.
 //
-// Sizes for scale: tldraw's four files are 291 + 682 + 451 + 276 = 1700 LOC (plus ArraySet,
-// HistoryBuffer, EffectScheduler, helpers). This is under 500 including comments.
-//
 // USING IT FROM A FRAMEWORK. There is no Svelte/React adapter here and there should not be one —
 // the layer stays framework-free (that is the whole reason it is in `render-core` and not
 // `render-svelte`). The binding is three lines at the consumer:
@@ -24,14 +21,11 @@
 // unchanged read returns the SAME array reference, so a `$derived` chained off it does not
 // re-run downstream work.
 
-export { atom, isAtom, type Atom, type AtomOptions } from "./atom.js";
+export { atom, type Atom } from "./atom.js";
 export {
   computed,
-  isComputed,
-  isUninitialized,
   UNINITIALIZED,
   type Computed,
-  type ComputedOptions,
 } from "./computed.js";
 export {
   transact,
@@ -41,5 +35,4 @@ export {
   isInTransaction,
   type EpochListener,
 } from "./epoch.js";
-export { unsafe__withoutCapture } from "./capture.js";
 export type { Signal } from "./types.js";

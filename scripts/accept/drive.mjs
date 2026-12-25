@@ -14,8 +14,8 @@
 //      than at fixture scale.
 //   3. WALK, and watch retention. Archie-b9c4 asked whether studio/viewer's in-memory caches need
 //      byte-budgeted LRUs. This opens N objects, returns to the grid, and repeats — sampling OS RSS
-//      over the whole browser process tree, which is the instrument that sees decoded surfaces and
-//      GPU memory (see harness.mjs for why `Runtime.getHeapUsage` cannot answer this).
+//      over this Node process and the browser it launched, which is the instrument that sees
+//      decoded surfaces and GPU memory (see harness.mjs for why `Runtime.getHeapUsage` cannot answer this).
 //
 // PORT: never reused, and the server FAILS on a taken port — a reused server silently drives another
 // worktree's bytes (.claude/rules/viewer-e2e-shared-port.md).
@@ -24,6 +24,7 @@ import { readFile } from "node:fs/promises";
 import fs from "node:fs";
 import path from "node:path";
 import { launchBrowser } from "../lib/driver.mjs";
+import { treeRssBytes } from "./harness.mjs";
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -39,7 +40,7 @@ const ORIGIN_REWRITE = arg("rewrite-origin", "");
  *  tiles is its CORRECT behaviour rather than a defect — pass `--expect-tiles false` for it. */
 const EXPECT_TILES = arg("expect-tiles", "true") !== "false";
 const WALK_OBJECTS = Number(arg("walk", "12"));
-const ROUNDS = Number(arg("rounds", "3"));
+const ROUNDS = Number(arg("rounds", "5"));
 const OUT = arg("out", "");
 // The working store's record of WHICH objects were annotated. Optional: without it the drive searches
 // by stepping, which is weaker (see the region-subject note below).
@@ -84,29 +85,6 @@ function serve(rootDir, port) {
 const sr = "document.querySelector('archie-viewer')?.shadowRoot";
 const q = (sel) => `${sr}?.querySelectorAll(${JSON.stringify(sel)}).length ?? 0`;
 
-const PAGE_BYTES = 4096;
-async function treeRss(root) {
-  const parent = new Map();
-  let entries; try { entries = await fs.promises.readdir("/proc"); } catch { return 0; }
-  for (const e of entries) {
-    if (!/^\d+$/.test(e)) continue;
-    try {
-      const st = await fs.promises.readFile(`/proc/${e}/stat`, "utf8");
-      parent.set(Number(e), Number(st.slice(st.lastIndexOf(")") + 2).split(" ")[1]));
-    } catch { /* exited */ }
-  }
-  const stack = [root], seen = new Set();
-  let total = 0;
-  while (stack.length > 0) {
-    const p = stack.pop();
-    if (seen.has(p)) continue;
-    seen.add(p);
-    try { total += Number((await fs.promises.readFile(`/proc/${p}/statm`, "utf8")).split(" ")[1]) * PAGE_BYTES; } catch { /* exited */ }
-    for (const [pid, ppid] of parent) if (ppid === p && !seen.has(pid)) stack.push(pid);
-  }
-  return total;
-}
-
 async function main() {
   const origin = `http://127.0.0.1:${PORT}/`;
   const stop = await serve(DIR, PORT);
@@ -115,7 +93,7 @@ async function main() {
   let browser;
   try {
     browser = await launchBrowser();
-    const rootPid = browser.process?.()?.pid ?? process.pid;
+    const rootPid = process.pid;
     const page = await browser.newPage();
 
     // A published tree's canvas ids and `tileSource.filesPath` are ABSOLUTE at the deploy base
@@ -237,9 +215,10 @@ async function main() {
         const note = await page.evaluate(`(() => {
           const sh = ${sr};
           // The embed's docked note card. The class is the one its own suite asserts on
-          // (packages/archie-viewer/src/note-card.test.ts:106 '.archie-note-card'); the fallbacks are
-          // there so a rename surfaces as a weaker match rather than a silent zero.
-          const sel = ['.archie-note-card', '.reader-note', '.note-card', '[data-note]'];
+          // (packages/archie-viewer/src/note-card.test.ts:106 '.archie-note-card'); the fallback is
+          // its always-present host row, there so a rename surfaces as a weaker match rather than a
+          // silent zero.
+          const sel = ['.archie-note-card', '.reader-note'];
           for (const s of sel) {
             const n = sh?.querySelectorAll(s) ?? [];
             if (n.length > 0) return { sel: s, n: n.length, text: (n[0].textContent ?? '').slice(0, 120) };
@@ -251,8 +230,7 @@ async function main() {
         // still opened — and its whole textContent was the two chrome glyphs "⤢×". The original
         // assertion ("a .archie-note-card node appeared") passed against a click that had reached
         // nothing. An assertion on presence is not an assertion on content
-        // (.claude/rules/svelte-no-typecheck-net.md: a gate proves the code compiled, never that the
-        // output carries anything).
+        // (a gate proves the code compiled, never that the output carries anything).
         const CHROME = /[⤢×✕✖\s]/gu;
         const body = (note?.text ?? "").replace(CHROME, "");
         const carried = body.length >= 20;
@@ -301,7 +279,7 @@ async function main() {
       }
       await backToGrid();
       await page.waitForTimeout(1500);
-      const rss = await treeRss(rootPid);
+      const { bytes: rss } = await treeRssBytes(rootPid);
       walk.push({ round: round + 1, opened: walkOpens, missed: walkMisses, rssBytes: rss, rssGB: +(rss / 1e9).toFixed(2) });
       console.log(`  walk round ${round + 1}: ${walkOpens} object(s) opened cumulatively (${walkMisses} miss) · RSS ${(rss / 1e9).toFixed(2)} GB`);
     }
@@ -360,7 +338,7 @@ async function main() {
       timings.tiledSubject = { id: subject.id, width: subject.width, height: subject.height, tilesServed: t2.length };
       // RESPONSES, not requests — OSD asks for whatever its descriptor promises whether or not the
       // host has the bytes, so a request count measures the manifest and never the tree.
-      record(t2.length > 0 || EXPECT_TILES === false,
+      record(EXPECT_TILES ? t2.length > 0 : t2.length === 0,
         EXPECT_TILES === false ? "this tier serves NO tiles, as its cap requires" : "deep zoom is TILED on an object above the threshold",
         `subject ${subject.id} ${subject.width}x${subject.height} (above ${TILE_MIN_EDGE}) — ${t2.length} tile(s) served 2xx${t2.length > 0 ? `, e.g. …${t2[0].slice(t2[0].lastIndexOf("_files"))}` : ""}`);
     }

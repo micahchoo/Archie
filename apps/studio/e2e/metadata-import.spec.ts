@@ -15,17 +15,12 @@ import { test, expect, type Page } from "@playwright/test";
 
 async function openOverview(page: Page) {
   await page.goto("/studio/");
-  // Same library-card locator navigation.spec.ts:32 uses — one screen marker, not a guess.
+  // Same library-card locator navigation.spec.ts uses — one screen marker, not a guess.
   const card = page.locator("button.card").filter({ hasText: "The Rosettes" });
   await expect(card).toBeVisible();
   await card.click();
-  // The Overview-mode toggle group is the overview's own marker (navigation.spec.ts:33).
+  // The Overview-mode toggle group is the overview's own marker (navigation.spec.ts).
   await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
-  const keepCopy = page.getByRole("button", { name: "Keep a copy" });
-  if (await keepCopy.count()) {
-    await keepCopy.click();
-    await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
-  }
 }
 
 test.describe("bulk metadata import", () => {
@@ -78,7 +73,7 @@ test.describe("bulk metadata import", () => {
     // The object patch is debounced; wait beyond the documented save window before reload.
     await page.waitForTimeout(1_000);
     await page.reload();
-    const reopened = page.locator("button.card").filter({ hasText: /The Rosettes \(copy\)|The Rosettes/ }).first();
+    const reopened = page.locator("button.card").filter({ hasText: /The Rosettes/ }).first();
     await expect(reopened).toBeVisible({ timeout: 15_000 });
     await reopened.click({ force: true });
     await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();

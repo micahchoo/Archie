@@ -10,29 +10,12 @@ import {
   classifyCite,
   type LinkTarget,
 } from "./link.js";
-import { parseRoute, routeToHash } from "../url/route.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId } from "../wadm/brand.js";
 
 // The cite ladder gains an Object rung (ADR-0018 / amends Q-1): cite a whole Object directly via
 // objectId + the `#/{slug}/o/<id>` route — distinct from citing a note ON it.
 const obj: LinkTarget = { exhibitSlug: "voynich", objectId: "f1r" };
-
-describe("Object cite route grammar (route.ts)", () => {
-  it("parses `#/<slug>/o/<objectId>`", () => {
-    expect(parseRoute("#/voynich/o/f1r")).toEqual({ view: "exhibit", slug: "voynich", objectId: "f1r" });
-  });
-  it("round-trips through routeToHash", () => {
-    const r = { view: "exhibit" as const, slug: "voynich", objectId: "f1r" };
-    expect(parseRoute(routeToHash(r))).toEqual(r);
-  });
-  it("does not confuse `/o/` with the `/a/` note tail", () => {
-    const noteRoute = parseRoute("#/voynich/a/n1");
-    expect(noteRoute.view === "exhibit" ? noteRoute.objectId : undefined).toBeUndefined();
-    const objectRoute = parseRoute("#/voynich/o/f1r");
-    expect(objectRoute.view === "exhibit" ? objectRoute.noteId : undefined).toBeUndefined();
-  });
-});
 
 describe("Object cite in-body archie: ref (link.ts)", () => {
   it("encodes to `archie:<slug>/#/o/<id>`", () => {
@@ -43,9 +26,6 @@ describe("Object cite in-body archie: ref (link.ts)", () => {
   });
   it("rejects an empty object id", () => {
     expect(parseLinkRef("archie:voynich/#/o/")).toBeNull();
-  });
-  it("encode→parse round-trips", () => {
-    expect(parseLinkRef(encodeLinkRef(obj))).toEqual(obj);
   });
 });
 

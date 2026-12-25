@@ -95,7 +95,6 @@ const KEEP = argv.includes("--keep");
 const outIdx = argv.indexOf("--out");
 const OUT_DIR_ARG = outIdx !== -1 ? path.resolve(process.cwd(), argv[outIdx + 1]) : null;
 
-// ── reporting (per-item tolerant; owned by scripts/lib/checklist.mjs, created in main) ────────────
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
 // ── ref sweep (the Archie-19d7 invariant, computed from the ARTIFACT) ─────────────────────────────

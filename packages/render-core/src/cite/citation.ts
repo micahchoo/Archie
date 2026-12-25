@@ -39,7 +39,7 @@ export interface CslItem {
   URL?: string;
   /** The IIIF `requiredStatement` — a MUST-display credit, carried so a pasted citation keeps it. */
   note?: string;
-  /** The licence URI. CSL has no rights variable; this rides `note` in the rendered string. */
+  /** The licence URI. CSL has no rights variable; the renderers print it as its own segment or field. */
   rights?: string;
 }
 
@@ -73,8 +73,8 @@ function metaValues(entries: MetadataEntry[] | undefined, property: string): str
 }
 
 /** Split a display name into CSL family/given, quire `name.js`'s rule: last token is the family name.
- *  A single-token name (an institution — "Beinecke Rare Book & Manuscript Library") stays whole as
- *  `family`, which is also how CSL represents a literal/institutional name. */
+ *  A single-token name, or one with an institutional word ("Beinecke Rare Book & Manuscript
+ *  Library"), stays whole as `family`, which is also how CSL represents a literal/institutional name. */
 export function cslName(full: string): CslName {
   const parts = full.trim().split(/\s+/);
   if (parts.length < 2 || /library|museum|archive|collection|university|foundation/i.test(full)) {
@@ -166,7 +166,7 @@ export function apaText(item: CslItem): string {
   return parts.join(" ");
 }
 
-/** BibTeX-escape: the five characters that are syntactically significant inside a field value. */
+/** Escape the characters LaTeX treats as special inside a field value. */
 const bibEscape = (s: string): string => s.replace(/[\\{}$&#%_~^]/g, (c) => `\\${c}`);
 
 /** A BibTeX key: ASCII word characters only, so it is safe in every .bib parser. */
@@ -202,7 +202,7 @@ export function bibtexText(item: CslItem): string {
  * Hand-written YAML (a serializer would be a dependency for six keys) — every value is quoted and
  * escaped, so a title containing `:` or a quote cannot break the document.
  */
-export function citationCff(input: CitationInput & { url?: string }): string | undefined {
+export function citationCff(input: CitationInput): string | undefined {
   const item = cslItemFor(input);
   if (!item.author?.length) return undefined;
   const q = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;

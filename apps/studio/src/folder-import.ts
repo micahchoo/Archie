@@ -51,14 +51,6 @@ export function folderNameFrom(files: PickedFile[]): string {
   return root.trim() || "Untitled exhibit";
 }
 
-/** The import plan: visible media files, natural-sorted by relative path so numbered page scans
- *  ("page-2" before "page-10") land in reading order. */
-export function mediaFilesInOrder<T extends PickedFile>(files: T[]): T[] {
-  return files
-    .filter((f) => !isHiddenPath(f.relativePath) && isImportableMedia(f))
-    .sort((a, b) => a.relativePath.localeCompare(b.relativePath, undefined, { numeric: true, sensitivity: "base" }));
-}
-
 /** One exhibit's worth of a folder import (slice B, Archie-e1d6). */
 export interface FolderImportGroup<T extends PickedFile> {
   name: string;

@@ -64,19 +64,6 @@ describe("Archie-f4fb — the seed carries a polygon region, and it renders as o
   // the seed reaches it, not that the feature works.
   const polygonsIn = (exhibitId: string) => selectorsOf(exhibitId).filter((s) => shapeLabel(s) === "Polygon");
 
-  /**
-   * The published selector for ONE NAMED fixture polygon, chosen by its own geometry.
-   *
-   * Not `.find(s => shapeLabel(s) === "Polygon")`, which the tests below used to say and which means
-   * "whichever polygon the log happens to hold first". That is stable here — `getLog` returns the bake's
-   * APPEND-ordered log, and the bake threads a seeded rng — but it is coupled to fixture ORDER rather
-   * than to fixture IDENTITY, so reordering `voynichPolygonNotes` would silently retarget the
-   * twelve-vertex assertion at the ten-vertex polygon and fail against correct data.
-   *
-   * That is the same class as the flake this file's studio twin shipped (`seed-carry.test.ts`, which DID
-   * read a nondeterministic order and failed 9 times in 20 against a correct tree). The twin's order was
-   * unstable; this one's is merely implicit. Both are fixed by naming what you mean.
-   */
   /** The fixture polygon authored for an OBJECT — identity, not array position. */
   const polygonOn = (objectId: string) => {
     const n = voynichPolygonNotes.find((x) => x.objectId === objectId);
@@ -84,6 +71,7 @@ describe("Archie-f4fb — the seed carries a polygon region, and it renders as o
     return n!;
   };
 
+  /** The published selector for one named fixture polygon, matched by its geometry, not by log order. */
   const polygonNamed = (exhibitId: string, note: (typeof voynichPolygonNotes)[number]) => {
     const want = polygonSelectorValue(note.points);
     const hit = polygonsIn(exhibitId).find((s) => s.value === want);
@@ -106,25 +94,14 @@ describe("Archie-f4fb — the seed carries a polygon region, and it renders as o
   });
 
   it("FILTERS the o5 polygon out of the o9-only exhibit — the negative case, and it can fail", () => {
-    // THIS ASSERTION REPLACES ONE THAT COULD NOT FAIL, and the reason is worth keeping because the
-    // mistake is available anywhere in this fixture set.
-    //
-    // The old version asserted no polygon appears in `ex-atlas` / `ex-geo` / `ex-sampler`, and called
-    // that a test of the object filter. It is not. Those three exhibits are built by `buildAtlasLog` /
-    // `buildGeoLog` / `buildSamplerLog` — functions that never reference `voynichPolygonNotes` at all —
-    // so no change to `keep()` could put a polygon in them. Deleting the filter outright
-    // (`if (!keep(…)) continue;` → `if (false) continue;`) left the file green at 8/8. It asserted over
-    // data the filter cannot reach, which is the same shape as deriving an expectation from the thing
-    // under test: the assertion was true for a reason that had nothing to do with the code it named.
-    //
-    // What makes THIS one real: `voynich-rosettes` is built by `buildVoynichLog` with
+    // atlas/geo/sampler never read voynichPolygonNotes, so they cannot test the filter.
+    // `voynich-rosettes` is built by `buildVoynichLog` with
     // `objectIds: {ex-voynich.o9}`, so the o5 polygon is a note the filter must actively drop. It gets
     // exactly one polygon, not two. Delete `keep()` and this goes red — which is why the o5 polygon
     // exists at all (see the fixture's own comment).
     const rosettes = polygonsIn("ex-voynich-rosettes");
     expect(rosettes, "the o9-only exhibit no longer filters the o5 polygon out").toHaveLength(1);
     // …and it is the RIGHT one. A count alone would pass if the filter kept o5 and dropped o9.
-    // …and it is the RIGHT one, asserted by VALUE against the o9 fixture rather than by a bbox literal.
     // `rosettes[0]` is safe here only because there is exactly one — guaranteed by the line above.
     expect(rosettes[0]!.value).toBe(polygonSelectorValue(polygonOn("ex-voynich.o9").points));
   });

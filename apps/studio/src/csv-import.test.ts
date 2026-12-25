@@ -105,10 +105,6 @@ describe("planCsvImport — the dialect", () => {
     expect(plan.notes).toEqual([]);
     expect(plan.skipped[0]!.reason).toMatch(/Missing columns.*object/);
   });
-  it("x,y,w,h are no longer required columns — object,comment alone is a valid header", () => {
-    const plan = planCsvImport("object,comment\no1,just text", CTX);
-    expect(plan.skipped).toEqual([]); // header passes (sub-cycle B: region optional)
-  });
 });
 
 describe("planCsvImport — coordinate-free notes (sub-cycle B: pending → Set area)", () => {
@@ -204,7 +200,11 @@ describe("routing — a conforming header skips the mapper, a nonconforming one 
     expect(plan.pending).toEqual([{ objectId: "o1", comment: "mapped note", tags: [] }]);
     expect(plan.skipped).toEqual([]);
   });
-  it("a full mapping places regions — role indexes win over any names the header happens to carry", () => {
+  it("a mapped column wins over a header that carries the same role name", () => {
+    const plan = planCsvImport("comment,note,object\nwrong,right,o1", CTX, csvRoleMapping(["", "comment", "object"]));
+    expect(plan.pending).toEqual([{ objectId: "o1", comment: "right", tags: [] }]);
+  });
+  it("a full mapping places regions from a header with no dialect names", () => {
     // The header uses NONE of the dialect names; only the mapper's mapping can read this sheet.
     const csv = "item,left,top,width,height,text\no1,1,2,3,4,boxed via mapper";
     const plan = planCsvImport(csv, CTX, csvRoleMapping(["object", "x", "y", "w", "h", "comment"]));
@@ -256,7 +256,6 @@ describe("the mapping dialog's prefill and gate (Archie-96e6 door wiring)", () =
   });
   it("optional roles are never 'missing' — a coordinate-free sheet needs only object and comment", () => {
     expect(csvMappingMissing(["who", "note"], ["object", "comment"])).toEqual([]);
-    expect(csvMappingMissing(["who", "note"], ["object", "comment"])).not.toContain("x");
   });
   it("csvRegionPartiallyPointed — regions are all-or-nothing across grid and name", () => {
     expect(csvRegionPartiallyPointed(["who", "x", "text"], ["object", "x", "comment"])).toBe(true); // only x

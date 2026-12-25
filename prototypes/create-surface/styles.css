@@ -1,8 +1,8 @@
 /* Archie Studio — new-exhibit create/import surface prototype (Archie-8482, throwaway).
    Tokens below are copied from apps/studio/src/tokens.css (Verdant Clearing) so the surface reads
    as something that could actually drop into LibraryHome.svelte — this prototype is about the
-   INTERACTION pattern (dialog vs inline, path chooser, validation states), not a new mood, so unlike
-   prototypes/editor-chrome it borrows the real palette rather than inventing one. Custom fonts
+   INTERACTION pattern (dialog vs inline, path chooser, validation states), not a new mood, so
+   it borrows the real palette rather than inventing one. Custom fonts
    (LARAZ / FOP VHS) aren't bundled here; the same fallback stacks the app declares (Georgia /
    system-ui) carry the type without them. */
 
@@ -23,7 +23,6 @@
   --accent-2: #9A7B39;
 
   --semantic-success: #5E9648;
-  --semantic-warning: #C68A3E;
   --semantic-error: #BC4A36;
 
   --font-display: "FOP VHS", Georgia, serif;
@@ -250,7 +249,3 @@ h1.libtitle { font-family: var(--font-display); font-weight: 300; font-size: 2.6
   background: var(--surface-canvas-raised); border-radius: var(--radius-lg); box-shadow: var(--shadow-lift-mid);
   padding: var(--space-6);
 }
-
-/* ───────────────────────── Variant B: inline grid expansion ───────────────────────── */
-
-.tile-expand { padding: 0; }

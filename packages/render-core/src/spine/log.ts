@@ -50,7 +50,7 @@ function isoOf(modifiedAt: string | undefined, now: number | undefined): string 
 /**
  * The low-level append primitive: pure, returns a NEW frozen log with `record` appended.
  * Performs NO global-uniqueness check — that is intentional (Q-6). Invariant enforcement
- * lives in the typed helpers below; direct callers (e.g. the future mergeLog) may assemble
+ * lives in the typed helpers below; direct callers may assemble
  * logs with colliding (logicalId, version) plural-head records.
  */
 export function append<R extends DagRecord<string>>(log: readonly R[], record: NoInfer<R>): readonly R[] {
@@ -231,11 +231,8 @@ const _editCarry = {
   geo: "carry",
 } satisfies Record<keyof AnnotationRecord, CarryDisposition>;
 
-/**
- * Append an edited version of an existing note. Version = head.version + 1, parent =
- * the head's version id. Unchanged fields carry forward from the head. Throws if the
- * note is absent, has plural heads (resolve merge first), or is tombstoned.
- */
+/** Build (without appending) an edited version of a note: version = head.version + 1, parent =
+ *  head.rev. Unchanged fields carry forward from the head. Throws if the head is tombstoned. */
 export function editRecord(logicalId: LogicalId, input: EditInput, head: AnnotationRecord): AnnotationRecord {
   if (head.deleted) {
     throw new Error(`cannot edit a tombstoned note (resurrection undefined in v1): ${logicalId}`);
@@ -270,7 +267,8 @@ export function editRecord(logicalId: LogicalId, input: EditInput, head: Annotat
 }
 
 /** Append an edited version. See {@link editRecord} for the carry rules and {@link newRecord} for
- *  why the builder is separate. */
+ *  why the builder is separate. Throws if the note is absent, has plural heads (resolve the merge
+ *  first), or is tombstoned. */
 export function appendEdit(log: AnnotationLog, logicalId: LogicalId, input: EditInput, head: AnnotationRecord = linearHead(log, logicalId)): AppendResult {
   const record = editRecord(logicalId, input, head);
   return { log: append(log, record), record };
@@ -305,7 +303,7 @@ const _deleteCarry = {
   geo: { drop: "tombstone: a deleted version has no content" },
 } satisfies Record<keyof AnnotationRecord, CarryDisposition>;
 
-/** Append a tombstone version (a delete is append-only, never a removal). */
+/** Build a tombstone record WITHOUT appending it (see {@link newRecord} for why the builder is separate). */
 export function deleteRecord(logicalId: LogicalId, input: DeleteInput, head: AnnotationRecord): AnnotationRecord {
   if (head.deleted) {
     throw new Error(`note already deleted: ${logicalId}`);

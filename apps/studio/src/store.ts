@@ -34,12 +34,6 @@ const SAMPLE_SLUG = "sample";
  *  share. Used as the cross-tab single-writer lock name (ISSUES.md Issue 22 / docs/state/TABS.md). */
 export const WORKING_STORE_ID = PROJECT;
 
-/** The project-level directory the metadata openers author into — the resident folder root on desktop,
- *  the OPFS `{PROJECT}` subdir on web (resident-store.ts). Null where no store exists. */
-async function openProjectDir(): Promise<FsDirectory | null> {
-  return residentProjectDir(true);
-}
-
 /**
  * ADR-0026 object-id migration at the resident-store boundary (Archie-8439 — trigger 1 studio-open,
  * reused by trigger 2 archive-adoption). Runs the render-core engine over the OPFS working store: a
@@ -90,7 +84,7 @@ export async function migrateResidentStoreIds(fs?: Filesystem): Promise<MigrateI
  * Best-effort: absent entries are fine (a fresh / never-migrated store has neither).
  */
 export async function resetIdSchemeState(): Promise<void> {
-  const project = await openProjectDir();
+  const project = await residentProjectDir();
   if (!project) return;
   await project.remove(ID_SCHEME_MARKER_FILE).catch(() => {});
   await project.remove(PRE_MIGRATION_DIR).catch(() => {});
@@ -103,7 +97,7 @@ export async function resetIdSchemeState(): Promise<void> {
  * Null if OPFS is unsupported.
  */
 export async function openExhibitAnnotationsDir(slug: string): Promise<FsDirectory | null> {
-  const project = await openProjectDir();
+  const project = await residentProjectDir();
   if (!project) return null;
   if (slug === SAMPLE_SLUG) return project.getDirectory("annotations", { create: true });
   const exhibits = await project.getDirectory("exhibits", { create: true });
@@ -120,7 +114,7 @@ export async function openExhibitAnnotationsDir(slug: string): Promise<FsDirecto
  * off the directory is never created. Null if OPFS is unsupported.
  */
 export async function openExhibitStructureDir(slug: string): Promise<FsDirectory | null> {
-  const project = await openProjectDir();
+  const project = await residentProjectDir();
   if (!project) return null;
   if (slug === SAMPLE_SLUG) return project.getDirectory("structure", { create: true });
   const exhibits = await project.getDirectory("exhibits", { create: true });
@@ -136,7 +130,7 @@ export async function openExhibitStructureDir(slug: string): Promise<FsDirectory
  * empty structure/ dir just because the library was published.
  */
 export async function openExhibitStructureDirIfExists(slug: string): Promise<FsDirectory | null> {
-  const project = await openProjectDir();
+  const project = await residentProjectDir();
   if (!project) return null;
   try {
     if (slug === SAMPLE_SLUG) return await project.getDirectory("structure");
@@ -175,7 +169,7 @@ async function snapshotIfUnparseable(dir: FsDirectory, name: string): Promise<vo
 
 /** Read the authored library structure. Null if OPFS unsupported or nothing authored yet. */
 export async function loadLibraryMeta(): Promise<LibraryMeta | null> {
-  const project = await openProjectDir();
+  const project = await residentProjectDir();
   if (!project) return null;
   let bytes: ArrayBuffer;
   try {
@@ -207,7 +201,7 @@ export class ResidentExternalChangeError extends Error {
 
 /** Persist the authored library structure. No-op if OPFS unsupported. */
 export async function saveLibraryMeta(meta: LibraryMeta): Promise<void> {
-  const project = await openProjectDir();
+  const project = await residentProjectDir();
   if (!project) return;
   // Phase 5b (desktop defense-in-depth): library.json is the working-store commit point. If the resident
   // folder's generation token no longer matches ours, an out-of-band writer touched it — THROW rather
@@ -240,7 +234,7 @@ const PENDING_FILE = "pending-notes.json";
 
 /** Read every exhibit's pending notes (slug → list). Empty map on first run / OPFS-unsupported. */
 export async function loadPendingNotes(): Promise<Record<string, PendingNote[]>> {
-  const project = await openProjectDir();
+  const project = await residentProjectDir();
   if (!project) return {};
   let bytes: ArrayBuffer;
   try {
@@ -258,7 +252,7 @@ export async function loadPendingNotes(): Promise<Record<string, PendingNote[]>>
 
 /** Persist the pending-notes sidecar (slug → list). No-op if OPFS unsupported. */
 export async function savePendingNotes(map: Record<string, PendingNote[]>): Promise<void> {
-  const project = await openProjectDir();
+  const project = await residentProjectDir();
   if (!project) return;
   await snapshotIfUnparseable(project, PENDING_FILE);
   const file = await project.getFile(PENDING_FILE, { create: true });
@@ -275,7 +269,6 @@ export {
   saveAssetFile,
   saveOriginalFile,
   saveThumbFile,
-  type PeakCache,
   readPeaks,
   savePeaks,
   AssetReadFailedError,
@@ -291,8 +284,7 @@ export {
 /**
  * Remove an exhibit's `{sub}` dir through the resident seam (folder on desktop, OPFS on web). The
  * "sample" exhibit keeps its dir at the project root; every other under `exhibits/{slug}/`. No-op if
- * nothing is stored (absent dir chain / no store). Behaviour is byte-identical on web — FsaFilesystem
- * wraps the same OPFS handles the raw path used; the change is that it now also reaches the folder.
+ * nothing is stored (absent dir chain / no store).
  */
 async function removeExhibitSubdir(slug: string, sub: string): Promise<void> {
   try {

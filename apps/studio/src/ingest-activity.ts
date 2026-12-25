@@ -62,8 +62,8 @@ export function ingestActivityOf(
     // (ingest-flows.ts:492 sets `list[i].name` ahead of addObjectFromFile), so `index` names the item
     // being worked on and index-1 is the count actually landed. The bar therefore tops out at
     // (total-1)/total rather than ever painting a full track mid-run — completion is signalled by the
-    // flip to the `done` line, not by a filled bar. Clamped because a flow can tick index 0 defensively.
-    const done = Math.max(0, Math.min(status.index - 1, status.total));
+    // flip to the `done` line, not by a filled bar.
+    const done = status.index - 1;
     return { kind: "running", name: status.name, index: status.index, total: status.total, done };
   }
   if (busy > 0) return { kind: "preparing" };

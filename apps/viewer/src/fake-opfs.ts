@@ -5,19 +5,19 @@
 // `navigator.storage.getDirectory()`, and node/happy-dom have no OPFS — so no test stood up the
 // viewer's LIVE source at all. That gap is why Archie-f34b (a live cover 404'd against the
 // published root) shipped unnoticed. This adapter closes the shape gap: FsaFilesystem wants
-// FileSystemDirectoryHandle semantics (getDirectoryHandle / getFileHandle / removeEntry /
+// FileSystemDirectoryHandle semantics (getDirectoryHandle / getFileHandle /
 // async-iteration of `[name, handle]` pairs); MemoryFilesystem speaks the fs seam
 // (FsDirectory / FsFile). The adapter is a thin projection of one onto the other — every byte
-// read and write lands in the MemoryFilesystem, so a test seeds it like any writable backend.
+// read comes from the MemoryFilesystem, so a test seeds it like any writable backend.
 //
-// Deliberately out of scope: permissions/locks (nothing in the live path touches them) and
-// recursive removeEntry (MemoryFilesystem's seam remove is single-entry; tests seed flat files).
+// The handles are read-only: the live path never creates, writes or removes. Permissions/locks are
+// out of scope too (nothing in the live path touches them).
 
 import type { FsDirectory } from "@render/core";
 import { MemoryFilesystem } from "@render/core";
 
 /** Seed content: "/"-joined tree-relative path → body (strings are written as UTF-8). */
-export type OpfsSeed = Record<string, string | ArrayBuffer>;
+type OpfsSeed = Record<string, string | ArrayBuffer>;
 
 /** A MemoryFilesystem seeded with `files` — the backing store the fake handles serve. */
 export async function seededMemoryFs(files: OpfsSeed): Promise<MemoryFilesystem> {
@@ -52,13 +52,6 @@ class FakeFileHandle {
     const f = await dirAt(this.mem, this.dirParts).then((d) => d.getFile(this.name));
     return new File([await f.readable()], this.name);
   }
-
-  /** The subset of FileSystemWritableFileStream FsaFile uses: `write` then `close`. */
-  async createWritable(): Promise<{ write: (data: string | Blob | ArrayBuffer) => Promise<void>; close: () => Promise<void> }> {
-    const f = await dirAt(this.mem, this.dirParts).then((d) => d.getFile(this.name));
-    const w = await f.writable();
-    return { write: (data) => w.write(data), close: () => w.close() };
-  }
 }
 class FakeDirHandle {
   readonly kind = "directory" as const;
@@ -68,19 +61,14 @@ class FakeDirHandle {
     private readonly parts: string[],
   ) {}
 
-  async getDirectoryHandle(name: string, opts?: { create?: boolean }): Promise<FakeDirHandle> {
-    if (opts?.create) await (await dirAt(this.mem, this.parts)).getDirectory(name, { create: true });
-    await dirAt(this.mem, [...this.parts, name]); // absent && !create → throws (OPFS NotFoundError shape)
+  async getDirectoryHandle(name: string): Promise<FakeDirHandle> {
+    await dirAt(this.mem, [...this.parts, name]); // absent → throws (OPFS NotFoundError shape)
     return new FakeDirHandle(name, this.mem, [...this.parts, name]);
   }
 
-  async getFileHandle(name: string, opts?: { create?: boolean }): Promise<FakeFileHandle> {
-    await (await dirAt(this.mem, this.parts)).getFile(name, { create: opts?.create === true });
+  async getFileHandle(name: string): Promise<FakeFileHandle> {
+    await (await dirAt(this.mem, this.parts)).getFile(name);
     return new FakeFileHandle(name, this.mem, this.parts);
-  }
-
-  async removeEntry(name: string): Promise<void> {
-    await dirAt(this.mem, this.parts).then((d) => d.remove(name));
   }
 
   // FileSystemDirectoryHandle is async-iterable of [name, handle] — FsaDir enumerates it.

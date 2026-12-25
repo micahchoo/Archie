@@ -14,8 +14,6 @@ import {
   resolveLicense,
   suggestMapping,
   suggestMatchColumn,
-  summarizePlan,
-  templateMapping,
   type ColumnMapping,
   type FieldTarget,
   type ImportObject,
@@ -109,8 +107,10 @@ describe("matching, by each key the curator can pick", () => {
     expect(keys.exact).toContain("plate-01");
     expect(keys.exact).toContain("o1-plate-01.jpg");
     expect(keys.loose).toContain("plate-01.jpg");
-    expect(new Set(keys.exact).size).toBe(keys.exact.length);
     expect(keys.exact.some((k) => keys.loose.includes(k))).toBe(false);
+    const repeated = filenameKeysOf(obj({ id: "o1", source: "/assets/plate.jpg", label: "plate.jpg" }));
+    expect(repeated.exact).toEqual(["plate.jpg"]);
+    expect(repeated.loose).toEqual(["plate"]);
   });
 });
 
@@ -307,8 +307,8 @@ describe("re-import: same sheet + same mapping + same key is idempotent", () => 
     expect(third.updates[0]!.changes).toEqual([{ field: "Date", from: "1610", to: "1612" }]);
   });
 
-  it("an UNMAPPED field is never touched across either run", () => {
-    // o2 carries a summary; no column maps to it, so it survives both passes verbatim.
+  it("an UNMAPPED field is never touched by an import", () => {
+    // o2 carries a summary; no column maps to it, so it survives verbatim.
     const afterFirst = apply(OBJECTS, planMetadataImport(csv, mapping, { objects: OBJECTS }));
     const o2 = afterFirst.find((o) => o.id === "o2")!;
     expect(o2.summary).toBe("A second plate.");
@@ -328,6 +328,7 @@ describe("a bad row is skipped and reported — never a whole-file refusal", () 
       { objects: OBJECTS },
     );
     expect(plan.updates.map((u) => u.objectId)).toEqual(["o1", "o2"]);
+    // spreadsheet line number: the header is line 1
     expect(plan.skipped).toEqual([{ row: 3, reason: "no media item matches “not-a-plate”" }]);
   });
 
@@ -364,11 +365,6 @@ describe("a bad row is skipped and reported — never a whole-file refusal", () 
     expect(plan.updates).toHaveLength(1);
     expect(plan.updates[0]!.patch.label).toBe("First");
     expect(plan.skipped[0]!.reason).toContain("line 2");
-  });
-
-  it("row numbers are the SPREADSHEET's (header = line 1), so a reported line can be found", () => {
-    const plan = planMetadataImport("file,Object Title\nplate-01,ok\nnope,x\n", mapping, { objects: OBJECTS });
-    expect(plan.skipped[0]!.row).toBe(3);
   });
 });
 
@@ -435,23 +431,13 @@ describe("suggestMapping opens the step filled in", () => {
   });
 });
 
-describe("summarizePlan", () => {
-  it("a clean run reads as a success", () => {
-    const s = summarizePlan({ updates: [{ row: 2, objectId: "o1", objectLabel: "x", patch: { label: "y" }, changes: [{ field: "Title", from: "x", to: "y" }] }], unchanged: 0, skipped: [] });
-    expect(s.ok).toBe(true);
-    expect(s.text).toContain("Updated 1 media item");
-  });
-  it("a run with skips is NOT dressed as a success", () => {
-    const s = summarizePlan({ updates: [], unchanged: 0, skipped: [{ row: 2, reason: "no item matches “x”" }] });
-    expect(s.ok).toBe(false);
-    expect(s.text).toContain("line 2");
-  });
-  it("a run that did nothing says so", () => {
-    expect(summarizePlan({ updates: [], unchanged: 0, skipped: [] })).toEqual({ text: "That spreadsheet had nothing to update.", ok: false });
-  });
-});
-
 // --- door 2: the starter CSV -------------------------------------------------------------------
+
+const templateMapping = (header: readonly string[]): ColumnMapping => ({
+  targets: suggestMapping(header),
+  matchColumn: suggestMatchColumn(header, "archieId"),
+  matchKey: "archieId",
+});
 
 describe("the starter CSV round-trips through the planner", () => {
   it("carries Archie's ids and the objects' current values", () => {

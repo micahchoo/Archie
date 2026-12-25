@@ -18,7 +18,8 @@
 //
 // 1. KEYED PARTIAL PATCHES (.claude/rules/metadata-rights-keyed-writebacks.md). A patch carries ONLY the
 //    keys the curator mapped. It never reconstructs a whole `RightsFields`, so an import that maps a
-//    license can never blank a `metadata` array and vice versa. `assertPatchIsKeyed` in the suite pins it.
+//    license can never blank a `metadata` array and vice versa. The patch-shape section
+//    of metadata-import.test.ts pins it.
 //
 // 2. RE-IMPORT UPDATES, IDEMPOTENTLY (Archie-3754 DECIDED 2026-07-27). Same sheet + same mapping + same
 //    key = the same objects, byte for byte. A key whose value already equals the object's current value
@@ -44,6 +45,7 @@ import {
   type RightsFields,
 } from "@render/core";
 import { parseCsv } from "./csv-import.js";
+import { sameEntries } from "./metadata-rows.js";
 
 // ---------------------------------------------------------------------------------------------
 // The mapping model
@@ -258,8 +260,7 @@ export function resolveLicense(cell: string): string | undefined {
 /** The display name a preview/report uses for a target. These are the words the object's own editor
  *  uses — Title / Description (DetailsEditor.svelte:143,148), License / Attribution / credit
  *  (RightsEditor.svelte:50,60) — so one field is not named two things across two surfaces. */
-export function targetLabel(target: FieldTarget): string {
-  if (target.kind === "ignore") return "";
+export function targetLabel(target: Exclude<FieldTarget, { kind: "ignore" }>): string {
   if (target.kind === "native") {
     return target.field === "label" ? "Title"
       : target.field === "summary" ? "Description"
@@ -335,14 +336,6 @@ export function mergeMetadata(
     out.push({ property, value });
   }
   return sameEntries(existing ?? [], out) ? undefined : out;
-}
-
-function sameEntries(a: readonly MetadataEntry[], b: readonly MetadataEntry[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((x, i) => {
-    const y = b[i]!;
-    return x.property === y.property && x.label === y.label && x.value === y.value && x.sourceProperty === y.sourceProperty;
-  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -563,31 +556,4 @@ export function buildMetadataCsvTemplate(objects: readonly ImportObject[]): stri
     ].map(csvCell).join(","));
   }
   return `${lines.join("\n")}\n`;
-}
-
-/** The mapping the template's own header implies — so re-importing a filled template needs no mapping
- *  work at all. Derived from {@link suggestMapping} plus the `archie_id` key, and pinned by a test that
- *  round-trips the template through the planner. */
-export function templateMapping(header: readonly string[]): ColumnMapping {
-  return {
-    targets: suggestMapping(header),
-    matchColumn: header.findIndex((h) => lower(h) === "archie_id"),
-    matchKey: "archieId",
-  };
-}
-
-/** A one-line summary of a plan, for the import note. Skips and a plan that did nothing are outcomes the
- *  curator must act on, so they are never dressed as a success (csv-import's `setImportNote` idiom). */
-export function summarizePlan(plan: MetadataImportPlan): { text: string; ok: boolean } {
-  if (plan.refusal) return { text: plan.refusal, ok: false };
-  const parts: string[] = [];
-  const n = plan.updates.length;
-  if (n > 0) parts.push(`Updated ${n} media item${n === 1 ? "" : "s"} from your spreadsheet.`);
-  if (plan.unchanged > 0) parts.push(`${plan.unchanged} already matched the sheet.`);
-  if (plan.skipped.length > 0) {
-    const head = plan.skipped.slice(0, 3).map((s) => `line ${s.row}: ${s.reason}`).join("; ");
-    parts.push(`Skipped ${plan.skipped.length}: ${head}${plan.skipped.length > 3 ? "; …" : ""}`);
-  }
-  if (parts.length === 0) return { text: "That spreadsheet had nothing to update.", ok: false };
-  return { text: parts.join(" "), ok: plan.skipped.length === 0 && n > 0 };
 }

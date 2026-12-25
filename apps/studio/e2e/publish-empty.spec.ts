@@ -36,8 +36,7 @@ test("a library of only examples refuses to publish, and says why", async ({ pag
   await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
   // Nor the additional export actions — a deposit bag or an .html file of an empty library is the
   // same empty site in a different wrapper.
-  await expect(dialog.getByRole("button", { name: /deposit a copy/i })).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: /one .*\.html.* file/i })).toHaveCount(0);
+  await expect(dialog.locator("[data-export]")).toHaveCount(0);
 });
 
 test("forking an example clears the refusal — the destinations come back", async ({ page }) => {

@@ -27,7 +27,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "I", label: "Mark the start of a moment", group: "Audio & video" },
   { keys: "N", label: "Add a note here", group: "Audio & video" },
   { keys: "← →", label: "Previous / next note", group: "Audio & video" },
-  { keys: "B", label: "Draw a box on the video", group: "Audio & video" },
+  { keys: "B", label: "Clear the box drawn on the video", group: "Audio & video" },
 ];
 
 export const SHORTCUT_GROUPS: Shortcut["group"][] = ["Anywhere", "Organizing", "Image", "Audio & video"];
@@ -56,7 +56,7 @@ export function matches(e: KeyboardEvent, keys: string): boolean {
   }
 }
 
-/** True when focus is in a text field — bare-letter shortcuts (V/R/N/I/B…) must NOT fire while typing. */
+/** True when focus is in a text field — bare-letter shortcuts (N/I/B) must NOT fire while typing. */
 export function typingInField(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
   if (!t) return false;

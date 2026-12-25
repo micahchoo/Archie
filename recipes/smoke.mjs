@@ -1,16 +1,13 @@
 // recipes/smoke.mjs — headless smoke test for the <archie-viewer> embed.
 //
-//   pnpm --filter @archie/viewer run gen     # PRECONDITION — see below
+//   pnpm --filter @archie/viewer run gen     # only after changing fixtures or the publisher
 //   pnpm --filter archie-viewer build && node scripts/sync-dist.mjs
 //   node recipes/smoke.mjs
 //
-// TWO PRECONDITIONS, both of which fail LOUDLY now but used to fail silently:
+// TWO PRECONDITIONS:
 //
-//  1. The published fixtures must exist. `apps/viewer/public/published/` is GENERATED, not committed,
-//     so on a fresh checkout the exhibits this drive names (`voynich`, `voynich-rosettes`) are simply
-//     absent. Until 2026-07-26 that produced `6/6 passed, RESULT: PASS` — every capability assertion
-//     skipped with an `info` line. It now fails, and the completeness check names each assertion that
-//     never ran. Run the viewer's `gen` first.
+//  1. The published fixtures in `apps/viewer/public/published/` are committed; run `gen` only after a
+//     change to the fixtures or the publisher. A missing fixture fails the completeness check.
 //  2. `dist/` at the REPO ROOT is what `recipes/try.html` loads — NOT `packages/archie-viewer/dist/`.
 //     Rebuilding the package alone leaves this driving the previous bundle and reporting a fixed bug
 //     as broken (or, worse, a broken one as fixed). Always `node scripts/sync-dist.mjs` after a build.
@@ -32,9 +29,9 @@
 //
 // Spins up a tiny static server over the REPO ROOT (no external dep), loads
 // recipes/try.html in headless Chromium, and ASSERTS the element registers and
-// renders its gallery into the shadow DOM. Best-effort: clicks into an exhibit →
-// object and reports whether the OpenSeadragon deep-zoom canvas mounts headlessly
-// (WebGL under swiftshader is flaky, so a canvas miss is REPORTED, not a hard fail).
+// renders its gallery into the shadow DOM. It then clicks into an exhibit → object.
+// If the OpenSeadragon canvas does not mount, the canvas-dependent labels never run
+// and the completeness check fails the run.
 //
 // Donor selectors come from packages/archie-viewer/src/element.ts (the gallery is
 // `ul.grid li button[data-slug]`; the object grid is `button[data-obj]`; the reader
@@ -75,21 +72,7 @@ function makeServer() {
   });
 }
 
-// ---- resolve Playwright (installed at the repo root) ----------------------------
-function loadChromium() {
-  const require = createRequire(join(REPO_ROOT, "package.json"));
-  try {
-    const { chromium } = require("playwright");
-    return { chromium, how: "repo-root playwright" };
-  } catch {
-    try {
-      const { chromium } = require("playwright-core");
-      return { chromium, how: "repo-root playwright-core" };
-    } catch (e) {
-      throw new Error("Playwright not found at the repo root. Install it (npm i -D playwright && npx playwright install chromium) then re-run. Original: " + e.message);
-    }
-  }
-}
+const { chromium } = createRequire(import.meta.url)("playwright");
 
 const results = [];
 const record = (ok, label, detail = "") => { results.push({ ok, label, detail }); console.log(`  ${ok ? "PASS" : "FAIL"}  ${label}${detail ? " — " + detail : ""}`); };
@@ -104,16 +87,15 @@ const record = (ok, label, detail = "") => { results.push({ ok, label, detail })
  * dropped 40 → 35 and this suite still printed `RESULT: PASS`, because nothing compared the array
  * against the calls. The defect was found by a human noticing two reported numbers disagreeing.
  *
- * These three invariants have NO legitimate exceptions, so they can be machine-checked:
+ * These two invariants have NO legitimate exceptions, so they can be machine-checked:
  *
- *   1. no PHANTOMS   — every array entry is genuinely recorded somewhere in this file. An entry
- *                      naming an assertion that does not exist is coverage on paper only.
- *   2. no DUPLICATES — an array entry twice inflates the "N/N present" count without covering more.
- *   3. no STRAYS     — no label-shaped literal sits inside a `record(...)` call after its label
+ *   1. no DUPLICATES — an array entry twice inflates the "N/N present" count without covering more.
+ *   2. no STRAYS     — no label-shaped literal sits inside a `record(...)` call after its label
  *                      argument. That is the splice's exact signature, and `record(ok, label,
  *                      detail)` silently binds the first such stray as the assertion's DIAGNOSTIC —
  *                      which is how a V56 failure message got replaced by a label and nobody noticed.
  *
+ * A listed label that nobody records is caught by the completeness check.
  * The converse (recorded-but-not-listed) is deliberately NOT asserted: failure-only fixture guards,
  * this check, and the `navigation / interaction` catch-all are legitimately outside the array, and an
  * allowlist for them would just be a second hand-maintained list with the same disease.
@@ -123,11 +105,6 @@ function auditOwnSource() {
   const arr = /const CONTRACTED_LABELS = \[([\s\S]*?)\n {4}\];/.exec(src);
   if (!arr) return { ok: false, detail: "CONTRACTED_LABELS array not found — this check cannot run" };
   const listed = [...arr[1].matchAll(/^\s*"((?:[^"\\]|\\.)*)",/gm)].map((m) => m[1]);
-  const recorded = new Set(
-    [...src.matchAll(/record\(\s*[^,]*?,\s*\n?\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]),
-  );
-
-  const phantoms = listed.filter((l) => !recorded.has(l));
   const duplicates = listed.filter((l, i) => listed.indexOf(l) !== i);
 
   // A `record(` call's own text, gathered by paren depth; anything label-shaped past the label line
@@ -149,14 +126,13 @@ function auditOwnSource() {
   }
 
   const problems = [
-    phantoms.length ? `${phantoms.length} PHANTOM (listed, never recorded): ${phantoms.join(" | ")}` : "",
     duplicates.length ? `${duplicates.length} DUPLICATE: ${duplicates.join(" | ")}` : "",
     strays.length ? `${strays.length} STRAY label(s) inside a record() call: ${strays.join(" | ")}` : "",
   ].filter(Boolean);
 
   return {
     ok: problems.length === 0,
-    detail: problems.length ? problems.join("; ") : `${listed.length} labels: no phantoms, no duplicates, no strays`,
+    detail: problems.length ? problems.join("; ") : `${listed.length} labels: no duplicates, no strays`,
   };
 }
 
@@ -167,8 +143,7 @@ async function main() {
   const selfAudit = auditOwnSource();
   record(selfAudit.ok, "ADR-0019 · the contracted-label bookkeeping is intact", selfAudit.detail);
 
-  const { chromium, how } = loadChromium();
-  console.log(`archie-viewer smoke test (${how})`);
+  console.log("archie-viewer smoke test");
 
   const server = makeServer();
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -176,15 +151,9 @@ async function main() {
   const base = `http://127.0.0.1:${port}`;
   console.log(`  static server: ${base} (root: ${REPO_ROOT})`);
 
-  let browser;
   // WebGL-friendly launch args; harmless on engines that ignore them.
   const args = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"];
-  try {
-    browser = await chromium.launch({ headless: true, args });
-  } catch (e) {
-    // retry without the GL args if the build rejects them
-    browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
-  }
+  const browser = await chromium.launch({ headless: true, args });
 
   const page = await browser.newPage();
   const pageErrors = [];
@@ -279,7 +248,7 @@ async function main() {
     record(illegal.length === 0, "no 'Illegal invocation' (detached fetch) anywhere",
       illegal.length ? illegal[0] : "none");
 
-    // (best-effort) click into the first exhibit, then the first object → OSD canvas
+    // click into the first exhibit, then the first object → OSD canvas
     if (galleryCount > 0) {
       await page.evaluate(() => document.querySelector("archie-viewer")
         .shadowRoot.querySelector("ul.grid li button[data-slug]").click());
@@ -303,7 +272,25 @@ async function main() {
         }, { timeout: 15000, polling: 300 }).then(() => true).catch(() => false);
       }
     }
-    console.log(`  info  deep-zoom canvas mounted headlessly: ${canvasMounted ? "yes" : "no (best-effort; not a failure)"}`);
+    console.log(`  info  deep-zoom canvas mounted headlessly: ${canvasMounted ? "yes" : "no (fails the completeness check below)"}`);
+
+    const open = async (slug) => {
+      await page.goto(`${base}/recipes/try.html`, { waitUntil: "load", timeout: 20000 });
+      const ok = await page.waitForFunction((s) => {
+        const sr = document.querySelector("archie-viewer")?.shadowRoot;
+        return !!sr?.querySelector(`button[data-slug="${s}"]`);
+      }, slug, { timeout: 15000, polling: 300 }).then(() => true).catch(() => false);
+      if (!ok) return false;
+      await page.evaluate((s) => document.querySelector("archie-viewer").shadowRoot
+        .querySelector(`button[data-slug="${s}"]`).click(), slug);
+      return true;
+    };
+    const openFirstObject = async () => {
+      await page.waitForFunction(() => document.querySelector("archie-viewer").shadowRoot
+        .querySelectorAll("ul.grid li button[data-obj]").length > 0, { timeout: 15000, polling: 300 });
+      await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
+        .querySelector("ul.grid li button[data-obj]").click());
+    };
 
     // ---- V68: a REAL mouse click on an annotation region opens its note ----
     //
@@ -317,19 +304,8 @@ async function main() {
     // regions to click and would pass this vacuously.
     if (canvasMounted) {
       const clicked = await (async () => {
-        await page.goto(`${base}/recipes/try.html`, { waitUntil: "load", timeout: 20000 });
-        const ok = await page.waitForFunction(() => {
-          const sr = document.querySelector("archie-viewer")?.shadowRoot;
-          return !!sr?.querySelector('button[data-slug="voynich"]');
-        }, { timeout: 15000, polling: 300 }).then(() => true).catch(() => false);
-        if (!ok) return { skipped: "no voynich card in this tree" };
-
-        await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
-          .querySelector('button[data-slug="voynich"]').click());
-        await page.waitForFunction(() => document.querySelector("archie-viewer").shadowRoot
-          .querySelectorAll("ul.grid li button[data-obj]").length > 0, { timeout: 15000, polling: 300 });
-        await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
-          .querySelector("ul.grid li button[data-obj]").click());
+        if (!(await open("voynich"))) return { skipped: "no voynich card in this tree" };
+        await openFirstObject();
 
         const centre = await page.waitForFunction(() => {
           const sr = document.querySelector("archie-viewer").shadowRoot;
@@ -461,7 +437,7 @@ async function main() {
         // set evaporates and the run still reports PASS — see the label-completeness check below.
         record(false, "the region pointer drive found its fixture", clicked.skipped);
       } else {
-        record(clicked.wrappers.every((pe) => pe === "none"),
+        record(clicked.wrappers.length > 0 && clicked.wrappers.every((pe) => pe === "none"),
           "OSD overlay wrappers are out of the hit path",
           `pointer-events: [${clicked.wrappers.join(", ")}] (all must be none)`);
         record(clicked.hit !== "div",
@@ -471,7 +447,7 @@ async function main() {
           "a real mouse click on a region opens its note",
           `clicked ${clicked.centre}; note card ${clicked.visible ? "opened" : "did NOT open"}`);
 
-        const h = clicked.halo ?? { present: false };
+        const h = clicked.halo;
         record(h.present && h.rings === 3,
           "the selected region gains a halo (V43)",
           h.present ? `#archie-selection-halo with ${h.rings} rings` : "no #archie-selection-halo in the shadow DOM");
@@ -484,14 +460,14 @@ async function main() {
             ? `svg pointer-events: ${h.selfPE}, wrapper: ${h.wrapperPE}, topmost at centre: <${h.topTag}>`
             : "absent");
 
-        const occ = clicked.occlusion ?? { measurable: false };
+        const occ = clicked.occlusion;
         record(occ.measurable === true && occ.overlap === 0,
           "the open note card does not cover the locator mini-map (V55)",
           occ.measurable
             ? `overlap ${occ.overlap}px² — navigator ${JSON.stringify(occ.navBox)}, card ${JSON.stringify(occ.cardBox)}`
             : `not measurable (card: ${occ.card}, navigator: ${occ.nav})`);
 
-        const d = clicked.dock ?? { measurable: false };
+        const d = clicked.dock;
         // EVERY required member resolves — not "at least N of the named set did". A count is
         // satisfiable by the wrong members, which is the same absence-passes-as-success shape the
         // completeness check below exists to close, one level down.
@@ -525,16 +501,9 @@ async function main() {
     // credit line showing the wrong work's attribution — which is the failure that actually matters,
     // and exactly how the two consumers could drift apart.
     const credit = await (async () => {
-      await page.goto(`${base}/recipes/try.html`, { waitUntil: "load", timeout: 20000 });
-      const ok = await page.waitForFunction(() => {
-        const sr = document.querySelector("archie-viewer")?.shadowRoot;
-        return !!sr?.querySelector('button[data-slug="voynich"]');
-      }, { timeout: 15000, polling: 300 }).then(() => true).catch(() => false);
-      if (!ok) return { skipped: "no voynich card in this tree" };
+      if (!(await open("voynich"))) return { skipped: "no voynich card in this tree" };
 
       // EXHIBIT level first — the credit must be on the exhibit view, not only inside the reader.
-      await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
-        .querySelector('button[data-slug="voynich"]').click());
       await page.waitForFunction(() => document.querySelector("archie-viewer").shadowRoot
         .querySelectorAll("ul.grid li button[data-obj]").length > 0, { timeout: 15000, polling: 300 });
       const exhibitCredit = await page.evaluate(() => {
@@ -613,26 +582,13 @@ async function main() {
     // Every assertion below was proven RED-GREEN: the capability was deleted, this failed, it was
     // restored. An assertion that passes against the broken code is worse than no assertion.
     const contract = await (async () => {
-      const open = async (slug) => {
-        await page.goto(`${base}/recipes/try.html`, { waitUntil: "load", timeout: 20000 });
-        const ok = await page.waitForFunction((s) => {
-          const sr = document.querySelector("archie-viewer")?.shadowRoot;
-          return !!sr?.querySelector(`button[data-slug="${s}"]`);
-        }, slug, { timeout: 15000, polling: 300 }).then(() => true).catch(() => false);
-        if (!ok) return false;
-        await page.evaluate((s) => document.querySelector("archie-viewer").shadowRoot
-          .querySelector(`button[data-slug="${s}"]`).click(), slug);
-        return true;
-      };
-      const sr = (fn, arg) => page.evaluate(fn, arg);
-
       if (!(await open("voynich"))) return { skipped: "no voynich card in this tree" };
       await page.waitForFunction(() => document.querySelector("archie-viewer").shadowRoot
         .querySelectorAll("ul.grid li button[data-obj]").length > 1, { timeout: 15000, polling: 300 });
       // Truth for the nav assertion: the SECOND object's label, straight off the grid we are leaving.
-      const secondLabel = await sr(() => document.querySelector("archie-viewer").shadowRoot
+      const secondLabel = await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
         .querySelectorAll("ul.grid li button[data-obj]")[1].querySelector(".title").textContent.trim());
-      const objId = await sr(() => document.querySelector("archie-viewer").shadowRoot
+      const objId = await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
         .querySelector("ul.grid li button[data-obj]").dataset.obj);
       await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
         .querySelector("ul.grid li button[data-obj]").click());
@@ -647,11 +603,11 @@ async function main() {
       // The audit's measurement was the reader's ENTIRE visible control set on a 12-object exhibit:
       // `["← The Whole Manuscript"]`. So the assertion is on the control set, and then on the control
       // actually working — a disabled-looking Next that navigates nowhere is the same failure.
-      const controls = await sr(() => [...document.querySelector("archie-viewer").shadowRoot
+      const controls = await page.evaluate(() => [...document.querySelector("archie-viewer").shadowRoot
         .querySelectorAll(".reader-aside button, .topbar button")].map((b) => b.textContent.trim()));
-      const posText = await sr(() => document.querySelector("archie-viewer").shadowRoot
+      const posText = await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
         .querySelector(".rc-pos")?.textContent.trim() ?? null);
-      await sr(() => document.querySelector("archie-viewer").shadowRoot
+      await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
         .querySelector('.rc-step[data-act="next"]')?.click());
       const afterNext = await page.waitForFunction((want) => {
         const t = document.querySelector("archie-viewer").shadowRoot.querySelector(".topbar .title");
@@ -660,10 +616,7 @@ async function main() {
 
       // ---- V70 + V56: the note list and the reading legend, back on the FIRST object -------------
       if (!(await open("voynich"))) return { skipped: "no voynich card on the second pass" };
-      await page.waitForFunction(() => document.querySelector("archie-viewer").shadowRoot
-        .querySelectorAll("ul.grid li button[data-obj]").length > 0, { timeout: 15000, polling: 300 });
-      await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
-        .querySelector("ul.grid li button[data-obj]").click());
+      await openFirstObject();
       await page.waitForFunction(() => !!document.querySelector("archie-viewer").shadowRoot
         .querySelector(".reader-aside .rc-aside"), { timeout: 20000, polling: 250 }).catch(() => {});
 
@@ -692,17 +645,17 @@ async function main() {
         };
       }, [base, objId]);
 
-      const list = await sr(() => {
+      const list = await page.evaluate(() => {
         const s = document.querySelector("archie-viewer").shadowRoot;
         const rows = [...s.querySelectorAll(".rc-notes button")];
         return { count: rows.length, previews: rows.map((r) => r.textContent.trim()) };
       });
       // A row is a DOOR: clicking it must open the note body, not merely highlight itself.
       const rowOpens = await (async () => {
-        await sr(() => document.querySelector("archie-viewer").shadowRoot
+        await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
           .querySelector(".rc-notes button")?.click());
         await page.waitForTimeout(400);
-        return sr(() => {
+        return page.evaluate(() => {
           const s = document.querySelector("archie-viewer").shadowRoot;
           const card = s.querySelector(".archie-note-card");
           return {
@@ -713,7 +666,7 @@ async function main() {
         });
       })();
 
-      const legend = await sr(() => {
+      const legend = await page.evaluate(() => {
         const s = document.querySelector("archie-viewer").shadowRoot;
         return [...s.querySelectorAll(".rc-legend .rc-opt")].map((o) => ({
           id: o.dataset.reading,
@@ -734,7 +687,7 @@ async function main() {
       // base), so "every mark is the reading's colour" would be the WRONG assertion: it would demand a
       // regression. The claim that matters is a transition — the reading's hue is absent from the
       // canvas before, present after, and every other mark is the base colour, not a third thing.
-      const readMarks = (colour, baseColour) => sr(([c, bc]) => {
+      const readMarks = (colour, baseColour) => page.evaluate(([c, bc]) => {
         const s = document.querySelector("archie-viewer").shadowRoot;
         const resolve = (hex) => {
           const probe = document.createElement("span");
@@ -759,7 +712,7 @@ async function main() {
       const BASE_MARK_COLOUR = "#6B7D6A";
       const marks = firstReading ? await (async () => {
         const before = await readMarks(firstReading.colour, BASE_MARK_COLOUR);
-        await sr((id) => document.querySelector("archie-viewer").shadowRoot
+        await page.evaluate((id) => document.querySelector("archie-viewer").shadowRoot
           .querySelector(`.rc-legend .rc-opt[data-reading="${id}"]`)?.click(), firstReading.id);
         await page.waitForTimeout(900);
         const after = await readMarks(firstReading.colour, BASE_MARK_COLOUR);
@@ -777,13 +730,13 @@ async function main() {
       // the mount order happens to work out) and only ever stepped objects with no reading active.
       // Both halves of the ordering matter, so the drive now does both, in that order.
       const stepped = firstReading ? await (async () => {
-        await sr(() => document.querySelector("archie-viewer").shadowRoot
+        await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
           .querySelector('.rc-step[data-act="next"]')?.click());
         await page.waitForFunction(() => !!document.querySelector("archie-viewer").shadowRoot
           .querySelector(".reader-aside .rc-aside"), { timeout: 20000, polling: 250 }).catch(() => {});
         await page.waitForTimeout(1200);
         const after = await readMarks(firstReading.colour, BASE_MARK_COLOUR);
-        const legendStillOn = await sr((id) => {
+        const legendStillOn = await page.evaluate((id) => {
           const sh = document.querySelector("archie-viewer").shadowRoot;
           const opt = sh.querySelector(`.rc-legend .rc-opt[data-reading="${id}"]`);
           return opt ? opt.getAttribute("aria-checked") === "true" : false;
@@ -826,7 +779,7 @@ async function main() {
         // state can only be tested across navigations the ELEMENT performs, so this walks the reader's
         // own way out (back to the grid, back to the gallery) and opens the sibling exhibit by click.
         const up = async (sel) => {
-          const ok = await sr((q) => {
+          const ok = await page.evaluate((q) => {
             const b = document.querySelector("archie-viewer").shadowRoot.querySelector(q);
             if (!b) return false;
             b.click();
@@ -839,13 +792,10 @@ async function main() {
         if (!(await up('.topbar [data-act="back"]'))) return { skipped: "no way back to the gallery" };
         const opened = await up('button[data-slug="voynich-rosettes"]');
         if (!opened) return { skipped: "no voynich-rosettes card in this tree" };
-        await page.waitForFunction(() => document.querySelector("archie-viewer").shadowRoot
-          .querySelectorAll("ul.grid li button[data-obj]").length > 0, { timeout: 15000, polling: 300 });
-        await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
-          .querySelector("ul.grid li button[data-obj]").click());
+        await openFirstObject();
         await page.waitForFunction(() => !!document.querySelector("archie-viewer").shadowRoot
           .querySelector(".rc-legend .rc-opt"), { timeout: 20000, polling: 250 }).catch(() => {});
-        return sr(() => {
+        return page.evaluate(() => {
           const sh = document.querySelector("archie-viewer").shadowRoot;
           const opts = [...sh.querySelectorAll(".rc-legend .rc-opt")];
           const on = opts.find((o) => o.getAttribute("aria-checked") === "true");
@@ -890,7 +840,7 @@ async function main() {
         // Partition the reader's rows by whether the PLAYER has a cue for them: a timed note travels,
         // an uncued whole-recording note does not. Read from the DOM rather than hardcoded, so this
         // keeps meaning what it says if the fixture's notes change.
-        const rows = await sr(() => {
+        const rows = await page.evaluate(() => {
           const sh = document.querySelector("archie-viewer").shadowRoot;
           // Cue start times come off the player's own "m:ss" labels, so the expectation is the cue's
           // real start rather than a hardcoded number.
@@ -911,7 +861,7 @@ async function main() {
         const timed = rows.find((r) => r.timed && r.start > 0) ?? rows.find((r) => r.timed);
         const uncued = rows.find((r) => !r.timed);
 
-        const read = () => sr(() => {
+        const read = () => page.evaluate(() => {
           const sh = document.querySelector("archie-viewer").shadowRoot;
           const card = sh.querySelector(".archie-note-card");
           const cur = sh.querySelector('.rc-notes button[aria-current="true"]');
@@ -949,13 +899,13 @@ async function main() {
 
         let afterTimed = null, afterUncued = null;
         if (timed) {
-          await sr((id) => document.querySelector("archie-viewer").shadowRoot
+          await page.evaluate((id) => document.querySelector("archie-viewer").shadowRoot
             .querySelector(`.rc-notes button[data-note="${id}"]`).click(), timed.id);
           await settle(timed.id, timed.start);
           afterTimed = await read();
         }
         if (uncued) {
-          await sr((id) => document.querySelector("archie-viewer").shadowRoot
+          await page.evaluate((id) => document.querySelector("archie-viewer").shadowRoot
             .querySelector(`.rc-notes button[data-note="${id}"]`).click(), uncued.id);
           await settle(uncued.id, null);
           afterUncued = await read();
@@ -975,11 +925,11 @@ async function main() {
         .then(() => true).catch(() => false);
       let narrative = { entered };
       if (entered) {
-        await sr(() => document.querySelector("archie-viewer").shadowRoot
+        await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
           .querySelector('[data-act="narrative"]').click());
         await page.waitForFunction(() => !!document.querySelector("archie-viewer").shadowRoot
           .querySelector(".nr-sections li"), { timeout: 20000, polling: 250 }).catch(() => {});
-        narrative = await sr(() => {
+        narrative = await page.evaluate(() => {
           const s = document.querySelector("archie-viewer").shadowRoot;
           const rows = [...s.querySelectorAll(".nr-sections button")];
           const active = s.querySelector('.nr-sections button[aria-current="true"]');
@@ -991,7 +941,7 @@ async function main() {
             activeIndex: rows.indexOf(active),
           };
         });
-        await sr(() => document.querySelector("archie-viewer").shadowRoot
+        await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
           .querySelector('.nr-stepper button[data-act="next-section"]')?.click());
         // WAIT for the condition, do NOT sleep at it. A section step that changes OBJECT tears down
         // and remounts the canvas before the pane comes back, which a fixed 700ms lost a race with —
@@ -1392,14 +1342,9 @@ async function main() {
         `active section ${n.activeIndex} → ${n.afterNext} after Next`);
 
       // --- note media + the reading sheet (Archie-1820) ---
-      const ns = contract.noteSurface ?? {};
+      const ns = contract.noteSurface;
       if (ns.skipped) {
         record(false, "ADR-0019 MUST · a note's media renders as a tile, not raw in the prose (Archie-1820)", ns.skipped);
-        record(false, "ADR-0019 MUST · the tile carries the author's description (Archie-ff79/V66)", ns.skipped);
-        record(false, "ADR-0019 MUST · the expand control opens the reading sheet on a REAL click (Archie-1820)", ns.skipped);
-        record(false, "ADR-0019 MUST · the sheet carries the note's prose AND its media (V60)", ns.skipped);
-        record(false, "ADR-0019 MUST · the card is hidden, NOT unmounted, behind the sheet (V62/V63)", ns.skipped);
-        record(false, "ADR-0019 MUST · Escape closes the sheet and restores focus to the expander (V63)", ns.skipped);
       } else {
         record(ns.open === true && ns.tiles === 1 && ns.imgInProse === false,
           "ADR-0019 MUST · a note's media renders as a tile, not raw in the prose (Archie-1820)",
@@ -1411,7 +1356,7 @@ async function main() {
           `tile aria-label ${JSON.stringify(ns.tileLabel)} vs the annotation body's own description ` +
           `${JSON.stringify(ns.want?.alt ?? null)}; inner <img> alt=${JSON.stringify(ns.tileImgAlt)} ` +
           `(must be "" — the button owns the name, NoteMedia.svelte:33)`);
-        const sh = ns.sheet ?? {};
+        const sh = ns.sheet;
         record(sh.visible === true && sh.role === "dialog" && sh.modal === "true" && sh.coversHost === true,
           "ADR-0019 MUST · the expand control opens the reading sheet on a REAL click (Archie-1820)",
           sh.skipped ? sh.skipped
@@ -1435,11 +1380,9 @@ async function main() {
       }
 
       // --- the finder (Archie-1820) ---
-      const fd = contract.finder ?? {};
+      const fd = contract.finder;
       if (fd.skipped) {
         record(false, "ADR-0019 MUST · search finds notes across the whole exhibit (Archie-1820)", fd.skipped);
-        record(false, "ADR-0019 MUST · every search hit names WHERE it is (Archie-9eeb, not ported)", fd.skipped);
-        record(false, "ADR-0019 MUST · activating a hit elsewhere travels to that note (Archie-1820)", fd.skipped);
       } else {
         record(fd.want?.notes > 0 && fd.hits === fd.want.notes && fd.want.objects > 1,
           "ADR-0019 MUST · search finds notes across the whole exhibit (Archie-1820)",
@@ -1451,7 +1394,7 @@ async function main() {
           `${fd.missingLocus} of ${fd.hits} row(s) missing a locus (must be 0 — a hit that cannot say ` +
           `where it lives is the open defect against the shell's finder); ` +
           `${new Set(fd.labels ?? []).size} distinct object(s) named: ${JSON.stringify(fd.labels ?? [])}`);
-        const tv = fd.travel ?? {};
+        const tv = fd.travel;
         record(tv.arrived === true && tv.title === tv.to && tv.noteOpen === true && tv.noteChars > 0,
           "ADR-0019 MUST · activating a hit elsewhere travels to that note (Archie-1820)",
           tv.skipped ? tv.skipped
@@ -1486,9 +1429,7 @@ async function main() {
     // 36 → 73.5KB gz.) What this adds is the OTHER surface. `eagerGzKB` reads the metafile — what the
     // bundler intended; this reads the wire — what the browser actually pulled. A runtime-injected
     // script, a chunk arriving through something other than a static import edge, or a CDN-side
-    // rewrite lands on the wire and never on the metafile. The pairing was already described at the
-    // collector above ("`eagerGzKB` ratchets the same claim from the metafile; this watches the
-    // wire"); asserting the total is what finishes it, rather than printing the number and moving on.
+    // rewrite lands on the wire and never on the metafile.
     const EAGER_WIRE_MAX_KB = 200; // measured 103KB; roughly 2x headroom, and a leak is ~10x
     record(galleryPathScripts.length > 0 && eagerBytes / 1024 <= EAGER_WIRE_MAX_KB,
       "ADR-0019 DROP-justified · the gallery path stays under its wire budget",
@@ -1602,10 +1543,9 @@ async function main() {
   // ---- summary ----
   const hardFails = results.filter((r) => !r.ok);
   console.log("\n──────── SUMMARY ────────");
-  console.log(`element registered     : ${results[0]?.ok ? "yes" : "no"}`);
   console.log(`gallery cards          : ${galleryCount}`);
   console.log(`object grid (1st exh.) : ${objCount}`);
-  console.log(`deep-zoom canvas (hl)  : ${canvasMounted ? "mounted" : "not mounted (best-effort)"}`);
+  console.log(`deep-zoom canvas (hl)  : ${canvasMounted ? "mounted" : "not mounted (see NEVER RAN)"}`);
   console.log(`console errors         : ${consoleErrors.length}`);
   console.log(`hard assertions        : ${results.length - hardFails.length}/${results.length} passed`);
   if (hardFails.length) console.log("failures               : " + hardFails.map((f) => f.label).join("; "));

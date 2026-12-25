@@ -6,12 +6,11 @@ authors = ["Archie"]
 edition = "2021"
 license = "GPL-3.0-only"
 
-# The Rust crate that hosts the webview. Logic-light by design: all app behaviour lives in the
-# Studio web bundle; Rust only registers the fs + dialog plugins the TauriFsBridge calls into.
+# The Rust crate that hosts the webview. App UI and behaviour live in the Studio web bundle; Rust
+# owns plugin registration, the native menu, GitHub sign-in/token storage/push, and video transcode.
 
 [lib]
 name = "archie_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

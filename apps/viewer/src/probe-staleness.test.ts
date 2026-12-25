@@ -5,7 +5,7 @@ import { BASE as CANONICAL_BASE } from "./published-base.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
-type Handler = (url: string) => { status: number; body?: unknown; text?: string };
+type Handler = (url: string) => { status: number; body?: unknown };
 function stub(handler: Handler): string[] {
   const urls: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (u: string) => {
@@ -14,13 +14,9 @@ function stub(handler: Handler): string[] {
     return {
       ok: r.status >= 200 && r.status < 300,
       status: r.status,
-      json: async () => { if (r.body === undefined) throw new SyntaxError("bad json"); return r.body; },
-      text: async () => r.text ?? "",
-      // Hosted reads go through core's httpJsonSource → HttpFilesystem, which consumes the body via
-      // arrayBuffer (not json) and reads the declared content-length from headers — the mock must
-      // serve both so the migration stays green.
+      // Hosted reads go through core's HttpFilesystem, which uses only headers.get and arrayBuffer.
       headers: { get: () => null },
-      arrayBuffer: async () => new TextEncoder().encode(r.text ?? (r.body === undefined ? "" : JSON.stringify(r.body))).buffer,
+      arrayBuffer: async () => new TextEncoder().encode(r.body === undefined ? "" : JSON.stringify(r.body)).buffer,
     } as unknown as Response;
   }));
   return urls;
@@ -51,10 +47,8 @@ describe("hosted schema gate — loadGallery reads archie.json (READPOLICY rp2)"
     await expect(loadGallery()).rejects.toThrow(/no migration for schema v1/i);
   });
   it("an OLDER tree the registry DOES cover migrates on read — the wiring, not just the gate [Archie-5c8d]", async () => {
-    // The whole point of 5c8d: this reader's content reads do not all go through `httpSource`
-    // (loadGallery called `fetchJson` directly), so a wrap at the gate's call site would have covered
-    // two of four readers and silently missed the rest. Red-green: reverting the `hostedSource()` call
-    // in loadGallery back to `fetchJson` turns this red while every other test here stays green.
+    // Content reads must go through hostedSource(), which migrates. Red-green: using the raw
+    // `httpSource` in loadGallery turns this red.
     const { TREE_MIGRATIONS } = await import("@render/core");
     TREE_MIGRATIONS.push({
       to: 1,

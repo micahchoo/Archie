@@ -49,15 +49,13 @@ import {
 
 export { SRC_MAX_BYTES };
 
-/** A `?src=`/dropped library opened into one element instance. The reader reads exhibits through `fs`;
- *  `gallery` is the front-door index; `blobUrls` accumulates the minted asset blobs across exhibit
- *  loads so `revoke()` can free them on close / "open another" (the App.svelte:99 lifecycle). */
+/** A library opened into one element instance; `gallery` is the front-door index. */
 export interface LoadedLibrary {
   /** The opened backing filesystem for a ZIP library; `null` for a hosted-TREE library (Phase 2),
    *  whose exhibits are fetched lazily over HTTP — there's no in-memory tree to walk. */
   fs: Filesystem | null;
   gallery: ExhibitsJson;
-  /** Per-exhibit revoke handles, newest last — `revokeOpenExhibit` frees the previous before the next. */
+  /** Frees the currently open exhibit's blob URLs; `readExhibit` calls it before opening the next. */
   revoke(): void;
   /** How this library reads ONE exhibit by slug — the zip-vs-tree divergence lives HERE, not in
    *  `readExhibit`. Zip: `loadPortableExhibit(fs, slug)` (blob-rewrite + revoke). Tree: `readExhibitTree`
@@ -232,7 +230,7 @@ export async function openLibraryFromTree(base: string, fetchImpl: typeof fetch 
     // directory the host page happens to sit in. The embed's exposure is strictly worse than the
     // app's (V7): `<archie-viewer src="…">` loads from an ARBITRARY page at an arbitrary path, so
     // the host directory is NEVER the base. In the app the two coincided often enough to hide it.
-    openExhibit: async (slug) => ({ exhibit: await readExhibitTree(src, slug, treeAssetRebase(base)), revoke() {} }),
+    openExhibit: async (slug) => ({ exhibit: await readExhibitTree(src2, slug, treeAssetRebase(base)), revoke() {} }),
   };
 }
 

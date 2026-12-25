@@ -6,8 +6,7 @@
 // This is a SUPERSET of the perf shim, because this harness's graph reaches further: `bake.ts` wants
 // `exceedsCap`, `archive-probe.ts` (which `publish-tier.ts` imports for the pinned WEB_TIER numbers)
 // wants `MAX_MASTER_DIM` / `ZIP_FORMAT_LIMITS` / `dziPyramid` / `fitWithin`. The perf shim is left
-// untouched — a shared fixture is never widened to suit one consumer
-// (`.claude/rules/test-fixtures.md`).
+// untouched — a shared fixture is never widened to suit one consumer.
 //
 // Every export here is the REAL, shipped module reached by relative path. Nothing is substituted; the
 // only thing this file changes is which modules get EVALUATED.

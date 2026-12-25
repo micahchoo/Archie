@@ -5,7 +5,8 @@
 //
 // Why a new parser: `parseFragmentXYWH` anchors `^xywh=…$` (won't match a combined value) and
 // `parseTimeFragment` chokes on the trailing `&xywh=…`. This splits the `&`-separated dimensions
-// first, then delegates each to the existing single-dimension logic — one source of truth per axis.
+// first, then hands time to parseTimeFragment; xywh has its own parser here because it must also
+// accept `percent:`, which parseFragmentXYWH refuses.
 import type { Box } from "./selector.js";
 import { parseTimeFragment, timeFragmentValue, type TimeRange } from "../av/time.js";
 import type { W3CFragmentSelector } from "../wadm/types.js";
@@ -33,7 +34,7 @@ export interface MediaFragment {
   time?: TimeRange;
 }
 
-const XYWH_UNIT_RE = /^xywh=(?:(pixel|percent):)?(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/;
+export const XYWH_UNIT_RE = /^xywh=(?:(pixel|percent):)?(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/;
 
 function parseXYWHUnit(dim: string): { box: Box; unit: FragmentUnit } | null {
   const m = dim.match(XYWH_UNIT_RE);

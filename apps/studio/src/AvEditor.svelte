@@ -10,7 +10,7 @@
   // VIDEO: a plain <video> + a frame-draw OVERLAY — draw a box on a frame (the `xywh`, in PERCENT, donor
   // osd-audio-video/video-canvas.html) combined with the markbar's time window into a SPATIOTEMPORAL selector
   // `t=…&xywh=percent:…` via core `mediaFragmentValue`. Notes edit in the marker popover (App); browser-only.
-  import { parseMediaFragment, activeNoteIndex, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { mediaFragmentOfAnnotation, activeNoteIndex, type W3CAnnotation, type TimeRange } from "@render/core";
   import { matches, typingInField } from "./shortcuts.js";
   import { modality } from "./modality.svelte";
   import { isTauri, fetchRemoteAsBlobUrl } from "./tauri-fs.js";
@@ -47,7 +47,7 @@
     /** Create a whole-object Note on this recording — no time range (bare canvas IRI, ADR-0018). */
     oncreatewhole?: () => void;
     onimport?: (text: string) => void;
-    /** A captions file was rejected before reading it (tend Issue 7, ledgers/NEGSPACE.md row 8) — too
+    /** A captions file was rejected before reading it — too
      *  large to be a real .vtt/.srt. Distinct from `onimport` so the caller can tell "nothing to import"
      *  apart from "refused to try". */
     onimporterror?: (msg: string) => void;
@@ -94,12 +94,8 @@
     return () => { cancelled = true; if (blob) URL.revokeObjectURL(blob); };
   });
   // Parse the (possibly spatiotemporal) selector — one source for both the time range and the frame box.
-  const fragOf = (a: W3CAnnotation) => {
-    const v = (a.target as { selector?: { value?: string } } | undefined)?.selector?.value;
-    return v ? parseMediaFragment(v) : {};
-  };
-  const rangeOf = (a: W3CAnnotation): TimeRange | null => fragOf(a).time ?? null;
-  const boxOf = (a: W3CAnnotation): Box | null => fragOf(a).box ?? null;
+  const rangeOf = (a: W3CAnnotation): TimeRange | null => mediaFragmentOfAnnotation(a).time ?? null;
+  const boxOf = (a: W3CAnnotation): Box | null => mediaFragmentOfAnnotation(a).box ?? null;
 
   const cues = $derived(annotations.map(rangeOf));
   const activeIdx = $derived(activeNoteIndex(cues, currentTime));
@@ -127,7 +123,7 @@
   const frameBoxes = $derived.by(() => {
     const out: { box: Box; sel: boolean }[] = [];
     for (const a of annotations) {
-      const f = fragOf(a);
+      const f = mediaFragmentOfAnnotation(a);
       if (f.box && f.time && currentTime >= f.time.start && currentTime <= (f.time.end ?? f.time.start)) {
         out.push({ box: f.box, sel: a.id === selected });
       }
@@ -145,7 +141,7 @@
   const videoMarkers = $derived.by(() => {
     const out: { id: string; start: number; end: number; lead: string; sel: boolean; active: boolean }[] = [];
     for (const a of annotations) {
-      const t = fragOf(a).time;
+      const t = rangeOf(a);
       if (!t || a.id == null) continue;
       const end = t.end ?? t.start;
       out.push({ id: a.id, start: t.start, end, lead: noteLead(a) || "(untitled)", sel: a.id === selected, active: currentTime >= t.start && currentTime <= end });
@@ -359,16 +355,14 @@
     else ws?.playPause?.();
   }
   // AV keyboard shortcuts (registry-driven). Active whenever this editor is mounted (an AV object is open).
-  // Space / ← → defer to the native <video> controls when the video element itself is focused.
   function onAvKey(e: KeyboardEvent) {
     // A scrimmed surface over the AV editor (ShortcutsHelp / Tutorial / Readings …) owns the keyboard —
     // don't let Space/←/→/I/N play media, step markers, or ADD a note behind the scrim (Archie-5968).
     if (modality.hasScrim) return;
     if (typingInField(e)) return;
-    const onMedia = e.target === mediaEl;
-    if (matches(e, "Space") && !onMedia) { e.preventDefault(); togglePlay(); }
-    else if (matches(e, "←") && !onMedia) { e.preventDefault(); stepMarker(-1); }
-    else if (matches(e, "→") && !onMedia) { e.preventDefault(); stepMarker(1); }
+    if (matches(e, "Space")) { e.preventDefault(); togglePlay(); }
+    else if (matches(e, "←")) { e.preventDefault(); stepMarker(-1); }
+    else if (matches(e, "→")) { e.preventDefault(); stepMarker(1); }
     else if (matches(e, "I")) { e.preventDefault(); setIn(); }
     else if (matches(e, "N")) { e.preventDefault(); addNote(); }
     else if (matches(e, "B") && isVideo && draftBox) { e.preventDefault(); draftBox = null; } // clear the pending frame box
@@ -472,7 +466,6 @@
 
   /* Annotation timeline — each timed note is a range bar (videojs affordance); the video's temporal map. */
   .vtimeline { position: relative; padding: var(--space-2) var(--space-5); background: var(--surface-canvas-raised); }
-  .vtimeline:focus-visible { outline: 1.5px solid var(--accent-2); outline-offset: -2px; border-radius: var(--radius-sm); }
   .vt-track { position: relative; height: 1.5rem; background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); cursor: pointer; overflow: hidden; box-shadow: var(--shadow-inset-fog); }
   .vt-bar { position: absolute; top: 2px; bottom: 2px; min-width: 3px; box-sizing: border-box; padding: 0 var(--space-2); cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--font-ui); font-size: 0.6rem; letter-spacing: 0.04em; line-height: calc(1.5rem - 4px); text-align: left; color: var(--ink-canvas-primary); background: var(--accent-2-muted); border-radius: var(--radius-sm); transition: background 0.18s ease, color 0.18s ease; }
   .vt-bar:hover { background: var(--accent-2); color: var(--ink-on-accent); }

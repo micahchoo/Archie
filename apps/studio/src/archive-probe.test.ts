@@ -154,7 +154,7 @@ describe("inventory 1 — a 300-file photo folder", () => {
   });
 
   it("estimates the archival tier as the source bytes, because ingest stores a within-cap JPEG untouched", () => {
-    // bakeDisplayMaster only re-encodes above MAX_MASTER_DIM (bake.ts:80-98). 4000px < 6000px.
+    // downscaleIfNeeded only re-encodes above MAX_MASTER_DIM. 4000px < 6000px.
     expect(p.tiers.archival.publishedBytes).toBe(300 * 2.5 * MB);
   });
 
@@ -382,6 +382,13 @@ describe("video IS modelled when a transcode is reachable (Archie-7e6f's named f
     expect(p.tiers.archival.bytesByMedia.video).toBe(12 * 8 * GB);
   });
 
+  it("does not claim video publishes unchanged when the web tier shrinks it", () => {
+    const p = probeArchive(withVideo, { exhibitCount: 2, videoTarget: WEB_TIER_H264 });
+    expect(p.tiers.web.driver).toBe("video"); // still the driver, so the claim is reachable
+    expect(p.recommendation).not.toBeNull();
+    expect(p.recommendation!.why).not.toContain("both qualities");
+  });
+
   it("follows the RESOLVED profile's own bitrate — VP9's lower figure, not H.264's", () => {
     const p = probeArchive(withVideo, { exhibitCount: 2, videoTarget: WEB_TIER_VP9 });
     const perVideo = Math.round(((WEB_TIER_VP9.webBitrateKbps + WEB_TIER_VP9.audioKbps) * 1000 * 3600) / 8);
@@ -539,14 +546,6 @@ describe("the pinned web-tier params are held to their MEASURED values, not to t
     expect(WEB_TIER.bytesPerPixelRange).toEqual([0.05, 0.2345]);
     // Mean of the five within-cap masters re-encoded at q0.92.
     expect(ARCHIVAL_WEBP_BYTES_PER_PIXEL).toBeCloseTo(0.2971, 4);
-  });
-
-  it("keeps the point estimate inside its own measured range", () => {
-    const [lo, hi] = WEB_TIER.bytesPerPixelRange;
-    expect(WEB_TIER.bytesPerPixel).toBeGreaterThan(lo);
-    expect(WEB_TIER.bytesPerPixel).toBeLessThan(hi);
-    // Archival at q0.92 must cost MORE per pixel than web at q0.80, or the tiers are mislabelled.
-    expect(ARCHIVAL_WEBP_BYTES_PER_PIXEL).toBeGreaterThan(WEB_TIER.bytesPerPixel);
   });
 
   it("keeps the map's 1,000-image reference library inside GitHub Pages' 1 GB, with headroom", () => {

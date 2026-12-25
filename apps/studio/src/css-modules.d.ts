@@ -1,13 +1,9 @@
 // Ambient declaration for the side-effect CSS imports at the top of main.ts. Vite resolves
 // `import "./markers.css"` at build time — the module has no runtime value and ships no types, so the
 // compiler has to be told it exists. The `*.css` pattern also covers the SHARED token layer's
-// package-subpath specifier, `@render/core/tokens.css` (Archie-ecf4), which is why unifying studio
-// onto that file needed no change here.
+// package-subpath specifier, `@render/core/tokens.css` (Archie-ecf4).
 //
-// Why this file appeared: TypeScript 5 accepted a bare side-effect import of an undeclared module
-// silently. TypeScript 7 reports TS2882 ("Cannot find module or type declarations for side-effect
-// import") — the five CSS imports in main.ts were the ENTIRE migration cost of this repo's move to
-// the native compiler (every other package was already clean).
+// TypeScript 7 reports TS2882 on a side-effect import of an undeclared module; TypeScript 5 did not.
 //
 // Deliberately narrower than `/// <reference types="vite/client" />`, which would also fix it: that
 // pulls vite's whole ambient surface (import.meta.env, the ?url/?raw/?worker query-suffix modules,

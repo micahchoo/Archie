@@ -24,7 +24,7 @@ describe("published-annotation accessors", () => {
     expect(tagsOfAnnotation(a)).toEqual(["x", ""]);
   });
 
-  it("readingIdOf: reads the archie:reading JSON-LD key (replaces the as-unknown cast)", () => {
+  it("readingIdOf: reads the archie:reading JSON-LD key", () => {
     expect(readingIdOf(anno(undefined, { [ARCHIE_READING]: "cipher" }))).toBe("cipher");
     expect(readingIdOf(anno(undefined))).toBeUndefined();
   });

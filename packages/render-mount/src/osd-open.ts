@@ -1,12 +1,9 @@
 // osd-open — the ONE OpenSeadragon construction + open-await shared by both mounts (Phase 6 of the
 // architecture deepening).
 //
-// Donor: mount.ts:74-221 (the OSD-construction half — tile-source building, crossOriginPolicy, the
-// open/open-failed promise, showNavigationControl:false) and read-mount.ts's IDENTICAL block with
-// its two differentiators. Both mounts now call `openOsdViewer` and keep only their wiring: the
-// editor adds the Annotorious annotator after the open; the read-only path (ADR-0019) wires the
-// DOM-SVG overlays instead. The mounts' parity is by construction: the options policy, the
-// a11y naming and the open-await live here, once.
+// Both mounts call `openOsdViewer` and keep only their wiring: the editor adds the Annotorious
+// annotator after the open; the read-only path (ADR-0019) wires the DOM-SVG overlays instead. The
+// options policy, the a11y naming and the open-await live here, once.
 //
 // `resolveOsdTileSources` (the native-fetch escape hatch, Archie-fada) moved here too — it was
 // extracted from createMount and is the tile-source building this module needs; mount.ts re-exports
@@ -87,10 +84,9 @@ export async function resolveOsdTileSources(
   return { tileSources, ownedBlobUrl: null };
 }
 
-/** The opened OSD surface the open hook + failure cleanup need (minimal; the real Viewer satisfies it). */
-export interface OpenOsdViewerLike {
+/** The opened OSD surface the open hook needs (minimal; the real Viewer satisfies it). */
+interface OpenOsdViewerLike {
   world: { getItemAt(i: number): unknown };
-  destroy(): void;
 }
 
 export interface OpenOsdOptions {
@@ -121,8 +117,7 @@ export interface OpenOsdOptions {
  * (crossOriginPolicy/timeout/maxZoomPixelRatio/gestureSettings — the true common block, differing
  * only by the drawer), names the canvas BEFORE the open await (V90), awaits open/open-failed, and
  * on failure releases what was minted before the open (the native-fetched image blob) and destroys
- * the viewer (the pre-existing leak on open-fail, closed in the same breath). Returns the opened
- * viewer + any blob URL the caller must revoke on destroy.
+ * the viewer. Returns the opened viewer + any blob URL the caller must revoke on destroy.
  */
 export async function openOsdViewer(
   container: HTMLElement,
@@ -188,7 +183,6 @@ export async function openOsdViewer(
     await new Promise<void>((resolve, reject) => {
       cancelOpen = () => reject(opts.signal?.reason ?? new DOMException("Open cancelled", "AbortError"));
       opts.signal?.addEventListener("abort", cancelOpen, { once: true });
-      if (opts.signal?.aborted) { cancelOpen(); return; }
       viewer.addOnceHandler("open", () => {
         if (!opts.onOpen) {
           resolve();
@@ -210,8 +204,7 @@ export async function openOsdViewer(
   } catch (e) {
     // Open failed: the mount rejects and the caller never gets a surface to destroy(), so release
     // the resources minted BEFORE the open here — the native-fetched image blob (else it orphans the
-    // full remote bytes) and the viewer itself (pre-existing leak on open-fail, closed in the same
-    // breath; both mounts now fail clean instead of leaving a dead viewer in the container).
+    // full remote bytes) and the viewer itself, so no dead viewer is left in the container.
     if (ownedBlobUrl) URL.revokeObjectURL(ownedBlobUrl);
     viewer.destroy();
     throw e;

@@ -44,7 +44,7 @@
 </script>
 
 <!-- Scrim + sheet as SIBLINGS (NoteLightbox pattern): clicks inside the sheet don't reach the scrim,
-     so no stopPropagation; the scrim is a click-to-close backdrop and Esc closes via the window. -->
+     so no stopPropagation; the scrim is a click-to-close backdrop and `use:dialog` owns Esc. -->
 <div class="sheet-scrim" role="presentation" onclick={onclose}></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-label={noteSurfaceName(eyebrow)} use:dialog={{ onclose }}>
   <button class="sheet-close" onclick={onclose} aria-label="Close reading sheet">×</button>
@@ -75,7 +75,7 @@
   .sheet-close:hover { color: var(--accent); background: var(--surface-paper-hover); }
   .sheet-close:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
   /* The reading measure and the scroll now live in NotePopup's `.sheet-size` — the shell only supplies
-     the paper and the box. (`.sheet-body` is gone with the sheet's own ProseCites.) */
+     the paper and the box. */
   @media (prefers-reduced-motion: reduce) {
     .sheet-close { transition: none; }
   }

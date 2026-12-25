@@ -144,8 +144,6 @@ const rightsOf = (m: RightsFields): RightsFields =>
 export const isBundledExample = (ex: WorkingExhibitMeta): boolean => ex.seedVersion !== undefined;
 
 export interface WorkingToLibraryOptions {
-  /** Library id for the projection. Default "demo" (what the Studio's publish projection uses). */
-  id?: string;
   /** Title when the author hasn't named the library. */
   fallbackTitle?: string;
   /** Include bundled EXAMPLE exhibits (a populated demo publish). Default false — a template is a
@@ -179,7 +177,7 @@ export function workingToLibrary(meta: WorkingLibraryMeta, opts: WorkingToLibrar
   const source = opts.includeTemplates ? meta.exhibits : meta.exhibits.filter((ex) => !isTemplate(ex));
   const title = meta.title ?? opts.fallbackTitle;
   return {
-    id: asLibraryId(opts.id ?? "demo"),
+    id: asLibraryId("demo"),
     ...(title !== undefined ? { title } : {}),
     ...(meta.summary ? { summary: meta.summary } : {}),
     ...rightsOf(meta),
@@ -269,8 +267,6 @@ export function libraryToWorking(library: Library): WorkingLibraryMeta {
 }
 
 export interface LoadWorkingOptions extends WorkingToLibraryOptions {
-  /** Working-store root directory name. Default `WORKING_PROJECT`. */
-  project?: string;
   /** Session identity for the log read (`AnnotationSession.load`). Read-only consumers keep the default. */
   editor?: ClientId;
 }
@@ -316,11 +312,10 @@ async function readExhibitLog(projectDir: FsDirectory, slug: string, _editor: Cl
  * fall back to published sources. NEVER creates: a read must not materialize an empty store.
  */
 export async function loadWorkingLibrary(fs: Filesystem, opts: LoadWorkingOptions = {}): Promise<WorkingLibrary | null> {
-  const project = opts.project ?? WORKING_PROJECT;
   let projectDir: FsDirectory;
   let meta: WorkingLibraryMeta;
   try {
-    projectDir = await (await fs.root()).getDirectory(project);
+    projectDir = await (await fs.root()).getDirectory(WORKING_PROJECT);
     const file = await projectDir.getFile("library.json");
     meta = JSON.parse(new TextDecoder().decode(await file.readable())) as WorkingLibraryMeta;
   } catch (error) {
@@ -343,12 +338,12 @@ export async function loadWorkingLibrary(fs: Filesystem, opts: LoadWorkingOption
   );
   for (const [id, log] of loaded) logs[id] = log;
   const getAsset = async (slug: string, name: string): Promise<ArrayBuffer | null> => {
-    const file = await tryResolveFile(fs, [project, "exhibits", slug, "assets", name]);
+    const file = await tryResolveFile(fs, [WORKING_PROJECT, "exhibits", slug, "assets", name]);
     if (file === null) return null; // not an imported asset (external URL) — publishLibrary leaves the source as-is
     return file.readable();
   };
   const getThumbnail = async (slug: string, name: string): Promise<ArrayBuffer | null> => {
-    const file = await tryResolveFile(fs, [project, "exhibits", slug, "assets-thumb", name]);
+    const file = await tryResolveFile(fs, [WORKING_PROJECT, "exhibits", slug, "assets-thumb", name]);
     if (file === null) return null; // no baked thumbnail for this asset — publishLibrary drops the ref
     return file.readable();
   };

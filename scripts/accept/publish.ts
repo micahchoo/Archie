@@ -11,10 +11,10 @@
 //   `bake-async.ts`                    — the WebP re-encode the web tier's `encodeImage` uses.
 //
 // TRANSCRIBED (~35 lines, from `apps/studio/src/publish-flows.svelte.ts`, cited inline):
-//   `tileObject` (:195-225) and `tierRun` (:334-363). Both live in a `.svelte.ts` rune module that a
-//   bare vite server cannot evaluate; `scripts/perf/publishbench.ts:84` transcribes the same
-//   `tileObject` for the same reason and says so. The transcription is line-for-line, so a drift
-//   between this harness and the app is a diff away from being visible.
+//   `tileObject`, `tierEncoders` and `tierRun`. All live in a `.svelte.ts` rune module that a bare
+//   vite server cannot evaluate; `scripts/perf/publishbench.ts:84` transcribes the same `tileObject`
+//   for the same reason and says so. The copy of `tierRun` omits `resolveVideoEncoder()`, because the
+//   corpus has no video.
 import { publishLibrary } from "../../packages/render-core/src/publish/site.ts";
 import { MemoryFilesystem } from "../../packages/render-core/src/fs/memory.ts";
 import { sliceToDziAuto } from "../../apps/studio/src/dzi-slice-pool.ts";
@@ -45,7 +45,7 @@ declare global { interface Window { __VIEWER_FILES__?: string[] } }
 const gb = (n: number) => `${(n / 1e9).toFixed(3)} GB`;
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-// ── publish-flows.svelte.ts:195-225, transcribed ────────────────────────────────────────────────
+// ── `tileObject` from publish-flows.svelte.ts, transcribed ──────────────────────────────────────
 const TILE_MIN_EDGE = 4096; // publish-flows.svelte.ts:195
 const tileObject = async (_slug: string, name: string, bytes: ArrayBuffer | Blob) => {
   let bmp: ImageBitmap;
@@ -65,7 +65,7 @@ const tileObject = async (_slug: string, name: string, bytes: ArrayBuffer | Blob
   return await sliceToDziAuto(blob, width, height, `${name}_files`, mime);
 };
 
-// publish-flows.svelte.ts:311-315 — the web tier's WebP re-encode, reusing the ingest bake's
+// `tierEncoders` from publish-flows.svelte.ts — the web tier's WebP re-encode, reusing the ingest bake's
 // process-wide worker pool rather than opening a second one.
 const tierEncoders: TierEncoders = {
   encodeImage: async (src, maxDim, quality) => (await bakeDisplayMasterAsync(src, { maxDim, mime: "image/webp", quality })).blob,
@@ -95,7 +95,7 @@ async function main() {
   const readAssetBlob = readFrom("assets");
   const readThumbBytes = readFrom("assets-thumb");
 
-  // ── publish-flows.svelte.ts:334-363, transcribed ──────────────────────────────────────────────
+  // ── `tierRun` from publish-flows.svelte.ts, transcribed ───────────────────────────────────────
   function tierRun(tier: QualityTier, lib: typeof library) {
     resetTierFallbacks();
     const caps = capsFor(tierEncoders);
@@ -116,12 +116,6 @@ async function main() {
   // The embed bundle, so the published tree carries its OWN viewer (Archie-e09d) — which is what
   // makes `scripts/drive-published-tree.mjs` able to drive the artifact at all.
   const viewerNames = window.__VIEWER_FILES__ ?? [];
-  // `ViewerBundleFiles` is `ReadonlyMap<string, string | ArrayBuffer | Blob>` (site.ts:215) — and the
-  // union is load-bearing rather than decorative. A `Uint8Array` here is accepted by every backend's
-  // own `write` and then dies in `HashingFilesystem`'s (`fs/hashing.ts:170-173`), which normalises
-  // exactly those three and calls `.arrayBuffer()` on anything else. So it fails ONLY when
-  // `fixity: true`, only at the very last write of a publish, after the whole tree is already on
-  // disk. Measured here as `TypeError: data.arrayBuffer is not a function`. Hand it a Blob.
   const getViewerBundle = async () => {
     const m = new Map<string, Blob>();
     for (const n of viewerNames) {

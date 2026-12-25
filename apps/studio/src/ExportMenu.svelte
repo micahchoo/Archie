@@ -7,9 +7,8 @@
   // interleaving them is what made the wall unreadable. The site half is SetupFlow/PublishSheet; this
   // is everything you can walk away with as a file.
   //
-  // Every row here routes to a handler that ALREADY EXISTED on the wall — this component moved the
-  // choosing, not the doing. The sinks (publish-flows' downloadProjectZip / exportSelfContained /
-  // writeToFolder / depositBag) are untouched.
+  // This component only chooses; publish-flows does the work (downloadProjectZip / exportSelfContained /
+  // writeToFolder / depositBag).
   import { humanBytes } from "./archive-probe.js";
   import type { ArchiveProbe } from "./archive-probe.js";
   import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";

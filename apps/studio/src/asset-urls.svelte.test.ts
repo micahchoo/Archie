@@ -31,7 +31,6 @@ describe("asset-urls — eager thumb wave (resolveThumbs)", () => {
     const { deps } = makeDeps(new Set(["s/a"])); // only o1's asset has a baked thumb
     const a = createAssetUrls(deps);
     await a.resolveThumbs("s", [asset("o1", "a"), asset("o2", "b"), remote("o3", "https://iiif/x")]);
-    expect(a.ready).toBe(true);
     expect(a.thumbFor("o1")).toMatch(/^t:s\/a/); // baked thumb
     expect(a.thumbFor("o2")).toMatch(/^m:s\/b/); // no thumb → master fallback (rail plate)
     expect(a.thumbFor("o3")).toBe(""); // non-asset: not in the maps
@@ -63,7 +62,6 @@ describe("asset-urls — on-demand master (ensureMaster / canvasSource / sourceR
     const a = createAssetUrls(deps);
     const o1 = asset("o1", "a");
     await a.ensureMaster("s", o1);
-    expect(a.masterReady).toBe(true);
     expect(a.canvasSource("s", o1)).toMatch(/^m:s\/a/);
     expect(a.sourceReadyFor("s", o1)).toBe(true);
   });
@@ -217,7 +215,6 @@ describe("asset-urls — ingest seams (seedMaster / setPlate) and teardown (revo
     expect(live.size).toBeGreaterThan(0);
     a.revokeAll();
     expect(live.size).toBe(0);
-    expect(a.ready).toBe(false);
     expect(a.thumbFor("o1")).toBe("");
   });
 });

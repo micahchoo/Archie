@@ -1,8 +1,8 @@
 /* Archie design tokens — "Verdant Clearing" reskin (Sweat Sessions After, design/design.md v0.4).
    Sun-dappled clearing: parchment ground, forest-shade gradient, soft-focus blur depth (NO hard
    shadow — kept from Soft Static), moss ink, emerald signal + golden-amber second voice. Three
-   voices: Vinque Antique (ornate display) / LARAZ (clean body) / LARAZ (quiet chrome), with FOP VHS
-   reserved for the wordmark/marquee. Semantic token NAMES preserved so component refs resolve.
+   voices: FOP VHS (leads display) / Vinque Antique (ornate second display) / LARAZ (body and quiet
+   chrome). Semantic token NAMES preserved so component refs resolve.
 
    THIS IS THE SHARED TOKEN LAYER (Archie-52a9 / Archie-c314 / Archie-ecf4). It lives in render-core —
    layer zero, below every consumer — because it has THREE consumers and only two of them are apps:
@@ -37,14 +37,7 @@
 :root {
  /* ── Palette (Verdant Clearing — names kept for resolution; values now green) ── */
  --blush: #E9EEDF;
- --rose-fog: #CDD8C2;
- --lilac-mist: #C8D5C0;
- --glow-coral: #84B894;
- --ember: #3A8C5D;
  --mist-blue: #6B7D6A;
- --deep-slate: #2D5F3A;
- --signal-orange: #3A8C5D;
- --cord-blue: #C9A96E;
  --clay-line: #2D5F3A;
  --moss-shadow: #1A3C23;
  --paper: #F7F4EC;
@@ -89,11 +82,9 @@
  --accent-2-muted: rgba(154, 123, 57, 0.14);
  --accent-2-paper: #836425;
  --accent-2-paper-hover: #72571F;
- --accent-2-paper-muted: rgba(154, 123, 57, 0.12);
 
  /* ── Accent (tertiary) — hunter (deep green line-art, subtle highlights) ── */
  --accent-3: #2D5F3A;
- --accent-3-hover: #366E45;
  --accent-3-muted: rgba(45, 95, 58, 0.12);
 
  /* ── Semantic — kept distinct from the emerald accent / amber link ── */
@@ -105,8 +96,6 @@
  /* warm rust — errors stay red */
 
  /* ── Typography (Verdant — FOP VHS leads display, Vinque second fiddle, LARAZ body/chrome) ── */
- --font-marquee: "FOP VHS", "Arial Black", sans-serif;
- /* glitch display — wordmark / hero marquee */
  --font-display: "FOP VHS", "Arial Black", sans-serif;
  /* PRIMARY display — all headings & titles (FOP VHS leads) */
  --font-display-2: "Vinque Antique", Georgia, serif;
@@ -123,15 +112,8 @@
  --text-ui-md: 0.75rem;
 
  /* ── Type scale (prose) — descriptive copy and note bodies ──
-     Promoted from studio's copy (Archie-ecf4). They read as authoring-only and are not: the READING
-     surface hardcodes these exact two sizes and never names them. Prose sites only, counted by opening
-     each one — 1.0625rem ×7: Gallery.svelte:216, Reader.svelte:779, NarrativeReader.svelte:958 and
-     :1045, NoteLightbox.svelte:117, SearchOverlay.svelte:131, MediaPlayer.svelte:614; 0.95rem ×2:
-     Reader.svelte:799 (.object-summary), SearchOverlay.svelte:161 (.finder-empty). The viewer's three
-     OTHER 0.95rem literals — SidebarObjectNav.svelte:127, NarrativeReader.svelte:1017,
-     NotePopup.svelte:194 — are glyph/icon sizing that happens to share the number and are NOT evidence
-     for this token; don't fold them in when someone eventually converts the literals.
-     So: one prose scale that only one of two apps had a name for — accidental divergence, not genuine. */
+     Shared by both apps; the viewer still hardcodes these two sizes. Its 0.95rem on glyphs and icons
+     (.mark, .grid-mark, .np-icon) is not prose, so do not convert those to --text-note. */
  --text-lede: 1.0625rem;
  /* intro/lede + summary copy — one step above body, NOT display-size */
  --text-note: 0.95rem;
@@ -148,21 +130,10 @@
  --space-10: 40px;
  --space-12: 48px;
 
- /* ── The chrome-reservation coordinate system, RETIRED 2026-07-26 ──
-     Five tokens lived here — `--topbar-h`, `--scrim-top`, `--pane-top`, `--strip-h`, `--finder-h` — and
-     every one of them existed because a bar floated over a reading surface and something else had to
-     know how tall it was. `--topbar-h` was the fixed top bar's height (six sites had hardcoded 3.25rem
-     and drifted); `--scrim-top` was the wash that made that bar legible over an arbitrary deep-zoom
-     image; `--pane-top` was what paper panels padded by to keep their headers out from under it;
-     `--strip-h` was the filmstrip's LIVE measured height, republished on every resize because the band
-     is content-driven; `--finder-h` was the finder pill's footprint, which the narrative spine had to
-     reserve at the bottom of its scroll.
-     ADR-0019's layout row deleted the premise: chrome docks OUT of the canvas, as flow siblings, so
-     nothing overlaps and nothing needs to know anyone else's height. A token that only exists to let
-     one surface clear another is a reservation model in disguise; do not reintroduce one. If a new
-     surface seems to need it, the surface is in the wrong place.
-     (`--scrim-dim` below is unrelated and stays: it is a MODAL backdrop, and a modal deliberately
-     takes over the surface rather than sharing it.) */
+ /* ADR-0019: chrome docks OUT of the canvas as flow siblings, so no surface needs another surface's
+     height. Do not add a token that lets one surface clear another; if a surface seems to need one, it
+     is in the wrong place. (--scrim-dim below is unrelated: a modal backdrop takes over the surface
+     on purpose.) */
  /* Modal backdrop dim (reading sheet, lightbox): the Verdant moss dusk, matching --shadow-lift-* — was a
      pre-Verdant mauve rgba(59,49,56,…) that cast a cool-purple wash behind the warm-paper focus surfaces.
      Both surfaces use it — viewer: CitePanel/NoteLightbox/ReadingSheet/SearchOverlay; studio:
@@ -244,10 +215,6 @@ body {
  letter-spacing: 0.26em;
  text-transform: uppercase;
  /* 0.70 (was 0.55): at 12px uppercase + heavy tracking the eyebrow is the most-repeated label on both
-     surfaces; 0.55 alpha forest on cream sat ~3:1. One edit lifts every eyebrow to a readable quiet.
-     Studio ran at 0.55 until 2026-07-27 — the fix landed in the reader's copy of this file and simply
-     never reached the author's. Measured on the running app: studio's exhibit eyebrow computed
-     rgba(26, 60, 35, 0.55) before unification and rgba(26, 60, 35, 0.7) after. That one number is the
-     whole argument for not having two copies. */
+     surfaces; 0.55 alpha forest on cream sat ~3:1. One edit lifts every eyebrow to a readable quiet. */
  color: rgba(26, 60, 35, 0.70);
 }

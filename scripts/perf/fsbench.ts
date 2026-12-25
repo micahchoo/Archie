@@ -136,8 +136,7 @@ async function freshOpfs(): Promise<Filesystem> {
 }
 
 function nullSink() {
-  let bytes = 0;
-  return { sink: { write: async (c: Uint8Array) => { bytes += c.byteLength; }, close: async () => {} }, total: () => bytes };
+  return { write: async () => {}, close: async () => {} };
 }
 
 // ── the autosave flow (Archie-b5c2) ───────────────────────────────────────────────────────────────
@@ -266,7 +265,7 @@ async function main() {
 
   const backends: [string, () => Promise<Filesystem>][] = [
     ["opfs (folder publish sink)", freshOpfs],
-    ["zip-stream (.archie.zip sink)", async () => new ZipStreamFilesystem(nullSink().sink)],
+    ["zip-stream (.archie.zip sink)", async () => new ZipStreamFilesystem(nullSink())],
     ["memory (scheduling floor)", async () => new MemoryFilesystem()],
   ];
 

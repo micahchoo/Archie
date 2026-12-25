@@ -15,8 +15,8 @@ export interface EmbedHeightMessage {
   type: typeof EMBED_HEIGHT_MESSAGE;
   /** Rendered content height in CSS px (integer) — the height the parent should give the iframe. */
   height: number;
-  /** Discriminator for a page with several embeds: the element's `id`, else its `src`, else "". The
-   *  recommended parent snippet matches by `event.source` (robust); `id` is a convenience/label. */
+  /** Discriminator for a page with several embeds: the element's `id`, else "" (never `src`, which
+   *  may be private to the wrapper page). The recommended parent snippet matches by `event.source` (robust); `id` is a convenience/label. */
   id: string;
 }
 

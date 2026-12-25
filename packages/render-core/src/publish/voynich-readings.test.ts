@@ -8,10 +8,7 @@ import type { AnnotationLog, W3CSpecificResource } from "../wadm/types.js";
 
 // PHASE 5 (content) — the Voynich reconceived as a genuinely-plural Readings exhibit, authored as a
 // real source Library and proven through the published engine (ADR-0007 / strategy Phase 5). Grounded:
-// real Beinecke MS 408 IIIF image + the documented competing readings (Cipher / Hoax / Natural-language). This is the
-// CONTENT + end-to-end proof; the viewer LEGEND (Phase 3) + Studio panel (Phase 4) are browser-verify-owed.
-// NB: scoped to one real folio "as you see fit" — only one Beinecke image id is research-verified
-// (1006074); scaling to more folios = pulling more ids from the live manifest (a content step, not code).
+// real Beinecke MS 408 IIIF image + the documented competing readings (Cipher / Hoax / Natural-language).
 
 const scholar = asClientId("scholar-a");
 const BASE = "https://u.gh.io/voynich-lib/";
@@ -91,7 +88,7 @@ describe("Phase 5 — the Voynich publishes as a genuinely-plural Readings exhib
     expect(hasPaleographyTag).toBe(true); // apparatus = an additive Tag (Frame C), living in the base
   });
 
-  it("the manifest exposes base + both readings as separate AnnotationPages (Mirador-toggleable)", async () => {
+  it("the manifest exposes base + all three readings as separate AnnotationPages (Mirador-toggleable)", async () => {
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, library, (id) => (id === "voynich" ? buildLog() : []), { baseUrl: BASE });
     const manifest = await readJson(fs, "voynich", "manifest.json");

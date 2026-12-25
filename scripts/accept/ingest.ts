@@ -23,7 +23,7 @@
 // 1,000-file folder onto the running Studio. The serial loop shape, the per-file work, and the byte
 // writes are the shipped ones; the `<input webkitdirectory>` pick, `createImportRunTracker`'s
 // progress arbitration, and the Svelte re-render storm that a 1,000-object `library.json` provokes
-// are NOT exercised here. `thousand-ui.mjs` attacks that half separately.
+// are NOT exercised here.
 import { downscaleIfNeededAsync, bakeThumbnailAsync, bakeFallbackCount } from "../../apps/studio/src/bake-async.ts";
 import { transcodeTiff, isTiffMime } from "../../apps/studio/src/tiff-transcode.ts";
 import { inferredMime, isImportableMedia } from "../../apps/studio/src/folder-import.ts";

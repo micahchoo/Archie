@@ -1,7 +1,6 @@
 <script lang="ts">
   // A note's media as sized-down clickable tiles (CONTEXT §"Local view loop"): image thumbnail,
-  // video poster, audio waveform — all open the lightbox. Used in Reader's detail + NarrativeReader's
-  // popup so every kind appears "the same way".
+  // video poster, audio waveform — all open the lightbox.
   import type { NoteMediaItem } from "@render/core";
 
   let { media = [], onopen }: { media: NoteMediaItem[]; onopen: (index: number) => void } = $props();

@@ -27,18 +27,13 @@ const SCHEMA_MARKER = ".bake-schema";
 
 /** Write the current bake-schema version into `dir`. No-op if dir is null. */
 async function writeBakeSchema(dir: FsDirectory | null): Promise<void> {
- if (!dir) return;
- const fh = await dir.getFile(SCHEMA_MARKER, { create: true });
- const w = await fh.writable();
- await w.write(new Blob([JSON.stringify({ version: BAKE_SCHEMA_VERSION })], { type: "application/json" }));
- await w.close();
+ await writeInto(dir, SCHEMA_MARKER, new Blob([JSON.stringify({ version: BAKE_SCHEMA_VERSION })], { type: "application/json" }));
 }
 
-/** True if `dir`'s bake-schema marker matches the current version, or dir is null (no assets to
- *  invalidate), or the marker is absent (pre-schema assets — fine, current format). False ONLY
- *  when the marker EXISTS but has a DIFFERENT version → cached assets are stale → regenerate. */
-async function bakeSchemaMatches(dir: FsDirectory | null): Promise<boolean> {
- if (!dir) return true;
+/** True if `dir`'s bake-schema marker matches the current version, or the marker is absent
+ *  (pre-schema assets — fine, current format). False ONLY when the marker EXISTS but has a
+ *  DIFFERENT version → cached assets are stale → regenerate. */
+async function bakeSchemaMatches(dir: FsDirectory): Promise<boolean> {
  try {
   const fh = await dir.getFile(SCHEMA_MARKER);
   const raw = new TextDecoder().decode(await fh.readable());
@@ -187,8 +182,7 @@ async function openAssetFileForDisplay(slug: string, name: string, sub: string):
  *  bytes once (see the module note); caller revokes the URL. */
 async function blobUrlFrom(h: FsFile, name: string): Promise<string> {
  const bytes = await h.readable();
- const type = mimeFromName(name);
- return URL.createObjectURL(type ? new Blob([bytes], { type }) : new Blob([bytes]));
+ return URL.createObjectURL(new Blob([bytes], { type: mimeFromName(name) }));
 }
 
 /** Byte size of a stored asset — METADATA ONLY (a stat; never reads the bytes). 0 if absent or unreadable.

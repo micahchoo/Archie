@@ -38,8 +38,8 @@ async function placedNotes(baseURL: string): Promise<{ notes: PlacedNote[]; tota
   };
   const first = (l?: Record<string, string[]>): string => (l ? (Object.values(l)[0]?.[0] ?? "") : "");
 
-  // canvas id → section title. The spine may in principle revisit a canvas; if it did here, the app
-  // would (correctly) name no section, so assert the 1:1 the fixture actually has rather than trust it.
+  // canvas id → section title. A canvas shown by two sections has no sole owner, so the app (correctly)
+  // names no section for it: it gets no title here and its notes are skipped as probes.
   const sectionOfCanvas = new Map<string, string>();
   const seen = new Set<string>();
   for (const s of manifest.structures ?? []) {

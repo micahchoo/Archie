@@ -56,12 +56,9 @@ describe("mapLimit", () => {
 
     // The pin: not a single item past the initially-started LIMIT ever ran.
     expect([...started].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(started.some((i) => i >= LIMIT)).toBe(false);
   });
 
-  it("propagates a rejection even when fn throws `undefined` (boolean sentinel, not `failure === undefined`)", async () => {
-    // Guards the fix's use of a separate `failed` flag: `throw undefined` is legal, so a `failure === undefined`
-    // sentinel would swallow it. This must still reject.
+  it("propagates a rejection even when fn throws `undefined`", async () => {
     await expect(
       mapLimit([1, 2, 3], 2, async (n) => {
         if (n === 2) throw undefined;

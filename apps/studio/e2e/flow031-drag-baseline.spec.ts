@@ -5,11 +5,8 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 test("FLOW-031 drops a supported image onto the selected owned exhibit", async ({ page }) => {
   await page.goto("/studio/#/voynich-rosettes/o/ex-voynich.o9");
   await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
-  const keepCopy = page.getByRole("button", { name: "Keep a copy" });
-  if (await keepCopy.count()) {
-    await keepCopy.click();
-    await expect(page).toHaveURL(/voynich-rosettes-copy/);
-  }
+  await page.getByRole("button", { name: "Keep a copy" }).click();
+  await expect(page).toHaveURL(/voynich-rosettes-copy/);
   await page.goto("/studio/#/voynich-rosettes-copy/o/ex-voynich.o9");
   await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
   await page.locator("main").evaluate((el, bytes) => {

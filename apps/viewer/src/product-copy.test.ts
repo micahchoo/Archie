@@ -43,14 +43,6 @@ describe("noteSurfaceName — the card and the sheet are the SAME note (V64)", (
     expect(noteSurfaceName("Herbal, f1r")).toBe("Note — Herbal, f1r");
   });
 
-  it("is one function, so the two surfaces cannot disagree", () => {
-    // V64 was the bare literal "Note" on the sheet against "Note — <object>" on the card. The guard
-    // that matters is that ONE call produces both; this pins the value that call returns.
-    const eyebrow = "The Rosettes · f86v";
-    expect(noteSurfaceName(eyebrow)).toBe(noteSurfaceName(eyebrow));
-    expect(noteSurfaceName(eyebrow)).toContain(eyebrow);
-  });
-
   it("degrades to the bare noun when there is no eyebrow to carry", () => {
     expect(noteSurfaceName("")).toBe("Note");
   });

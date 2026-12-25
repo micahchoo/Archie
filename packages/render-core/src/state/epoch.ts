@@ -92,7 +92,7 @@ const listeners = new Set<EpochListener>();
  * Run `fn` once after every committed change (one call per root `transact`, one per bare
  * `atom.set` outside a transaction). Returns an unsubscribe function.
  *
- * This is the seam a UI framework binds to — see `state/README` note in `index.ts`. It is
+ * This is the seam a UI framework binds to — see "USING IT FROM A FRAMEWORK" in `index.ts`. It is
  * deliberately the ONLY push in the layer.
  */
 export function onEpochChange(fn: EpochListener): () => void {

@@ -7,7 +7,7 @@
 //   • a foreign / unknown Content State degrades upward (→ null ⇒ gallery)
 //   • a malformed / garbage iiif-content is rejected gracefully (→ null, no throw)
 import { describe, it, expect } from "vitest";
-import { encodeContentState, type PortableExhibit, type ExhibitsJson, type SelectorRef } from "@render/core";
+import { encodeContentState, type PortableExhibit, type ExhibitsJson } from "@render/core";
 import {
   parseContentStateTarget,
   matchContentStateInExhibit,
@@ -48,15 +48,10 @@ function gallery(): ExhibitsJson {
   } as unknown as ExhibitsJson;
 }
 
-/** Encode a Content State via the DONOR codec (deeplink.ts) — real format, not a hand-rolled blob. */
-function cs(annotationId: string, canvasId: string, selector: SelectorRef): string {
-  return encodeContentState(annotationId, canvasId, selector);
-}
-
 // =====================================================================================================
-describe("parseContentStateTarget — decode + structural recovery (the donor gate + the IRI it drops)", () => {
+describe("parseContentStateTarget — resource IRI + fragment from the codec", () => {
   it("recovers the Canvas IRI (target.source) and an xywh fragment from the selector", () => {
-    const enc = cs("anno-1", CANVAS_IMG, { type: "FragmentSelector", value: "xywh=pixel:10,20,30,40" });
+    const enc = encodeContentState("anno-1", CANVAS_IMG, { type: "FragmentSelector", value: "xywh=pixel:10,20,30,40" });
     expect(parseContentStateTarget(enc)).toEqual({
       resourceIri: CANVAS_IMG,
       fragment: { kind: "xywh", value: "pixel:10,20,30,40" },
@@ -64,7 +59,7 @@ describe("parseContentStateTarget — decode + structural recovery (the donor ga
   });
 
   it("recovers a temporal (t=) fragment", () => {
-    const enc = cs("anno-2", CANVAS_AV, { type: "FragmentSelector", value: "t=12.5,30" });
+    const enc = encodeContentState("anno-2", CANVAS_AV, { type: "FragmentSelector", value: "t=12.5,30" });
     expect(parseContentStateTarget(enc)).toEqual({
       resourceIri: CANVAS_AV,
       fragment: { kind: "t", value: "12.5,30" },
@@ -72,13 +67,13 @@ describe("parseContentStateTarget — decode + structural recovery (the donor ga
   });
 
   it("a selector with no value (point/svg) → resource IRI, no fragment (whole object)", () => {
-    const enc = cs("anno-3", CANVAS_IMG, { type: "SvgSelector" });
+    const enc = encodeContentState("anno-3", CANVAS_IMG, { type: "SvgSelector" });
     expect(parseContentStateTarget(enc)).toEqual({ resourceIri: CANVAS_IMG });
   });
 
   it("a Manifest-IRI Content State recovers the manifest IRI (no object yet)", () => {
     // No fragment selector type still gates as a string; use a bare FragmentSelector with no value.
-    const enc = cs("anno-4", MANIFEST, { type: "FragmentSelector" });
+    const enc = encodeContentState("anno-4", MANIFEST, { type: "FragmentSelector" });
     expect(parseContentStateTarget(enc)).toEqual({ resourceIri: MANIFEST });
   });
 
@@ -88,10 +83,6 @@ describe("parseContentStateTarget — decode + structural recovery (the donor ga
     // valid base64url of a NON-annotation JSON → the donor gate rejects it
     const notAnno = btoa(encodeURIComponent(JSON.stringify({ type: "Manifest" }))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     expect(parseContentStateTarget(notAnno)).toBeNull();
-  });
-
-  it("rejects a non-string input gracefully (defensive — attribute could be coerced)", () => {
-    expect(parseContentStateTarget(undefined as unknown as string)).toBeNull();
   });
 
   it("recovers a fragment from the target.id #tail when the selector carries none — the SHARED head-parser", () => {
@@ -165,23 +156,23 @@ describe("contentStateMatchToRoute — match → internal ViewerRoute (feeds res
 
 // =====================================================================================================
 describe("resolveContentState — the full pipeline with degrade-upward (ADR-0021)", () => {
-  const loader = (slug: string): Promise<PortableExhibit | null> =>
-    Promise.resolve(slug === "voynich" ? exhibit() : null);
+  const loader = (slug: string): Promise<PortableExhibit> =>
+    slug === "voynich" ? Promise.resolve(exhibit()) : Promise.reject(new Error("unknown slug"));
 
   it("a Content State referencing a known canvas (+xywh) resolves to the right object + region", async () => {
-    const enc = cs("anno-1", CANVAS_IMG, { type: "FragmentSelector", value: "xywh=pixel:10,20,30,40" });
+    const enc = encodeContentState("anno-1", CANVAS_IMG, { type: "FragmentSelector", value: "xywh=pixel:10,20,30,40" });
     expect(await resolveContentState(enc, gallery(), loader)).toEqual({
       view: "exhibit", slug: "voynich", objectId: "obj-img", xywh: "pixel:10,20,30,40",
     });
   });
 
   it("a Manifest-only Content State resolves to the exhibit (slug, no object)", async () => {
-    const enc = cs("anno-4", MANIFEST, { type: "FragmentSelector" });
+    const enc = encodeContentState("anno-4", MANIFEST, { type: "FragmentSelector" });
     expect(await resolveContentState(enc, gallery(), loader)).toEqual({ view: "exhibit", slug: "voynich" });
   });
 
   it("a FOREIGN Content State (no loaded exhibit owns the IRI) degrades upward → null (gallery)", async () => {
-    const enc = cs("anno-x", "https://elsewhere.org/iiif/x/canvas/z", { type: "FragmentSelector", value: "xywh=pixel:0,0,1,1" });
+    const enc = encodeContentState("anno-x", "https://elsewhere.org/iiif/x/canvas/z", { type: "FragmentSelector", value: "xywh=pixel:0,0,1,1" });
     expect(await resolveContentState(enc, gallery(), loader)).toBeNull();
   });
 
@@ -190,13 +181,9 @@ describe("resolveContentState — the full pipeline with degrade-upward (ADR-002
   });
 
   it("an exhibit that fails to load doesn't sink the resolve — a later exhibit still matches", async () => {
-    const enc = cs("anno-1", CANVAS_IMG, { type: "FragmentSelector", value: "xywh=pixel:1,1,1,1" });
-    const flaky = (slug: string): Promise<PortableExhibit | null> => {
-      if (slug === "other") return Promise.reject(new Error("boom"));
-      return Promise.resolve(slug === "voynich" ? exhibit() : null);
-    };
+    const enc = encodeContentState("anno-1", CANVAS_IMG, { type: "FragmentSelector", value: "xywh=pixel:1,1,1,1" });
     // gallery order puts voynich first, so add a gallery that tries "other" first to exercise the catch
     const g = { ...gallery(), exhibits: [{ slug: "other", title: "Other", order: 0 }, { slug: "voynich", title: "Voynich", order: 1 }] } as unknown as ExhibitsJson;
-    expect(await resolveContentState(enc, g, flaky)).toEqual({ view: "exhibit", slug: "voynich", objectId: "obj-img", xywh: "pixel:1,1,1,1" });
+    expect(await resolveContentState(enc, g, loader)).toEqual({ view: "exhibit", slug: "voynich", objectId: "obj-img", xywh: "pixel:1,1,1,1" });
   });
 });

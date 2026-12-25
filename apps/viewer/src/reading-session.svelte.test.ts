@@ -95,7 +95,7 @@ describe("the wall-text threshold machine", () => {
   });
 
   it("General notes (null) is never wall-texted — it is not a Reading (amendment 2)", () => {
-    const { session, load } = make();
+    const { session, load } = make(memStore());
     load(EXHIBIT);
     session.openReading(null);
     expect(session.activeReading).toBeNull();
@@ -103,28 +103,28 @@ describe("the wall-text threshold machine", () => {
   });
 
   it("a reading with nothing to say (no prose, no description) raises nothing", () => {
-    const { session, load } = make();
+    const { session, load } = make(memStore());
     load(EXHIBIT);
     session.openReading("mute");
     expect(session.wallReading).toBeNull();
   });
 
   it("an unknown id degrades to silence, never an error", () => {
-    const { session, load } = make();
+    const { session, load } = make(memStore());
     load(EXHIBIT);
     session.openReading("gone");
     expect(session.wallReading).toBeNull();
   });
 
   it("the A0 note-arrival seam assigns activeReading DIRECTLY — never raises the wall text (by design)", () => {
-    const { session, load } = make();
+    const { session, load } = make(memStore());
     load(EXHIBIT);
     session.activeReading = "cipher"; // arriveAtNote's assignment, not the legend's radio
     expect(session.wallReading).toBeNull();
   });
 
   it("raises nothing before the exhibit loads (data null → empty readings)", () => {
-    const { session } = make();
+    const { session } = make(memStore());
     session.openReading("cipher");
     expect(session.wallReading).toBeNull();
   });

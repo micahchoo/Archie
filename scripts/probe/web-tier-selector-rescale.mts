@@ -33,7 +33,7 @@ import { createServer } from "node:http";
 import { readFile, readdir, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { deflateSync } from "node:zlib";
+import { crc32, deflateSync } from "node:zlib";
 import path from "node:path";
 import {
   MemoryFilesystem, publishLibrary, collectFiles, appendNew, asClientId, asLibraryId, asExhibitId, asObjectId,
@@ -93,7 +93,7 @@ function png(width: number, height: number, box: { x: number; y: number; w: numb
     len.writeUInt32BE(body.length);
     const typed = Buffer.concat([Buffer.from(type, "ascii"), body]);
     const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(crc32(typed) >>> 0);
+    crc.writeUInt32BE(crc32(typed));
     return Buffer.concat([len, typed, crc]);
   };
   const ihdr = Buffer.alloc(13);
@@ -107,21 +107,6 @@ function png(width: number, height: number, box: { x: number; y: number; w: numb
     chunk("IDAT", deflateSync(raw, { level: 6 })),
     chunk("IEND", Buffer.alloc(0)),
   ]);
-}
-
-const CRC_TABLE = (() => {
-  const t = new Int32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c;
-  }
-  return t;
-})();
-function crc32(buf: Buffer): number {
-  let c = -1;
-  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
-  return c ^ -1;
 }
 
 // ------------------------------------------------------------------ bake the web-tier tree

@@ -83,9 +83,6 @@ describe("view-prefs — overviewDensity", () => {
     // both fields present for each density (lockstep — a caller can't set one and forget the other)
     expect(comfy).toEqual({ minCol: "12.5rem", intrinsic: "15.5rem" });
     expect(compact).toEqual({ minCol: "9rem", intrinsic: "12rem" });
-    // compact packs more (smaller column) AND reserves a shorter row — the two never diverge in direction
-    expect(parseFloat(compact.minCol)).toBeLessThan(parseFloat(comfy.minCol));
-    expect(parseFloat(compact.intrinsic)).toBeLessThan(parseFloat(comfy.intrinsic));
   });
 });
 

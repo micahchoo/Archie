@@ -129,9 +129,7 @@ describe("TauriFilesystem hardening", () => {
     for await (const e of rootDir.entries()) names.push(e.name);
     expect(names.some((n) => n.includes(".tmp-"))).toBe(false); // committed, no temp left behind
     const round = new Uint8Array(await (await rootDir.getFile("big.bin")).readable());
-    expect(round.byteLength).toBe(bytes.byteLength);
-    expect(round[0]).toBe(bytes[0]);
-    expect(round[299_999]).toBe(bytes[299_999]);
+    expect(Buffer.compare(round, bytes)).toBe(0);
   });
 
   it("getFile() is LAZY — a stat for the size, ZERO content reads until the bytes are consumed", async () => {

@@ -69,36 +69,18 @@ const { check, finish } = createChecklist({
 // share. Both modes walk their backend through the seam, so absence classifies by the canonical
 // `isNotFound` in exactly one place.
 // ---------------------------------------------------------------------------
-let httpFs: Filesystem | undefined;
-let nodeFs: NodeFilesystem | undefined;
-let readRaw: (path: string) => Promise<Uint8Array | null>;
+const fs: Filesystem = isUrl ? new HttpFilesystem(base) : new NodeFilesystem(base);
 
-if (isUrl) {
-  // The REAL backend — same class the embed/viewer use for a hosted tree.
-  httpFs = new HttpFilesystem(base);
-  readRaw = async (path: string): Promise<Uint8Array | null> => {
-    const parts = path.split("/");
-    let dir = await httpFs!.root();
-    for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!);
-    const file = await dir.getFile(parts[parts.length - 1]!);
-    try {
-      return new Uint8Array(await file.readable());
-    } catch (e) {
-      if (isNotFound(e)) return null;
-      throw e;
-    }
-  };
-} else {
-  // Local-dir mode: the REAL node:fs directory backend, driven the same way the http mode drives
-  // its backend. JSON reads compose `fsJsonSource(nodeFs)` below — the literal code the viewer
-  // runs; these raw byte reads (index.html, the fixity sweep) walk the same seam instance rather
-  // than a second node:fs path, so absent-vs-failed is classified by the one `isNotFound`.
-  nodeFs = new NodeFilesystem(base);
-  readRaw = async (path: string): Promise<Uint8Array | null> => {
-    const file = await tryResolveFile(nodeFs!, path.split("/"));
-    if (file === null) return null;
+async function readRaw(path: string): Promise<Uint8Array | null> {
+  const file = await tryResolveFile(fs, path.split("/"));
+  if (file === null) return null;
+  try {
     return new Uint8Array(await file.readable());
-  };
+  } catch (e) {
+    // HttpFilesystem handles are lazy, so a 404 appears in readable(), not in the walk.
+    if (isNotFound(e)) return null;
+    throw e;
+  }
 }
 
 async function readRawText(path: string): Promise<string | null> {
@@ -117,7 +99,7 @@ async function tryReadText(path: string): Promise<{ ok: true; text: string | nul
   }
 }
 
-const src: JsonSource = isUrl ? fsJsonSource(httpFs!) : fsJsonSource(nodeFs!);
+const src: JsonSource = fsJsonSource(fs);
 
 // ---------------------------------------------------------------------------
 // 1. Marker present + valid (ADR-0020), STRICT.
@@ -271,22 +253,10 @@ check(true, "library: total annotation heads across all exhibits", String(librar
 //    what this scans: the marker, the gallery, every exhibit's manifest + static page, and the
 //    library landing page.
 //
-//    THE LABEL SAYS THAT, AND USED NOT TO (Archie-fde8, corrected 2026-07-27). It read "no
-//    occurrences anywhere in the served tree" while the detail beside it admitted a 5-file scan of a
-//    438-file tree — a check whose name claimed the whole artifact and whose measurement covered
-//    1%. The `8d3d` agent then measured **4 real `archie.demo` occurrences** the scan never saw, in
-//    an annotation page: a TOMBSTONE's `target.source`, which `rebaseCanvasId` deliberately does not
-//    re-mint (its contract is a provable match against this exhibit's own canvases, never a fuzzy
-//    one). See ledgers/PUBLISH-test-republish-2026-07-27.md.
-//
-//    So the label is narrowed rather than the scan widened, and that is the substantive choice:
-//    widening it would report those tombstones as leaks, which they are not — they are authored
-//    history, correctly preserved verbatim. A wider scan therefore needs an allowlist for
-//    `target.source` on tombstoned records before it means anything, and an allowlist is a claim
-//    about which absolute URLs are legitimate that nobody has made yet. Until someone does, a check
-//    that states its real scope is worth more than one that overstates it: see
-//    .claude/rules/post-review-fixes-are-unreviewed.md on a probe answering a narrower question than
-//    its name implies, and reporting the narrow answer with the confidence of the broad one.
+//    Annotation pages are out of scope on purpose: a TOMBSTONE's `target.source` keeps its authored
+//    archie.demo URL, because `rebaseCanvasId` re-mints only a provable match against this exhibit's
+//    own canvases. Those are preserved history, not leaks. To widen this scan, first add an
+//    allowlist for `target.source` on tombstoned records.
 // ---------------------------------------------------------------------------
 const NEEDLE = "archie.demo";
 let demoHits = 0;

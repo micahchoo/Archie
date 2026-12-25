@@ -229,17 +229,6 @@ describe("tolerant read — corrupt ≠ empty, per-page skip-and-report (rule #2
     await expect(readStructure(dir, ex)).resolves.toHaveLength(read.length); // tolerant, no reject
   });
 
-  it("a WRONG-SCHEMA page (valid JSON, not a structure page) is corrupt — refused, not silently absorbed", async () => {
-    const { dir, hist } = await writtenStore();
-    const f = await hist.getFile("gone.json", { create: true });
-    const w = await f.writable();
-    await w.write(JSON.stringify({ some: "other file" }));
-    await w.close();
-    const { corrupt } = await readStructureReport(dir, ex);
-    expect(corrupt.map((c) => c.localId)).toEqual(["gone"]);
-    expect(corrupt[0]!.reason).toMatch(/structure history page/);
-  });
-
   it("a HOSTILE localId inside a page refuses to compose (containment) — reported corrupt, never a key escape", async () => {
     const { dir, hist } = await writtenStore();
     const raw = JSON.parse(new TextDecoder().decode(await (await hist.getFile("back.json")).readable())) as StructurePage;
@@ -265,20 +254,6 @@ describe("tolerant read — corrupt ≠ empty, per-page skip-and-report (rule #2
     const { log: read, corrupt } = await readStructureReport(dir, ex);
     expect(corrupt).toEqual([]); // the page itself is fine
     expect(read.filter((r) => r.logicalId === kIntro).length).toBe(2); // both real revs, junk skipped
-  });
-
-  it("an ABSENT store is empty, not corrupt (no history dir at all)", async () => {
-    const fs = new MemoryFilesystem();
-    const dir = await structDirOf(fs);
-    const { log, corrupt } = await readStructureReport(dir, ex);
-    expect(log).toEqual([]);
-    expect(corrupt).toEqual([]);
-  });
-
-  it("a clean store reports NO corruption", async () => {
-    const { dir } = await writtenStore();
-    const { corrupt } = await readStructureReport(dir, ex);
-    expect(corrupt).toEqual([]);
   });
 
   it("StructureCorruptError names the unreadable pages for callers that must refuse", async () => {

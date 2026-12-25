@@ -7,9 +7,7 @@
 //
 // Phase 7: this surface OWNS the note card (the image half of the openNote contract — the AV player
 // owns the other half), and it passes a per-annotation STYLE RESOLVER through the mount's new style
-// channel (render-mount read-overlay styleFor) instead of running the reading-marks post-pass.
-// reading-marks.ts is gone: the overlay draws AND styles each mark in one pass, so there is no
-// DOM-order pairing, no count-mismatch refusal and no deferred-draw retry loop to maintain — the
+// channel (render-mount read-overlay styleFor). The
 // style resolver is derived HERE from the caller's reading colours (reading-layer colourOf) +
 // BASE_MARK_COLOUR + render-core's readingMarkerStyle, the ONE source of the 0.18/0.95/2 numbers.
 
@@ -65,11 +63,6 @@ export function labelFromAnnotations(annotations: W3CAnnotation[]): (id: string)
   };
 }
 
-// V55's `reserveLocatorSpace` lived here: a ResizeObserver that published the OSD navigator's MEASURED
-// height as `--archie-locator-h` so the floating note card could sit clear of the mini-map they were
-// both anchored to. The card is DOCKED now (note-card.ts / `.reader-note`), so there is no corner
-// contest to arbitrate and nothing to measure. See ADR-0019's layout row.
-
 /**
  * Mount the read-only deep-zoom surface for ONE object into `container`. Resolves once OSD opens.
  * Offline + a remote source → throws OfflineRemoteBlockedError BEFORE constructing OSD (no network
@@ -104,9 +97,7 @@ export async function openObject(
       ...(opts.canvasId ? { canvasId: opts.canvasId } : {}),
       // V56 canvas half, Phase 7: the mount's per-annotation style channel. Every drawn mark is
       // styled AT DRAW TIME by this resolver — reading colours from the caller (the element's
-      // reading layer), base colour fallback, numbers from render-core's readingMarkerStyle. The
-      // reading-marks post-pass (DOM-order pairing + 12-frame retry) is what this replaces; the
-      // overlay now draws AND styles in one pass, so neither the pairing nor the retry can exist.
+      // reading layer), base colour fallback, numbers from render-core's readingMarkerStyle.
       styleFor: (id, ann) => {
         const colour = opts.markColourOf?.(id) ?? BASE_MARK_COLOUR;
         const spec = readingMarkerStyle(colour, emphasisOf(ann));

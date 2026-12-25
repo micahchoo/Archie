@@ -18,7 +18,7 @@ import {
 import { sliceToDzi, type SlicedDzi } from "./dzi-slicer.js";
 
 /** Rough ceiling on decoded-source bytes held across the whole pool. ~768 MB is comfortable on desktop
- *  while still allowing 4 workers at the 6000x4000 import cap and 4 at 8000x6000-class remote masters. */
+ *  while still allowing 8 workers at the 6000x4000 import cap and 4 at 8000x6000-class remote masters. */
 const POOL_BYTE_BUDGET = 768 * 1024 * 1024;
 /** Never exceed this regardless of how small the image is — past here the encode threads saturate and
  *  the measured curve turns back up (16 was slower than 8 in the 2026-07-24 sweep). */
@@ -44,7 +44,7 @@ export function poolSizeFor(width: number, height: number, cores = navigator.har
  * exercised — and it is not the shape the caller has. `publishLibrary` fans out `mapLimit(exhibits, 6)`
  * over an UNCAPPED `Promise.all` across each exhibit's objects, so a 10x7 library reaches ~42
  * simultaneous `tileObject` calls. Per-call pools then meant ~42 x 8 = 336 workers each decoding its
- * own copy of the source (~76 MB at the 5000x3800 import cap) — ~25 GB asked for at once.
+ * own copy of the source (~76 MB for a 5000x3800 source) — ~25 GB asked for at once.
  *
  * Measured end-to-end (scripts/perf/publishbench.ts, 70 objects, OPFS): every pool died with "The
  * source image could not be decoded" / "Readback of the source image has failed" and `sliceToDziAuto`
@@ -100,11 +100,9 @@ export async function sliceToDziPooled(
   format = "image/jpeg",
   quality = 0.82,
   poolSize = poolSizeFor(width, height),
-  tileSize = DZI_TILE_SIZE,
-  overlap = DZI_OVERLAP,
 ): Promise<SlicedDzi> {
-  const descriptor: DziTileSource = dziTileSource({ width, height, tileSize, overlap }, format, filesPath);
-  const pyr = dziPyramid(width, height, tileSize, overlap);
+  const descriptor: DziTileSource = dziTileSource({ width, height, tileSize: DZI_TILE_SIZE, overlap: DZI_OVERLAP }, format, filesPath);
+  const pyr = dziPyramid(width, height, DZI_TILE_SIZE, DZI_OVERLAP);
   const tasks = planTasks(pyr, poolSize);
   const workers: Worker[] = [];
 
@@ -131,7 +129,7 @@ export async function sliceToDziPooled(
         if (next >= tasks.length) return resolve();
         const id = next++;
         const t = tasks[id]!;
-        wk.postMessage({ ...t, id, tileSize, overlap, format, quality });
+        wk.postMessage({ ...t, id, tileSize: DZI_TILE_SIZE, overlap: DZI_OVERLAP, format, quality });
       };
       wk.onerror = (ev) => reject(new Error(`dzi worker error: ${ev.message}`));
       wk.onmessage = (ev: MessageEvent) => {

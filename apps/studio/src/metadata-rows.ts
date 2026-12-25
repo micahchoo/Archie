@@ -167,7 +167,7 @@ export function runsOf(rows: readonly MetadataRow[]): MetadataRun[] {
   rows.forEach((r, i) => {
     const key = runKeyOf(r);
     const last = runs[runs.length - 1];
-    if (last && last.key === key && last.end === i - 1) last.end = i;
+    if (last && last.key === key) last.end = i;
     else runs.push({ key, start: i, end: i });
   });
   return runs;

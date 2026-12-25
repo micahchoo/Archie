@@ -1,7 +1,7 @@
 // The synthetic-video subject, run INSIDE real Chromium (driven by synthetic-video.mjs).
 //
-// Archie-e870 gap 2: every test of the browser transcode seam (`video-transcode-web.ts`) runs under
-// jsdom, which has no WebCodecs — `mediabunny` is mocked everywhere — so NOTHING before this
+// Archie-e870 gap 2: every test of the browser transcode seam (`video-transcode-web.ts`) runs in
+// Node, which has no WebCodecs — `mediabunny` is mocked everywhere — so NOTHING before this
 // harness showed that real Chromium actually produces a playable file. This page closes that with
 // one end-to-end pass over the REAL seam (no mock, no shim, no alias to a fake):
 //
@@ -129,8 +129,6 @@ async function inspectBlob(blob: Blob) {
     height: v.displayHeight,
     durationSec: await v.computeDuration(),
     audio: a ? { codec: await a.getCodec(), channels: a.numberOfChannels, sampleRate: a.sampleRate } : null,
-    input,
-    v,
   };
 }
 

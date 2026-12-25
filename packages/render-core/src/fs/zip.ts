@@ -107,11 +107,11 @@ export interface ZipSink {
  * local-header offset, or the central directory's own size/offset) it switches the affected field(s) to
  * Zip64 (sentinel + extra field) instead of trusting a 4-byte write that fflate's own writer would
  * silently truncate. See `zip-stream.ts`'s module doc for the full fflate trace (why patching only the
- * trailing block, as the entries-only fix originally did, is NOT sufficient once bytes are in play) and
- * `zip-stream.test.ts` for the round-trip proofs (fflate's `unzipSync`, `ZipFilesystem.fromZip`, Info-ZIP
- * `unzip -t`, and Python's `zipfile` — the last two are load-bearing past 4 GiB: fflate's own zip64
- * EOCD-record lookup does a 32-bit offset read, so IT cannot correctly reopen an archive whose central
- * directory starts past 4 GiB, independent of whether this writer produced it correctly).
+ * trailing block is NOT sufficient once bytes are in play) and `zip-stream.test.ts` for the round-trip
+ * proofs through fflate's `unzipSync` and `ZipFilesystem.fromZip`. Archives past 4 GiB were checked once
+ * by hand with Info-ZIP `unzip -t` and Python's `zipfile` (ticket Archie-1cf0, not a CI test): fflate's
+ * own zip64 EOCD-record lookup does a 32-bit offset read, so IT cannot correctly reopen an archive whose
+ * central directory starts past 4 GiB, independent of whether this writer produced it correctly.
  *
  * Injectable only so tests can trip the guard cheaply (a tiny ceiling) — production always uses this
  * default. NOTE: distinct from `ZIP_LIMITS`, the READ-side zip-bomb caps.
@@ -128,10 +128,8 @@ export const ZIP_FORMAT_LIMITS: ZipFormatLimits = {
   maxBytes: 0xffff_ffff,
 };
 
-/** The actionable refusal `ZipFilesystem.toZip` (eager) throws at its entries ceiling — the only
- *  `ZIP_FORMAT_LIMITS` breach anything still refuses on (see the doc above: the streaming writer
- *  no longer refuses on either dimension, so it never calls this). */
-export function zipFormatError(_kind: "entries", limits: ZipFormatLimits): Error {
+/** The actionable refusal `ZipFilesystem.toZip` (eager) throws at its entries ceiling. */
+function zipFormatError(limits: ZipFormatLimits): Error {
   return new Error(
     `This library doesn't fit in a .archie.zip: it has more than ${limits.maxEntries.toLocaleString()} ` +
       `files, which is past what the classic .zip format can index — the archive would be silently ` +
@@ -291,7 +289,7 @@ export class ZipFilesystem implements Filesystem {
    *  below the 4 GiB offset overflow.) `limits` is injectable ONLY for tests (fromZip's pattern);
    *  production always serializes under the canonical default. */
   toZip(limits: ZipFormatLimits = ZIP_FORMAT_LIMITS): Uint8Array {
-    if (this.store.files.size > limits.maxEntries) throw zipFormatError("entries", limits);
+    if (this.store.files.size > limits.maxEntries) throw zipFormatError(limits);
     const data: Zippable = {};
     for (const [k, v] of this.store.files) {
       data[k] = isPrecompressed(k) ? [v, STORED] : v;

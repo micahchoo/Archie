@@ -31,10 +31,6 @@ describe("noteParts — resolve a selected id to SANITIZED prose + lifted media"
     expect(html).toContain("<em>folio</em>"); // markdown emphasis rendered
   });
 
-  it("string-equality matches the overlay's String(id) keying", () => {
-    expect(noteParts(annos, "a2").html).toContain("Second note");
-  });
-
   it("a null selection yields nothing (the card will hide)", () => {
     expect(noteParts(annos, null)).toEqual({ html: "", media: [] });
   });
@@ -87,18 +83,18 @@ describe("noteParts — resolve a selected id to SANITIZED prose + lifted media"
   });
 });
 
-describe("createNoteCard — show renders the body, hide/empty conceals it", () => {
-  function host(): HTMLElement {
-    // A real SHADOW ROOT, matching production: the sheet layer mounts on the ROOT (it covers the
-    // whole element), so a shared `document.body` would let one test's layer answer another test's
-    // query — the first-match trap. One root per card scopes every lookup to its own card.
-    const outer = document.createElement("div");
-    document.body.appendChild(outer);
-    const h = document.createElement("div");
-    outer.attachShadow({ mode: "open" }).appendChild(h);
-    return h;
-  }
+function host(): HTMLElement {
+  // A real SHADOW ROOT, matching production: the sheet layer mounts on the ROOT (it covers the
+  // whole element), so a shared `document.body` would let one test's layer answer another test's
+  // query — the first-match trap. One root per card scopes every lookup to its own card.
+  const outer = document.createElement("div");
+  document.body.appendChild(outer);
+  const h = document.createElement("div");
+  outer.attachShadow({ mode: "open" }).appendChild(h);
+  return h;
+}
 
+describe("createNoteCard — show renders the body, hide/empty conceals it", () => {
   it("selecting an annotation renders its body TEXT into the card", () => {
     const h = host();
     const card = createNoteCard(h);
@@ -146,17 +142,6 @@ const MEDIA_NOTE =
   "![f1r — the opening herbal leaf, for comparison](https://x.test/f1r.jpg)";
 
 describe("createNoteCard — note media (Archie-1820)", () => {
-  function host(): HTMLElement {
-    // A real SHADOW ROOT, matching production: the sheet layer mounts on the ROOT (it covers the
-    // whole element), so a shared `document.body` would let one test's layer answer another test's
-    // query — the first-match trap. One root per card scopes every lookup to its own card.
-    const outer = document.createElement("div");
-    document.body.appendChild(outer);
-    const h = document.createElement("div");
-    outer.attachShadow({ mode: "open" }).appendChild(h);
-    return h;
-  }
-
   it("renders media as a TILE, not as a raw image inside the prose", () => {
     const h = host();
     const card = createNoteCard(h);
@@ -211,16 +196,6 @@ describe("createNoteCard — note media (Archie-1820)", () => {
 });
 
 describe("createNoteCard — the reading sheet (Archie-1820)", () => {
-  function host(): HTMLElement {
-    // A real SHADOW ROOT, matching production: the sheet layer mounts on the ROOT (it covers the
-    // whole element), so a shared `document.body` would let one test's layer answer another test's
-    // query — the first-match trap. One root per card scopes every lookup to its own card.
-    const outer = document.createElement("div");
-    document.body.appendChild(outer);
-    const h = document.createElement("div");
-    outer.attachShadow({ mode: "open" }).appendChild(h);
-    return h;
-  }
   const sheetLayer = (h: HTMLElement): HTMLElement =>
     (h.getRootNode() as ShadowRoot).querySelector(".archie-note-sheet-layer")!;
 

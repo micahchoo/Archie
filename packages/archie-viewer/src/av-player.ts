@@ -1,7 +1,7 @@
 // AV PLAYER for the <archie-viewer> embed (ADR-0019 read-only) — the plain-DOM analogue of the full
 // viewer's MediaPlayer.svelte (apps/viewer/src/components/MediaPlayer.svelte). The embed carries NO
 // Svelte runtime, so this is a hand-rolled rewrite over the SAME render-core helpers:
-//   • parseMediaFragment  — read a note's `t=start,end` (+optional xywh) selector value back
+//   • mediaFragmentOfAnnotation — read a note's t= / xywh media fragment
 //   • activeNoteIndex     — which cue is "now playing" (highlight on timeupdate)
 //   • transcriptTextOf    — a cue's / whole-track note's prose
 //   • parseTimeFragment   — the landing `t=` offset (clamped here, mirroring apps/viewer av-landing.ts)
@@ -58,7 +58,8 @@ export interface AvPlayerOptions {
   /** Deep-link note id (the resolved cite-ladder selectId, Archie-a9f4): when it names a TIMED cue,
    *  land on its moment — seek-paused to the cue's start, highlight it, and show its note card on
    *  loadedmetadata (the same path a cue CLICK takes). An explicit `initialSeek` still WINS the seek
-   *  position (the resolver's explicit-wins rule). Unknown / whole-track id → ordinary landing. */
+   *  position (the resolver's explicit-wins rule). A whole-track id opens its card without seeking;
+   *  an unknown id is an ordinary landing. */
   initialSelect?: string;
   /** When true, refuse a REMOTE (http/https) source — offline embeds show only embedded (blob:/data:)
    *  media, the same boundary the image reader enforces (reader.ts isRemoteSource). */
@@ -76,15 +77,7 @@ export interface AvPlayerSurface {
    * WHY IT EXISTS (S1): the reader's note list (reader-chrome.ts) mounts beside an AV object too, and
    * without this its rows were a DEAD DOOR. Measured on `ex-voynich.o12` (Sound, 5 notes): the rows
    * rendered, `aria-current` moved, and nothing ever opened — because this player owns its card and
-   * element.ts's row handler had nothing to drive. The pre-Phase-7 return was a three-way
-   * "seeked"/"shown"/"unknown" (a first pass returned a bare false for uncued notes, the caller read
-   * that as "nothing happened", and the WHOLE-RECORDING row took the current styling while still
-   * displaying the previously-selected row's body); the boolean collapses it to exactly what the
-   * caller needs — an uncued note HAS a body and the visitor asked to read it, so "shown" is true —
-   * and "current styling only when something actually opened" is the caller's one rule.
-   *
-   * The mount already knew how to do this for an ARRIVING cite (`initialSelect`); this is the same
-   * behaviour exposed after mount, so the two entry points cannot drift.
+   * element.ts's row handler had nothing to drive.
    */
   openNote(id: string): boolean;
   destroy(): void;
@@ -107,7 +100,7 @@ function isRemoteAvSource(object: AObject): boolean {
 
 /**
  * Time-region notes → cues, sorted by start (the transcript band order). PURE — happy-dom testable.
- * A note is a cue iff its target selector value parses to a `t=` time range (parseMediaFragment).
+ * A note is a cue iff its target selector value parses to a `t=` time range (mediaFragmentOfAnnotation).
  */
 export function cuesOf(annotations: readonly W3CAnnotation[]): AvCue[] {
   const out: AvCue[] = [];
@@ -251,8 +244,9 @@ export function mountAvPlayer(host: HTMLElement, opts: AvPlayerOptions): AvPlaye
   eyebrow.textContent = `Notes · ${cues.length} ${cues.length === 1 ? "moment" : "moments"}`;
   notes.appendChild(eyebrow);
 
-  /** Seek to a cue and open its body. The ONE implementation behind the cue click, the arriving
-   *  `initialSelect` cite, and the reader note list's `select(id)`. False = no cue with that id. */
+  /** Seek to a cue and open its body. The one implementation behind the cue click and
+   *  `openNote(id)`. (An arriving `initialSelect` lands in onMeta, where an explicit seek can win.)
+   *  False = no cue with that id. */
   const selectCue = (id: string): boolean => {
     const c = cues.find((x) => x.id === id);
     if (!c) return false;
@@ -292,8 +286,7 @@ export function mountAvPlayer(host: HTMLElement, opts: AvPlayerOptions): AvPlaye
       btn.append(t, line);
       // Click a cue → travel the recording to its start (seek) AND show its body in the note-card.
       // Seek-only (no play()) keeps parity with the section-142 read posture; the visitor presses play.
-      // Routed through `selectCue` so the click, the arriving cite and the reader's note list are ONE
-      // behaviour — three entry points that could otherwise drift apart.
+      // Routed through `selectCue` so the click and the reader's note list (openNote) are one behaviour.
       btn.addEventListener("click", () => selectCue(c.id));
       li.appendChild(btn);
       list.appendChild(li);

@@ -1,4 +1,4 @@
-// The absent-vs-failed distinction at the OPFS asset-read seam (thumbnail audit, bug 5): readAssetFile
+// The absent-vs-failed distinction at the OPFS asset-read seam (thumbnail audit, bug 5): openAssetFile
 // returns null ONLY for genuinely-absent (NotFoundError — how getFileHandle/getDirectoryHandle report a
 // missing entry), and throws AssetReadFailedError for everything else (quota, permission, corruption).
 // Policy split proven here: the publish reader (readThumbBytes) PROPAGATES the failure so a publish
@@ -42,7 +42,7 @@ function fakeOpfs(slug: string, files: Record<string, FileBehavior>): void {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("readAssetFile absent-vs-failed (via readThumbBytes / readThumbUrl)", () => {
+describe("openAssetFile absent-vs-failed (via readThumbBytes / readThumbUrl)", () => {
   it("absent file → null (NotFoundError is 'not stored', for both policies)", async () => {
     fakeOpfs("ex", {});
     await expect(readThumbBytes("ex", "a.jpg")).resolves.toBeNull();

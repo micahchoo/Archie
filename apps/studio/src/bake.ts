@@ -26,6 +26,20 @@ export interface BakeOptions {
   quality?: number;
 }
 
+/** Shared encode tail: draw `bmp` into a target-sized canvas and encode. `what` names the output in errors. */
+async function encode(bmp: ImageBitmap, width: number, height: number, mime: string, quality: number, what: string): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error(`2D canvas context unavailable for ${what}`);
+  ctx.drawImage(bmp, 0, 0, width, height); // dest dims = the downscale
+  const lossy = mime === "image/jpeg" || mime === "image/webp";
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, lossy ? quality : undefined));
+  if (!blob) throw new Error(`canvas.toBlob produced no ${what}`);
+  return blob;
+}
+
 /** Re-encode `file` to a display master via the browser canvas. Dimensions come from the decoded
  *  (upright) bitmap, optionally capped to `maxDim` on the longer edge (aspect-preserving downscale) —
  *  deterministic, and exactly what the stored master measures. Default output is upright PNG (the EXIF
@@ -35,15 +49,7 @@ export async function bakeDisplayMaster(file: Blob, opts: BakeOptions = {}): Pro
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
     const target = maxDim > 0 ? fitWithin(bmp.width, bmp.height, maxDim) : { width: bmp.width, height: bmp.height };
-    const canvas = document.createElement("canvas");
-    canvas.width = target.width;
-    canvas.height = target.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("2D canvas context unavailable for display-master bake");
-    ctx.drawImage(bmp, 0, 0, target.width, target.height); // dest dims = the downscale
-    const lossy = mime === "image/jpeg" || mime === "image/webp";
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, lossy ? quality : undefined));
-    if (!blob) throw new Error("canvas.toBlob produced no display master");
+    const blob = await encode(bmp, target.width, target.height, mime, quality, "display master");
     return { blob, width: target.width, height: target.height };
   } finally {
     bmp.close();
@@ -61,16 +67,7 @@ export async function bakeThumbnail(master: Blob, dim: number, mime: string, qua
   try {
     if (!exceedsCap(bmp.width, bmp.height, dim)) return null; // master already small — use it directly
     const target = fitWithin(bmp.width, bmp.height, dim);
-    const canvas = document.createElement("canvas");
-    canvas.width = target.width;
-    canvas.height = target.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("2D canvas context unavailable for thumbnail bake");
-    ctx.drawImage(bmp, 0, 0, target.width, target.height);
-    const lossy = mime === "image/jpeg" || mime === "image/webp";
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, lossy ? quality : undefined));
-    if (!blob) throw new Error("canvas.toBlob produced no thumbnail");
-    return blob;
+    return await encode(bmp, target.width, target.height, mime, quality, "thumbnail"); // awaited so bmp closes after the encode
   } finally {
     bmp.close();
   }
@@ -87,15 +84,7 @@ export async function downscaleIfNeeded(file: Blob, maxDim: number, mime: string
       return { blob: file, width: bmp.width, height: bmp.height }; // under cap → keep the raw bytes
     }
     const target = fitWithin(bmp.width, bmp.height, maxDim);
-    const canvas = document.createElement("canvas");
-    canvas.width = target.width;
-    canvas.height = target.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("2D canvas context unavailable for downscale");
-    ctx.drawImage(bmp, 0, 0, target.width, target.height);
-    const lossy = mime === "image/jpeg" || mime === "image/webp";
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, lossy ? 0.92 : undefined));
-    if (!blob) throw new Error("canvas.toBlob produced no downscaled master");
+    const blob = await encode(bmp, target.width, target.height, mime, 0.92, "downscaled master");
     return { blob, width: target.width, height: target.height };
   } finally {
     bmp.close();

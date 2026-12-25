@@ -3,17 +3,12 @@
 // AnnotationRecords. The Archie viewer uses these to filter; pure WADM consumers show all (three-tier
 // degradation). The retired multi-valued `layers` filters are gone (folded into Tags at load).
 
-import type { AnnotationRecord, W3CBody } from "../wadm/types.js";
+import type { AnnotationRecord } from "../wadm/types.js";
 import { bodyList } from "./body.js";
-
-// One shared body traversal (query/body.ts) — the published-shape accessors reuse it too.
-function bodiesOf(record: AnnotationRecord): W3CBody[] {
-  return bodyList(record);
-}
 
 /** Tag values on a Note (bodies with purpose:tagging). */
 export function tagsOf(record: AnnotationRecord): string[] {
-  return bodiesOf(record)
+  return bodyList(record)
     .filter((b) => (b as { purpose?: string }).purpose === "tagging")
     .map((b) => (b as { value?: unknown }).value)
     .filter((v): v is string => typeof v === "string" && v.trim().length > 0);

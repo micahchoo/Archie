@@ -5,12 +5,11 @@ import { goOffline } from "./offline.js";
 // institutional visitor is most likely to meet on a phone.
 //
 // WCAG 2.2 SC 2.5.8 Target Size (Minimum) is Level AA and requires 24x24 CSS px, with named
-// exceptions. Two of those exceptions matter here and are honoured below rather than waived by hand:
+// exceptions. Two of those exceptions matter here, and only INLINE is honoured below:
 //
-//   · SPACING — an undersized target passes if a 24px-diameter circle centred on it overlaps no
-//     other target's circle. That is why this measures the EFFECTIVE target (border box plus the
-//     gap to its nearest neighbour), not just the box. A 16px icon with 20px of clear space around
-//     it is conformant and is not a defect; treating it as one is how a checker gets ignored.
+//   · SPACING — the SC passes an undersized target if a 24px-diameter circle centred on it overlaps
+//     no other target's circle. That is not implemented here: this measures the element's own box, so
+//     an undersized but well-spaced control still fails.
 //   · INLINE — a link inside a sentence is exempt, because you cannot enlarge it without breaking
 //     the text. Anchors inside a paragraph are excluded on that basis.
 //
@@ -46,12 +45,12 @@ async function targets(page: Page) {
 }
 
 /**
- * Undersized targets that no exception covers. The spacing exception is applied by measuring the
- * element's own box against MIN after allowing for the CSS box's padding — a control that renders
- * smaller than 24px in BOTH axes and is not inline is the case with no defence.
+ * Fails on targets whose own box is under 24px in either axis, minus the inline exception. The
+ * spacing exception is not implemented, so this is stricter than SC 2.5.8.
  */
-function undersized(list: Awaited<ReturnType<typeof targets>>) {
-  return list.filter((t) => !t.inline && (t.w < MIN || t.h < MIN));
+async function expectNoUndersized(page: Page) {
+  const bad = (await targets(page)).filter((t) => !t.inline && (t.w < MIN || t.h < MIN));
+  expect(bad, `undersized: ${bad.map((b) => `${b.tag}"${b.label}" ${Math.round(b.w)}x${Math.round(b.h)}`).join(" · ")}`).toEqual([]);
 }
 
 test.describe("touch targets on a phone viewport (Archie-cf4a, WCAG 2.2 SC 2.5.8)", () => {
@@ -63,16 +62,14 @@ test.describe("touch targets on a phone viewport (Archie-cf4a, WCAG 2.2 SC 2.5.8
     await goOffline(page);
     await page.goto("./#/");
     await expect(page.locator("body")).toBeVisible();
-    const bad = undersized(await targets(page));
-    expect(bad, `undersized: ${bad.map((b) => `${b.tag}"${b.label}" ${Math.round(b.w)}x${Math.round(b.h)}`).join(" · ")}`).toEqual([]);
+    await expectNoUndersized(page);
   });
 
   test("an exhibit grid's controls are all at least 24x24", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
     await expect(page.locator("button.object").first()).toBeVisible();
-    const bad = undersized(await targets(page));
-    expect(bad, `undersized: ${bad.map((b) => `${b.tag}"${b.label}" ${Math.round(b.w)}x${Math.round(b.h)}`).join(" · ")}`).toEqual([]);
+    await expectNoUndersized(page);
   });
 
   test("the reader's chrome is all at least 24x24", async ({ page }) => {
@@ -80,7 +77,6 @@ test.describe("touch targets on a phone viewport (Archie-cf4a, WCAG 2.2 SC 2.5.8
     await page.goto("./#/voynich");
     await page.locator("button.object").first().click();
     await expect(page.locator(".reader")).toBeVisible();
-    const bad = undersized(await targets(page));
-    expect(bad, `undersized: ${bad.map((b) => `${b.tag}"${b.label}" ${Math.round(b.w)}x${Math.round(b.h)}`).join(" · ")}`).toEqual([]);
+    await expectNoUndersized(page);
   });
 });

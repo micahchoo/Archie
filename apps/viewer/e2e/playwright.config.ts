@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // Viewer e2e gate. The viewer had NO browser gate at all: `svelte-check` types the islands and
 // vitest exercises pure modules, but neither can see whether a prop is actually BOUND, whether a
 // control renders, or whether the crawler's page has a body — and all three shipped broken in one
-// session (.claude/rules/svelte-no-typecheck-net.md: a typed-but-undestructured `oncancel` passed
+// session (a typed-but-undestructured `oncancel` passed
 // svelte-check at 1464 files / 0 errors while the Cancel button silently never rendered).
 //
 // BUILT OUTPUT, not dev. Two reasons, both load-bearing:
@@ -16,10 +16,11 @@ import { defineConfig, devices } from "@playwright/test";
 //     optimizeDeps cache can wedge a long-running server (.claude/rules/viewer-optimizedeps-bare-includes.md).
 //     `astro preview` serves static files and has no optimizer, so the gate can't catch that flake.
 //
-// HERMETIC. Every bundled sample exhibit sources its images from a remote IIIF service (Yale,
+// HERMETIC. Most bundled sample exhibits source their images from a remote IIIF service (Yale,
 // archive.org, OSM tiles). The specs abort all non-localhost requests, so CI never depends on a third
 // party being up — and the assertions are stronger for it: they prove the chrome, the filmstrip and
 // the object grid render from the MANIFEST, independent of whether a single tile ever loads.
+// The exception is `screenshots`, whose images are local; the canvas specs use it (see offline.ts).
 const PORT = Number(process.env.VIEWER_E2E_PORT) || 4326;
 // SITE_BASE=/viewer/ mirrors both dev (scripts/dev.sh) and the GH-Pages deploy layout, so hrefs and
 // asset paths under test are the ones that ship. A bare "/" base would exercise paths nothing serves.

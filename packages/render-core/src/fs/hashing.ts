@@ -98,11 +98,6 @@ export class HashingFilesystem implements Filesystem {
     return [...this.records.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
 
-  /** Was this exact path written during this pass? */
-  wasWritten(path: string): boolean {
-    return this.records.has(path);
-  }
-
   /** Paths removed through the seam during this pass (files AND directory prefixes). */
   removedPrefixes(): readonly string[] {
     return this.removed;

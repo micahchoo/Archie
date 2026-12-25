@@ -11,7 +11,7 @@
 // `readingMarkerStyle`, out of this ticket's territory, and the doc frames them as nice-to-have.
 
 /** The base substrate key (a reading-less note) — mirrors reading-state.svelte.ts BASE. */
-export const BASE_READING = "base";
+const BASE_READING = "base";
 
 /**
  * A reading's 1-based number: base is 1, each registry reading follows in order (2, 3, …). An id absent

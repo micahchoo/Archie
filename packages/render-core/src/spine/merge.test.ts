@@ -123,10 +123,8 @@ describe("classifyLogical — the per-logicalId async-zip merge entry point", ()
   });
   it("only-incoming when the note is new to local (disjoint sets are the common case)", () => {
     const { aliceLog, v1 } = diverge();
-    const other = appendNew([], { target, lastEditor: bob, modifiedAt: "t", now: 9000 });
     expect(classifyLogical([], aliceLog, v1.logicalId).kind).toBe("only-incoming");
     expect(classifyLogical(aliceLog, [], v1.logicalId).kind).toBe("only-local");
-    void other;
   });
 });
 

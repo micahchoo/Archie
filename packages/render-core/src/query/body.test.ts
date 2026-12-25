@@ -17,8 +17,4 @@ describe("bodyList — normalize a W3C body (single | array | absent) to a list"
   it("passes an array body through unchanged, preserving order", () => {
     expect(bodyList({ body: [comment, tag] })).toEqual([comment, tag]);
   });
-
-  it("preserves an empty array body as-is (distinct from absent)", () => {
-    expect(bodyList({ body: [] })).toEqual([]);
-  });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { publishLibrary } from "./site.js";
-import { sitemapXml, exhibitPageHtml, libraryPageHtml, viewerShellHtml, treeViewerBase } from "./static-pages.js";
+import { exhibitPageHtml, libraryPageHtml, viewerShellHtml, treeViewerBase } from "./static-pages.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { appendNew, appendEdit, appendDelete } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
@@ -136,7 +136,7 @@ describe("static pages — the self-describing artifact (ADR-0014, frozen contra
     const { fs, l1 } = await publishToMem({ viewerBase: "https://host/viewer/" });
     const html = await readText(fs, ["a", "index.html"]);
     expect(html).toContain(`https://host/viewer/#/a/a/${l1}`); // per-note interactive ref
-    expect(html).toContain("https://host/viewer/#/a"); // exhibit-level link
+    expect(html).toContain('href="https://host/viewer/#/a"'); // exhibit-level link
     const bare = await readText((await publishToMem()).fs, ["a", "index.html"]);
     expect(bare).not.toContain("https://host/viewer/");
   });
@@ -146,7 +146,7 @@ describe("static pages — the self-describing artifact (ADR-0014, frozen contra
     const html = await readText(fs, ["a", "index.html"]);
     expect(html).toContain("<em data-injected>"); // bodies went through the injected renderer
     expect(html).toContain(`id="note-${l1}"`); // grammar unchanged by the renderer choice
-    expect(html).toContain("Exhibit Alpha"); // chrome (titles/credits) never passes through renderBody
+    expect(html).toContain("<h1>Exhibit Alpha</h1>"); // chrome (titles/credits) never passes through renderBody
   });
 
   it("the landing page links every exhibit page (the human entry the data repo never had)", async () => {
@@ -192,15 +192,14 @@ describe("SEO meta — og/twitter/canonical + schema.org JSON-LD (Q-8)", () => {
     expect(img["@type"]).toBe("ImageObject");
     expect(img["width"]).toBe(10);
     expect(img["height"]).toBe(10);
-    expect(typeof img["contentUrl"]).toBe("string");
+    expect(img["contentUrl"]).toBe("https://img/a.jpg");
   });
 
   // Archie-5a15 defect 1. The page and the manifest are two projections of ONE exhibit, and they were
   // built from different objects: site.ts handed the static page the pre-rewrite working model while
   // the manifest was built from the published projection. So the shipped page advertised a
   // `/assets/…` contentUrl — a path that exists only inside the author's OPFS — to every crawler.
-  // Asserting `typeof contentUrl === "string"` (as the ImageObject test above did, and still does for
-  // its own purpose) cannot see this: the broken value is a perfectly good string.
+  // The ImageObject test above covers an EXTERNAL source, which publish never rewrites, so it cannot see this.
   it("an IMPORTED object's contentUrl is the PUBLISHED url, and agrees with the manifest byte for byte", async () => {
     const fs = new MemoryFilesystem();
     const exC = {
@@ -258,15 +257,7 @@ describe("SEO meta — og/twitter/canonical + schema.org JSON-LD (Q-8)", () => {
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
     expect(locs).toEqual([`${BASE}index.html`, `${BASE}a/index.html`, `${BASE}b/index.html`]);
-    for (const u of locs) expect(u.startsWith("https://")).toBe(true);
     expect(xml).toContain("<lastmod>2026-06-20T00:00:00.000Z</lastmod>");
-  });
-
-  it("sitemapXml builder is well-formed and lists library-first then exhibits in order", () => {
-    const { library } = fixture();
-    const xml = sitemapXml(library, BASE, "2026-06-20T00:00:00.000Z");
-    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
-    expect(locs).toEqual([`${BASE}index.html`, `${BASE}a/index.html`, `${BASE}b/index.html`]);
   });
 });
 
@@ -302,14 +293,9 @@ describe("exhibitPageHtml — the narrative reaches the archival page (V110)", (
 // ─────────────────────────────────────────────────────────────────────────────
 // V103 / V104 (Archie-a5b1) — the rights ladder and the Dublin Core rows reach the archival page.
 //
-// Before this, `grep -n metadata` over static-pages.ts returned NOTHING (V110's exact signature) and
-// the licence URI went only into schema.org JSON-LD, so the durable citation surface answered "may I
-// use this?" with silence over manifests carrying a `rights` URI on every canvas and ten dcterms
-// entries per folio.
-//
 // Its OWN fixture, deliberately: the file's shared `fixture()` is consumed by twenty assertions
-// including a byte-identical-idempotency one, and `.claude/rules/test-fixtures.md` forbids reshaping a
-// shared fixture for one test. These call the builders directly, as the V110 block above does.
+// including a byte-identical-idempotency one, so it is not reshaped for one test. These call the
+// builders directly, as the V110 block above does.
 // ─────────────────────────────────────────────────────────────────────────────
 describe("the rights ladder reaches the archival page (V103/V104)", () => {
   const exhibit = {
@@ -469,9 +455,8 @@ describe("version block — the note's biography (Archie-a1d4)", () => {
   it("ZERO JS: the disclosure is a native <details>, so it opens with scripting off", async () => {
     const { fs } = await publishEditedNote();
     const html = await readText(fs, ["a", "index.html"]);
-    expect(html).toContain("<details class=\"versions\">");
-    expect(html).toContain("<summary>");
-    expect(html).not.toContain("<script>"); // the only script tag is the JSON-LD one (typed)
+    expect(html).toContain("<summary>2 earlier versions</summary>");
+    expect(html).not.toMatch(/<script(?![^>]*type="application\/ld\+json")/); // the only script tag is the inert JSON-LD one
   });
 
   it("a NEVER-EDITED note gets no block at all (v1 has no biography to tell)", async () => {
@@ -513,9 +498,7 @@ describe("machine-citable head + cite block + CITATION.cff (Archie-321c)", () =>
   });
 
   it("an UNKNOWN author is OMITTED, never 'Anonymous' — a fabricated attribution is the worse error", async () => {
-    const { library, getLog } = fixture(); // the base fixture records no dcterms:creator
-    const fs = new MemoryFilesystem();
-    await publishLibrary(fs, library, getLog, { baseUrl: BASE });
+    const { fs } = await publishToMem(); // the base fixture records no dcterms:creator
     const html = await readText(fs, ["a", "index.html"]);
     expect(html).toContain('<meta name="citation_title"'); // the citable head is still there
     expect(html).not.toContain('name="citation_author"');
@@ -530,7 +513,10 @@ describe("machine-citable head + cite block + CITATION.cff (Archie-321c)", () =>
     expect(html).toContain("<dt>BibTeX</dt>");
     expect(html).toContain("@misc{"); // a real BibTeX entry, not a label
     // All three name the same author — they are projections of one item, so they cannot disagree.
-    expect((html.match(/Lovelace/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    const start = html.indexOf('<details class="cite">');
+    const cite = html.slice(start, html.indexOf("</details>", start));
+    expect(cite).toContain("<dt>Chicago</dt>");
+    expect(cite.match(/Lovelace/g)).toHaveLength(3);
   });
 
   it("writes a CITATION.cff when the library records a creator", async () => {
@@ -550,9 +536,7 @@ describe("machine-citable head + cite block + CITATION.cff (Archie-321c)", () =>
   });
 
   it("writes NO CITATION.cff at all when there is no creator — an invalid one is worse than none", async () => {
-    const { library, getLog } = fixture();
-    const fs = new MemoryFilesystem();
-    await publishLibrary(fs, library, getLog, { baseUrl: BASE });
+    const { fs } = await publishToMem();
     await expect(readText(fs, ["CITATION.cff"])).rejects.toThrow();
   });
 });

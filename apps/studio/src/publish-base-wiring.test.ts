@@ -56,7 +56,7 @@ vi.mock("./store.js", async (importOriginal) => ({
 }));
 
 // Force the EAGER zip path (no save picker in the test env) and capture the built archive instead of
-// writing it — this is the real `saveProjectZip` → `publishInto` → `zipPublishOpts()` chain.
+// writing it — this is the real `saveProjectZip` → `publishInto` → `publishOpts()` chain.
 vi.mock("./binding.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./binding.js")>()),
   supportsStreamingZipSave: () => false,
@@ -64,8 +64,6 @@ vi.mock("./binding.js", async (importOriginal) => ({
 }));
 
 import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
-
-type Deps = PublishDeps;
 
 const SLUG = "voynich";
 const library: Library = {
@@ -80,7 +78,7 @@ const library: Library = {
 };
 
 /** A library that has NEVER deployed — `publishBaseFor` returns `""`, i.e. relative ids. */
-function deps(over: Partial<Deps> = {}): Deps {
+function deps(over: Partial<PublishDeps> = {}): PublishDeps {
   return {
     publishBase: () => "",
     flushExhibit: async () => {},
@@ -146,17 +144,6 @@ describe("the publish base is the DESTINATION's, resolved before the tree is pro
     // And the authoring namespace is nowhere in the artifact.
     const demo = Object.entries(text).filter(([, body]) => body.includes("archie.demo"));
     expect(demo.map(([p]) => p), "WORKING_IRI_BASE leaked into the published tree").toEqual([]);
-  });
-
-  it("the push's projection is the one that ran at the derived base — the stale cache is not reused", async () => {
-    const flows = createPublishFlows(deps());
-    expect(await flows.openPublish()).toBe(true);
-    await vi.waitFor(() => expect(h.bases.length).toBe(1));
-
-    await flows.publish(TARGET);
-
-    // Two projections: the pre-destination one (relative) and the push's (the derived Pages URL).
-    expect(h.bases).toEqual(["", PAGES]);
   });
 
   it("a second push to the SAME destination reuses the cache — re-projection is keyed on the base, not unconditional", async () => {

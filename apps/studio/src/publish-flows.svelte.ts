@@ -9,16 +9,15 @@ import {
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId,
   preflightTree, rightsCoverageFinding, blocksPublish, writeBag, type PreflightFinding,
   type Filesystem, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type MissingAsset, type GitHubTarget, type PublishProgress, type IncrementalScope, type SectionLog, type PublishResult,
-  type SelectorScale, type UnscaledSelector, type ViewerBundleFiles,
+  type SelectorScale, type UnscaledSelector, type ViewerBundleFiles, type PublishOptions,
+  resolveTileSource, type AObject,
 } from "@render/core";
 import { probeArchive, TILE_MIN_EDGE, type ArchiveProbe } from "./archive-probe.js";
 import { libraryInventory } from "./archive-inventory.js";
-import { folderSinkSupported } from "./folder-backend.js";
+import { folderSinkSupported, pickFolderBinding } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
-import { pickFolderBinding } from "./folder-backend.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
-import { resolveTileSource, type AObject } from "@render/core";
 import { readAssetBlob, readOriginalBytes, readThumbBytes, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type ExhibitMeta } from "./store.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
 import {
@@ -35,13 +34,12 @@ import { transcodeVideoViaTempFile } from "./video-sidecar-bridge.js";
 import { probeBrowserVideoCaps, transcodeVideoInBrowser } from "./video-transcode-web.js";
 // The ONE shared decision (video-profiles.ts imports nothing — the neutral contract both seams use).
 import { pickTarget, unavailableReason, type VideoCapabilities } from "./video-profiles.js";
-// ADR-0014 (static archival pages): note bodies render through the SAME sanitize pipeline the
-// live Viewer uses (P-1 Q3 no-drift invariant) — renderMarkdown is canonical in @render/core now
-// (sanitize moved into core; @render/svelte only re-exports for back-compat).
 import archieConfig from "../../../archie.config.json";
 
 const CANONICAL_VIEWER = `${archieConfig.canonicalOrigin}${archieConfig.viewerPath}`;
-/** Shared static-page options for every publish sink (folder / zip / GH / memory projection). */
+/** Shared static-page options for every publish sink (folder / zip / GH / memory projection).
+ *  `renderBody` is the same sanitize pipeline the live Viewer uses, so the two cannot drift
+ *  (ADR-0014, P-1 Q3). */
 const STATIC_PAGE_OPTS = { viewerBase: CANONICAL_VIEWER, renderBody: renderMarkdown } as const;
 
 /** What the binding store hands `writeToFolder` (spike-0002): the incremental scope (absent = full write)
@@ -138,9 +136,6 @@ export type PublishIntent = "publish" | "export";
 export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large"; mb: number };
 
 export function createPublishFlows(deps: PublishDeps) {
-  // ONE open flag (Archie-1921 — PublishDialog + the Publish wizard merged into one scrimmed surface):
-  // the old `dialogOpen`/`publishOpen` pair (one per dialog, toggled in lockstep by the chooser's
-  // "Publish to the web" card) is gone now that there's only one surface to show or hide.
   const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
@@ -330,8 +325,6 @@ export function createPublishFlows(deps: PublishDeps) {
     const mb = Math.round(bytes / (1024 * 1024));
     return window.confirm(`This library is about ${mb} MB, which may make publishing slow or hit GitHub's rate limits.\n\nPublish anyway?`);
   }
-  // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
-  // uses — different sink. withOriginals (opt-in) re-projects with preserved source files included.
   /** Walk the built tree for pre-push findings and fold in the rights-coverage report. One place, so
    *  every destination that projects a site gets the same gate. */
   async function runPreflight(fs: Filesystem): Promise<PreflightFinding[]> {
@@ -388,8 +381,7 @@ export function createPublishFlows(deps: PublishDeps) {
       return null;
     }
   }
-  /** The `getViewerBundle` option for a SITE sink. Spread, so a null bundle is an absent key rather
-   *  than a present callback that returns nothing. */
+  /** The `getViewerBundle` option for a SITE sink; other sinks omit the key. */
   const viewerBundleOpt = { getViewerBundle: loadViewerBundle } as const;
   /** The same, for the quality tier — one resolution point so no sink can publish at a tier the
    *  cache key was not computed from.
@@ -465,8 +457,8 @@ export function createPublishFlows(deps: PublishDeps) {
    * tier-aware byte callbacks, and the rescale report.
    *
    * The seam is deliberately HERE and not in render-core. `publish/site.ts` derives an asset's
-   * published file name from the model's own `source` (`:514`) and writes the bytes `getAsset`
-   * returns under that name (`:523`, `:527`), so handing it a library that already says `folio.webp`
+   * published file name from the model's own `source` and writes the bytes `getAsset`
+   * returns under that name, so handing it a library that already says `folio.webp`
    * plus a `getAsset` that maps the published name back to the stored one is enough to re-tier a
    * whole publish without touching the writer. `getOriginal` is intentionally NOT tiered — it reads
    * `o.originalName` and `assets-original/` is the archival copy by definition.
@@ -513,6 +505,8 @@ export function createPublishFlows(deps: PublishDeps) {
     return { library: proj.library, rescaled: proj.rescaled, scaleSelectors, getAsset: read(readAssetBlob), getThumbnail: read(readThumbBytes) };
   }
 
+  // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
+  // uses — different sink. withOriginals (opt-in) re-projects with preserved source files included.
   async function projectSite(withOriginals: boolean, baseOverride?: string, tierOverride?: QualityTier, withViewer = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number }> {
     // Torn-store advisory (Archie-a690): the annotation findings come back from the loadAllLogs pass
     // (which just warned on them); the structure findings are collected as publishLibrary reads each
@@ -582,12 +576,12 @@ export function createPublishFlows(deps: PublishDeps) {
     }
     return collectFiles(await fs.root());
   }
-  // The publish opts shared by every zip sink (streaming + eager): the SAME projection (media tiling,
-  // baked thumbnails, structure/history sidecars, static pages) the folder/GH sinks use. The tier's
+  // The publish opts shared by the folder writer, both zip paths and the deposit bag: the SAME projection
+  // (media tiling, baked thumbnails, structure/history sidecars, static pages) the GH sink uses. The tier's
   // two byte callbacks come from the caller's `tierRun` so the opts and the library it publishes are
   // built from ONE projection — a `getAsset` from a different run would be handed published names it
   // has no map for and would read straight through, silently un-tiering the bytes.
-  const zipPublishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject, tileRemote, getStructure, ...STATIC_PAGE_OPTS });
+  const publishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject, tileRemote, getStructure, ...STATIC_PAGE_OPTS });
   // The library a zip export ships: the full build, optionally narrowed to the chosen exhibits (the
   // Publish dialog's working-copy chooser). Filtering AFTER buildFullLibrary keeps the template
   // exclusion and every mapper in one place; a cite into an omitted exhibit degrades to plain text
@@ -596,16 +590,17 @@ export function createPublishFlows(deps: PublishDeps) {
     const lib = deps.buildFullLibrary();
     return slugs ? { ...lib, exhibits: lib.exhibits.filter((ex) => slugs.includes(ex.slug)) } : lib;
   }
-  // Publish the library into ANY Filesystem sink (a streaming zip target OR an eager ZipFilesystem).
-  // ONE projection for the two zip paths (streaming disk save / eager download); returns the advisories.
-  async function publishInto(fs: Filesystem, slugs?: string[]): Promise<PublishResult> {
+  // Publish the library into ANY Filesystem sink (a folder, a streaming zip target OR an eager
+  // ZipFilesystem); returns the advisories. `extra` = one sink's own options, over the shared ones.
+  async function publishInto(fs: Filesystem, slugs?: string[], extra: Partial<PublishOptions> = {}): Promise<PublishResult> {
     const logs = await deps.loadAllLogs();
     const run = await tierRun(tierFor(), libraryForZip(slugs));
-    const result = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], zipPublishOpts(run));
+    const result = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { ...publishOpts(run), ...extra });
     warnTier(run.rescaled, result.unscaledSelectors);
     return result;
   }
-  // Assemble the whole site into an in-memory ZipFilesystem (the EAGER path — Tauri/non-Chromium).
+  // Assemble the whole site into an in-memory ZipFilesystem (the EAGER path: the single-file export,
+  // and the project zip on a browser with no save picker and no OPFS `createWritable`).
   // Ceiling-guarded (EAGER_ZIP_CEILING_BYTES) so a library that balloons past what a webview can hold
   // aborts early with an actionable error instead of OOMing (SCALE #2).
   async function buildZipFs(slugs?: string[]): Promise<{ fs: ZipFilesystem } & PublishResult> {
@@ -635,7 +630,7 @@ export function createPublishFlows(deps: PublishDeps) {
         throw e;
       }
     }
-    // Eager fallback (Tauri desktop / non-Chromium): size-guard BEFORE assembly, then build + save.
+    // Eager fallback (no save picker and no OPFS `createWritable`): size-guard BEFORE assembly, then build + save.
     if (!(await zipSizeOk(opts.slugs))) return { saved: false };
     const { fs, brokenLinks, incompleteCanvases, missingAssets } = await buildZipFs(opts.slugs);
     const res = await saveZipToDisk(fs, name);
@@ -652,14 +647,12 @@ export function createPublishFlows(deps: PublishDeps) {
   // was the cost we cut.
   async function writeTree(fs: Filesystem, plan: FolderWritePlan = {}) {
     const { withViewer = false, ...writeOpts } = plan;
-    const logs = await deps.loadAllLogs();
-    const run = await tierRun(tierFor(), deps.buildFullLibrary());
-    const result = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject, tileRemote, getStructure, ...STATIC_PAGE_OPTS, ...(withViewer ? viewerBundleOpt : {}), ...writeOpts });
-    warnTier(run.rescaled, result.unscaledSelectors);
+    await publishInto(fs, undefined, { ...(withViewer ? viewerBundleOpt : {}), ...writeOpts });
   }
-  /** Download the library as .archie.zip. False = the user declined/cancelled. Chromium streams to
-   *  disk in bounded memory; else the size-guarded eager path. `opts` = the save surfaces' custom
-   *  name / exhibit subset (ZipExportFields); absent = bound name, whole library. */
+  /** Download the library as .archie.zip. False = the user declined/cancelled. Streams to disk in
+   *  bounded memory wherever `supportsStreamingZipSave()` is true; else the size-guarded eager path.
+   *  `opts` = the save surfaces' custom name / exhibit subset (ZipExportFields); absent = bound name,
+   *  whole library. */
   async function downloadProjectZip(opts?: ZipExportOpts): Promise<boolean> {
     return (await saveProjectZip(opts)).saved;
   }
@@ -775,7 +768,7 @@ export function createPublishFlows(deps: PublishDeps) {
       const logs = await deps.loadAllLogs();
       const run = await tierRun(tierFor(), libraryForZip(opts.slugs));
       const fs = new ZipFilesystem({ maxUncompressedBytes: EAGER_ZIP_CEILING_BYTES });
-      const result = await writeBag(fs, run.library, (id: string) => logs[id] ?? [], zipPublishOpts(run), {
+      const result = await writeBag(fs, run.library, (id: string) => logs[id] ?? [], publishOpts(run), {
         // RFC 8493 §2.2.2 wants YYYY-MM-DD. Injected here rather than defaulted inside `bag.ts` so the
         // bag's bytes stay a pure function of the library in tests; product code is the one place that
         // is allowed to read the clock.
@@ -845,9 +838,9 @@ export function createPublishFlows(deps: PublishDeps) {
      *  GH-Pages on-ramp; also the binding store's folder sink). */
     writeToFolder: writeTree,
     downloadProjectZip,
-    /** The Publish-dialog zip download (SCALE #1: Chromium streams straight to disk in bounded memory;
-     *  surfaces brokenLinks via console). Returns whether a save actually HAPPENED — done-download must
-     *  not claim a save the user cancelled. */
+    /** The Publish-dialog zip download (SCALE #1: streams in bounded memory wherever
+     *  `supportsStreamingZipSave()` is true; surfaces brokenLinks via console). Returns whether a save
+     *  actually HAPPENED — done-download must not claim a save the user cancelled. */
     async download(opts?: ZipExportOpts): Promise<boolean> {
       const { saved, brokenLinks, incompleteCanvases, missingAssets } = await saveProjectZip(opts);
       if (brokenLinks && brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
@@ -876,14 +869,8 @@ export function createPublishFlows(deps: PublishDeps) {
       await deps.flushExhibit();
       // `baseUrl` is the deploy path's known destination (pagesUrlFor, before staging). Absent for
       // every other caller, which then resolves through `publishBase()`.
-      const { fs, brokenLinks, incompleteCanvases, missingAssets, corruptLogs, tierRescaled, unscaledSelectors, tierFallbacks } = await projectSite(false, baseUrl, undefined, true);
-      s.brokenLinks = brokenLinks;
-      s.incompleteCanvases = incompleteCanvases;
-      s.missingAssets = missingAssets;
-      s.corruptLogs = corruptLogs;
-      s.tierRescaled = tierRescaled;
-      s.unscaledSelectors = unscaledSelectors;
-      s.tierFallbacks = tierFallbacks;
+      const { fs, ...advisories } = await projectSite(false, baseUrl, undefined, true);
+      Object.assign(s, advisories);
       s.preflight = await runPreflight(fs);
       return fs;
     },
@@ -893,8 +880,7 @@ export function createPublishFlows(deps: PublishDeps) {
      *  guard passes, WITHOUT waiting for the site projection: the caller flips to the wizard screen right
      *  away (no invisible gap staring at the chooser while a large library tiles/projects), and the
      *  projection keeps running in the background, filling in `brokenLinks`/`incompleteCanvases`
-     *  reactively once it lands — same timing the old two-dialog code had (PublishDialog closed and the
-     *  GitHub dialog opened immediately; only the advisory warnings arrived a moment later). */
+     *  reactively once it lands. */
     async openPublish(): Promise<boolean> {
       if (!(await publishSizeOk())) return false; // size guard before the network push
       s.brokenLinks = [];
@@ -913,17 +899,11 @@ export function createPublishFlows(deps: PublishDeps) {
       // surface after this warm projection has already run.
       const warmBase = baseFor();
       const warmTier = tierFor();
-      void projectSite(false, warmBase, warmTier, true).then(({ fs, brokenLinks: bl, incompleteCanvases: ic, missingAssets: ma, corruptLogs: cl, tierRescaled: tr, unscaledSelectors: us, tierFallbacks: tf }) => {
+      void projectSite(false, warmBase, warmTier, true).then(({ fs, ...advisories }) => {
         cachedSiteFs = fs;
         cachedSiteBase = warmBase;
         cachedSiteTier = warmTier;
-        s.brokenLinks = bl;
-        s.incompleteCanvases = ic;
-        s.missingAssets = ma;
-        s.corruptLogs = cl;
-        s.tierRescaled = tr;
-        s.unscaledSelectors = us;
-        s.tierFallbacks = tf;
+        Object.assign(s, advisories);
         // Preflight walks the BUILT tree, so it can only run once the projection lands — same
         // reactive fill-in as the advisories above (the wizard is already on screen by then).
         void runPreflight(fs).then((p) => { s.preflight = p; });

@@ -1,10 +1,7 @@
-// The UNTRUSTED-ARCHIVE OPEN SEAM (ISSUES.md Issue 5 canonicalization). Before this module, the
-// zip-bomb-cap + ADR-0020-marker-validate sequence was copy-pasted across `packages/archie-viewer/
-// src/load.ts` and `apps/viewer/src/published.ts`, and skipped ENTIRELY by `apps/studio/src/
-// ingest-flows.ts`'s `openZip` (a wrong-schema `.archie.zip` dropped into Studio got a generic
-// `loadLibrary` parse error instead of `NotAnArchieLibraryError`'s specific message). This is the ONE
-// place `ZipFilesystem.fromZip` + `validateArchieMarker` are composed — every consumer, in every app,
-// funnels an untrusted `.archie.zip` through here before treating the result as a real library.
+// The UNTRUSTED-ARCHIVE OPEN SEAM (ISSUES.md Issue 5). This is the ONE place `ZipFilesystem.fromZip`
+// + `validateArchieMarker` are composed — every consumer, in every app, funnels an untrusted
+// `.archie.zip` through here before treating the result as a real library (skipping it loses the
+// marker check).
 //
 // Deliberately stops at a validated `Filesystem`: each caller's downstream domain shaping (the
 // viewer's `LoadedLibrary`, published.ts's module-global cache, studio's `loadLibrary` reassembly)
@@ -125,15 +122,14 @@ export async function fetchArchieLibraryBytes(
 }
 
 /** The shared zip-fallback byte sniff — the "open a `.zip`-less URL that actually serves zip bytes"
- *  carve-out both the embed (`openSrcAsZipIfBytesAreZip`) and the viewer (`fetchIfZipBytes`)
- *  implement identically today. Fetch `url` under `maxBytes` and return the bytes IFF they are a zip
- *  (`looksLikeZip`); `null` for anything else.
+ *  carve-out the embed (`openSrcAsZipIfBytesAreZip`) and the viewer (`openLibraryFromSrc`) both use.
+ *  Fetch `url` under `maxBytes` and return the bytes IFF they are a zip (`looksLikeZip`); `null` for
+ *  anything else.
  *
  *  A genuinely different error contract from `fetchArchieLibraryBytes` (which ALWAYS throws on a
  *  network failure / non-OK response): here a network fault or a non-OK status SWALLOWS to `null`,
  *  so the caller can surface the ORIGINAL tree-open error instead of this speculative one. Only the
- *  too-large case still throws — the cap stays hard even on the speculative path, with the consumers'
- *  current copy. */
+ *  too-large case still throws — the cap stays hard even on the speculative path. */
 export async function fetchZipBytesIfAny(
   url: string,
   opts?: { fetch?: typeof fetch; maxBytes?: number },

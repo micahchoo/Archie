@@ -19,7 +19,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   MemoryFilesystem, ZipFilesystem, collectFiles, asLibraryId, asExhibitId, asObjectId, asClientId, appendNew,
-  type Library, type FileContent, type GitHubTarget, type FsDirectory,
+  type Library, type FileContent, type GitHubTarget,
 } from "@render/core";
 
 const h = vi.hoisted(() => ({
@@ -111,9 +111,6 @@ function deps(tier: () => QualityTier): PublishDeps {
   };
 }
 
-async function treeOf(root: FsDirectory): Promise<Record<string, FileContent>> {
-  return collectFiles(root);
-}
 const textAt = (files: Record<string, FileContent>, path: string): string => {
   const c = files[path];
   if (!c) throw new Error(`no file at ${path}; tree has: ${Object.keys(files).join(", ")}`);
@@ -160,7 +157,7 @@ describe("every asset path the published manifest cites RESOLVES to a file in th
       const flows = createPublishFlows(deps(() => tier));
       const fs = new MemoryFilesystem();
       await flows.writeToFolder(fs);
-      const files = await treeOf(await fs.root());
+      const files = await collectFiles(await fs.root());
 
       const cited = citedAssetPaths(files);
       // The subject must be non-empty, or "nothing is orphaned" is a verdict about nothing
@@ -175,7 +172,7 @@ describe("every asset path the published manifest cites RESOLVES to a file in th
     const flows = createPublishFlows(deps(() => "web"));
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
-    const files = await treeOf(await fs.root());
+    const files = await collectFiles(await fs.root());
 
     expect(citedAssetPaths(files)).toEqual([
       `${SLUG}/assets-thumb/folio.webp`,
@@ -199,7 +196,7 @@ describe("every asset path the published manifest cites RESOLVES to a file in th
     const flows = createPublishFlows(deps(() => "archival"));
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
-    const files = await treeOf(await fs.root());
+    const files = await collectFiles(await fs.root());
 
     expect(citedAssetPaths(files)).toEqual([
       `${SLUG}/assets-thumb/folio.tif`,
@@ -277,7 +274,7 @@ describe("a web-tier fallback is COUNTED and reaches the surface — never silen
     h.encodeThrows = true;
     const flows = createPublishFlows(deps(() => "web"));
     const fs = await flows.projectSiteFs();
-    const files = await treeOf(await fs.root());
+    const files = await collectFiles(await fs.root());
     // 2 images that failed to encode + 1 thumbnail + 1 audio with no encoder.
     expect(flows.tierFallbacks).toBe(4);
     // The publish did not fail, and the archival bytes shipped in place of the encode.
@@ -316,7 +313,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     const flows = createPublishFlows(annotatedDeps(() => "web"));
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
-    const files = await treeOf(await fs.root());
+    const files = await collectFiles(await fs.root());
     expect(publishedSelectors(files, "o1")).toEqual([
       "xywh=pixel:480,320,240,160",
       `<svg><polygon points="480,320 720,320 600,640" /></svg>`,
@@ -332,14 +329,14 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     const flows = createPublishFlows(annotatedDeps(() => "web"));
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
-    expect(publishedSelectors(await treeOf(await fs.root()), "o2")).toEqual(["xywh=pixel:100,100,50,50"]);
+    expect(publishedSelectors(await collectFiles(await fs.root()), "o2")).toEqual(["xywh=pixel:100,100,50,50"]);
   });
 
   it("an ARCHIVAL publish ships the authored coordinates unchanged — the tier is what decides", async () => {
     const flows = createPublishFlows(annotatedDeps(() => "archival"));
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
-    expect(publishedSelectors(await treeOf(await fs.root()), "o1")).toEqual([
+    expect(publishedSelectors(await collectFiles(await fs.root()), "o1")).toEqual([
       "xywh=pixel:1200,800,600,400",
       `<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`,
     ].sort());
@@ -349,7 +346,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     const flows = createPublishFlows(annotatedDeps(() => "web"));
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
-    const files = await treeOf(await fs.root());
+    const files = await collectFiles(await fs.root());
     const hist = Object.keys(files).filter((p) => p.startsWith(`${SLUG}/annotations/history/`) && !p.endsWith("index.json"));
     expect(hist.length).toBe(3);
     const values = hist.flatMap((p) => {
@@ -377,7 +374,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     expect(flows.tier).toBe("archival");
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
-    const files = await treeOf(await fs.root());
+    const files = await collectFiles(await fs.root());
     expect(Object.keys(files)).toContain(`${SLUG}/assets/folio.tif`);
     expect(h.encodeCalls).toBe(0);
   });

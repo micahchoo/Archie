@@ -11,8 +11,8 @@
   // Archie-a9fc). It reuses the surviving engine: the Canvas `onmarkerrects` stream gives each
   // note's on-screen region rect; `@render/core` `layoutMarginalia` places one tick per note without
   // overlap (nudging close anchors apart by a min gap) and buckets off-screen notes into ▲/▼ edge
-  // counts. Prototype: prototypes/marginalia-presentation/b-tick-rail.html + its README's case for B
-  // — "the smallest possible departure that removes exactly [the always-on floating card column]:
+  // counts. Prototype: marginalia-presentation/b-tick-rail.html (deleted; see commit f87f0a31), whose
+  // README made the case for B — "the smallest possible departure that removes exactly [the always-on floating card column]:
   // the margin becomes marks, the canvas stays the hero."
   //
   // NO in-rail card and NO note text anywhere (deviation from the pure prototype, per the earlier
@@ -70,7 +70,6 @@
 
   let el = $state<HTMLElement | null>(null);
 
-  const colourOf = $derived(Object.fromEntries(items.map((i) => [i.id, i.colour] as const)));
   // Point items feed the anchor solve; whole-image items get the reserved slot above it. Order
   // preserved within each group (partitionMarginaliaItems) — aria numbering below stays stable.
   const split = $derived(partitionMarginaliaItems(items));
@@ -119,7 +118,7 @@
           type="button"
           class="whole-tick"
           class:sel={selected === it.id}
-          style={`background:${colourOf[it.id]}`}
+          style={`background:${it.colour}`}
           aria-label={wholeItems.length > 1 ? `Whole-image note (${wi + 1} of ${wholeItems.length})` : "Whole-image note"}
           onclick={() => onselect?.(it.id)}
           onpointerenter={() => onhover?.(it.id)}
@@ -141,7 +140,7 @@
               type="button"
               class="tick"
               class:sel={selected === it.id}
-              style={`top:${model.topOf[it.id]}px;background:${colourOf[it.id]}`}
+              style={`top:${model.topOf[it.id]}px;background:${it.colour}`}
               aria-label={`Note ${i + 1} of ${pointItems.length}`}
               onclick={() => onselect?.(it.id)}
               onpointerenter={() => onhover?.(it.id)}

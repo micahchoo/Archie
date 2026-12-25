@@ -20,11 +20,6 @@ describe("stepObjectId — ±1 over siblings, no wrap", () => {
     expect(stepObjectId(objs, null, 1)).toBeNull();
     expect(stepObjectId(objs, "nope", 1)).toBeNull();
   });
-
-  it("returns null for a one-object list", () => {
-    expect(stepObjectId([{ id: "only" }], "only", 1)).toBeNull();
-    expect(stepObjectId([{ id: "only" }], "only", -1)).toBeNull();
-  });
 });
 
 describe("positionLabel — 1-based 'Unit N of M'", () => {

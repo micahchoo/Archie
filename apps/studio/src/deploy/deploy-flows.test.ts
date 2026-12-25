@@ -209,15 +209,6 @@ describe("deployToPages — orchestration", () => {
   });
 });
 
-describe("rememberedTarget — return-visit lookup for update-confirm", () => {
-  it("reads back what a prior deploy wrote, and returns null when absent", async () => {
-    const { rememberedTarget } = await import("./deploy-flows.svelte.js");
-    expect(rememberedTarget("lib-1")).toBeNull();
-    store.set("archie:deploy:lib-1", JSON.stringify({ target, url: "https://alice.github.io/my-exhibit/" }));
-    expect(rememberedTarget("lib-1")).toEqual({ target, url: "https://alice.github.io/my-exhibit/" });
-  });
-});
-
 describe("deployToPages — desktop-only guard", () => {
   it("throws a 'push' DeployError early when not running under Tauri", async () => {
     vi.resetModules();
@@ -309,9 +300,10 @@ describe("restoreSession — startup 'stay signed in' (Q-12)", () => {
 
   it("returns null (and never fetches) when no token is stored", async () => {
     routeInvoke({ gh_token_load: () => null });
-    stubFetch([]); // any fetch is unrouted → would throw; asserts none happens
+    stubFetch([]);
     const { restoreSession } = await import("./deploy-flows.svelte.js");
     expect(await restoreSession()).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("clears a revoked token (401) and returns null, never throwing", async () => {
@@ -379,6 +371,8 @@ describe("listRepos — the author's repos for the update picker", () => {
     stubFetch([{ method: "GET", match: "api.github.com/user/repos", status: 200, json: [{ name: "ok" }, {}, { name: 42 }] }]);
     const { listRepos } = await import("./deploy-flows.svelte.js");
     expect(await listRepos(session)).toEqual(["ok"]);
+    stubFetch([{ method: "GET", match: "api.github.com/user/repos", status: 200, json: { message: "x" } }]);
+    expect(await listRepos(session)).toEqual([]);
   });
 
   it("throws a typed 'gh' DeployError (with status) when GitHub rejects the listing", async () => {

@@ -36,6 +36,7 @@
   import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, allSelected, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { modality } from "./modality.svelte";
+  import { typingInField } from "./shortcuts.js";
   import { saveStatus } from "./save-queue.svelte.js";
   import { hasRealWorkIn } from "./safety-state.svelte.js";
   import { viewPrefs } from "./view-prefs.svelte.js";
@@ -370,12 +371,6 @@
   }
   function toggleSelectMode() { selectMode = !selectMode; if (!selectMode) clearLibrarySelection(); }
 
-  const isTypingTarget = (t: EventTarget | null): boolean => {
-    const el = t as HTMLElement | null;
-    if (!el) return false;
-    const tag = el.tagName;
-    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
-  };
   // Keyboard: Esc clears the selection first, then leaves select-mode (CONTEXT.md dismissal contract — Esc
   // clears an active selection before anything else), and ⌘/Ctrl-A selects all selectable-in-view (the same
   // search-respecting Select-all the bar button runs). Bail when ANY scrim/floater is up (review FIX 2):
@@ -392,24 +387,21 @@
     }
     // ⌘A gated on exhibitsShown (review FIX 1): on the All-images wall there are no exhibit cards, so
     // arming select-mode over an invisible set would be a phantom selection.
-    if ((e.metaKey || e.ctrlKey) && (e.key === "a" || e.key === "A") && !isTypingTarget(e.target) && exhibitsShown && selectable.length > 0) {
+    if ((e.metaKey || e.ctrlKey) && (e.key === "a" || e.key === "A") && !typingInField(e) && exhibitsShown && selectable.length > 0) {
       e.preventDefault();
       if (!selectMode) selectMode = true;
       selectAllInView();
     }
   }
 
-  // The create/import dialog (Archie-51cc, decided by Archie-8482/Archie-beb6) — replaces the old
-  // New-exhibit cell's cramped title-field/hidden-folder-input/window.prompt trio with ONE scrimmed
-  // surface. `createPrefillFolder` carries a page-level folder drop's files straight into the
+  // The create/import dialog (Archie-51cc, decided by Archie-8482/Archie-beb6).
+  // `createPrefillFolder` carries a page-level folder drop's files straight into the
   // dialog's folder path (Variant B's grafted trait); openCreate() clears it for a plain button-open.
   let createOpen = $state(false);
   let createPrefillFolder = $state<File[] | null>(null);
   // Single-scrim invariant (CONTEXT.md → Surfaces): just open the dialog — the modality helper's
   // `presentScrim` REPLACES any open PropsDrawer on mount, so no opener hand-closes the other surface.
-  // (Archie-5968: this is the ONE mechanism now; the old rightsOpen=false/editingSlug=null belt-and-
-  // braces here — and the reverse createOpen=false on the drawer openers — were removed as redundant,
-  // and dropping them is what lets a page-opened dialog return focus to the page, not the drawer's opener.)
+  // Hand-closing would return focus to the drawer's opener instead of the page (Archie-5968).
   function openCreate(prefill: File[] | null = null) {
     createPrefillFolder = prefill;
     createOpen = true;
@@ -451,8 +443,6 @@
   }
 </script>
 
-<!-- Selection keyboard (Esc clears then exits select-mode; ⌘/Ctrl-A selects all in view). Defers to App's
-     onGlobalKey scrim/floater ladder via e.defaultPrevented — see onSelectionKey. -->
 <svelte:window onkeydown={onSelectionKey} />
 
 <main
@@ -613,10 +603,10 @@
     {@const cover = coverOf(ex)}
     {@const canSelect = !isTemplate(ex.slug)}
     {@const selected = selection.has(ex.slug)}
-    <li class="card-wrap" class:selected>
+    <li class="card-wrap">
       <!-- In select-mode a selectable card is a TOGGLE (aria-pressed reflects it); a template is inert
            there and off-mode it opens the exhibit (onCardClick routes both). -->
-      <button class="card" class:template={isTemplate(ex.slug)} class:selected class:sel-on={selectMode && canSelect}
+      <button class="card" class:template={isTemplate(ex.slug)} class:selected
         aria-pressed={selectMode && canSelect ? selected : undefined}
         onclick={(e) => onCardClick(ex, e)}>
         {#if selectMode && canSelect}<span class="checkbox" class:checked={selected} aria-hidden="true"></span>{/if}
@@ -642,8 +632,6 @@
 
   {#snippet newExhibitCell()}
     <li>
-      <!-- ONE entry point (Archie-51cc/Archie-8482) — the old title-field/hidden-folder-input/
-           window.prompt trio now lives entirely in CreateExhibitDialog, mounted once below. -->
       <button type="button" class="new" onclick={() => openCreate()}>
         <span class="plus" aria-hidden="true">+</span>
         <span class="label">New exhibit</span>
@@ -725,8 +713,7 @@
   {/if}
 
   {#if hasQuery}
-    <!-- Unified search results (Archie-2308): both corpora, always, regardless of lens — the old silent
-         scope switch (search only reaching the active view) is gone. -->
+    <!-- Unified search results (Archie-2308): both corpora, regardless of lens. -->
     <section class="results">
       <h2 class="group-head">Exhibits ({shownExhibits.length})</h2>
       {#if shownExhibits.length === 0}
@@ -812,8 +799,7 @@
   .projectbar { max-width: 60rem; margin: var(--space-4) auto 0; }
   .line { margin: 0; font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-canvas-secondary); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
   .sep { color: var(--ink-canvas-muted); }
-  /* Chrome comes from .text-link; only the UI face is local. These sit inside `.line`, which paints
-     --ink-canvas-secondary — the same token these buttons used to use. */
+  /* Chrome comes from .text-link; only the UI face is local. */
   .link {
     font-family: var(--font-ui); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em;
   }
@@ -949,7 +935,6 @@
 
   /* Card cover thumbnail (Phase 3.2) — a full-width plate above the title; the card becomes a real visual card. */
   .cover { display: block; width: 100%; margin-bottom: var(--space-1); }
-  /* Filtered-to-nothing note (cards view) — quiet, above the grid (which still offers the new-exhibit tile). */
   .no-match { max-width: 60rem; margin: 0 auto var(--space-4); font-family: var(--font-body); font-size: 1rem; color: var(--ink-canvas-secondary); }
 
   /* Examples shelf (Archie-2308 item 4) — the bundled playground, visually separated below the user's own

@@ -8,8 +8,6 @@
 import { ARCHIE_READING, ARCHIE_EMPHASIS, ARCHIE_WHOLE_OBJECT, ARCHIE_GEO, type Emphasis, type GeoAnchor, type W3CAnnotation, type W3CBody } from "../wadm/types.js";
 import { bodyList } from "./body.js";
 
-export type { Emphasis };
-
 const purposeOf = (b: W3CBody): string | undefined => (b as { purpose?: string }).purpose;
 const valueOf = (b: W3CBody): string | undefined => {
   const v = (b as { value?: unknown }).value;
@@ -32,8 +30,7 @@ export function tagsOfAnnotation(a: W3CAnnotation): string[] {
   return bodiesOfAnnotation(a).filter((x) => purposeOf(x) === "tagging").map((x) => valueOf(x) ?? "");
 }
 
-/** The Reading id a published annotation belongs to (the `archie:reading` JSON-LD key), typed —
- *  replaces the viewer's `as unknown as Record<string, unknown>` cast. */
+/** The Reading id a published annotation belongs to (the `archie:reading` JSON-LD key). */
 export function readingIdOf(a: W3CAnnotation): string | undefined {
   const rid = (a as unknown as Record<string, unknown>)[ARCHIE_READING];
   return typeof rid === "string" ? rid : undefined;
@@ -41,7 +38,7 @@ export function readingIdOf(a: W3CAnnotation): string | undefined {
 
 /** Transcript/cue text — ALL non-tagging textual body values, joined. Unlike a single-body read, a
  *  cue carrying a `supplementing` body (the AV cue purpose) plus a comment surfaces both; tags never
- *  fold into transcript text. (Fixes MediaPlayer's lossy `body[0]`-only read.) */
+ *  fold into transcript text. */
 export function transcriptTextOf(a: W3CAnnotation): string {
   return bodiesOfAnnotation(a)
     .filter((x) => purposeOf(x) !== "tagging")

@@ -9,14 +9,15 @@ import { join } from "node:path";
 // targets, which svelte-check is structurally blind to (.claude/rules/svelte-no-typecheck-net.md:
 // a prop can be typed and not bound, and nothing static complains).
 //
-// The four claims, one test each:
+// The claims, one test each:
 //   1. the probe's recommendation arrives PRE-SELECTED, and it is a destination that actually fits;
 //   2. an unavailable destination is GREYED WITH ITS REASON and is NEVER silently swapped — the
 //      centrepiece, and the one red-greened by forcing `showDirectoryPicker` away;
 //   3. the quality question is asked ONLY where its answer changes something (Q-15) — the
 //      "switching quality re-states every number" half moved to export-surface.test.ts, which can
 //      drive both tiers against a probe this small fixture cannot produce;
-//   4. the embed snippet is on the success panel, where a URL exists — and nowhere earlier.
+//   4. the embed snippet is on the success panel, where a URL exists — and nowhere earlier;
+//   5. "Deposit a copy" produces a real BagIt bag, and the panel says what it is.
 //
 // The fixture is the same one publish-empty.spec.ts uses: fork a seeded example with "Keep a copy",
 // which is the only way to get a publishable library without inventing one.
@@ -162,7 +163,6 @@ test("Deposit a copy produces a real BagIt bag, and says what it is", async ({ p
   // A bag is NOT an .archie.zip — naming it one would invite feeding it back to Archie's importer,
   // which has no marker to find in it (see `saveBagZip`).
   expect(download.suggestedFilename()).toMatch(/-bag\.zip$/);
-  expect(download.suggestedFilename()).not.toMatch(/\.archie\.zip$/);
 
   // MEASURE THE ARTIFACT, not the exit code (.claude/rules/svelte-no-typecheck-net.md). A .zip with
   // the right name is not a bag; RFC 8493 wants `bagit.txt`, the payload under `data/`, and a
@@ -271,10 +271,7 @@ test("the embed snippet is on the success panel, not on the chooser", async ({ p
   // locator twice and the count would then be measuring the markup, not the feature.
   await expect(dialog.locator("pre.cmd").filter({ hasText: "<iframe" })).toHaveCount(1);
   await expect(dialog.locator("pre.cmd").filter({ hasText: "<archie-viewer" })).toHaveCount(1);
-  // Three blocks, no more: share link, web component, iframe. The URL the author typed is carried
-  // into two of them (the link itself, and the iframe that wraps the link) — asserted as 3 total
-  // rather than as a per-block URL count, which would be measuring the composition rather than the
-  // feature.
   await expect(dialog.locator("pre.cmd")).toHaveCount(3);
+  // The share link and the iframe that wraps it carry the typed URL percent-encoded; the component takes it raw.
   await expect(dialog.locator("pre.cmd").filter({ hasText: "example.org%2Fmy-library" })).toHaveCount(2);
 });

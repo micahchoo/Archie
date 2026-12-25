@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  parseVtt,
-  parseSrt,
+  parseCues,
   cuesToNotes,
   importTranscript,
   notesToCues,
@@ -37,9 +36,9 @@ Hello world
 Bye
 `;
 
-describe("parseVtt", () => {
+describe("parseCues — WebVTT", () => {
   it("parses cues with start/end seconds and text (ignoring the WEBVTT header)", () => {
-    const cues = parseVtt(VTT);
+    const cues = parseCues(VTT);
     expect(cues).toHaveLength(2);
     expect(cues[0]).toEqual({ start: 1, end: 4, text: "Hello world" });
     expect(cues[1]!.start).toBe(65.5); // 00:01:05.500
@@ -48,9 +47,9 @@ describe("parseVtt", () => {
   });
 });
 
-describe("parseSrt", () => {
+describe("parseCues — SRT", () => {
   it("parses SRT (comma decimal, numeric index lines)", () => {
-    const cues = parseSrt(SRT);
+    const cues = parseCues(SRT);
     expect(cues).toHaveLength(2);
     expect(cues[0]).toEqual({ start: 1, end: 4, text: "Hello world" });
     expect(cues[1]).toEqual({ start: 5, end: 6.5, text: "Bye" });
@@ -59,7 +58,7 @@ describe("parseSrt", () => {
 
 describe("cuesToNotes", () => {
   it("maps each cue to a supplementing Note with a t=start,end FragmentSelector", () => {
-    const notes = cuesToNotes(parseVtt(VTT), "https://ex.org/canvas/audio");
+    const notes = cuesToNotes(parseCues(VTT), "https://ex.org/canvas/audio");
     expect(notes).toHaveLength(2);
     expect(notes[0]!.motivation).toBe("supplementing");
     expect(notes[0]!.body).toEqual({ type: "TextualBody", value: "Hello world", format: "text/plain", purpose: "supplementing" });
@@ -71,13 +70,13 @@ describe("cuesToNotes", () => {
 
 describe("importTranscript", () => {
   it("appends one note per cue into the log", () => {
-    const log = importTranscript([], VTT, { source: "https://ex.org/canvas/audio", lastEditor: asClientId("importer"), format: "vtt", now: 1 });
+    const log = importTranscript([], VTT, { source: "https://ex.org/canvas/audio", lastEditor: asClientId("importer"), now: 1 });
     expect(log).toHaveLength(2);
     expect(projectHeads(log)).toHaveLength(2); // both are live heads
     expect(log.every((r) => r.motivation === "supplementing")).toBe(true);
   });
 
-  it("auto-detects SRT vs VTT from content when format is omitted", () => {
+  it("imports SRT cues with the same parser", () => {
     const log = importTranscript([], SRT, { source: "c", lastEditor: asClientId("i"), now: 1 });
     expect(log).toHaveLength(2);
   });
@@ -100,7 +99,7 @@ function cueNote(value: string, text: string, over: Partial<TranscriptNoteLike> 
 
 describe("notesToCues", () => {
   it("is the exact inverse of cuesToNotes (parse → cuesToNotes → notesToCues ≈ original cues)", () => {
-    const cues = parseVtt(VTT);
+    const cues = parseCues(VTT);
     expect(notesToCues(cuesToNotes(cues, SOURCE), SOURCE)).toEqual(cues);
   });
 
@@ -145,31 +144,31 @@ describe("notesToCues", () => {
 
 describe("serializeVtt / serializeSrt", () => {
   it("round-trips VTT: parse(serialize(cues)) equals the original cues", () => {
-    const cues = parseVtt(VTT);
+    const cues = parseCues(VTT);
     const out = serializeVtt(cues);
     expect(out.startsWith("WEBVTT\n\n")).toBe(true);
     expect(out).toContain("00:00:01.000 --> 00:00:04.000");
     expect(out).toContain("00:01:05.500 --> 00:01:09.000");
-    expect(parseVtt(out)).toEqual(cues);
+    expect(parseCues(out)).toEqual(cues);
   });
 
   it("round-trips SRT: comma decimal, numeric index lines", () => {
-    const cues = parseSrt(SRT);
+    const cues = parseCues(SRT);
     const out = serializeSrt(cues);
     expect(out.startsWith("1\n00:00:01,000 --> 00:00:04,000")).toBe(true);
     expect(out).toContain("\n2\n00:00:05,000 --> 00:00:06,500");
-    expect(parseSrt(out)).toEqual(cues);
+    expect(parseCues(out)).toEqual(cues);
   });
 
   it("keeps a multi-line cue as one cue, collapsing an interior blank line (it would end the block)", () => {
     const out = serializeVtt([{ start: 1, end: 2, text: "para one\n\npara two" }]);
-    expect(parseVtt(out)).toEqual([{ start: 1, end: 2, text: "para one\npara two" }]);
+    expect(parseCues(out)).toEqual([{ start: 1, end: 2, text: "para one\npara two" }]);
   });
 
   it("keeps a cue whose text starts with a newline — the edge would form a blank line with the timestamp join and orphan the text", () => {
     for (const text of ["\nHello", "\n\nHello", " \nHello", "Hello\n"]) {
-      expect(parseVtt(serializeVtt([{ start: 1, end: 2, text }]))).toEqual([{ start: 1, end: 2, text: "Hello" }]);
-      expect(parseSrt(serializeSrt([{ start: 1, end: 2, text }]))).toEqual([{ start: 1, end: 2, text: "Hello" }]);
+      expect(parseCues(serializeVtt([{ start: 1, end: 2, text }]))).toEqual([{ start: 1, end: 2, text: "Hello" }]);
+      expect(parseCues(serializeSrt([{ start: 1, end: 2, text }]))).toEqual([{ start: 1, end: 2, text: "Hello" }]);
     }
   });
 
@@ -182,8 +181,8 @@ describe("serializeVtt / serializeSrt", () => {
 describe("exportTranscript", () => {
   it("round-trips an import: parse(exportTranscript(importTranscript(vtt))) equals the original cues", () => {
     const log = importTranscript([], VTT, { source: SOURCE, lastEditor: asClientId("importer"), now: 1 });
-    expect(parseVtt(exportTranscript(log, { source: SOURCE }))).toEqual(parseVtt(VTT));
-    expect(parseSrt(exportTranscript(log, { source: SOURCE, format: "srt" }))).toEqual(parseVtt(VTT));
+    expect(parseCues(exportTranscript(log, { source: SOURCE }))).toEqual(parseCues(VTT));
+    expect(parseCues(exportTranscript(log, { source: SOURCE, format: "srt" }))).toEqual(parseCues(VTT));
   });
 
   it("exports the LIVE heads: a corrected cue exports its correction, a deleted cue drops out", () => {
@@ -197,13 +196,13 @@ describe("exportTranscript", () => {
       now: 10,
     }).log;
     log = appendDelete(log, second.logicalId, { lastEditor: asClientId("editor"), now: 11 }).log;
-    expect(parseVtt(exportTranscript(log, { source: SOURCE }))).toEqual([{ start: 1, end: 4, text: "Hello, corrected" }]);
+    expect(parseCues(exportTranscript(log, { source: SOURCE }))).toEqual([{ start: 1, end: 4, text: "Hello, corrected" }]);
   });
 
   it("exports only the requested source from a mixed log", () => {
     let log = importTranscript([], VTT, { source: SOURCE, lastEditor: asClientId("i"), now: 1 });
     log = importTranscript(log, SRT, { source: "https://ex.org/canvas/video", lastEditor: asClientId("i"), now: 10 });
-    expect(parseVtt(exportTranscript(log, { source: "https://ex.org/canvas/video" }))).toEqual(parseSrt(SRT));
-    expect(parseVtt(exportTranscript(log, { source: SOURCE }))).toEqual(parseVtt(VTT));
+    expect(parseCues(exportTranscript(log, { source: "https://ex.org/canvas/video" }))).toEqual(parseCues(SRT));
+    expect(parseCues(exportTranscript(log, { source: SOURCE }))).toEqual(parseCues(VTT));
   });
 });

@@ -3,9 +3,8 @@
 // a real disk, and why that is structurally the shipping desktop folder store (`fs/tauri.ts`) with a
 // different transport.
 //
-// This is the FOURTH implementation of the seam in the tree (Memory / FSA-OPFS / Zip / Tauri), and it
-// is deliberately a HARNESS implementation, not a product one: it exists to give the acceptance run a
-// real folder, and it is not wired into any app.
+// This is deliberately a HARNESS implementation of the seam, not a product one: it exists to give the
+// acceptance run a real folder, and it is not wired into any app.
 //
 // Two contracts of the seam that a naive proxy drops, re-established here because `publishLibrary`
 // depends on both:
@@ -31,11 +30,10 @@ export interface SinkFsStats {
 
 export class SinkFilesystem {
   readonly stats: SinkFsStats = { writes: 0, writeBytes: 0, reads: 0, writeMs: 0 };
-  constructor(private readonly base: string, private readonly prefix = "") {}
+  constructor(private readonly base: string) {}
   async root(): Promise<SinkDirectory> {
-    return new SinkDirectory(this, this.base, this.prefix);
+    return new SinkDirectory(this, this.base, "");
   }
-  /** @internal */ get sinkBase(): string { return this.base; }
 }
 
 class SinkDirectory {

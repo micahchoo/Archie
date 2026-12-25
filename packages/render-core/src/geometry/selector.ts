@@ -53,7 +53,7 @@ export function polygonBBox(points: Point[]): Box | null {
 }
 
 /** A WADM-shaped annotation as Annotorious emits it — the minimal structural surface `selectorOf`
- *  reads (id for lookup, target for the selector). Matches @render/mount's fitbounds AnnotationLike. */
+ *  reads (id for lookup, target for the selector). */
 export interface AnnotationLike {
   id?: string;
   target?: unknown;

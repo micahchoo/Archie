@@ -1,12 +1,11 @@
 // Phase 2 — LibraryHome exhibit multi-select. The selection GRAMMAR is exercised by
 // overview-selection.test.ts (imported here, not re-tested); this file covers only what library-selection
-// adds: the selectable-in-view derivation (search filter + template exclusion) that makes
-// select-all-respects-search + template-exclusion structural, plus the bar's helper predicates.
+// adds: the selectable-in-view derivation (display order + template exclusion), plus the bar's helper
+// predicates.
 import { describe, it, expect } from "vitest";
 import {
   selectableSlugs,
   allSelected,
-  pruneSelection,
   reconcileSelection,
   applyClick,
   selectAll,
@@ -17,17 +16,10 @@ const ex = (...slugs: string[]): Ex[] => slugs.map((slug) => ({ slug }));
 // Examples/templates in these fixtures: any slug starting with "ex-".
 const isTemplate = (slug: string) => slug.startsWith("ex-");
 
-describe("selectableSlugs — search filter + template exclusion", () => {
+describe("selectableSlugs — display order + template exclusion", () => {
   it("returns the shown slugs in display order, dropping templates", () => {
     const shown = ex("a", "ex-voynich", "b", "ex-beowulf", "c");
     expect(selectableSlugs(shown, isTemplate)).toEqual(["a", "b", "c"]);
-  });
-
-  it("respects the active search: only the filtered set is selectable", () => {
-    // The caller passes the ALREADY-filtered view (filterExhibits output) — this never re-filters, so
-    // 'search Documents → select all' selects exactly what's on screen.
-    const filtered = ex("docs-1", "docs-2");
-    expect(selectableSlugs(filtered, isTemplate)).toEqual(["docs-1", "docs-2"]);
   });
 
   it("an all-template view is not selectable at all", () => {
@@ -59,23 +51,6 @@ describe("allSelected — Select-all disabled state", () => {
   it("empty selectable set is false (nothing to have selected)", () => {
     expect(allSelected(new Set(), [])).toBe(false);
     expect(allSelected(new Set(["a"]), [])).toBe(false);
-  });
-});
-
-describe("pruneSelection — drop removed exhibits", () => {
-  it("keeps only slugs that still exist, order-independent", () => {
-    const pruned = pruneSelection(new Set(["a", "b", "gone"]), ["a", "b", "c"]);
-    expect(pruned).toEqual(new Set(["a", "b"]));
-  });
-  it("is pure — a new Set, inputs untouched", () => {
-    const sel = new Set(["a", "gone"]);
-    const out = pruneSelection(sel, ["a"]);
-    expect(out).not.toBe(sel);
-    expect(sel).toEqual(new Set(["a", "gone"]));
-    expect(out).toEqual(new Set(["a"]));
-  });
-  it("accepts a Set or any iterable for the existing slugs", () => {
-    expect(pruneSelection(new Set(["a", "b"]), new Set(["a"]))).toEqual(new Set(["a"]));
   });
 });
 

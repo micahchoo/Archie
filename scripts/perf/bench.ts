@@ -82,12 +82,12 @@ async function main() {
     const r: Record<string, unknown> = { tiles: pyr.totalTiles, levels: pyr.levels.length };
     say(`${pyr.totalTiles} tiles across ${pyr.levels.length} levels`);
 
-    // Baseline = the shipped pre-change behaviour, reproduced exactly by concurrency 1.
+    // Baseline = the pre-2026-07-24 serial behaviour, reproduced exactly by concurrency 1.
     let reference: Map<string, Blob> | null = null;
     r.serial = await ms(async () => {
       reference = (await sliceToDzi(bitmap, "b", FORMAT, undefined, undefined, QUALITY, 1)).tiles;
     });
-    say(`concurrency   1 (== shipped)      ${(r.serial as number).toFixed(0)} ms`);
+    say(`concurrency   1 (pre-change)      ${(r.serial as number).toFixed(0)} ms`);
 
     // Bound sweep — pick the plateau, not the maximum.
     for (const n of [8, 16, 32, 48, 64, 128]) {
@@ -137,16 +137,6 @@ async function main() {
   say(`worker      master ${(bake.workerMaster as number).toFixed(0)} ms + thumb ${(bake.workerThumb as number).toFixed(0)} ms ` +
       `= ${(bake.workerPerImage as number).toFixed(0)} ms/image`);
 
-  // The real ingest win is the FLEET: 70 images through the pool vs 70 sequential DOM bakes.
-  const FLEET = 24;
-  bake.domFleet = await ms(async () => {
-    for (let i = 0; i < FLEET; i++) await bakeDisplayMaster(src, { maxDim: 4096, mime: FORMAT });
-  });
-  bake.workerFleet = await ms(async () => {
-    await Promise.all(Array.from({ length: FLEET }, () => bakeDisplayMasterAsync(src, { maxDim: 4096, mime: FORMAT })));
-  });
-  say(`fleet of ${FLEET}: DOM ${(bake.domFleet as number).toFixed(0)} ms → worker pool ${(bake.workerFleet as number).toFixed(0)} ms  ` +
-      `(${((bake.domFleet as number) / (bake.workerFleet as number)).toFixed(1)}x)`);
   // Every worker-labelled number above is only meaningful if the worker path actually ran.
   bake.fallbacks = bakeFallbackCount();
   say(bake.fallbacks === 0

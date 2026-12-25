@@ -26,8 +26,7 @@ export interface UndoWire {
   createNote(input: NewNote): LogicalId;
   editNote(logicalId: LogicalId, changes: NoteEdit): void;
   deleteNote(logicalId: LogicalId): void;
-  resolveNote(logicalId: LogicalId, choice?: ResolveChoice): void;
-  /** Routed alias for MergeReview's `session.resolve(...)` call shape — same semantics. */
+  /** Resolve a conflict through the undo history (the `session.resolve(...)` call shape MergeReview uses). */
   resolve(logicalId: LogicalId, choice?: ResolveChoice): void;
   /** Merge a colleague's log — passthrough to `session.importChanges`, then re-baseline the
    *  bypass tripwire (the merge's revisions are the ONE by-design bypass) and pulse `notify`. */
@@ -92,7 +91,6 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     editNote: (id, changes) => perform(m => m.editNote(id, changes),
       Object.keys(changes).length === 1 && changes.body !== undefined ? id : undefined),
     deleteNote: id => perform(m => m.deleteNote(id)),
-    resolveNote: resolve,
     resolve,
     importChanges(incoming) {
       const mgr = manager();

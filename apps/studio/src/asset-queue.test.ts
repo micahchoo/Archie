@@ -1,5 +1,5 @@
 // Issue 26 / docs/state/ASSETQ.md: binary asset writes route through the save-queue (failures visible) and
-// a quota preflight refuses cleanly. Drives the real createIngestFlows factory with a minimal
+// no quota preflight gates an import (Q3 reversed, see below). Drives the real createIngestFlows factory with a minimal
 // IngestContext; the store writers are mocked so a test can force a write failure deterministically.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -129,16 +129,6 @@ describe("no quota preflight — estimate() never gates an import (reverses Issu
     const files = { 0: av(), length: 1, item: () => av() } as unknown as FileList;
     await flows.addFiles(files);
     expect(saveAssetFile).toHaveBeenCalled(); // the write is attempted; only a REAL failure refuses
-    expect(exhibits[0]!.objects.length).toBe(1);
-  });
-
-  it("with ample free space the import proceeds", async () => {
-    const { ctx, exhibits } = makeCtx();
-    const flows = makeFlows(ctx);
-    stubEstimate(1_000_000, 0);
-    const files = { 0: av(), length: 1, item: () => av() } as unknown as FileList;
-    await flows.addFiles(files);
-    expect(saveAssetFile).toHaveBeenCalled();
     expect(exhibits[0]!.objects.length).toBe(1);
   });
 });

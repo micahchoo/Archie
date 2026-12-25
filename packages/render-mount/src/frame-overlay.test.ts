@@ -2,7 +2,7 @@
 // SVG OSD overlay anchored to the image bounds. happy-dom gives us real createElementNS, so we can assert the
 // SVG structure, the click-to-activate seam, the open-event queueing, and replace/clear semantics — WITHOUT a
 // live OSD (the module is decoupled behind the ONE shared duck type, overlay-core.ts). Real-render visuals
-// stay with the human. Phase 6: the fake drives OverlayViewerLike (the frame's old FrameViewerLike is gone).
+// stay with the human. Phase 6: the fake drives OverlayViewerLike.
 import { describe, it, expect, vi } from "vitest";
 import { createFrameOverlay } from "./frame-overlay.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
@@ -39,6 +39,7 @@ describe("createFrameOverlay.draw", () => {
     const v = fakeViewer();
     createFrameOverlay(v).draw(frame());
     expect(v.overlays).toHaveLength(1);
+    expect(v.overlays[0]!.location).toEqual({ x: 0, y: 0, width: 1, height: 1 });
     const svg = v.overlays[0]!.element as SVGSVGElement;
     expect(svg.tagName.toLowerCase()).toBe("svg");
     expect(svg.getAttribute("viewBox")).toBe("0 0 100 100");

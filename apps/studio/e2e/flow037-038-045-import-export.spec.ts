@@ -52,16 +52,15 @@ test("FLOW-045 downloads a single HTML file that opens and contains the library 
   await expect(page.locator('[data-action="export-a-copy"]')).toBeVisible();
   await page.locator('[data-action="export-a-copy"]').click();
   const dialog = page.getByRole("dialog", { name: "Publish" });
-  const downloadPromise = page.waitForEvent("download", { timeout: 30_000 }).catch(() => null);
-  await dialog.locator('[data-export="single-file"]').click();
-  const download = await downloadPromise;
-  if (!download) {
-    await expect(dialog).toContainText(/Downloaded your|single-file|ready/i, { timeout: 15_000 });
-    return;
-  }
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 30_000 }),
+    dialog.locator('[data-export="single-file"]').click(),
+  ]);
   const path = await download.path();
   expect(path).toBeTruthy();
   const filePage = await context.newPage();
   await filePage.goto(`file://${path}`);
-  await expect(filePage.locator("body")).toContainText(/Archie|The Rosettes|viewer/i, { timeout: 20_000 });
+  const reader = filePage.locator("archie-viewer");
+  await expect(reader.locator(".grid li")).toHaveCount(1, { timeout: 20_000 });
+  await expect(reader.locator(".grid .title")).not.toBeEmpty();
 });

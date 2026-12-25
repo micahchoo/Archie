@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { metadataDisplayLabel, metadataToIIIF, metadataProps, metadataFromIIIF } from "./metadata.js";
+import { metadataToIIIF, metadataProps, metadataFromIIIF } from "./metadata.js";
 import { rightsProps, rightsFromIIIF } from "./rights.js";
 import { toCollection } from "./collection.js";
 import { toManifest, objectsFromManifest } from "./manifest.js";
@@ -16,15 +16,6 @@ const ENTRIES: MetadataEntry[] = [
   { property: "dcterms:date", value: "1843" },
   { label: "Shelfmark", value: "MS 408" }, // verbatim (no property)
 ];
-
-describe("metadataDisplayLabel", () => {
-  it("prefers the per-entry override, then the vocab label, then the bare name", () => {
-    expect(metadataDisplayLabel({ property: "dcterms:creator", label: "Author", value: "x" })).toBe("Author");
-    expect(metadataDisplayLabel({ property: "dcterms:creator", value: "x" })).toBe("Creator");
-    expect(metadataDisplayLabel({ property: "dcterms:futureTerm", value: "x" })).toBe("futureTerm");
-    expect(metadataDisplayLabel({ label: "Shelfmark", value: "x" })).toBe("Shelfmark");
-  });
-});
 
 describe("metadataToIIIF — display pairs", () => {
   it("emits `none` language maps in entry order, vocab labels defaulted", () => {

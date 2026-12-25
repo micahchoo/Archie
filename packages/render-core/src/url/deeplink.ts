@@ -99,7 +99,7 @@ export function decodeContentState(encoded: string): DecodedContentState | null 
       : "";
     if (!source) return null;
     return {
-      annotationId: (typeof cs.id === "string" ? cs.id : source) ?? "",
+      annotationId: typeof cs.id === "string" ? cs.id : source,
       selector: { type: sel.type, ...(sel.value !== undefined ? { value: sel.value } : {}) },
       source,
       ...(rawId !== undefined ? { id: rawId } : {}),
@@ -107,12 +107,6 @@ export function decodeContentState(encoded: string): DecodedContentState | null 
   } catch {
     return null;
   }
-}
-
-/** Detect a legacy `?annotation=urn:...` param (for redirect to Content State). */
-export function detectLegacyAnnotationParam(search: string): string | null {
-  const urn = new URLSearchParams(search).get("annotation");
-  return urn && urn.startsWith("urn:") ? urn : null;
 }
 
 // ---- Archie note deep-link: #/a/<logicalId>[?xywh=...] (Q8) ----

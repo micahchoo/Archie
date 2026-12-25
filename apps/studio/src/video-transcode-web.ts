@@ -1,11 +1,10 @@
 // Video → web-tier transcode, IN THE BROWSER (Archie-7e6f H3). The Chromium/WebCodecs counterpart to
 // the native sidecar in src-tauri/src/video.rs, which `video-transcode.ts` drives on desktop.
 //
-// ── WHY THIS EXISTS AT ALL, AND WHAT CHANGED ────────────────────────────────────────────────────
-// `video-transcode.ts`'s `webCodecsVideoAssessment()` recorded H3 as DESIGNED-NOT-BUILT for one
-// reason: **WebCodecs is codecs without containers.** `VideoEncoder` hands back `EncodedVideoChunk`s
-// and there is no demuxer to get coded packets out of the author's .mov and no muxer to put them into
-// a playable file — measured 2026-07-27 by scripts/probe/webcodecs-video.mjs against headless
+// ── WHY A LIBRARY ───────────────────────────────────────────────────────────────────────────────
+// **WebCodecs is codecs without containers.** `VideoEncoder` hands back `EncodedVideoChunk`s and
+// there is no demuxer to get coded packets out of the author's .mov and no muxer to put them into a
+// playable file — measured 2026-07-27 by scripts/probe/webcodecs-video.mjs against headless
 // Chromium 148 (`MediaContainerDecoder`, `MediaContainerEncoder`, `VideoMuxer`, `VideoDemuxer` all
 // absent; `MediaRecorder` muxes only a LIVE stream in real time, so it is not a publish-time
 // transcoder). That gap needed a library, and a library is a dependency decision.
@@ -53,6 +52,7 @@ import {
   VideoTranscodeError,
   WEB_TIER_H264,
   WEB_TIER_VP9,
+  unavailableReason,
   type VideoCapabilities,
   type VideoTargetParams,
 } from "./video-profiles.js";
@@ -153,10 +153,7 @@ export async function transcodeVideoInBrowser(src: Blob, opts: BrowserTranscodeO
   const { target, onProgress } = opts;
   const g = globalThis as { VideoEncoder?: unknown };
   if (typeof g.VideoEncoder !== "function") {
-    throw new VideoTranscodeError(
-      "encoder-missing",
-      "This browser cannot convert video. Chrome and Edge can; Firefox and Safari cannot yet.",
-    );
+    throw new VideoTranscodeError("encoder-missing", unavailableReason(NO_BROWSER_VIDEO_CAPS));
   }
 
   const mb = await import("mediabunny"); // lazy: a library with no video never downloads the muxer

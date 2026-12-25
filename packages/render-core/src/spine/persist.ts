@@ -78,8 +78,7 @@ export async function readAnnotationsReport(annDir: FsDirectory): Promise<Annota
 
 /**
  * Reload the full append-only log from `annDir` (the tolerant read's log half — every page that read).
- * Callers needing the corrupt-vs-empty distinction use {@link readAnnotationsReport} instead; this
- * convenience keeps the common "just give me the log" call sites unchanged.
+ * Callers needing the corrupt-vs-empty distinction use {@link readAnnotationsReport} instead.
  */
 export async function readAnnotations(annDir: FsDirectory): Promise<AnnotationLog> {
  return (await readAnnotationsReport(annDir)).log;

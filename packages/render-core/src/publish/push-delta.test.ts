@@ -53,12 +53,6 @@ describe("gitBlobSha — the same object id git itself computes", () => {
     }
   });
 
-  it("a one-byte change moves the sha (this is the whole basis of the skip decision)", async () => {
-    const a = await gitBlobSha({ text: '{"title":"Herbal"}' });
-    const b = await gitBlobSha({ text: '{"title":"Herbai"}' });
-    expect(a).not.toBe(b);
-  });
-
   it("localBlobShas keys every path and agrees with the single-file function", async () => {
     const files: Record<string, FileContent> = {
       "collection.json": { text: "{}" },
@@ -115,13 +109,8 @@ describe("planPush — which files carry bytes, which name a sha, which drop out
   it("a RENAMED path uploads under the new name and reports the old one gone", () => {
     const plan = planPush({ "new-slug/manifest.json": "sha-m" }, remoteOf({ "old-slug/manifest.json": "sha-m" }));
     expect(plan.toUpload).toEqual(["new-slug/manifest.json"]);
+    expect(plan.toReference).toEqual([]); // same sha at another path is not a match
     expect(plan.toDelete).toEqual(["old-slug/manifest.json"]);
-  });
-
-  it("a matching sha at a DIFFERENT path is not a match — the pairing is path-keyed", () => {
-    const plan = planPush({ "a.json": "same-sha" }, remoteOf({ "b.json": "same-sha" }));
-    expect(plan.toUpload).toEqual(["a.json"]);
-    expect(plan.toReference).toEqual([]);
   });
 
   // --- the safe-direction guards ------------------------------------------------------------------

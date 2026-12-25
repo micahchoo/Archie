@@ -1,8 +1,8 @@
 // overlay-core — the ONE overlay lifecycle owner (Phase 6). The migrated per-overlay suites pin the
 // CONTENT (shape structure, keyboard wiring, selection); this suite pins what their fakes cannot:
 // the OSD injected-wrapper hazard (neutralise + wrapper-capture clear — their addOverlay never
-// wraps), the V68 click routing (makeClickable), the open-queue replay carrying onDrawn, and the
-// core's shared base style / a11y / focus-ring application.
+// wraps), the V68 click routing (makeClickable), the open-queue replay, and the core's
+// shared base style / a11y / focus-ring application.
 import { describe, it, expect, vi } from "vitest";
 import { createOverlayLayer, makeClickable, capLabel, NS, type OverlayViewerLike } from "./overlay-core.js";
 import type { OverlayShape } from "./overlay-shape.js";
@@ -54,7 +54,7 @@ function fakeViewer(opts: { hasItem?: boolean } = {}): OverlayViewerLike & {
 describe("createOverlayLayer — the OSD injected-wrapper hazard (V68)", () => {
   it("neutralises the wrapper so the overlay's own pointer-events declarations decide", () => {
     const v = fakeViewer();
-    createOverlayLayer<OverlayShape>(v, { id: "x", build: () => makeSvg("x") }).draw(RECT);
+    createOverlayLayer<OverlayShape>(v, { id: "x", shapeOf: (s) => s, build: () => makeSvg("x") }).draw(RECT);
     const wrapper = v.overlays[0]!.element.parentElement!;
     expect(wrapper.id).toBe("overlay-wrapper-x");
     expect(wrapper.style.pointerEvents).toBe("none");
@@ -62,7 +62,7 @@ describe("createOverlayLayer — the OSD injected-wrapper hazard (V68)", () => {
 
   it("clear removes the wrapper too (capture-wrapper → removeOverlay → remove → wrapper-remove)", () => {
     const v = fakeViewer();
-    const layer = createOverlayLayer<OverlayShape>(v, { id: "x", build: () => makeSvg("x") });
+    const layer = createOverlayLayer<OverlayShape>(v, { id: "x", shapeOf: (s) => s, build: () => makeSvg("x") });
     layer.draw(RECT);
     const wrapper = v.overlays[0]!.element.parentElement!;
     layer.clear();
@@ -72,7 +72,7 @@ describe("createOverlayLayer — the OSD injected-wrapper hazard (V68)", () => {
 
   it("remove is a no-op for an element this layer did not draw", () => {
     const v = fakeViewer();
-    const layer = createOverlayLayer<OverlayShape>(v, { id: "x", build: () => makeSvg("x") });
+    const layer = createOverlayLayer<OverlayShape>(v, { id: "x", shapeOf: (s) => s, build: () => makeSvg("x") });
     layer.draw(RECT);
     const before = v.removed.length;
     layer.remove(makeSvg("foreign"));
@@ -107,19 +107,16 @@ describe("makeClickable — the V68 pointer-capture workaround (ONE home)", () =
 });
 
 describe("createOverlayLayer — the open queue", () => {
-  it("queues until the image opens, then replays the draw WITH onDrawn", () => {
+  it("queues until the image opens, then replays the draw", () => {
     const v = fakeViewer({ hasItem: false });
-    const layer = createOverlayLayer<OverlayShape>(v, { id: "x", build: () => makeSvg("x") });
-    const onDrawn = vi.fn();
-    expect(layer.draw(RECT, onDrawn)).toBeNull(); // queued, nothing drawn yet
+    const layer = createOverlayLayer<OverlayShape>(v, { id: "x", shapeOf: (s) => s, build: () => makeSvg("x") });
+    expect(layer.draw(RECT)).toBeNull(); // queued, nothing drawn yet
     expect(v.overlays).toHaveLength(0);
     expect(v.openHandlers).toHaveLength(1);
     const ready = fakeViewer();
     Object.assign(v.world, ready.world);
     v.openHandlers[0]!();
     expect(v.overlays).toHaveLength(1);
-    expect(onDrawn).toHaveBeenCalledTimes(1);
-    expect(onDrawn).toHaveBeenCalledWith(v.overlays[0]!.element);
   });
 
   it("a queued replay redraws the ORIGINAL input — a later draw cannot pollute it", () => {
@@ -189,7 +186,7 @@ describe("createOverlayLayer — the open queue", () => {
 describe("createOverlayLayer — shared base style, a11y attributes, focus ring", () => {
   it("applies the common base svg style (width/height/display, pointerEvents none)", () => {
     const v = fakeViewer();
-    createOverlayLayer<OverlayShape>(v, { id: "x", build: () => makeSvg("x") }).draw(RECT);
+    createOverlayLayer<OverlayShape>(v, { id: "x", shapeOf: (s) => s, build: () => makeSvg("x") }).draw(RECT);
     const el = v.overlays[0]!.element as SVGSVGElement;
     expect(el.style.width).toBe("100%");
     expect(el.style.height).toBe("100%");
@@ -201,6 +198,7 @@ describe("createOverlayLayer — shared base style, a11y attributes, focus ring"
     const v = fakeViewer();
     createOverlayLayer<OverlayShape>(v, {
       id: "x",
+      shapeOf: (s) => s,
       build: () => makeSvg("x"),
       a11y: { role: "button", label: "View whole object", tabindex: "0" },
     }).draw(RECT);
@@ -224,7 +222,7 @@ describe("createOverlayLayer — shared base style, a11y attributes, focus ring"
 
   it("a decorative layer (no a11y, no focusable) gets neither role nor focus ring", () => {
     const v = fakeViewer();
-    createOverlayLayer<OverlayShape>(v, { id: "x", build: () => makeSvg("x") }).draw(RECT);
+    createOverlayLayer<OverlayShape>(v, { id: "x", shapeOf: (s) => s, build: () => makeSvg("x") }).draw(RECT);
     const el = v.overlays[0]!.element as SVGSVGElement;
     expect(el.getAttribute("role")).toBeNull();
     expect(el.getAttribute("aria-hidden")).toBeNull();
@@ -239,7 +237,7 @@ describe("createOverlayLayer — shared base style, a11y attributes, focus ring"
 
   it("a focusable layer paints the explicit ring on :focus-visible focus and clears it on blur", () => {
     const v = fakeViewer();
-    createOverlayLayer<OverlayShape>(v, { id: "x", focusable: true, build: () => makeSvg("x") }).draw(RECT);
+    createOverlayLayer<OverlayShape>(v, { id: "x", focusable: true, shapeOf: (s) => s, build: () => makeSvg("x") }).draw(RECT);
     const el = v.overlays[0]!.element as SVGSVGElement;
     document.body.appendChild(el);
     try {
@@ -257,7 +255,7 @@ describe("createOverlayLayer — shared base style, a11y attributes, focus ring"
   it("a builder that sets no id gets the layer id (so OSD's wrapper is addressable)", () => {
     const v = fakeViewer();
     const bare = document.createElementNS(NS, "svg"); // no id set by the builder
-    createOverlayLayer<OverlayShape>(v, { id: "archie-layer", build: () => bare }).draw(RECT);
+    createOverlayLayer<OverlayShape>(v, { id: "archie-layer", shapeOf: (s) => s, build: () => bare }).draw(RECT);
     expect(bare.id).toBe("archie-layer");
     expect(bare.parentElement!.id).toBe("overlay-wrapper-archie-layer");
   });

@@ -1,16 +1,15 @@
 // Incremental heads index (perf 2026-07-24) — the same projection as `heads.ts`, maintained across
 // appends instead of recomputed from the whole log each time.
 //
-// WHY: every AnnotationSession mutation replaces `this.log` with a new array, which invalidates the
-// identity-keyed memos on `heads()` and `conflicts()`. Both then rebuild by scanning the ENTIRE log
-// — and they each build their own `headsByLogicalId`, so the same O(records) group-by runs TWICE per
-// edit. Measured on the interactive path (edit + notes() + conflicts()):
+// WHY: recomputing the heads.ts projections after every mutation scans the ENTIRE log, once for the live
+// heads and again for the conflicts. Measured for that recompute on the interactive path
+// (edit + notes() + conflicts()):
 //
 //     log size    2000      8000     20000
 //     per edit    0.84 ms   4.31 ms  ~14.7 ms      ← against this repo's 16 ms interactivity bar
 //
-// That is quadratic in a session's own history, and it makes every BULK loop over notes quadratic too
-// (App.svelte's per-canvas bulk delete and carry-on-replace both call one mutation per note).
+// That would be quadratic in a session's own history, and it would make every BULK loop over notes
+// quadratic too (App.svelte's per-canvas bulk delete and carry-on-replace both call one mutation per note).
 //
 // The projection is a pure function of the log, so an append can be folded in instead: a record
 // touches exactly ONE logicalId, so only that group's heads can change. Everything here is O(versions

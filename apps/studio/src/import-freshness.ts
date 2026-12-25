@@ -3,8 +3,7 @@
 // header: it reads only the log's existing `lastEditor` stamps (via collab.ts's collabBreakdown,
 // reused rather than re-implemented — same counting rule the ⑧ summary panel already uses: heads
 // projection, deletions drop out) and stores a plain number in localStorage. It NEVER adds a
-// model/schema field — carry-sentinel territory (packages/render-core/src/model/carry.ts) stays
-// untouched; render-core is not part of this change.
+// model/schema field.
 //
 // Wiring reality (Archie-7e5b): today the only production "import from a colleague" path is
 // ingest-flows.ts's openZip, which REPLACES the whole project — there is no live incremental-merge

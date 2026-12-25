@@ -29,9 +29,8 @@ export interface AsideState { width: number | null; collapsed: boolean }
 /** Persist the aside state (width override + collapsed flag). Private-mode throws are swallowed — the
  *  size simply resets next load, harmless. */
 export function saveAside(widthKey: string, collapsedKey: string, s: AsideState): void {
+  saveAsideWidth(widthKey, s.width);
   try {
-    if (s.width == null) localStorage.removeItem(widthKey);
-    else localStorage.setItem(widthKey, String(Math.round(s.width)));
     localStorage.setItem(collapsedKey, s.collapsed ? "1" : "0");
   } catch {
     /* private mode — harmless */

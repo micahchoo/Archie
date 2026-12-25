@@ -8,15 +8,12 @@ describe("dziPyramid — promoted from the verified spike", () => {
   it("8000x6000 @ tileSize 254 — level count and tile geometry", () => {
     const p = dziPyramid(8000, 6000, 254, 1);
     // maxLevel = ceil(log2(8000)) = 13
-    expect(p.maxLevel).toBe(Math.ceil(Math.log2(8000)));
     expect(p.maxLevel).toBe(13);
     expect(p.levels.length).toBe(14); // 0..maxLevel inclusive
 
     const top = p.levels[p.maxLevel]!;
     expect(top.scaledW).toBe(8000);
     expect(top.scaledH).toBe(6000);
-    expect(top.cols).toBe(Math.ceil(8000 / 254));
-    expect(top.rows).toBe(Math.ceil(6000 / 254));
     expect(top.cols).toBe(32);
     expect(top.rows).toBe(24);
     expect(top.tiles).toBe(32 * 24); // 768 tiles at full res

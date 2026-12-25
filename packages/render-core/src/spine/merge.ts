@@ -12,9 +12,7 @@ import type { AnnotationLog, AnnotationRecord, Emphasis, GeoAnchor, W3CBody, W3C
 import { linearHead, append, parentsOf, type DagRecord } from "./log.js";
 import type { CarryDisposition } from "../model/carry.js";
 
-/** Index a log by `rev` (the collision-free node id) for O(1) parent-walk lookups — built ONCE per
- *  traversal so lineage/ancestors stay O(n) instead of O(n²) (was `log.find` per step). First-wins
- *  matches the old `log.find` semantics; revs are unique by construction (ADR-0003) so it's moot. */
+/** Index a log by `rev` for O(1) parent lookups — built once per traversal so the DAG walks stay O(n). */
 function indexByRev<R extends DagRecord<string>>(log: readonly R[]): Map<RevId, R> {
   const m = new Map<RevId, R>();
   for (const r of log) if (!m.has(r.rev)) m.set(r.rev, r);
@@ -36,9 +34,6 @@ export function lineage(log: readonly DagRecord<string>[], rev: RevId): RevId[] 
   }
   return out;
 }
-
-// parentsOf (parent + mergeParents) lives in log.ts — ONE definition of "referenced as a
-// parent", shared with linearHead so head counts agree (OQ-1 fix).
 
 /** Proper ancestors of `rev` — a multi-parent DAG walk (follows parent + mergeParents). */
 export function ancestors(log: readonly DagRecord<string>[], rev: RevId): Set<RevId> {
@@ -100,7 +95,7 @@ export function commonAncestor(log: readonly DagRecord<string>[], revA: RevId, r
   return best;
 }
 
-/** Heads of a logicalId — records no other version references as `parent`. Plural = unresolved. */
+/** Heads of a logicalId — records no other version references via `parent` or `mergeParents`. Plural = unresolved. */
 export function headsOf(log: AnnotationLog, logicalId: LogicalId): AnnotationRecord[];
 export function headsOf<R extends DagRecord<string>>(log: readonly R[], logicalId: R["logicalId"]): R[];
 export function headsOf<R extends DagRecord<string>>(log: readonly R[], logicalId: R["logicalId"]): R[] {
@@ -197,10 +192,8 @@ export interface ConflictResolution {
   now?: number;
 }
 
-// EXHAUSTIVENESS GUARD (Issue 21): the merge node accounts for EVERY AnnotationRecord field. The carry
-// of reading/emphasis/wholeObject/geo now lives HERE (was compensated only in session.resolve — any
-// other caller re-introduced the loss, the latent next instance of the drop class). The sentinel fails
-// the build if a new field is added without deciding whether a merge node carries it.
+// EXHAUSTIVENESS GUARD (Issue 21): fails the build if an AnnotationRecord field is added without
+// deciding whether a merge node carries it.
 const _mergeCarry = {
   logicalId: "carry",
   rev: "carry", // minted
@@ -227,9 +220,8 @@ const _mergeCarry = {
  * head. Throws if there is no conflict (< 2 heads). The conflict-card UI calls this with the
  * user's chosen/merged content; modifiedAt-tiebreak is a UI hint only (never auto-resolution).
  *
- * reading/section/emphasis/wholeObject/geo are carried onto the node from `resolution` when supplied, else
- * INHERITED from whichever head carries them (Issue 21: the carry lives in the primitive now, so no
- * caller can silently drop it — was compensated only in session.resolve).
+ * reading/section/emphasis/wholeObject/geo come from `resolution` when supplied, else are INHERITED from
+ * whichever head carries them, here in the primitive so no caller can silently drop one (Issue 21).
  */
 export function resolveConflict(log: AnnotationLog, logicalId: LogicalId, resolution: ConflictResolution): AnnotationLog {
   const heads = headsOf(log, logicalId);

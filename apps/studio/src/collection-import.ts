@@ -1,7 +1,7 @@
 // IIIF Collection → discovered manifest refs (Archie-cc77, PLAN §7 first two bullets + §2/§5 caps;
 // ADR-0025 "Collection unpacks into Exhibits"). The FETCH-FREE half of collection ingest: parse one
 // collection document into typed member refs, and traverse a nesting depth-first with fetch injected
-// as a callback (ingest-flows owns the real fetch head — next ticket). DOM-free too: pure functions
+// as a callback (ingest-flows owns the real fetch head). DOM-free too: pure functions
 // over already-fetched JSON, so the whole traversal + every cap is unit-testable with a fake fetcher.
 //
 // Reuses iiif-import.ts's ONE id/array/label readers rather than re-deriving P3-vs-P2 shape handling —
@@ -25,7 +25,7 @@ export interface MemberRef {
  *  Members with no id, and within-doc duplicate ids, are silently dropped by design (that P2
  *  both-shapes redundancy is not signal); CROSS-document duplicates, by contrast, are counted skips
  *  in traverseCollection. */
-export function collectionToRefs(json: unknown, _url: string): MemberRef[] {
+export function collectionToRefs(json: unknown): MemberRef[] {
   if (!json || typeof json !== "object") return [];
   const c = json as Json;
   const refs: MemberRef[] = [];
@@ -112,8 +112,8 @@ export async function traverseCollection(
   visited.add(rootId);
   const rootLabel = labelToString((rootJson as Json)?.["label"], urlSegment(rootUrl));
 
-  const descend = async (doc: unknown, docUrl: string, depth: number, trail: string[]): Promise<void> => {
-    for (const ref of collectionToRefs(doc, docUrl)) {
+  const descend = async (doc: unknown, depth: number, trail: string[]): Promise<void> => {
+    for (const ref of collectionToRefs(doc)) {
       const at = (reason: SkipReason, error?: string): TraverseSkip => {
         const s: TraverseSkip = { reason, id: ref.id, kind: ref.kind, trail };
         if (ref.label !== undefined) s.label = ref.label;
@@ -151,11 +151,11 @@ export async function traverseCollection(
         continue;
       }
       const childLabel = ref.label ?? labelToString((childJson as Json)?.["label"], urlSegment(ref.id));
-      await descend(childJson, ref.id, depth + 1, [...trail, childLabel]);
+      await descend(childJson, depth + 1, [...trail, childLabel]);
     }
   };
 
-  await descend(rootJson, rootUrl, 0, [rootLabel]);
+  await descend(rootJson, 0, [rootLabel]);
 
   return {
     status: manifests.length > caps.manifests ? "over-manifest-cap" : "ok",

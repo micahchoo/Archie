@@ -226,13 +226,13 @@ async function main() {
   }
 
   console.log(`\n=== 3. REAL one-frame encode (freecut render-support.ts:261-289 — the declarative check lies) ===`);
-  for (const r of result.realEncode ?? []) {
+  for (const r of result.realEncode) {
     console.log(
       `  ${r.ok ? "YES" : "no "}  ${r.label.padEnd(34)} chunks=${r.chunks}${r.error ? `  (${r.error})` : ""}`,
     );
   }
   const declarative = new Map(result.video.map((r) => [r.codec, r.supported]));
-  const disagreements = (result.realEncode ?? []).filter((r) => declarative.get(r.codec) !== r.ok);
+  const disagreements = result.realEncode.filter((r) => declarative.get(r.codec) !== r.ok);
   if (disagreements.length) {
     console.log(`\n  !! ${disagreements.length} codec(s) where isConfigSupported DISAGREES with a real encode:`);
     for (const d of disagreements) {
@@ -240,7 +240,7 @@ async function main() {
     }
     console.log(`     This is exactly freecut's finding. Trust the real encode.`);
   } else {
-    console.log(`\n  (declarative check and real encode agree on all ${result.realEncode?.length ?? 0} codecs here)`);
+    console.log(`\n  (declarative check and real encode agree on all ${result.realEncode.length} codecs here)`);
   }
 
   console.log(`\n=== 4. the CONTAINER surface — the half WebCodecs does not provide ===`);
@@ -249,7 +249,7 @@ async function main() {
   }
 
   // The real encode is the authority (freecut), so the verdict counts THAT, not isConfigSupported.
-  const encodableVideo = (result.realEncode ?? []).filter((r) => r.ok).map((r) => r.label);
+  const encodableVideo = result.realEncode.filter((r) => r.ok).map((r) => r.label);
   const hasMuxer = result.surface.VideoMuxer || result.surface.MediaContainerEncoder;
   const hasDemuxer = result.surface.VideoDemuxer || result.surface.MediaContainerDecoder;
 
@@ -257,7 +257,7 @@ async function main() {
   // ticket requires ("two implementations must produce compatible output"). A browser that encodes
   // H.264 video but cannot encode AAC cannot produce the desktop sidecar's MP4 target at all.
   const audioOk = result.audio.filter((r) => r.supported).map((r) => r.codec);
-  const canDoMp4Pair = audioOk.includes("mp4a.40.2") && (result.realEncode ?? []).some((r) => r.ok && r.codec.startsWith("avc1"));
+  const canDoMp4Pair = audioOk.includes("mp4a.40.2") && result.realEncode.some((r) => r.ok && r.codec.startsWith("avc1"));
 
   console.log(`\n=== VERDICT ===`);
   console.log(`  can encode frames:      ${encodableVideo.length > 0} ${encodableVideo.length ? `(${encodableVideo.join(", ")})` : ""}`);

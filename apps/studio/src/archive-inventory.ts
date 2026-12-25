@@ -14,8 +14,8 @@
 // every size guard — this one runs it with bounded concurrency and yields the main thread between
 // chunks, so a 10,000-object library cannot wedge the UI while the surface is opening.
 
-import { mapLimit } from "@render/core";
-import type { ProbedFile } from "./archive-probe.js";
+import { mapLimit, PUBLISH_CONCURRENCY } from "@render/core";
+import { ARCHIVAL_WEBP_BYTES_PER_PIXEL, type ProbedFile } from "./archive-probe.js";
 import { assetSize, isAsset, ASSET_PREFIX } from "./store.js";
 import type { ExhibitMeta } from "./store.js";
 
@@ -23,9 +23,6 @@ import type { ExhibitMeta } from "./store.js";
  *  work well inside a frame at the observed stat cost while keeping the number of yields (and so the
  *  wall-clock overhead of yielding) small on a big library. */
 export const INVENTORY_CHUNK = 200;
-/** Concurrent stats in flight. `PUBLISH_CONCURRENCY` (6) is the repo's fan-out width for exactly this
- *  kind of fs read; matching it means the probe cannot flood a backend the publish engine is sized for. */
-export const INVENTORY_CONCURRENCY = 6;
 
 /** Hand the main thread back so a paint (and any pending input) can happen between chunks. `setTimeout`
  *  rather than `queueMicrotask` deliberately: a microtask does NOT yield to the renderer, so a
@@ -39,13 +36,6 @@ interface Pending {
   assetName: string | null;
   file: ProbedFile;
 }
-
-/** Bytes attributed to an object whose pixels Archie holds no local file for — a remote image or IIIF
- *  service. At publish these are fetched and (over the tiling threshold) sliced locally, so they are NOT
- *  free; modelling them at the archival WebP rate is the same arithmetic `archive-probe.ts` applies to a
- *  re-encoded master, and it is the honest direction: a remote-heavy library that would blow past a
- *  destination's ceiling says so, rather than reading as weightless. */
-const REMOTE_BYTES_PER_PIXEL = 0.2971;
 
 /** MIME for an object, preferring what ingest recorded. `probedKind` classifies on this, so an object
  *  whose `format` never made it into the model still lands in the right bucket via its media type. */
@@ -101,20 +91,23 @@ export async function libraryInventory(
   const total = pending.length;
   for (let i = 0; i < total; i += INVENTORY_CHUNK) {
     const chunk = pending.slice(i, i + INVENTORY_CHUNK);
-    await mapLimit(chunk, INVENTORY_CONCURRENCY, async (p) => {
+    // The publish engine's own fs-read width, so the probe cannot flood a backend sized for it.
+    await mapLimit(chunk, PUBLISH_CONCURRENCY, async (p) => {
       if (p.assetName !== null) {
         p.file.bytes = await assetSize(p.slug, p.assetName);
         return;
       }
-      // No local file. Model it from the pixels ingest recorded; an object with no dimensions either
-      // contributes nothing to bytes (it still counts as an object, so the file counts stay right).
+      // No local file — a remote image or IIIF service. Publish fetches these and (over the tiling
+      // threshold) slices them locally, so they are NOT free: modelled at the rate the probe applies to
+      // a re-encoded master, a remote-heavy library that would blow past a destination's ceiling says
+      // so rather than reading as weightless. An object with no dimensions either contributes nothing
+      // to bytes (it still counts as an object, so the file counts stay right).
       const px = (p.file.width ?? 0) * (p.file.height ?? 0);
-      p.file.bytes = Math.round(px * REMOTE_BYTES_PER_PIXEL);
+      p.file.bytes = Math.round(px * ARCHIVAL_WEBP_BYTES_PER_PIXEL);
     });
     onProgress?.(Math.min(i + INVENTORY_CHUNK, total), total);
     // Yield AFTER the progress report so the caller's update is what gets painted in the gap.
     if (i + INVENTORY_CHUNK < total) await yieldToBrowser();
   }
-  onProgress?.(total, total);
   return pending.map((p) => p.file);
 }

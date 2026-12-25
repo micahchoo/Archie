@@ -25,7 +25,7 @@
   //   • Anything that writes AUTHORED content (L7) — no rights, no metadata, no readings. That is
   //     what .claude/rules/metadata-rights-keyed-writebacks.md exists to protect, and the cheapest way
   //     to never violate it here is to have no such control on this surface.
-  import { scrimmed } from "./modality.svelte";
+  import { scrimmed, trapFocus } from "./modality.svelte";
 
   let {
     open,
@@ -61,7 +61,7 @@
 {#if open}
   <div class="scrim" role="presentation" onclick={onclose}></div>
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1"
-    use:scrimmed={{ onClose: onclose }}>
+    use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
     <header>
       <p class="eyebrow">Settings</p>
       <h2>Settings</h2>

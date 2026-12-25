@@ -127,8 +127,6 @@ describe("isPublishable — a refusal, never a redirect", () => {
     // And specifically: the folder being unpublishable does NOT make the zip publishable in its place.
     // The two answers are independent; nothing in this module maps one destination onto another.
     expect(isPublishable(probe, "folder", "archival")).toBe(false);
-    const zipVerdict = probe.destinations.find((d) => d.destination === "zip" && d.tier === "archival")!;
-    expect(isPublishable(probe, "zip", "archival")).toBe(zipVerdict.fits);
   });
 });
 
@@ -149,11 +147,9 @@ describe("factsFor", () => {
 describe("rcloneCommands — the marker lands last (Archie-c85f)", () => {
   it("is two passes: everything but the marker, then the marker alone", () => {
     const [sync, marker] = rcloneCommands("./out", "r2:my-archive");
+    // The whole point: the first pass must NOT carry archie.json, and the second must carry only it.
     expect(sync).toBe("rclone sync ./out r2:my-archive --exclude archie.json");
     expect(marker).toBe("rclone copyto ./out/archie.json r2:my-archive/archie.json");
-    // The whole point: the first pass must NOT carry archie.json, and the second must carry only it.
-    expect(sync).toContain("--exclude archie.json");
-    expect(marker.startsWith("rclone copyto")).toBe(true);
   });
 
   it("falls back to placeholders rather than emitting a command with a hole in it", () => {
@@ -173,7 +169,6 @@ describe("SITE_DESTINATIONS — where a library can LIVE", () => {
     // in `rowsFor` (the wall and any caller that wants all four still get all four) but the setup
     // flow must not offer it as a home, or "where does this live?" has a file in the answer set.
     expect(SITE_DESTINATIONS).toEqual(["github-pages", "object-storage", "folder"]);
-    expect(SITE_DESTINATIONS).not.toContain("zip");
     // And it stays a SUBSET of the draw order, so the setup flow inherits best-first ordering rather
     // than inventing a second one.
     expect(ROW_ORDER.filter((id) => SITE_DESTINATIONS.includes(id))).toEqual([...SITE_DESTINATIONS]);

@@ -187,10 +187,4 @@ describe("viewer compose order — withArrivalPulse(withZoomBand(base, band), k)
     expect(compose("near", 1, { comparing: true }).fillOpacity).toBeCloseTo(0.3, 5);
     expect(compose("mid", 1, { comparing: true }).fillOpacity).toBeCloseTo(0.3, 5);
   });
-
-  it("far band still thickens the stroke under the resting pulse (presence at fit-width survives composition)", () => {
-    const restingFar = withZoomBand(readingMarkerStyle("#a33", "normal"), "far");
-    expect(compose("far", 0).strokeWidth).toBe(restingFar.strokeWidth); // k=0 → pulse is a no-op over the band weight
-    expect(restingFar.strokeWidth).toBeGreaterThan(2);
-  });
 });

@@ -2,7 +2,7 @@
 //   1. customElements.define registration (via the index side-effect / defineArchieViewer)
 //   2. attribute → property reactivity (src/target/offline reflect both ways; change re-renders)
 //   3. the no-src drop handler calls the load seam (openFile)
-//   4. offline flag propagation (the property reflects the attribute; the reader gate is unit-tested)
+//   4. offline attribute reflection (the property reflects the attribute; the reader gate is unit-tested)
 // The OSD mount is NOT exercised (no live OSD under happy-dom) — the element is driven at its seams.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { ArchieViewerElement, defineArchieViewer } from "./element.js";
@@ -233,17 +233,6 @@ describe("no-src drop handler calls the load seam", () => {
   });
 });
 
-describe("offline propagation reaches the reader options", () => {
-  it("the element passes its offline property through to the reader open call", async () => {
-    const el = mount();
-    el.offline = true;
-    // Stub the lazy reader import boundary isn't trivial under vitest; instead assert the property the
-    // #openObject path reads. The reader gate itself is unit-tested in reader.test.ts (isRemoteSource +
-    // OfflineRemoteBlockedError). Here we pin that the element exposes offline truthfully.
-    expect(el.offline).toBe(true);
-  });
-});
-
 describe("two-instance independence (Phase-4 per-element seam — no module globals)", () => {
   it("two <archie-viewer> tags open DIFFERENT libraries without clobbering each other's state", async () => {
     const [bytesA, bytesB] = await Promise.all([
@@ -357,17 +346,8 @@ describe("gallery listing honors the UNLISTED lever (Archie-f735)", () => {
     // Wait on the POSITIVE fact (the listed card arrived) before asserting the negative one — a
     // wait that watches for an absence would pass simply by running before anything rendered.
     await waitForSel(el, '[data-slug="alpha"]');
+    expect(el.shadowRoot!.querySelector('[data-slug="alpha"]')?.textContent).toContain("Alpha Exhibit");
     expect(el.shadowRoot!.querySelector('[data-slug="hidden"]')).toBeNull();
-  });
-
-  it("absent `unlisted` ≡ listed — the un-flagged card renders exactly as before", async () => {
-    const bytes = await buildTwoExhibitBytes();
-    const el = mount();
-    await el.openFile(new Blob([bytes as BlobPart]));
-    await waitForSel(el, '[data-slug="alpha"]');
-    const card = el.shadowRoot!.querySelector('[data-slug="alpha"]');
-    expect(card).not.toBeNull();
-    expect(card?.textContent).toContain("Alpha Exhibit");
   });
 
   it("show-unlisted includes the unlisted card in the gallery grid", async () => {
@@ -565,20 +545,16 @@ describe("object-grid thumbnail fallback chain (apps/viewer MediaThumbnail/Galle
 
   it("a 404'd gallery COVER degrades to the title-text cover the no-cover path renders", async () => {
     const el = await loadMixedGrid();
-    // Back to the gallery; if this library's card carries a cover img, error-degrade it. Either way the
-    // gallery must never leave a broken-image icon: any cover img carries the data-fallback wiring.
+    // Back to the gallery; publish derives this card's cover from its first image object. The gallery
+    // must never leave a broken-image icon: any cover img carries the data-fallback wiring.
     el.shadowRoot!.querySelector<HTMLButtonElement>('[data-act="back"]')!.click();
     const img = el.shadowRoot!.querySelector<HTMLImageElement>('[data-slug="mixed"] img.cover');
-    if (img) {
-      expect(img.dataset["fallback"]).toBe("Mixed Exhibit");
-      img.dispatchEvent(new Event("error"));
-      const cover = el.shadowRoot!.querySelector('[data-slug="mixed"] .cover');
-      expect(cover?.tagName).toBe("SPAN");
-      expect(cover?.textContent).toBe("Mixed Exhibit");
-    } else {
-      // No cover baked by this publish path → the no-cover title-text span is already the render.
-      expect(el.shadowRoot!.querySelector('[data-slug="mixed"] .cover')?.tagName).toBe("SPAN");
-    }
+    expect(img).not.toBeNull();
+    expect(img!.dataset["fallback"]).toBe("Mixed Exhibit");
+    img!.dispatchEvent(new Event("error"));
+    const cover = el.shadowRoot!.querySelector('[data-slug="mixed"] .cover');
+    expect(cover?.tagName).toBe("SPAN");
+    expect(cover?.textContent).toBe("Mixed Exhibit");
   });
 });
 

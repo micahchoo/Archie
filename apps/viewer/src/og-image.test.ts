@@ -63,7 +63,7 @@ describe("Archie-77b2 — exhibitSlugs is the LISTED enumeration; ogImageFor sti
   const listed = exhibitsJson.exhibits.filter((e) => !isUnlisted(e));
 
   it("the checked-in fixture proves the case (has both listed and unlisted cards)", () => {
-    expect(unlisted.length).toBeGreaterThan(0); // screenshots + sampler
+    expect(unlisted.length).toBeGreaterThan(0); // sampler
     expect(listed.length).toBeGreaterThan(0);
   });
 

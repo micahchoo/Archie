@@ -13,7 +13,7 @@ import type { ExhibitId, LibraryId, ObjectId } from "../wadm/brand.js";
 export type MediaType = "image" | "sound" | "video";
 
 const SOUND_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)(?:[?#]|$)/i;
-const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i;
+export const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i;
 
 /** Infer an Object's MediaType from its source URL (+ optional MIME). Unknown → "image" (the v1
  *  default; OSD is the image path). Used at import to type an added object. */
@@ -107,6 +107,17 @@ export function isMetadataEntry(v: unknown): v is MetadataEntry {
   return hasProperty || hasLabel;
 }
 
+// Carry sentinel for the sanitize boundary (`.claude/rules/render-core-data-integrity.md` rule 3).
+// Every MetadataEntry field is classified here, so adding a field to the type without deciding what
+// this read boundary does with it is a COMPILE error rather than a field that silently stops
+// round-tripping. `sourceProperty` is the field that made this sentinel necessary.
+const _sanitizeEntryCarry = {
+  property: "carry", // dropped ONLY on the demotion branch, where it moves to sourceProperty
+  label: "carry",
+  value: "carry",
+  sourceProperty: "carry", // minted on demotion; carried through on re-read so a 2nd save still round-trips
+} satisfies Record<keyof MetadataEntry, CarryDisposition>;
+
 /**
  * Read-boundary filter for an untrusted `metadata` array: keep the well-formed entries (re-built to
  * exactly the known fields), SKIP the malformed ones — per-item tolerant, never throw (data-integrity
@@ -128,17 +139,6 @@ export function isMetadataEntry(v: unknown): v is MetadataEntry {
  * `isMetadataEntry` is a type GUARD and cannot transform — the demotion is a normalization step
  * beside it, deliberately not inside it.
  */
-// Carry sentinel for the sanitize boundary (`.claude/rules/render-core-data-integrity.md` rule 3).
-// Every MetadataEntry field is classified here, so adding a field to the type without deciding what
-// this read boundary does with it is a COMPILE error rather than a field that silently stops
-// round-tripping. `sourceProperty` is the field that made this sentinel necessary.
-const _sanitizeEntryCarry = {
-  property: "carry", // dropped ONLY on the demotion branch, where it moves to sourceProperty
-  label: "carry",
-  value: "carry",
-  sourceProperty: "carry", // minted on demotion; carried through on re-read so a 2nd save still round-trips
-} satisfies Record<keyof MetadataEntry, CarryDisposition>;
-
 export function sanitizeMetadataEntries(v: unknown): MetadataEntry[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const out: MetadataEntry[] = [];

@@ -7,16 +7,12 @@ import { fitWithin, exceedsCap } from "./downscale.js";
 // is browser-side (apps/studio/src/bake.ts) — these tests pin the math headlessly.
 
 describe("fitWithin — downscale-only aspect-preserving fit", () => {
-  it("is a no-op when the longer edge is under the cap", () => {
+  it("is a no-op (never upscales) when the longer edge is under the cap", () => {
     expect(fitWithin(4000, 3000, 6000)).toEqual({ width: 4000, height: 3000 });
   });
 
   it("is a no-op exactly at the cap (boundary)", () => {
     expect(fitWithin(6000, 4500, 6000)).toEqual({ width: 6000, height: 4500 });
-  });
-
-  it("never upscales a small image", () => {
-    expect(fitWithin(800, 600, 6000)).toEqual({ width: 800, height: 600 });
   });
 
   it("caps a landscape image's longer (width) edge to maxDim", () => {

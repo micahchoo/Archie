@@ -23,8 +23,7 @@ export interface MapperOption {
 export type TargetGrid = string[];
 
 /** Set one column's value, padding the grid to the header's width first — a grid carried over from
- *  a wider previous sheet must never misalign or crash. Transcribed verbatim from
- *  MetadataImport.svelte's setTarget (Archie-3754) at extraction; pinned by column-mapper.test.ts. */
+ *  a wider previous sheet must never misalign or crash. */
 export function setTargetAt(targets: TargetGrid, column: number, value: string, width: number): TargetGrid {
   const next = [...targets];
   while (next.length < width) next.push("");
@@ -33,8 +32,7 @@ export function setTargetAt(targets: TargetGrid, column: number, value: string, 
 }
 
 /** Group options for a <select> as { name, options } runs, each in first-appearance order; the
- *  unnamed run ("" ) renders flat, outside any <optgroup>. Transcribed from MetadataImport.svelte's
- *  mapping markup ("Don't import" flat, then "Archie's own fields", then "Dublin Core"). */
+ *  unnamed run ("" ) renders flat, outside any <optgroup>. */
 export function groupOptions(options: readonly MapperOption[]): { name: string; options: MapperOption[] }[] {
   const groups: { name: string; options: MapperOption[] }[] = [];
   for (const o of options) {

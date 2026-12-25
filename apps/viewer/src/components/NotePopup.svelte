@@ -40,11 +40,11 @@
     media?: NoteMediaItem[];
     tags?: string[];
     geoCoord?: string | null;
-    /** `"card"` = the floating callout anchored bottom-left over the canvas (the default, and the only
-     *  size that positions itself). `"sheet"` = the SAME note at reading size — wider measure, larger
-     *  type, paper ink, statically placed — for `ReadingSheet` to centre inside its dialog shell. The
-     *  card's own chrome (close, expand-to-read, the focus pull) belongs to the card: at sheet size the
-     *  shell owns dismissal and focus, and ⤢ would offer to expand what is already expanded. */
+    /** `"card"` = the note docked in the host's row below the canvas (the default).
+     *  `"sheet"` = the SAME note at reading size — wider measure, larger type, paper ink — for
+     *  `ReadingSheet` to centre inside its dialog shell. The card's own chrome (close,
+     *  expand-to-read, the focus pull) belongs to the card: at sheet size the shell owns
+     *  dismissal and focus, and ⤢ would offer to expand what is already expanded. */
     size?: "card" | "sheet";
     onclose: () => void;
     /** Expand to the centred reading sheet (prose) / lightbox (media-only) — the host decides which. */
@@ -91,10 +91,8 @@
 
 <!-- Root classes, and why there are three of them:
      `note-surface` = the content renderer, shared by both sizes — every type/media/tag rule keys off it.
-     `note-pop`     = the CARD's identity: its absolute anchoring, and the handle the two readers'
-                      `getFitOptions` reservation (Archie-40fe) queries to know what is covering the
-                      canvas's left flank. Sheet-size deliberately does NOT carry it — a centred modal
-                      is not left-flank occlusion, and the canvas is not being fitted behind a scrim.
+     `note-pop`     = the docked CARD's box (padding, fill, accent edge), and the class the e2e specs
+                      select. Sheet size deliberately does NOT carry it.
      `sheet-size`   = the reading-size overrides (measure, type scale, paper ink).
      `tabindex="-1"` = programmatically focusable, never a tab stop of its own. Kept STATIC on both
      sizes: `use:dialog`'s focusable query excludes `[tabindex="-1"]`, so inside the sheet it changes
@@ -130,13 +128,13 @@
 
 <style>
   /* ONE note surface at two sizes (Archie-dbbc). The shared rules live on `.note-surface`; `.note-pop`
-     adds only the CARD's anchoring and box, `.sheet-size` only the reading-size overrides. Anything
+     adds only the CARD's box, `.sheet-size` only the reading-size overrides. Anything
      added below the fold here lands in the sheet the same day it lands in the card — which is the
      structural half of the fix for V64 (the expanded view carrying less than the card it came from).
 
-     The ink split rides three custom properties rather than duplicated rule bodies: the card floats
-     over the dark canvas ground (canvas ink), the sheet sits on warm paper inside its shell (paper
-     ink), and every rule between them names the variable, not the palette. */
+     The ink split rides three custom properties rather than duplicated rule bodies: the card uses
+     canvas ink, the sheet sits on warm paper inside its shell (paper ink), and every rule between them
+     names the variable, not the palette. */
   .note-surface {
     --np-ink: var(--ink-canvas-primary);
     --np-ink-2: var(--ink-canvas-secondary);
@@ -146,7 +144,7 @@
     color: var(--np-ink);
   }
 
-  /* THE SAME NOTE AT READING SIZE — no anchoring and no box of its own (ReadingSheet's shell supplies
+  /* THE SAME NOTE AT READING SIZE — no box of its own (ReadingSheet's shell supplies
      the paper, the padding and the shadow), a generous measure and a step up in type. It fills the
      shell so `.np-body` keeps the scroll the retired `.sheet-body` used to own. */
   .sheet-size {
@@ -169,7 +167,7 @@
      (Archie-c30a) because the reservation could only slide a region sideways. In flow it has no z-index,
      no offsets and no reservation: the surfaces it kept colliding with are its siblings.
 
-     Height comes from the host's row (`.note-dock` / `.player .note-dock`), which caps it — a docked
+     Height comes from the host's row (`.note-dock`, or `.note-slot` in MediaPlayer), which caps it — a docked
      card must not be able to squeeze the image to nothing. */
   .note-pop {
     display: flex; flex-direction: column; min-height: 0;
@@ -203,8 +201,8 @@
   .note-body :global(em) { font-style: italic; }
   .note-body :global(a) { color: var(--accent-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; cursor: pointer; }
   .note-body :global(a[href*="#/"]:not(.cite-card))::after { content: "¶" / ""; margin-left: 0.15em; font-size: 0.7em; vertical-align: 0.35em; opacity: 0.6; text-decoration: none; }
-  /* Note images render as thumbnails — click opens the lightbox. */
-  .note-body :global(img) { display: block; max-width: 100%; max-height: 180px; height: auto; margin-top: var(--space-2); border-radius: var(--radius-sm); cursor: zoom-in; }
+  /* Caps images splitNoteMedia could not classify and left in the prose; the rest are NoteMedia tiles. */
+  .note-body :global(img) { display: block; max-width: 100%; max-height: 180px; height: auto; margin-top: var(--space-2); border-radius: var(--radius-sm); }
   .geo-coord { margin: var(--space-2) 0 0; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.08em; color: var(--np-ink-muted); }
   .tags { margin-top: var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-3); }
   .tag { font-family: var(--font-ui); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--np-ink-2); }
@@ -212,6 +210,4 @@
      connector accent (the cross-cutting discovery affordance). */
   .tag-btn { background: none; border: none; padding: 0; cursor: pointer; transition: color 160ms ease; }
   .tag-btn:hover { color: var(--accent-2); }
-  /* (The footer stepper is gone — Archie-01a6. It stepped objects/sections, not notes, and only while
-     the sidebar was collapsed. The canvas chrome of both readers now carries that nav in both states.) */
 </style>

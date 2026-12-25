@@ -60,7 +60,7 @@ import { embedHeightMessage, heightToPost, isFramed } from "./embed-autogrow.js"
 import { encodeContentState } from "@render/core";
 
 type View =
-  | { kind: "empty"; error?: string; cold?: boolean }
+  | { kind: "empty"; error?: string }
   | { kind: "loading" }
   | { kind: "gallery"; cold?: boolean }
   | { kind: "exhibit"; exhibit: PortableExhibit; error?: string }
@@ -83,9 +83,9 @@ const TEMPLATE_STYLES = `
   .empty button { font: inherit; font-family: var(--font-ui); padding: var(--space-3) var(--space-6); border: none; border-radius: var(--radius-sm); background: var(--accent); color: var(--ink-on-accent); cursor: pointer; }
   .empty button:hover { background: var(--accent-hover); }
   .empty .err { color: var(--semantic-error); margin-top: var(--space-3); }
-  .empty .cold, .intro .cold { background: var(--accent-2-muted); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: .85rem; }
+  .intro .cold { background: var(--accent-2-muted); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: .85rem; }
   .grid { list-style: none; margin: 0; padding: var(--space-8); display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-5); }
-  .grid button, .grid a { display: flex; flex-direction: column; text-align: left; width: 100%; padding: 0; border: none; border-radius: var(--radius-md); overflow: hidden; background: var(--surface-canvas-raised); cursor: pointer; text-decoration: none; color: inherit; }
+  .grid button { display: flex; flex-direction: column; text-align: left; width: 100%; padding: 0; border: none; border-radius: var(--radius-md); overflow: hidden; background: var(--surface-canvas-raised); cursor: pointer; color: inherit; }
   .grid .cover { width: 100%; aspect-ratio: 3/2; object-fit: cover; background: var(--surface-canvas-overlay); display: grid; place-items: center; color: var(--ink-canvas-muted); }
   .grid .cover .glyph { font-size: 1.8rem; line-height: 1; align-self: end; }
   .grid .cover .kind { align-self: start; font-size: .85rem; }
@@ -330,8 +330,7 @@ export class ArchieViewerElement extends HTMLElement {
     }
   }
 
-  /** Open the `src` — offline blocks a remote fetch entirely. Overridable seam for tests (so a test can
-   *  inject a pre-built library without a real zip fetch). */
+  /** Open the `src` — offline blocks a remote fetch entirely. */
   async #openSrc(src: string): Promise<LoadedLibrary> {
     if (!this.#resources().allows(src)) {
       throw new Error("This viewer is offline and can't fetch a library from a URL.");
@@ -802,11 +801,6 @@ export class ArchieViewerElement extends HTMLElement {
    */
   #applyFragment(surface: EmbedReaderSurface, resolved: ResolvedTarget): void {
     if (resolved.selectId) {
-      // The note's own shape: openNote selects (visual state), fits (camera) AND shows its body —
-      // setSelected alone is a programmatic state set that deliberately does not re-enter the
-      // overlay's onSelect (a feedback loop), so the open has to be explicit. fitBounds resolves the
-      // id against the live annotation list through the shared oracle; an off-image region clamps to
-      // whole-object.
       surface.openNote(resolved.selectId);
     }
     if (resolved.fragment?.kind === "xywh") {
@@ -869,19 +863,18 @@ export class ArchieViewerElement extends HTMLElement {
     // custom properties the shell defines, out of the same file (tokens.ts). A host page's own styles
     // cannot reach in (shadow DOM), so the embed must carry the vocabulary itself.
     const style = `<style>${TOKENS_CSS}${TEMPLATE_STYLES}</style>`;
-    if (v.kind === "empty") { this.#renderEmpty(style, v.error, v.cold); return; }
+    if (v.kind === "empty") { this.#renderEmpty(style, v.error); return; }
     if (v.kind === "loading") { this.#root.innerHTML = `${style}<div class="wrap"><p class="notice">Opening…</p></div>`; return; }
     if (v.kind === "gallery") { this.#renderGallery(style, v.cold); return; }
     if (v.kind === "exhibit") { this.#renderExhibit(style, v.exhibit, v.error); return; }
     if (v.kind === "reader") { this.#renderReader(style, v.exhibit, v.object); return; }
   }
 
-  #renderEmpty(style: string, error?: string, cold?: boolean): void {
+  #renderEmpty(style: string, error?: string): void {
     this.#root.innerHTML = `${style}
       <div class="wrap empty">
         <div class="frame">
           <h1>Open a library</h1>
-          ${cold ? `<p class="cold">That link points into a library that isn't open here yet.</p>` : ""}
           <p>Drop a library file here, or choose one. Library files end in <code>.archie.zip</code>.</p>
           <button type="button" data-act="pick">Open a library…</button>
           ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
@@ -1007,7 +1000,7 @@ export class ArchieViewerElement extends HTMLElement {
           ${creditHtml(object)}
         </div>
         ${/* The canvas and the reading pane. The pane is filled by the LAZY chrome/narrative modules
-             (#mountAside) — it renders empty (and `:empty` hides it) if they never load, so a failed
+             (#mountAside) — it stays empty, at its reserved width, if they never load, so a failed
              lazy import costs the pane, never the image. */ ""}
         <div class="reader">
           <div class="reader-stage">

@@ -30,9 +30,7 @@ import type { W3CAnnotation } from "@render/core";
 //     (`src/lib/iiif-test-fixtures.ts` `tileSourceResponse`) is imported by nothing.
 //   - universalviewer: no canvas or manifest tests to compare against — its whole suite is three
 //     files (`src/Utils.spec.ts`, `content-handlers/iiif/PubSub.spec.ts`, `.../XYWHFragment.spec.ts`),
-//     none of which touch the network. (An earlier draft of this header claimed it fetched Wellcome
-//     tiles. It does not: "Wellcome" appears only in bundled demo data and a build example, neither
-//     run by jest. Corrected rather than dropped — a wrong citation is worse than none.)
+//     none of which touch the network.
 //   - canvas-panel: ships no tests for atlas at all.
 // No project checks in a tile pyramid, and none intercepts tile routes. The closest transferable idea
 // is clover's two-method fake OSD viewer in `src/lib/openseadragon-helpers.test.ts`, which asserts
@@ -152,27 +150,24 @@ export const HALO = "#archie-selection-halo";
 export const FRAME = "#archie-object-frame";
 
 /**
- * Open `screenshots` at a note's address and wait until the deep-zoom canvas has actually PAINTED.
+ * Open a `screenshots` address and wait until the deep-zoom canvas has actually PAINTED.
  *
  * `toBeVisible()` on the canvas is not enough: OSD inserts its canvas before a tile arrives, so a
  * spec that proceeds on visibility alone would run its assertions against a blank surface and would
  * still pass if the image never loaded at all. Polling for ink is the difference between "the
  * element mounted" and "the reader can see the object".
  */
-export async function openPaintedNote(page: Page, ulid: string): Promise<void> {
-  await page.goto(`./#/screenshots/a/${ulid}`);
+async function openPainted(page: Page, hash: string): Promise<void> {
+  await page.goto(`./#/${hash}`);
   await expect(page.locator(CANVAS).first()).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => canvasInk(page), { timeout: 30_000, message: "the deep-zoom canvas never painted" })
     .toBeGreaterThan(50);
 }
 
-/** Open `screenshots` at its leading section and wait for the canvas to paint. */
-export async function openPaintedNarrative(page: Page): Promise<void> {
-  await page.goto("./#/screenshots");
-  await expect(page.locator(CANVAS).first()).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => canvasInk(page), { timeout: 30_000, message: "the deep-zoom canvas never painted" })
-    .toBeGreaterThan(50);
-}
+export const openPaintedNote = (page: Page, ulid: string) => openPainted(page, `screenshots/a/${ulid}`);
+
+/** Open `screenshots` at its leading section. */
+export const openPaintedNarrative = (page: Page) => openPainted(page, "screenshots");
 
 /**
  * How many DISTINCT colours a sparse sample of the OSD drawing canvas contains.

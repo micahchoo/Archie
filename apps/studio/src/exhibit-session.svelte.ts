@@ -92,9 +92,6 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     /** Mark unsaved (an edit happened) — the bump() path. */
     markDirty() { s.dirty = true; },
 
-    /** Replace the live session in place (keepCopy / a bulk rebuild that mints a fresh session). */
-    replace(session: AnnotationSession) { s.session = session; },
-
     /** Forget the open exhibit's OPFS binding WITHOUT saving — for when that exhibit was just DELETED. Nulls
      *  annDir + storeReady so the NEXT open()'s outgoing-flush (`save(prevSlug)`) no-ops instead of
      *  resurrecting the just-cleared annotation dir on disk (Archie-79be). The session is left as-is; the

@@ -8,8 +8,9 @@
 //
 // Where navigator.locks is absent (an older WebKitGTK / Tauri webview), a BroadcastChannel claim protocol
 // stands in: a newcomer asks "who holds it?"; a live holder answers, so the newcomer is a reader; the
-// holder heartbeats and, on close, goes silent so a survivor's next claim wins. Same read-only/take-over
-// shape, weaker guarantee (a lost heartbeat window), but far better than no coordination.
+// holder heartbeats and, on close, says "bye". An existing reader is NOT auto-promoted here: it must take
+// over or reload. Same read-only/take-over shape, weaker guarantee (a lost heartbeat window), but far
+// better than no coordination.
 //
 // A `.svelte.ts` rune module: the $state container is never reassigned, so `canWrite` reads live across
 // modules (cf. save-queue.svelte.ts). The lock providers are injected so the logic is headless-testable.
@@ -80,13 +81,11 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
   const s = $state<{
     canWrite: boolean;
     otherTabActive: boolean;
-    ready: boolean;
     usingFallback: boolean;
     otherName: string | null;
   }>({
     canWrite: false, // this tab may persist
     otherTabActive: false, // another tab holds the writer role
-    ready: false, // a claim has resolved (writer or reader determined)
     usingFallback: false, // true when coordinating via BroadcastChannel (no Web Locks)
     otherName: null, // display name of the tab holding the writer role; null = unknown/anonymous
   });
@@ -95,8 +94,8 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
   let releaseHeld: (() => void) | null = null; // resolves the held-promise → frees our lock
   let readerWatch: AbortController | null = null; // the queued blocking request that auto-promotes a reader
 
-  function becomeWriter() { s.canWrite = true; s.otherTabActive = false; s.otherName = null; s.ready = true; clearReadOnlyRefusal(); startPresenceHeartbeat(); }
-  function becomeReader() { s.canWrite = false; s.otherTabActive = true; s.ready = true; stopPresenceHeartbeat(); }
+  function becomeWriter() { s.canWrite = true; s.otherTabActive = false; s.otherName = null; clearReadOnlyRefusal(); startPresenceHeartbeat(); }
+  function becomeReader() { s.canWrite = false; s.otherTabActive = true; stopPresenceHeartbeat(); }
   /** Flip to read-only AND queue for the writer's release, so if the current writer later closes this
    *  tab auto-promotes to writer (only one tab left → it should be able to save). */
   function demoteToReader() { becomeReader(); watchForRelease(); }
@@ -156,14 +155,15 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
         return;
       }
       if (m.t === "takeover") { if (s.canWrite) { stopHeartbeat(); becomeReader(); s.otherName = m.name ?? null; } return; }
-      if (m.t === "bye") { lastHolderBeat = 0; s.otherName = null; } // holder left — a reader will win the next claim window
+      // Holder left: if our claim window is still open, its timer promotes us. After that, only
+      // takeOver() or a reload does.
+      if (m.t === "bye") { lastHolderBeat = 0; s.otherName = null; }
     };
     // Ask who holds it; if nobody answers within a claim window, we become the writer.
     lastHolderBeat = 0;
     ch.postMessage({ t: "who", from: tabId });
     claimTimer = setTimeout(() => {
-      if (lastHolderBeat === 0) startWritingFallback();
-      else becomeReader();
+      if (lastHolderBeat === 0) startWritingFallback(); // otherwise the held/beat handler already made us a reader
     }, beat);
   }
   function startWritingFallback() {
@@ -211,16 +211,14 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
     get canWrite(): boolean { return s.canWrite; },
     /** Another tab holds the writer role → this tab is read-only. Drives the banner. */
     get otherTabActive(): boolean { return s.otherTabActive; },
-    /** A claim has resolved (writer/reader decided). */
-    get ready(): boolean { return s.ready; },
     /** True when coordinating via the BroadcastChannel fallback (no Web Locks). */
     get usingFallback(): boolean { return s.usingFallback; },
     /** Display name of the tab holding the writer role (Archie-198c), or null when unknown/anonymous —
      *  callers fall back to impersonal copy in that case. Only meaningful while `otherTabActive`. */
     get otherName(): string | null { return s.otherName; },
 
-    /** Acquire the writer role if free, else become a read-only reader (auto-promoting if the writer
-     *  later closes). Idempotent-ish: call once at library open. */
+    /** Acquire the writer role if free, else become a read-only reader (with Web Locks, auto-promoting
+     *  if the writer later closes). Idempotent-ish: call once at library open. */
     claim(): void {
       if (!locks) { fallbackClaim(); return; }
       // ifAvailable: got it → writer; not got → reader, then queue for the writer's release. Awaiting the

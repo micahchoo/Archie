@@ -17,7 +17,6 @@
 // into a COUNTED passthrough (`no-video-encoder` / `video-encode-failed`), so a staging failure is
 // visible rather than silent. Cleanup is best-effort in `finally`: a leftover staging file is a
 // hygiene issue, not a degradation, and must not fail the publish for nothing.
-import type { TauriFsBridge } from "@render/core";
 import type { TauriFileHandleLike } from "./tauri-fs.js";
 import { tauriFsBridge, tauriAppDataDir, writeAllToTauriHandle } from "./tauri-fs.js";
 import { transcodeVideo, type TranscodeVideoOptions } from "./video-transcode.js";
@@ -73,8 +72,7 @@ export async function transcodeVideoViaTempFile(
   target: VideoTargetParams,
   deps: VideoSidecarDeps = {},
 ): Promise<Blob> {
-  const bridge = deps.fs ?? (await tauriFsBridge());
-  const fs: SidecarFs = bridge;
+  const fs: SidecarFs = deps.fs ?? (await tauriFsBridge());
   const appData = deps.appDataDir ? await deps.appDataDir() : await tauriAppDataDir();
   const transcode = deps.transcode ?? transcodeVideo;
   const jobId = deps.jobId ?? uniqueJobId();

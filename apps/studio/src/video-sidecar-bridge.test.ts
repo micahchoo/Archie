@@ -7,7 +7,7 @@
 // module, and neither suite substitutes for a packaged run.
 import { describe, it, expect, vi } from "vitest";
 import { transcodeVideoViaTempFile, type SidecarFs } from "./video-sidecar-bridge.js";
-import { WEB_TIER_H264, VideoTranscodeError, type VideoTranscodeResult } from "./video-profiles.js";
+import { WEB_TIER_H264, WEB_TIER_VP9, VideoTranscodeError, type VideoTranscodeResult } from "./video-profiles.js";
 import type { TranscodeVideoOptions } from "./video-transcode.js";
 
 /** The injected fs slice plus the in-memory byte store the fakes share. */
@@ -111,9 +111,9 @@ describe("transcodeVideoViaTempFile", () => {
   it("uses the target's own extension for the output — the muxer ffmpeg picks is decided by it", async () => {
     const fs = fakeFs();
     const transcode = fakeTranscode(fs);
-    await transcodeVideoViaTempFile(src, WEB_TIER_H264, {
+    await transcodeVideoViaTempFile(src, WEB_TIER_VP9, {
       fs, appDataDir: async () => "/appdata", transcode, jobId: "job-1",
     });
-    expect(transcode.mock.calls[0]![0].output.endsWith(".mp4")).toBe(true);
+    expect(transcode.mock.calls[0]![0].output.endsWith(".webm")).toBe(true);
   });
 });

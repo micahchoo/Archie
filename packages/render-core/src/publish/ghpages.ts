@@ -90,6 +90,8 @@ async function ghError(res: Response, what: string): Promise<GitHubPublishError>
   return new GitHubPublishError(msg, res.status);
 }
 
+const ghHeaders = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" });
+
 /** fetch + ok-check + JSON parse; throws a mapped GitHubPublishError on any non-2xx (no silent undefined sha). */
 async function ghJson<T>(url: string, init: RequestInit, what: string): Promise<T> {
   const res = await fetch(url, init);
@@ -128,7 +130,7 @@ export function pagesUrlFor(owner: string, repo: string): string {
  * Any other non-201 status throws a mapped `GitHubPublishError` via `ghError`.
  */
 export async function ensureRepo(owner: string, repo: string, token: string): Promise<"created" | "exists"> {
-  const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" };
+  const headers = ghHeaders(token);
   const res = await fetch("https://api.github.com/user/repos", { method: "POST", headers, body: JSON.stringify({ name: repo, private: false }) });
   if (res.status === 201) return "created";
   if (res.status === 422) return "exists"; // name already exists on this account → the repo is there; leave it untouched.
@@ -208,7 +210,7 @@ export async function publishToGitHub(
 ): Promise<GitHubPublishResult> {
   const branch = target.branch ?? "gh-pages";
   const api = `https://api.github.com/repos/${target.owner}/${target.repo}`;
-  const headers = { Authorization: `Bearer ${target.token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" };
+  const headers = ghHeaders(target.token);
 
   // 1. base ref -> base commit. A missing branch (404) is fine (fresh branch); other failures are real.
   //    This runs BEFORE the upload now: the base commit's tree is what makes the push incremental.
@@ -260,10 +262,6 @@ export async function publishToGitHub(
   return { commitUrl: commit.html_url, pagesUrl: pagesUrlFor(target.owner, target.repo), pagesEnabled };
 }
 
-/** Turn on GitHub Pages for the published branch, but NEVER touch an existing Pages config: if the repo
- *  already serves Pages from a *different* branch (e.g. a docs site on `main`), we leave it alone and
- *  return false (the author decides) rather than silently repointing it. Returns true only if Pages is
- *  now — or already was — serving the branch we published; false otherwise (incl. no Pages scope/policy). */
 /**
  * Enable GitHub Pages for `owner/repo`'s `branch`, addressed by the same owner/repo/token triple as
  * {@link ensureRepo} — the desktop deploy path (Q-13) calls this AFTER `gh_push_tree` has landed the
@@ -274,10 +272,14 @@ export async function publishToGitHub(
  */
 export async function enablePagesFor(owner: string, repo: string, token: string, branch = "gh-pages"): Promise<boolean> {
   const api = `https://api.github.com/repos/${owner}/${repo}`;
-  const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" };
+  const headers = ghHeaders(token);
   return enablePages(api, headers, branch);
 }
 
+/** Turn on GitHub Pages for the published branch, but NEVER touch an existing Pages config: if the repo
+ *  already serves Pages from a *different* branch (e.g. a docs site on `main`), we leave it alone and
+ *  return false (the author decides) rather than silently repointing it. Returns true only if Pages is
+ *  now — or already was — serving the branch we published; false otherwise (incl. no Pages scope/policy). */
 async function enablePages(api: string, headers: Record<string, string>, branch: string): Promise<boolean> {
   try {
     // Only a confirmed missing configuration permits creation. Failed reads are not absence.

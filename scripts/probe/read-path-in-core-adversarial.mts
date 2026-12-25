@@ -1,5 +1,5 @@
-// Read-path adversarial probe — IN-CORE slice (Probe 2 of the shared contract, see
-// scripts/../local contract / ledgers). Owns: ZipFilesystem.fromZip (zip-bomb caps, hostile entry
+// Read-path adversarial probe — IN-CORE slice (its sibling, read-path-transport-adversarial.mts,
+// owns HTTP). Owns: ZipFilesystem.fromZip (zip-bomb caps, hostile entry
 // names), openArchieLibrary + fetchArchieLibraryBytes + fetchZipBytesIfAny + openArchieLibraryFromUrl
 // (cap double-check, torn transfer, non-OK statuses), assertSafeSegment (traversal fuzz),
 // classifyArchieMarker / validateArchieMarker (forged + torn markers). NO HTTP server — hand-crafted
@@ -7,14 +7,14 @@
 //
 // Everything is in-memory and self-cleaning (no temp files). Per-item tolerant reporting via
 // scripts/lib/checklist.mjs: every check runs and prints PASS/FAIL with a subject-carrying detail;
-// the tail prints "N/M checks passed", re-lists FAILs with contract-violation wording, prints the
-// FINDINGS section (real defects, each naming the case + expected contract), and exits 0/1.
+// the tail prints "N/M checks passed", re-lists FAILs with contract-violation wording, and
+// exits 0/1.
 //
 // Run:  cd apps/viewer && pnpm exec vite-node ../../scripts/probe/read-path-in-core-adversarial.mts
-import { zipSync, strToU8, deflateSync } from "fflate";
+import { zipSync, strToU8 as u8, deflateSync } from "fflate";
 import {
   ZipFilesystem,
-  ZIP_LIMITS,
+  crc32,
   openArchieLibrary,
   fetchArchieLibraryBytes,
   fetchZipBytesIfAny,
@@ -22,9 +22,6 @@ import {
   looksLikeZip,
   SRC_MAX_BYTES,
   classifyArchieMarker,
-  validateArchieMarker,
-  NotArchieLibraryError,
-  FailedReadError,
   fsJsonSource,
   tryResolveFile,
   libraryToZip,
@@ -34,7 +31,6 @@ import {
   assertSafeSegment,
   ARCHIE_LIBRARY_MARKER,
   type Library,
-  type Filesystem,
 } from "@render/core";
 import { createChecklist } from "../lib/checklist.mjs";
 
@@ -46,15 +42,6 @@ import { createChecklist } from "../lib/checklist.mjs";
 const u16 = (v: number): number[] => [v & 0xff, (v >>> 8) & 0xff];
 const u32 = (v: number): number[] => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff];
 const u64 = (v: number): number[] => [...u32(v & 0xffffffff), ...u32(Math.floor(v / 0x100000000))];
-const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
-const crcOf = (d: Uint8Array): number => {
-  let c = 0;
-  for (const b of d) {
-    c ^= b;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  }
-  return c >>> 0;
-};
 
 interface RawEntry {
   name: string;
@@ -77,8 +64,9 @@ function buildZip(entries: RawEntry[], opts: { zip64Eocd?: boolean } = {}): Uint
   let off = 0;
   const centrals: { ch: Uint8Array; name: Uint8Array; extra: Uint8Array }[] = [];
   for (const e of entries) {
-    const name = enc(e.name);
+    const name = u8(e.name);
     const data = e.data;
+    const crc = crc32(data);
     const csize = e.declaredSize ?? data.length;
     const usize = e.declaredOriginalSize ?? data.length;
     const needZip64 = e.zip64 || csize > 0xffffffff || usize > 0xffffffff;
@@ -99,7 +87,7 @@ function buildZip(entries: RawEntry[], opts: { zip64Eocd?: boolean } = {}): Uint
     lh.set(u16(20), 4);
     lh.set(u16(e.gpflag ?? 0), 6);
     lh.set(u16(e.method ?? 0), 8);
-    lh.set(u32(crcOf(data)), 14);
+    lh.set(u32(crc), 14);
     lh.set(u32(szC), 18);
     lh.set(u32(szU), 22);
     lh.set(u16(name.length), 26);
@@ -113,7 +101,7 @@ function buildZip(entries: RawEntry[], opts: { zip64Eocd?: boolean } = {}): Uint
     ch.set(u16(20), 6);
     ch.set(u16(e.gpflag ?? 0), 8);
     ch.set(u16(e.method ?? 0), 10);
-    ch.set(u32(crcOf(data)), 16);
+    ch.set(u32(crc), 16);
     ch.set(u32(szC), 20);
     ch.set(u32(szU), 24);
     ch.set(u16(name.length), 28);
@@ -170,8 +158,6 @@ function buildZip(entries: RawEntry[], opts: { zip64Eocd?: boolean } = {}): Uint
   return out;
 }
 
-const u8 = (s: string): Uint8Array => strToU8(s);
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Fixture — a REAL published tree via publishLibrary (libraryToZip) so the
 // legit-open baseline exercises the actual serializer, not a hand-rolled zip.
@@ -205,9 +191,8 @@ function markerZip(markerJson: unknown): Uint8Array {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Reporting + findings
+// Reporting
 // ─────────────────────────────────────────────────────────────────────────────
-const findings: string[] = [];
 const { check, finish } = createChecklist({
   onExit: (ctx: { passed: number; total: number; failed: { label: string; detail: string }[] }) => {
     console.log(`\n${ctx.passed}/${ctx.total} checks passed`);
@@ -215,27 +200,26 @@ const { check, finish } = createChecklist({
       console.log(`\n${ctx.failed.length} FAILURE(S) — contract violations:`);
       for (const f of ctx.failed) console.log(`  FAIL  ${f.label} — ${f.detail}`);
     }
-    console.log("\nFINDINGS (real defects for the main agent to triage into seeds issues / durable tests):");
-    if (findings.length === 0) console.log("  (none)");
-    for (const f of findings) console.log(`  • ${f}`);
     process.exit(ctx.failed.length === 0 ? 0 : 1);
   },
 });
 
-const throwsWith = (fn: () => unknown, re: RegExp): { threw: boolean; message: string } => {
+const throwsWith = (fn: () => unknown, re: RegExp): { threw: boolean; matched: boolean; message: string } => {
   try {
     fn();
-    return { threw: false, message: "" };
+    return { threw: false, matched: false, message: "" };
   } catch (e) {
-    return { threw: true, message: e instanceof Error ? e.message : String(e) };
+    const message = e instanceof Error ? e.message : String(e);
+    return { threw: true, matched: re.test(message), message };
   }
 };
-const rejectsWith = async (p: Promise<unknown>, re: RegExp): Promise<{ threw: boolean; message: string }> => {
+const rejectsWith = async (p: Promise<unknown>, re: RegExp): Promise<{ threw: boolean; matched: boolean; message: string }> => {
   try {
     await p;
-    return { threw: false, message: "" };
+    return { threw: false, matched: false, message: "" };
   } catch (e) {
-    return { threw: true, message: e instanceof Error ? e.message : String(e) };
+    const message = e instanceof Error ? e.message : String(e);
+    return { threw: true, matched: re.test(message), message };
   }
 };
 
@@ -292,9 +276,9 @@ console.log("\n[A] fromZip — hostile archives");
     const shapes: string[] = [];
     for await (const entry of (await decoded.root()).entries()) shapes.push(`${entry.kind}:${JSON.stringify(entry.name)}`);
     check(
-      true,
+      JSON.stringify(shapes) === JSON.stringify(['directory:".."', 'directory:""', `file:${JSON.stringify("a\\b")}`, 'directory:"a"']),
       "hostile names surface as navigable tree shapes in entries()",
-      `observed shapes: ${shapes.join(", ")} — "/abs/x" yields an EMPTY-named directory, "../x" and "a/../b" yield ".." directories`,
+      `observed shapes: ${shapes.join(", ")} — "/abs/x" yields an EMPTY-named directory, "../x" a ".." directory, and "a/../b" an "a" directory (its ".." appears only inside "a")`,
     );
     // A2 — the containment gate on READ (case 1): the case list's literal contract is
     // "getFile on them must refuse via assertSafeSegment". Probe BOTH surfaces:
@@ -336,7 +320,7 @@ console.log("\n[A] fromZip — hostile archives");
 {
   const garbage = new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...Array(64).fill(7)]); // PK\x03\x04 + garbage, no EOCD
   const r1 = throwsWith(() => ZipFilesystem.fromZip(garbage), /invalid zip data/);
-  check(r1.threw, "zip-signature-prefixed garbage (no EOCD) throws, does not hang", r1.message || "accepted");
+  check(r1.matched, "zip-signature-prefixed garbage (no EOCD) throws, does not hang", r1.message || "accepted");
   check(
     r1.threw && /That file couldn't be opened/i.test(r1.message),
     "truncated/garbage zip error is a FRIENDLY steer",
@@ -344,16 +328,11 @@ console.log("\n[A] fromZip — hostile archives");
       ? `message: "${r1.message}" — the zipDecodeError wrap surfaces the friendly steer with the raw fflate detail (invalid zip data) retained as a parenthetical`
       : "no throw",
   );
-  if (r1.threw && !/That file couldn't be opened/i.test(r1.message)) {
-    findings.push(
-      "Corrupt/truncated zip decode errors surface fflate-raw messages (case A3): fromZip has no try/catch around unzipSync, and openArchieLibrary's openError rethrows any Error verbatim — a user dropping a garbage zip sees \"invalid zip data\" / \"unknown compression type 99\", not the friendly steer. Expected contract: decode failure carries the friendly open message while keeping the cap refusals' own exact text.",
-    );
-  }
 
   // truncated EOCD: valid local header + payload, EOCD cut off
   const truncEocd = buildZip([{ name: "a.txt", data: u8("hello") }]).subarray(0, 30 + 5 + 8); // cut inside the central dir
   const r2 = throwsWith(() => ZipFilesystem.fromZip(truncEocd), /invalid zip data/);
-  check(r2.threw, "truncated EOCD (local header + data, central dir cut) throws", r2.message);
+  check(r2.matched, "truncated EOCD (local header + data, central dir cut) throws", r2.message);
 
   // truncated STORED entry: EOCD declares 100 bytes, only 7 present → silent short bytes?
   const truncStored = buildZip([{ name: "t.txt", data: u8("short!"), declaredSize: 100, declaredOriginalSize: 100 }]);
@@ -372,19 +351,15 @@ console.log("\n[A] fromZip — hostile archives");
       ? `threw: ${tErr}`
       : `fromZip ACCEPTED it; file bytes = ${tLen} (declared 100) — the EOCD-declared size is never verified against actual bytes (fflate slices to EOF, mixing payload with central-directory bytes)`,
   );
-  if (tfs && tLen !== 100) {
-    findings.push(
-      "Truncated STORED entries decode silently to short bytes (case A5): fromZip accepts a zip whose EOCD declares more entry bytes than the file holds — fflate's stored slice clamps at EOF and mixes in trailing bytes, and fromZip never compares declared vs actual. Expected contract: a torn body is a decode failure, never silent corruption.",
-    );
-  }
 
   // truncated DEFLATE entry: cut mid-stream → inflate must fail
-  const realDef = deflateSync(u8("hello hello hello hello hello hello hello"));
+  const plain = u8("hello hello hello hello hello hello hello");
+  const realDef = deflateSync(plain);
   const truncDef = buildZip([
-    { name: "d.txt", data: realDef.subarray(0, Math.floor(realDef.length / 2)), declaredOriginalSize: 1000 },
+    { name: "d.txt", data: realDef.subarray(0, Math.floor(realDef.length / 2)), method: 8, declaredOriginalSize: plain.length },
   ]);
   const r3 = throwsWith(() => ZipFilesystem.fromZip(truncDef), /invalid|eof|length/i);
-  check(r3.threw, "truncated DEFLATE entry (mid-stream cut) throws", r3.message || "accepted (silent)");
+  check(r3.matched, "truncated DEFLATE entry (mid-stream cut) throws", r3.message || "accepted (silent)");
 }
 
 // A8 — duplicate entry names (case 3): pin last-wins
@@ -417,8 +392,8 @@ console.log("\n[A] fromZip — hostile archives");
       : `no throw; bytes surfaced as-is (${JSON.stringify(eGot)}) — fflate IGNORES the encryption bit; no decryption is attempted or signalled`,
   );
   const encDef = buildZip([{ name: "ed.txt", data: u8("not-a-deflate-stream"), gpflag: 1, method: 8 }]);
-  const r = throwsWith(() => ZipFilesystem.fromZip(encDef), /./);
-  check(r.threw, "encrypted DEFLATE entry (garbage stream) fails closed", r.message || "accepted");
+  const r = throwsWith(() => ZipFilesystem.fromZip(encDef), /invalid block type/);
+  check(r.matched, "encrypted DEFLATE entry (garbage stream) fails closed", r.message || "accepted");
 }
 
 // A11 — unsupported compression method (case 4, method 99)
@@ -511,26 +486,6 @@ console.log("\n[A] fromZip — hostile archives");
     "zip64 single entry declared exactly 4 GiB (2^32) → REFUSED — declared != actual (torn-body verification)",
     r16.threw ? r16.message : "accepted (unexpected)",
   );
-
-  // zip64 declared 4 GiB + 1 — the ONLY way to trip the total cap
-  const over4 = buildZip(
-    [
-      {
-        name: "big2.bin",
-        data: u8("tiny"),
-        declaredSize: 4294967297,
-        declaredOriginalSize: 4294967297,
-        zip64: true,
-      },
-    ],
-    { zip64Eocd: true },
-  );
-  const r = throwsWith(() => ZipFilesystem.fromZip(over4), /total uncompressed size exceeds the 4096 MB cap/i);
-  check(
-    r.threw && /total uncompressed size exceeds the 4096 MB cap/.test(r.message),
-    "zip64 declared 4 GiB + 1 rejected with the PRODUCTION total-cap message",
-    r.message || "accepted",
-  );
 }
 
 // A18 — exact cap-message text (case 7): existing tests only regex-match; pin the exact steer.
@@ -548,12 +503,6 @@ console.log("\n[A] fromZip — hostile archives");
     "entries-cap message EXACT text (injected limits)",
     r1.message || "accepted",
   );
-  const prodEntries = `archie.zip rejected: too many entries (> ${ZIP_LIMITS.maxEntries.toLocaleString()}) — possible zip bomb`;
-  check(
-    prodEntries === "archie.zip rejected: too many entries (> 500,000) — possible zip bomb",
-    "entries-cap message EXACT production text (ZIP_LIMITS-derived; a 500,001-entry real trigger is not built)",
-    prodEntries,
-  );
   const bomb = buildZip([{ name: "bomb.txt", data: u8("z"), declaredSize: 1, declaredOriginalSize: 100000 }]);
   const r2 = throwsWith(() => ZipFilesystem.fromZip(bomb), /implausible compression ratio/);
   check(
@@ -563,6 +512,7 @@ console.log("\n[A] fromZip — hostile archives");
     "ratio-cap message EXACT text (production limits)",
     r2.message || "accepted",
   );
+  // zip64 declared 4 GiB + 1 — one byte over the production total cap
   const over4 = buildZip(
     [
       {
@@ -588,7 +538,8 @@ console.log("\n[A] fromZip — hostile archives");
 // ═════════════════════════════════════════════════════════════════════════════
 console.log("\n[B] open seam — transfer faults, statuses, cap survival");
 
-// B1 — torn transfer (case 8): arrayBuffer() throws mid-transfer → RAW error propagates.
+// B1 — torn transfer (case 8): arrayBuffer() throws mid-transfer → the friendly dead-link error,
+// never the raw transport error.
 {
   const torn: typeof fetch = (async () =>
     ({
@@ -612,9 +563,7 @@ console.log("\n[B] open seam — transfer faults, statuses, cap survival");
   );
 }
 
-// B3 — Blob drop path has NO SRC_MAX_BYTES check (case 9). openArchieLibrary takes no cap parameter
-// (no injection point); SRC_MAX_BYTES (1 GiB) is the seam's only byte cap and it guards the FETCH
-// path only. Demonstrate: a Blob of SRC_MAX_BYTES + 1 bytes opens.
+// B3 — the in-hand (Blob) path applies the same SRC_MAX_BYTES cap as the fetch path (case 9).
 {
   console.log("  [B3] building a >SRC_MAX_BYTES blob (1 GiB stored payload) — one-time cost…");
   // Raw builder (not zipSync — a 1 GiB STORED payload is exactly what the hostile builder exists for).
@@ -633,14 +582,10 @@ console.log("\n[B] open seam — transfer faults, statuses, cap survival");
       ? `refused: ${r.message}`
       : `OPENED ${blob.size.toLocaleString()} bytes (SRC_MAX_BYTES = ${SRC_MAX_BYTES.toLocaleString()}) — the in-hand path never checks byte length; only fromZip's declared-size caps apply`,
   );
-  if (!r.threw) {
-    findings.push(
-      "openArchieLibrary(Blob) bypasses the byte cap (case B3): SRC_MAX_BYTES is documented as the cap on untrusted bytes 'in hand or fetched', but the in-hand path (Blob/Uint8Array) never checks byte length — a > 1 GiB dropped file reaches fromZip un-capped (only the zip's DECLARED-size caps apply, and trailing/stored content can be arbitrarily large). Expected contract: the same SRC_MAX_BYTES gate the fetch path applies.",
-    );
-  }
 }
 
-// B4-B7 — non-OK statuses + redirect through openArchieLibraryFromUrl (case 10)
+// B4-B6 — non-OK statuses through openArchieLibraryFromUrl (case 10; redirects: see the transport
+// probe, cases 2 and 3f)
 {
   const stub = (status: number): typeof fetch =>
     (async () => ({ ok: false, status, headers: { get: () => null } })) as unknown as typeof fetch;
@@ -655,11 +600,6 @@ console.log("\n[B] open seam — transfer faults, statuses, cap survival");
       r.message || "resolved (unexpected)",
     );
   }
-  check(
-    true,
-    "redirects — documented, not independently asserted",
-    "fetch's default redirect:'follow' resolves 3xx before the seam sees a status; a 3xx that DOES reach the seam (redirect:'manual' / non-following fetch) hits the same non-OK branch as 4xx/5xx above. No HTTP server in this probe (cross-slice rule) — the transport probe owns live redirects.",
-  );
 }
 
 // B8 — zip-bomb cap message surviving the seam (case 11): fetch OK, decode refuses.
@@ -685,11 +625,12 @@ console.log("\n[B] open seam — transfer faults, statuses, cap survival");
 // Section C — assertSafeSegment direct fuzz (case 12/13)
 // ═════════════════════════════════════════════════════════════════════════════
 console.log("\n[C] assertSafeSegment fuzz");
-const seg = (name: string): { threw: boolean; message: string } => throwsWith(() => assertSafeSegment(name, "unsafe path segment"), /./);
+const seg = (name: string): { threw: boolean; matched: boolean; message: string } =>
+  throwsWith(() => assertSafeSegment(name, "unsafe path segment"), /unsafe path segment/);
 for (const name of ["", ".", "..", "a/b", "a\\b", "\\", "..\\", "a\0b", "\0", "a/b/c"]) {
   const r = seg(name);
   check(
-    r.threw,
+    r.matched,
     `assertSafeSegment rejects ${JSON.stringify(name)}`,
     r.threw ? `threw: ${r.message}` : `ACCEPTED — only exact "", ".", "..", separators and NUL are rejected`,
   );
@@ -744,15 +685,6 @@ for (const [label, value] of [
       `kind=${v.kind} (typeof Infinity is number but Number.isFinite fails)`,
     );
   }
-  const r = await rejectsWith(
-    openArchieLibrary(markerZip({ format: "archie-library", version: Infinity })),
-    /version marker is malformed\. Re-publish it from Archie\./,
-  );
-  check(
-    r.threw && r.message === "This file claims to be an Archie library but its version marker is malformed. Re-publish it from Archie.",
-    "gate refuses version = +Infinity with the malformed-marker message",
-    r.message || "opened (unexpected)",
-  );
 }
 
 // D7/D8 — extra/unknown fields + __proto__/constructor keys (case 16)

@@ -83,8 +83,6 @@
 <style>
   /* The light table: objects laid out on warm near-black, each plate glowing under lamplight.
      Cards elevate by warming (surface-shift, no shadows) per system.md depth strategy. */
-  /* (The `--pane-top` reservation retired with the fixed bar.) The exhibit header (eyebrow · title · summary · credit)
-     keeps its own space below the bar (breadcrumb / "Open another library" float over the top corners). */
   .overview { height: 100%; overflow-y: auto; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); padding: var(--space-6) var(--space-8) var(--space-12); }
   header { max-width: 60rem; margin: 0 auto var(--space-10); }
   h1 { font-family: var(--font-display); font-weight: 300; font-size: 3rem; line-height: 1.1; margin: var(--space-2) 0 var(--space-3); color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
@@ -127,10 +125,7 @@
     transition: transform 200ms ease;
   }
   .object:hover { transform: translateY(-3px); }
-  /* Quiet selected/active signal — a rationed accent left-border, not a loud fill. */
-  /* `outline: none` means this box-shadow IS the focus indicator — it was the rule's ONLY
-     declaration, so deleting it would have removed keyboard focus outright. Swapped for a real
-     ring, matching the rest of the codebase. (Archie-1244) */
+  /* `outline: none` — this box-shadow IS the focus indicator; do not remove it alone. */
   .object:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
 
   /* The plate (image · video poster · audio waveform · map motif) lives in MediaThumbnail — it owns the

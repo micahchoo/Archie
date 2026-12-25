@@ -5,7 +5,7 @@
 // lazy-import boundary are all invisible to happy-dom, which is why recipes/smoke.mjs asserts every
 // one of these capabilities against the built bundle in a real browser (ADR-0019's capability
 // contract). See .claude/rules/osd-overlay-wrapper.md for the case that proved the difference.
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { readingMarkerStyle } from "@render/core";
 import type { AObject, PortableExhibit, W3CAnnotation } from "@render/core";
 import { mountReaderChrome, previewOf, positionLabel, readingColourById, searchExhibit, BASE_MARK_COLOUR } from "./reader-chrome.js";
@@ -245,7 +245,6 @@ describe("scrollIntoView is optional", () => {
     // guaranteed to implement it in every runtime the embed lands in.
     (row as unknown as { scrollIntoView?: unknown }).scrollIntoView = undefined;
     expect(() => chrome.setSelected("a1")).not.toThrow();
-    vi.restoreAllMocks();
   });
 });
 

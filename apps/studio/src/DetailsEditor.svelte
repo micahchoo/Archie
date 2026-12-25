@@ -43,13 +43,11 @@
     ontitle?: (v: string) => void;
     onsummary: (v: string) => void;
     onrights: (next: RightsFields) => void;
-    /** Persist this level's Dublin Core entries (Archie-458e). PRESENCE is what turns this panel into a
-     *  two-tab surface — a mount that doesn't pass it renders exactly as before, single-pane. The entries
-     *  themselves ride in `rights.metadata` (they live on RightsFields), but the write-back is its OWN
-     *  callback on purpose: the rights setters are KEYED `{ rights, requiredStatement }` patches
-     *  (Archie-5a9b audit) and widening them to a whole-RightsFields replace is exactly the clobber that
-     *  audit forbids. */
-    onmetadata?: (next: MetadataEntry[]) => void;
+    /** Persist this level's Dublin Core entries (Archie-458e). The entries themselves ride in
+     *  `rights.metadata` (they live on RightsFields), but the write-back is its OWN callback on purpose:
+     *  the rights setters are KEYED `{ rights, requiredStatement }` patches (Archie-5a9b audit) and
+     *  widening them to a whole-RightsFields replace is exactly the clobber that audit forbids. */
+    onmetadata: (next: MetadataEntry[]) => void;
     /** Whether this exhibit is hidden from the public gallery (Archie-bdc0, the Exhibit.unlisted lever). */
     unlisted?: boolean;
     /** Toggle the gallery-visibility lever (Archie-bdc0). PRESENCE renders the checkbox — an exhibit-only
@@ -79,9 +77,7 @@
 
   // Metadata is a TAB, not another stacked block (Archie-458e, the user's binding constraint): the right
   // panel is already spoken for at every level, so a third block would push the rights fields off-screen
-  // in a 380px drawer. The tab strip exists ONLY when a host wired onmetadata — every other mount keeps
-  // its exact previous single-pane render, which is what keeps this component's blast radius nil.
-  const tabbed = $derived(!!onmetadata);
+  // in a 380px drawer.
   let tab = $state<"details" | "metadata">("details");
   const TABS = [
     { id: "details", label: "Details" },
@@ -109,22 +105,20 @@
   {#if readonly}
     <p class="ro-note">Read-only — take over editing to make changes.</p>
   {/if}
-  {#if tabbed}
-    <div class="tabs" role="tablist" aria-label="{scope} details">
-      {#each TABS as t, i (t.id)}
-        <button
-          type="button" role="tab" id="{uid}-tab-{t.id}"
-          bind:this={tabEls[i]}
-          class:on={tab === t.id}
-          aria-selected={tab === t.id}
-          aria-controls="{uid}-panel-{t.id}"
-          tabindex={tab === t.id ? 0 : -1}
-          onclick={() => (tab = t.id)}
-          onkeydown={(e) => onTabKeydown(e, i)}
-        >{t.label}{#if t.id === "metadata" && metaCount > 0}<span class="tab-count">{metaCount}</span>{/if}</button>
-      {/each}
-    </div>
-  {/if}
+  <div class="tabs" role="tablist" aria-label="{scope} details">
+    {#each TABS as t, i (t.id)}
+      <button
+        type="button" role="tab" id="{uid}-tab-{t.id}"
+        bind:this={tabEls[i]}
+        class:on={tab === t.id}
+        aria-selected={tab === t.id}
+        aria-controls="{uid}-panel-{t.id}"
+        tabindex={tab === t.id ? 0 : -1}
+        onclick={() => (tab = t.id)}
+        onkeydown={(e) => onTabKeydown(e, i)}
+      >{t.label}{#if t.id === "metadata" && metaCount > 0}<span class="tab-count">{metaCount}</span>{/if}</button>
+    {/each}
+  </div>
   <!-- Both panels stay MOUNTED (hidden, not destroyed): switching tabs mid-edit must not throw away the
        blank rows the metadata editor is holding for you. `hidden` also takes them out of the tab order. -->
   <!-- One <fieldset disabled> covers EVERY form control below (title, description, the whole
@@ -132,10 +126,10 @@
        no prop threading into RightsEditor. -->
   <div
     class="panel"
-    hidden={tabbed && tab !== "details"}
-    role={tabbed ? "tabpanel" : undefined}
-    id={tabbed ? `${uid}-panel-details` : undefined}
-    aria-labelledby={tabbed ? `${uid}-tab-details` : undefined}
+    hidden={tab !== "details"}
+    role="tabpanel"
+    id="{uid}-panel-details"
+    aria-labelledby="{uid}-tab-details"
   >
   <fieldset class="fields" disabled={readonly}>
     {#if showTitle}
@@ -170,19 +164,17 @@
     {/if}
   </fieldset>
   </div>
-  {#if onmetadata}
-    <div
-      class="panel"
-      hidden={tab !== "metadata"}
-      role="tabpanel"
-      id="{uid}-panel-metadata"
-      aria-labelledby="{uid}-tab-metadata"
-    >
-      <fieldset class="fields" disabled={readonly}>
-        <MetadataEditor {entries} {scope} level={levelOf(scope)} onchange={onmetadata} />
-      </fieldset>
-    </div>
-  {/if}
+  <div
+    class="panel"
+    hidden={tab !== "metadata"}
+    role="tabpanel"
+    id="{uid}-panel-metadata"
+    aria-labelledby="{uid}-tab-metadata"
+  >
+    <fieldset class="fields" disabled={readonly}>
+      <MetadataEditor {entries} {scope} level={levelOf(scope)} onchange={onmetadata} />
+    </fieldset>
+  </div>
 </div>
 
 <style>
@@ -191,7 +183,6 @@
      default fieldset chrome reset), so the form renders identically to the pre-fieldset markup. */
   .fields { display: flex; flex-direction: column; gap: var(--space-3); border: 0; padding: 0; margin: 0; min-width: 0; }
   .fields:disabled { opacity: 0.6; }
-  /* The tabpanel wrapper is layout-invisible in the single-pane case (one child, block flow). */
   .panel { min-width: 0; }
   .panel[hidden] { display: none; }
 
@@ -226,7 +217,6 @@
 
   /* Gallery-visibility lever (Archie-bdc0): a checkbox row + a demoted mechanic line. The checkbox opts out
      of the full-width text-input rule above (it's not a text field) and sits inline with its label. */
-  .visibility { gap: var(--space-1); }
   .cb-row { display: flex; flex-direction: row; align-items: flex-start; gap: var(--space-2); }
   .cb-row input[type="checkbox"] {
     width: auto; margin: 2px 0 0; padding: 0; flex: none; accent-color: var(--accent);

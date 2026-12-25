@@ -128,11 +128,7 @@ function extractedIds(strings: string[]): string[] {
   for (const s of strings) {
     ids.push(s); // bare tokens (object `id`, `objectId`, order keys, revs — none should be legacy)
     if (s.includes("/canvas/")) ids.push(s.split("/").pop() ?? s);
-    if (s.startsWith("archie:")) {
-      const t = parseLinkRef(s);
-      if (t?.objectId !== undefined) ids.push(t.objectId);
-    }
-    // archie: refs embedded in markdown bodies
+    // archie: refs, bare or embedded in markdown bodies
     for (const m of s.matchAll(/archie:[^)\s]+/g)) {
       const t = parseLinkRef(m[0]);
       if (t?.objectId !== undefined) ids.push(t.objectId);

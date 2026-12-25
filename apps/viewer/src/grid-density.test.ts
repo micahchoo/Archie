@@ -20,10 +20,7 @@ describe("densityMetrics — min column width and intrinsic size move together",
     expect(densityMetrics("comfortable")).toEqual({ minCol: "280px", intrinsic: "360px" });
   });
   it("compact packs smaller — both metrics shrink", () => {
-    const m = densityMetrics("compact");
-    expect(m).toEqual({ minCol: "180px", intrinsic: "260px" });
-    expect(parseInt(m.minCol)).toBeLessThan(parseInt(densityMetrics("comfortable").minCol));
-    expect(parseInt(m.intrinsic)).toBeLessThan(parseInt(densityMetrics("comfortable").intrinsic));
+    expect(densityMetrics("compact")).toEqual({ minCol: "180px", intrinsic: "260px" });
   });
 });
 

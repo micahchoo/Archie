@@ -14,22 +14,12 @@
 //     and per-entry labels come back exactly, which the display pairs alone cannot do.
 
 import { sanitizeMetadataEntries, type MetadataEntry, type RightsFields } from "../model/model.js";
-import { dctermsLabel } from "../model/dcterms.js";
+import { metadataEntryLabel } from "../model/metadata-display.js";
 import type { IIIFLabelValue } from "./presentation.js";
 
 /** Extension key carrying the raw entries on a Collection / Manifest / Canvas. Emitted only when
  *  entries exist (byte-stable when absent); pure IIIF viewers ignore it, Archie reads it back. */
 export const ARCHIE_METADATA = "archieMetadata" as const;
-
-/** The display label of one entry: per-entry override ?? vocabulary preferred label ?? the bare
- *  property name after "dcterms:" (an unknown-but-valid property still renders something). */
-export function metadataDisplayLabel(entry: MetadataEntry): string {
-  if (entry.label !== undefined && entry.label.trim() !== "") return entry.label;
-  if (entry.property !== undefined) {
-    return dctermsLabel(entry.property) ?? entry.property.slice("dcterms:".length);
-  }
-  return "";
-}
 
 /**
  * Project entries → IIIF `metadata[]` display pairs. Pair order = first occurrence of each display
@@ -40,7 +30,7 @@ export function metadataToIIIF(entries: readonly MetadataEntry[]): IIIFLabelValu
   const pairs: { label: string; values: string[] }[] = [];
   const byLabel = new Map<string, { label: string; values: string[] }>();
   for (const entry of entries) {
-    const label = metadataDisplayLabel(entry);
+    const label = metadataEntryLabel(entry) ?? "";
     let pair = byLabel.get(label);
     if (!pair) {
       pair = { label, values: [] };

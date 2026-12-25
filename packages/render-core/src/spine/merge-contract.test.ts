@@ -545,12 +545,11 @@ describe("C17 — version is a citation ordinal; identity is rev", () => {
   });
 
   it("C17: fromHistory is page-iteration-order independent (same record set either way)", () => {
-    const { aliceLog, v1 } = diverge();
+    const { aliceLog } = diverge();
     const { log: two } = appendNew(aliceLog, { target, lastEditor: bob, now: 7000 });
     const pages = Object.values(toHistory(two, { baseUrl: "b/" }).pages);
     expect(pages.length).toBeGreaterThan(1); // two notes → two pages
     expect(revs(fromHistory(pages))).toEqual(revs(fromHistory([...pages].reverse())));
-    void v1;
   });
 });
 

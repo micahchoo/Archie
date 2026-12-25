@@ -115,7 +115,7 @@ describe("Q-6: the log tolerates plural-head collisions assembled directly", () 
     expect(concurrentA.rev).not.toBe(concurrentB.rev);
     const merged = append(append(l1, concurrentA), concurrentB);
     expect(merged).toHaveLength(3); // accepted, NOT renumbered away (citation integrity, Q-6)
-    expect(concurrentA.version).toBe(concurrentB.version); // same citation version int
+    expect(merged.slice(1).map((r) => r.version)).toEqual([2, 2]); // same citation version int, not renumbered
     expect(() => linearHead(merged, lid)).toThrow(/plural head/i); // cannot pick one
   });
 });

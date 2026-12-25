@@ -253,7 +253,7 @@ export class AnnotationSession {
     this.advance(record);
   }
 
-  /** The current live notes (head records) — for the sidebar list. Memoized by log identity. */
+  /** The current live notes (head records) — for the sidebar list. Array identity is stable until the next mutation. */
   notes(): AnnotationRecord[] {
     return this.heads();
   }

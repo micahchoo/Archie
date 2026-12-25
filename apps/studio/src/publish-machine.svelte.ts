@@ -84,7 +84,7 @@ export interface PublishMachineDeps {
   copy: (text: string) => Promise<void>;
   /** Pre-flight: does this repo already exist under the account? Called ONLY for a `new` publish, so we
    *  never force-overwrite a repo the author didn't mean to (deploy force-replaces gh-pages). Optional —
-   *  unwired, a `new` publish proceeds without the guard (Task 10's behavior). Wired in Task 13.
+   *  unwired, a `new` publish proceeds without the guard.
    *  `| undefined` is explicit (not just `?`) so the view can bind it through a live getter under
    *  `exactOptionalPropertyTypes` — a getter is always "present", so its value type must admit undefined. */
   checkRepoExists?: ((session: DeploySession, target: DeployTarget) => Promise<boolean>) | undefined;
@@ -94,8 +94,7 @@ export interface PublishMachineDeps {
   listRepos?: ((session: DeploySession) => Promise<string[]>) | undefined;
   /** Re-attempt the Pages enable for the `manual-pages` fallback ([I did it — recheck]) — resolves true
    *  once GitHub reports the site enabled. Optional — unwired, the recheck button is hidden (the manual
-   *  steps still stand). `| undefined` explicit for the same live-getter reason as `checkRepoExists`.
-   *  Wired in Task 13. */
+   *  steps still stand). `| undefined` explicit for the same live-getter reason as `checkRepoExists`. */
   recheckPages?: ((session: DeploySession, target: DeployTarget) => Promise<boolean>) | undefined;
   /** The raw-token publish (publish-flows' publishToGitHub) — the advanced form's seam (the pre-Task-10
    *  flow folded in). Optional: unwired, the advanced screen's Publish button is disabled (the token
@@ -123,8 +122,8 @@ const PUBLISH_STEPS: ReadonlyArray<{ phase: DeployProgress["phase"]; label: stri
 export type PublishStep = { label: string; status: "done" | "active" | "pending" };
 
 /** Slugify a library title into a default GitHub repo / site name: lowercase, non-alphanumerics to
- *  single dashes, trimmed. Falls back to `my-library` for an all-symbol title. Task 11 hardens the
- *  in-field validation; this is only the prefill seed. */
+ *  single dashes, trimmed. Falls back to `my-library` for an all-symbol title. Only the prefill
+ *  seed; validateSiteName checks what the author types. */
 export function slugifyTitle(title: string): string {
   const slug = title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return slug || "my-library";
@@ -616,9 +615,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     set staySignedIn(v: boolean) { s.staySignedIn = v; },
     get repoFilter(): string { return s.repoFilter; },
     set repoFilter(v: string) { s.repoFilter = v; },
-    get progress(): DeployProgress | null { return s.progress; },
     get result(): DeployResult | null { return s.result; },
-    get error(): DeployError | null { return s.error; },
     get persistFailed(): boolean { return s.persistFailed; },
     get recheckPending(): boolean { return s.recheckPending; },
     get recheckSaysOff(): boolean { return s.recheckSaysOff; },
@@ -651,8 +648,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     get steps(): PublishStep[] {
       const phase = s.progress?.phase ?? "staging";
       // pages-building = every push step done, GitHub now building.
-      const idx = phase === "pages-building" ? PUBLISH_STEPS.length : PUBLISH_STEPS.findIndex((x) => x.phase === phase);
-      const cur = idx < 0 ? 0 : idx;
+      const cur = phase === "pages-building" ? PUBLISH_STEPS.length : PUBLISH_STEPS.findIndex((x) => x.phase === phase);
       return PUBLISH_STEPS.map((step, i) => {
         const status: PublishStep["status"] = i < cur ? "done" : i === cur ? "active" : "pending";
         const label = i === cur && s.progress?.detail ? `${step.label.replace(/…$/, "")} — ${s.progress.detail}…` : step.label;

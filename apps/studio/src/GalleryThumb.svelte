@@ -35,7 +35,6 @@
   const isAv = $derived(mediaType === "sound" || mediaType === "video");
 
   async function resolve() {
-    if (url) return;
     if (isAsset(source)) {
       const name = source.slice(ASSET_PREFIX.length);
       // OPFS baked thumb → fresh blob URL. No baked thumb is NOT a failure: bake.ts returns null BY
@@ -77,7 +76,7 @@
   /* The plate box — a 4/3 window that reserves its space before the image loads (no layout shift under the
      content-visibility virtualization). Uniform aspect keeps the wall's contain-intrinsic-size honest. */
   .thumb {
-    position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; overflow: hidden;
+    position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden;
     background: var(--surface-canvas-overlay); border-radius: var(--radius-sm);
     display: flex; align-items: center; justify-content: center;
   }

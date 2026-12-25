@@ -100,8 +100,10 @@ describe("publishLibrary DZI tiling (tileObject)", () => {
     const fs = new MemoryFilesystem();
     let remoteCalled = false;
     // lib's object is /assets/pic.jpg → the asset pass rewrites it to {base}c/assets/pic.jpg (an https url);
-    // tileRemote must NOT fire on that rewritten source.
-    await publishLibrary(fs, lib, () => [], {
+    // it is opted in to bakeTiles, so only the /assets/ guard stops tileRemote firing on that source.
+    const ex = lib.exhibits[0]!;
+    const optedIn: Library = { ...lib, exhibits: [{ ...ex, objects: [{ ...ex.objects[0]!, bakeTiles: true }] }] };
+    await publishLibrary(fs, optedIn, () => [], {
       baseUrl: base,
       getAsset: async () => new Uint8Array([9]).buffer,
       tileRemote: async () => { remoteCalled = true; return { descriptor, tiles: fakeTiles() }; },

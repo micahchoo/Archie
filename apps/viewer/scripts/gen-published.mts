@@ -27,8 +27,8 @@ import {
 } from "@render/core";
 import { library as sampleLibrary, getLog as sampleGetLog } from "../fixtures/sample-data.js";
 // Bases come from config (ADR-0013), NOT the sample fixture — so a dropped zip bakes against the real
-// deploy origin, not a demo base (Archie-3db4). BASE was re-exported through sample-data; sourcing it
-// straight from published-base makes the provenance explicit. VIEWER_BASE: canonical Viewer base so cites resolve to in-app routes.
+// deploy origin, not a demo base (Archie-3db4). VIEWER_BASE: canonical Viewer base so cites resolve
+// to in-app routes.
 import { BASE, VIEWER_BASE } from "../src/published-base.js";
 import { prepareCuratedThumbnails } from "../src/thumbnail-bake.js";
 
@@ -212,8 +212,8 @@ if (merged.preservedSlugs.length > 0) {
   // same manifest-reading projection publishLibrary uses: the source manifests are already in `fs`;
   // inject each carried exhibit's ON-DISK manifest (the source of truth — preserved untouched by the
   // targeted clean above, and always present, unlike the possibly-stale/absent prior images.json) so
-  // the projection covers owned ∪ carried. A torn carried manifest is silently skipped by
-  // buildImageIndex's getOptional (BAKE-INDEX.md R2) — same contract as the other manifest readers.
+  // the projection covers owned ∪ carried. A torn carried manifest makes buildImageIndex
+  // throw FailedReadError, so the bake fails loud.
   const fsRoot = await fs.root();
   for (const slug of merged.preservedSlugs) {
     const manifestText = readFileSync(join(OUT, slug, "manifest.json"), "utf8");

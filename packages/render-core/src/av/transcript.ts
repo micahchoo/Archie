@@ -30,7 +30,7 @@ function parseTimestamp(s: string): number {
 }
 
 /** Parse WebVTT or SRT cues (the timestamp parser handles both decimal styles + index lines). */
-function parseCues(input: string): VttCue[] {
+export function parseCues(input: string): VttCue[] {
   const normalized = input.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const cues: VttCue[] = [];
   for (const block of normalized.split(/\n\s*\n/)) {
@@ -47,14 +47,6 @@ function parseCues(input: string): VttCue[] {
     cues.push({ start, end, text });
   }
   return cues;
-}
-
-export function parseVtt(input: string): VttCue[] {
-  return parseCues(input);
-}
-
-export function parseSrt(input: string): VttCue[] {
-  return parseCues(input);
 }
 
 export interface TranscriptNote {
@@ -79,8 +71,6 @@ export function cuesToNotes(cues: VttCue[], source: string): TranscriptNote[] {
 export interface ImportTranscriptOptions {
   source: string;
   lastEditor: ClientId;
-  /** `vtt` | `srt`; the parser handles both regardless, so this is informational. */
-  format?: "vtt" | "srt";
   now?: number;
   rng?: () => number;
 }
@@ -190,13 +180,13 @@ function cueText(text: string): string {
   return text.trim().replace(/\n\s*\n/g, "\n");
 }
 
-/** Serialize cues as WebVTT — the write-side inverse of parseVtt. */
+/** Serialize cues as WebVTT — the write-side inverse of parseCues. */
 export function serializeVtt(cues: readonly VttCue[]): string {
   const blocks = cues.map((c) => `${formatTimestamp(c.start, ".")} --> ${formatTimestamp(c.end, ".")}\n${cueText(c.text)}`);
   return ["WEBVTT", ...blocks].join("\n\n") + "\n";
 }
 
-/** Serialize cues as SRT (numeric index lines, comma decimal) — the write-side inverse of parseSrt. */
+/** Serialize cues as SRT (numeric index lines, comma decimal) — the write-side inverse of parseCues. */
 export function serializeSrt(cues: readonly VttCue[]): string {
   if (cues.length === 0) return "";
   const blocks = cues.map((c, i) => `${i + 1}\n${formatTimestamp(c.start, ",")} --> ${formatTimestamp(c.end, ",")}\n${cueText(c.text)}`);

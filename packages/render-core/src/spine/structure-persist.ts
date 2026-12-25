@@ -11,7 +11,7 @@
 // leaves either "no committed index" (reads as EMPTY — stale, safe) or a stale index the next
 // full write overwrites. In-place page replacement does not provide snapshot isolation.
 
-import { toStructureHistory, sectionRecordsFromPage, type StructureSerializeOptions } from "./structure-serialize.js";
+import { toStructureHistory, sectionRecordsFromPage } from "./structure-serialize.js";
 import type { SectionLog } from "./structure.js";
 import type { ExhibitId } from "../wadm/brand.js";
 import type { FsDirectory } from "../fs/seam.js";
@@ -23,8 +23,8 @@ import { readHistoryRecords, writeHistoryPages } from "./page-store.js";
  * pages are written first (concurrently — distinct paths, race-free across fs backends); the
  * index is the COMMIT POINT, written last, so it never names a page that isn't on disk yet.
  */
-export async function writeStructure(structDir: FsDirectory, log: SectionLog, opts: StructureSerializeOptions = {}): Promise<void> {
- await writeHistoryPages(structDir, toStructureHistory(log, opts));
+export async function writeStructure(structDir: FsDirectory, log: SectionLog): Promise<void> {
+ await writeHistoryPages(structDir, toStructureHistory(log));
 }
 
 /** A history page the index referenced but that could not be read (missing file / unparseable or

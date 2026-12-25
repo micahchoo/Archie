@@ -51,9 +51,6 @@ export async function buildImageIndex(fs: Filesystem, library: Library): Promise
   // Read every {slug}/manifest.json under a bounded pool (SCALE-GALLERY: this ran serially post-loop on
   // EVERY publish, incremental included — a 100-manifest sequential re-read). `mapLimit` preserves input
   // order, so entries stay in library order then per-exhibit canvas order (the ADR-0023 pinned format).
-  // Read-after-write uniformity is untouched: still reads the published manifest (fresh OR incrementally
-  // skipped), and `getOptional`'s absent(→null, omit)-vs-torn(→throw, propagate) contract is preserved —
-  // a torn manifest rejects one worker, which rejects `mapLimit`, which throws out of buildImageIndex.
   const perExhibit = await mapLimit(library.exhibits, PUBLISH_CONCURRENCY, async (exhibit) => {
     const manifest = await src.getOptional<IIIFManifest>(`${exhibit.slug}/manifest.json`); // torn → throws (loud); absent → null (omit)
     if (!manifest) return [];
