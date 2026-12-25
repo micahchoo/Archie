@@ -736,13 +736,13 @@
 
 <!-- Sibling scrim + dialog (PropsDrawer/TutorialModal's shape): the panel needs no click-stop
      handler since a click inside it never bubbles to a non-ancestor sibling. -->
-<div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-<div class="dialog" bind:this={dialogEl} role="dialog" aria-modal="true" aria-label={surfaceTitle(scope)} tabindex="-1"
+<div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+<div class="dialog canvas-dialog" bind:this={dialogEl} role="dialog" aria-modal="true" aria-label={surfaceTitle(scope)} tabindex="-1"
   use:scrimmed={{ onClose: requestDismiss }} onkeydown={trapFocus}>
   {#if importPhase.kind === "running"}
     <!-- Import in flight (Archie-cbf6, PLAN §6). The dialog is committed to the batch: no path chooser,
          just live progress + Cancel. Esc/scrim/× route to Cancel (requestDismiss), never a silent close. -->
-    <div class="chooser-head">
+    <div class="head chooser-head">
       <h2>Importing…</h2>
     </div>
     <div class="import-progress" role="status">
@@ -756,7 +756,7 @@
     <!-- Import summary (Archie-cbf6, PLAN §6/§8): outcome copy + per-failure lines (truncated past 10) +
          "Undo import" (removes exactly the created slugs) when the batch committed anything. -->
     {@const s = importPhase.summary}
-    <div class="chooser-head">
+    <div class="head chooser-head">
       <h2>{s.tone === "success" ? "Import complete" : s.tone === "cancelled" ? "Import cancelled" : s.tone === "fatal" ? "Import stopped" : "Import finished"}</h2>
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
@@ -774,7 +774,7 @@
       <button type="button" class="btn btn-primary" onclick={close}>Done</button>
     </div>
   {:else if activePath === null}
-    <div class="chooser-head">
+    <div class="head chooser-head">
       <h2>{surfaceTitle(scope)}</h2>
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
@@ -812,7 +812,7 @@
       {/if}
     </div>
   {:else}
-    <div class="chooser-head">
+    <div class="head chooser-head">
       <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From a media folder" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
@@ -1102,59 +1102,14 @@
 </div>
 
 <style>
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    background: rgba(59, 49, 56, 0.42);
-    backdrop-filter: blur(2px);
-  }
+  /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
   .dialog {
-    position: fixed;
-    z-index: 51;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
     width: min(640px, 92vw);
     max-height: 86vh;
-    overflow-y: auto;
-    box-sizing: border-box;
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lift-mid);
-    padding: var(--space-6);
-  }
-  .dialog:focus-visible {
-    outline: none;
   }
 
   .chooser-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
     margin-bottom: var(--space-4);
-  }
-  .chooser-head h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 1.4rem;
-    font-weight: 400;
-  }
-  .close-x {
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 1.3rem;
-    line-height: 1;
-    color: var(--ink-canvas-secondary);
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-sm);
-    transition: color 0.18s ease;
-  }
-  .close-x:hover {
-    color: var(--semantic-error);
   }
 
   .back-link {

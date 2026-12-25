@@ -110,9 +110,11 @@ function rcloneSyncVerbose(src: string, dest: string): string {
   const r = spawnSync("rclone", ["sync", src, dest, "--config", RCLONE_CONFIG!, "-v", "--stats-one-line", "--stats", "1s"], { encoding: "utf8" });
   return `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() || `(rclone exited ${r.status}, no output)`;
 }
-function rcloneRun(args: string[]): { code: number; stdout: string; stderr: string } {
+/** Throws on failure: an unreachable bucket must not read as an empty one. */
+function rcloneRun(args: string[]): string {
   const r = spawnSync("rclone", [...args, "--config", RCLONE_CONFIG!], { encoding: "utf8" });
-  return { code: r.status ?? -1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+  if (r.status !== 0) throw new Error(`rclone ${args.join(" ")} failed: ${r.error?.message ?? r.stderr}`);
+  return r.stdout;
 }
 
 async function main() {
@@ -145,7 +147,7 @@ async function main() {
   // --- 3. rclone sync against real MinIO ---
   console.log(`\n[3] rclone sync -> ${REMOTE} (endpoint ${S3_ENDPOINT})`);
   const emptyCheck = rcloneRun(["lsf", REMOTE]);
-  console.log(`    bucket before first sync: ${emptyCheck.stdout.trim().length === 0 ? "(empty)" : emptyCheck.stdout.trim().split("\n").length + " objects"}`);
+  console.log(`    bucket before first sync: ${emptyCheck.trim().length === 0 ? "(empty)" : emptyCheck.trim().split("\n").length + " objects"}`);
 
   const syncLog1 = rcloneSyncVerbose(dir1, REMOTE);
   console.log(`    -- sync 1 (full, empty bucket) --\n${syncLog1.trim()}`);
@@ -154,7 +156,7 @@ async function main() {
   console.log(`    -- sync 2 (edited republish, bucket already has publish 1) --\n${syncLog2.trim()}`);
 
   const afterList = rcloneRun(["lsf", REMOTE, "-R"]);
-  console.log(`    bucket after both syncs: ${afterList.stdout.trim().split("\n").filter(Boolean).length} objects`);
+  console.log(`    bucket after both syncs: ${afterList.trim().split("\n").filter(Boolean).length} objects`);
 
   // --- 4. direct unauthenticated PUT — why credentials-in-browser was declined ---
   console.log(`\n[4] direct unauthenticated PUT (no SigV4) against the SAME bucket, simulating a browser fetch with no secret`);

@@ -21,7 +21,7 @@
 // An estimate is never presented as a measurement; `ArchiveProbe.confidence` carries how much of the
 // image population was actually sampled.
 
-import { MAX_MASTER_DIM, ZIP_FORMAT_LIMITS, dziPyramid, type ZipFormatLimits } from "@render/core";
+import { GITHUB_MAX_FILE_BYTES, MAX_MASTER_DIM, ZIP_FORMAT_LIMITS, dziPyramid, type ZipFormatLimits } from "@render/core";
 import { inferredMime, isHiddenPath, isImportableMedia, folderNameFrom, type PickedFile } from "./folder-import.js";
 // Type-only, from the platform-NEUTRAL contract — the probe models the web tier's video size from
 // the profile this machine resolved, and never imports a platform seam.
@@ -154,6 +154,8 @@ export const TILE_MIN_EDGE = 4096;
  *  .../managing-large-files/about-large-files-on-github */
 export interface GithubPagesLimits {
   readonly maxSiteBytes: number;
+  /** GitHub rejects the whole push when any one file is larger. */
+  readonly maxFileBytes: number;
   /** Content writes per minute before GitHub's secondary rate limit bites. This is the limit of the
    *  one-blob-per-request REST route (`publishToGitHub`, now deprecated and incremental), where it
    *  makes file count, not bytes, the binding constraint (Archie-34a2 MEASURED FACTS: four 6000x8000
@@ -165,6 +167,7 @@ export interface GithubPagesLimits {
 }
 export const GITHUB_PAGES_LIMITS: GithubPagesLimits = {
   maxSiteBytes: 1024 * 1024 * 1024,
+  maxFileBytes: GITHUB_MAX_FILE_BYTES,
   contentWritesPerMinute: 80,
   // 80 writes/min x 60 min = 4,800 files is one hour of uploading. Past that the publish is an
   // afternoon, which is a refusal in practice even though GitHub never says no.
@@ -252,6 +255,8 @@ export interface TierEstimate {
   publishedBytes: number;
   /** Files in that tree. */
   publishedFiles: number;
+  /** Bytes of the biggest single master in that tree. */
+  largestFileBytes: number;
   /** Bytes of `assets-original/` — carried ONLY by destinations that opt in (the zip; a folder with
    *  `withOriginals`). The only non-regenerable bytes. */
   originalBytes: number;
@@ -480,6 +485,11 @@ function estimateTier(
   let objects = 0;
   let tileFiles = 0;
   let originalBytes = 0;
+  let largestFileBytes = 0;
+  const addMaster = (kind: MediaKind, bytes: number) => {
+    bytesByMedia[kind] += bytes;
+    largestFileBytes = Math.max(largestFileBytes, bytes);
+  };
 
   for (const f of files) {
     const kind = kinds.get(f);
@@ -491,7 +501,7 @@ function estimateTier(
       const facts = imageFacts(f, sample);
       if (tier === "web") {
         // Every image is re-encoded to WebP at the pinned cap — measured bpp x capped pixels.
-        bytesByMedia.image += cappedPixels(facts.pixels, facts.aspect, WEB_TIER.maxDim) * WEB_TIER.bytesPerPixel;
+        addMaster("image", cappedPixels(facts.pixels, facts.aspect, WEB_TIER.maxDim) * WEB_TIER.bytesPerPixel);
         // The web cap sits below every tiling threshold under consideration, so the web tier never
         // tiles. That is `PROBE-tiling-threshold-2026-07-27.md`'s "CONFIRMED" section, and it is
         // ENFORCED here rather than assumed: the threshold test below runs on the archival branch only.
@@ -499,7 +509,7 @@ function estimateTier(
         const px = cappedPixels(facts.pixels, facts.aspect, MAX_MASTER_DIM);
         // Pass-through where ingest passes through; modelled only where it re-encodes.
         const masterBytes = facts.reencodedAtIngest ? px * ARCHIVAL_WEBP_BYTES_PER_PIXEL : facts.sourceBytes;
-        bytesByMedia.image += masterBytes;
+        addMaster("image", masterBytes);
         const longEdge = longEdgeOf(px, facts.aspect);
         if (longEdge > o.tileThresholdPx) {
           const w = Math.round(longEdge);
@@ -515,9 +525,9 @@ function estimateTier(
       if (tier === "web") {
         // Never make a file BIGGER by transcoding it: a 64 kbps ogg re-encoded at 32 kbps Opus is a
         // real shrink, but a file already below the target is left alone (as ingest would).
-        bytesByMedia.audio += Math.min(f.bytes, (audioSecondsOf(f) * WEB_TIER_OPUS_KBPS * 1000) / 8);
+        addMaster("audio", Math.min(f.bytes, (audioSecondsOf(f) * WEB_TIER_OPUS_KBPS * 1000) / 8));
       } else {
-        bytesByMedia.audio += f.bytes;
+        addMaster("audio", f.bytes);
       }
     } else {
       // VIDEO: full size at the ARCHIVAL tier and at the web tier when NO transcode is reachable —
@@ -533,7 +543,7 @@ function estimateTier(
       // resolved slightly over-estimates, which is the safe direction. The full-size fallback stays
       // regardless: this probe is pure and synchronous, so a caller that never resolved
       // `videoTarget` (or sampled no `durationSec`) leaves nothing to model but the source bytes.
-      bytesByMedia.video += tier === "web" && o.videoTarget ? videoWebBytes(f, o.videoTarget) : f.bytes;
+      addMaster("video", tier === "web" && o.videoTarget ? videoWebBytes(f, o.videoTarget) : f.bytes);
     }
   }
 
@@ -545,7 +555,7 @@ function estimateTier(
   const top = entries[0];
   const driver = top && publishedBytes > 0 && top[1] / publishedBytes > 0.5 ? top[0] : null;
 
-  return { tier, publishedBytes, publishedFiles, originalBytes, bytesByMedia, driver, tileFiles, objects };
+  return { tier, publishedBytes, publishedFiles, largestFileBytes, originalBytes, bytesByMedia, driver, tileFiles, objects };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -593,6 +603,13 @@ function githubVerdict(t: TierEstimate, limits: GithubPagesLimits): DestinationV
       ...base,
       fits: false,
       reason: `too big — ${humanBytes(t.publishedBytes)}, and a published GitHub Pages site may be no larger than ${humanBytes(limits.maxSiteBytes)}`,
+    };
+  }
+  if (t.largestFileBytes > limits.maxFileBytes) {
+    return {
+      ...base,
+      fits: false,
+      reason: `one file is too big — ${humanBytes(t.largestFileBytes)}, and GitHub accepts files up to ${humanBytes(limits.maxFileBytes)}`,
     };
   }
   if (t.publishedFiles > limits.practicalFileCeiling) {

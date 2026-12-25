@@ -40,6 +40,7 @@ import { remapArchieRefs, type LinkTarget } from "../link/link.js";
 import { objIdFromCanvasId } from "../iiif/manifest.js";
 import { WORKING_PROJECT } from "../publish/working.js";
 import { writeJson } from "../spine/page-store.js";
+import { copyDir } from "../fs/copy-tree.js";
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
 import type { CarryDisposition } from "../model/carry.js";
 
@@ -511,28 +512,9 @@ async function ensureSnapshot(projectDir: FsDirectory): Promise<boolean> {
     // absent, or present-but-partial (no sentinel) — (re)take it below
   }
   const snapDir = await projectDir.getDirectory(PRE_MIGRATION_DIR, { create: true });
-  await copyTree(projectDir, snapDir); // overwrites any partial copy; the full file set is a superset of a partial one
+  await copyDir(projectDir, snapDir, (name) => SNAPSHOT_SKIP.has(name)); // overwrites any partial copy; the full file set is a superset of a partial one
   await writeJson(snapDir, SNAPSHOT_SENTINEL_FILE, { complete: true }); // COMMIT POINT — written LAST
   return true;
-}
-
-/** Recursively copy every file under `src` into `dst`, verbatim (bytes preserved, incl. corrupt JSON),
- *  skipping the snapshot dir itself and the name-keyed asset trees. */
-async function copyTree(src: FsDirectory, dst: FsDirectory): Promise<void> {
-  for await (const entry of src.entries()) {
-    if (SNAPSHOT_SKIP.has(entry.name)) continue;
-    if (entry.kind === "file") {
-      const bytes = await (await src.getFile(entry.name)).readable();
-      const out = await dst.getFile(entry.name, { create: true });
-      const w = await out.writable();
-      await w.write(bytes);
-      await w.close();
-    } else {
-      const childSrc = await src.getDirectory(entry.name);
-      const childDst = await dst.getDirectory(entry.name, { create: true });
-      await copyTree(childSrc, childDst);
-    }
-  }
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {

@@ -44,6 +44,14 @@ describe("isRemoteSource — embedded (blob/data) is local, everything else is r
   it("a structured tileSource pointing at https is remote", () => {
     expect(isRemoteSource(obj({ source: "blob:abc", tileSource: { url: "https://t/0/0/0.png" } as never }))).toBe(true);
   });
+  it("the tile descriptors Archie publishes are classified by their own URLs, not the source", () => {
+    const xyz = (template: string) => obj({ source: "blob:abc", tileSource: { kind: "xyz", template, maxZoom: 4 } });
+    const dzi = (filesPath: string) =>
+      obj({ source: "blob:abc", tileSource: { kind: "dzi", filesPath, format: "webp", width: 9, height: 8, tileSize: 254, overlap: 1 } });
+    expect(isRemoteSource(xyz("https://t/{z}/{x}/{y}.png"))).toBe(true);
+    expect(isRemoteSource(dzi("https://h/o1_files"))).toBe(true);
+    expect(isRemoteSource(dzi("blob:tiles"))).toBe(false);
+  });
   it("a structured tileSource of only blob URLs is local", () => {
     expect(isRemoteSource(obj({ source: "ignored", tileSource: { url: "blob:tiles" } as never }))).toBe(false);
   });

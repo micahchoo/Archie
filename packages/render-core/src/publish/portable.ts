@@ -12,6 +12,7 @@
 import type { Filesystem } from "../fs/seam.js";
 // The ONE classified absent-vs-failed traversal — the mint helpers collapse their hand-rolled walks onto it.
 import { tryResolveFile } from "../fs/resolve.js";
+import { mimeFromName } from "../mime-from-name.js";
 import type { Reading } from "../model/model.js";
 import type { W3CAnnotation } from "../wadm/types.js";
 import type { ExhibitsJson } from "../iiif/exhibits.js";
@@ -52,15 +53,6 @@ async function mintAssetBlob(fs: Filesystem, slug: string, dir: AssetDir, name: 
   return url;
 }
 
-function guessMime(name: string): string {
-  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
-  const map: Record<string, string> = {
-    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
-    svg: "image/svg+xml", mp3: "audio/mpeg", wav: "audio/wav", mp4: "video/mp4", webm: "video/webm",
-  };
-  return map[ext] ?? "application/octet-stream";
-}
-
 /**
  * Rewrite an asset-relative URL to a blob URL. The published `object.source` for an imported asset is
  * `${baseUrl}${slug}/assets/${name}` (site.ts); note-body media may carry an absolute published url or
@@ -75,7 +67,7 @@ async function rewriteAssetUrl(fs: Filesystem, slug: string, dir: AssetDir, url:
   const idx = url.lastIndexOf(seg);
   if (idx === -1) return url;
   const name = url.slice(idx + seg.length).split(/[?#]/)[0]!;
-  const blob = await mintAssetBlob(fs, slug, dir, name, guessMime(name), sink);
+  const blob = await mintAssetBlob(fs, slug, dir, name, mimeFromName(name) || "application/octet-stream", sink);
   return blob ?? url;
 }
 

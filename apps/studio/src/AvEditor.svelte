@@ -29,6 +29,7 @@
     oncreatewhole,
     onimport,
     onimporterror,
+    ondownloadcaptions,
     onmarkerrect,
   }: {
     source: string;
@@ -49,6 +50,8 @@
      *  large to be a real .vtt/.srt. Distinct from `onimport` so the caller can tell "nothing to import"
      *  apart from "refused to try". */
     onimporterror?: (msg: string) => void;
+    /** Save this item's captions as a file. Absent when it has none, so no control offers an empty file. */
+    ondownloadcaptions?: ((format: "vtt" | "srt") => void) | undefined;
     /** Screen-rect (VIEWPORT coords; host popover is position:fixed) of the selected cue's locus — an audio
      *  waveform region, or a video frame box. Null when nothing's selected / not resolvable (ADR-0006). */
     onmarkerrect?: (rect: { left: number; top: number; right: number; bottom: number } | null) => void;
@@ -271,8 +274,9 @@
         // waveform only paints ~256 bars). Fire-and-forget: a cache-write failure never blocks editing.
         if (canCache && !cached) {
           try {
-            void savePeaks(cacheSlug!, cacheName!, { v: 1, duration: instance.getDuration(), peaks: instance.exportPeaks({ maxLength: 1024 }) });
-          } catch (e) { console.warn("AV peak-cache write failed:", e); }
+            void savePeaks(cacheSlug!, cacheName!, { v: 1, duration: instance.getDuration(), peaks: instance.exportPeaks({ maxLength: 1024 }) })
+              .catch((e) => console.warn("AV peak-cache write failed:", e));
+          } catch (e) { console.warn("AV peak export failed:", e); }
         }
         renderRegions();
         disableDrag = regions.enableDragSelection({ color: "rgba(240,99,28,0.20)" });
@@ -432,6 +436,13 @@
     {#if onimport}
       <label class="import" title="Add captions (.vtt or .srt) — each line becomes a note at its time"><span aria-hidden="true">⊕</span> Add captions<input type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" onchange={loadTranscript} /></label>
     {/if}
+    {#if ondownloadcaptions}
+      <span class="download" role="group" aria-label="Download captions">
+        <span aria-hidden="true">Download captions</span>
+        <button type="button" onclick={() => ondownloadcaptions("vtt")} title="WebVTT, for web players">.vtt</button>
+        <button type="button" onclick={() => ondownloadcaptions("srt")} title="SubRip, for video editors and YouTube">.srt</button>
+      </span>
+    {/if}
     {#if activeText}<span class="active" title={activeText}><span aria-hidden="true">▸</span> {activeText}</span>{/if}
   </div>
 </div>
@@ -489,5 +500,8 @@
   .markbar .import { display: inline-flex; align-items: center; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); transition: border-color 0.18s ease, color 0.18s ease; }
   .markbar .import:hover { color: var(--accent-2); border-color: var(--accent-2); }
   .markbar .import input { display: none; }
+  .markbar .download { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; color: var(--ink-canvas-secondary); }
+  .markbar .download button { color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); }
+  .markbar .download button:hover { color: var(--accent-2); border-color: var(--accent-2); }
   .markbar .active { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-canvas-secondary); margin-left: auto; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

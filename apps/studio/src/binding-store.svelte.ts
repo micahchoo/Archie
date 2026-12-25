@@ -254,6 +254,9 @@ export function createBindingStore(deps: BindingDeps) {
             const fb = await pickFolderBinding();
             if (!fb) return;
             folderFs = fb.fs;
+            // Deletions made while unbound were never written to this folder. A same-named entry in it
+            // belongs to the user, so it must not be pruned.
+            dRemovedEx = []; dRemovedObj = [];
             s.binding = { kind: "folder", name: fb.name, handleKey: fb.key };
             await fullFolderWrite(fb.fs); // full tree + pruned removals; preserves mid-flight dirt
           } else {

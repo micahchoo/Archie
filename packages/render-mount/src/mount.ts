@@ -15,7 +15,7 @@ import { createOSDAnnotator, W3CImageFormat, UserSelectAction } from "@annotorio
 import type { ImageAnnotation, W3CImageAnnotation, DrawingStyle, DrawingStyleExpression } from "@annotorious/openseadragon";
 import { mountPlugin } from "@annotorious/plugin-tools";
 import { resolveTileSource, isDegenerateSelectorValue, selectorBBox, regionPixelRect, zoomBand } from "@render/core";
-import { dispatchFitBounds, applyFitBounds, clampViewportToRegion, type ViewportLike, type ClampViewportLike } from "./fitbounds.js";
+import { dispatchFitBounds, applyFitBounds, openedContentSize, clampViewportToRegion, type ContentSize, type FitOptions, type ViewportLike, type ClampViewportLike } from "./fitbounds.js";
 import { openOsdViewer, type NativeFetch } from "./osd-open.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
@@ -310,6 +310,10 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   };
 
   let disposed = false;
+  // A bounded map keeps the view inside its region; an image keeps it inside the image itself.
+  const fitArgs = (): [FitOptions, ContentSize | undefined] =>
+    mapRegion ? [{ region: mapRegion, margin: 0 }, undefined] : [{}, openedContentSize(viewer)];
+
   return {
     setAnnotations(annotations) {
       // Replace the in-store set (anvil viewer pattern: setAnnotations(_, true)). New sessions can't
@@ -351,13 +355,13 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       // option folds the region clamp INTO the fit — edge-to-edge (margin:0, matching the retired
       // fitBoxOnMap) so the note lands clamped-in-region in one motion and the animation-finish
       // clamp finds nothing to correct (no second pan that shoves the note off centre).
-      dispatchFitBounds(viewer.viewport as unknown as ViewportLike, anns, id, mapRegion ? { region: mapRegion, margin: 0 } : {});
+      dispatchFitBounds(viewer.viewport as unknown as ViewportLike, anns, id, ...fitArgs());
     },
     fitRegion(fragment: string) {
       // Fit an arbitrary region fragment (a Section's camera target — NOT an annotation). Same oracle
       // as fitBounds, but the selector is built from the fragment directly. `t=...` → fitBoundsRect null → no-op.
       const selector = { type: "FragmentSelector", value: fragment } as W3CSelector;
-      applyFitBounds(viewer.viewport as unknown as ViewportLike, selector, mapRegion ? { region: mapRegion, margin: 0 } : {});
+      applyFitBounds(viewer.viewport as unknown as ViewportLike, selector, ...fitArgs());
     },
     setSelected(id: SelectionId | null) {
       if (id === null) annotator.cancelSelected();

@@ -11,7 +11,10 @@ export function lazyComponent<T extends Component<never>>(load: () => Promise<{ 
       started = true;
       void load()
         .then((module) => { component = module.default; })
-        .catch(() => { started = false; });
+        .catch((e: unknown) => {
+          started = false; // the next read of `current` tries again
+          console.error("Couldn't load a part of Studio:", e);
+        });
     },
     get current(): T | null {
       this.preload();

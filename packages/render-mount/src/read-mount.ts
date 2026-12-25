@@ -14,7 +14,7 @@
 
 import { resolveTileSource, selectorOf, wholeObjectFlagOf } from "@render/core";
 import type { TileSourceDescriptor, W3CAnnotation, AnnotationLike, W3CSelector } from "@render/core";
-import { dispatchFitBounds, applyFitBounds, type ViewportLike } from "./fitbounds.js";
+import { dispatchFitBounds, applyFitBounds, openedContentSize, type ContentSize, type ViewportLike } from "./fitbounds.js";
 import { openOsdViewer } from "./osd-open.js";
 import { createReadOnlyOverlay, type LabelFor, type StyleFor } from "./read-overlay.js";
 import { createFrameOverlay } from "./frame-overlay.js";
@@ -113,6 +113,8 @@ export function wireReadOnlySurface(
  overlay: ReadOnlyOverlayLike,
  getAnnotations: () => W3CAnnotation[],
  halo?: SelectionHaloLike,
+ /** Size of the opened image: a region that runs off it is fitted to the part that exists. */
+ contentSize?: () => ContentSize | undefined,
 ): ReadOnlyMountSurface & { emitSelect(id: SelectionId | null): void } {
  const selectSubs = new Set<(id: SelectionId | null) => void>();
  let selectedId: SelectionId | null = null;
@@ -128,7 +130,7 @@ export function wireReadOnlySurface(
  };
 
  const fitBounds = (id: SelectionId): void => {
-  dispatchFitBounds(viewport, getAnnotations(), id, {});
+  dispatchFitBounds(viewport, getAnnotations(), id, {}, contentSize?.());
  };
 
  // Fit an arbitrary region fragment (a Section's camera target / an explicit ?xywh cite — NOT an
@@ -136,7 +138,7 @@ export function wireReadOnlySurface(
  // exactly as the editor's image path does (mount.ts fitRegion). `t=...` → fitBoundsRect null → no-op.
  const fitRegion = (fragment: string): void => {
   const selector = { type: "FragmentSelector", value: fragment } as W3CSelector;
-  applyFitBounds(viewport, selector, {});
+  applyFitBounds(viewport, selector, {}, contentSize?.());
  };
 
  // The single selection entry point: notify subscribers AND select-then-fit (the nav contract). A
@@ -272,6 +274,7 @@ export async function createReadOnlyMount(
   overlay,
   () => current,
   halo,
+  () => openedContentSize(viewer),
  );
 
  if (opts.onSelect) surface.onSelect(opts.onSelect);

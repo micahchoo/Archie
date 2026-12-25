@@ -305,8 +305,9 @@ test.describe("focused user-story baseline", () => {
     await viewer.evaluate((el) => el.setAttribute("show-unlisted", ""));
     await expect(viewer.locator("button[data-slug='screenshots']")).toHaveCount(1, { timeout: 15_000 });
     await viewer.evaluate((el) => el.setAttribute("target", "#/screenshots"));
-    await expect(viewer.locator(".intro h1")).toContainText("Archie, Annotated", { timeout: 30_000 });
-    await expect(viewer.locator("button[data-obj]").first()).toBeVisible();
+    // It has sections, so it opens on its narrative (ADR-0016).
+    await expect(viewer.locator(".nr-title")).toContainText("Archie, Annotated", { timeout: 30_000 });
+    await expect(viewer.locator(".nr-sections li")).not.toHaveCount(0);
   });
 
   test("VIEW-067: an embed exposes current Content State only for an opened object", async ({ page }) => {
@@ -359,12 +360,17 @@ test.describe("focused user-story baseline", () => {
   test("VIEW-052: an embed exposes keyboard reachable gallery, object, and back controls", async ({ page }) => {
     const viewer = await mountEmbed(page);
     await viewer.evaluate((el) => el.setAttribute("src", "/viewer/published/"));
-    const card = viewer.locator("button[data-slug]").first();
+    const card = viewer.locator("button[data-slug='screenshots']");
     await expect(card).toBeVisible({ timeout: 30_000 });
     await card.focus();
     await expect(card).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(viewer.locator(".intro h1")).toBeVisible();
+    // An exhibit with sections opens on its narrative (ADR-0016). The grid is one keyboard step behind it.
+    const allItems = viewer.getByRole("button", { name: "All items" });
+    await expect(allItems).toBeVisible({ timeout: 30_000 });
+    await allItems.focus();
+    await expect(allItems).toBeFocused();
+    await page.keyboard.press("Enter");
     const object = viewer.locator("button[data-obj]").first();
     await object.focus();
     await expect(object).toBeFocused();

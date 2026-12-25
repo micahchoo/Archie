@@ -495,7 +495,7 @@ export class ArchieViewerElement extends HTMLElement {
   }
 
   /** Land the resolved target: open the object (carrying the select/fragment to apply post-mount) or
-   *  show the exhibit grid. `degraded` is informational (the grid is the nearest ancestor either way);
+   *  show the exhibit itself. `degraded` is informational (the grid is the nearest ancestor either way);
    *  it could drive a per-exhibit cold notice — kept minimal here (the Gallery cold flag covers the
    *  unreachable-slug case; a deeper-than-reachable cite still lands sensibly on the grid). */
   #applyResolved(exhibit: PortableExhibit, resolved: ResolvedTarget): void {
@@ -504,6 +504,9 @@ export class ArchieViewerElement extends HTMLElement {
       // object-not-found is already mapped to kind:"exhibit" by the resolver; this guard is belt-and-braces.
       if (obj) { void this.#openObject(exhibit, obj, resolved); return; }
     }
+    // ADR-0016: an exhibit with sections LEADS with its narrative, and the grid is the index behind it.
+    // Only arrivals pass through here; stepping back out of a reader sets the grid itself.
+    if ((exhibit.sections?.length ?? 0) > 0) { void this.#openNarrativeSection(exhibit, 0); return; }
     this.#setView({ kind: "exhibit", exhibit });
   }
 

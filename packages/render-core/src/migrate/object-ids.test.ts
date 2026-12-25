@@ -9,6 +9,8 @@ import {
   SNAPSHOT_SENTINEL_FILE,
 } from "./object-ids.js";
 import { MemoryFilesystem } from "../fs/memory.js";
+import { seedWritableFs } from "../fs/conformance.js";
+import { readText } from "../fs/test-read.js";
 import { writeAnnotations, readAnnotations } from "../spine/persist.js";
 import { writeStructure } from "../spine/structure-persist.js";
 import { appendNew, appendEdit, appendDelete } from "../spine/log.js";
@@ -234,6 +236,27 @@ describe("migrateLibraryObjectIds — exhaustiveness across all five id classes"
     // the snapshot legitimately still contains legacy ids (that's its point)
     const snapIds = extractedIds(await collectStrings(snap, false));
     expect(snapIds.some(isLegacyObjectId)).toBe(true);
+  });
+});
+
+describe("migrateLibraryObjectIds — what the snapshot holds", () => {
+  it("copies a corrupt file byte-for-byte and leaves out the asset trees and itself", async () => {
+    const fs = new MemoryFilesystem();
+    await buildLegacyStore(fs);
+    const torn = '{"torn": \u0000 ';
+    await seedWritableFs(fs, {
+      "proj/exhibits/voynich/notes-torn.json": torn,
+      "proj/exhibits/voynich/assets/plate.png": "PIXELS",
+      "proj/exhibits/voynich/assets-thumb/plate.png": "PIXELS",
+      "proj/exhibits/voynich/assets-original/plate.tif": "PIXELS",
+    });
+    await migrateLibraryObjectIds(fs, { project: "proj" });
+
+    const snap = `proj/${PRE_MIGRATION_DIR}`;
+    expect(await readText(fs, `${snap}/exhibits/voynich/notes-torn.json`)).toBe(torn);
+    for (const left of ["exhibits/voynich/assets/plate.png", "exhibits/voynich/assets-thumb/plate.png", "exhibits/voynich/assets-original/plate.tif", `${PRE_MIGRATION_DIR}/library.json`]) {
+      await expect(readText(fs, `${snap}/${left}`)).rejects.toThrow();
+    }
   });
 });
 

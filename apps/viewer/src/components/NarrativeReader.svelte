@@ -7,23 +7,24 @@
   import Canvas from "@render/svelte/Canvas.svelte";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import MediaPlayer from "./MediaPlayer.svelte";
-  import NoteLightbox from "./NoteLightbox.svelte";
-  import ReadingSheet from "./ReadingSheet.svelte";
+  import CanvasStepper from "./CanvasStepper.svelte";
+  import NoteList from "./NoteList.svelte";
+  import NoteOverlays from "./NoteOverlays.svelte";
+  import ScaleCue from "./ScaleCue.svelte";
   import NotePopup from "./NotePopup.svelte";
   import Credit from "./Credit.svelte";
   import MetadataRun from "./MetadataRun.svelte";
   import ReadingLegend from "./ReadingLegend.svelte";
   import ProseCites from "./ProseCites.svelte";
-  import { type MarkerStyle, type FrameOverlay, formatZoomRatio } from "@render/svelte";
+  import type { MarkerStyle, FrameOverlay } from "@render/svelte";
   import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
   import { untrack } from "svelte";
-  import { commentOfAnnotation as commentOf, tagsOfAnnotation as tagsOf, stripMarkdown, metadataRows, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
+  import { commentOfAnnotation as commentOf, metadataRows, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { ownerObjectOf, arrivalSectionIndex } from "../narrative-landing.js";
   import { narrativeSeekOf } from "../narrative-av.js";
-  import { navPosition, navRegionName, navStepName, noteIndexOpenMark } from "../product-copy.js";
+  import { navPosition } from "../product-copy.js";
   import { createScrollIntent } from "../scroll-intent.js";
   import { createNoteSurface } from "../note-surface.svelte.js";
-  import { readingColourOf } from "../reading-colour.js";
 
   // Resizable / collapsible narrative spine (Phase-2 expandability). `asideWidth` is a px OVERRIDE of the
   // responsive clamp() default (null ⇒ default); persisted per the archie.*.v1 metadata idiom. Drag math
@@ -478,7 +479,7 @@
     annotations: () => activeNotes,
     textOf: commentOf,
     eyebrow: () => noteEyebrow,
-    onopenfinder: (t) => onopenfinder?.(t),
+    get onopenfinder() { return onopenfinder; },
     initialSelected,
   });
 
@@ -529,17 +530,9 @@
              "Section 3 of 6", the same string the spine's own position indicator carries and the same
              string the buttons announce. It joins this reserved flex row rather than claiming its own
              absolute corner, which is what keeps it off the readout beside it (Archie-40fe). -->
-        <nav class="canvas-nav" aria-label={navRegionName("section")}>
-          <button type="button" class="cn-step" disabled={activeIndex <= 0}
-            onclick={() => goToSection(activeIndex - 1)}
-            aria-label={navStepName("section", "prev", sections[activeIndex - 1]?.title)}
-            title={navStepName("section", "prev", sections[activeIndex - 1]?.title)}><span aria-hidden="true">‹</span></button>
-          <span class="cn-pos">{navPosition(activeIndex, sections.length, "section")}</span>
-          <button type="button" class="cn-step" disabled={activeIndex >= sections.length - 1}
-            onclick={() => goToSection(activeIndex + 1)}
-            aria-label={navStepName("section", "next", sections[activeIndex + 1]?.title)}
-            title={navStepName("section", "next", sections[activeIndex + 1]?.title)}><span aria-hidden="true">›</span></button>
-        </nav>
+        <CanvasStepper unit="section" index={activeIndex} total={sections.length}
+          prevLabel={sections[activeIndex - 1]?.title} nextLabel={sections[activeIndex + 1]?.title}
+          onstep={(delta) => goToSection(activeIndex + delta)} />
       {/if}
       {#if asideCollapsed && sections.length > 0}
         <!-- Archie-c5cb — the collapsed spine's visible, NAMED way back.
@@ -561,7 +554,7 @@
         </button>
       {/if}
       {#if !isAV}
-        <span class="scale-cue" aria-live="polite"><span class="sc-label">Zoom</span> {formatZoomRatio(zoomRatio)}</span>
+        <ScaleCue ratio={zoomRatio} />
       {/if}
       </div>
     </div>
@@ -577,7 +570,7 @@
         <!-- Keyed so an AV→AV section step remounts the player (its media/error state has no per-object
              reset); mirrors the Canvas branch's {#key activeObject.id} below. -->
         {#key activeObject.id}
-          <MediaPlayer object={activeObject} annotations={activeNotes} initialSeek={activeSeek} />
+          <MediaPlayer object={activeObject} annotations={activeNotes} initialSeek={activeSeek} {onopenfinder} />
         {/key}
       {:else}
         {#key activeObject.id}
@@ -680,7 +673,7 @@
                  owns its own spacing in CSS, and the object label is shown only when it says something
                  the section title hasn't. -->
             <span class="num">{s.title}{#if multiObject && objects.length > 1}{@const objLabel = objects.find((o) => o.id === s.objectId)?.label ?? ""}{#if objLabel && !objLabel.toLowerCase().includes(s.title.toLowerCase())}<span class="obj">{objLabel}</span>{/if}{/if}</span>
-            <div class="prose"><ProseCites text={s.prose ?? ""} /></div>
+            <div class="prose prose-body"><ProseCites text={s.prose ?? ""} /></div>
           </button>
         </li>
       {/each}
@@ -694,48 +687,11 @@
     {#if activeNotes.length === 0}
       <p class="empty">No notes on this item yet.</p>
     {/if}
-    <ul class="notes-list">
-      {#each activeNotes as it, i (it.id)}
-        <li>
-          <!-- Archie-dbbc / V60, ported from the Reader's list for the same reason: while its note is
-               open this entry MARKS POSITION and stops restating the text. Both note lists in the viewer
-               are the same idiom, so both had the same duplication. -->
-          <button class:active={it.id === surface.selected} aria-current={it.id === surface.selected ? "true" : undefined} style="border-left-color: {readingColourOf(it, readings) ?? 'transparent'}" onclick={() => (surface.selected = it.id)}>
-            {#if it.id === surface.selected}
-              <span class="card-open">{noteIndexOpenMark(i, activeNotes.length)}</span>
-            {:else}
-              <span class="card-preview">{stripMarkdown(commentOf(it))}</span>
-            {/if}
-          </button>
-          {#if tagsOf(it).length}<span class="card-tags">{#each tagsOf(it) as t}<button type="button" class="tag tag-btn" onclick={() => onopenfinder?.(t)}>#{t}</button>{/each}</span>{/if}
-        </li>
-      {/each}
-    </ul>
+    <NoteList annotations={activeNotes} {surface} {readings} {onopenfinder} />
     {/if}
   </aside>
 
-
-  {#if surface.readingSheet && surface.current}
-    <!-- Same note, same eyebrow, reading size. `surface.eyebrow` is ONE derived value feeding both
-         surfaces, so the sheet cannot introduce its own idea of what you are reading (V64).
-         ONE MODAL AT A TIME: the finder and the lightbox are both `aria-modal="true"`, as is this sheet,
-         so both routes out of it close it first — the new surface replaces the sheet rather than
-         stacking on it. Full reasoning in Reader.svelte's twin of this block. -->
-    <ReadingSheet
-      eyebrow={surface.eyebrow}
-      text={surface.noteParts.text}
-      media={surface.noteParts.media}
-      tags={surface.tags}
-      geoCoord={surface.geoCoord}
-      onclose={surface.sheetClose}
-      onopenfinder={surface.sheetFinder}
-      onmedia={surface.sheetMedia}
-    />
-  {/if}
-
-  {#if surface.lightbox}
-    <NoteLightbox media={surface.lightbox.media} text={surface.lightbox.text} index={surface.lightbox.index} onclose={surface.closeLightbox} />
-  {/if}
+  <NoteOverlays {surface} />
 </div>
 
 <style>
@@ -856,14 +812,7 @@
   .num .obj::before { content: " · "; }
   .num .obj { color: var(--ink-paper-muted); letter-spacing: 0.14em; }
   .prose { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.65; color: var(--ink-paper-primary); }
-  .prose :global(p) { margin: 0 0 var(--space-2); }
-  .prose :global(p:last-child) { margin-bottom: 0; }
   .prose :global(strong) { font-weight: 600; }
-  .prose :global(em) { font-style: italic; }
-  /* Cite link-scent: underline + cursor so it reads as clickable; the ¶ seal marks an intra-Library
-     cite (hash route into this viewer), matching the author-side ¶ Cite affordance. */
-  .prose :global(a) { color: var(--accent-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; cursor: pointer; }
-  .prose :global(a[href*="#/"]:not(.cite-card))::after { content: "¶" / ""; margin-left: 0.15em; font-size: 0.7em; vertical-align: 0.35em; opacity: 0.6; text-decoration: none; }
   .prose :global(img) { max-width: 100%; height: auto; border-radius: var(--radius-sm); margin-top: var(--space-2); }
   .prose :global(audio) { width: 100%; margin-top: var(--space-2); }
   /* Pulled quotes read as soft serif set off by a warm clay hairline rule. */
@@ -872,30 +821,6 @@
   /* Trailing end of the docked chrome bar (Archie-93fd) — grid-index escape, section nav, scale cue. */
   .canvas-chrome-right {
     display: flex; align-items: center; gap: var(--space-2);
-  }
-  /* Section nav (Archie-01a6) — the twin of Reader.svelte's object nav, ported verbatim so the two
-     readers' canvas chrome reads as one control. Deliberate duplication: the two readers differ in
-     container structure and in what they step, and the only shared part is a pill of markup whose
-     WORDING already lives in `product-copy`. */
-  .canvas-nav {
-    display: inline-flex; align-items: center; gap: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    background: var(--surface-canvas-raised); border-radius: var(--radius-md);
-  }
-  .cn-step {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-width: 28px; min-height: 28px; /* a real touch target, not a glyph's ink box (Fitts) */
-    background: none; border: none; padding: 0; cursor: pointer;
-    font-size: 1.05rem; line-height: 1; color: var(--ink-canvas-secondary);
-    border-radius: var(--radius-sm); transition: color 160ms ease;
-  }
-  .cn-step:hover:not(:disabled) { color: var(--accent-2); }
-  .cn-step:disabled { opacity: 0.32; cursor: default; }
-  .cn-step:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
-  .cn-pos {
-    font-family: var(--font-ui), sans-serif; font-variant-numeric: tabular-nums;
-    font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary);
-    white-space: nowrap;
   }
   /* Grid-index escape — a quiet canvas overlay, sibling to the legend (same warm-paper pill language).
      Recedes so the read stays the star, but is always reachable so the narrative can never trap the
@@ -913,43 +838,7 @@
   .to-index:hover { color: var(--accent-2); }
   .to-index .grid-mark { font-size: 0.95rem; line-height: 1; color: var(--ink-canvas-muted); transition: color 160ms ease; }
   .to-index:hover .grid-mark { color: var(--accent-2); }
-  /* Scale cue — the locator's missing companion (HOW FAR IN vs WHERE), ported verbatim from
-     Reader.svelte so the two readers' cues read identically. Deliberately the quietest thing in the
-     group: no button chrome, muted mono text — a readout, not an action. */
-  .scale-cue {
-    padding: var(--space-1) var(--space-2);
-    font-family: var(--font-mono), monospace; font-size: 0.72rem; letter-spacing: 0.02em;
-    color: var(--ink-canvas-muted);
-    background: var(--surface-canvas-raised); border-radius: var(--radius-sm);
-    pointer-events: none;
-  }
-  .scale-cue .sc-label {
-    font-family: var(--font-ui), sans-serif; font-size: 0.65rem; font-weight: 500;
-    letter-spacing: 0.18em; text-transform: uppercase; margin-right: 2px;
-  }
-
-  /* Notes pane — the Reader sidebar's note-card idiom, ported verbatim so the two note lists read as
-     one component (warm paper card, 3px Reading-colour edge, 3-line scan clamp, per-card tag chips). */
   .notes-obj { margin: 0 0 var(--space-3); }
-  .notes-list { list-style: none; margin: 0; padding: 0; }
-  .notes-list li > button {
-    display: block; width: 100%; text-align: left; cursor: pointer;
-    padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3);
-    background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: none; border-left: 3px solid transparent;
-    border-radius: var(--radius-md);
-    font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.45;
-    transition: background 160ms ease, border-color 160ms ease;
-  }
-  .notes-list li > button:hover { background: var(--surface-paper-hover); border-left-color: var(--accent); }
-  .notes-list li > button.active { background: var(--accent-muted); }
-  .card-preview { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  /* The open entry's position mark (Archie-dbbc / V60) — the index's chrome voice, not body prose. */
-  .card-open { display: block; font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-paper-secondary); }
-  .card-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
-  .tag { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); padding: 2px var(--space-3); border-radius: var(--radius-sm); }
-  .tag-btn { border: none; cursor: pointer; transition: color 160ms ease, background 160ms ease; }
-  .tag-btn:hover { color: var(--ink-paper-primary); background: var(--accent-muted); }
   .empty { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-4); background: var(--surface-paper-hover); border-radius: var(--radius-md); }
 
   /* `display: none` takes the card off screen and out of the a11y tree while the reading sheet — the

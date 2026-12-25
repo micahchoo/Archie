@@ -269,11 +269,12 @@ async function main() {
 
   // ── 5. no dangling refs (Archie-19d7) ──────────────────────────────────────────────────────────
   const dangling = [];
+  const unparseable = [];
   let refsChecked = 0;
   const jsonFiles = [...files.keys()].filter((p) => p.endsWith(".json"));
   for (const p of jsonFiles) {
     let doc;
-    try { doc = JSON.parse(files.get(p).toString("utf8")); } catch { continue; }
+    try { doc = JSON.parse(files.get(p).toString("utf8")); } catch { unparseable.push(p); continue; }
     const strs = [];
     collectStrings(doc, strs);
     for (const s of strs) {
@@ -284,9 +285,9 @@ async function main() {
     }
   }
   check(
-    refsChecked > 0 && dangling.length === 0,
+    refsChecked > 0 && dangling.length === 0 && unparseable.length === 0,
     "refs · every file reference in the published JSON has a file behind it (Archie-19d7)",
-    `${refsChecked} file refs resolved across ${jsonFiles.length} JSON files; ${dangling.length} dangling${dangling.length ? `: ${dangling.slice(0, 3).join(" | ")}` : ""}`,
+    `${refsChecked} file refs resolved across ${jsonFiles.length} JSON files; ${dangling.length} dangling${dangling.length ? `: ${dangling.slice(0, 3).join(" | ")}` : ""}; ${unparseable.length} unparseable${unparseable.length ? `: ${unparseable.slice(0, 3).join(", ")}` : ""}`,
   );
 
   // ── 6. annotation counts in == out, on BOTH published surfaces ─────────────────────────────────

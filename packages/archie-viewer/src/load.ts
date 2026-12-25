@@ -37,6 +37,7 @@ import {
   type PortableExhibit,
   // V7/V11: the ONE rule for resolving a tree-relative asset ref against its library base.
   assetUrlAgainst,
+  mapObjectAssets,
   type NoteTransform,
 } from "@render/core";
 
@@ -219,23 +220,7 @@ export async function openLibraryFromTree(base: string, fetchImpl: typeof fetch 
  */
 function treeAssetRebase(base: string): NoteTransform {
   return {
-    object: async (o) => {
-      const source = assetUrlAgainst(base, o.source) ?? o.source;
-      const thumbnail = o.thumbnail !== undefined ? assetUrlAgainst(base, o.thumbnail) : undefined;
-      // A baked DZI pyramid is a DIRECTORY of tiles referenced the same tree-relative way; missing it
-      // would 404 every tile rather than one image, and only at deep zoom.
-      const tileSource =
-        o.tileSource?.kind === "dzi"
-          ? { ...o.tileSource, filesPath: assetUrlAgainst(base, o.tileSource.filesPath) ?? o.tileSource.filesPath }
-          : o.tileSource;
-      if (source === o.source && thumbnail === o.thumbnail && tileSource === o.tileSource) return o;
-      return {
-        ...o,
-        source,
-        ...(thumbnail !== undefined ? { thumbnail } : {}),
-        ...(tileSource !== undefined ? { tileSource } : {}),
-      };
-    },
+    object: async (o) => mapObjectAssets(o, (url) => assetUrlAgainst(base, url) ?? url),
     // Note bodies are left alone. The app's `hostedRebase` DOES rewrite them, but for a different
     // problem — rewriting an absolute canonical BASE onto the serving origin. Tree-relative refs
     // inside note prose are not what V11 measured, and a blind rewrite of note markup here would be

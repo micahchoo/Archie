@@ -78,13 +78,13 @@ export async function runReaderContracts() {
     await cases("offline covers, thumbnails, note bodies, media sheets and narrative emit no remote requests", async (page, remote) => {
       await mount(page, true);
       await target(page, "#/contracts");
+      await page.locator('archie-viewer [data-act="index"]').click();
       await page.locator('archie-viewer [data-obj="image"]').waitFor();
       await noteTarget(page, "mediaId");
       await page.locator("archie-viewer .archie-note-card:visible").waitFor();
       await page.locator("archie-viewer .archie-note-card__expand").click();
       await page.locator('archie-viewer [role="dialog"]:visible').waitFor();
       await target(page, "#/contracts");
-      await page.locator('archie-viewer [data-act="narrative"]').click();
       await page.locator("archie-viewer .nr-prose").waitFor();
       assert.equal(await page.locator('archie-viewer [src*="tracker.test"], archie-viewer [poster*="tracker.test"], archie-viewer [srcset*="tracker.test"]').count(), 0);
       assert.deepEqual(remote, []);

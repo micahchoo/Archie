@@ -145,6 +145,14 @@ export interface ContentSize {
   height: number;
 }
 
+/** The opened image's size, for {@link clampToContentBounds}. Undefined until OSD has an item. */
+export function openedContentSize(viewer: {
+  world: { getItemAt(i: number): { getContentSize?(): { x: number; y: number } } | undefined };
+}): ContentSize | undefined {
+  const size = viewer.world.getItemAt(0)?.getContentSize?.();
+  return size ? { width: size.x, height: size.y } : undefined;
+}
+
 /**
  * Clamp an image-pixel rect to the image content bounds (strategy 4.5). A hand-edited `.archie.zip`
  * can swap a SMALLER image under an annotation, leaving its xywh partly or wholly off-image — fitting

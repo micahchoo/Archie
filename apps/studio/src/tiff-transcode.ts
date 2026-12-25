@@ -1,6 +1,6 @@
 // TIFF → WebP transcode for ingest (docs/research/browser-storage-quota.md, follow-up 3).
 //
-// Browsers ship NO TIFF decoder: a `.tif` admitted by folder-import's EXT_MIME passed the `image/*`
+// Browsers ship NO TIFF decoder: a `.tif` admitted by folder import passed the `image/*`
 // gate and then died in createImageBitmap — 375 files silently tallied as failed in the Gawan Museum
 // import. This module closes the gap AND the storage cost in one move: decode via UTIF (utif2, the
 // maintained fork jimp uses — pure JS, ~30 KB, lazy-loaded so non-TIFF imports never pay for it),
@@ -16,7 +16,7 @@
 // can't parse; the caller's decode-phase catch classifies that as the "undecodable" refusal.
 import { fitWithin } from "@render/core";
 
-/** MIME strings the transcode owns. folder-import's EXT_MIME maps .tif/.tiff to "image/tiff"; a
+/** MIME strings the transcode owns. mimeFromName maps .tif/.tiff to "image/tiff"; a
  *  platform that types the file itself may report the legacy "image/x-tiff". */
 export function isTiffMime(mime: string): boolean {
   return mime === "image/tiff" || mime === "image/x-tiff";

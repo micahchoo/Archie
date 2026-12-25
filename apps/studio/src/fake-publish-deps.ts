@@ -8,7 +8,6 @@ export const publishDeps = (library: () => Library, over: Partial<PublishDeps> =
   flushExhibit: async () => {},
   loadAllLogs: async () => ({}),
   buildFullLibrary: library,
-  exhibits: () => [],
   canFolder: () => false,
   currentZipName: () => "lib.archie.zip",
   ...over,

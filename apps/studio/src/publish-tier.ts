@@ -160,8 +160,8 @@ export function tierDecision(mime: string, tier: QualityTier, caps: TierCaps): T
 // ---------------------------------------------------------------------------------------------
 
 /** The MIME an asset's stored bytes have: the object's own `format` when ingest recorded one, else
- *  inferred from the file extension through the SAME table the importer used (`folder-import`'s
- *  EXT_MIME via `inferredMime`) — so the tier can never disagree with ingest about what a `.tif` is.
+ *  inferred from the file extension through the SAME table the importer used (`mimeFromName`,
+ *  via `folder-import`'s `inferredMime`) — so the tier can never disagree with ingest about what a `.tif` is.
  *  `application/octet-stream` counts as "no format": it is what a `Blob` read back out of OPFS reports
  *  when nothing recorded a type, and treating it as authoritative would exempt every asset from the
  *  tier for a reason that says nothing about the file. */
@@ -417,9 +417,12 @@ export function resetTierFallbacks(): void {
  * lost to one bad file). The SYSTEMATIC case, a platform with no encoder at all, does not reach here
  * — `TierCaps` turns it into a clean archival passthrough, name and MIME included.
  */
-export async function applyTier(src: Blob, decision: TierDecision, enc: TierEncoders): Promise<Blob> {
+export async function applyTier(
+  src: Blob, decision: TierDecision, enc: TierEncoders, onFallback?: (reason: TierFallbackReason) => void,
+): Promise<Blob> {
   const fall = (reason: TierFallbackReason): Blob => {
     counts[reason]++;
+    onFallback?.(reason);
     // TWO counters for video, deliberately, because they answer to different readers — and it is done
     // HERE so both routes are covered by one line: the DECIDED degradation (no encoder on this
     // platform, which arrives via `decision.degraded` below) and the per-file throw. `counts` is this

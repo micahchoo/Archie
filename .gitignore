@@ -48,7 +48,7 @@ playwright_chromiumdev_profile-*/
 .org.chromium.Chromium.*
 
 # ─────────────────────────────────────────────────────────────
-# Logs (keep the deliberately-tracked deps-index promotion log)
+# Logs
 # ─────────────────────────────────────────────────────────────
 *.log
 !docs/verification/evidence/**/*.log

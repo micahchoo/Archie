@@ -29,10 +29,9 @@
   import { readingColourOf } from "../reading-colour.js";
   import Credit from "./Credit.svelte";
   import MetadataRun from "./MetadataRun.svelte";
-  import NoteLightbox from "./NoteLightbox.svelte";
+  import NoteOverlays from "./NoteOverlays.svelte";
   import NotePopup from "./NotePopup.svelte";
   import ReadingLegend from "./ReadingLegend.svelte";
-  import ReadingSheet from "./ReadingSheet.svelte";
   import SidebarObjectNav from "./SidebarObjectNav.svelte";
   import { createNoteSurface } from "../note-surface.svelte.js";
 
@@ -190,7 +189,7 @@
   // the reader's behalf, which is the same failure Archie-01a6 named when a nav affordance and a note
   // card fused. Selection is explicit-click only, and it survives playback moving on.
   //
-  // ONE CLICK, BOTH MOTIONS — and this is parity, not invention. `Reader.svelte` gives a note-list
+  // ONE CLICK, BOTH MOTIONS — and this is parity, not invention. `NoteList.svelte` gives a note-list
   // entry a single `onclick={() => (surface.selected = it.id)}`, and because `selected` is bound into `Canvas` with
   // `zoomOnSelect`, that one click BOTH travels the viewport to the note and opens it. The temporal
   // analogue of "travel the viewport" is "seek", so a cue row does both here for the same reason.
@@ -216,7 +215,7 @@
     annotations: () => annotations,
     textOf: transcriptTextOf,
     eyebrow: () => object.label,
-    onopenfinder: (t) => onopenfinder?.(t),
+    get onopenfinder() { return onopenfinder; },
     onSelect: (id) => {
       const c = cues.find((x) => x.id === id);
       if (c) seekTo(c.range.start);
@@ -539,7 +538,7 @@
           <li>
             <!-- The reading's own colour on the left edge (Archie-4524), inline so it wins over the
                  `.active` rule — the exact arrangement the image note list uses
-                 (`Reader.svelte`: `style="border-left-color: {readingColourOf(it, readings) ?? 'transparent'}"`).
+                 (`NoteList.svelte`: `style="border-left-color: {readingColourOf(it, readings) ?? 'transparent'}"`).
                  Set ONLY when the cue belongs to a reading, which is the one difference and it is
                  deliberate: `Reader`'s list has no playhead, this spine does, and `.cues button.active`
                  spends the same border on "the line being spoken". Leaving a base cue's border alone
@@ -562,27 +561,7 @@
     {/if}
   </aside>
 
-  {#if surface.lightbox}
-    <NoteLightbox media={surface.lightbox.media} text={surface.lightbox.text} index={surface.lightbox.index} onclose={surface.closeLightbox} />
-  {/if}
-
-  {#if surface.readingSheet && surface.current}
-    <!-- The SAME note at reading size — the card's whole prop set, not a text snapshot (V64/V60). Closing
-         is "read less", not "dismiss": it collapses back to the card and leaves `selected` alone; only
-         the card's × clears selection. Both routes out of the sheet (finder, lightbox) CLOSE it first —
-         one modal at a time, exactly as `Reader.svelte` does, because the sheet, the finder and the
-         lightbox all assert `aria-modal="true"` and two of them cannot both be telling the truth. -->
-    <ReadingSheet
-      eyebrow={surface.eyebrow}
-      text={surface.noteParts.text}
-      media={surface.noteParts.media}
-      tags={surface.tags}
-      geoCoord={surface.geoCoord}
-      onclose={surface.sheetClose}
-      onopenfinder={surface.sheetFinder}
-      onmedia={surface.sheetMedia}
-    />
-  {/if}
+  <NoteOverlays {surface} />
 </div>
 
 <style>

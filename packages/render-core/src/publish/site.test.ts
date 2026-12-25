@@ -6,6 +6,7 @@ import type { DziTileSource } from "../iiif/resolve.js";
 import { ZipFilesystem } from "../fs/zip.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { readJson, readText } from "../fs/test-read.js";
+import { seedWritableFs } from "../fs/conformance.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "../fs/seam.js";
 import { readAnnotations, AnnotationsCorruptError } from "../spine/persist.js";
 import { appendNew } from "../spine/log.js";
@@ -437,6 +438,25 @@ describe("intra-Library links — resolved on the heads projection, raw in the c
     expect(brokenLinks).toContainEqual({ exhibitSlug: "lk", logicalId: "sec-1", target: { exhibitSlug: "lk", noteLogicalId: "ghost-id-xyz" } });
   });
 
+  it("reopening a published tree gives back the authored section prose, live and broken cites alike", async () => {
+    const prose = `Compare [note one](${encodeLinkRef({ exhibitSlug: "lk", noteLogicalId: n1id })}) and [a ghost](${encodeLinkRef({ exhibitSlug: "lk", noteLogicalId: "ghost-id-xyz" as never })}).`;
+    const section = (p: string): Library => ({
+      id: asLibraryId("lib"),
+      exhibits: [{
+        id: asExhibitId("lk"), slug: "lk", title: "Linked", layout: "narrative",
+        objects: [{ id: asObjectId("o1"), source: "https://img/x.jpg", label: "O1", width: 9, height: 9 }],
+        sections: [{ id: "sec-1", title: "Intro", objectId: "o1", prose: p }],
+      }],
+    });
+    const fs = new MemoryFilesystem();
+    const log = (id: string) => (id === "lk" ? lkLog : []);
+    await publishLibrary(fs, section(prose), log, { baseUrl: base, viewerBase: viewer });
+    expect((await loadLibrary(fs)).library.exhibits[0]!.sections![0]!.prose).toBe(prose);
+    // Republishing over the same folder without a cite must not resurrect the old prose.
+    await publishLibrary(fs, section("No links now."), log, { baseUrl: base, viewerBase: viewer });
+    expect((await loadLibrary(fs)).library.exhibits[0]!.sections![0]!.prose).toBe("No links now.");
+  });
+
   it("loadLibrary round-trips the RAW `archie:` ref (history is the source — guards against a future rewrite-history regression)", async () => {
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, lkLib, (id) => (id === "lk" ? lkLog : []), { baseUrl: base });
@@ -746,6 +766,35 @@ describe("publishLibrary — incremental scope (spike-0002)", () => {
     const tree = await collectFiles(await fs.root());
     expect(Object.keys(tree).some((k) => k.startsWith("q/"))).toBe(false);
     expect(tree["p/manifest.json"]).toBeDefined(); // the rest of the full write still happened
+  });
+
+  it("pruning an exhibit leaves files Archie did not write", async () => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, libPQ, logsFor(log0), fullOpts());
+    // The bound folder is the user's own, and one of their directories can share an exhibit's name.
+    await seedWritableFs(fs, { "q/holiday.jpg": "MINE", "photos/index.html": "MINE", "photos/assets/a.jpg": "MINE" });
+    await publishLibrary(fs, { ...libPQ, exhibits: [exP] }, logsFor(log0), { ...fullOpts(), removedExhibits: ["q", "photos"] });
+    const left = Object.keys(await collectFiles(await fs.root())).filter((k) => /^(q|photos)\//.test(k)).sort();
+    expect(left).toEqual(["photos/assets/a.jpg", "photos/index.html", "q/holiday.jpg"]);
+  });
+
+  it("fails when removed material can't be deleted, but not when it was never there", async () => {
+    const published = new MemoryFilesystem();
+    await publishLibrary(published, libPQ, logsFor(log0), fullOpts());
+    const root = await published.root();
+    const refusing = (remove: FsDirectory["remove"]): Filesystem => ({
+      root: async () => ({
+        getDirectory: (n, o) => root.getDirectory(n, o),
+        getFile: (n, o) => root.getFile(n, o),
+        entries: () => root.entries(),
+        remove,
+      }),
+    });
+    const publish = (fs: Filesystem) =>
+      publishLibrary(fs, { ...libPQ, exhibits: [exP] }, logsFor(log0), { ...fullOpts(), removedExhibits: ["q"] });
+    // Reporting success here would leave withdrawn material online with nobody told.
+    await expect(publish(refusing(() => Promise.reject("permission denied")))).rejects.toBe("permission denied");
+    await expect(publish(refusing((n) => Promise.reject(new Error(`no such file: ${n}`))))).resolves.toBeDefined();
   });
 
   it("remove-then-recreate in ONE publish rewrites the fresh exhibit (prune runs BEFORE the loop, defect 2)", async () => {

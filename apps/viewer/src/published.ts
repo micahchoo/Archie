@@ -15,7 +15,7 @@ import {
   // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
-  assetUrlAgainst,
+  assetUrlAgainst, mapObjectAssets,
   type ExhibitsJson, type Filesystem, type JsonSource, type PortableExhibit, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { BASE } from "./published-base.js";
@@ -59,21 +59,7 @@ export function hostedTreeBase(): string {
 export const toServingOrigin = (url: string): string =>
   url.startsWith(BASE) ? `${PUBLISHED}/${url.slice(BASE.length)}` : url;
 const hostedRebase: NoteTransform = {
-  object: async (o) => {
-    const source = toServingOrigin(o.source);
-    const thumbnail = o.thumbnail !== undefined ? toServingOrigin(o.thumbnail) : undefined;
-    const tileSource =
-      o.tileSource?.kind === "dzi" && o.tileSource.filesPath.startsWith(BASE)
-        ? { ...o.tileSource, filesPath: toServingOrigin(o.tileSource.filesPath) }
-        : o.tileSource;
-    if (source === o.source && thumbnail === o.thumbnail && tileSource === o.tileSource) return o;
-    return {
-      ...o,
-      source,
-      ...(thumbnail !== undefined ? { thumbnail } : {}),
-      ...(tileSource !== undefined ? { tileSource } : {}),
-    };
-  },
+  object: async (o) => mapObjectAssets(o, toServingOrigin),
   // Note-body visual cites can embed a `${BASE}` image too (STALENESS st4) — the SAME re-host portability
   // gap as object media, previously left as identity. Rewrite `${BASE}` occurrences inside each textual
   // body's `value` to the serving origin (`${PUBLISHED}/`) — a plain substring replacement mirroring

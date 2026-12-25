@@ -118,7 +118,7 @@
     {/if}
   </header>
   <div class="np-body">
-    {#if text}<div class="note-body"><ProseCites {text} /></div>{/if}
+    {#if text}<div class="note-body prose-body"><ProseCites {text} /></div>{/if}
     <NoteMedia {media} onopen={(idx) => onmedia?.(idx)} />
     {#if geoCoord}<p class="geo-coord" title="Longitude / latitude">{geoCoord}</p>{/if}
     <!-- Tag chips are clickable (Q-4): open the finder pre-scoped with that tag as a facet. -->
@@ -195,12 +195,7 @@
   .np-body { flex: 1; min-height: 0; overflow-y: auto; }
   .note-body { font-family: var(--font-body); font-size: var(--np-body-size); line-height: 1.65; color: var(--np-ink); }
   .sheet-size .note-body { line-height: 1.7; }
-  .note-body :global(p) { margin: 0 0 var(--space-2); }
-  .note-body :global(p:last-child) { margin-bottom: 0; }
   .note-body :global(strong) { font-weight: 600; }
-  .note-body :global(em) { font-style: italic; }
-  .note-body :global(a) { color: var(--accent-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; cursor: pointer; }
-  .note-body :global(a[href*="#/"]:not(.cite-card))::after { content: "¶" / ""; margin-left: 0.15em; font-size: 0.7em; vertical-align: 0.35em; opacity: 0.6; text-decoration: none; }
   /* Caps images splitNoteMedia could not classify and left in the prose; the rest are NoteMedia tiles. */
   .note-body :global(img) { display: block; max-width: 100%; max-height: 180px; height: auto; margin-top: var(--space-2); border-radius: var(--radius-sm); }
   .geo-coord { margin: var(--space-2) 0 0; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.08em; color: var(--np-ink-muted); }

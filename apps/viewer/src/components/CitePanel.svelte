@@ -99,7 +99,7 @@
     width: min(44rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow: auto;
     display: flex; flex-direction: column; gap: var(--space-4);
     padding: var(--space-5); border-radius: var(--radius-lg);
-    background: var(--surface-paper-card); color: var(--ink-paper-primary); box-shadow: var(--shadow-lift-high);
+    background: var(--surface-paper-card); color: var(--ink-paper-primary); box-shadow: var(--shadow-lift-mid);
   }
   header { position: relative; }
   .eyebrow { margin: 0; font-family: var(--font-ui), monospace; font-size: 0.62rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-paper-muted); }
@@ -116,10 +116,10 @@
   textarea {
     width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-ui), monospace;
     font-size: 0.72rem; line-height: 1.5; padding: var(--space-2);
-    border: 1px solid var(--rule); border-radius: var(--radius-sm);
+    border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm);
     background: var(--surface-paper); color: var(--ink-paper-primary);
   }
-  .copy { font: inherit; font-size: 0.78rem; padding: 0.35rem 0.9rem; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: transparent; color: inherit; cursor: pointer; align-self: start; }
+  .copy { font: inherit; font-size: 0.78rem; padding: 0.35rem 0.9rem; border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); background: transparent; color: inherit; cursor: pointer; align-self: start; }
   .copy:hover { border-color: var(--accent); color: var(--accent); }
   .failed { margin: 0; font-size: 0.78rem; color: var(--accent-2); }
 </style>

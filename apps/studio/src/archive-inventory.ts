@@ -14,10 +14,9 @@
 // every size guard — this one runs it with bounded concurrency and yields the main thread between
 // chunks, so a 10,000-object library cannot wedge the UI while the surface is opening.
 
-import { mapLimit, PUBLISH_CONCURRENCY } from "@render/core";
+import { mapLimit, PUBLISH_CONCURRENCY, type Exhibit } from "@render/core";
 import { ARCHIVAL_WEBP_BYTES_PER_PIXEL, type ProbedFile } from "./archive-probe.js";
 import { assetSize, isAsset, ASSET_PREFIX } from "./store.js";
-import type { ExhibitMeta } from "./store.js";
 
 /** Objects statted per chunk before the scheduler hands the main thread back. 200 keeps a chunk's own
  *  work well inside a frame at the observed stat cost while keeping the number of yields (and so the
@@ -62,7 +61,7 @@ function nameOf(o: { id: string; source: string }, assetName: string | null, mim
  * "checking your library…" with a number rather than an indeterminate spinner on a big library.
  */
 export async function libraryInventory(
-  exhibits: readonly ExhibitMeta[],
+  exhibits: readonly Pick<Exhibit, "slug" | "objects">[],
   onProgress?: (done: number, total: number) => void,
 ): Promise<ProbedFile[]> {
   const pending: Pending[] = [];

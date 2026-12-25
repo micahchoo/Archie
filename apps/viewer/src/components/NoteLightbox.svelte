@@ -67,7 +67,7 @@
   {/if}
 
   {#if text}
-    <div class="lb-text"><ProseCites {text} /></div>
+    <div class="lb-text prose-body"><ProseCites {text} /></div>
   {/if}
 </div>
 
@@ -118,10 +118,5 @@
     background: var(--surface-canvas-raised); border-left: 3px solid var(--accent);
     border-radius: var(--radius-md); box-shadow: var(--shadow-lift-low); padding: var(--space-3) var(--space-4);
   }
-  .lb-text :global(p) { margin: 0 0 var(--space-2); }
-  .lb-text :global(p:last-child) { margin-bottom: 0; }
-  .lb-text :global(a) { color: var(--accent-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; cursor: pointer; }
-  .lb-text :global(a[href*="#/"]:not(.cite-card))::after { content: "¶" / ""; margin-left: 0.15em; font-size: 0.7em; vertical-align: 0.35em; opacity: 0.6; text-decoration: none; }
   .lb-text :global(strong) { font-weight: 700; }
-  .lb-text :global(em) { font-style: italic; }
 </style>

@@ -37,8 +37,9 @@ export interface NoteSurfaceDeps {
   eyebrow: () => string;
   /** A tag chip was clicked (Q-4) — open the mode-independent finder pre-scoped with that tag.
    *  Absent ⇒ the surface renders NO tags at all: a tag chip
-   *  with no handler is a control that renders and does nothing. */
-  onopenfinder?: (tag: string) => void;
+   *  with no handler is a control that renders and does nothing. A host passes its own optional prop
+   *  through as a getter; a closure around the prop always exists, so the gate could never close. */
+  onopenfinder?: ((tag: string) => void) | undefined;
   /** The host's canvas-binding callback — what selecting a note does BEYOND the surface. The
    *  spatial readers pass nothing (their Canvas is bound via `bind:selected` + `zoomOnSelect`);
    *  the AV player passes a seek closure so one click both selects and travels the recording. */

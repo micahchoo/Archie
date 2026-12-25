@@ -1,6 +1,7 @@
 ---
 paths:
   - "packages/render-core/src/fs/tauri.ts"
+  - "packages/render-core/src/fs/atomic-writable.ts"
   - "apps/studio/src/tauri-fs.ts"
 tags: [durability, security, filesystem, tauri, atomic-write, path-traversal]
 priority: high
@@ -24,13 +25,14 @@ path-join port silently drops:
 Both were introduced together in `42246f1` (go-iiif/iiifpreserve prior art: `blobstore.go` Put
 temp+rename; `doctor.go` `safeBundleRelative`):
 
-- `TauriFile.writable().close()` writes a **same-directory** `{path}.tmp-{seq}` then `bridge.rename`s
+- `TauriFile.writable()` is `atomicWritable` (`fs/atomic-writable.ts`, shared with the Node backend). Its
+  `close()` writes a **same-directory** `{path}.tmp-{seq}` then renames it
   over the destination (same fs → atomic), cleaning up the temp on failure.
 - `assertSafeName()` rejects empty / `.` / `..` / separator / NUL in `getDirectory`, `getFile`,
   `remove` — parity with the FSA rule set.
 
 **How to apply:**
-- Any new write path on this backend goes through the temp-then-rename in `close()` — never add a
+- Any new write path on this backend goes through `atomicWritable` — never add a
   second raw `bridge.writeFile` straight to a destination the app treats as durable state.
 - Any new `TauriDir` method that joins a caller-supplied `name` onto a real path calls
   `assertSafeName(name)` first. Callers upstream must NOT be trusted to have sanitized the segment

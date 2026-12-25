@@ -1,0 +1,1 @@
+import{a,g as d}from"./chunk-A6AVTONO.js";import"./chunk-ZLBODCTC.js";function g(t){let i=null,e=null,r={};return{setObject(n,o){e=n,o!==void 0&&(i=o),r=d(t.exhibit,n)},notes(){return e===null?[]:a(t.exhibit,e,i)},readingId(){return i},colourOf(n){return r[n]},setReading(n){i=n,t.onRepaint(this.notes()),t.onRebuild()}}}export{g as createReadingLayer};

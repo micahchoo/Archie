@@ -11,6 +11,7 @@ import * as fsp from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as nodeJoin } from "node:path";
 import { runConformance } from "./conformance.js";
+import { isNotFound } from "./seam.js";
 import { TauriFilesystem, type TauriFsBridge, type TauriDirEntry } from "./tauri.js";
 
 const roots: string[] = [];
@@ -197,6 +198,17 @@ describe("TauriFilesystem hardening", () => {
     await expect(root.getDirectory("..", { create: true })).rejects.toThrow(/unsafe path/);
     await expect(root.getFile("a/b", { create: true })).rejects.toThrow(/unsafe path/);
     await expect(root.remove("../x")).rejects.toThrow(/unsafe path/);
+  });
+
+  it("removing a missing entry reads as absent; a refused remove does not", async () => {
+    // plugin-fs rejects with plain STRINGS in the OS's own language, so the message can't be matched.
+    const dir = mkdtempSync(nodeJoin(tmpdir(), "archie-tauri-"));
+    roots.push(dir);
+    const refuse: TauriFsBridge = { ...nodeBridge, remove: () => Promise.reject("Zugriff verweigert (os error 5)") };
+    const root = await new TauriFilesystem(refuse, dir).root();
+    expect(isNotFound(await root.remove("gone").catch((e: unknown) => e))).toBe(true);
+    await root.getFile("kept.txt", { create: true });
+    await expect(root.remove("kept.txt")).rejects.toBe("Zugriff verweigert (os error 5)");
   });
 });
 

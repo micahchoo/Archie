@@ -61,6 +61,8 @@ describe("offline resources", () => {
     const { el, root } = await open(undefined, true);
     expect(root.querySelector("img[src]")).toBeNull();
     el.target = "#/contracts";
+    await wait(() => expect(root.querySelector('[data-act="index"]')).not.toBeNull());
+    root.querySelector<HTMLButtonElement>('[data-act="index"]')!.click();
     await wait(() => expect(root.querySelector('[data-obj="image"]')).not.toBeNull());
     expect(root.querySelector("img[src]")).toBeNull();
     expect(root.querySelector("[data-srcs]")).toBeNull();
@@ -78,10 +80,17 @@ describe("offline resources", () => {
     }
   });
 
+  it("an exhibit with sections opens on its narrative, and the grid stays reachable behind it (ADR-0016)", async () => {
+    const { root } = await open("#/contracts");
+    await wait(() => expect(root.querySelector(".nr-prose")).not.toBeNull());
+    expect(root.querySelector('[data-obj="image"]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-act="index"]')!.click();
+    await wait(() => expect(root.querySelector('[data-obj="image"]')).not.toBeNull());
+    expect(root.querySelector('[data-act="narrative"]')).not.toBeNull();
+  });
+
   it("filters narrative prose before any authored resource is mounted", async () => {
     const { root } = await open("#/contracts", true);
-    await wait(() => expect(root.querySelector('[data-act="narrative"]')).not.toBeNull());
-    root.querySelector<HTMLButtonElement>('[data-act="narrative"]')!.click();
     await wait(() => expect(root.querySelector(".nr-prose")).not.toBeNull());
     expect(root.querySelector(".nr-prose")!.textContent).toContain("Narrative");
     expect(root.querySelector('[src*="tracker.test"]')).toBeNull();

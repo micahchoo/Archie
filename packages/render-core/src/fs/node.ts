@@ -12,7 +12,7 @@
 //   • Absent vs failed (render-core-data-integrity contract #2) — ENOENT is translated to the seam's
 //     canonical `no such (file|directory)` phrasing (fs/seam.ts isNotFound); anything else (EACCES,
 //     ENOSPC, a torn read) propagates as a FAILURE, never absence.
-//   • Atomic writes — `writable()` commits via a same-dir temp + rename (the TauriFile discipline), so
+//   • Atomic writes — `writable()` commits via a same-dir temp + rename (fs/atomic-writable.ts), so
 //     a crash mid-flush never leaves the destination truncated; Blob writes STREAM through a file
 //     handle so a multi-GB asset never fully buffers in heap.
 //   • Lazy getFile() — stat for the size, defer the byte read (Archie-623e seam contract): the
@@ -20,8 +20,8 @@
 
 import * as fsp from "node:fs/promises";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
+import { atomicWritable, type AtomicWriteIo } from "./atomic-writable.js";
 import { lazyFile } from "./lazy-file.js";
-import { writeAllToHandle, type TauriWriteHandle } from "./tauri.js";
 import { assertSafeName, joinPath } from "./names.js";
 
 /** Does the path exist? ENOENT → false (absent); any other stat fault (EACCES, ENOSPC) → rethrown (failed). */
@@ -35,15 +35,16 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** Open `path` for streaming writes, in the handle shape `writeAllToHandle` drains into. */
-async function openWriteHandle(path: string): Promise<TauriWriteHandle> {
-  const fh = await fsp.open(path, "w");
-  return { write: async (data) => (await fh.write(data)).bytesWritten, close: () => fh.close() };
-}
-
-// Monotonic suffix for atomic-write temp files. Unique-per-process is sufficient: writes to any one
-// path are serialized by the app's save-queue, and a temp exists only between writeFile and rename.
-let tmpSeq = 0;
+/** The node:fs primitives behind an atomic write. */
+const nodeWriteIo: AtomicWriteIo = {
+  async open(path) {
+    const fh = await fsp.open(path, "w");
+    return { write: async (data) => (await fh.write(data)).bytesWritten, close: () => fh.close() };
+  },
+  writeFile: (path, data) => fsp.writeFile(path, data),
+  rename: (oldPath, newPath) => fsp.rename(oldPath, newPath),
+  remove: (path) => fsp.rm(path),
+};
 
 class NodeFile implements FsFile {
   constructor(
@@ -57,79 +58,7 @@ class NodeFile implements FsFile {
   }
 
   async writable(): Promise<FsWritable> {
-    // Commit the SAME way the Tauri backend does — write a same-dir `{path}.tmp-{seq}`, then rename it
-    // over the destination, so a crash mid-flush never leaves `library.json`/`manifest.json` truncated.
-    // Each `write(data)` DISPATCHES BY ITS OWN TYPE (not a mode fixed by the first chunk):
-    //   - string / ArrayBuffer (authored JSON): buffer in heap, flush once via writeFile on close().
-    //   - Blob (an imported asset, potentially multi-GB): STREAM it into a `w` file handle chunk by
-    //     chunk, so it never fully materializes (the buffered path would OOM — fs/tauri.ts header).
-    const tmp = `${this.path}.tmp-${tmpSeq++}`;
-    const chunks: Uint8Array[] = [];
-    let handle: TauriWriteHandle | null = null;
-    const discardTemp = async (): Promise<void> => {
-      try {
-        if (handle) await handle.close();
-      } catch {
-        /* handle may already be closed by a failed close() */
-      }
-      try {
-        await fsp.rm(tmp, { force: true });
-      } catch {
-        /* best-effort: temp may not exist if the first write itself failed */
-      }
-    };
-    return {
-      write: async (data) => {
-        try {
-          if (data instanceof Blob) {
-            if (!handle) {
-              handle = await openWriteHandle(tmp);
-              // Switching to streaming must first preserve every earlier buffered chunk.
-              for (const chunk of chunks) await writeAllToHandle(handle, chunk);
-              chunks.length = 0;
-            }
-            const reader = data.stream().getReader();
-            try {
-              for (;;) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                await writeAllToHandle(handle, value);
-              }
-            } finally { reader.releaseLock(); }
-          } else {
-            const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data.slice(0));
-            if (handle) await writeAllToHandle(handle, bytes);
-            else chunks.push(bytes);
-          }
-        } catch (error) {
-          await discardTemp();
-          throw error;
-        }
-      },
-      close: async () => {
-        try {
-          if (handle) {
-            // Streamed path — the bytes are already in the temp; just close the handle.
-            await handle.close();
-          } else {
-            // Buffered path (also the empty-write case: an eager getFile{create} touch that never
-            // wrote produces a 0-byte file, matching the prior close()-always-writes behaviour).
-            const total = chunks.reduce((n, c) => n + c.byteLength, 0);
-            const buf = new Uint8Array(total);
-            let off = 0;
-            for (const c of chunks) {
-              buf.set(c, off);
-              off += c.byteLength;
-            }
-            await fsp.writeFile(tmp, buf);
-          }
-          await fsp.rename(tmp, this.path);
-        } catch (e) {
-          await discardTemp();
-          throw e;
-        }
-      },
-    };
+    return atomicWritable(this.path, nodeWriteIo);
   }
 
   async getFile(): Promise<File> {

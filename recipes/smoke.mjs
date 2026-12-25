@@ -234,24 +234,12 @@ async function main() {
     }, { timeout: 15000, polling: 250 }).then((h) => h.jsonValue()).catch(() => 0);
     record(galleryCount > 0, "gallery cards render in the shadow DOM", `${galleryCount} exhibit card(s)`);
 
-    // (3) no uncaught pageerror (real errors only)
-    const realPageErrors = pageErrors.filter((m) => !/openseadragon|webgl|swiftshader|GroupMarker/i.test(m));
-    record(realPageErrors.length === 0, "no uncaught page errors",
-      realPageErrors.length ? realPageErrors.join(" | ") : "none");
-
-    // (4) no detached-fetch regression ANYWHERE in the run — hard assertion on the precise signature,
-    // flake-proof (immune to the WebGL/network noise the soft canvas check tolerates). The 2026-07-20
-    // regression surfaced only as a DOWNGRADED console warning on a lazy path; the 0-cards symptom
-    // above catches the gallery seam, this catches any future seam past it (reader, tiles, media).
-    // See .claude/rules/bound-fetch-defaults.md.
-    const illegal = [...pageErrors, ...consoleErrors, ...consoleWarnings].filter((m) => /Illegal invocation/i.test(m));
-    record(illegal.length === 0, "no 'Illegal invocation' (detached fetch) anywhere",
-      illegal.length ? illegal[0] : "none");
-
-    // click into the first exhibit, then the first object → OSD canvas
+    // click into an exhibit, then its first object → OSD canvas. `voynich` by name: it has no sections, so
+    // it opens on the grid. One with sections opens its first object at once (ADR-0016), and the engine
+    // it rightly loads would be counted against the gallery path.
     if (galleryCount > 0) {
       await page.evaluate(() => document.querySelector("archie-viewer")
-        .shadowRoot.querySelector("ul.grid li button[data-slug]").click());
+        .shadowRoot.querySelector('ul.grid li button[data-slug="voynich"]').click());
       objCount = await page.waitForFunction(() => {
         const sr = document.querySelector("archie-viewer").shadowRoot;
         const objs = sr.querySelectorAll("ul.grid li button[data-obj]");
@@ -920,15 +908,12 @@ async function main() {
         const lm = (v) => (v && typeof v === "object" ? Object.values(v)[0].join(" ") : v);
         return { sections: (m.structures ?? []).length, titles: (m.structures ?? []).map((r) => lm(r.label)) };
       }, base);
+      // ADR-0016: opening the exhibit IS opening its narrative. No click here, so a grid-first landing fails.
       const entered = await page.waitForFunction(() => !!document.querySelector("archie-viewer")
-        .shadowRoot.querySelector('[data-act="narrative"]'), { timeout: 15000, polling: 250 })
+        .shadowRoot.querySelector(".nr-sections li"), { timeout: 20000, polling: 250 })
         .then(() => true).catch(() => false);
       let narrative = { entered };
       if (entered) {
-        await page.evaluate(() => document.querySelector("archie-viewer").shadowRoot
-          .querySelector('[data-act="narrative"]').click());
-        await page.waitForFunction(() => !!document.querySelector("archie-viewer").shadowRoot
-          .querySelector(".nr-sections li"), { timeout: 20000, polling: 250 }).catch(() => {});
         narrative = await page.evaluate(() => {
           const s = document.querySelector("archie-viewer").shadowRoot;
           const rows = [...s.querySelectorAll(".nr-sections button")];
@@ -1328,8 +1313,8 @@ async function main() {
       // --- narrative (MUST) ---
       const n = contract.narrative;
       record(n.entered === true,
-        "ADR-0019 MUST · an exhibit with a spine offers its narrative (V88)",
-        n.entered ? "the exhibit view carries the narrative entry" : "no [data-act=narrative] control on an exhibit with sections");
+        "ADR-0019 MUST · an exhibit with a spine opens on its narrative (V88)",
+        n.entered ? "the exhibit opened on its narrative" : "an exhibit with sections did not open on its narrative");
       record(contract.narrativeTruth.sections > 0 && n.count === contract.narrativeTruth.sections,
         "ADR-0019 MUST · every section in the manifest's Ranges renders (V88)",
         `${n.count} section row(s) vs ${contract.narrativeTruth.sections} Range(s): ${JSON.stringify(n.titles ?? [])}`);
@@ -1498,7 +1483,7 @@ async function main() {
       "ADR-0019 MUST · showing an uncued note does NOT move the playhead (AV)",
       "ADR-0019 MUST · the shadow root's tokens ARE the shell's tokens.css (V9/V31/V69)",
       "ADR-0019 MUST · no retired pre-Verdant literals in the embed's own rules (V9/V31/V69)",
-      "ADR-0019 MUST · an exhibit with a spine offers its narrative (V88)",
+      "ADR-0019 MUST · an exhibit with a spine opens on its narrative (V88)",
       "ADR-0019 MUST · every section in the manifest's Ranges renders (V88)",
       "ADR-0019 MUST · the active section renders its PROSE (V88)",
       "ADR-0019 MUST · the section stepper advances the spine (V88)",
@@ -1523,6 +1508,20 @@ async function main() {
     await page.waitForTimeout(1200);
     record(notFound.length === 0, "no same-origin 404s during the drive (V11)",
       notFound.length ? notFound.slice(0, 5).join(" | ") : "none");
+
+    // No uncaught pageerror (real errors only). Judged after the whole drive, so it covers every path taken.
+    const realPageErrors = pageErrors.filter((m) => !/openseadragon|webgl|swiftshader|GroupMarker/i.test(m));
+    record(realPageErrors.length === 0, "no uncaught page errors",
+      realPageErrors.length ? realPageErrors.join(" | ") : "none");
+
+    // No detached-fetch regression ANYWHERE in the run — hard assertion on the precise signature,
+    // flake-proof (immune to the WebGL/network noise the soft canvas check tolerates). The 2026-07-20
+    // regression surfaced only as a DOWNGRADED console warning on a lazy path; the 0-cards symptom
+    // above catches the gallery seam, this catches any future seam past it (reader, tiles, media).
+    // See .claude/rules/bound-fetch-defaults.md.
+    const illegal = [...pageErrors, ...consoleErrors, ...consoleWarnings].filter((m) => /Illegal invocation/i.test(m));
+    record(illegal.length === 0, "no 'Illegal invocation' (detached fetch) anywhere",
+      illegal.length ? illegal[0] : "none");
 
     // TRULY last: it reads `results`, so every assertion it accounts for must already be in there.
     const ran = new Set(results.map((r) => r.label));

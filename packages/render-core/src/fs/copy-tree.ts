@@ -31,23 +31,28 @@ export interface CopyTreeResult {
 /** Recursively copy the whole SOURCE tree into TARGET. Existing target files are overwritten in
  *  place (so a re-run after a torn copy is idempotent). Returns per-kind counts. */
 export async function copyTree(source: Filesystem, target: Filesystem): Promise<CopyTreeResult> {
-  const counts: CopyTreeResult = { files: 0, directories: 0 };
-  await copyDir(await source.root(), await target.root(), counts);
-  return counts;
+  return copyDir(await source.root(), await target.root());
 }
 
-async function copyDir(src: FsDirectory, dst: FsDirectory, counts: CopyTreeResult): Promise<void> {
+/** `copyTree` from one directory to another, leaving out every entry whose name `skip` accepts, at any
+ *  depth. `dst` may sit inside `src` when `skip` accepts its name. */
+export async function copyDir(
+  src: FsDirectory,
+  dst: FsDirectory,
+  skip: (name: string) => boolean = () => false,
+): Promise<CopyTreeResult> {
+  const counts: CopyTreeResult = { files: 0, directories: 0 };
   // Snapshot the listing before writing — a backend iterating its own directory while it is being
-  // mutated is undefined; the source is never mutated, but the recursion writes into a target dir
-  // that may alias the source (memory→memory tests) so snapshot to stay safe on every backend.
+  // mutated is undefined, and `dst` may alias or sit inside `src`.
   const entries: { name: string; kind: "file" | "directory" }[] = [];
-  for await (const e of src.entries()) entries.push(e);
+  for await (const e of src.entries()) if (!skip(e.name)) entries.push(e);
   for (const e of entries) {
     if (e.kind === "directory") {
       const s = await src.getDirectory(e.name);
       const d = await dst.getDirectory(e.name, { create: true });
-      counts.directories++;
-      await copyDir(s, d, counts);
+      const nested = await copyDir(s, d, skip);
+      counts.directories += 1 + nested.directories;
+      counts.files += nested.files;
     } else {
       const srcFile = await src.getFile(e.name);
       const blob = await srcFile.getFile(); // lazy Blob — NOT read into the heap here
@@ -58,4 +63,5 @@ async function copyDir(src: FsDirectory, dst: FsDirectory, counts: CopyTreeResul
       counts.files++;
     }
   }
+  return counts;
 }

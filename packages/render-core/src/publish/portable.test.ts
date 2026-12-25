@@ -91,6 +91,24 @@ describe("portable read seam (ADR-0010) over a ZipFilesystem", () => {
     revoke();
   });
 
+  it.each([
+    ["scan.avif", "image/avif"],
+    ["talk.m4a", "audio/mp4"],
+    ["talk.opus", "audio/ogg"],
+    ["reel.mov", "video/quicktime"],
+    ["data.xyz", "application/octet-stream"], // unknown → the generic type
+  ])("types the blob: of an embedded %s as %s, so <img>/<audio>/<video> accept it", async (name, mime) => {
+    const fs = new ZipFilesystem();
+    const lib: Library = {
+      id: asLibraryId("L"), title: "Lib",
+      exhibits: [{ id: asExhibitId("e1"), slug: SLUG, title: "V", objects: [{ id: asObjectId("o1"), source: `/assets/${name}`, label: "m" }] }],
+    };
+    await publishLibrary(fs, lib, () => [], { baseUrl: BASE, getAsset: async () => PNG_BYTES.slice().buffer });
+    const { exhibit, revoke } = await loadPortableExhibit(openArchive(await fs.toZip()), SLUG);
+    expect(resolveObjectURL(exhibit.objects[0]!.source)?.type).toBe(mime);
+    revoke();
+  });
+
   it("resolves the embedded image when the exhibit slug is itself \"assets\" (slug ↔ /assets/ collision)", async () => {
     const { exhibit, blobUrls, revoke } = await loadPortableExhibit(openArchive(await buildAssetsSlugArchive()), "assets");
     const src = exhibit.objects[0]!.source;

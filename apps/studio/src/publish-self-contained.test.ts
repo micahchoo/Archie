@@ -119,7 +119,7 @@ describe("the published tree carries its own reader (Archie-e09d)", () => {
   });
 
   it("the binding store's folder AUTOSAVE does not — same writer, different job", async () => {
-    // `writeToFolder` with no plan is what `createBindingStore` calls on every autosave. Paying
+    // `createBindingStore` never puts `withViewer` in the plan it autosaves with. Paying
     // +959 KB there, repeatedly, for a reader nobody opens in a working folder would be a regression
     // introduced by a feature that never intended to touch this path.
     const fs = new MemoryFilesystem();

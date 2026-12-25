@@ -22,8 +22,8 @@ test('STU-ANN-006 convert whole note to region mode', async ({ page }) => {
   if (!plate) throw new Error('scope conversion canvas has no layout box');
   await page.mouse.click(plate.x + plate.width * 0.45, plate.y + plate.height * 0.16);
   await page.mouse.click(plate.x + plate.width * 0.55, plate.y + plate.height * 0.30);
-  await page.screenshot({ path: 'test-results/ann006-after-retarget.png', fullPage: true });
-  console.log(JSON.stringify({ ann006AfterDraw: { noteCount: await page.getByRole('list', { name: 'Notes on this object' }).locator('li').count(), editors: await page.locator('.note-editor-region').count(), url: page.url() } }));
+  // The tool disarms once the new region lands. Until then the editor's absence below means nothing.
+  await expect(page.getByRole('button', { name: 'Box', exact: true })).toHaveAttribute('aria-pressed', 'false');
   const converted = page.locator('.note-editor-region');
   if (await converted.count() === 0) {
     await page.getByRole('button', { name: 'Scope conversion probe' }).last().click();

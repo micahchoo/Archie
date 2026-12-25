@@ -1,4 +1,4 @@
-import{a as L,b as v}from"./chunk-4SLSEVNN.js";import{Y as M,_ as D,j as z}from"./chunk-3NTUTYNE.js";function $(n,r){if(!r)return{html:"",media:[]};let t=n.find(l=>String(l.id)===r);if(!t)return{html:"",media:[]};let{media:o,text:m}=M(z(t));return{html:D(m),media:o}}var O=`
+import{a as L,b as v}from"./chunk-4SLSEVNN.js";import{$ as D,Z as M,j as z}from"./chunk-ZLBODCTC.js";function $(n,r){if(!r)return{html:"",media:[]};let t=n.find(l=>String(l.id)===r);if(!t)return{html:"",media:[]};let{media:o,text:m}=M(z(t));return{html:D(m),media:o}}var O=`
   .archie-note-card {
     max-height: 100%; box-sizing: border-box; overflow: auto; padding: var(--space-4) var(--space-5);
     background: var(--surface-paper); color: var(--ink-paper-primary);

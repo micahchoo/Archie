@@ -20,6 +20,7 @@ import {
   type Filesystem,
   type Library,
   type AnnotationLog,
+  type PublishOptions,
 } from "@render/core";
 
 // A minimal one-exhibit, one-object library, published to a ZipFilesystem, serialized to zip bytes.
@@ -51,10 +52,13 @@ async function buildArchiveBytes(lib: Library = library): Promise<Uint8Array> {
 // Publish the SAME library into a MemoryFilesystem (a published *tree*, not a zip) and serve it over
 // a fake `fetch` keyed by tree-relative path under a base URL — the hosted-mode shape the element's
 // `src=<tree base>` vector consumes. Donor: apps/viewer httpSource (published.ts), but self-contained.
-async function buildTree(): Promise<{ base: string; fetchImpl: typeof fetch }> {
+async function buildTree(
+  lib: Library = library,
+  opts: PublishOptions = { baseUrl: "https://u.gh.io/lib/" },
+): Promise<{ base: string; fetchImpl: typeof fetch }> {
   const mem = new MemoryFilesystem();
   const logs: Record<string, AnnotationLog> = {};
-  await publishLibrary(mem, library, (id) => logs[id] ?? [], { baseUrl: "https://u.gh.io/lib/" });
+  await publishLibrary(mem, lib, (id) => logs[id] ?? [], opts);
   const base = "https://host/published/";
   const readPath = async (fs: Filesystem, path: string): Promise<Uint8Array | null> => {
     const parts = path.split("/");
@@ -188,6 +192,28 @@ describe("load seam — published-tree-base vector", () => {
     expect(exhibit.objects[0]?.label).toBe("Plate I");
     // Hosted images are URLs (not minted blobs) — the source survives the IIIF info.json verbatim.
     expect(exhibit.objects[0]?.source).toBe("https://example.org/iiif/o1/info.json");
+  });
+
+  it("resolves a tree-relative image, thumbnail and tile directory against the tree, not the host page", async () => {
+    const imported: Library = {
+      ...library,
+      exhibits: [{ ...library.exhibits[0]!, objects: [{ id: asObjectId("o1"), source: "/assets/pic.jpg", thumbnail: "/assets/pic.jpg", label: "Big" }] }],
+    };
+    const { base, fetchImpl } = await buildTree(imported, {
+      baseUrl: "",
+      getAsset: async () => new Uint8Array([1]).buffer,
+      getThumbnail: async () => new Uint8Array([2]).buffer,
+      tileObject: async () => ({
+        descriptor: { kind: "dzi", width: 8, height: 6, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath: "pic.jpg_files" },
+        tiles: new Map([["0/0_0.jpg", new Blob([new Uint8Array([3])])]]),
+      }),
+    });
+    const { exhibit } = await readExhibit(await openLibraryFromTree(base, fetchImpl), "alpha");
+    expect(exhibit.objects[0]).toMatchObject({
+      source: `${base}alpha/assets/pic.jpg`,
+      thumbnail: `${base}alpha/assets-thumb/pic.jpg`,
+      tileSource: { kind: "dzi", filesPath: `${base}alpha/pic.jpg_files` },
+    });
   });
 
   it("openLibraryFromSrc DISPATCHES a non-zip src to the tree path", async () => {

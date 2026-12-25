@@ -163,11 +163,11 @@
     cursor: pointer;
     font-family: var(--font-ui), sans-serif;
     font-size: 0.8125rem;
-    color: var(--ink-gallery-secondary);
+    color: var(--ink-canvas-secondary);
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .cancel:hover { color: var(--ink-gallery-primary); }
+  .cancel:hover { color: var(--ink-canvas-primary); }
   /* Drag anywhere: the whole window is the drop target — the wall lifts with a soft warm wash. */
   .wash {
     position: fixed;

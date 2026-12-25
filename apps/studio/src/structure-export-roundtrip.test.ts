@@ -144,7 +144,6 @@ describe("publish with a torn structure store — parity with the annotation shi
       flushExhibit: async () => {},
       loadAllLogs: async () => ({}),
       buildFullLibrary: () => libraryA,
-      exhibits: () => [],
       canFolder: () => false,
       currentZipName: () => "lib.archie.zip",
     };

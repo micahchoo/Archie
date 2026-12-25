@@ -48,6 +48,7 @@
   import type { DeployResult } from "./deploy/deploy-flows.svelte.js";
   import { untrack, type Snippet } from "svelte";
   import { createPublishMachine, isResumableState } from "./publish-machine.svelte.js";
+  import { keptFullSize, type TierFallbacks } from "./kept-full-size.js";
   import Spinner from "./Spinner.svelte";
   import ViewerPreview from "./ViewerPreview.svelte";
   import { isTauri } from "./tauri-fs.js";
@@ -108,6 +109,7 @@
     incompleteCanvases = [],
     corruptLogs = [],
     missingAssets = [],
+    tierFallbackReasons = {},
     preflight = [],
   }: {
     open?: boolean;
@@ -187,9 +189,12 @@
     /** Imported images whose bytes the library's storage couldn't produce — the publish references
      *  them but doesn't contain them (the round-trip loss, 2026-07-19). Post-save advisory. */
     missingAssets?: MissingAsset[];
+    /** Files the last publish could not shrink, by cause. Each result screen states them. */
+    tierFallbackReasons?: TierFallbacks;
   } = $props();
 
   const isTauriEnv = isTauri();
+  const kept = $derived(keptFullSize(tierFallbackReasons, { desktop: isTauriEnv }));
 
   /** Open a URL in the system browser: opener plugin on desktop, a new tab on web. */
   async function defaultOpenUrl(url: string): Promise<void> {
@@ -556,6 +561,15 @@
     {#if items.length > 5}<li class="more">…and {items.length - 5} more</li>{/if}
   </ul>
 {/snippet}
+{#snippet keptNotice()}
+  {#if kept}
+    <div class="broken report" role="status">
+      <p class="b-head">{kept.heading}</p>
+      <p class="b-sub">{kept.effect}</p>
+      <ul>{#each kept.lines as line}<li>{line}</li>{/each}</ul>
+    </div>
+  {/if}
+{/snippet}
 {#snippet brokenLinkRow(b: BrokenLink)}in <code>/{b.exhibitSlug}</code>{#if tgt(b).exhibitSlug} → <code>/{tgt(b).exhibitSlug}</code>{/if}{#if tgt(b).noteLogicalId} · a cited note{/if}{/snippet}
 {#snippet missingAssetRow(m: MissingAsset)}<code>/{m.exhibitSlug}</code> · {m.name}{/snippet}
 {#snippet incompleteCanvasRow(c: IncompleteCanvas)}{c.label}{/snippet}
@@ -669,6 +683,7 @@
       </header>
       <div class="result">
         <p class="ok">Downloaded your <code>.archie.zip</code>.</p>
+        {@render keptNotice()}
         {#if missingAssets.length > 0}
           <!-- The round-trip-loss advisory (2026-07-19): a saved zip that references images it
                doesn't contain must say so HERE, on the flow that produced it — the console warn
@@ -712,6 +727,7 @@
       </header>
       <div class="result">
         <p class="ok">Written.</p>
+        {@render keptNotice()}
         <p class="line">Upload the whole folder to any web host and it works as it is. Re-publish here any time — Archie rewrites the site in place. One caveat: an exhibit you deleted stays in the folder until you remove it yourself (publishing to GitHub Pages does clear deleted ones out).</p>
         <p class="line">To look at it first, serve the folder with any static file server — it carries its own reader, so nothing else is needed. For example, from inside the folder:</p>
         <pre class="cmd"><code>python3 -m http.server 8000</code></pre>
@@ -736,6 +752,7 @@
         <p class="lede">Archie wrote it into <code>{folderName}</code>. Two commands send it to your bucket — Archie never sees your keys.</p>
       </header>
       <div class="result">
+        {@render keptNotice()}
         <label>Your bucket
           <input class="filter" bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
             autocomplete="off" spellcheck="false" aria-label="Your rclone remote and bucket" />
@@ -767,6 +784,7 @@
       </header>
       <div class="result">
         <p class="ok">Saved {depositName || "the deposit copy"}.</p>
+        {@render keptNotice()}
         {#if depositFiles > 0}<p class="line">{depositFiles.toLocaleString()} files, each with its own SHA-256.</p>{/if}
         <p class="line">It's a <strong>BagIt bag</strong> — the layout most repositories ask for. Whoever receives it can check every file against its checksum and prove nothing changed on the way, years later.</p>
         <p class="line muted">Your files are under <code>data/</code>. <code>manifest-sha256.txt</code> holds the checksums and <code>bag-info.txt</code> says where it came from.</p>
@@ -966,6 +984,7 @@
             <button type="button" class="ghost" onclick={() => machine.copyLink()}>Copy link</button>
           </div>
           <p class="note">GitHub may take a minute to finish the first build — if it's blank, refresh in a moment.</p>
+          {@render keptNotice()}
           <p class="note">Made changes? Just hit <strong>Publish</strong> again — it updates the same site.</p>
           <!-- THE EMBED SNIPPET LIVES HERE (Archie-c367, decided 2026-07-27), and only here: it is
                meaningless until a URL exists, so the chooser was the wrong home for it. The site's own
@@ -1021,6 +1040,7 @@
           {#if machine.recheckSaysOff}
             <p class="note warn">GitHub still shows the site as off. Give it a moment after saving, then check again.</p>
           {/if}
+          {@render keptNotice()}
           <p class="note">Once you've saved, your site will live at <a href={machine.result?.url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.result?.url)}>{machine.result?.url}</a>.</p>
         </div>
         <div class="actions">
@@ -1072,6 +1092,7 @@
         {#if machine.advPhase === "done"}
           <div class="result">
             <p class="ok">Published to GitHub Pages.</p>
+            {@render keptNotice()}
             <p class="line">Commit · <a href={machine.advCommitUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advCommitUrl)}>{machine.advCommitUrl}</a></p>
             {#if machine.advPagesEnabled}
               <p class="line">Pages · <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a> <span class="muted">(may take a minute to go live)</span></p>

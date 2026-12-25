@@ -55,6 +55,18 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     pickFolderBinding.mockReset();
   });
 
+  it("a deletion made BEFORE any folder was bound never reaches the folder picked later", async () => {
+    // The picked folder can hold the user's own `photos` directory; Archie never wrote anything there.
+    const { store, writeToFolder } = makeStore();
+    store.markExhibitRemoved("photos");
+    store.markObjectRemoved("p", "o1", "photo.jpg");
+    await bindResynced(store);
+    expect(writeToFolder).toHaveBeenCalledTimes(1);
+    const plan = writeToFolder.mock.calls[0]![1];
+    expect(plan?.removedExhibits ?? []).toEqual([]);
+    expect(plan?.removedObjects ?? []).toEqual([]);
+  });
+
   it("drains the accumulated scope + removals into ONE incremental write, then clears it", async () => {
     const { store, writeToFolder } = makeStore();
     await bindResynced(store);

@@ -15,6 +15,13 @@ describe("published-annotation accessors", () => {
     expect(commentOfAnnotation(anno([{ type: "TextualBody", value: "t", purpose: "tagging" }]))).toBe("(untitled)");
   });
 
+  it("an imported caption reads as its own words, and a comment beside it wins", () => {
+    const cue = { type: "TextualBody", value: "The voice enters", purpose: "supplementing" } as const;
+    const tag = { type: "TextualBody", value: "t", purpose: "tagging" } as const;
+    expect(commentOfAnnotation(anno([tag, cue]))).toBe("The voice enters");
+    expect(commentOfAnnotation(anno([cue, { type: "TextualBody", value: "c", purpose: "commenting" }]))).toBe("c");
+  });
+
   it("commentTextOf: skips tag bodies, keeps an empty comment distinct from an absent one", () => {
     const tag = { type: "TextualBody" as const, value: "t", purpose: "tagging" as const };
     expect(commentTextOf({ body: [tag, { type: "TextualBody", value: "c", purpose: "commenting" }] })).toBe("c");

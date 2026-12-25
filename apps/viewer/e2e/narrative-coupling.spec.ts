@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { boxOf, goOffline } from "./offline.js";
+import { boxOf, goOffline, goOfflineCounting } from "./offline.js";
 
 // Archie-0d6c + Archie-c5cb — the narrative's scroll coupling, and the spine's collapse.
 //
@@ -83,6 +83,19 @@ async function activeBeatInView(page: Page): Promise<boolean> {
   );
 }
 
+/** The image file behind section `i` of a published narrative: section → canvas → painted image. */
+async function imageOfSection(page: Page, slug: string, i: number): Promise<string> {
+  const res = await page.request.get(`./published/${slug}/manifest.json`);
+  const manifest = (await res.json()) as {
+    structures: { items: { id: string }[] }[];
+    items: { id: string; items: { items: { body: { id: string } }[] }[] }[];
+  };
+  const canvasId = manifest.structures[i]?.items[0]?.id;
+  const painted = manifest.items.find((c) => c.id === canvasId)?.items[0]?.items[0]?.body.id;
+  if (!painted) throw new Error(`section ${i} of ${slug} has no painted image`);
+  return painted.slice(painted.lastIndexOf("/assets/"));
+}
+
 /** Land on a narrative and wait for its beats — `toHaveCount`, never a bare `count()` after a goto
  *  (`[[playwright-count-does-not-wait]]`: an unhydrated island reads 0 and a branch on it goes green). */
 async function openNarrative(page: Page, slug: string, beats: number, sub = ""): Promise<void> {
@@ -116,9 +129,17 @@ test.describe("scroll → camera: the spine drives the read (V81)", () => {
   test("the camera follows the spine — the section that scrolled under the line is the one on canvas", async ({ page }) => {
     // The coupling's POINT, not just its mechanism: the active section drives `focus`/`objectId`, so
     // on a many-object narrative the canvas has to change object as the spine scrolls. `screenshots`
-    // is one object per section, so the note-count readout in the pane toggle is a proxy for "the
-    // canvas is looking at a different item" that needs no painted tile.
+    // is one object per section and serves its own images, so the image the canvas fetches says which
+    // object it opened. The spine's own readouts cannot: both print the active INDEX, and stay right
+    // when the canvas never moves.
+    //
+    // Injected defect that reddens it: pin `activeObject` in NarrativeReader to the first section's object.
+    const traffic = await goOfflineCounting(page);
     await openNarrative(page, "screenshots", 21);
+    const fetched = (file: string) => [...traffic.images].some((url) => url.endsWith(file));
+    const first = await imageOfSection(page, "screenshots", 0);
+    await expect.poll(() => fetched(first), { message: "the canvas never opened the first section's image" }).toBe(true);
+    const beforeScroll = [...traffic.images];
     const eyebrowBefore = await page.locator("aside.spine .eyebrow").first().innerText();
 
     const box = await page.locator(SPINE).boundingBox();
@@ -130,6 +151,9 @@ test.describe("scroll → camera: the spine drives the read (V81)", () => {
     const onLine = await beatOnCentreLine(page);
     expect(onLine).toBeGreaterThan(0);
     await expect(page.locator(ACTIVE_POS)).toHaveText(`Section ${onLine + 1} of 21`);
+    const image = await imageOfSection(page, "screenshots", onLine);
+    expect(beforeScroll.some((url) => url.endsWith(image)), "the image was already loaded, so it proves nothing").toBe(false);
+    await expect.poll(() => fetched(image), { message: "the canvas did not open the image of the section on the line" }).toBe(true);
     // The spine's own position readout in the eyebrow moved with it — one address, both channels.
     await expect(page.locator("aside.spine .eyebrow").first()).not.toHaveText(eyebrowBefore);
   });

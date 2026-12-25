@@ -1,4 +1,4 @@
-import{c as E,d as g}from"./chunk-YAROVPEH.js";import{a as h,b as y}from"./chunk-4SLSEVNN.js";import{_ as k}from"./chunk-3NTUTYNE.js";var w=`
+import{c as E,d as g}from"./chunk-A6AVTONO.js";import{a as h,b as y}from"./chunk-4SLSEVNN.js";import{$ as k}from"./chunk-ZLBODCTC.js";var w=`
   .nr-aside { display: flex; flex-direction: column; min-height: 100%; padding: var(--space-5); box-sizing: border-box; font-family: var(--font-body); color: var(--ink-paper-primary); }
   .nr-eyebrow { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-paper-secondary); margin: 0 0 var(--space-2); }
   .nr-title { font-family: var(--font-display-2); font-weight: 400; font-size: 1.35rem; margin: 0 0 var(--space-4); }

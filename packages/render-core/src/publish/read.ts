@@ -29,6 +29,26 @@ export interface NoteTransform {
   note(n: W3CAnnotation): Promise<W3CAnnotation>;
 }
 
+/** Map every published-asset URL on an object: its source, its thumbnail and a baked DZI's tile
+ *  directory (missed, that one 404s every tile, and only at deep zoom). An `xyz` template is a live
+ *  basemap, never a published asset, so it stays. Returns the SAME object when no URL changed. */
+export function mapObjectAssets(o: AObject, mapUrl: (url: string) => string): AObject {
+  const source = mapUrl(o.source);
+  const thumbnail = o.thumbnail !== undefined ? mapUrl(o.thumbnail) : undefined;
+  let tileSource = o.tileSource;
+  if (tileSource?.kind === "dzi") {
+    const filesPath = mapUrl(tileSource.filesPath);
+    if (filesPath !== tileSource.filesPath) tileSource = { ...tileSource, filesPath };
+  }
+  if (source === o.source && thumbnail === o.thumbnail && tileSource === o.tileSource) return o;
+  return {
+    ...o,
+    source,
+    ...(thumbnail !== undefined ? { thumbnail } : {}),
+    ...(tileSource !== undefined ? { tileSource } : {}),
+  };
+}
+
 // FailedReadError (absent-vs-failed, Issue 23): the ONE definition lives layer-zero in ../errors.ts
 // (fs/http.ts throws it too; fs/ must not import from publish/) — re-exported here because this
 // reader is its documented surface.

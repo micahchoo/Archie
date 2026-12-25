@@ -14,7 +14,10 @@ export * from "../../packages/render-core/src/geometry/dzi.ts";
 export * from "../../packages/render-core/src/geometry/downscale.ts";
 export * from "../../packages/render-core/src/concurrency.ts";
 export * from "../../packages/render-core/src/publish/asset-prefix.ts";
+// `folder-import.ts` (reached through `ingest.ts` and `publish-tier.ts`) types files by name.
+export * from "../../packages/render-core/src/mime-from-name.ts";
 export { ZIP_FORMAT_LIMITS } from "../../packages/render-core/src/fs/zip.ts";
+export { GITHUB_MAX_FILE_BYTES } from "../../packages/render-core/src/publish/ghpages.ts"; // archive-probe.ts
 export type { ZipFormatLimits } from "../../packages/render-core/src/fs/zip.ts";
 export type { DziTileSource } from "../../packages/render-core/src/iiif/resolve.ts";
 export type { AObject, AExhibit, Library, AnnotationLog } from "../../packages/render-core/src/wadm/types.ts";

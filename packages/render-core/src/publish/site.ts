@@ -9,7 +9,7 @@
 // archival pages, sitemaps and CITATION.cff, and the tree's own viewer (viewer.html + _viewer/) when
 // the app supplies the bundle.
 
-import type { Filesystem, FsDirectory } from "../fs/seam.js";
+import { isNotFound, type Filesystem, type FsDirectory } from "../fs/seam.js";
 import { ZipFilesystem } from "../fs/zip.js";
 import type { Library } from "../model/model.js";
 import { sanitizeMetadataEntries } from "../model/model.js";
@@ -447,7 +447,29 @@ async function writeTilePyramid(filesDir: FsDirectory, tiles: Map<string, Blob>)
 
 /** Remove a child if present; a missing entry is not an error (incremental orphan cleanup). */
 async function removeIfExists(dir: FsDirectory, name: string): Promise<void> {
-  try { await dir.remove(name); } catch { /* already absent */ }
+  try { await dir.remove(name); } catch (e) { if (!isNotFound(e)) throw e; }
+}
+/** `{slug}/section-prose.json`: section id → authored prose, for the sections whose published prose had its
+ *  `archie:` cites rewritten. Absent when there are none, and in trees published before it existed. */
+const SECTION_PROSE_FILE = "section-prose.json";
+/** Everything publishLibrary writes directly inside `{slug}/`, besides the `{name}_files` pyramids. */
+const EXHIBIT_ENTRIES = new Set([
+  "annotations", "assets", "assets-original", "assets-thumb", "canvas", "index.html", "readings.json",
+  SECTION_PROSE_FILE, "structure",
+]);
+/** Delete a published exhibit, and only that. The tree can sit in a folder the user picked, where a
+ *  directory of their own may share the slug, and this delete cannot be undone. So a directory with no
+ *  manifest is not ours, and anything else inside one that is stays. The manifest goes last, so a prune
+ *  that failed part-way is recognised and finished by the next publish. */
+async function removeExhibit(root: FsDirectory, slug: string): Promise<void> {
+  const dir = await getDirOptional(root, slug);
+  if (!dir) return;
+  const names: string[] = [];
+  for await (const e of dir.entries()) names.push(e.name);
+  if (!names.includes("manifest.json")) return;
+  const ours = names.filter((n) => EXHIBIT_ENTRIES.has(n) || n.endsWith("_files"));
+  for (const n of [...ours, "manifest.json"]) await removeIfExists(dir, n);
+  if (ours.length + 1 === names.length) await removeIfExists(root, slug);
 }
 /** Where a manifest ref should live inside `{slug}/`, or null if it isn't an asset ref this publish owns.
  *  Two accepted shapes, and both must resolve to a real file (Archie-19d7):
@@ -468,7 +490,10 @@ function assetRelPath(ref: string, baseUrl: string, slug: string): { dir: string
 
 /** Open a child directory, or null if it doesn't exist (create:false throws on the FSA/OPFS backends). */
 async function getDirOptional(dir: FsDirectory, name: string): Promise<FsDirectory | null> {
-  try { return await dir.getDirectory(name); } catch { return null; }
+  try { return await dir.getDirectory(name); } catch (e) {
+    if (isNotFound(e)) return null;
+    throw e;
+  }
 }
 
 /** A remote image object eligible for publish-time DZI baking: an http(s) source that is NOT a local
@@ -575,7 +600,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // the old tree first, then the loop rewrites the fresh exhibit (post-loop pruning would delete that write).
   // Decoupled from `incremental`: runs on full writes too (a full republish overwrites but never removes).
   // Removing a MISSING entry is a no-op.
-  for (const slug of opts.removedExhibits ?? []) await removeIfExists(root, slug);
+  for (const slug of opts.removedExhibits ?? []) await removeExhibit(root, slug);
   for (const r of opts.removedObjects ?? []) {
     const exDir = await getDirOptional(root, r.slug);
     if (!exDir) continue;
@@ -722,9 +747,10 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       manifestExhibit = { ...manifestExhibit, objects };
     }
     // Resolve in-body `archie:` cites in SECTION prose, on a COPY for the manifest: the in-memory working
-    // model keeps its raw refs. A library loaded back from this tree receives the REWRITTEN prose
-    // (sectionsFromManifest reads the Range summary). Broken refs degrade to plain text and report under
-    // the section id (no logicalId).
+    // model keeps its raw refs. The Range summary carries the REWRITTEN prose, so the authored text goes
+    // to a sidecar that loadLibrary reads back; notes get the same from their history pages. Broken refs
+    // degrade to plain text and report under the section id (no logicalId).
+    const authoredProse: Record<string, string> = {};
     if (manifestExhibit.sections?.some((s) => s.prose?.includes("archie:"))) {
       manifestExhibit = {
         ...manifestExhibit,
@@ -732,7 +758,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           if (s.prose === undefined || !s.prose.includes("archie:")) return s;
           const { md, broken } = rewriteArchieLinks(s.prose, rw);
           for (const t of broken) brokenLinks.push({ exhibitSlug: exhibit.slug, logicalId: s.id, target: t });
-          return md === s.prose ? s : { ...s, prose: md };
+          if (md === s.prose) return s;
+          authoredProse[s.id] = s.prose;
+          return { ...s, prose: md };
         }),
       };
     }
@@ -844,6 +872,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       await removeIfExists(exDir, "readings.json");
       await removeIfExists(annotationsDir, "readings");
     }
+    if (Object.keys(authoredProse).length > 0) await writeJson(exDir, SECTION_PROSE_FILE, authoredProse);
+    else await removeIfExists(exDir, SECTION_PROSE_FILE);
     // Narrative spine as a WADM AnnotationCollection (ADR-0017): each Section ALSO serialized as a
     // `supplementing` annotation, so pure-WADM/IIIF annotation tools (which read AnnotationPages, NOT IIIF
     // Ranges) can consume the narrative. The Range in structures[] stays canonical — Archie reads that — and
@@ -1053,6 +1083,7 @@ export interface LoadedLibrary {
   logs: Record<string, AnnotationLog>;
 }
 
+
 /** Options for {@link loadLibrary}. */
 export interface LoadLibraryOptions {
   /**
@@ -1136,7 +1167,11 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
     // can use the reporting reader on the original filesystem without modifying its bytes.
     if (annotations.corrupt.length > 0) throw new AnnotationsCorruptError(annotations.corrupt, `exhibit "${card.slug}"`);
     logs[card.slug] = annotations.log;
-    const sections = sectionsFromManifest(manifest);
+    const authoredProse = (await src.getOptional<Record<string, string>>(`${card.slug}/${SECTION_PROSE_FILE}`)) ?? {};
+    const sections = sectionsFromManifest(manifest).map((s) => {
+      const prose = authoredProse[s.id];
+      return prose === undefined ? s : { ...s, prose };
+    });
     const readings = (await src.getOptional<Reading[]>(`${card.slug}/readings.json`)) ?? [];
     exhibits.push({
       id: asExhibitId(card.slug),

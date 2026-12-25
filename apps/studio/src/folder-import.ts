@@ -3,6 +3,8 @@
 // addObjectFromFile (EXIF bake, OPFS, AV branch); this module only decides WHAT to import, in
 // WHAT order, and what to call the exhibit. Kept DOM-free so it unit-tests without a browser.
 
+import { mimeFromName } from "@render/core";
+
 /** The slice of File this module reads — keeps tests free of real File construction. */
 export interface PickedFile {
   name: string;
@@ -14,20 +16,12 @@ export interface PickedFile {
   capturedAt?: number | null;
 }
 
-// Extension → MIME for files the browser leaves untyped (.tiff on Linux, .avif, …). The plan and
-// the ingest MUST agree on importability — addObjectFromFile branches on MIME, so anything the
-// plan admits gets a usable type from here (review finding: a typeless .tiff would otherwise
-// count in the progress total, then silently drop at ingest).
-const EXT_MIME: Record<string, string> = {
-  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
-  avif: "image/avif", tif: "image/tiff", tiff: "image/tiff", bmp: "image/bmp", svg: "image/svg+xml",
-  mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", ogg: "audio/ogg", oga: "audio/ogg", flac: "audio/flac",
-  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", m4v: "video/mp4", ogv: "video/ogg",
-};
-
-/** The file's MIME as ingest will see it: File.type, else inferred from the extension, else "". */
+/** The file's MIME as ingest will see it: File.type, else inferred from the extension (the browser
+ *  leaves some untyped: .tiff on Linux, .avif, …), else "". The plan and the ingest MUST agree on
+ *  importability — addObjectFromFile branches on MIME, so anything the plan admits gets a usable type
+ *  from here (otherwise a typeless .tiff counts in the progress total, then silently drops at ingest). */
 export function inferredMime(f: PickedFile): string {
-  return f.type || EXT_MIME[f.name.split(".").pop()?.toLowerCase() ?? ""] || "";
+  return f.type || mimeFromName(f.name);
 }
 
 /** Media we can ingest — true exactly when inferredMime lands in addObjectFromFile's branches. */

@@ -85,7 +85,7 @@ describe("probedKind — classification delegates to folder-import, so probe and
     expect(probedKind(audio(1, { bytes: 1 }))).toBe("audio");
     expect(probedKind(video(1, { bytes: 1 }))).toBe("video");
   });
-  it("types a .tif from the extension, exactly as folder-import's EXT_MIME does", () => {
+  it("types a .tif from the extension, exactly as folder import does", () => {
     expect(probedKind(img(1, { bytes: 1, ext: "tif" }))).toBe("image");
   });
   it("skips hidden paths and non-media", () => {
@@ -477,12 +477,23 @@ describe("destination limits are the REAL ones, and the zip's are a parameter", 
   });
 
   it("refuses GitHub Pages at exactly one byte over the published limit, and allows it at the limit", () => {
-    // A single video sized to land the tree exactly on the boundary.
-    const at = probeArchive([video(0, { bytes: GITHUB_PAGES_LIMITS.maxSiteBytes })], {});
+    // Sixteen videos that land the tree exactly on the boundary, each well under the per-file limit.
+    const videos = (extra: number) => Array.from({ length: 16 }, (_, i) =>
+      video(i, { bytes: GITHUB_PAGES_LIMITS.maxSiteBytes / 16 + (i === 0 ? extra : 0) }));
+    const at = probeArchive(videos(0), {});
     expect(verdict(at, "github-pages", "web").fits).toBe(true);
-    const over = probeArchive([video(0, { bytes: GITHUB_PAGES_LIMITS.maxSiteBytes + 1 })], {});
+    const over = probeArchive(videos(1), {});
     expect(verdict(over, "github-pages", "web").fits).toBe(false);
     expect(verdict(over, "github-pages", "web").reason).toContain("no larger than 1 GB");
+  });
+
+  it("refuses GitHub Pages when one file is over the 100 MiB GitHub accepts, and names the size", () => {
+    const limit = 100 * 1024 * 1024;
+    expect(verdict(probeArchive([video(0, { bytes: limit })], {}), "github-pages", "archival").fits).toBe(true);
+    const over = verdict(probeArchive([video(0, { bytes: 300 * 1024 * 1024 }), video(1, { bytes: 10 })], {}), "github-pages", "archival");
+    expect(over.fits).toBe(false);
+    expect(over.reason).toContain("300 MB");
+    expect(over.reason).toContain("100 MB");
   });
 
   it("refuses GitHub Pages on file count even when the bytes fit, and says how long it would take", () => {

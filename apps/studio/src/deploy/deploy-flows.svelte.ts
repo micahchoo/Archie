@@ -17,7 +17,7 @@
 // throws a typed `push` error early. The Tauri path/fs/core modules are lazy dynamic imports (like
 // tauri-fs.ts) so they never load in the browser bundle.
 
-import { collectFiles, ensureRepo, enablePagesFor, pagesUrlFor, fileContentBytes, GitHubPublishError, type FileContent, type Filesystem } from "@render/core";
+import { assertGitHubAcceptsFiles, collectFiles, ensureRepo, enablePagesFor, pagesUrlFor, fileContentBytes, GitHubPublishError, type FileContent, type Filesystem } from "@render/core";
 import { isTauri } from "../tauri-fs.js";
 import { rememberTarget } from "./remembered.js";
 import type { DeploySession, DeployTarget, DeployProgress, DeployError, DeviceStart, DevicePollResult } from "./types.js";
@@ -134,6 +134,7 @@ export function createDeployFlows(source: DeploySource) {
       const url = pagesUrlFor(target.owner, target.repo);
       const projected = await source.projectSite(url);
       const files = await collectFiles(await projected.root());
+      assertGitHubAcceptsFiles(files);
       tempDir = await stageToTempDir(files);
 
       // 2. creating-repo — create the repo if absent; 'exists' (422) is fine, we push into it.

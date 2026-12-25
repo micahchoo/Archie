@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import { MemoryFilesystem } from "./memory.js";
-import { copyTree } from "./copy-tree.js";
+import { copyDir, copyTree } from "./copy-tree.js";
 import { seedWritableFs } from "./conformance.js";
 import type { Filesystem } from "./seam.js";
 import { readText } from "./test-read.js";
@@ -71,5 +71,27 @@ describe("copyTree", () => {
     const dst = new MemoryFilesystem();
     await copyTree(src, dst);
     expect(await hasEntry(dst, "migrated.json")).toBe(false);
+  });
+});
+
+describe("copyDir", () => {
+  it("skips a matching name at every depth, so a tree can be copied into its own subdirectory", async () => {
+    const fs = new MemoryFilesystem();
+    await seedWritableFs(fs, {
+      "library.json": "{}",
+      "exhibits/x/a.json": "A",
+      "exhibits/x/assets/big.png": "PIXELS",
+      "backup/library.json": "TORN",
+    });
+    const root = await fs.root();
+    const skip = new Set(["backup", "assets"]);
+
+    const res = await copyDir(root, await root.getDirectory("backup"), (name) => skip.has(name));
+
+    expect(res).toEqual({ files: 2, directories: 2 });
+    expect(await readText(fs, "backup/library.json")).toBe("{}");
+    expect(await readText(fs, "backup/exhibits/x/a.json")).toBe("A");
+    await expect(readText(fs, "backup/exhibits/x/assets/big.png")).rejects.toThrow();
+    await expect(readText(fs, "backup/backup/library.json")).rejects.toThrow();
   });
 });

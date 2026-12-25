@@ -237,11 +237,12 @@ function openBrowser(url) {
     : process.platform === 'darwin'
       ? ['open', [url]]
       : ['xdg-open', [url]];
-  try {
-    spawn(cmd, args, { stdio: 'ignore', detached: true }).unref();
-  } catch {
+  const opener = spawn(cmd, args, { stdio: 'ignore', detached: true });
+  // A missing opener is an 'error' event, not a throw; unhandled, it would take the servers down.
+  opener.on('error', () => {
     console.log(`  (Could not open a browser automatically — visit ${url} yourself.)`);
-  }
+  });
+  opener.unref();
 }
 
 function killTree(child) {

@@ -3,7 +3,7 @@
  * @surface {in-dialog panel}
  * @composes {<archie-viewer> custom element, publish-flows previewTree}
  * @variants {loading, ready, error}
- * @constraint {single-scrim invariant — this is a PHASE of Publish, never a second scrim}
+ * @constraint {single-scrim invariant — this is a panel inside Publish or PreviewDialog, and draws no scrim of its own}
  */
   // Preview as reader (archie-ux Q-6). The author sees the actual published artifact, rendered by the
   // actual reader, before choosing where to put it.
@@ -29,8 +29,18 @@
     previewtree: () => Promise<{ fs: Filesystem }>;
     /** Leave the preview and return to the chooser (the nested-flow back affordance). */
     onback: () => void;
+    /** Where the reader lands (`#/<slug>`). Absent: the library's front page. */
+    target?: string;
+    lede?: string;
+    backlabel?: string;
   }
-  let { previewtree, onback }: Props = $props();
+  let {
+    previewtree,
+    onback,
+    target,
+    lede = "This is the finished site, rendered by the same viewer your readers use. Nothing has been published yet.",
+    backlabel = "← Back",
+  }: Props = $props();
 
   let host = $state<HTMLDivElement | null>(null);
   let phase = $state<"loading" | "ready" | "error">("loading");
@@ -51,6 +61,12 @@
           openLibraryFs(fs: Filesystem): Promise<void>;
         };
         el.setAttribute("offline", "");
+        if (target) el.setAttribute("target", target);
+        // The dialogs' Tab-trap lists only light-DOM controls. Without a stop on the host, Tab never
+        // enters the reader's shadow root.
+        el.tabIndex = 0;
+        el.setAttribute("role", "region");
+        el.setAttribute("aria-label", "Preview of the reader");
         el.style.display = "block";
         el.style.height = "100%";
         mountPoint.replaceChildren(el);
@@ -70,7 +86,7 @@
 <header>
   <p class="eyebrow">Preview</p>
   <h2>As a reader sees it</h2>
-  <p class="lede">This is the finished site, rendered by the same viewer your readers use. Nothing has been published yet.</p>
+  <p class="lede">{lede}</p>
 </header>
 
 <div class="stage" class:busy={phase !== "ready"}>
@@ -83,13 +99,14 @@
 </div>
 
 <div class="actions">
-  <button type="button" class="ghost" onclick={onback}>← Back</button>
+  <button type="button" class="btn btn-ghost" onclick={onback}>{backlabel}</button>
 </div>
 
 <style>
   /* The reader needs room — this is the one phase of the Publish surface that is not prose-width. */
   .stage { position: relative; height: min(56vh, 560px); border: 1px solid #d9cfc4; border-radius: 8px; overflow: hidden; background: var(--paper); }
-  .mount { height: 100%; }
+  /* The reader is taller than this box; without a scroll of its own the last rows cannot be reached. */
+  .mount { height: 100%; overflow-y: auto; }
   .stage.busy .mount { visibility: hidden; }
   .wait, .err { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 1rem; text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.85rem); }
   .err { color: #8a2f22; }

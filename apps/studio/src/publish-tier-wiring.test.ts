@@ -16,7 +16,7 @@
 // Harness, following `publish-base-wiring.test.ts` next door: `@render/core` is partially mocked only
 // to observe `publishLibrary` and to capture the GitHub push without a network. The projection itself
 // is the real one — real `publishLibrary`, real manifest, real MemoryFilesystem tree.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   MemoryFilesystem, collectFiles, asLibraryId, asExhibitId, asObjectId, asClientId, appendNew,
   type Library, type FileContent, type GitHubTarget,
@@ -70,6 +70,12 @@ vi.mock("./bake-async.js", async (importOriginal) => ({
     if (h.encodeThrows) throw new Error("no canvas");
     return { blob: new Blob([`WEBP(${await src.text()})`], { type: "image/webp" }), width: 2400, height: 1600 };
   },
+}));
+
+// The folder a "publish to a folder" picks: the native picker cannot run here.
+vi.mock("./folder-backend.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./folder-backend.js")>()),
+  pickFolderBinding: async () => ({ fs: new MemoryFilesystem(), name: "site" }),
 }));
 
 import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
@@ -370,5 +376,58 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     const files = await collectFiles(await fs.root());
     expect(Object.keys(files)).toContain(`${SLUG}/assets/folio.tif`);
     expect(h.encodeCalls).toBe(0);
+  });
+});
+
+describe("the result screen can name the files that kept their full size", () => {
+  // The result screens show after the flow resolves, and each sink runs its own projection. A value set
+  // only by the GitHub path would be empty, or left over from an earlier publish, on the others.
+  const sinks: [string, (f: ReturnType<typeof createPublishFlows>) => Promise<unknown>][] = [
+    ["the folder", (f) => f.localPublishFolder()],
+    ["the desktop deploy", (f) => f.projectSiteFs()],
+    ["the token push", (f) => f.publish({ owner: "o", repo: "r", token: "t" } as GitHubTarget)],
+    ["the zip", (f) => f.download()],
+    ["the deposit bag", (f) => f.depositBag()],
+  ];
+  beforeEach(() => {
+    vi.stubGlobal("document", { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it.each(sinks)("after %s", async (_name, run) => {
+    const flows = createPublishFlows(deps());
+    flows.setTier("web");
+    await run(flows);
+    expect(flows.tierFallbackReasons).toEqual({ "no-audio-encoder": 1 });
+
+    flows.setTier("archival");
+    await run(flows);
+    expect(flows.tierFallbackReasons, "the last publish's files were still reported").toEqual({});
+  });
+
+  it("counts an image once, not again for its thumbnail", async () => {
+    h.encodeThrows = true;
+    const flows = createPublishFlows(deps());
+    flows.setTier("web");
+    await flows.localPublishFolder();
+    expect(flows.tierFallbackReasons).toEqual({ "image-encode-failed": 2, "no-audio-encoder": 1 });
+  });
+
+  it("a preview does not change what the last publish reported", async () => {
+    const flows = createPublishFlows(deps());
+    flows.setTier("web");
+    await flows.localPublishFolder();
+    flows.setTier("archival");
+    await flows.previewTree();
+    expect(flows.tierFallbackReasons).toEqual({ "no-audio-encoder": 1 });
+  });
+});
+
+describe("the size check", () => {
+  // The same library every sink publishes, so the built-in examples it leaves out are not counted.
+  it("counts the library that will be published", async () => {
+    const probe = await createPublishFlows(deps()).probeLibrary();
+    expect(probe!.folder.mediaFiles).toBe(library.exhibits[0]!.objects.length);
   });
 });

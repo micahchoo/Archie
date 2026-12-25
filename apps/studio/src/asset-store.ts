@@ -12,12 +12,11 @@
 // lazy blob: URL over a native path, so one code path materializes on both. Images are display-once and
 // revoked after (Phase-4: "tens of MB materialized once is fine"); the publish/size/original readers stay
 // lazy (getFile()/size()) so a multi-GB asset is never pulled into heap.
-import { ASSET_PREFIX, BAKE_SCHEMA_VERSION, isNotFound, type FsDirectory, type FsFile } from "@render/core";
+import { ASSET_PREFIX, BAKE_SCHEMA_VERSION, isNotFound, mimeFromName, type FsDirectory, type FsFile } from "@render/core";
 import { residentProjectDir, residentPeaksDir } from "./resident-store.js";
 
-/** Schema-version marker written into regenerable asset directories. Bump BAKE_SCHEMA_VERSION
- *  in migrate.ts when the bake format changes → all cached masters/thumbnails are silently
- *  invalidated and regenerated on next load (freecut refinement: delete-and-regen on mismatch). */
+/** Marker naming the bake format an asset directory was written in. A BAKE_SCHEMA_VERSION bump makes every
+ *  directory with an older marker read as not stored. Nothing re-bakes them, so a bump needs a migration. */
 const SCHEMA_MARKER = ".bake-schema";
 
 /** Write the current bake-schema version into `dir`. No-op if dir is null. */
@@ -25,18 +24,23 @@ async function writeBakeSchema(dir: FsDirectory | null): Promise<void> {
  await writeInto(dir, SCHEMA_MARKER, new Blob([JSON.stringify({ version: BAKE_SCHEMA_VERSION })], { type: "application/json" }));
 }
 
-/** True if `dir`'s bake-schema marker matches the current version, or the marker is absent
- *  (pre-schema assets — fine, current format). False ONLY when the marker EXISTS but has a
- *  DIFFERENT version → cached assets are stale → regenerate. */
+/** False ONLY when `dir`'s marker names a DIFFERENT bake version. No marker (assets saved before it existed,
+ *  and all originals) and a torn marker (a crash between its create and its write) both count as current:
+ *  neither says anything about the assets beside it. A marker that cannot be READ throws — answering
+ *  "different" would report a stored asset as absent, and a publish would drop it without a word. */
 async function bakeSchemaMatches(dir: FsDirectory): Promise<boolean> {
+ let raw: string;
  try {
-  const fh = await dir.getFile(SCHEMA_MARKER);
-  const raw = new TextDecoder().decode(await fh.readable());
-  return (JSON.parse(raw) as { version?: unknown }).version === BAKE_SCHEMA_VERSION;
+  raw = new TextDecoder().decode(await (await dir.getFile(SCHEMA_MARKER)).readable());
  } catch (e) {
-  // NotFoundError → pre-schema assets (no marker yet) → OK, not stale
   if (isNotFound(e)) return true;
-  return false; // corrupt marker → stale
+  throw e;
+ }
+ try {
+  const version = (JSON.parse(raw) as { version?: unknown } | null)?.version;
+  return version === undefined || version === BAKE_SCHEMA_VERSION;
+ } catch {
+  return true;
  }
 }
 
@@ -67,7 +71,7 @@ async function writeInto(dir: FsDirectory | null, name: string, file: Blob): Pro
 export async function saveAssetFile(slug: string, name: string, file: Blob): Promise<void> {
  const dir = await assetsDir(slug, true);
  await writeInto(dir, name, file);
- await writeBakeSchema(dir); // stamp after the asset lands — torn write leaves stale schema → regenerate
+ await writeBakeSchema(dir); // stamp after the asset lands
 }
 
 /** Preserve the UNTOUCHED original beside the master, in `assets-original/`.
@@ -120,18 +124,6 @@ export async function savePeaks(slug: string, name: string, cache: PeakCache): P
  await writeInto(await residentPeaksDir(slug, true), `${name}.json`, new Blob([JSON.stringify(cache)], { type: "application/json" }));
 }
 
-// Neither OPFS nor the native folder persist a file's MIME type — reads come back typeless. Images sniff
-// fine, but `<video>`/`<audio>` (and WaveSurfer) can refuse a typeless blob: URL, so restore the type from
-// the extension when building a blob: URL.
-const EXT_MIME: Record<string, string> = {
- mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/quicktime", ogv: "video/ogg",
- mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac",
- png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif",
-};
-function mimeFromName(name: string): string {
- return EXT_MIME[name.toLowerCase().split(".").pop() ?? ""] ?? "";
-}
-
 /** A real store read failure (quota, permission, wrong-kind entry, backend corruption) — NOT "absent".
  *  Kept distinct so no caller converts an outage into "nothing stored" (the corrupt≠empty rule,
  *  .claude/rules/render-core-data-integrity.md §2): the publish readers let this propagate so a failed
@@ -151,7 +143,7 @@ async function openAssetFile(slug: string, name: string, sub: string): Promise<F
  try {
   const dir = await assetsDir(slug, false, sub);
   if (!dir) return null;
-  if (!(await bakeSchemaMatches(dir))) return null; // schema mismatch → stale cache, regenerate
+  if (!(await bakeSchemaMatches(dir))) return null; // written in another bake format
   return await dir.getFile(name); // seam handle — throws the canonical `no such file:` if absent
  } catch (e) {
   if (isNotFound(e)) return null; // not stored (a non-asset source, no baked derivative, or never imported)
@@ -219,14 +211,11 @@ export async function readAssetBlob(slug: string, name: string): Promise<Blob | 
  return h ? h.getFile() : null; // the seam File — lazy; not read into memory here
 }
 
-/** Read a preserved ORIGINAL's bytes (from `assets-original/`) for opt-in citation publish. Null if absent. */
+/** Read a preserved ORIGINAL's bytes (from `assets-original/`) for opt-in citation publish. Null ONLY if
+ *  absent; a real read failure rejects, so a publish that was asked for originals never ships without them unsaid. */
 export async function readOriginalBytes(slug: string, name: string): Promise<ArrayBuffer | null> {
- try {
-  const h = await openAssetFile(slug, name, "assets-original");
-  return h ? await h.readable() : null;
- } catch {
-  return null;
- }
+ const h = await openAssetFile(slug, name, "assets-original");
+ return h ? h.readable() : null;
 }
 
 /** Resolve a stored baked thumbnail (`assets-thumb/`) to its seam File — lazy, mirroring readAssetBlob (the

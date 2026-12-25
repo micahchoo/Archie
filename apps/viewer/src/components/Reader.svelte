@@ -6,8 +6,10 @@
   import Canvas from "@render/svelte/Canvas.svelte";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import type { FrameOverlay } from "@render/svelte";
-  import NoteLightbox from "./NoteLightbox.svelte";
-  import ReadingSheet from "./ReadingSheet.svelte";
+  import CanvasStepper from "./CanvasStepper.svelte";
+  import NoteList from "./NoteList.svelte";
+  import NoteOverlays from "./NoteOverlays.svelte";
+  import ScaleCue from "./ScaleCue.svelte";
   import ReadingLegend from "./ReadingLegend.svelte";
   import SidebarObjectNav from "./SidebarObjectNav.svelte";
   import NotePopup from "./NotePopup.svelte";
@@ -15,12 +17,10 @@
   import MetadataRun from "./MetadataRun.svelte";
   import MetadataList from "./MetadataList.svelte";
   import { loadAsideWidth, loadAsideCollapsed, saveAside, type AsideState } from "../aside-persistence.js";
-  import { navPosition, navRegionName, navStepName, noteIndexOpenMark } from "../product-copy.js";
-  import { stripMarkdown, metadataRows } from "@render/core";
-  import { type MarkerStyle, formatZoomRatio } from "@render/svelte";
-  import { commentOfAnnotation as commentOf, tagsOfAnnotation as tagsOf, arrivalPulseIntensity, withArrivalPulse, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type RightsFields, type W3CAnnotation, type Reading, type TileSourceDescriptor } from "@render/core";
+  import { metadataRows } from "@render/core";
+  import type { MarkerStyle } from "@render/svelte";
+  import { commentOfAnnotation as commentOf, arrivalPulseIntensity, withArrivalPulse, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type RightsFields, type W3CAnnotation, type Reading, type TileSourceDescriptor } from "@render/core";
   import { createNoteSurface } from "../note-surface.svelte.js";
-  import { readingColourOf } from "../reading-colour.js";
   import { stepObjectId } from "../exhibit-nav.js";
 
   // Resizable / collapsible reader sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE of the
@@ -122,7 +122,7 @@
     annotations: () => annotations,
     textOf: commentOf,
     eyebrow: () => object.label,
-    onopenfinder: (t) => onopenfinder?.(t),
+    get onopenfinder() { return onopenfinder; },
     initialSelected,
   });
 
@@ -399,22 +399,10 @@
              screen reader — honest in one channel, mute in the other, beside a filmstrip and a
              breadcrumb that also count things (V23/V65). Both channels are now the same string, from
              `product-copy`, so they cannot drift apart again. -->
-        <nav class="canvas-nav" aria-label={navRegionName("object")}>
-          <button type="button" class="cn-step" disabled={navIdx <= 0}
-            onclick={() => stepObject(-1)}
-            aria-label={navStepName("object", "prev", siblings[navIdx - 1]?.label)}
-            title={navStepName("object", "prev", siblings[navIdx - 1]?.label)}><span aria-hidden="true">‹</span></button>
-          <span class="cn-pos">{navPosition(navIdx, siblings.length, "object")}</span>
-          <button type="button" class="cn-step" disabled={navIdx >= siblings.length - 1}
-            onclick={() => stepObject(1)}
-            aria-label={navStepName("object", "next", siblings[navIdx + 1]?.label)}
-            title={navStepName("object", "next", siblings[navIdx + 1]?.label)}><span aria-hidden="true">›</span></button>
-        </nav>
+        <CanvasStepper unit="object" index={navIdx} total={siblings.length}
+          prevLabel={siblings[navIdx - 1]?.label} nextLabel={siblings[navIdx + 1]?.label} onstep={stepObject} />
         {/if}
-        <!-- Scale cue (Archie-93fd): the locator answers WHERE the viewport sits in the image; this
-             answers HOW FAR IN. Quiet by design: small, muted, no button chrome — a readout, not an
-             action. aria-live so a screen-reader user hears it change without it stealing focus. -->
-        <span class="scale-cue" aria-live="polite"><span class="sc-label">Zoom</span> {formatZoomRatio(zoomRatio)}</span>
+        <ScaleCue ratio={zoomRatio} />
       </div>
     </div>
 
@@ -520,32 +508,7 @@
          e2e/inert-a11y.spec.ts reads Chromium's own accessibility tree for this name in both rail
          states, and an unnamed list gives that probe nothing to find in EITHER state — which reads as
          a pass. -->
-    <ul aria-label="Notes on this item">
-      {#each annotations as it, i (it.id)}
-        <li onmouseenter={() => onnotehover?.(it.id ?? null)} onmouseleave={() => onnotehover?.(null)}>
-          <!-- Solo the mark on FOCUS too, not just hover (#11): keyboard tab + touch-focus light the
-               note's mark on the canvas before commit — the connect-note-to-region affordance was
-               hover-only, invisible to tablet/phone readers. Reuses the same hoverNote/MarkerStyle path.
-
-               Archie-dbbc / V60: this list is the INDEX. While its note is open the entry MARKS POSITION
-               and stops restating the text — measured, the selected card and the floating card showed
-               the same sentence in two type treatments ~900px apart, and expanding made it three. The
-               entry keeps everything only an index can give (reading colour, tags, where you are in the
-               list); what it drops is the copy of the prose that is, right now, fully legible on screen.
-               `aria-current` says the same thing to a screen reader that `.active` says to the eye. -->
-          <button class:active={it.id === surface.selected} aria-current={it.id === surface.selected ? "true" : undefined} style="border-left-color: {readingColourOf(it, readings) ?? 'transparent'}" onclick={() => (surface.selected = it.id)} onfocus={() => onnotehover?.(it.id ?? null)} onblur={() => onnotehover?.(null)}>
-            {#if it.id === surface.selected}
-              <span class="card-open">{noteIndexOpenMark(i, annotations.length)}</span>
-            {:else}
-              <span class="card-preview">{stripMarkdown(commentOf(it))}</span>
-            {/if}
-          </button>
-          <!-- Card tags live OUTSIDE the card button (no nested buttons) and are their own facet
-               triggers (Q-4): click one to open the finder pre-scoped with that tag. -->
-          {#if tagsOf(it).length}<span class="card-tags">{#each tagsOf(it) as t}<button type="button" class="tag tag-btn" onclick={() => onopenfinder?.(t)}>#{t}</button>{/each}</span>{/if}
-        </li>
-      {/each}
-    </ul>
+    <NoteList {annotations} {surface} {readings} label="Notes on this item" {onopenfinder} {onnotehover} />
     <p class="hint">Select a note, or a marker on the image. Markers stay pinned as you pan and zoom, and selecting one zooms in.</p>
   {/snippet}
 
@@ -599,50 +562,7 @@
     {/if}
   </aside>
 
-  {#if surface.lightbox}
-    <NoteLightbox media={surface.lightbox.media} text={surface.lightbox.text} index={surface.lightbox.index} onclose={surface.closeLightbox} />
-  {/if}
-
-  {#if surface.readingSheet && surface.current}
-    <!-- The sheet is the SAME note at reading size: it takes the card's props, not a text snapshot. That
-         is what makes the sheet's header identical to the card's by construction (V64) and what stops
-         media/tags/geo vanishing on expand.
-
-         Closing the sheet is "read less", not "dismiss the note": it collapses back to the card and
-         deliberately leaves `selected` alone. Only the card's × clears selection (see its `onclose`
-         above; anvil ADR-0007 F5, "on close … clear the canvas's selected state"). This is the one
-         place the two dismissals diverge, and the divergence is the point.
-
-         ONE MODAL AT A TIME. Giving the sheet the card's whole prop set closed a real gap (tags, media
-         and geo used to vanish on expand) and opened a new one: the sheet is `aria-modal="true"`, and
-         both of the things its chips and tiles can open — the finder (SearchOverlay) and the lightbox
-         (NoteLightbox) — are `aria-modal="true"` too. Clicking a tag chip inside the sheet stacked two
-         modals, each asserting to assistive tech that everything outside it is hidden, and one of them
-         necessarily lying. So both routes CLOSE the sheet first: the new surface REPLACES it rather
-         than covering it. This is the same one-at-a-time posture the whole slice rests on, applied to
-         the surfaces the note can reach.
-
-         The alternative with precedent was to not forward these at sheet size at all — NotePopup
-         already withholds ⤢ there (see its header block), so "drop an affordance the sheet can't
-         honour" is an established pattern in this component. It is not the same case. ⤢ at sheet size
-         is MEANINGLESS — it offers to expand what is already expanded, so withholding it costs the
-         reader nothing. A tag chip and a media tile are meaningful at any size: the chip is how you
-         find the other notes sharing a tag, the tile is how you see the image. Withholding them would
-         make the sheet show LESS than the card it came from — which is V64's exact shape, reintroduced
-         in miniature by the fix for it. Replace keeps the sheet a full peer of the card; and unlike
-         "render them inert", it leaves no control that looks clickable and isn't. -->
-
-    <ReadingSheet
-      eyebrow={surface.eyebrow}
-      text={surface.noteParts.text}
-      media={surface.noteParts.media}
-      tags={surface.tags}
-      geoCoord={surface.geoCoord}
-      onclose={surface.sheetClose}
-      onopenfinder={surface.sheetFinder}
-      onmedia={surface.sheetMedia}
-    />
-  {/if}
+  <NoteOverlays {surface} />
 </div>
 
 <style>
@@ -673,43 +593,6 @@
     flex: none; max-height: 38%; min-height: 0; overflow: auto;
     background: var(--surface-canvas); border-top: 1px solid var(--border-canvas);
   }
-  /* Object nav (Archie-01a6) — a quiet canvas pill in the same warm-paper-over-dark language as the
-     narrative's "All items" escape. Louder than the readout beside it (it is an action, not a cue) and
-     quieter than the image. Tabular numerals so stepping never reflows the row, and amber
-     (--accent-2) hover keeps the rationed emerald for the focal signal. */
-  .canvas-nav {
-    display: inline-flex; align-items: center; gap: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    background: var(--surface-canvas-raised); border-radius: var(--radius-md);
-  }
-  .cn-step {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-width: 28px; min-height: 28px; /* a real touch target, not a glyph's ink box (Fitts) */
-    background: none; border: none; padding: 0; cursor: pointer;
-    font-size: 1.05rem; line-height: 1; color: var(--ink-canvas-secondary);
-    border-radius: var(--radius-sm); transition: color 160ms ease;
-  }
-  .cn-step:hover:not(:disabled) { color: var(--accent-2); }
-  .cn-step:disabled { opacity: 0.32; cursor: default; }
-  .cn-step:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
-  .cn-pos {
-    font-family: var(--font-ui), sans-serif; font-variant-numeric: tabular-nums;
-    font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary);
-    white-space: nowrap;
-  }
-  /* Scale cue (Archie-93fd) — deliberately the quietest thing in the group: no card/shadow/border like
-     .legend or the note popup — just muted mono text, low-contrast, easy to read past. */
-  .scale-cue {
-    padding: var(--space-1) var(--space-2);
-    font-family: var(--font-mono), monospace; font-size: 0.72rem; letter-spacing: 0.02em;
-    color: var(--ink-canvas-muted);
-    background: var(--surface-canvas-raised); border-radius: var(--radius-sm);
-    pointer-events: none; /* a readout, not a control */
-  }
-  .scale-cue .sc-label {
-    font-family: var(--font-ui), sans-serif; font-size: 0.65rem; font-weight: 500;
-    letter-spacing: 0.18em; text-transform: uppercase; margin-right: 2px;
-  }
   /* Reader panel — warm paper, quiet catalog entries; separated from the canvas by a
      hair-thin warm border, not a hard rule. */
   aside {
@@ -725,7 +608,6 @@
   /* The only h2 is the `.eyebrow` — let the global Soft Static eyebrow (tracked mono, low-opacity)
      own its colour/type; just give it bottom rhythm here. */
   aside h2 { margin: 0 0 var(--space-4); }
-  ul { list-style: none; margin: 0; padding: 0; }
 
   /* Notes | Details tab pair (Archie-b50f). It stands exactly where the "Notes · N" eyebrow stood and
      keeps that voice — tracked uppercase chrome, no pill, no fill. The selected tab is signalled by
@@ -747,30 +629,6 @@
      browser default outline, which only shows for keyboard focus. */
   [role="tabpanel"]:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 4px; border-radius: var(--radius-sm); }
 
-  /* Note card (list state) — warm paper, soft shadow, generous corners. The 3px left edge carries
-     the note's Reading colour (inline binding) and turns to the quiet accent signal on hover. */
-  li > button {
-    display: block; width: 100%; text-align: left; cursor: pointer;
-    padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3);
-    background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: none; border-left: 3px solid transparent;
-    border-radius: var(--radius-md);
-    font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.45;
-    transition: background 160ms ease, border-color 160ms ease;
-  }
-  li > button:hover { background: var(--surface-paper-hover); border-left-color: var(--accent); }
-  /* Selected note (parity with the narrative's active-section mark): the open list shows which note the
-     floating card currently holds. */
-  li > button.active { background: var(--accent-muted); }
-  /* 3-line preview clamp + a per-card tag row — the documented scan contract (system.md §Craft Notes):
-     a dense list scans by shape, and tags (the cross-cutting discovery affordance) surface on the card. */
-  .card-preview { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  /* The open entry's position mark (Archie-dbbc / V60), in the index's own chrome voice — tracked
-     uppercase mono, never body prose. The switch of VOICE is the point: the entry stops looking like
-     a reading of the note and starts looking like a place in a list. */
-  .card-open { display: block; font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-paper-secondary); }
-  .card-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
-
   /* Return to the exhibit's object grid (only shown for multi-object exhibits) — quiet soft button
      (composes .soft-btn; just position + size here). */
   .exhibit-back { display: inline-block; margin-bottom: var(--space-5); font-size: var(--text-ui-md); padding: var(--space-2) var(--space-4); }
@@ -778,12 +636,6 @@
   .object-summary { font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0 0 var(--space-2); }
   .credit-row { margin: 0 0 var(--space-3); }
 
-  /* Quiet found-meta chips (mono, tinted) — not loud emerald fills; the emerald stays rationed. */
-  .tag { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); padding: 2px var(--space-3); border-radius: var(--radius-sm); }
-  /* Clickable tag chip (Q-4 facet trigger) — button reset over the chip look; hover signals the
-     cross-cutting discovery affordance with the rationed connector accent. */
-  .tag-btn { border: none; cursor: pointer; transition: color 160ms ease, background 160ms ease; }
-  .tag-btn:hover { color: var(--ink-paper-primary); background: var(--accent-muted); }
   .hint { font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-secondary); line-height: 1.6; margin-top: var(--space-5); }
   .empty { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-4); background: var(--surface-paper-hover); border-radius: var(--radius-md); }
 

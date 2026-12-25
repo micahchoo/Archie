@@ -15,11 +15,14 @@ const valueOf = (b: W3CBody): string | undefined => {
   return typeof v === "string" ? v : undefined;
 };
 
-/** The comment text — first body with purpose `commenting` or none — `undefined` when absent. Takes
+/** A note's own words: the first body with purpose `commenting` or none, else its `supplementing` body
+ *  (an imported caption has only that). `undefined` when it has neither. Takes
  *  anything with a W3C body, so internal records and published annotations share it; each caller
  *  picks its own fallback. */
 export function commentTextOf(x: { body?: W3CBody | W3CBody[] }): string | undefined {
-  const b = bodyList(x).find((y) => { const p = purposeOf(y); return p === undefined || p === "commenting"; });
+  const bodies = bodyList(x);
+  const b = bodies.find((y) => { const p = purposeOf(y); return p === undefined || p === "commenting"; })
+    ?? bodies.find((y) => purposeOf(y) === "supplementing");
   return b !== undefined ? valueOf(b) : undefined;
 }
 

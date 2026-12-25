@@ -64,6 +64,28 @@ export class GitHubPublishError extends Error {
   }
 }
 
+/** GitHub refuses any file over 100 MiB (docs.github.com, "About large files on GitHub"). */
+export const GITHUB_MAX_FILE_BYTES = 100 * 1024 * 1024;
+
+/** Refuse before the upload starts: GitHub rejects the whole push over one such file, after the author
+ *  has waited for every byte. */
+export function assertGitHubAcceptsFiles(files: Record<string, FileContent>, maxBytes: number = GITHUB_MAX_FILE_BYTES): void {
+  for (const [path, content] of Object.entries(files)) {
+    // Text is pages and JSON; its UTF-16 length is a lower bound on its bytes, which is close enough here.
+    const bytes = "text" in content ? content.text.length : base64Bytes(content.base64);
+    if (bytes <= maxBytes) continue;
+    const mb = (n: number) => Math.round(n / (1024 * 1024));
+    throw new GitHubPublishError(
+      `“${path.split("/").pop()}” is ${mb(bytes)} MB. GitHub doesn't accept files over ${mb(maxBytes)} MB. Use a smaller version, or publish to a folder instead.`,
+    );
+  }
+}
+
+function base64Bytes(b64: string): number {
+  const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+  return (b64.length / 4) * 3 - padding;
+}
+
 /** Map a failed GitHub response to an actionable cause — token / scope / repo, never "undefined.sha". */
 async function ghError(res: Response, what: string): Promise<GitHubPublishError> {
   const body = (await res.json().catch(() => null)) as { message?: string } | null;
@@ -177,6 +199,7 @@ export async function publishToGitHub(
   target: GitHubTarget,
   onProgress?: (p: PublishProgress) => void,
 ): Promise<GitHubPublishResult> {
+  assertGitHubAcceptsFiles(files);
   const branch = target.branch ?? "gh-pages";
   const api = `https://api.github.com/repos/${target.owner}/${target.repo}`;
   const headers = ghHeaders(target.token);

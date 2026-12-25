@@ -38,6 +38,10 @@ describe("isImportableMedia — MIME first, extension fallback", () => {
     expect(isImportableMedia(f("a/page.tiff"))).toBe(true);
     expect(isImportableMedia(f("a/rec.mp3"))).toBe(true);
   });
+  it("accepts .aac and .opus recordings the browser leaves untyped", () => {
+    expect(isImportableMedia(f("a/rec.aac"))).toBe(true);
+    expect(isImportableMedia(f("a/rec.OPUS"))).toBe(true);
+  });
   it("rejects non-media", () => {
     expect(isImportableMedia(f("a/notes.txt"))).toBe(false);
     expect(isImportableMedia(f("a/data.json", "application/json"))).toBe(false);

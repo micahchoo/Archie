@@ -2,7 +2,7 @@
 // switches the Viewer's read path to the in-memory Filesystem (core's loadPortableExhibit) with media
 // resolved to blob URLs, and that the open/close/isPortable state machine behaves.
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { ZipFilesystem, publishLibrary, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
+import { MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
 import {
   openPortableLibrary, closePortableLibrary, isPortable, loadGallery, loadPublishedExhibit,
   modeFromProbe, probeViewerMode, bootErrorMessage, openLibraryFromFile, openLibraryFromSrc, mergeGalleries, toServingOrigin, publishedAssetUrl,
@@ -289,6 +289,34 @@ describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
     expect(hostedTreeBase()).toBe(TREE);
     expect(isPortable()).toBe(false); // a tree is read lazily over HTTP, not pulled down as one payload
     expect((await loadGallery()).library.title).toBe("Foreign");
+  });
+
+  it("reads an exhibit's image, thumbnail and tile directory from the serving tree, not the canonical host", async () => {
+    const fs = new MemoryFilesystem();
+    const imported: Library = {
+      id: asLibraryId("L"), title: "Lib",
+      exhibits: [{ id: asExhibitId("e1"), slug: "rebased", title: "R", objects: [{ id: asObjectId("o1"), source: "/assets/pic.jpg", thumbnail: "/assets/pic.jpg", label: "Big" }] }],
+    };
+    await publishLibrary(fs, imported, () => [], {
+      baseUrl: CANONICAL_BASE,
+      getAsset: async () => new Uint8Array([1]).buffer,
+      getThumbnail: async () => new Uint8Array([2]).buffer,
+      tileObject: async () => ({
+        descriptor: { kind: "dzi", width: 8, height: 6, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath: "pic.jpg_files" },
+        tiles: new Map([["0/0_0.jpg", new Blob([new Uint8Array([3])])]]),
+      }),
+    });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const file = await tryResolveFile(fs, String(input).slice(TREE.length + 1).split("?")[0]!.split("/"));
+      return file ? new Response(await file.readable()) : new Response("", { status: 404 });
+    }));
+    setHostedTreeBase(TREE);
+    const { objects } = await loadPublishedExhibit("rebased");
+    expect(objects[0]).toMatchObject({
+      source: `${TREE}/rebased/assets/pic.jpg`,
+      thumbnail: `${TREE}/rebased/assets-thumb/pic.jpg`,
+      tileSource: { kind: "dzi", filesPath: `${TREE}/rebased/pic.jpg_files` },
+    });
   });
 
   it("a trailing slash is normalised, so the tree's own links work either way", async () => {

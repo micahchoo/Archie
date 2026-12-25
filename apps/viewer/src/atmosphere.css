@@ -79,6 +79,19 @@ button.text-link, a.text-link { min-height: 0; min-width: 0; }
 .text-link:hover { color: var(--accent-2-hover); text-decoration-thickness: 2px; }
 .text-link:disabled { color: var(--ink-paper-muted); text-decoration: none; cursor: default; }
 
+/* Rendered Markdown, wherever it is read: the note, the lightbox caption, a narrative section. Global
+   because the HTML is injected, so no component's scoped rule reaches it. Each host adds `prose-body`
+   and keeps its own size, weight and media rules.
+   The class is doubled to outrank a cite card's own scoped `.cite-card` rule: the card renders inside
+   this prose, and it takes the link colour and underline from here. */
+.prose-body.prose-body p { margin: 0 0 var(--space-2); }
+.prose-body.prose-body p:last-child { margin-bottom: 0; }
+.prose-body.prose-body em { font-style: italic; }
+/* Cite link-scent: underline + cursor so it reads as clickable; the ¶ seal marks an intra-Library cite
+   (hash route into this viewer), matching the author-side ¶ Cite affordance. */
+.prose-body.prose-body a { color: var(--accent-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; cursor: pointer; }
+.prose-body.prose-body a[href*="#/"]:not(.cite-card)::after { content: "¶" / ""; margin-left: 0.15em; font-size: 0.7em; vertical-align: 0.35em; opacity: 0.6; text-decoration: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .soft-btn { transition: none; }
 }

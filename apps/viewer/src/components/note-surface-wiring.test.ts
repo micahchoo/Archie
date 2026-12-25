@@ -1,7 +1,6 @@
 // The STRUCTURAL half of Archie-dbbc / Archie-01a6 — asserted off the Svelte AST, the same way
-// narrative-escape.test.ts asserts the index-escape wiring, and for the same harness reason: the
-// viewer's vitest runs in the default NODE env, and although happy-dom is available per file
-// there is no component-mount harness, so these components cannot be mounted here. The BEHAVIOUR — the sheet showing one copy of the note, the
+// narrative-escape.test.ts asserts the index-escape wiring. (note-tags.test.ts shows how to mount these
+// components under happy-dom, for a contract that needs a click but no layout.) The BEHAVIOUR — the sheet showing one copy of the note, the
 // canvas nav present in all four sidebar/mode states — is driven in `e2e/note-surface.spec.ts` and
 // `e2e/object-nav.spec.ts`, which is where it belongs; jsdom could not hit-test or lay out either.
 //
@@ -89,12 +88,15 @@ describe("Archie-dbbc — the sheet is the same note, not a text snapshot", () =
   });
 
   it.each(READERS)("%s hands the sheet the same fields it hands the card", (rel, file) => {
+    // The sheet is mounted by NoteOverlays, so the reader must mount that exactly once, from the
+    // surface that also feeds its card.
     // The identity guard, structurally: whatever the card is given, the sheet is given. If a future
     // field lands on the card alone, the sheet stops being "the same note at a larger size" and V64
     // starts growing back. (The e2e spec asserts the rendered strings are equal; this catches the
     // wiring before it ever renders.)
     const card = instancesOf(rel, file, "NotePopup");
-    const sheet = instancesOf(rel, file, "ReadingSheet");
+    expect(instancesOf(rel, file, "NoteOverlays")).toEqual([["surface"]]);
+    const sheet = instancesOf("./NoteOverlays.svelte", "NoteOverlays.svelte", "ReadingSheet");
     expect(card).toHaveLength(1);
     expect(sheet).toHaveLength(1);
     const CONTENT = ["eyebrow", "text", "media", "tags", "geoCoord"];

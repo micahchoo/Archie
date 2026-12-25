@@ -6,11 +6,10 @@ import type { AnnotationRecord, W3CBody, W3CTextualBody } from "../wadm/types.js
 export const SCHEMA_VERSION = 1;
 
 /**
- * Schema version for regenerable baked artifacts (display masters, thumbnails, DZI tiles — freecut
- * refinement). Stamped as a `.bake-schema` marker in each asset directory. On a version mismatch at
- * load time, the asset reader returns null → the caller regenerates (delete + re-bake on next use).
- * Bump when the bake format changes (e.g. mime, dimensions, compression) so stale cached artifacts
- * are silently invalidated instead of served as corrupt.
+ * Version of the baked-image format (display masters and thumbnails). Studio stamps it as a
+ * `.bake-schema` marker in each asset directory, and reads a directory stamped with a DIFFERENT version
+ * as "not stored". Nothing re-bakes a master, so a bump must ship with a migration: without one, every
+ * imported image disappears from the libraries people already have.
  */
 export const BAKE_SCHEMA_VERSION = 1;
 

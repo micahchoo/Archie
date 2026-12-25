@@ -4,12 +4,11 @@
 // OR AV — has a step back to the index. The image branch always had `Reader.onback`; the AV branch did
 // NOT (MediaPlayer had no `onback`), stranding a visitor in a single-exhibit narrative that mixes media.
 //
-// HARNESS GAP (NOTE, not a fabricated pass): the viewer's vitest runs in the default NODE env.
-// happy-dom is available per file, but there is no component-mount harness. So we CANNOT mount these
-// components and click through spine → index → object → back. The cheapest MEANINGFUL guard instead asserts
-// the escape WIRING structurally off the Svelte AST: (1) MediaPlayer declares an `onback` prop, and (2) the
-// ExhibitView index-AV branch passes `onback` to it — symmetric to the image branch's `Reader.onback`.
-// A full spine→index→AV-object→back INTERACTION walk is OWED once a component-mount harness is added to the viewer.
+// HARNESS GAP (NOTE, not a fabricated pass): this was written before the viewer could mount a component in
+// vitest (note-tags.test.ts now does), so nothing here clicks through spine → index → object → back. It
+// asserts the escape WIRING structurally off the Svelte AST: (1) MediaPlayer declares an `onback` prop, and
+// (2) the ExhibitView index-AV branch passes `onback` to it — symmetric to the image branch's
+// `Reader.onback`. A full spine→index→AV-object→back INTERACTION walk is still OWED.
 import { describe, it, expect } from "vitest";
 import { instancesOf, propsOf } from "./svelte-ast.js";
 

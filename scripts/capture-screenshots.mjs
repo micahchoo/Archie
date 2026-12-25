@@ -184,7 +184,7 @@ async function captureViewerStates(browser, viewport) {
     if (!(await audio.count())) throw new Error("sampler audio object not found in grid");
     await audio.click();
     // Wait for the MediaPlayer surface: the <audio> element + a transcript timeline mark.
-    await page.locator("audio, button.tl-mark").first().waitFor({ state: "visible", timeout: 6000 }).catch(() => {});
+    await page.locator("audio, button.tl-mark").first().waitFor({ state: "visible", timeout: 6000 });
     await page.waitForTimeout(1200);
   });
 
@@ -291,7 +291,9 @@ async function captureStudio(browser, viewport) {
       const anyPlate = page2.locator(PLATE_SELECTOR).last(); // o12 is the last plate
       const target = (await soundPlate.count()) ? soundPlate : anyPlate;
       try { await target.waitFor({ state: "visible", timeout: 6000 }); } catch {}
-      if (await target.count()) { await target.click(); await settle(page2, 1200); }
+      if (!(await target.count())) throw new Error("sampler audio plate not found on overview");
+      await target.click();
+      await settle(page2, 1200);
       await settle(page2, 1800); // AvEditor mounts WaveSurfer — needs extra settle
       await shoot(page2, "studio-editor-av", viewport); // AvEditor — "Annotate audio & video"
     } else {
@@ -317,10 +319,9 @@ async function openStudioEditor(browser, viewport) {
   // Plates paint after the overview tableau lays out — wait for one, then open it to enter the editor.
   const plate = page.locator(PLATE_SELECTOR).first();
   try { await plate.waitFor({ state: "visible", timeout: 6000 }); } catch {}
-  if (await plate.count()) {
-    await plate.click();
-    await settle(page, 1600); // OSD/AvEditor mount
-  }
+  if (!(await plate.count())) { await ctx.close(); return null; }
+  await plate.click();
+  await settle(page, 1600); // OSD/AvEditor mount
   return { ctx, page };
 }
 
@@ -342,11 +343,8 @@ async function captureStudioStates(browser, viewport) {
     await gotoOk(page, STUDIO);
     await settle(page, 1800);
     await page.keyboard.press("Shift+Slash"); // "?"
-    await page.waitForTimeout(500);
-    if (!(await page.locator('[aria-label="Keyboard shortcuts"]').count())) {
-      await page.keyboard.press("?");
-      await page.waitForTimeout(400);
-    }
+    await page.locator('[aria-label="Keyboard shortcuts"]').first().waitFor({ state: "visible", timeout: 5000 });
+    await page.waitForTimeout(400);
   });
 
   // studio-publish — the Publish dialog. `button.publish-signal` ("Publish", the primary half of the
@@ -421,10 +419,9 @@ async function captureStudioStates(browser, viewport) {
       } catch {}
     }
     await page.keyboard.press("Control+k");
-    const opened = await page.locator('[aria-label="Cite a note or exhibit"]')
-      .first().waitFor({ state: "visible", timeout: 2500 }).then(() => true).catch(() => false);
-    if (!opened) { await page.keyboard.press("Meta+k"); await page.waitForTimeout(600); }
-    else await page.waitForTimeout(400);
+    // Fail rather than shoot: a screenshot of the bare editor would be filed as the cite palette.
+    await page.locator('[aria-label="Cite a note or exhibit"]').first().waitFor({ state: "visible", timeout: 5000 });
+    await page.waitForTimeout(400);
   });
 
   // studio-editor-video — open the Showroom Sampler exhibit and its VIDEO object (sv1). AvEditor

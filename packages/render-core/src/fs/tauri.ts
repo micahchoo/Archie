@@ -12,6 +12,7 @@
 // platform-glue split that apps/studio/src/binding.ts documents.
 
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
+import { atomicWritable, type WriteHandle } from "./atomic-writable.js";
 import { lazyFile } from "./lazy-file.js";
 import { assertSafeName, joinPath } from "./names.js";
 
@@ -21,15 +22,8 @@ export interface TauriDirEntry {
   isDirectory: boolean;
 }
 
-/**
- * A streaming write handle — the slice of a plugin-fs `FileHandle` the large-write path needs
- * (`open()` below). Its `write` follows the POSIX contract: it may commit FEWER bytes than given
- * and returns how many, so callers must loop (see `writeAllToHandle`).
- */
-export interface TauriWriteHandle {
-  write(data: Uint8Array): Promise<number>;
-  close(): Promise<void>;
-}
+// Studio drains its own plugin-fs handles (the streaming zip save, the video sidecar) the same way.
+export { writeAllToHandle, type WriteHandle as TauriWriteHandle } from "./atomic-writable.js";
 
 /**
  * The minimal path-based filesystem surface this backend needs. A structural subset of
@@ -47,8 +41,8 @@ export interface TauriFsBridge {
    * apps/studio/src/tauri-fs.ts and the node:fs conformance bridge in tauri.test.ts) — tsc is the
    * gate that catches a missed one (.claude/rules/tauri-fs-seam.md).
    */
-  open(path: string): Promise<TauriWriteHandle>;
-  /** Atomically replace `newPath` with `oldPath` (both absolute, same directory — see TauriFile.close). */
+  open(path: string): Promise<WriteHandle>;
+  /** Atomically replace `newPath` with `oldPath` (both absolute, same directory — see atomicWritable). */
   rename(oldPath: string, newPath: string): Promise<void>;
   mkdir(path: string): Promise<void>;
   readDir(path: string): Promise<TauriDirEntry[]>;
@@ -73,25 +67,10 @@ export interface TauriFsBridge {
   resolveUrl(path: string): string;
 }
 
-/** Drain ONE chunk fully into a streaming handle, looping over POSIX short writes (a bare call can
- *  silently truncate). Shared with fs/node.ts and Studio's streaming writes. */
-export async function writeAllToHandle(handle: TauriWriteHandle, chunk: Uint8Array): Promise<void> {
-  let off = 0;
-  while (off < chunk.byteLength) {
-    const n = await handle.write(off === 0 ? chunk : chunk.subarray(off));
-    if (n <= 0) throw new Error(`file write made no progress at byte ${off}/${chunk.byteLength}`);
-    off += n;
-  }
-}
-
 // Name containment (`assertSafeName`) is shared with the HTTP backend — plugin-fs path-joins raw,
 // so an untrusted segment (e.g. an exhibit slug carried in a `.archie.zip`) could otherwise
 // `..`-traverse out of the library root. Every TauriDir method that joins a caller-supplied name
 // onto a real path calls it first — see fs/names.ts.
-
-// Monotonic suffix for atomic-write temp files. Unique-per-process is sufficient: writes to any one
-// path are serialized by the app's save-queue, and a temp exists only between writeFile and rename.
-let tmpSeq = 0;
 
 class TauriFile implements FsFile {
   constructor(
@@ -107,80 +86,7 @@ class TauriFile implements FsFile {
   }
 
   async writable(): Promise<FsWritable> {
-    // Both modes commit the SAME way — write a same-directory `{path}.tmp-{seq}`, then rename it
-    // over the destination. plugin-fs writeFile/open truncates-then-writes, so a crash mid-flush
-    // straight to the destination would leave `library.json`/`manifest.json` truncated and
-    // unparseable — a durability guarantee the FSA/OPFS backends give for free. Same-dir temp keeps
-    // the rename atomic (one filesystem). Small string/ArrayBuffer writes buffer until close;
-    // the first Blob switches to streaming after flushing those chunks. Every later chunk goes
-    // through the handle, preserving mixed-write order without materializing large assets.
-    const tmp = `${this.path}.tmp-${tmpSeq++}`;
-    const chunks: Uint8Array[] = [];
-    let handle: TauriWriteHandle | null = null;
-    const discardTemp = async (): Promise<void> => {
-      try {
-        if (handle) await handle.close();
-      } catch {
-        /* handle may already be closed by a failed close() */
-      }
-      try {
-        await this.bridge.remove(tmp);
-      } catch {
-        /* best-effort: temp may not exist if the first write itself failed */
-      }
-    };
-    return {
-      write: async (data) => {
-        try {
-          if (data instanceof Blob) {
-            if (!handle) {
-              handle = await this.bridge.open(tmp);
-              // Switching to streaming must first preserve every earlier buffered chunk.
-              for (const chunk of chunks) await writeAllToHandle(handle, chunk);
-              chunks.length = 0;
-            }
-            const reader = data.stream().getReader();
-            try {
-              for (;;) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                await writeAllToHandle(handle, value);
-              }
-            } finally { reader.releaseLock(); }
-          } else {
-            const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data.slice(0));
-            if (handle) await writeAllToHandle(handle, bytes);
-            else chunks.push(bytes);
-          }
-        } catch (error) {
-          await discardTemp();
-          throw error;
-        }
-      },
-      close: async () => {
-        try {
-          if (handle) {
-            // Streamed path — the bytes are already in the temp; just close the handle.
-            await handle.close();
-          } else {
-            // Buffered path (also the empty-write case: an eager getFile{create} touch that never
-            // wrote produces a 0-byte file, matching the prior close()-always-writes behaviour).
-            const total = chunks.reduce((n, c) => n + c.byteLength, 0);
-            const buf = new Uint8Array(total);
-            let off = 0;
-            for (const c of chunks) {
-              buf.set(c, off);
-              off += c.byteLength;
-            }
-            await this.bridge.writeFile(tmp, buf);
-          }
-          await this.bridge.rename(tmp, this.path);
-        } catch (e) {
-          await discardTemp();
-          throw e;
-        }
-      },
-    };
+    return atomicWritable(this.path, this.bridge);
   }
 
   async getFile(): Promise<File> {
@@ -231,7 +137,10 @@ class TauriDir implements FsDirectory {
 
   async remove(name: string): Promise<void> {
     assertSafeName(name);
-    await this.bridge.remove(joinPath(this.path, name));
+    const childPath = joinPath(this.path, name);
+    // Asked first, because plugin-fs rejects with a localized string that says nothing callers can match.
+    if (!(await this.bridge.exists(childPath))) throw new Error(`no such file: ${name}`);
+    await this.bridge.remove(childPath);
   }
 
   async *entries(): AsyncIterable<{ name: string; kind: "file" | "directory" }> {

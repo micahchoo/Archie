@@ -12,11 +12,11 @@ import {
   saveAssetFile, saveOriginalFile,
   readAssetBlob, readOriginalBytes,
   readPeaks, savePeaks, type PeakCache,
-  assetSize,
+  assetSize, readAssetUrl, AssetReadFailedError,
 } from "./asset-store.js";
 import { PROJECT } from "./opfs-project.js";
 
-type FileEntry = { blob: Blob };
+type FileEntry = { blob: Blob; failWith?: DOMException };
 type DirNode = { dirs: Map<string, DirNode>; files: Map<string, FileEntry> };
 
 function newDir(): DirNode {
@@ -42,7 +42,10 @@ function handleFor(node: DirNode): unknown {
         node.files.set(name, entry);
       }
       return {
-        getFile: async () => new File([entry!.blob], name), // OPFS drops MIME type — no `type` passed
+        getFile: async () => {
+          if (entry!.failWith) throw entry!.failWith;
+          return new File([entry!.blob], name); // OPFS drops MIME type — no `type` passed
+        },
         createWritable: async () => {
           let pending: Blob | null = null;
           return {
@@ -71,12 +74,12 @@ async function blobText(b: Blob): Promise<string> {
 
 /** Directly seed a file into the fake tree at {PROJECT}/exhibits/{slug}/{sub}/{name}, bypassing the
  *  handle layer — for planting corrupt/malformed content that no real save* function would write. */
-function seedFile(slug: string, sub: string, name: string, content: string): void {
+function seedFile(slug: string, sub: string, name: string, content: string, failWith?: DOMException): void {
   const project = root.dirs.get(PROJECT) ?? (root.dirs.set(PROJECT, newDir()), root.dirs.get(PROJECT)!);
   const exhibits = project.dirs.get("exhibits") ?? (project.dirs.set("exhibits", newDir()), project.dirs.get("exhibits")!);
   const ex = exhibits.dirs.get(slug) ?? (exhibits.dirs.set(slug, newDir()), exhibits.dirs.get(slug)!);
   const dir = ex.dirs.get(sub) ?? (ex.dirs.set(sub, newDir()), ex.dirs.get(sub)!);
-  dir.files.set(name, { blob: new Blob([content]) });
+  dir.files.set(name, { blob: new Blob([content]), ...(failWith ? { failWith } : {}) });
 }
 
 describe("isAsset / ASSET_PREFIX", () => {
@@ -132,6 +135,38 @@ describe("saveAssetFile / readAssetBlob round trip (display master)", () => {
   });
 });
 
+describe("the bake-schema marker decides staleness only when it can be read", () => {
+  const MARKER = ".bake-schema";
+
+  it("a marker that cannot be read fails the publish read, instead of reporting the asset absent", async () => {
+    await saveAssetFile("ex", "folio-1.jpg", new Blob(["master"]));
+    seedFile("ex", "assets", MARKER, "", new DOMException("denied", "NotAllowedError"));
+    await expect(readAssetBlob("ex", "folio-1.jpg")).rejects.toBeInstanceOf(AssetReadFailedError);
+  });
+
+  it.each(["", "{\"vers", "null", "{}"])("a torn marker (%j) does not hide the asset", async (torn) => {
+    await saveAssetFile("ex", "folio-1.jpg", new Blob(["master"]));
+    seedFile("ex", "assets", MARKER, torn);
+    expect(await blobText((await readAssetBlob("ex", "folio-1.jpg"))!)).toBe("master");
+  });
+
+  it("a marker with a different version still reads as not stored", async () => {
+    await saveAssetFile("ex", "folio-1.jpg", new Blob(["master"]));
+    seedFile("ex", "assets", MARKER, JSON.stringify({ version: -1 }));
+    await expect(readAssetBlob("ex", "folio-1.jpg")).resolves.toBeNull();
+  });
+});
+
+describe("readAssetUrl restores the type the store drops", () => {
+  it.each([["rec.opus", "audio/ogg"], ["plan.svg", "image/svg+xml"], ["notes.xyz", ""]])("%s → %j", async (name, type) => {
+    await saveAssetFile("ex", name, new Blob(["bytes"]));
+    const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fake");
+    await readAssetUrl("ex", name);
+    expect((create.mock.calls[0]![0] as Blob).type).toBe(type);
+    create.mockRestore();
+  });
+});
+
 describe("saveOriginalFile / readOriginalBytes round trip", () => {
   it("writes then reads back the same bytes, as an ArrayBuffer", async () => {
     await saveOriginalFile("ex", "folio-1.tif", new Blob(["original-tiff-bytes"]));
@@ -149,6 +184,12 @@ describe("saveOriginalFile / readOriginalBytes round trip", () => {
 
   it("absent original → null", async () => {
     await expect(readOriginalBytes("ex", "never-saved.tif")).resolves.toBeNull();
+  });
+
+  it("an original that cannot be read rejects — the publish must not ship without it unsaid", async () => {
+    await saveOriginalFile("ex", "folio-1.tif", new Blob(["original"]));
+    seedFile("ex", "assets-original", "folio-1.tif", "", new DOMException("denied", "NotAllowedError"));
+    await expect(readOriginalBytes("ex", "folio-1.tif")).rejects.toThrow("denied");
   });
 });
 

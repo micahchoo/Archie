@@ -149,9 +149,9 @@
 </script>
 
 {#if open}
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+  <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div
-    class="dialog"
+    class="dialog canvas-dialog"
     role="dialog"
     aria-modal="true"
     aria-labelledby="metadata-import-title"
@@ -279,67 +279,10 @@
 {/if}
 
 <style>
-  /* Canvas-scrimmed dialog — matches BulkRightsDialog (the sibling bulk-edit surface). */
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    background: rgba(59, 49, 56, 0.42);
-    backdrop-filter: blur(2px);
-  }
+  /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
   .dialog {
-    position: fixed;
-    z-index: 51;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
     width: min(760px, 94vw);
     max-height: 88vh;
-    overflow-y: auto;
-    box-sizing: border-box;
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lift-mid);
-    padding: var(--space-6);
-  }
-  .dialog:focus-visible {
-    outline: none;
-  }
-
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    margin-bottom: var(--space-2);
-  }
-  .head h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 1.4rem;
-    font-weight: 400;
-  }
-  .close-x {
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 1.3rem;
-    line-height: 1;
-    color: var(--ink-canvas-secondary);
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-sm);
-    transition: color 0.18s ease;
-  }
-  .close-x:hover {
-    color: var(--semantic-error);
-  }
-  .lede {
-    margin: 0 0 var(--space-5);
-    font-family: var(--font-body);
-    font-size: 0.9rem;
-    line-height: 1.5;
-    color: var(--ink-canvas-secondary);
   }
 
   .field {
@@ -393,19 +336,6 @@
     font-size: var(--text-ui-xs, 0.7rem);
     color: var(--ink-canvas-secondary);
   }
-  .note {
-    font-family: var(--font-body);
-    font-size: 0.72rem;
-    line-height: 1.4;
-    color: var(--ink-canvas-muted);
-  }
-  .refusal {
-    margin: 0;
-    font-family: var(--font-body);
-    font-size: 0.85rem;
-    line-height: 1.45;
-    color: var(--semantic-error);
-  }
   .text-link {
     align-self: flex-start;
     padding: 6px 0;
@@ -455,12 +385,4 @@
     color: var(--ink-canvas-secondary);
   }
 
-
-  .actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-3);
-    margin-top: var(--space-2);
-  }
 </style>

@@ -73,6 +73,21 @@ describe("wireReadOnlySurface — setAnnotations / onSelect / destroy", () => {
     expect(overlay.cleared).toBe(1);
   });
 
+  it("keeps a cited region inside the opened image, and shows the whole image when the region misses it", () => {
+    const fitted: unknown[] = [];
+    const viewport = {
+      imageToViewportRectangle: (x: number, y: number, w: number, h: number) => ({ x, y, w, h }),
+      fitBounds: (rect: unknown) => { fitted.push(rect); },
+    };
+    const s = wireReadOnlySurface(viewport, fakeOverlay(), () => annotations, undefined, () => ({ width: 1000, height: 800 }));
+    s.fitRegion("xywh=pixel:900,700,400,400"); // runs past the right and bottom edges
+    const rect = fitted[0] as { x: number; y: number; w: number; h: number };
+    expect(rect.x + rect.w).toBe(1000);
+    expect(rect.y + rect.h).toBe(800);
+    s.fitRegion("xywh=pixel:5000,5000,10,10"); // a smaller image was swapped in under the note
+    expect(fitted[1]).toEqual({ x: 0, y: 0, w: 1000, h: 800 });
+  });
+
   it("setSelected rings the selected mark, and null removes the ring", () => {
     const { viewport } = mockViewport();
     const halo = { showFor: vi.fn(() => true), hide: vi.fn() };

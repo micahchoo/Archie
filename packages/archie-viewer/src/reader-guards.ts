@@ -58,9 +58,9 @@ export function isRemoteSource(object: AObject): boolean {
   const policy = new ResourcePolicy(true);
   const local = (u: string): boolean => policy.allows(u);
   // A structured xyz/dzi descriptor overrides the source string (model.ts): classify by its URLs.
-  const ts = object.tileSource as { url?: string; infoUrl?: string; template?: string; tilesUrl?: string; filesPath?: string } | undefined;
+  const ts = object.tileSource as { url?: string; infoUrl?: string; template?: string; filesPath?: string } | undefined;
   if (ts) {
-    const urls = [ts.url, ts.infoUrl, ts.template, ts.tilesUrl, ts.filesPath].filter((u): u is string => typeof u === "string");
+    const urls = [ts.url, ts.infoUrl, ts.template, ts.filesPath].filter((u): u is string => typeof u === "string");
     return urls.length === 0 ? !local(object.source) : urls.some((u) => !local(u));
   }
   return !local(object.source);

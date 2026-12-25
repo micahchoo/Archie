@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { publishLibrary } from "./site.js";
-import { readExhibitTree, fsJsonSource, httpJsonSource, FailedReadError, assertArchieTreeMarker, type NoteTransform, type JsonSource } from "./read.js";
+import { readExhibitTree, fsJsonSource, httpJsonSource, FailedReadError, assertArchieTreeMarker, mapObjectAssets, type NoteTransform, type JsonSource } from "./read.js";
 import { ARCHIE_LIBRARY_MARKER } from "./marker.js";
 import { SCHEMA_VERSION } from "../migrate/migrate.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
-import type { Library } from "../model/model.js";
+import type { AObject, Library } from "../model/model.js";
 
 // The domino's unit: one source-parameterized traversal behind a JsonSource seam. The three readers
 // (site/portable/viewer) are thin adapters over this — characterized by their own suites; this pins
@@ -32,6 +32,35 @@ const published = async () => {
   await publishLibrary(fs, lib, (id) => (id === "e1" ? log : []), { baseUrl: base });
   return fs;
 };
+
+describe("mapObjectAssets", () => {
+  const object = (over: Partial<AObject>): AObject => ({ id: asObjectId("o1"), source: "s", label: "Plate", ...over });
+  const mark = (u: string): string => `X:${u}`;
+
+  it("maps the source, the thumbnail and a DZI tile directory, and keeps every other field", () => {
+    const o = object({ thumbnail: "t", tileSource: { kind: "dzi", filesPath: "f", format: "webp", width: 9, height: 8, tileSize: 254, overlap: 1 } });
+    expect(mapObjectAssets(o, mark)).toEqual({
+      ...o,
+      source: "X:s",
+      thumbnail: "X:t",
+      tileSource: { kind: "dzi", filesPath: "X:f", format: "webp", width: 9, height: 8, tileSize: 254, overlap: 1 },
+    });
+  });
+
+  it("does not add a thumbnail or tileSource key to an object without one", () => {
+    expect(Object.keys(mapObjectAssets(object({}), mark)).sort()).toEqual(["id", "label", "source"]);
+  });
+
+  it("leaves an xyz template alone — a basemap is never a published asset", () => {
+    const tileSource = { kind: "xyz", template: "https://t/{z}/{x}/{y}.png", maxZoom: 3 } as const;
+    expect(mapObjectAssets(object({ tileSource }), mark).tileSource).toBe(tileSource);
+  });
+
+  it("returns the same object when no URL changes, DZI objects included", () => {
+    const o = object({ thumbnail: "t", tileSource: { kind: "dzi", filesPath: "f", format: "webp", width: 9, height: 8, tileSize: 254, overlap: 1 } });
+    expect(mapObjectAssets(o, (u) => u)).toBe(o);
+  });
+});
 
 describe("readExhibitTree (source-parameterized published-tree reader)", () => {
   it("reads manifest/objects/sections/canvas IRIs + readings + per-reading pages over a JsonSource", async () => {

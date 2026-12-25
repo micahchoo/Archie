@@ -11,6 +11,7 @@
 // source reads the same format via loadWorkingLibrary). Re-exported under their original Studio
 // names so import sites stay stable; this module remains the WRITER of the layout.
 import {
+  isNotFound,
   migrateLibraryObjectIds,
   ID_SCHEME_MARKER_FILE,
   PRE_MIGRATION_DIR,
@@ -147,7 +148,8 @@ async function snapshotIfUnparseable(dir: FsDirectory, name: string): Promise<vo
   let bytes: ArrayBuffer;
   try {
     bytes = await (await dir.getFile(name)).readable();
-  } catch {
+  } catch (e) {
+    if (!isNotFound(e)) throw e; // unreadable, not absent: overwriting it would leave no copy
     return; // absent — nothing to protect
   }
   try {
@@ -169,7 +171,8 @@ export async function loadLibraryMeta(): Promise<LibraryMeta | null> {
   let bytes: ArrayBuffer;
   try {
     bytes = await (await project.getFile("library.json")).readable();
-  } catch {
+  } catch (e) {
+    if (!isNotFound(e)) throw e; // unreadable: null would let boot persist the defaults over it
     return null; // absent — first run
   }
   try {
@@ -234,7 +237,8 @@ export async function loadPendingNotes(): Promise<Record<string, PendingNote[]>>
   let bytes: ArrayBuffer;
   try {
     bytes = await (await project.getFile(PENDING_FILE)).readable();
-  } catch {
+  } catch (e) {
+    if (!isNotFound(e)) throw e; // unreadable: {} would let the next save drop every other exhibit's notes
     return {}; // absent — no coordinate-free import has happened
   }
   try {
@@ -323,7 +327,10 @@ export async function exhibitHasAnnotations(slug: string): Promise<boolean> {
     const ann = await (await exhibitDir(project, slug, false)).getDirectory("annotations");
     for await (const _ of ann.entries()) return true;
     return false;
-  } catch {
-    return false; // nothing stored for this exhibit
+  } catch (e) {
+    if (isNotFound(e)) return false; // nothing stored for this exhibit
+    // Boot clears the annotations of an exhibit that answers false, so doubt has to answer true.
+    console.warn(`[store] could not read the stored annotations of "${slug}"; keeping the exhibit.`, e);
+    return true;
   }
 }

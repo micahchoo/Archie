@@ -11,15 +11,15 @@
   import { onMount, tick } from "svelte";
   import { lazyComponent } from "./lazy.svelte.js";
   import SafetyState from "./SafetyState.svelte";
-  // Canvas is lazy-loaded (see CanvasComp below) — it pulls OpenSeadragon + Annotorious, the studio's
+  // Canvas is lazy-loaded (see CanvasLazy below) — it pulls OpenSeadragon + Annotorious, the studio's
   // largest dependency, and Studio boots into the library view that never mounts it. Keeping it out of
   // the static graph drops that weight from the startup bundle.
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   // Publish (the merged chooser + wizard surface, Archie-1921) is lazy-loaded with the publish flows
-  // (ensurePub) — see PublishComp below.
+  // (ensurePub) — see PublishLazy below.
   import LibraryHome from "./LibraryHome.svelte";
   // CmdK is lazy-loaded on first open.
-  // AvEditor (AV objects) is lazy-loaded — see AvEditorComp below (kept out of the startup bundle).
+  // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import type { CmdEntry } from "./cmdk-entry.js";
   import HelpMenu from "./HelpMenu.svelte";
   // Settings' diagnostics readouts (L4) — the pool width and fallback counter come from the modules
@@ -54,6 +54,7 @@
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
   import { slugify } from "./slug.js";
+  import { captionFile, hasCaptions, saveCaptionFile, type CaptionFormat } from "./caption-export.js";
   import { rightsOf } from "./rights-of.js";
   import { createBindingStore } from "./binding-store.svelte.js";
   // The view-state store (worklist 0.3 cut 3): the canonical editor cursor — view triple + selection +
@@ -255,20 +256,18 @@
   // enters an exhibit (overview or editor), so it's warm by the time an object opens, while staying OUT
   // of the startup bundle (the library landing parses less JS). The editor's existing "Loading…" branch
   // covers the brief first-open gap. Loaded once, then cached.
-  let CanvasComp = $state<typeof import("@render/svelte/Canvas.svelte").default | null>(null);
-  $effect(() => {
-    if (vs.view !== "library" && !CanvasComp) void import("@render/svelte/Canvas.svelte").then((m) => { CanvasComp = m.default; });
-  });
+  const CanvasLazy = lazyComponent(() => import("@render/svelte/Canvas.svelte"));
+  $effect(() => { if (vs.view !== "library") CanvasLazy.preload(); });
   // Lazy heavy editors, loaded only on the (rare) paths that use them — out of the startup bundle.
-  let AvEditorComp = $state<typeof import("./AvEditor.svelte").default | null>(null);
-  let NarrativeEditorComp = $state<typeof import("./NarrativeEditor.svelte").default | null>(null);
-  $effect(() => { if (vs.view === "editor" && !NarrativeEditorComp) void import("./NarrativeEditor.svelte").then((m) => { NarrativeEditorComp = m.default; }); });
+  const AvEditorLazy = lazyComponent(() => import("./AvEditor.svelte"));
+  const NarrativeEditorLazy = lazyComponent(() => import("./NarrativeEditor.svelte"));
+  $effect(() => { if (vs.view === "editor") NarrativeEditorLazy.preload(); });
   // The Publish surface loads alongside the publish flows (ensurePub) — it only renders under {#if pub}.
   // ONE component now (Archie-1921 — PublishDialog + the Publish wizard merged into one scrimmed surface).
-  let PublishComp = $state<typeof import("./Publish.svelte").default | null>(null);
+  const PublishLazy = lazyComponent(() => import("./Publish.svelte"));
+  const PreviewDialogLazy = lazyComponent(() => import("./PreviewDialog.svelte"));
   // CmdK (⌘K cite palette — text Search + image Browse in one surface) loads on first open (rare at startup).
-  let CmdKComp = $state<typeof import("./CmdK.svelte").default | null>(null);
-  $effect(() => { if (cmdkOpen && !CmdKComp) void import("./CmdK.svelte").then((m) => { CmdKComp = m.default; }); });
+  const CmdKLazy = lazyComponent(() => import("./CmdK.svelte"));
   // Per-exhibit Playground/Project: a bundled EXAMPLE is a template —
   // opening it is a playground (banner, nothing saved); a USER-CREATED exhibit is a project (saved, no
   // banner). One role per exhibit, one path in/out. "Keep a copy" forks an example into a saved exhibit.
@@ -404,7 +403,14 @@
       window.alert("Couldn't prepare your library for this version of Archie. Your work is safe and untouched — reload to try again. Your previous version is preserved either way (a pre-migration snapshot, or the retained desktop copy).");
       return; // abort boot: no loadLibraryMeta, no session — nothing writes over a partially-migrated store
     }
-    const meta = await loadLibraryMeta();
+    let meta: Awaited<ReturnType<typeof loadLibraryMeta>>;
+    try {
+      meta = await loadLibraryMeta();
+    } catch (e) {
+      console.error("[store] library.json could not be read — refusing to boot the session", e);
+      window.alert("Couldn't read your library, so Archie hasn't opened it. Nothing was changed. Reload to try again.");
+      return; // booting on defaults would persist them over a library that is still there
+    }
     if (meta) {
       const isStale = (d: ExhibitMeta, p: ExhibitMeta | undefined): boolean =>
         !p || p.objects.length !== d.objects.length || p.objects[0]?.source !== d.objects[0]?.source
@@ -479,6 +485,7 @@
     vs.editing = null;
     vs.creating = null;
     placingPendingId = null; // drop any armed placement from the outgoing exhibit
+    csvMappingSheet = null; // its notes would land in the incoming exhibit
     clearSel(); selectMode = false; // selection is exhibit-scoped (Phase 2) — the incoming exhibit starts clean
     const pendingLoadGeneration = ++pendingNotesLoadGeneration;
     void loadPendingNotes().then((m) => {
@@ -486,10 +493,13 @@
       // never install its list after navigation has already moved the cursor elsewhere. The generation
       // also distinguishes A→B→A: the first A read is stale even though its slug matches again.
       if (vs.currentSlug === slug && pendingLoadGeneration === pendingNotesLoadGeneration) pendingNotes = m[slug] ?? [];
+    }).catch((e) => {
+      console.error("[store] pending notes could not be read", e);
+      if (vs.currentSlug === slug && pendingLoadGeneration === pendingNotesLoadGeneration) pendingNotes = [];
     }); // this exhibit's coordinate-free imports awaiting a box
     rdg.resetForExhibit(); // fresh exhibit = everything visible, pen on base (fixes the cross-exhibit leak)
     model.editorFilter = "all"; // the editor lens is exhibit-scoped too — a filter from the outgoing exhibit must not silently hide notes here
-    firstAddCueSlug = null; pendingClear = null; clearedSlug = null; // drop any narrative-staging cue from the outgoing exhibit
+    previewSlug = null; firstAddCueSlug = null; pendingClear = null; clearedSlug = null; // drop any narrative-staging cue from the outgoing exhibit
     // The SESSION swap is now one ATOMIC transition (fix #3): exhibit-session.open flushes the OUTGOING
     // exhibit, resolves THIS exhibit's thumbs, then loads/seeds + installs session/annDir/storeReady in a
     // single synchronous batch — no subscriber ever sees a half-opened exhibit (the old inline version
@@ -651,6 +661,12 @@
   let firstAddCueSlug = $state<string | null>(null); // slug whose inline "now opens with your narrative" cue is showing
   let pendingClear = $state<{ slug: string } | null>(null); // a last→0 removal awaiting the inline confirm
   let clearedSlug = $state<string | null>(null); // slug whose narrative was JUST cleared → NarrativeEditor shows the "cleared" copy
+  let previewSlug = $state<string | null>(null); // the exhibit the "Preview how it opens" dialog is showing
+  /** The publish projection reads stored data, so an edit still inside its save delay is stored first. */
+  async function currentPreviewTree() {
+    await flushAuthoring();
+    return (await ensurePub()).previewTree();
+  }
   function dismissFirstAddCue() { firstAddCueSlug = null; }
 
   // Persist the authored narrative spine (NarrativeEditor onchange) → ExhibitMeta.sections → publishes as
@@ -1188,7 +1204,7 @@
   const editingObject = $derived(vs.currentExhibit?.objects.find((o) => o.id === editingObjectId) ?? null);
   // AV objects (sound/video) get the temporal AvEditor instead of the OSD Canvas (draw tools too).
   const isAvCurrent = $derived(vs.current?.mediaType === "sound" || vs.current?.mediaType === "video");
-  $effect(() => { if (vs.view === "editor" && isAvCurrent && !AvEditorComp) void import("./AvEditor.svelte").then((m) => { AvEditorComp = m.default; }); });
+  $effect(() => { if (vs.view === "editor" && isAvCurrent) AvEditorLazy.preload(); });
   // Map objects (geo-annotation): a tileSource descriptor mounts a slippy-map basemap on the same OSD
   // Canvas. The pin tool + lng/lat readout are gated on this.
   const currentTileSource = $derived(vs.current?.tileSource);
@@ -1555,6 +1571,15 @@
     }
   }
 
+  const canDownloadCaptions = $derived.by(() => { void epochTick; return isAvCurrent && hasCaptions(undoWire.notes(), vs.canvasId); });
+  function downloadCaptions(format: CaptionFormat) {
+    saveCaptionFile(captionFile(undoWire.notes(), { source: vs.canvasId, title: vs.current?.label ?? "", format }))
+      .catch((e) => {
+        console.error("Caption download failed", e);
+        importNote = { message: "Couldn't save the caption file. Try again, or choose a different folder.", ok: false };
+      });
+  }
+
   // --- WADM form helpers ---
   const commentOf = (r: AnnotationRecord) => commentTextOf(r) ?? "";
   // Constructed after commentOf, which the model takes as a dependency. UI-only state (notesListEl, mergeReviewOpen) stays in App.
@@ -1854,7 +1879,6 @@
       loadAllLogs: () => loadAllLogs(true), // publish path — torn-store warns ON (Archie-a690)
       annotationCorruption: () => publishAnnotationCorruption, // findings from that same loadAllLogs pass → dialog advisory
       buildFullLibrary: () => buildFullLibrary(),
-      exhibits: () => lib.meta.exhibits,
       canFolder: () => bnd.canFolder,
       currentZipName: () => suggestedZipName,
     });
@@ -1866,14 +1890,17 @@
     df = deployMod;
     deploy = deployMod.createDeployFlows({ library: deployLibrary, projectSite: (baseUrl: string) => created.projectSiteFs(baseUrl) });
     // Load the Publish surface UI now too (it renders under {#if pub} once ready).
-    void import("./Publish.svelte").then((m) => { PublishComp = m.default; });
+    PublishLazy.preload();
     return created;
   }
   // The binding store (worklist 0.3 cut 1): the three-configs state machine + its Save/Open/Close/
   // autosave flows live in binding-store.svelte.ts; its disk sinks lazy-load the publish flows on first use.
   const bnd = createBindingStore({
     flushExhibit: flushAuthoring,
-    writeToFolder: async (fs) => (await ensurePub()).writeToFolder(fs),
+    // Deletions pass through; the incremental scope does not. A scoped write skips exhibits that are stale
+    // for a reason the dirty-set never records (publish address, quality tier, a cite into a deleted note).
+    writeToFolder: async (fs, { removedExhibits = [], removedObjects = [] } = {}) =>
+      (await ensurePub()).writeToFolder(fs, { removedExhibits, removedObjects }),
     downloadProjectZip: async (opts) => (await ensurePub()).downloadProjectZip(opts),
     replaceProjectFrom: (loaded, srcFs) => flows.replaceProjectFrom(loaded, srcFs),
     zipName: () => zipNameFor(lib.meta.title || PROJECT_TITLE),
@@ -2068,22 +2095,6 @@
       onclose={() => (metadataImportOpen = false)}
     />
     {/if}
-    <!-- The annotation CSV door's mapping step (Archie-96e6) — opens ONLY for a header that failed
-         csvHeaderConforms (see pickNotesCsv); a conforming sheet never sees it. -->
-    {#if csvMappingSheet && AnnotationCsvImportLazy.current}
-      <AnnotationCsvImportLazy.current
-        open={true}
-        file={csvMappingSheet.file}
-        header={csvMappingSheet.header}
-        sample={csvMappingSheet.sample}
-        onimport={(f, mapping) => {
-          void flows
-            .importNotesCsv(f, mapping)
-            .catch((err) => { console.error("CSV add failed", err); window.alert("Couldn't add those notes."); });
-        }}
-        onclose={() => (csvMappingSheet = null)}
-      />
-    {/if}
   </div>
 {:else}
   <header>
@@ -2238,10 +2249,10 @@
         <div class="narrative-cue" role="status">
           <p class="nc-msg">This exhibit now opens with your narrative. Visitors see your sections first; the media grid becomes a list they can still reach. <span class="nc-aside">(Remove every section to go back to a plain grid.)</span></p>
           <div class="nc-actions">
-            <!-- No in-Studio narrative preview surface exists yet (Publish writes the whole site to the
-                 Viewer's folder — not a lightweight in-place preview). Per the build rule, this is a marked
-                 TODO, NOT a fabricated preview. [SNAG] Owed: an in-Studio "preview how it opens" reader. -->
-            <button type="button" class="nc-preview" disabled title="Coming soon — preview the visitor's reading view from the Studio">Preview how it opens</button>
+            {#if !isTemplate(vs.currentSlug)}
+              <!-- An example is left out of every publish, so there is no visitor's view of it to show. -->
+              <button type="button" class="nc-preview" onclick={() => (previewSlug = vs.currentSlug)}>Preview how it opens</button>
+            {/if}
             <button type="button" class="nc-dismiss" onclick={dismissFirstAddCue} aria-label="Dismiss">Got it</button>
           </div>
         </div>
@@ -2278,9 +2289,8 @@
                 </select>
               {/if}
             </div>
-            {#if NarrativeEditorComp}
-              {@const NE = NarrativeEditorComp}
-              <NE
+            {#if NarrativeEditorLazy.current}
+              <NarrativeEditorLazy.current
                 sections={vs.currentExhibit?.sections ?? []}
                 objects={vs.OBJECTS}
                 currentObjectId={vs.currentObjectId}
@@ -2443,24 +2453,24 @@
         {#if vs.current && isAvCurrent && assets.sourceReadyFor(vs.currentSlug, vs.current)}
           <!-- AV object → temporal editor (remount on object switch so the media element reloads). -->
           {#key vs.canvasId}
-            {#if AvEditorComp}
-              {@const Av = AvEditorComp}
-              <Av source={currentSource} label={vs.current.label} mediaType={vs.current.mediaType}
+            {#if AvEditorLazy.current}
+              <AvEditorLazy.current source={currentSource} label={vs.current.label} mediaType={vs.current.mediaType}
                 slug={vs.currentSlug} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
                 annotations={model.annotations} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
-                onimporterror={(msg) => (importNote = { message: msg, ok: false })} />
+                onimporterror={(msg) => (importNote = { message: msg, ok: false })}
+                ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
             {:else}
               <div class="no-canvas">Loading…</div>
             {/if}
           {/key}
         {:else if vs.current && assets.sourceReadyFor(vs.currentSlug, vs.current)}
           {#key vs.canvasId}
-            {#if CanvasComp}
+            {#if CanvasLazy.current}
               <!-- noteViewFraction 0.5: selecting a note frames it at HALF the view, not edge-to-edge —
                    an editing canvas needs the surrounding context and the shape's resize handles on
                    screen, and a full-bleed fit shoved the marker under the viewport edges. Section
                    camera targets (focus) still frame exactly as authored (fitRegion pins fraction=1). -->
-              <CanvasComp source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} focus={canvasFocus} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator dots={model.dotItems} bind:selected={vs.selected} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} rectIds={model.marginaliaRectIds} onmarkerrects={(r) => (model.markerRects = r)} nativeFetch={nativeFetch} />
+              <CanvasLazy.current source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} focus={canvasFocus} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator dots={model.dotItems} bind:selected={vs.selected} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} rectIds={model.marginaliaRectIds} onmarkerrects={(r) => (model.markerRects = r)} nativeFetch={nativeFetch} />
             {:else}
               <div class="no-canvas">Loading…</div>
             {/if}
@@ -2608,16 +2618,15 @@
     </aside>
   </div>
 
-  {#if pub && PublishComp}
+  {#if pub && PublishLazy.current}
     {@const p = pub}
-    {@const Pub = PublishComp}
     {@const dp = deployProps}
     <!-- ONE merged Publish & Share surface (Archie-1921): the old PublishDialog (destination chooser) +
          Publish (GitHub wizard) are now one component with one open flag. The GitHub-specific seams below
          degrade gracefully (optional props, `?.`) for the brief window before `deployProps` resolves —
-         the destination chooser itself is available the moment `pub`/PublishComp are ready, same as
+         the destination chooser itself is available the moment `pub`/PublishLazy are ready, same as
          PublishDialog was before the merge. -->
-    <Pub
+    <PublishLazy.current
       open={p.open}
       onclose={() => p.close()}
       onfolder={p.localPublishFolder}
@@ -2652,10 +2661,14 @@
       incompleteCanvases={p.incompleteCanvases}
       corruptLogs={p.corruptLogs}
       missingAssets={p.missingAssets}
+      tierFallbackReasons={p.tierFallbackReasons}
       preflight={p.preflight}
     />
   {/if}
-  {#if cmdkOpen && CmdKComp}{@const CK = CmdKComp}<CK entries={cmdkEntries} onpick={insertCite} onclose={() => (cmdkOpen = false)} />{/if}
+  {#if previewSlug && PreviewDialogLazy.current}
+    <PreviewDialogLazy.current slug={previewSlug} previewtree={currentPreviewTree} onclose={() => (previewSlug = null)} />
+  {/if}
+  {#if cmdkOpen && CmdKLazy.current}<CmdKLazy.current entries={cmdkEntries} onpick={insertCite} onclose={() => (cmdkOpen = false)} />{/if}
 {/if}
 <!-- The Save dialog for zip-sink saves (file binding / no folder picker): name the file, pick the
      exhibits. Folder-bound saves and the automatic safety flushes bypass it entirely. -->
@@ -2684,6 +2697,22 @@
     onaddlink={(source, label) => runIngest("Link add failed", () => flows.addObject(source, label), "Couldn't add that link — nothing was added. Check the address, and try again.")}
     onaddlinks={(links) => runIngest("Folder-link add failed", () => flows.addUrlObjects(links), "Couldn't finish adding those linked images — the import stopped part-way. Anything already added is in the grid; try the rest again.")}
     onclose={() => (addMediaOpen = false)}
+  />
+{/if}
+<!-- GLOBAL: the annotation CSV door's mapping step (Archie-96e6). Its picker is in the editor. Opens ONLY for a header that failed
+     csvHeaderConforms (see pickNotesCsv); a conforming sheet never sees it. -->
+{#if csvMappingSheet && vs.view !== "library" && AnnotationCsvImportLazy.current}
+  <AnnotationCsvImportLazy.current
+    open={true}
+    file={csvMappingSheet.file}
+    header={csvMappingSheet.header}
+    sample={csvMappingSheet.sample}
+    onimport={(f, mapping) => {
+      void flows
+        .importNotesCsv(f, mapping)
+        .catch((err) => { console.error("CSV add failed", err); window.alert("Couldn't add those notes."); });
+    }}
+    onclose={() => (csvMappingSheet = null)}
   />
 {/if}
 <!-- GLOBAL: the ? shortcuts cheat-sheet (generated from the registry) — reachable from any view. -->
@@ -2902,9 +2931,8 @@
   .narrative-cue .nc-aside { color: var(--ink-paper-secondary); }
   .narrative-cue .nc-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .narrative-cue button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }
-  /* "Preview how it opens" — wired to a marked TODO (no in-Studio preview yet), so it sits disabled, not absent. */
-  .nc-preview { background: var(--surface-paper); color: var(--ink-paper-muted); border: 1px solid var(--border-paper); }
-  .nc-preview:disabled { opacity: 0.6; cursor: default; }
+  .nc-preview { background: var(--surface-paper); color: var(--ink-paper-secondary); border: 1px solid var(--border-paper-emphasis); }
+  .nc-preview:hover { color: var(--ink-paper-primary); border-color: var(--ink-paper-secondary); }
   .nc-dismiss { background: var(--surface-paper); color: var(--accent); border: 1px solid var(--border-paper-emphasis); }
   .nc-dismiss:hover { border-color: var(--accent); }
   /* The last-remove confirm: vermillion ONLY on the destructive "Remove" (the design-system inline-confirm
