@@ -89,6 +89,16 @@ describe("offline resources", () => {
     expect(root.querySelector('[data-act="narrative"]')).not.toBeNull();
   });
 
+  it("a section link opens its item with the story beside it, and an item link does not", async () => {
+    const { el, root } = await open("#/contracts/s/opening");
+    await wait(() => expect(media(root)).not.toBeNull());
+    await wait(() => expect(root.querySelector('[data-section="0"]')?.getAttribute("aria-current")).toBe("true"));
+    expect(root.querySelector(".nr-prose")!.textContent).toContain("Narrative");
+    el.target = "#/contracts/o/audio";
+    await wait(() => expect(root.querySelector(".rc-find")).not.toBeNull());
+    expect(root.querySelector(".nr-prose")).toBeNull();
+  });
+
   it("filters narrative prose before any authored resource is mounted", async () => {
     const { root } = await open("#/contracts", true);
     await wait(() => expect(root.querySelector(".nr-prose")).not.toBeNull());

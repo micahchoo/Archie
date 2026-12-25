@@ -29,6 +29,8 @@ export interface ResolvedTarget {
   kind: "gallery" | "exhibit" | "object";
   /** Present iff `kind === "object"` — the object to open. */
   objectId?: string;
+  /** Present iff a section rung resolved: its index in `exhibit.sections`, so the story opens beside the object. */
+  section?: number;
   /** Present iff a region/time rung resolved — applied to the surface AFTER open (seek-not-play for `t`). */
   fragment?: MediaFragmentHead;
   /** The RAW annotation id (a.id) to select+fit on the overlay, when a note rung resolved. Distinct from
@@ -112,7 +114,9 @@ export function resolveExhibitTarget(exhibit: PortableExhibit, route: ViewerRout
 
   // ---- SECTION rung (`/s/<sectionId>`) ----------------------------------------------------------
   if (route.sectionId) {
-    const section: Section | undefined = (exhibit.sections ?? []).find((s) => s.id === route.sectionId);
+    const sections: Section[] = exhibit.sections ?? [];
+    const index = sections.findIndex((s) => s.id === route.sectionId);
+    const section = sections[index];
     if (!section) return { kind: "exhibit", degraded: "section-not-found" };
     // A section may name an object that no longer exists (hand-edited zip) → degrade to the exhibit.
     if (!exhibit.objects.some((o) => o.id === section.objectId)) return { kind: "exhibit", degraded: "section-not-found" };
@@ -120,7 +124,7 @@ export function resolveExhibitTarget(exhibit: PortableExhibit, route: ViewerRout
     // shared render-core head-parser splits the `key=value` head so the surface can route it to a
     // region-fit vs a seek; bare `start` (no `=`) or absent → no fragment (whole object).
     const fragment = sectionFragmentOf(section.start);
-    return fragment ? { kind: "object", objectId: section.objectId, fragment } : { kind: "object", objectId: section.objectId };
+    return { kind: "object", objectId: section.objectId, section: index, ...(fragment ? { fragment } : {}) };
   }
 
   // ---- OBJECT rung (`/o/<objectId>`) ------------------------------------------------------------

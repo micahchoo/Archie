@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Archie Studio</title>
+    <!-- First, so it is listening before the build's module script can fail. -->
+    <script src="/boot-error.js"></script>
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <style>
       html, body, #app { min-height: 100%; }
@@ -30,6 +32,17 @@
         text-transform: uppercase;
         opacity: 0.68;
       }
+      .archie-boot-failure { margin: 1rem 0; font: 400 1rem / 1.5 system-ui, sans-serif; }
+      .archie-boot-reload {
+        padding: 0.6rem 1.4rem;
+        border: 1px solid #163e31;
+        border-radius: 4px;
+        background: #163e31;
+        color: #f4f2e8;
+        font: 500 0.95rem / 1.4 system-ui, sans-serif;
+        cursor: pointer;
+      }
+      .archie-boot-reload:focus-visible { outline: 2px solid #163e31; outline-offset: 3px; }
     </style>
   </head>
   <body>

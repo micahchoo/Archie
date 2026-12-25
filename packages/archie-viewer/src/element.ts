@@ -502,7 +502,7 @@ export class ArchieViewerElement extends HTMLElement {
     if (resolved.kind === "object" && resolved.objectId) {
       const obj = exhibit.objects.find((o) => o.id === resolved.objectId);
       // object-not-found is already mapped to kind:"exhibit" by the resolver; this guard is belt-and-braces.
-      if (obj) { void this.#openObject(exhibit, obj, resolved); return; }
+      if (obj) { void this.#openObject(exhibit, obj, resolved, resolved.section); return; }
     }
     // ADR-0016: an exhibit with sections LEADS with its narrative, and the grid is the index behind it.
     // Only arrivals pass through here; stepping back out of a reader sets the grid itself.

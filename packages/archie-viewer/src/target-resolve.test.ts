@@ -97,11 +97,11 @@ describe("NOTE rung (/a/<id> [+ xywh / t])", () => {
 describe("SECTION rung (/s/<id>)", () => {
   it("opens the section's object framed at its xywh start", () => {
     const r = resolveExhibitTarget(fixture(), route({ sectionId: "sec-1" }));
-    expect(r).toEqual({ kind: "object", objectId: "obj-img", fragment: { kind: "xywh", value: "pixel:5,5,50,50" } });
+    expect(r).toEqual({ kind: "object", objectId: "obj-img", section: 0, fragment: { kind: "xywh", value: "pixel:5,5,50,50" } });
   });
   it("opens an AV section's object with a temporal (t) start", () => {
     const r = resolveExhibitTarget(fixture(), route({ sectionId: "sec-2" }));
-    expect(r).toEqual({ kind: "object", objectId: "obj-av", fragment: { kind: "t", value: "12.5,30" } });
+    expect(r).toEqual({ kind: "object", objectId: "obj-av", section: 1, fragment: { kind: "t", value: "12.5,30" } });
   });
 
   it("prefers the temporal part of a combined video section start", () => {
