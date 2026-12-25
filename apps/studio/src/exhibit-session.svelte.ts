@@ -16,7 +16,8 @@
 // Canvas and mutated per-keystroke, where moving it behind a getter would break two-way binding.
 import { AnnotationSession, type FsDirectory, type ClientId, type CorruptAnnotationPage } from "@render/core";
 import { openExhibitAnnotationsDir } from "./store.js";
-import { enqueueSave } from "./save-queue.svelte.js";
+import { parkNotes, unparkNotes } from "./parked-notes.js";
+import { enqueueSave, mayPersist } from "./save-queue.svelte.js";
 
 export interface ExhibitSessionDeps {
   baseUrl: string;
@@ -59,14 +60,28 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   // annDir + saveTimer are NOT reactive (no template reads them) — plain module-local mutable state.
   let annDir: FsDirectory | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let running = 0; // saves started and not finished
+  let editedSlug = ""; // the exhibit of the latest scheduled or running save
+  let parked: { slug: string; ticket: string; revs: string[] } | null = null; // what parkPending left
+  let storedRevs = new Set<string>(); // the revisions known to be in annDir
 
   /** Persist the current exhibit's log to OPFS (queued; serialized per-exhibit). Gated on a bound,
    *  non-template exhibit with notes. Clears `dirty` and mirrors to a bound folder on success. */
   async function save(currentSlug: string): Promise<void> {
     if (!annDir || deps.isTemplate(currentSlug)) return; // examples are playgrounds — notes aren't saved
     if (s.session.entries.length > 0) {
-      const dir = annDir, sess = s.session;
-      if (!(await enqueueSave(`ann:${currentSlug}`, "Notes", () => sess.save(dir, { baseUrl: deps.baseUrl })))) return;
+      const dir = annDir, sess = s.session, log = sess.entries;
+      running += 1;
+      editedSlug = currentSlug;
+      const ok = await enqueueSave(`ann:${currentSlug}`, "Notes", () => sess.save(dir, { baseUrl: deps.baseUrl }));
+      running -= 1;
+      if (!ok) return;
+      const nowStored = new Set<string>(log.map((r) => r.rev));
+      if (sess === s.session) storedRevs = nowStored;
+      if (parked?.slug === currentSlug && parked.revs.every((rev) => nowStored.has(rev))) {
+        unparkNotes(currentSlug, parked.ticket);
+        parked = null;
+      }
     }
     s.dirty = false;
     deps.autosaveToFolder(currentSlug);
@@ -75,11 +90,28 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   function scheduleSave(currentSlug: string) {
     deps.touchBinding();
     if (!annDir) return;
+    editedSlug = currentSlug;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => void save(currentSlug), 800);
+    saveTimer = setTimeout(() => { saveTimer = undefined; void save(currentSlug); }, 800);
   }
   /** Cancel any pending debounced write (before a swap / destructive replace). */
-  function cancelPendingSave() { clearTimeout(saveTimer); }
+  function cancelPendingSave() { clearTimeout(saveTimer); saveTimer = undefined; }
+  /** Park what is not stored yet, at once, because the page may be closing (parked-notes.ts says why).
+   *  It writes nothing to the store: a write from a dying page can stop half-way, or replace something
+   *  newer. If the page lives, the autosave runs as planned and lets the parked notes go. Asks the timer
+   *  and the running saves, not `dirty`: a save that ends just after a new edit clears `dirty` with that
+   *  edit unwritten. Takes no slug: App's current exhibit can already be the next one while this session
+   *  still holds the last. */
+  function parkPending(): void {
+    if (!annDir || (saveTimer === undefined && running === 0)) return;
+    if (!mayPersist()) return; // a read-only tab's edits are refused on purpose; this would bring them back
+    const log = s.session.entries;
+    const revs = log.filter((r) => !storedRevs.has(r.rev));
+    if (revs.length === 0) return;
+    const touched = new Set(revs.map((r) => r.logicalId));
+    const ticket = parkNotes(editedSlug, log.filter((r) => touched.has(r.logicalId)));
+    parked = { slug: editedSlug, ticket, revs: revs.map((r) => r.rev) };
+  }
 
   return {
     // — reactive reads (live getters) —
@@ -87,7 +119,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     get storeReady(): boolean { return s.storeReady; },
     get dirty(): boolean { return s.dirty; },
 
-    save, scheduleSave, cancelPendingSave,
+    save, scheduleSave, cancelPendingSave, parkPending,
 
     /** Mark unsaved (an edit happened) — the bump() path. */
     markDirty() { s.dirty = true; },
@@ -142,6 +174,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       //    reactive session/storeReady flip together; a render in between is impossible.
       annDir = nextDir;
       s.session = nextSession;
+      storedRevs = new Set(persistFreshSeed ? [] : nextSession.entries.map((r) => r.rev));
       s.storeReady = nextDir !== null;
       s.dirty = false;
       // 5) A freshly-seeded NON-template exhibit persists its seed (now that annDir is set) — post-swap,

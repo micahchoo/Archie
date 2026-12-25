@@ -47,6 +47,9 @@ let writerGate: (() => boolean) | null = null;
 /** Install (or clear, with null) the single-writer gate. `gate()` returns true when THIS tab may write. */
 export function setWriterGate(gate: (() => boolean) | null): void { writerGate = gate; }
 
+/** Whether a persist from this tab would run now, or be refused by the writer gate. */
+export function mayPersist(): boolean { return !writerGate || writerGate(); }
+
 // Archie-198c: names the tab holding the writer role in the refusal message, when known. Read via a
 // getter (not a captured value) so it's live at refusal time — mirrors writer-lock.svelte.ts's own
 // lazy read of the display name, one hop further down the plumbing.
@@ -69,7 +72,7 @@ export function enqueueSave(key: string, label: string, job: () => Promise<void>
   // a clear read-only status. The write is dropped ON PURPOSE, so the writer tab's edits are never
   // overwritten. Returning false lets boolean-branching callers keep `dirty` set (they'll persist once
   // this tab takes over). A gate that passes clears any stale read-only status.
-  if (writerGate && !writerGate()) {
+  if (!mayPersist()) {
     const who = writerOtherName?.() ?? null;
     s.errors[READ_ONLY_KEY] = who
       ? `This tab is read-only — ${who} is editing this library in another tab. Choose “Take over editing” to make changes here.`

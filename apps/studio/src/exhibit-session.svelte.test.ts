@@ -30,7 +30,9 @@ import {
   type W3CTarget,
 } from "@render/core";
 import { createExhibitSession, type ExhibitSessionDeps } from "./exhibit-session.svelte.js";
-import { resetSaveQueueForTests } from "./save-queue.svelte.js";
+import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
+import { hasParkedNotes, parkNotes, restoreParkedNotes } from "./parked-notes.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
 
 const h = vi.hoisted(() => ({
   /** Per-slug incoming-dir resolver — installed per test; null = "return null" (no OPFS). */
@@ -71,6 +73,7 @@ beforeEach(() => {
   h.openDir = null;
   h.opens = [];
   resetSaveQueueForTests();
+  stubLocalStorage();
 });
 
 describe("exhibit-session — open() baseline (session/annDir/storeReady land together)", () => {
@@ -237,5 +240,119 @@ describe("exhibit-session — open() failing midway leaves the OLD coherent trip
 
     expect(s.session).toBe(sessA);
     expect(s.storeReady).toBe(true);
+  });
+});
+
+describe("parkPending — the page may be closing", () => {
+  const parkedText = (slug = "A") => localStorage.getItem(`archie.parkedNotes.${slug}`) ?? "";
+
+  async function opened() {
+    const dir = await makeDir();
+    h.openDir = async () => dir;
+    const s = createExhibitSession(makeDeps());
+    await s.open("boot", { slug: "A", resolveAssets: async () => {} });
+    /** The edit path App takes: change the log, mark it unsaved, start the autosave delay. */
+    const edit = () => {
+      const id = s.session.createNote({ target: TARGET });
+      s.markDirty();
+      s.scheduleSave("A");
+      return id;
+    };
+    const stored = async () => (await readAnnotationsReport(dir)).log.map((r) => r.logicalId);
+    const restart = () => restoreParkedNotes("A", dir, () => alice, "/");
+    return { s, dir, edit, stored, restart };
+  }
+
+  it("keeps an edit that never reached storage", async () => {
+    const { s, edit, stored, restart } = await opened();
+    const id = edit();
+    s.parkPending();
+    await flush();
+    expect(await stored()).not.toContain(id); // a closing page writes nothing: the write could be cut in half
+    await restart();
+    expect(await stored()).toContain(id);
+    expect(hasParkedNotes("A")).toBe(false);
+  });
+
+  it("adds to what storage holds by then, and replaces none of it", async () => {
+    const { s, dir, edit, stored, restart } = await opened();
+    const id = edit();
+    const other = await AnnotationSession.load(dir, alice);
+    const theirs = other.createNote({ target: TARGET });
+    await other.save(dir, { baseUrl: "/" });
+    s.parkPending();
+    await flush();
+    await restart();
+    expect((await stored()).sort()).toEqual([id, theirs].sort());
+  });
+
+  it("lets go of parked notes once a save has stored them, and not before", async () => {
+    const { s, edit } = await opened();
+    edit();
+    const running = s.save("A"); // holds the first edit only
+    const second = edit();
+    s.parkPending();
+    await running;
+    expect(parkedText()).toContain(second);
+    await s.save("A");
+    expect(hasParkedNotes("A")).toBe(false);
+  });
+
+  it("covers a save that is still running", async () => {
+    const { s, edit } = await opened();
+    const id = edit();
+    s.cancelPendingSave();
+    const running = s.save("A");
+    s.parkPending();
+    expect(parkedText()).toContain(id);
+    await running;
+    expect(hasParkedNotes("A")).toBe(false);
+  });
+
+  it("parks nothing for a cancelled save, a forgotten exhibit or a read-only tab", async () => {
+    const a = await opened();
+    a.edit();
+    a.s.cancelPendingSave();
+    a.s.parkPending();
+    expect(hasParkedNotes("A")).toBe(false);
+
+    const b = await opened();
+    b.edit();
+    b.s.forgetCurrent();
+    b.s.parkPending();
+    expect(hasParkedNotes("A")).toBe(false);
+
+    const c = await opened();
+    c.edit();
+    setWriterGate(() => false);
+    c.s.parkPending();
+    expect(hasParkedNotes("A")).toBe(false);
+  });
+
+  it("parks under the exhibit the edit belongs to, also while another one is opening", async () => {
+    const { s, edit } = await opened();
+    const id = edit();
+    const opening = s.open("A", { slug: "B", resolveAssets: async () => {} }); // still storing A
+    s.parkPending();
+    expect(parkedText("A")).toContain(id);
+    expect(hasParkedNotes("B")).toBe(false);
+    await opening;
+  });
+
+  it("leaves a damaged store alone and keeps the notes parked", async () => {
+    const { s, dir, edit, stored, restart } = await opened();
+    edit(); edit();
+    await s.save("A");
+    const history = await dir.getDirectory("history");
+    let page = "";
+    for await (const e of history.entries()) if (e.name !== "index.json") page = e.name;
+    const w = await (await history.getFile(page)).writable();
+    await w.write("{ torn");
+    await w.close();
+    const survivors = await stored();
+    parkNotes("A", s.session.entries);
+    await restart();
+    expect(await stored()).toEqual(survivors);
+    expect(hasParkedNotes("A")).toBe(true);
   });
 });

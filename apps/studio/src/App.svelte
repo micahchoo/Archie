@@ -53,6 +53,7 @@
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
+  import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
   import { slugify } from "./slug.js";
   import { captionFile, hasCaptions, saveCaptionFile, type CaptionFormat } from "./caption-export.js";
   import { rightsOf } from "./rights-of.js";
@@ -451,7 +452,23 @@
     writerLock.claim();
     setWriterGate(() => writerLock.canWrite);
     setWriterOtherName(() => writerLock.otherName); // Archie-198c: names the writer in the refusal message
-    window.addEventListener("beforeunload", () => writerLock.release());
+    // Park first: a tab without the lock parks nothing. A hidden page can be discarded with no further
+    // event, so hiding parks too.
+    window.addEventListener("beforeunload", () => { sess.parkPending(); writerLock.release(); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) sess.parkPending(); });
+    // Notes the last page parked while it closed go back into the store before anything reads it. Only the
+    // writer tab may do that, and the lock answers a moment later. Another tab holding it leaves them parked.
+    const parked = lib.meta.exhibits.map((e) => e.slug).filter((slug) => !isTemplate(slug) && hasParkedNotes(slug));
+    if (parked.length > 0) {
+      for (let i = 0; i < 80 && !writerLock.canWrite && !writerLock.otherTabActive; i++) await new Promise((r) => setTimeout(r, 25));
+      if (writerLock.canWrite) for (const slug of parked) {
+        await enqueueSave(`ann:${slug}`, "Notes", async () => {
+          const dir = await openExhibitAnnotationsDir(slug);
+          if (dir) await restoreParkedNotes(slug, dir, () => author, BASE);
+        });
+        bnd.markExhibitDirty(slug); // a bound folder does not have them either
+      }
+    }
     // Restore a saved GitHub session (Task 13) — desktop only; web / no stored token resolves null with
     // no network. Non-blocking: the publish machine's live `initialSession` getter picks it up whenever
     // it lands, so a return visit opens straight on the one-click update. Dynamic import keeps the deploy

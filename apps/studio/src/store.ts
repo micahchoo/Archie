@@ -25,6 +25,7 @@ import {
 } from "@render/core";
 export type { ObjectProvenance, ObjectMeta, ExhibitMeta, LibraryMeta };
 import { PROJECT } from "./opfs-project.js";
+import { unparkNotes } from "./parked-notes.js";
 // Archie-623e Phase 2 — the flip. The resident store is a native folder on desktop, OPFS on web; every
 // opener below routes through this ONE accessor instead of opening OPFS directly (web byte-identical).
 import { residentRootFs, residentProjectDir, residentProjectAtRoot, residentExternallyChanged, restampResident } from "./resident-store.js";
@@ -299,6 +300,7 @@ async function removeExhibitSubdir(slug: string, sub: string): Promise<void> {
  * notes must be discarded. No-op if nothing is stored.
  */
 export async function clearExhibitAnnotations(slug: string): Promise<void> {
+  unparkNotes(slug); // or the next exhibit under this slug would receive them
   await removeExhibitSubdir(slug, "annotations");
 }
 
