@@ -241,7 +241,8 @@ jobs:
   # committed dist/ (the repo's cadence is batch catch-up); it asserts source PRODUCES a working
   # bundle. Dirtying the checkout's dist/ is fine: this job commits nothing.
   embed-smoke:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.60 cannot install Chromium on Ubuntu 26.04, which ubuntu-latest now is.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -275,7 +276,7 @@ jobs:
   # silently (worker-smoke boots them; this asserts they ran inside a real publish). All 9 checks
   # proven red-green 2026-07-28; 12/12 unchanged runs; ~2s (Archie-027c).
   export-fidelity:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -314,7 +315,7 @@ jobs:
   #    Raise one only in the commit that legitimately grows the payload; widening it to turn a red run
   #    green is the regression, not the fix.
   perf-ratchets:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -363,7 +364,7 @@ jobs:
     #    exhibit shell is emitted at build time and an earlier version silently produced empty object
     #    lists while the build stayed green. All specs run with non-localhost requests aborted, so the
     #    seed's remote IIIF sources can never flake the gate.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

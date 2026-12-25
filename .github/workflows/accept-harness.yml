@@ -36,7 +36,8 @@ concurrency:
 
 jobs:
   accept-harness:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.60 cannot install Chromium on Ubuntu 26.04, which ubuntu-latest now is.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       ROOT: /tmp/archie-accept-e266
