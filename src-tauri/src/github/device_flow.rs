@@ -1,7 +1,7 @@
 // OAuth device-flow sign-in — the "enter this code on github.com" flow. The webview can't do this
-// itself (`github.com/login/*` sends no CORS headers). This module owns the whole
-// handshake: start (fetch the code), poll (sleep + re-ask until the scholar authorizes), and the
-// token-endpoint wire shapes.
+// itself (`github.com/login/*` sends no CORS headers) and the token must stay off the JS heap
+// (Q-12). This module owns the whole handshake: start (fetch the code), poll (sleep + re-ask until
+// the scholar authorizes), and the token-endpoint wire shapes.
 //
 // The poll loop is a pure timing state machine over an injected `PollIo` — the same pure/impure
 // split video.rs uses. The tauri command wires the real tokio clock + reqwest; the unit tests
@@ -109,19 +109,6 @@ fn expired_error() -> DeployError {
     )
 }
 
-/// The OAuth app has device flow switched off; both the start and the poll endpoint can report it.
-fn device_flow_disabled_error() -> DeployError {
-    DeployError::new(
-        "device-flow-disabled",
-        "This build isn't configured for GitHub device-flow sign-in.",
-    )
-}
-
-/// A body that is neither a success nor a GitHub `error`, from either endpoint.
-fn unrecognized_response_error() -> DeployError {
-    DeployError::new("gh", "GitHub returned a response we didn't understand.")
-}
-
 /// Map a parsed token-endpoint response to the next poll step. Token presence wins; otherwise the
 /// `error` code decides. This is the whole poll state machine — the loop below only sleeps and re-asks.
 fn classify_poll(resp: &GhTokenResponse) -> PollStep {
@@ -136,12 +123,18 @@ fn classify_poll(resp: &GhTokenResponse) -> PollStep {
             "denied",
             "Sign-in was cancelled.",
         )),
-        Some("device_flow_disabled") => PollStep::Terminal(device_flow_disabled_error()),
+        Some("device_flow_disabled") => PollStep::Terminal(DeployError::new(
+            "device-flow-disabled",
+            "This build isn't configured for GitHub device-flow sign-in.",
+        )),
         Some(other) => PollStep::Terminal(DeployError::new(
             "gh",
             resp.error_description.clone().unwrap_or_else(|| other.to_string()),
         )),
-        None => PollStep::Terminal(unrecognized_response_error()),
+        None => PollStep::Terminal(DeployError::new(
+            "gh",
+            "GitHub returned a response we didn't understand.",
+        )),
     }
 }
 
@@ -180,7 +173,10 @@ fn parse_device_start(body: &str, status: u16) -> Result<DeviceStart, DeployErro
     if let Ok(err) = serde_json::from_str::<GhTokenResponse>(body) {
         if let Some(code) = err.error.as_deref() {
             return Err(match code {
-                "device_flow_disabled" => device_flow_disabled_error(),
+                "device_flow_disabled" => DeployError::new(
+                    "device-flow-disabled",
+                    "This build isn't configured for GitHub device-flow sign-in.",
+                ),
                 other => DeployError {
                     kind: "gh".into(),
                     message: err.error_description.clone().unwrap_or_else(|| other.to_string()),
@@ -189,7 +185,7 @@ fn parse_device_start(body: &str, status: u16) -> Result<DeviceStart, DeployErro
             });
         }
     }
-    Err(unrecognized_response_error())
+    Err(DeployError::new("gh", "GitHub returned a response we didn't understand."))
 }
 
 /// Any reqwest transport failure is a `network` DeployError. reqwest errors describe the transport,
@@ -294,7 +290,8 @@ impl PollIo for LiveIo {
             .await
             .map_err(network_err)?;
         let body = resp.text().await.map_err(network_err)?;
-        serde_json::from_str(&body).map_err(|_| unrecognized_response_error())
+        serde_json::from_str(&body)
+            .map_err(|_| DeployError::new("gh", "GitHub returned a response we didn't understand."))
     }
 }
 
@@ -472,7 +469,10 @@ mod tests {
 
     /// A fixture server response. GitHub's error bodies ({"error":"expired_token",…}) are SUCCESSFUL
     /// HTTP responses carrying an error field — the loop's `classify_poll` maps them Terminal, exactly
-    /// like the real `post()`.
+    /// like the real `post()`. `Result::Err` is reserved for TRANSPORT failures (network_err), which
+    /// no fixture exercises, so every fixture is `Ok(parsed)`. Deserializing `GhTokenResponse` (not
+    /// `Result<_, DeployError>` — DeployError has no Deserialize, and the wire shape isn't a serde
+    /// Result) is what the pre-split fixture did.
     fn token(body: &str) -> Result<GhTokenResponse, DeployError> {
         Ok(serde_json::from_str::<GhTokenResponse>(body).expect("valid fixture"))
     }

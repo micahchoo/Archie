@@ -1,8 +1,7 @@
 // GitHub publish handshake — the one thing the webview can't do itself.
 //
 // `github.com/login/*` sends no CORS headers, so a webview `fetch()` cannot call the device-flow
-// endpoints; and the OAuth token may be persisted only in the OS keyring, never in plaintext on disk
-// (decision Q-12, docs/decisions/archie.md).
+// endpoints; and the OAuth token must stay off the JS heap (decision Q-12, docs/decisions/archie.md).
 // Both constraints put this code in Rust. The JS side (apps/studio/src/deploy/) invokes these
 // commands; every payload serializes to the camelCase contract in apps/studio/src/deploy/types.ts.
 //
@@ -12,9 +11,8 @@
 //   - pack_push:   single-pack force-push of the staged site tree (Q-13)
 // The tauri commands are re-exported here so lib.rs registers the `github::gh_*` surface unchanged.
 //
-// TOKEN SAFETY: the access token crosses to JS in memory (`DevicePollResult`, `gh_token_load`, and back
-// in through `gh_push_tree`) and persists only in the keyring (Q-12). It is never logged, never
-// `Debug`-printed, never written to disk here.
+// TOKEN SAFETY: the access token appears only in `DevicePollResult` (returned to the caller once) and
+// in the keyring (Q-12). It is never logged, never `Debug`-printed, never written to disk here.
 
 use serde::Serialize;
 

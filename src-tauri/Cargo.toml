@@ -6,11 +6,12 @@ authors = ["Archie"]
 edition = "2021"
 license = "GPL-3.0-only"
 
-# The Rust crate that hosts the webview. App UI and behaviour live in the Studio web bundle; Rust
-# owns plugin registration, the native menu, GitHub sign-in/token storage/push, and video transcode.
+# The Rust crate that hosts the webview. Logic-light by design: all app behaviour lives in the
+# Studio web bundle; Rust only registers the fs + dialog plugins the TauriFsBridge calls into.
 
 [lib]
 name = "archie_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -50,7 +51,7 @@ keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 # reachable but API-level unreachable). Do NOT use a bare "0.21": its default features are [] where
 # 0.20.4 has [ssh, https], so the identical code compiles clean but vendors libgit2 with no TLS and
 # push dies at runtime with klass 16 "there is no TLS stream available". If 0.21 is ever taken it
-# must be { version = "0.21", features = ["https"] }.
+# must be { version = "0.21", features = ["https"] }. See ledgers/DEPS-dependabot-2026-07-20.md §3b.
 git2 = "0.20.4"
 
 [dev-dependencies]
