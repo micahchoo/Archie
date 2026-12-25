@@ -1,7 +1,10 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { canvasInk, goOffline, mountEmbed, openPaintedNote, screenshotNotes, SINGLE_BUNDLE } from "./offline.js";
 import { withRecording } from "./media-fixtures.js";
+
+const SAVED_ARCHIVE = fileURLToPath(new URL("../libraries/archie-library.archie.zip", import.meta.url));
 
 /** Serve the real JSON at `pattern` with `mutate` applied to it. */
 async function patchJson(page: Page, pattern: string | RegExp, mutate: (json: any, url: string) => void) {
@@ -10,6 +13,16 @@ async function patchJson(page: Page, pattern: string | RegExp, mutate: (json: an
     const json = await response.json();
     mutate(json, route.request().url());
     await route.fulfill({ response, json });
+  });
+}
+
+/** Open the committed library archive in a mounted embed. The page fetches the bytes: passing 19 MB
+ *  through `evaluate` serialises it as a number array, which ran the worker out of heap. */
+async function openSavedArchive(page: Page, viewer: Locator) {
+  await page.route("**/saved.archie.zip", (route) => route.fulfill({ path: SAVED_ARCHIVE, contentType: "application/zip" }));
+  await viewer.evaluate(async (el) => {
+    const blob = await (await fetch("saved.archie.zip")).blob();
+    await (el as HTMLElement & { openFile(file: File): Promise<void> }).openFile(new File([blob], "saved.archie.zip"));
   });
 }
 
@@ -204,10 +217,7 @@ test.describe("focused user-story baseline", () => {
 
   test("VIEW-065: an embed opens a saved archive and reports an invalid archive", async ({ page }) => {
     const viewer = await mountEmbed(page);
-    const bytes = Array.from(readFileSync(new URL("../libraries/archie-library.archie.zip", import.meta.url)));
-    await viewer.evaluate(async (el, data) => {
-      await (el as HTMLElement & { openFile(file: File): Promise<void> }).openFile(new File([new Uint8Array(data as number[])], "saved.archie.zip"));
-    }, bytes);
+    await openSavedArchive(page, viewer);
     await expect(viewer.locator(".intro h1")).toBeVisible({ timeout: 30_000 });
     await viewer.evaluate(async (el) => {
       await (el as HTMLElement & { openFile(file: File): Promise<void> }).openFile(new File([new Uint8Array([1, 2, 3])], "bad.zip"));
@@ -442,10 +452,7 @@ test.describe("focused user-story baseline", () => {
     const remote: string[] = [];
     await page.on("request", request => { if (/^https?:\/\/(?!localhost)/.test(request.url())) remote.push(request.url()); });
     const viewer = await mountEmbed(page);
-    const bytes = Array.from(readFileSync(new URL("../libraries/archie-library.archie.zip", import.meta.url)));
-    await viewer.evaluate(async (el, data) => {
-      await (el as HTMLElement & { openFile(file: File): Promise<void> }).openFile(new File([new Uint8Array(data as number[])], "saved.archie.zip"));
-    }, bytes);
+    await openSavedArchive(page, viewer);
     await viewer.evaluate((el) => el.setAttribute("offline", ""));
     await expect(viewer.locator(".intro h1")).toContainText("Archie Library", { timeout: 30_000 });
     await viewer.evaluate((el) => el.setAttribute("target", "#/screenshots/o/o1"));
