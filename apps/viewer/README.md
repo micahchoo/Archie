@@ -7,7 +7,7 @@ Its static build needs no application backend.
 Viewer uses the shared `@render/svelte`, `@render/mount`, and `@render/core` packages.
 Hosted Viewer and the embeddable reader are separate delivery surfaces.
 
-> See [capabilities](../../docs/CAPABILITIES.md) for supported workflows and [verification](../../hubs/verification.md) for the test gates.
+> See [capabilities](../../docs/CAPABILITIES.md) for supported workflows and [testing](../../docs/TESTING.md) for the checks.
 
 ## Run it
 

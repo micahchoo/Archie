@@ -1,1 +1,0 @@
-../../hubs/publishing.md

@@ -1,1 +1,0 @@
-../../hubs/product.md

@@ -1,1 +1,0 @@
-../../hubs/verification.md

@@ -1,8 +1,6 @@
 # Issue tracker — seeds (`sd`)
 
-The canonical tracker is `.seeds/issues.jsonl`. `ISSUES.md` is frozen historical evidence.
-[TRACKERS.md](../TRACKERS.md) maps legacy `Issue N` and `Q-N` identifiers to seeds issues.
-[The process hub](../../hubs/process.md) holds shared-worktree and evidence conventions.
+The canonical tracker is `.seeds/issues.jsonl`. The older `ISSUES.md` is in git history.
 
 ## Task workflow
 

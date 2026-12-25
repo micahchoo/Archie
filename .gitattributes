@@ -1,5 +1,3 @@
-.mulch/expertise/*.jsonl merge=union
-
 .seeds/issues.jsonl merge=union
 .seeds/templates.jsonl merge=union
 *.archie.zip -text

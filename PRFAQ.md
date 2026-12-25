@@ -1,10 +1,5 @@
 # PRFAQ — Publish to the web
 
-**Provenance:** DIVERGENCES.md divergence 1 (publish-to-web), probe verdict *pursue* 2026-07-05
-(`ledgers/PROBE-publish-to-web-2026-07-22.md`), pr-faq interview with the user 2026-07-05. This document is
-the spec handed to the build session, together with the probe ledger's "What the build session
-inherits" section.
-
 ---
 
 ## Press release (draft)

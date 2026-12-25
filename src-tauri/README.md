@@ -45,5 +45,5 @@ the webview reads from disk, including byte-range requests. The asset scope cove
 `$APPDATA/**` and `$HOME/**`. The video bridge stages temporary files under `$APPDATA`.
 
 [Delivery capabilities](../docs/CAPABILITIES.md) describes the desktop contract.
-[Verification](../hubs/verification.md) distinguishes compilation, packaged launch,
+[Testing](../docs/TESTING.md) distinguishes compilation, packaged launch,
 and complete save/open/publish checks.

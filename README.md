@@ -42,7 +42,7 @@ To put an exhibit inside an existing website, use the [`<archie-viewer>` embed g
 ## Development
 
 Archie is a pnpm workspace. The shared TypeScript core handles annotations, storage, and publication.
-Studio uses Vite and Svelte. Viewer uses Astro and Svelte. The [codebase map](hubs/INDEX.md) explains each area.
+Studio uses Vite and Svelte. Viewer uses Astro and Svelte. Shared logic lives in `packages/render-core`; the apps live in `apps/`.
 
 ```bash
 pnpm typecheck
@@ -50,7 +50,7 @@ pnpm test
 pnpm build
 ```
 
-Tests live beside the source. Pull requests must pass the relevant checks. [Verification](hubs/verification.md) lists browser and package-specific gates.
+Tests live beside the source. Pull requests must pass the relevant checks. [Testing](docs/TESTING.md) lists browser and package-specific checks.
 
 ## Documentation
 
@@ -59,7 +59,7 @@ Tests live beside the source. Pull requests must pass the relevant checks. [Veri
 | [User guide](docs/guide/) | Your first exhibit, from import to publication |
 | [Capabilities](docs/CAPABILITIES.md) | Storage, offline behavior, undo, and delivery differences |
 | [Desktop development](src-tauri/README.md) | Build and run the desktop app |
-| [Codebase map](hubs/INDEX.md) | Find the relevant code and checks |
+| [Testing](docs/TESTING.md) | Which check proves which change |
 | [Domain model](CONTEXT.md) | Terms and product decisions |
 
 Licensed under [GPL-3.0-only](LICENSE). Copyright © 2026 Micah.

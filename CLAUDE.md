@@ -2,26 +2,20 @@
 
 Archie is a pnpm workspace with a shared TypeScript core, Svelte Studio, Astro/Svelte Viewer, and Tauri desktop shell.
 
-- Before editing a territory, read its page in [hubs/INDEX.md](hubs/INDEX.md) and the rules it links.
+- Before editing a file, read the rules in `.claude/rules/` whose `paths` match it.
 - For domain terms, read [CONTEXT.md](CONTEXT.md). For architectural decisions, read the relevant file in `docs/adr/`.
 - For current delivery limits, read [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
-- For issue work, use `.seeds/` through `sd`. [Issue tracking](docs/agents/issue-tracker.md) defines the workflow. `ISSUES.md` is frozen history.
+- For issue work, use `.seeds/` through `sd`. [Issue tracking](docs/agents/issue-tracker.md) defines the workflow.
 - For app startup and browser checks, use the project `run-app` skill.
-- For verification, select the relevant gates in [hubs/verification.md](hubs/verification.md). Root commands are `pnpm typecheck`, `pnpm test`, and `pnpm build`.
+- For verification, select the relevant checks in [docs/TESTING.md](docs/TESTING.md). Root commands are `pnpm typecheck`, `pnpm test`, and `pnpm build`.
 - Preserve existing uncommitted changes. Before staging, inspect the diff and select explicit paths. Coordinate shared files with their owners.
 
 ## Documentation
 
-Rules in `.claude/rules/` use `paths` for conditional loading. Other agents must read matching rules through the territory hub.
-Hubs hold current constraints and links. Dated ledgers hold measurements and historical context.
+Rules in `.claude/rules/` use `paths` for conditional loading. Other agents must read the matching rules directly.
 
-When a change touches a hub's paths, update the relevant verdict and evidence link in the same change.
 Keep each instruction in one authoritative document. Read that document before adding a duplicate.
 For completed plans, preserve a dated archive and replace active instructions with a short pointer.
-
-Before a docs, rules, or hubs commit, run `node scripts/doclint.mjs`.
-To regenerate the hub index, run `node scripts/doclint.mjs --index`.
-To regenerate the tracker map, run `node scripts/trackers-gen.mjs`.
 
 ## Available tools
 

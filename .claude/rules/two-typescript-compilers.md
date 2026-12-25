@@ -41,6 +41,6 @@ When suppressing `state_referenced_locally`, explain why that specific value mus
 After changing component props, drive the affected control in a browser. Check that the control appears and its handler runs.
 A typed prop can remain absent from `$props()` destructuring despite a successful check.
 After changing a generator, regenerate its output and inspect the emitted artifact.
-For browser and artifact gates, use [verification](../../hubs/verification.md).
+For browser and artifact gates, use [testing](../../docs/TESTING.md).
 
 Historical failures and compiler measurements: [archived guidance](../../ledgers/DOCS-agent-guidance-before-2026-09-05.md).

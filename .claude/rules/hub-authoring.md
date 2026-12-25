@@ -1,1 +1,0 @@
-../../hubs/authoring.md

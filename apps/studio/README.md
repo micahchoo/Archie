@@ -7,7 +7,7 @@ resolve conflicting edits, and publish or export their work.
 Studio uses the shared `@render/svelte`, `@render/mount`, and `@render/core` packages.
 The Viewer consumes its published contract.
 
-> See [capabilities](../../docs/CAPABILITIES.md) for supported workflows and [verification](../../hubs/verification.md) for the test gates.
+> See [capabilities](../../docs/CAPABILITIES.md) for supported workflows and [testing](../../docs/TESTING.md) for the checks.
 
 ## Run it
 
