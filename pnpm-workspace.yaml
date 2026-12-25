@@ -10,8 +10,8 @@ overrides:
   esbuild@<0.25.0: '>=0.25.0'
   # dompurify: only runtime/shipped dep; advisories unreachable (USE_PROFILES-only, no IN_PLACE), bump anyway. 3.4.8 in isomorphic-dompurify's ^3.3.1.
   dompurify@<3.4.8: '3.4.8'
-  # vite: scope to the vulnerable 8.0.x only (via vite-node); blanket vite override violates vitest ^5 / svelte-plugin ^6 / astro ^7.3.2 and breaks build.
-  vite@>=8.0.0 <8.0.16: '8.0.16'
+  # vite 8 (via vite-node): GHSA-p4f5-76q4-ffq7 (critical, dev server exposed with --host), patched 8.1.7. Scoped to 8.x; blanket vite override violates vitest ^5 / svelte-plugin ^6 / astro ^7.3.2 and breaks build.
+  vite@>=8.0.0 <8.1.7: '8.1.7'
   # undici: force the jsdom→undici transitive past the <7.28.0 advisory cluster (7 CVEs: TLS bypass / SSRF / cache poisoning). dev/build-only — jsdom exists only in the Node publish + test paths, never the browser bundle. BOUND to major 7 (undici 8 breaks jsdom 29's fetch).
   undici@<7.28.0: '>=7.28.0 <8'
   # js-yaml: astro 6.4.8 + @astrojs/internal-helpers 0.10.0 both declare ^4.1.1 — the top of
@@ -21,12 +21,12 @@ overrides:
   # default); same unbounded-'>=' trap as undici 8 / jsdom 29.
   js-yaml@<4.2.0: '>=4.2.0 <5'
   # vite 7.x (astro/viewer dev server): fs.deny bypass (HIGH #37) + launch-editor NTLMv2 (MOD #39),
-  # advisory row >=7.0.0 <=7.3.4, patched 7.3.5 (7.3.4 was never published). Dev-only:
+  # and GHSA-p4f5-76q4-ffq7 (critical, dev server exposed with --host), all patched by 7.3.8. Dev-only:
   # scripts/dev-proxy.mjs binds loopback and forwards every non-/studio path (incl. /@fs) to astro
   # dev on :4321. BOUND to major 7 — astro 6.4.8 and
   # @astrojs/svelte 8.1.2 both declare vite ^7.3.2, the ranges this file's vite comment warns about.
-  # Disjoint from the vite@>=8.0.0 key above; pnpm 11 accepts multiple range-scoped keys per package.
-  vite@>=7.0.0 <7.3.5: '>=7.3.5 <8'
+  # Studio's own vite 6 is a direct dependency (^6.4.6). Disjoint from the vite@>=8.0.0 key above; pnpm 11 accepts multiple range-scoped keys per package.
+  vite@>=7.0.0 <7.3.8: '>=7.3.8 <8'
 allowBuilds:
   esbuild: true
   sharp: true
