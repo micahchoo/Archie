@@ -34,7 +34,7 @@
 import { describe, it, expect } from "vitest";
 import { selectorOf, selectorBBox, shapeLabel, isWholeObjectFor, wholeObjectFlagOf, isV1Shape, parsePolygonPoints, type W3CAnnotation } from "@render/core";
 import { getLog } from "./sample-data.js";
-import { voynichPolygonNotes, polygonSelectorValue, voynichAvNotes } from "./voynich.js";
+import { voynichPolygonNotes, polygonSelectorValue, voynichAvNotes, voynichReadingNotes } from "./voynich.js";
 
 /** o9's native pixel dimensions (fixtures/voynich.ts:99) — the canvas the coverage test measures against. */
 const O9 = { w: 7925, h: 7268 };
@@ -176,5 +176,12 @@ describe("Archie-4524 — the AV surface's first reading-bearing note (FIXTURE H
     // legend would list a reading whose note has nowhere to appear.
     const timed = selectorsOf("ex-voynich").filter((s) => s.type === "FragmentSelector" && s.value.startsWith("t="));
     expect(timed.length).toBe(voynichAvNotes.length);
+  });
+});
+
+describe("the seed's note text is for readers", () => {
+  it("carries no spec references or author-to-developer remarks", () => {
+    const comments = [...voynichReadingNotes, ...voynichAvNotes].map((n) => n.comment);
+    expect(comments.filter((c) => /§|cross-link|follow-up|link\.ts/.test(c))).toEqual([]);
   });
 });

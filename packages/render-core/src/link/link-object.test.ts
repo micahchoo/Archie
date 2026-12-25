@@ -51,6 +51,7 @@ describe("Object cite validation + card guard", () => {
   it("an object cite is NOT promoted to a bare-exhibit card", () => {
     const known = new Set(["voynich"]);
     expect(citedExhibitSlug("https://v/#/voynich/o/f1r", known)).toBeNull(); // object → its own card (Phase 4)
+    expect(citedExhibitSlug("https://v/#/voynich/s/s2", known)).toBeNull(); // section → its own card
     expect(citedExhibitSlug("https://v/#/voynich", known)).toBe("voynich"); // bare exhibit → exhibit card
   });
 });
@@ -60,6 +61,7 @@ describe("classifyCite (type-driven rendering — Phase 4)", () => {
   it("classifies the SPA route forms across the ladder", () => {
     expect(classifyCite("https://v/#/voynich", known)).toEqual({ kind: "exhibit", slug: "voynich" });
     expect(classifyCite("https://v/#/voynich/o/f1r", known)).toEqual({ kind: "object", slug: "voynich", objectId: "f1r" });
+    expect(classifyCite("https://v/#/voynich/s/s2", known)).toEqual({ kind: "section", slug: "voynich", sectionId: "s2" });
     expect(classifyCite("https://v/#/voynich/a/n3", known)).toEqual({ kind: "note", slug: "voynich", noteId: "n3" });
     expect(classifyCite("https://v/#/voynich/a/n3?xywh=pixel:0,0,10,10", known)).toEqual({ kind: "region", slug: "voynich", noteId: "n3", xywh: "pixel:0,0,10,10" });
   });
@@ -67,6 +69,7 @@ describe("classifyCite (type-driven rendering — Phase 4)", () => {
     expect(classifyCite("https://h/lib/bidar/index.html", known)).toEqual({ kind: "exhibit", slug: "bidar" });
     expect(classifyCite("https://h/lib/bidar/index.html#note-n3", known)).toEqual({ kind: "note", slug: "bidar", noteId: "n3" });
     expect(classifyCite("https://h/lib/bidar/index.html#object-f1r", known)).toEqual({ kind: "object", slug: "bidar", objectId: "f1r" });
+    expect(classifyCite("https://h/lib/bidar/index.html#section-s2", known)).toEqual({ kind: "section", slug: "bidar", sectionId: "s2" });
   });
   it("an unknown slug or external link is external (→ plain link)", () => {
     expect(classifyCite("https://v/#/unknown", known)).toEqual({ kind: "external" });

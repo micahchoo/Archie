@@ -178,17 +178,20 @@ const bibKey = (item: CslItem): string => (item.id || item.title).replace(/[^A-Z
  * custom .bst. Fields absent from the CSL item are absent here — same rule as the other two.
  */
 export function bibtexText(item: CslItem): string {
+  // Values here are already escaped: the braces round an institutional author are BibTeX grouping, so
+  // they must not pass through bibEscape with the name.
   const fields: Array<[string, string]> = [];
-  if (item.author?.length) fields.push(["author", item.author.map((n) => (n.given ? `${n.given} ${n.family}` : `{${n.family}}`)).join(" and ")]);
-  fields.push(["title", item.title]);
-  if (item["container-title"]) fields.push(["booktitle", item["container-title"]]);
-  if (item.publisher) fields.push(["publisher", item.publisher]);
+  if (item.author?.length) fields.push(["author", item.author.map((n) => (n.given ? bibEscape(`${n.given} ${n.family}`) : `{${bibEscape(n.family)}}`)).join(" and ")]);
+  const plain = (key: string, value: string) => fields.push([key, bibEscape(value)]);
+  plain("title", item.title);
+  if (item["container-title"]) plain("booktitle", item["container-title"]);
+  if (item.publisher) plain("publisher", item.publisher);
   const year = item.issued?.["date-parts"]?.[0]?.[0];
-  if (year !== undefined) fields.push(["year", String(year)]);
-  if (item.URL) fields.push(["url", item.URL]);
-  if (item.note) fields.push(["note", item.note]);
-  if (item.rights) fields.push(["rights", item.rights]);
-  const body = fields.map(([k, v]) => `  ${k} = {${bibEscape(v)}}`).join(",\n");
+  if (year !== undefined) plain("year", String(year));
+  if (item.URL) plain("url", item.URL);
+  if (item.note) plain("note", item.note);
+  if (item.rights) plain("rights", item.rights);
+  const body = fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n");
   return `@misc{${bibKey(item)},\n${body}\n}`;
 }
 

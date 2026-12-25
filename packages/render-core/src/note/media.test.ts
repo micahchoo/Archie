@@ -12,6 +12,9 @@ describe("splitNoteMedia (note media vs prose, for the strip + lightbox)", () =>
   it("classifies a markdown link to an audio file as audio (the bidar pattern)", () => {
     expect(splitNoteMedia("[♪ audio](track.mp3)")).toEqual({ media: [{ kind: "audio", url: "track.mp3", alt: "♪ audio" }], text: "" });
   });
+  it("classifies every audio extension an Object accepts, .opus included", () => {
+    expect(splitNoteMedia("[listen](https://x/a.opus)").media).toEqual([{ kind: "audio", url: "https://x/a.opus", alt: "listen" }]);
+  });
   it("classifies a video file link as video", () => {
     expect(splitNoteMedia("see [clip](v.mp4) here").media).toEqual([{ kind: "video", url: "v.mp4", alt: "clip" }]);
   });

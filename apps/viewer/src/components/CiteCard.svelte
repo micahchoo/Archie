@@ -1,10 +1,10 @@
 <script lang="ts">
   import { useViewerAddress } from "../viewer-address-context.js";
   const address = useViewerAddress();
-  // A typed cite preview for the non-exhibit ladder rungs (object / note / region) — ADR-0018 Phase 4.
+  // A typed cite preview for the non-exhibit ladder rungs (object / section / note / region) — ADR-0018 Phase 4.
   // Sibling to ExhibitCiteCard (which keeps the exhibit cover card). Links via the slug-qualified hash
   // router so a click routes in-app (ViewerShell listens on hashchange): object → #/<slug>/o/<id>,
-  // note → #/<slug>/a/<id>, region → #/<slug>/a/<id>?xywh=…. Carries the load-bearing `cite-card` class
+  // section → #/<slug>/s/<id>, note → #/<slug>/a/<id>, region → #/<slug>/a/<id>?xywh=…. Carries the load-bearing `cite-card` class
   // so it opts OUT of the prose ¶ link-scent (the readers' :not(.cite-card) selectors) like ExhibitCiteCard.
   // A region cite renders the kind badge over an empty cover TODAY; the baked IIIF/preview crop is Phase 4
   // (ADR-0018) — iiifRegionUrl/iiifThumbUrl exist in render-core but no publish/ step emits `crop` yet, so
@@ -20,12 +20,13 @@
 
   const href = $derived(address(
     cite.kind === "object" ? `#/${cite.slug}/o/${cite.objectId}`
+    : cite.kind === "section" ? `#/${cite.slug}/s/${cite.sectionId}`
     : cite.kind === "region" ? `#/${cite.slug}/a/${cite.noteId}?xywh=${cite.xywh}`
     : cite.kind === "note" ? `#/${cite.slug}/a/${cite.noteId}`
     : `#/${cite.slug}`
   ));
-  const kindLabel = $derived(cite.kind === "object" ? "Object" : cite.kind === "region" ? "Detail" : "Note");
-  const go = $derived(cite.kind === "object" ? "→ open object" : cite.kind === "region" ? "→ open detail" : "→ open note");
+  const kindLabel = $derived(cite.kind === "object" ? "Object" : cite.kind === "section" ? "Section" : cite.kind === "region" ? "Detail" : "Note");
+  const go = $derived(cite.kind === "object" ? "→ open object" : cite.kind === "section" ? "→ open section" : cite.kind === "region" ? "→ open detail" : "→ open note");
   // Region cites show the cropped detail (baked IIIF/preview url); others fall back to the exhibit cover.
   const img = $derived(crop ?? (cite.kind === "region" ? undefined : entry?.cover));
 </script>

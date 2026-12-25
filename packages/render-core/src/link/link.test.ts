@@ -39,14 +39,14 @@ describe("resolveViewerLink — cite projection to the single-shell Viewer route
     // Regression for the grammar bug: parseRoute reads `#/<slug>/a/<id>`; the old `{slug}/#/a/<id>` dropped the noteId.
     expect(resolveViewerLink(t, { viewerBase: "https://host/viewer/" })).toBe(`https://host/viewer/#/main/a/${n2.logicalId}`);
   });
-  it("carries xywh through, and lands a section/exhibit ref on the exhibit (section route not emitted yet)", () => {
+  it("carries xywh through, and lands a section ref on its section", () => {
     expect(resolveViewerLink({ exhibitSlug: "main", noteLogicalId: n2.logicalId, xywh: "1,2,3,4" }, { viewerBase: "https://host/viewer/" })).toBe(`https://host/viewer/#/main/a/${n2.logicalId}?xywh=1,2,3,4`);
-    expect(resolveViewerLink({ exhibitSlug: "main", rangeId: "sec-3" }, { viewerBase: "https://host/viewer/" })).toBe("https://host/viewer/#/main");
+    expect(resolveViewerLink({ exhibitSlug: "main", rangeId: "sec-3" }, { viewerBase: "https://host/viewer/" })).toBe("https://host/viewer/#/main/s/sec-3");
     expect(resolveViewerLink({ exhibitSlug: "main" }, { viewerBase: "https://host/viewer/" })).toBe("https://host/viewer/#/main");
   });
   it("degrades to the durable static-archival anchor when no viewer is configured", () => {
     expect(resolveViewerLink({ exhibitSlug: "main", noteLogicalId: n2.logicalId }, { dataBase: "https://host/lib/" })).toBe(`https://host/lib/main/index.html#note-${n2.logicalId}`);
-    expect(resolveViewerLink({ exhibitSlug: "main", rangeId: "sec-3" }, { dataBase: "https://host/lib/" })).toBe("https://host/lib/main/index.html");
+    expect(resolveViewerLink({ exhibitSlug: "main", rangeId: "sec-3" }, { dataBase: "https://host/lib/" })).toBe("https://host/lib/main/index.html#section-sec-3");
   });
 });
 

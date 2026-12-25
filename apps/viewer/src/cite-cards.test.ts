@@ -18,6 +18,7 @@ describe("splitProseCites (against real renderMarkdown output)", () => {
 
   it("classifies standalone object, note, and region cites", () => {
     expect(cites(`[folio 1r](${VB}#/voynich/o/o1)`)).toEqual([{ kind: "cite", cite: { kind: "object", slug: "voynich", objectId: "o1" }, label: "folio 1r" }]);
+    expect(cites(`[the cipher case](${VB}#/voynich/s/s2)`)).toEqual([{ kind: "cite", cite: { kind: "section", slug: "voynich", sectionId: "s2" }, label: "the cipher case" }]);
     expect(cites(`[a note](${VB}#/bidar/a/n3)`)).toEqual([{ kind: "cite", cite: { kind: "note", slug: "bidar", noteId: "n3" }, label: "a note" }]);
     expect(cites(`[a detail](${VB}#/voynich/a/n9?xywh=pixel:0,0,10,10)`)).toEqual([{ kind: "cite", cite: { kind: "region", slug: "voynich", noteId: "n9", xywh: "pixel:0,0,10,10" }, label: "a detail" }]);
   });

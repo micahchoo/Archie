@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { unzipSync } from "fflate";
 import {
   ZipStreamFilesystem,
@@ -81,6 +81,24 @@ it("streaming zip preserves mixed chunk order and captures buffer bytes at write
 });
 
 describe("ZipStreamFilesystem — write-through streaming zip sink", () => {
+  it("stamps every entry with the archive's one injected time, so equal content gives equal bytes", async () => {
+    const save = async () => {
+      const c = collector();
+      const fs = new ZipStreamFilesystem(c.sink, undefined, new Date(2026, 6, 27, 9, 30, 0));
+      await writeText(fs, "a.txt", "a");
+      vi.setSystemTime(Date.now() + 60_000);
+      await writeText(fs, "b.txt", "b");
+      await fs.finish();
+      return c.bytes();
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      expect(await save()).toEqual(await save());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("entry integrity: a stream-written archive reopens via fromZip with identical contents", async () => {
     const c = collector();
     const fs = new ZipStreamFilesystem(c.sink);
