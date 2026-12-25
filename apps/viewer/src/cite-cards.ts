@@ -6,7 +6,7 @@
 // output — cards silently never formed). Pure + tested against real renderMarkdown output.
 //
 // Phase 4 (ADR-0018): promotion is TYPE-AWARE — `classifyCite` sorts each block cite into the ladder
-// (exhibit / object / note / region), and ProseCites renders each kind with its own card. External /
+// (exhibit / object / section / note / region), and ProseCites renders each kind with its own card. External /
 // cross-library / unknown-slug links stay plain html (a plain link).
 import { classifyCite, type ClassifiedCite } from "@render/core";
 

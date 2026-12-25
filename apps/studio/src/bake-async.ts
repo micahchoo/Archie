@@ -22,6 +22,9 @@ const POOL_MAX = 6;
 interface Pending { resolve: (v: any) => void; reject: (e: Error) => void }
 
 let pool: Worker[] | null = null;
+/** Set once a worker reports `error`. bake-worker.ts catches its own bake failures and posts them, so
+ *  this event means the script itself is broken; retrying would fail again for every image. */
+let poolBroken = false;
 let rr = 0;
 let seq = 0;
 const pending = new Map<number, Pending>();
@@ -44,8 +47,20 @@ export function bakePoolSize(): number {
   return Math.max(1, Math.min(POOL_MAX, navigator.hardwareConcurrency || 4));
 }
 
+/** Stop the pool and reject every waiting bake, so each caller takes its DOM fallback. */
+function abandonPool(error: Error): void {
+  if (poolBroken) return;
+  poolBroken = true;
+  console.warn("bake: worker pool failed, baking on the main thread", error);
+  for (const wk of pool ?? []) wk.terminate();
+  pool = null;
+  const waiting = [...pending.values()];
+  pending.clear();
+  for (const p of waiting) p.reject(error);
+}
+
 function ensurePool(): Worker[] | null {
-  if (!bakeWorkersAvailable()) return null;
+  if (poolBroken || !bakeWorkersAvailable()) return null;
   if (pool) return pool;
   try {
     const size = bakePoolSize();
@@ -58,7 +73,7 @@ function ensurePool(): Worker[] | null {
         if (e.data.kind === "error") p.reject(new Error(e.data.message));
         else p.resolve(e.data);
       };
-      wk.onerror = () => { /* per-call rejection is handled by the timeout-free pending map below */ };
+      wk.onerror = (e) => abandonPool(new Error(`bake worker failed: ${e.message}`));
       return wk;
     });
     return pool;

@@ -358,11 +358,16 @@ class StreamState {
   private readonly cdEntries: CdEntry[] = [];
   /** Entry bytes emitted into the archive so far — the offset of the next entry, then of the central directory. */
   private written = 0;
+  /** One time for the whole archive, so its bytes never depend on how long the export took. */
+  private readonly dt: number;
 
   constructor(
     private readonly sink: ZipSink,
     private readonly limits: ZipFormatLimits = ZIP_FORMAT_LIMITS,
-  ) {}
+    stampedAt: Date = new Date(),
+  ) {
+    this.dt = dosDateTime(stampedAt);
+  }
 
   /**
    * Commit ONE entry into the archive. Chained onto `tail` so — even under concurrent `close()` calls
@@ -380,11 +385,10 @@ class StreamState {
         const offset = this.written; // this entry's local header starts here
         const { nameBytes, flag } = nameAndFlag(path);
         const crc = crc32(bytes);
-        const dt = dosDateTime(new Date());
-        const header = buildLocalHeader(nameBytes, flag, bytes.length, crc, dt, this.limits.maxBytes);
+        const header = buildLocalHeader(nameBytes, flag, bytes.length, crc, this.dt, this.limits.maxBytes);
         this.outbox.push(header, bytes);
         this.written += header.length + bytes.length;
-        this.cdEntries.push({ nameBytes, flag, size: bytes.length, crc, offset, dt });
+        this.cdEntries.push({ nameBytes, flag, size: bytes.length, crc, offset, dt: this.dt });
         await this.drain();
       } catch (e) {
         this.failed = true;
@@ -494,9 +498,10 @@ class StreamDir implements FsDirectory {
 export class ZipStreamFilesystem implements Filesystem {
   private readonly state: StreamState;
   /** `limits` is injectable ONLY so tests can trip the format guard cheaply — production always
-   *  streams under the canonical `ZIP_FORMAT_LIMITS`. */
-  constructor(sink: ZipSink, limits?: ZipFormatLimits) {
-    this.state = new StreamState(sink, limits);
+   *  streams under the canonical `ZIP_FORMAT_LIMITS`. `stampedAt` is the time every entry carries;
+   *  it defaults to now. */
+  constructor(sink: ZipSink, limits?: ZipFormatLimits, stampedAt?: Date) {
+    this.state = new StreamState(sink, limits, stampedAt);
   }
   async root(): Promise<FsDirectory> {
     return new StreamDir(this.state, "");

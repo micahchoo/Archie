@@ -5,7 +5,7 @@
 // `![](url)`, markdown links `[label](url)`, and inline `<img|audio|video src>`. Non-media links
 // (web pages) stay in the prose.
 
-import { VIDEO_EXT } from "../model/model.js";
+import { SOUND_EXT, VIDEO_EXT } from "../model/model.js";
 
 export type NoteMediaKind = "image" | "audio" | "video";
 export interface NoteMediaItem {
@@ -31,7 +31,7 @@ export interface NoteContent {
 
 const EXT: Record<NoteMediaKind, RegExp> = {
   image: /\.(?:jpe?g|png|gif|webp|avif|svg|bmp)(?:[?#]|$)/i,
-  audio: /\.(?:mp3|wav|m4a|ogg|oga|aac|flac)(?:[?#]|$)/i,
+  audio: SOUND_EXT,
   video: VIDEO_EXT,
 };
 

@@ -74,8 +74,7 @@ export interface ViewerLinkOptions {
  * `{slug}/#/a/<id>` grammar is the FROZEN stored `archie:` form (it round-trips and lives in users'
  * logs — never change it). This projector instead emits the route grammar `parseRoute` consumes, via
  * `routeToHash`, so the two can't drift (the old projection emitted the dead per-exhibit-page form,
- * dropping the noteId in the single-shell router). A section ref currently lands on the whole exhibit:
- * rangeId is not yet mapped to the `/s/<sectionId>` route (ADR-0021). With no viewerBase, degrades
+ * dropping the noteId in the single-shell router). With no viewerBase, degrades
  * to the durable static-archival anchor `{dataBase}{slug}/index.html#note-<id>` (ADR-0014) — always
  * present in the published tree.
  */
@@ -86,12 +85,15 @@ export function resolveViewerLink(target: LinkTarget, opts: ViewerLinkOptions = 
         ? { view: "exhibit", slug: target.exhibitSlug, noteId: target.noteLogicalId, ...(target.xywh !== undefined ? { xywh: target.xywh } : {}) }
         : target.objectId !== undefined
           ? { view: "exhibit", slug: target.exhibitSlug, objectId: target.objectId }
-          : { view: "exhibit", slug: target.exhibitSlug };
+          : target.rangeId !== undefined
+            ? { view: "exhibit", slug: target.exhibitSlug, sectionId: target.rangeId }
+            : { view: "exhibit", slug: target.exhibitSlug };
     return `${opts.viewerBase}${routeToHash(route)}`;
   }
   const page = `${opts.dataBase ?? ""}${target.exhibitSlug}/index.html`;
   if (target.noteLogicalId !== undefined) return `${page}#note-${target.noteLogicalId}`;
   if (target.objectId !== undefined) return `${page}#object-${target.objectId}`;
+  if (target.rangeId !== undefined) return `${page}#section-${target.rangeId}`;
   return page;
 }
 
@@ -99,17 +101,17 @@ export function resolveViewerLink(target: LinkTarget, opts: ViewerLinkOptions = 
 //
 // The render-mode mapping is a function of
 // the cite TYPE, so the viewer first needs the type. classifyCite reads a RESOLVED viewer href (the
-// publish-time rewrite output) — both the live SPA route (`#/<slug>[/a/<id>?xywh | /o/<id>]`) and the
-// static-archival fallback (`…/<slug>/index.html[#note-<id> | #object-<id>]`). A section cite folds to
-// `exhibit` (resolveViewerLink does not emit the section route yet). An href whose slug isn't
-// known, or any external/cross-library link, is `external` (→ plain link).
+// publish-time rewrite output) — both the live SPA route (`#/<slug>[/a/<id>?xywh | /o/<id> | /s/<id>]`) and the
+// static-archival fallback (`…/<slug>/index.html[#note-<id> | #object-<id> | #section-<id>]`). An href
+// whose slug isn't known, or any external/cross-library link, is `external` (→ plain link).
 
-export type CiteKind = "exhibit" | "object" | "note" | "region" | "external";
+export type CiteKind = "exhibit" | "object" | "section" | "note" | "region" | "external";
 
 export interface ClassifiedCite {
   kind: CiteKind;
   slug?: string;
   objectId?: string;
+  sectionId?: string;
   noteId?: string;
   /** Present only for `region` — a note cite carrying a sub-region selector. */
   xywh?: string;
@@ -128,11 +130,12 @@ export function classifyCite(href: string, knownSlugs: ReadonlySet<string>): Cla
           : { kind: "note", slug: route.slug, noteId: route.noteId };
       }
       if (route.objectId !== undefined) return { kind: "object", slug: route.slug, objectId: route.objectId };
+      if (route.sectionId !== undefined) return { kind: "section", slug: route.slug, sectionId: route.sectionId };
       return { kind: "exhibit", slug: route.slug };
     }
     return { kind: "external" };
   }
-  // Static-archival fallback: `…/<slug>/index.html[#note-<id> | #object-<id>]`.
+  // Static-archival fallback: `…/<slug>/index.html[#note-<id> | #object-<id> | #section-<id>]`.
   const anchor = hashAt !== -1 ? href.slice(hashAt + 1) : "";
   const pathPart = hashAt !== -1 ? href.slice(0, hashAt) : href;
   const m = pathPart.match(/\/([a-z0-9_-]+)\/(?:index\.html)?$/i);
@@ -140,6 +143,7 @@ export function classifyCite(href: string, knownSlugs: ReadonlySet<string>): Cla
     const slug = m[1]!;
     if (anchor.startsWith("note-")) return { kind: "note", slug, noteId: anchor.slice("note-".length) };
     if (anchor.startsWith("object-")) return { kind: "object", slug, objectId: anchor.slice("object-".length) };
+    if (anchor.startsWith("section-")) return { kind: "section", slug, sectionId: anchor.slice("section-".length) };
     return { kind: "exhibit", slug };
   }
   return { kind: "external" };

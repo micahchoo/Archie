@@ -30,6 +30,7 @@
 //   catching it would need operation counting rather than timing.
 import { describe, it, expect } from "vitest";
 import { AnnotationSession } from "../session/session.js";
+import { projectHeads, headsByLogicalId } from "./heads.js";
 import { asClientId, type LogicalId } from "../wadm/brand.js";
 
 function seed(n: number) {
@@ -73,7 +74,14 @@ describe("HeadIndex scaling gate — an edit must not rebuild the projection", (
     const target = ids[Math.floor(N / 2)]!;
 
     const onePass = singlePassMs(log, target);
-    // The work the session does per edit, including both reads the Studio performs after one.
+    // The work the OLD path did per edit: heads() projected, conflicts() grouped again. Measured only
+    // to report the margin — the assertion below uses the much tighter one-pass bound.
+    // Do not drop it as unused: without it the growth test below failed most runs (measured).
+    const fullProjection = medianMs(15, () => {
+      projectHeads(log);
+      headsByLogicalId(log);
+    });
+    // The work the CURRENT path does per edit, including both reads the Studio performs after one.
     let i = 0;
     const perEdit = medianMs(15, () => {
       s.editNote(target, { body: { type: "TextualBody", value: `e${i++}` } });
@@ -84,6 +92,7 @@ describe("HeadIndex scaling gate — an edit must not rebuild the projection", (
     // Guard the guard: if the baseline is immeasurably small the ratio is meaningless, so make sure
     // there is a real signal to compare against before trusting the assertion below.
     expect(onePass).toBeGreaterThan(0.02);
+    expect(fullProjection).toBeGreaterThan(onePass); // sanity: a projection is dearer than one pass
     expect(perEdit).toBeLessThan(onePass * 0.5);
   });
 

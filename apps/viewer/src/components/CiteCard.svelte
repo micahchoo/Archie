@@ -1,10 +1,10 @@
 <script lang="ts">
   import { useViewerAddress } from "../viewer-address-context.js";
   const address = useViewerAddress();
-  // A typed cite preview for the non-exhibit ladder rungs (object / note / region) — ADR-0018 Phase 4.
+  // A typed cite preview for the non-exhibit ladder rungs (object / section / note / region) — ADR-0018 Phase 4.
   // Sibling to ExhibitCiteCard (which keeps the exhibit cover card). Links via the slug-qualified hash
   // router so a click routes in-app (ViewerShell listens on hashchange): object → #/<slug>/o/<id>,
-  // note → #/<slug>/a/<id>, region → #/<slug>/a/<id>?xywh=…. Carries the load-bearing `cite-card` class
+  // section → #/<slug>/s/<id>, note → #/<slug>/a/<id>, region → #/<slug>/a/<id>?xywh=…. Carries the load-bearing `cite-card` class
   // so it opts OUT of the prose ¶ link-scent (the readers' :not(.cite-card) selectors) like ExhibitCiteCard.
   // A region cite shows only its kind badge.
   import { routeToHash, type ClassifiedCite, type ExhibitsJson } from "@render/core";
@@ -16,8 +16,8 @@
   } = $props();
 
   const href = $derived(address(routeToHash({ ...cite, view: "exhibit", slug: cite.slug ?? "" })));
-  const kindLabel = $derived(cite.kind === "object" ? "Object" : cite.kind === "region" ? "Detail" : "Note");
-  const go = $derived(cite.kind === "object" ? "→ open object" : cite.kind === "region" ? "→ open detail" : "→ open note");
+  const kindLabel = $derived(cite.kind === "object" ? "Object" : cite.kind === "section" ? "Section" : cite.kind === "region" ? "Detail" : "Note");
+  const go = $derived(cite.kind === "object" ? "→ open object" : cite.kind === "section" ? "→ open section" : cite.kind === "region" ? "→ open detail" : "→ open note");
   const img = $derived(cite.kind === "region" ? undefined : entry?.cover);
 </script>
 

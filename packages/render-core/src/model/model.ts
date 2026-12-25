@@ -12,7 +12,7 @@ import type { ExhibitId, LibraryId, ObjectId } from "../wadm/brand.js";
 /** Media kind of an Object (CONTEXT: image / audio / video). */
 export type MediaType = "image" | "sound" | "video";
 
-const SOUND_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)(?:[?#]|$)/i;
+export const SOUND_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)(?:[?#]|$)/i;
 export const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv)(?:[?#]|$)/i;
 
 /** Infer an Object's MediaType from its source URL (+ optional MIME). Unknown → "image" (the v1

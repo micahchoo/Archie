@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { citationFor, cslItemFor, citationText, cslName, yearOf } from "./citation.js";
+import { citationFor, cslItemFor, citationText, cslName, yearOf, bibtexText } from "./citation.js";
 import type { RightsFields } from "../model/model.js";
 
 // V102 (Archie-3ea1). The CSL item is the part that must be RIGHT — it is the interchange format a
@@ -128,5 +128,17 @@ describe("citationText", () => {
   it("is built FROM the CSL item, so the two cannot disagree", () => {
     const { csl, text } = citationFor({ title: "f1r", rights: voynich });
     expect(text).toBe(citationText(csl));
+  });
+});
+
+describe("bibtexText", () => {
+  it("groups an institutional author in braces BibTeX reads, not printed ones", () => {
+    const bib = bibtexText({ id: "x", type: "graphic", title: "f1r", author: [{ family: "Yale University" }] });
+    expect(bib).toContain("author = {{Yale University}}");
+  });
+
+  it("still escapes special characters inside each author name", () => {
+    const bib = bibtexText({ id: "x", type: "graphic", title: "f1r", author: [{ family: "Rare Book & Manuscript Library" }, { given: "A_da", family: "Lovelace" }] });
+    expect(bib).toContain("author = {{Rare Book \\& Manuscript Library} and A\\_da Lovelace}");
   });
 });

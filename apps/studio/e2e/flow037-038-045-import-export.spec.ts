@@ -47,7 +47,7 @@ test("FLOW-038 imports a W3C annotation file onto the selected image", async ({ 
   await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText("WADM baseline note", { timeout: 15_000 });
 });
 
-test("FLOW-045 downloads a single HTML file that opens and contains the library reader", async ({ page, context }) => {
+test("FLOW-045 downloads a single HTML file that opens and contains the library reader", async ({ page, context }, testInfo) => {
   await openLocalArticle(page);
   await expect(page.locator('[data-action="export-a-copy"]')).toBeVisible();
   await page.locator('[data-action="export-a-copy"]').click();
@@ -56,8 +56,9 @@ test("FLOW-045 downloads a single HTML file that opens and contains the library 
     page.waitForEvent("download", { timeout: 30_000 }),
     dialog.locator('[data-export="single-file"]').click(),
   ]);
-  const path = await download.path();
-  expect(path).toBeTruthy();
+  // Playwright's own temp path has no extension, so Chromium would show the source instead of the page.
+  const path = testInfo.outputPath("library.html");
+  await download.saveAs(path);
   const filePage = await context.newPage();
   await filePage.goto(`file://${path}`);
   const reader = filePage.locator("archie-viewer");
