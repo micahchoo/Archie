@@ -8,8 +8,8 @@
 //! The GNOME 49 runtime ships BOTH (`/usr/bin/ffmpeg` 7.1.3 and `gst-launch-1.0`, both measured
 //! present 2026-07-27). ffmpeg wins on one property that matters here: `-progress pipe:1` is a
 //! documented machine-readable `key=value` stream, whereas scraping progress out of `gst-launch-1.0`
-//! means parsing human log lines or linking gstreamer-rs into the binary (a heavy build dependency
-//! for a crate whose whole design is "logic-light", see Cargo.toml). We shell out; we do not link.
+//! means parsing human log lines or linking gstreamer-rs into the binary (a heavy build
+//! dependency). We shell out; we do not link.
 //!
 //! ── THE RUNTIME CODEC FINDING, MEASURED (2026-07-27) ──────────────────────────────────────────────
 //! The base `org.gnome.Platform//49` runtime canNOT do H.264 — neither direction:
@@ -19,9 +19,7 @@
 //!
 //! The base libavcodec's DT_NEEDED list has **28** entries — libvpx, libaom, libopus, libSvtAv1Enc,
 //! and also libdav1d, librsvg, libjxl, libmp3lame, libtheora, libvorbis, libwebp, libva and more —
-//! but **no libx264 and no libx265**. (An earlier version of this note said the list was those four
-//! "and NOTHING else". That was wrong and would mislead anyone who diffs it; the no-libx264
-//! conclusion it supported is correct, and re-measured 2026-07-27.) Its build config carries
+//! but **no libx264 and no libx265**. Its build config carries
 //! `--disable-decoder='h264,hevc,vc1,vvc'` and no `--enable-libx264`. H.264 arrives through the
 //! `org.freedesktop.Platform.codecs-extra` extension, which ships a REPLACEMENT libavcodec at the
 //! same soname whose DT_NEEDED does add libx264/libx265.
@@ -58,8 +56,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 /// Progress events ride one global event name; each payload carries its `jobId` so a listener can
-/// filter. No JS code subscribes at present: apps/studio/src/video-transcode.ts awaits only the
-/// `video_transcode` result.
+/// filter. No frontend listener is attached: Studio shows no transcode progress.
 pub const PROGRESS_EVENT: &str = "archie://video-transcode-progress";
 
 /// The encoder binary. Absolute-path lookup is deliberately NOT done here: on Flatpak `/usr/bin`
@@ -95,7 +92,7 @@ pub struct TranscodeRequest {
     pub output: String,
     /// `"h264"` (MP4/AAC) or `"vp9"` (WebM/Opus). See `build_args`.
     pub codec: String,
-    /// Cap on the SHORT edge in the sense of "height"; downscale-only (a smaller source is untouched).
+    /// Cap on the output HEIGHT in pixels, whatever the orientation; downscale-only (a smaller source is untouched).
     pub max_height: u32,
     /// Constant-quality parameter. Scale differs per codec — 23 is a sane H.264 default, 33 for VP9.
     pub crf: u8,
@@ -373,7 +370,6 @@ pub fn parse_capabilities(encoders: &str, decoders: &str, version: Option<String
         aac: has(encoders, "aac"),
         opus: has(encoders, "libopus"),
         h264_decode: has(decoders, "h264"),
-        ..Default::default()
     }
 }
 
@@ -588,11 +584,19 @@ dup_frames=0\ndrop_frames=0\nspeed=16.2x\nprogress=end\n";
     #[test]
     fn out_time_is_read_in_MICROseconds_from_out_time_us_not_out_time_ms() {
         // The measured 3.000 s block carries out_time_us=3000000 AND out_time_ms=3000000 — ffmpeg's
-        // `_ms` field is a misnomer. If a future edit switches the key, this catches it: reading
-        // `out_time_ms` as milliseconds would make this 3_000_000_000.
+        // `_ms` field is a misnomer. That block guards the unit; the second block, where the two keys
+        // differ, guards which key is read.
         let mut p = ProgressParser::new();
         let e = PROGRESS_BLOCK.lines().filter_map(|l| p.push(l, "j")).next().expect("one event");
         assert_eq!(e.out_time_us, 3_000_000, "3.000 s must be 3e6 microseconds");
+
+        let mut p = ProgressParser::new();
+        let e = ["out_time_us=3000000", "out_time_ms=999", "progress=end"]
+            .iter()
+            .filter_map(|l| p.push(l, "j"))
+            .next()
+            .expect("one event");
+        assert_eq!(e.out_time_us, 3_000_000, "reads out_time_us, not out_time_ms");
     }
 
     #[test]
