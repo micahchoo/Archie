@@ -14,7 +14,8 @@ async function openAv(page: import('@playwright/test').Page, kind: 'audio' | 'vi
   const fixtureDir = mkdtempSync(`${tmpdir()}/archie-av-${kind}-`);
   const wavPath = `${fixtureDir}/clip.wav`;
   if (kind === 'audio') writeFileSync(wavPath, makeWav(32_000));
-  else execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=320x240:d=2', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', `${fixtureDir}/clip.mp4`]);
+  // `-t`, not `-shortest`: the silence never ends, and `-shortest` cuts it anywhere from 2 to 4 s.
+  else execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=320x240:d=2', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', `${fixtureDir}/clip.mp4`]);
   await page.goto('/studio/');
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
   await page.getByText('From a media folder', { exact: true }).click();
@@ -123,7 +124,9 @@ test('STU-ANN-014B video timeline exists and seeks', async ({ page }) => {
   const track = timeline.locator('.vt-track');
   const box = await track.boundingBox();
   if (!box) throw new Error('video timeline has no geometry');
-  await page.mouse.click(box.x + box.width * .5, box.y + box.height * .5);
+  await expect(track.locator('.vt-playhead')).toBeAttached(); // the length is known, so a click can seek
+  // Not the middle: a click lands on a whole pixel, and half of this 2 s clip rounds down to 0:00.
+  await page.mouse.click(box.x + box.width * .75, box.y + box.height * .5);
   await expect(page.locator('.clock')).toHaveText('0:01');
 });
 

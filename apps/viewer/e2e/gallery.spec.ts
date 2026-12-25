@@ -33,10 +33,9 @@ test.describe("the gallery", () => {
     expect(local, "the seed's local cover should be anchored under /published/").toBeTruthy();
 
     // Anchored is not the same as loading — assert the bytes actually decoded.
-    const decoded = await page.locator(`img.cover[src="${local}"]`).evaluate(
+    await expect.poll(() => page.locator(`img.cover[src="${local}"]`).evaluate(
       (e) => (e as HTMLImageElement).complete && (e as HTMLImageElement).naturalWidth > 0,
-    );
-    expect(decoded, `${local} did not decode`).toBe(true);
+    ), { message: `${local} did not decode` }).toBe(true);
   });
 
   test("search reaches images as well as exhibits (V6)", async ({ page }) => {
