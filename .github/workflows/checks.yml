@@ -384,6 +384,10 @@ jobs:
       - name: Install Playwright Chromium (+ OS deps)
         run: pnpm exec playwright install --with-deps chromium
 
+      # The video specs make their sample clip with ffmpeg, and the runner image does not ship it.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Studio navigation e2e
         run: pnpm --filter @archie/studio run e2e
 

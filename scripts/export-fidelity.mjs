@@ -168,7 +168,10 @@ async function main() {
     // sibling worktree's range — the exact false-green shape of [[viewer-e2e-shared-port]]). So ask
     // the OS for a free port and pin it: `strictPort` turns a lost race into a loud EADDRINUSE
     // rather than a quiet hop onto someone else's server.
-    server: { port: await freePort(), strictPort: true, fs: { allow: [REPO] } },
+    // `host` must match the address below: the default, `localhost`, can be the IPv6 loopback alone.
+    server: { host: "127.0.0.1", port: await freePort(), strictPort: true, fs: { allow: [REPO] } },
+    // Without this, a cold start scans every page under scripts/, and the probes import Studio's packages.
+    optimizeDeps: { entries: ["export-fidelity.html"] },
   });
   await server.listen();
   const port = server.httpServer.address().port;
