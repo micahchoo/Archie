@@ -23,8 +23,6 @@ import type { OverlayViewerLike } from "./overlay-core.js";
 import type { SelectionId } from "./surface.js";
 import { guardImageDimensions, MAX_DECODE_DIM, type ImageGuardResult } from "./image-cap.js";
 
-/** Plain fit (no sidebar reservation) — used when the adapter supplies no fit options (donor: mount.ts:28). */
-
 /**
  * The read-only subset of MountSurface: load/select annotations, fit a region, subscribe to selection,
  * tear down. NO setDrawingEnabled/onCreate/onUpdate/onDelete/draw-tools (ADR-0019: editing stays in Studio).
@@ -54,8 +52,6 @@ export interface ReadOnlyMountOptions {
  source: string;
  /** Structured tile-source descriptor (an xyz map / dzi pyramid) — classifies the surface (DESIGN.md). */
  tileSource?: TileSourceDescriptor;
- /** The canvas IRI annotations TARGET (defaults to the loaded image url). */
- canvasId?: string;
  /** Fired on user selection. */
  onSelect?: (id: SelectionId | null) => void;
 /** Accessible-name source for an overlay shape (P0-6). */
@@ -155,7 +151,7 @@ export function wireReadOnlySurface(
   if (id !== null) fitBounds(id);
  };
 
- // The overlay is the hit-test source for region shapes: a shape click (or background → null) flows
+ // The overlay is the hit-test source for region shapes: a shape click or key activation flows
  // here. One subscription to the overlay.
  overlay.onSelect(emitSelect);
 

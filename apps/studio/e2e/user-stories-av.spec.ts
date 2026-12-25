@@ -2,42 +2,18 @@ import { test, expect } from '@playwright/test';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
-
-const CORE_URL = `/studio/@fs${resolve(process.cwd(), '../../packages/render-core/src/index.ts')}`;
-
-async function persistedTargets(page: import('@playwright/test').Page): Promise<any[]> {
-  return page.evaluate(async (coreUrl) => {
-    const slug = location.hash.split('/')[1] ?? '';
-    const store = await import('/studio/src/store.ts');
-    const core = await import(/* @vite-ignore */ coreUrl);
-    const dir = await store.openExhibitAnnotationsDir(slug);
-    if (!dir) throw new Error(`annotation directory unavailable for ${slug}`);
-    const session = await core.AnnotationSession.load(dir, 'av-verifier');
-    return session.notes().map((n: any) => ({ body: n.body, target: n.target }));
-  }, CORE_URL);
-}
+import { persistedTargets } from './persisted-targets.js';
+import { makeWav } from './wav.js';
 
 function seconds(value: string): number {
   const [minutes, sec] = value.split(':').map(Number);
   return minutes * 60 + sec;
 }
 
-function makeWav(): Buffer {
-  const samples = 32000;
-  const data = Buffer.alloc(samples * 2);
-  const h = Buffer.alloc(44);
-  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVE', 8);
-  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
-  h.writeUInt32LE(8000, 24); h.writeUInt32LE(16000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
-  h.write('data', 36); h.writeUInt32LE(data.length, 40);
-  return Buffer.concat([h, data]);
-}
-
 async function openAv(page: import('@playwright/test').Page, kind: 'audio' | 'video') {
   const fixtureDir = mkdtempSync(`${tmpdir()}/archie-av-${kind}-`);
   const wavPath = `${fixtureDir}/clip.wav`;
-  if (kind === 'audio') writeFileSync(wavPath, makeWav());
+  if (kind === 'audio') writeFileSync(wavPath, makeWav(32_000));
   else execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=320x240:d=2', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', `${fixtureDir}/clip.mp4`]);
   await page.goto('/studio/');
   await page.getByRole('button', { name: /New exhibit/ }).first().click();

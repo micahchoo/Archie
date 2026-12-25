@@ -100,11 +100,6 @@ design/_*
 # ─────────────────────────────────────────────────────────────
 # Project-local, intentionally untracked (do not commit)
 # ─────────────────────────────────────────────────────────────
-# bidar example — removed from Studio examples, kept locally (2026-06-09)
-apps/studio/src/bidar.ts
-scripts/import-bidar.mjs
-docs/screenshots/auto/viewer-bidar.desktop.png
-
 # Prior-art reference clones. CLAUDE.md sanctions `Archie/Prior Art` as a location for them
 # (alongside the siblings at Annotators/Image/), and they are NESTED GIT REPOS — `freecut` alone is
 # 52MB with its own .git. Committing one would add a broken half-submodule, not a directory.

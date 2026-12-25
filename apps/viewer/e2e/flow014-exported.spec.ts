@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { mountEmbed } from "./offline.js";
 
 test("FLOW-014 opens the exact ZIP exported by Studio and shows its authored note", async ({ page }) => {
   const zipPath = "/tmp/archie-flow014-exported.archie.zip";
@@ -13,10 +14,7 @@ test("FLOW-014 opens the exact ZIP exported by Studio and shows its authored not
   }
   expect(note, "Studio export contains an authored note").not.toBe("");
 
-  await page.goto("./");
-  await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-  await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-  const viewer = page.locator("archie-viewer");
+  const viewer = await mountEmbed(page);
   await viewer.evaluate(async (el, bytes) => {
     await (el as HTMLElement & { openFile(file: File): Promise<void> }).openFile(
       new File([new Uint8Array(bytes as number[])], "studio-export.archie.zip"),

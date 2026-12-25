@@ -20,7 +20,6 @@ import {
   appendUndeleteSection,
   resolveSectionConflict,
   projectSections,
-  toWorkingSections,
   type SectionLog,
   type SectionKey,
 } from "./structure.js";
@@ -343,7 +342,7 @@ describe("projection — ordered working Section[] with tolerance (#5)", () => {
     const { log, orders } = trio();
     const proj = projectSections(log, liveIds);
     expect(proj.sections.map((p) => p.order)).toEqual(orders); // the row exposes the head's order key
-    expect(toWorkingSections(proj)).toEqual([
+    expect(proj.sections.map((p) => p.section)).toEqual([
       { id: "sa", title: "SA", objectId: "o1" },
       { id: "sb", title: "SB", objectId: "o1" },
       { id: "sc", title: "SC", objectId: "o1" },

@@ -19,19 +19,13 @@
 //
 // PORT: never reused, and the server FAILS on a taken port — a reused server silently drives another
 // worktree's bytes (.claude/rules/viewer-e2e-shared-port.md).
-import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
 import fs from "node:fs";
 import path from "node:path";
+import { arg } from "../lib/args.mjs";
 import { launchBrowser } from "../lib/driver.mjs";
+import { rewriteOrigin, serve, sr, q } from "../lib/published-tree.mjs";
 import { treeRssBytes } from "./harness.mjs";
 
-const arg = (name, fallback) => {
-  const i = process.argv.indexOf(`--${name}`);
-  if (i !== -1 && process.argv[i + 1]) return process.argv[i + 1];
-  if (fallback !== undefined) return fallback;
-  throw new Error(`missing --${name}`);
-};
 const DIR = path.resolve(arg("dir"));
 const PORT = Number(arg("port"));
 const SLUG = arg("slug");
@@ -51,39 +45,11 @@ const ANNOTATED = WORK && fs.existsSync(path.join(WORK, "annotated.json"))
 const LIBRARY = WORK && fs.existsSync(path.join(WORK, "library.json"))
   ? JSON.parse(fs.readFileSync(path.join(WORK, "library.json"), "utf8"))
   : null;
-/** publish-flows.svelte.ts:195 — the longer edge above which a master gets a DZI pyramid. */
+/** `TILE_MIN_EDGE` in apps/studio/src/archive-probe.ts — the longer edge above which a master gets a DZI pyramid. */
 const TILE_MIN_EDGE = 4096;
 
 const results = [];
 const record = (ok, label, detail) => { results.push({ ok, label, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${label} — ${detail}`); };
-
-const MIME = {
-  ".html": "text/html", ".js": "text/javascript", ".json": "application/json",
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
-  ".svg": "image/svg+xml", ".txt": "text/plain", ".xml": "application/xml", ".css": "text/css",
-  ".dzi": "application/xml", ".tif": "image/tiff",
-};
-
-/** A BARE static server — the floor a GitHub Pages / S3 host offers. */
-function serve(rootDir, port) {
-  const server = createServer(async (req, res) => {
-    let rel = decodeURIComponent((req.url ?? "/").split("?")[0]);
-    if (rel.endsWith("/")) rel += "index.html";
-    const file = path.join(rootDir, rel);
-    if (!file.startsWith(rootDir)) { res.writeHead(403).end(); return; }
-    try {
-      const buf = await readFile(file);
-      res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream" }).end(buf);
-    } catch { res.writeHead(404, { "content-type": "text/plain" }).end("not found"); }
-  });
-  return new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(port, "127.0.0.1", () => resolve(() => new Promise((r) => server.close(() => r()))));
-  });
-}
-
-const sr = "document.querySelector('archie-viewer')?.shadowRoot";
-const q = (sel) => `${sr}?.querySelectorAll(${JSON.stringify(sel)}).length ?? 0`;
 
 async function main() {
   const origin = `http://127.0.0.1:${PORT}/`;
@@ -97,20 +63,12 @@ async function main() {
     const page = await browser.newPage();
 
     // A published tree's canvas ids and `tileSource.filesPath` are ABSOLUTE at the deploy base
-    // (site.ts:536) — serving it at 127.0.0.1 leaves those pointers aimed at the real host, and the
-    // first run of the sibling harness scored a green TILED off tiles fetched from the LIVE site.
+    // (publishLibrary's filesPath stamp in site.ts) — serving it at 127.0.0.1 leaves those pointers
+    // aimed at the real host, and the first run of the sibling harness scored a green TILED off tiles
+    // fetched from the LIVE site.
     // `--rewrite-origin` serves those from the LOCAL tree, so a file the artifact does not carry 404s
     // here instead of being quietly satisfied by a host.
-    if (ORIGIN_REWRITE) {
-      await page.route(`${ORIGIN_REWRITE}**`, async (route) => {
-        const rel = decodeURIComponent(route.request().url().slice(ORIGIN_REWRITE.length).split("?")[0]);
-        const file = path.join(DIR, rel.endsWith("/") || rel === "" ? `${rel}index.html` : rel);
-        if (!file.startsWith(DIR)) { await route.fulfill({ status: 403, body: "" }); return; }
-        try {
-          await route.fulfill({ status: 200, contentType: MIME[path.extname(file)] ?? "application/octet-stream", body: await readFile(file) });
-        } catch { await route.fulfill({ status: 404, contentType: "text/plain", body: "not found" }); }
-      });
-    }
+    if (ORIGIN_REWRITE) await rewriteOrigin(page, ORIGIN_REWRITE, DIR);
 
     const served = [];
     page.on("response", (r) => { if (r.status() >= 200 && r.status() < 300) served.push(r.url()); });
@@ -170,8 +128,8 @@ async function main() {
     // by stepping is the fallback, and it was also how this first went wrong: the search read the
     // region count with NO settle after the canvas painted, got 0 on the one annotated object in the
     // exhibit, and then stepped past it through 49 unannotated ones — reporting "found NO region
-    // overlays" against a tree that demonstrably carries three. `probe-dom.mjs` printed the subject
-    // (regions appear by t+300 ms) and that is what settled it. Naming the object removes the race
+    // overlays" against a tree that demonstrably carries three. Printing the subject
+    // (regions appear by t+300 ms) is what settled it. Naming the object removes the race
     // AND the ambiguity: a failure now means the overlay did not draw, not that we looked elsewhere.
     let regionObj = "?", regions = 0;
     const known = ANNOTATED.filter((a) => a.slug === SLUG).map((a) => a.objectId);

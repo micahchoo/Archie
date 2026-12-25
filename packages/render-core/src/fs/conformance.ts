@@ -4,6 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import type { Filesystem } from "./seam.js";
+import { readBytes, readText } from "./test-read.js";
 
 async function expectFailure(op: () => unknown | Promise<unknown>): Promise<void> {
   let failed = false;
@@ -33,13 +34,6 @@ export async function seedWritableFs(fs: Filesystem, files: SeedFiles): Promise<
   return fs;
 }
 
-async function readAt(fs: Filesystem, path: string): Promise<ArrayBuffer> {
-  const parts = path.split("/");
-  let dir = await fs.root();
-  for (const p of parts.slice(0, -1)) dir = await dir.getDirectory(p);
-  return (await dir.getFile(parts[parts.length - 1]!)).readable();
-}
-
 /**
  * Register the READ-ONLY applicable subset of the conformance suite for a backend factory that
  * opens over pre-existing content (`HttpFilesystem` can't be seeded by writes — a published tree
@@ -59,12 +53,12 @@ export function runReadConformance(
   describe(`Filesystem read conformance: ${name}`, () => {
     it("reads a string-seeded file to a readable ArrayBuffer", async () => {
       const fs = await makeFs({ "a.txt": "hello world" });
-      expect(new TextDecoder().decode(await readAt(fs, "a.txt"))).toBe("hello world");
+      expect(await readText(fs, "a.txt")).toBe("hello world");
     });
 
     it("reads seeded bytes byte-for-byte", async () => {
       const fs = await makeFs({ "b.bin": new Uint8Array([1, 2, 3, 250]) });
-      expect(Array.from(new Uint8Array(await readAt(fs, "b.bin")))).toEqual([1, 2, 3, 250]);
+      expect(Array.from(await readBytes(fs, "b.bin"))).toEqual([1, 2, 3, 250]);
     });
 
     it("getFile() returns a File mirroring name and size", async () => {
@@ -77,7 +71,7 @@ export function runReadConformance(
 
     it("reads a file nested under directories", async () => {
       const fs = await makeFs({ "x/y/z.json": '{"ok":true}' });
-      expect(new TextDecoder().decode(await readAt(fs, "x/y/z.json"))).toBe('{"ok":true}');
+      expect(await readText(fs, "x/y/z.json")).toBe('{"ok":true}');
     });
 
     it("size() reports the seeded byte length (Archie-623e capability 2)", async () => {
@@ -93,8 +87,8 @@ export function runReadConformance(
 
     it("a missing file is observably absent (the read chain fails; it never reads as empty)", async () => {
       const fs = await makeFs({ "present.txt": "here" });
-      await expectFailure(() => readAt(fs, "missing.txt"));
-      await expectFailure(() => readAt(fs, "no-dir/missing.txt"));
+      await expectFailure(() => readBytes(fs, "missing.txt"));
+      await expectFailure(() => readBytes(fs, "no-dir/missing.txt"));
     });
   });
 }
@@ -160,17 +154,6 @@ export function runConformance(name: string, makeFs: () => Filesystem): void {
       await w.write(new Uint8Array([1, 2, 3, 4, 5]).buffer);
       await w.close();
       expect(await (await root.getFile("sz.bin")).size()).toBe(5);
-    });
-
-    it("resolveUrl is OPTIONAL — absent, or resolves to a URL string (Archie-623e capability 3)", async () => {
-      const root = await (makeFs()).root();
-      await (await (await root.getFile("r.txt", { create: true })).writable()).close();
-      const f = await root.getFile("r.txt");
-      if (f.resolveUrl === undefined) {
-        expect(f.resolveUrl).toBeUndefined(); // memory/zip: callers fall back to a blob: URL
-      } else {
-        expect(typeof (await f.resolveUrl())).toBe("string"); // tauri: a convertFileSrc asset:// URL
-      }
     });
 
     it("creates nested directories and reads a file back", async () => {

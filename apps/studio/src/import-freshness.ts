@@ -48,9 +48,7 @@ export function freshnessBadgeText(freshness: ImportFreshness | null | undefined
   return `+${freshness.delta} since your last import`;
 }
 
-// --- localStorage persistence (app-local watermark; same try/catch idiom as App.svelte's
-// IDENTITY_KEY / FIRST_ADD_KEY — private mode / disabled storage degrades to "no watermark", never
-// throws) — now via persisted.ts's readJson/writeJson (Archie-3148) ---
+// Private mode or disabled storage reads as "no watermark" (persisted.ts).
 const KEY = (slug: string) => `archie.importFreshness.v1.${slug}`;
 
 export function loadImportFreshness(slug: string): ImportFreshness | null {

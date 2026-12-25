@@ -4,13 +4,10 @@
 //       [--corpus /mnt/Ghar/archie-accept-c74e/corpus] [--work /mnt/Ghar/archie-accept-c74e/work]
 import fs from "node:fs";
 import path from "node:path";
+import { arg } from "../lib/args.mjs";
 import { startSink, walkTree } from "./sink.mjs";
 import { runPage } from "./harness.mjs";
 
-const arg = (name, fallback) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
-};
 const ROOT = arg("root", "/mnt/Ghar/archie-accept-c74e");
 const CORPUS = path.resolve(arg("corpus", path.join(ROOT, "corpus")));
 const WORK = path.resolve(arg("work", path.join(ROOT, "work")));

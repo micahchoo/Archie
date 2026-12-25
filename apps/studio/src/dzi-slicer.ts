@@ -4,11 +4,9 @@
 // image, reusing render-core's OWNED DZI math + url scheme so the WRITE side (here) and the READ side
 // stay in lockstep — one source of truth for the level/col/row/ext grammar.
 //
-// SPLIT BY VERIFIABILITY (honest gate posture, Q-11):
-//  - dziTilePlan(): PURE geometry — which tiles to emit, their crop rects + paths. Unit-tested headlessly.
-//  - sliceToDzi():  OffscreenCanvas drawImage + convertToBlob — BROWSER-VERIFICATION-PENDING. The actual
-//    pixel encode + OSD rendering the output need a real browser/worker; the headless suite does NOT
-//    exercise it. Run in a Worker for large sources (~180–200MB transient peak, per the feasibility spike).
+// The tile geometry is render-core's and unit-tested there. The pixel encode + OSD rendering the output
+// need a real browser/worker; the headless suite does NOT exercise them. Run in a Worker for large
+// sources (~180–200MB transient peak, per the feasibility spike).
 import {
   dziPyramid, tileRect, tilePath, dziTileSource,
   DZI_TILE_SIZE, DZI_OVERLAP, mapLimit,
@@ -16,44 +14,8 @@ import {
 } from "@render/core";
 
 /** How many tile encodes may be in flight at once (see sliceToDzi's ENCODE SCHEDULING note).
- *  48 measured as the plateau — see ledgers/PERF-image-pipeline-2026-07-24.md. */
+ *  48 measured as the plateau — see the sweep in scripts/perf/bench.ts. */
 export const DZI_ENCODE_CONCURRENCY = 48;
-
-export interface TilePlanEntry {
-  /** Pyramid-relative tile path: `{level}/{col}_{row}.{ext}`. */
-  path: string;
-  level: number;
-  /** Full scaled dimensions of this level — render the source into this once, then crop its tiles. */
-  scaledW: number;
-  scaledH: number;
-  /** Crop rect of this tile WITHIN the scaled level (overlap included). */
-  sx: number;
-  sy: number;
-  sw: number;
-  sh: number;
-}
-
-/** PURE: enumerate every tile a (width × height) source produces — level, scaled-level size, crop rect,
- *  and pyramid path. The encoder consumes this; the headless test asserts it matches the pyramid. */
-export function dziTilePlan(
-  width: number,
-  height: number,
-  format: string,
-  tileSize = DZI_TILE_SIZE,
-  overlap = DZI_OVERLAP,
-): TilePlanEntry[] {
-  const pyr = dziPyramid(width, height, tileSize, overlap);
-  const plan: TilePlanEntry[] = [];
-  for (const lvl of pyr.levels) {
-    for (let col = 0; col < lvl.cols; col++) {
-      for (let row = 0; row < lvl.rows; row++) {
-        const r = tileRect(lvl, col, row, tileSize, overlap);
-        plan.push({ path: tilePath(lvl.level, col, row, format), level: lvl.level, scaledW: lvl.scaledW, scaledH: lvl.scaledH, ...r });
-      }
-    }
-  }
-  return plan;
-}
 
 export interface SlicedDzi {
   descriptor: DziTileSource;
@@ -61,12 +23,13 @@ export interface SlicedDzi {
   tiles: Map<string, Blob>;
 }
 
-/** BROWSER-VERIFICATION-PENDING: slice a decoded image into a DZI pyramid via OffscreenCanvas. One
- *  downscale per level (drawImage into a level canvas), then crop each tile and convertToBlob. Returns
+/** Slice a decoded image into a DZI pyramid via OffscreenCanvas. One downscale per
+ *  level (drawImage into a level canvas), then crop each tile and convertToBlob. Returns
  *  the tiles keyed by their pyramid path plus the DziTileSource descriptor to stamp on the AObject.
- *  NOT exercised by the headless test suite — enable in the bake flow only after browser verification.
+ *  Not exercised by the headless suite (it needs OffscreenCanvas); scripts/perf/bench.ts runs it in a
+ *  browser. Live as the inline fallback in dzi-slice-pool.ts's sliceToDziAuto.
  *
- *  ENCODE SCHEDULING (measured 2026-07-24, ledgers/PERF-image-pipeline-2026-07-24.md): this loop used to
+ *  ENCODE SCHEDULING (measured 2026-07-24, scripts/perf/bench.ts): this loop used to
  *  `await` each tile's convertToBlob before building the next one. Chromium encodes off-thread, so that
  *  serialized the whole pyramid on encode round-trip latency and left the CPU idle — 17.3 s for one
  *  8000x6000 (1033 tiles). Overlapping the encodes is ~19x faster for a change of a few lines.

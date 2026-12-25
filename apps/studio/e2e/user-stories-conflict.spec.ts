@@ -1,13 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { resolve } from 'node:path';
+import { openLocalArticle } from './local-article.js';
+import { CORE_URL } from './persisted-targets.js';
 
 test('STU-ANN-011 conflict Review keeps one head and survives reload', async ({ page }) => {
-  await page.goto('/studio/');
-  await page.getByRole('button', { name: /New exhibit/ }).first().click();
-  await page.getByText('From a media folder', { exact: true }).click();
-  await page.getByLabel('Choose a folder of media').setInputFiles(resolve(process.cwd(), 'public/voynich'));
-  await page.getByRole('button', { name: /Create exhibit/ }).click();
-  await page.getByRole('button', { name: /^1 article$/ }).click();
+  await openLocalArticle(page);
   await page.getByRole('button', { name: /Whole image/ }).click();
   const editor = page.locator('.note-editor-region');
   await expect(editor).toBeVisible();
@@ -15,7 +11,6 @@ test('STU-ANN-011 conflict Review keeps one head and survives reload', async ({ 
   await editor.getByRole('button', { name: 'Done' }).click();
   await page.waitForTimeout(1200);
   const slug = await page.evaluate(() => location.hash.split('/')[1] ?? '');
-  const coreUrl = `/studio/@fs${resolve(process.cwd(), '../../packages/render-core/src/index.ts')}`;
   await page.evaluate(async ({ slug, coreUrl }) => {
     const store = await import('/studio/src/store.ts');
     const core = await import(/* @vite-ignore */ coreUrl);
@@ -28,7 +23,7 @@ test('STU-ANN-011 conflict Review keeps one head and survives reload', async ({ 
     const remote = { ...v1, rev: core.mintRevId(0, () => 0.9), version: v1.version + 1, parent: v1.rev, modifiedAt: 'remote-time', lastEditor: 'bob', body: { type: 'TextualBody', value: 'theirs' } };
     session.importChanges([v1, remote]);
     await session.save(dir);
-  }, { slug, coreUrl });
+  }, { slug, coreUrl: CORE_URL });
   await page.reload();
   await expect(page.getByRole('button', { name: /Review/ })).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: /Review/ }).click();

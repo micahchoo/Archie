@@ -12,8 +12,8 @@
 //   #5 referential tolerance  #6 hide-by-ancestry deletes with first-class un-delete.
 
 import { mintRevId, assertSafeSegment, type ExhibitId, type RevId, type ClientId, type Brand } from "../wadm/brand.js";
-import type { IsoDateTime } from "../wadm/types.js";
-import { append, linearHead, type DagRecord } from "./log.js";
+import { append, isoOf, linearHead, type DagRecord } from "./log.js";
+import { cmp } from "./compare.js";
 import { headsOf } from "./merge.js";
 import { headsByLogicalId } from "./heads.js";
 import type { Section } from "../model/model.js";
@@ -110,10 +110,6 @@ export interface SectionStamp {
   modifiedAt?: string;
   now?: number;
   rng?: () => number;
-}
-
-function isoOf(modifiedAt: string | undefined, now: number | undefined): IsoDateTime {
-  return modifiedAt !== undefined ? modifiedAt : new Date(now ?? Date.now()).toISOString();
 }
 
 export interface AppendSectionResult {
@@ -466,13 +462,4 @@ export function projectSections(log: SectionLog, liveObjectIds: ReadonlySet<stri
   }
   rows.sort((x, y) => cmp(x.order, y.order) || cmp(x.key, y.key) || cmp(x.rev, y.rev));
   return { sections: rows, tombstoned };
-}
-
-/** The working-model `Exhibit.sections` array today's publish path consumes. */
-export function toWorkingSections(projection: StructureProjection): Section[] {
-  return projection.sections.map((p) => p.section);
-}
-
-function cmp(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }

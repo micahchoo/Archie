@@ -1,11 +1,6 @@
 // The PURE selector → overlay-geometry descriptor, shared by every overlay layer that draws a
-// region (read-overlay.ts's per-annotation shapes, selection-halo.ts's ring). Lifted out of
-// read-overlay.ts so the halo can reuse the vocabulary gate without importing a RENDERER — the
-// two overlay renderers stay deliberately decoupled from each other (see read-overlay.ts's header
-// and frame-overlay.ts's duplicated `*ViewerLike`), but they may share pure geometry.
-//
-// read-overlay.ts re-exports `overlayShapeFor` / `OverlayShape`, so its existing importers
-// (index.ts, read-overlay-geometry.test.ts) are unaffected by the move.
+// region (read-overlay.ts's per-annotation shapes, selection-halo.ts's ring), so the halo can use
+// the vocabulary gate without importing a RENDERER.
 
 import {
   parseFragmentXYWH,

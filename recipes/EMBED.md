@@ -87,7 +87,7 @@ Use the hash beginning with `#/`, not the full page URL.
 ```html
 <archie-viewer
   src="/apps/viewer/public/published/"
-  target="#/voynich/o/o1"
+  target="#/voynich/o/ex-voynich.o1"
   style="display:block;height:600px"></archie-viewer>
 ```
 

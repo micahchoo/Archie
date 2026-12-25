@@ -1,14 +1,14 @@
-// Library-binding model (CONTEXT "Persistence = three configs behind the Q4 Filesystem seam;
-// user-facing model is ONLY Playground vs Project"). This is the PURE, capability-independent core
+// Library-binding model (three persistence configs behind the Filesystem seam; the
+// user-facing model is ONLY Playground vs Project). This is the PURE, capability-independent core
 // of invention #3 (three-persistence-configs-as-one-"Project"): the data shapes + the recent-projects
 // list algebra + the tolerant localStorage (de)serialize. The BROWSER glue (showDirectoryPicker,
 // IndexedDB handle store, download) lives in apps/studio/src/binding.ts — never here (this stays headless-testable).
 //
 // A Library always has a working copy in OPFS; a Binding records WHERE its canonical bytes live:
-//   - unbound — OPFS only (this browser). (The per-exhibit "Example" model carries §115's ephemeral half.)
+//   - unbound — OPFS only (this browser). (The per-exhibit "Example" model carries the ephemeral half.)
 //   - folder  — a Chromium FSA directory: autosave-in-place, the git / GH-Pages on-ramp.
 //   - file    — a `.archie.zip` on disk IS the canonical artifact ("Word-doc 2003"): Save writes it, Open picks it.
-// Capability (folder vs file) is selected by the browser, NEVER exposed to the user (CONTEXT principle #5).
+// Capability (folder vs file) is selected by the browser, NEVER exposed to the user.
 
 /** Where a Library's canonical bytes live. `unbound` = OPFS-only (this browser). */
 export type BindingKind = "unbound" | "folder" | "file";
@@ -23,8 +23,8 @@ export interface Binding {
   handleKey?: string;
 }
 
-/** A remembered project the user can return to (metadata, not content — CONTEXT carves this out as
- *  "a fine use of invisible storage"). Persisted in localStorage; folder/file only (unbound is never recent). */
+/** A remembered project the user can return to (metadata, not content). Persisted in
+ *  localStorage; folder/file only (unbound is never recent). */
 export interface RecentProject {
   /** Stable dedupe id — the handleKey when one exists, else a synthetic id. */
   id: string;

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Studio — the authoring app. Svelte SPA via Vite (ADR-0002 / Q-2). Adopts anvil's editor shell / AnnotationForm / List / NarrativeEditor / PublishDialog as running code in Phase 2. Phase 0 = boundary shell.",
+  "description": "Studio — the authoring app. Svelte SPA via Vite (ADR-0002 / Q-2).",
   "license": "GPL-3.0-only",
   "scripts": {
     "dev": "node scripts/sync-learn.mjs && vite",

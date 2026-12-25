@@ -5,7 +5,7 @@
  * @variants search, browse
  * @constraint scrimmed surface via shared modality helper — scrim-click + Esc + focus trap/return; list-navigation keys (↑↓/↵) stay local
  */
-  // ⌘K — the "catalog drawer" for intra-Library linking (CONTEXT §95 linkability). While writing a
+  // ⌘K — the "catalog drawer" for intra-Library linking. While writing a
   // note, the curator CITES another note/exhibit in the same Library: this picker finds the target by
   // its text and the parent (App.svelte) splices an `archie:` ref into the Comment at the cursor.
   //
@@ -14,25 +14,14 @@
   // note cards (forest-green active border = the "link affordance" accent, system.md §19). Presentation
   // only: the parent builds the entries (incl. the encoded `archie:` ref) and performs the insertion.
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
-
-  interface CmdEntry {
-    id: string;
-    kind: "note" | "exhibit" | "object";
-    exhibitSlug: string;
-    exhibitTitle: string;
-    label: string; // the note's text lead, the object label, or the exhibit title
-    ref: string;   // the encoded archie: URI to insert
-    thumb?: string; // optional preview image — feeds the Browse (tile) view
-  }
+  import type { CmdEntry } from "./cmdk-entry.js";
 
   let {
-    open = false,
-    entries = [],
+    entries,
     onpick,
     onclose,
   }: {
-    open?: boolean;
-    entries?: CmdEntry[];
+    entries: CmdEntry[];
     onpick: (entry: CmdEntry) => void;
     onclose: () => void;
   } = $props();
@@ -47,12 +36,8 @@
     return entries.filter((e) => `${e.label} ${e.exhibitTitle} ${e.exhibitSlug}`.toLowerCase().includes(q));
   });
 
-  // Reset each time the drawer opens; keep `active` in range as the filter narrows. (Initial focus is the
-  // modality helper's job — `use:scrimmed` focuses the search input, the first focusable in the panel.)
-  $effect(() => {
-    if (open) { query = ""; active = 0; view = "search"; }
-  });
-  const kindLabel = (k: CmdEntry["kind"]) => (k === "exhibit" ? "exhibit" : k === "object" ? "object" : "note");
+  // Keep `active` in range as the filter narrows. (Initial focus is the modality helper's job —
+  // `use:scrimmed` focuses the search input, the first focusable in the panel.)
   $effect(() => { if (active >= filtered.length) active = Math.max(0, filtered.length - 1); });
 
   // List navigation only — Esc/scrim-click/focus-trap are the shared helper's (Esc arrives via App's
@@ -64,70 +49,68 @@
   }
 </script>
 
-{#if open}
-  <!-- Soft warm scrim over the gallery ground; the drawer itself is warm paper. Click-away closes. -->
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
-    <div class="drawer" role="dialog" aria-modal="true" aria-label="Cite a note or exhibit" tabindex="-1"
-      use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
-      <div class="search">
-        <span class="seal" aria-hidden="true">¶</span>
-        <input
-          bind:value={query}
-          onkeydown={onKeydown}
-          type="text"
-          placeholder="Search for a note or exhibit to link to…"
-          spellcheck="false"
-        />
-        <kbd>esc</kbd>
-      </div>
-
-      <p class="lead">Links to a note, object, or exhibit become clickable when you publish.</p>
-
-      <!-- One picker, two views (the merged "Cite" + "By image"): Search finds by text, Browse finds by image. -->
-      <div class="views" role="tablist" aria-label="Find a target by">
-        <button type="button" role="tab" class:on={view === "search"} aria-selected={view === "search"} onclick={() => (view = "search")}><span aria-hidden="true">¶</span> Search</button>
-        <button type="button" role="tab" class:on={view === "browse"} aria-selected={view === "browse"} onclick={() => (view = "browse")}><span aria-hidden="true">▦</span> Browse</button>
-      </div>
-
-      {#if view === "search"}
-        <ul class="results">
-          {#if filtered.length === 0}
-            <li class="empty">No notes, objects, or exhibits match — refine the text, or write the link by hand.</li>
-          {:else}
-            {#each filtered as e, i (e.id)}
-              <li>
-                <button
-                  class:active={i === active}
-                  onmouseenter={() => (active = i)}
-                  onclick={() => onpick(e)}
-                >
-                  <span class="kind" class:exhibit={e.kind === "exhibit"}>{kindLabel(e.kind)}</span>
-                  <span class="label">{e.label}</span>
-                  <span class="where">{e.exhibitTitle}</span>
-                </button>
-              </li>
-            {/each}
-          {/if}
-        </ul>
-      {:else if filtered.length === 0}
-        <p class="empty">No notes, objects, or exhibits match — refine the text, or write the link by hand.</p>
-      {:else}
-        <!-- Browse = eyes-first tiles (the old "▦ By image", now inside the one picker). Thumbs resolve for
-             the current exhibit; cross-exhibit targets show a labelled placeholder tile. -->
-        <div class="browse">
-          {#each filtered as e (e.id)}
-            <button type="button" class="tile" onclick={() => onpick(e)} title={`${kindLabel(e.kind)} · ${e.label} — ${e.exhibitTitle}`}>
-              <span class="tile-thumb" class:empty={!e.thumb} style={e.thumb ? `background-image:url(${e.thumb})` : ""} aria-hidden="true"><span class="tile-kind">{kindLabel(e.kind)}</span></span>
-              <span class="tile-label">{e.label}</span>
-            </button>
-          {/each}
-        </div>
-      {/if}
-
-      <p class="hint"><kbd>↑↓</kbd> move · <kbd>↵</kbd> insert link · it points to the target once you publish</p>
+<!-- Soft warm scrim over the gallery ground; the drawer itself is warm paper. Click-away closes. -->
+<div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
+  <div class="drawer" role="dialog" aria-modal="true" aria-label="Cite a note or exhibit" tabindex="-1"
+    use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
+    <div class="search">
+      <span class="seal" aria-hidden="true">¶</span>
+      <input
+        bind:value={query}
+        onkeydown={onKeydown}
+        type="text"
+        placeholder="Search for a note or exhibit to link to…"
+        spellcheck="false"
+      />
+      <kbd>esc</kbd>
     </div>
+
+    <p class="lead">Links to a note, object, or exhibit become clickable when you publish.</p>
+
+    <!-- One picker, two views: Search finds by text, Browse finds by image. -->
+    <div class="views" role="tablist" aria-label="Find a target by">
+      <button type="button" role="tab" class:on={view === "search"} aria-selected={view === "search"} onclick={() => (view = "search")}><span aria-hidden="true">¶</span> Search</button>
+      <button type="button" role="tab" class:on={view === "browse"} aria-selected={view === "browse"} onclick={() => (view = "browse")}><span aria-hidden="true">▦</span> Browse</button>
+    </div>
+
+    {#if view === "search"}
+      <ul class="results">
+        {#if filtered.length === 0}
+          <li class="empty">No notes, objects, or exhibits match — refine the text, or write the link by hand.</li>
+        {:else}
+          {#each filtered as e, i (e.id)}
+            <li>
+              <button
+                class:active={i === active}
+                onmouseenter={() => (active = i)}
+                onclick={() => onpick(e)}
+              >
+                <span class="kind" class:exhibit={e.kind === "exhibit"}>{e.kind}</span>
+                <span class="label">{e.label}</span>
+                <span class="where">{e.exhibitTitle}</span>
+              </button>
+            </li>
+          {/each}
+        {/if}
+      </ul>
+    {:else if filtered.length === 0}
+      <p class="empty">No notes, objects, or exhibits match — refine the text, or write the link by hand.</p>
+    {:else}
+      <!-- Browse = eyes-first tiles. Thumbs resolve for
+           the current exhibit; cross-exhibit targets show a labelled placeholder tile. -->
+      <div class="browse">
+        {#each filtered as e (e.id)}
+          <button type="button" class="tile" onclick={() => onpick(e)} title={`${e.kind} · ${e.label} — ${e.exhibitTitle}`}>
+            <span class="tile-thumb" class:empty={!e.thumb} style={e.thumb ? `background-image:url(${e.thumb})` : ""} aria-hidden="true"><span class="tile-kind">{e.kind}</span></span>
+            <span class="tile-label">{e.label}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+
+    <p class="hint"><kbd>↑↓</kbd> move · <kbd>↵</kbd> insert link · it points to the target once you publish</p>
   </div>
-{/if}
+</div>
 
 <style>
   /* The catalog drawer floats over the gallery ground on warm paper — part of writing the note,
@@ -199,7 +182,7 @@
   }
   .views button.on { color: var(--accent); border-bottom-color: var(--accent); }
 
-  /* Browse — eyes-first tiles (the old "By image" surface, now a view). */
+  /* Browse — eyes-first tiles. */
   .browse {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-3);
     padding: var(--space-3); overflow-y: auto;

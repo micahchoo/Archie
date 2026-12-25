@@ -52,22 +52,24 @@ export interface CsvImportPlan {
  *  on-ramp. Header + example rows seeded with THIS exhibit's real object labels, demonstrating BOTH a
  *  coordinate-free row (→ "needs placement", drawn later with Set area) and a pixel-region row. Pure. */
 export function buildCsvTemplate(objects: { id: string; label: string; mediaType?: string }[]): string {
-  const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const images = objects.filter((o) => !o.mediaType); // regions/notes via CSV are image-only
   const header = "object,x,y,w,h,comment,tags,reading";
   const rows: string[] = [];
   const a = images[0];
   if (a) {
-    rows.push(`${q(a.label)},,,,,${q("Leave x,y,w,h blank to place this note with Set area")},,`);
-    rows.push(`${q(a.label)},100,100,400,300,${q("Or give a pixel box if you already have one")},example tag,`);
+    rows.push(`${csvCell(a.label)},,,,,${csvCell("Leave x,y,w,h blank to place this note with Set area")},,`);
+    rows.push(`${csvCell(a.label)},100,100,400,300,${csvCell("Or give a pixel box if you already have one")},example tag,`);
   } else {
     // No image objects yet — still hand back a valid, fillable shape (blank object = the current item).
-    rows.push(`,,,,,${q("Leave the object blank to use the item you're viewing")},,`);
+    rows.push(`,,,,,${csvCell("Leave the object blank to use the item you're viewing")},,`);
   }
   const b = images[1];
-  if (b) rows.push(`${q(b.label)},,,,,${q("One row per note — the object column takes a label or an id like o2")},,`);
+  if (b) rows.push(`${csvCell(b.label)},,,,,${csvCell("One row per note — the object column takes a label or an id like o2")},,`);
   return `${[header, ...rows].join("\n")}\n`;
 }
+
+/** Quote a cell for `parseCsv`, which breaks a row on a lone CR as well as LF. */
+export const csvCell = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 /** Minimal RFC 4180 parse: quoted fields, doubled quotes, CRLF/LF. Returns rows of fields. */
 export function parseCsv(text: string): string[][] {

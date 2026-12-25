@@ -1,23 +1,11 @@
 // Minting the viewer links Studio hands out (Archie-4f7c).
 //
-// THE DEFECT THIS FIXES. Publish.svelte minted `${CANONICAL_VIEWER}?src=<url>` — a REAL query param,
-// before any hash. The viewer never reads one: `ViewerShell.svelte:55,136` calls
-// `parseRoute(location.hash)`, and `location.search` is read nowhere in apps/viewer/src. So the
-// pointer was dropped and every link opened the bare Library Gallery instead of the shared library.
-// Every share link a user copied, and every iframe snippet (embedSnippet derives from shareLink),
-// was dead on arrival — silently, because the viewer loads perfectly and simply shows the wrong thing.
-//
-// The grammar was never ambiguous: `url/route.ts:8-11` documents `?src=` as living INSIDE the hash
-// and composing with any route (`#/voynich/a/n3?src=…` opens the zip AND deep-links), and ADR-0009
-// says the same. `parseRoute` even proves it — it slices the leading `#`, then looks for `?` in what
-// remains. A real query param is invisible to it.
-//
-// WHY THIS MODULE EXISTS AT ALL, rather than a one-character fix in the component. The old form was
-// a `$derived.by` inside Publish.svelte, so nothing could test it: vitest does not render the
-// component, and svelte-check cannot tell a working URL grammar from a broken one. Extracting the
-// pure part makes the round-trip assertion in share-link.test.ts possible — mint a link, hand its
-// hash to the REAL `parseRoute`, and assert the src comes back. That test fails against the old
-// form, which is the only reason to trust it.
+// `?src=` must live INSIDE the hash (grammar: render-core url/route.ts, ADR-0009). The viewer calls
+// parseRoute(location.hash) and never reads location.search, so a real query param is dropped silently
+// and the link opens the bare Gallery. Kept as a pure module, out of Publish.svelte, so
+// share-link.test.ts can round-trip a minted link through the real parseRoute.
+
+import { isHttpUrl } from "./http-url.js";
 
 /**
  * The canonical viewer link for a hosted `.archie.zip`.
@@ -30,15 +18,9 @@
  */
 export function viewerShareLink(canonicalViewer: string, zipUrl: string): string {
   const u = zipUrl.trim();
-  if (!u) return "";
-  try {
-    const p = new URL(u);
-    // Only http(s) — a `javascript:` or `data:` string must never be composed into a link we hand
-    // the user to paste elsewhere.
-    if (p.protocol !== "https:" && p.protocol !== "http:") return "";
-  } catch {
-    return "";
-  }
+  // Only http(s) — a `javascript:` or `data:` string must never be composed into a link we hand
+  // the user to paste elsewhere.
+  if (!isHttpUrl(u)) return "";
   // `#/?src=…` — the hash-query grammar route.ts parses. The `/` before `?` is the empty path that
   // means "the Gallery", exactly as `parseRoute("#/?src=x")` reads it; it is not decoration, it
   // keeps the form identical to every other route so a deep-linked variant is a pure suffix change.

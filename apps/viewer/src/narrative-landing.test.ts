@@ -5,7 +5,8 @@
 // full owner-search regression suite (bare ULID / reading-only / unknown / full IRI / malformed)
 // moved to note-tree.test.ts. This file pins the section-index composition over the seam.
 import { describe, it, expect } from "vitest";
-import { ownerObjectOf, arrivalSectionIndex, type NarrativeOwnerData } from "./narrative-landing.js";
+import { ownerObjectOf, arrivalSectionIndex } from "./narrative-landing.js";
+import type { NoteTreeData } from "./note-tree.js";
 import type { W3CAnnotation } from "@render/core";
 
 const ann = (id: string): W3CAnnotation => ({ id, type: "Annotation", motivation: "commenting", target: "" });
@@ -17,7 +18,7 @@ const ULID_BASE = "01KVPP7FN3KRAF8B45HJQKYSZG";
 const ULID_CIPHER = "01KVPP80S5NHFMEBP6XPB5X6B5";
 const ULID_GONE = "01KVPQ3WXQ4PJ0614J4BEAC2XN";
 
-const data: NarrativeOwnerData = {
+const data: NoteTreeData = {
   annotationsByObject: {
     o1: [ann(`${BASE}/${ULID_BASE}/v1`)],
     o2: [],

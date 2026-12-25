@@ -12,21 +12,16 @@ import { FsaFilesystem, type Filesystem } from "@render/core";
 import { supportsFolderPicker, pickFolder } from "./binding.js";
 import { putHandle, getHandle, deleteHandle, requestPermission } from "./handles-db.js";
 import { isTauri, pickTauriFolder, makeTauriFilesystem } from "./tauri-fs.js";
+import { folderNameFromPath } from "./folder-native.js";
 
 /** A folder-bound Project resolved to the Filesystem seam plus its reopen descriptor. */
 export interface FolderBinding {
   /** The seam — loadLibrary / publishLibrary consume this, platform-agnostic. */
   fs: Filesystem;
-  /** Display name: the folder's basename (CONTEXT principle #5 — the place shows, not the mechanism). */
+  /** Display name: the folder's basename (the place shows, not the mechanism). */
   name: string;
   /** Reopen key: a uuid into the FSA handle store (browser) or the absolute path (Tauri). */
   key: string;
-}
-
-/** basename of a "/"-separated path. */
-function baseName(path: string): string {
-  const parts = path.replace(/\/+$/, "").split("/");
-  return parts[parts.length - 1] || path;
 }
 
 /** Does this platform offer a writable folder sink? Tauri always; else Chromium-class FSA. */
@@ -39,7 +34,7 @@ export async function pickFolderBinding(): Promise<FolderBinding | null> {
   if (isTauri()) {
     const path = await pickTauriFolder();
     if (!path) return null;
-    return { fs: await makeTauriFilesystem(path), name: baseName(path), key: path };
+    return { fs: await makeTauriFilesystem(path), name: folderNameFromPath(path) || path, key: path };
   }
   const handle = await pickFolder();
   if (!handle) return null;

@@ -42,11 +42,12 @@ export function encodeContentState(annotationId: string, canvasId: string, selec
 }
 
 /** A media-fragment head split off a fragment value / `#…` IRI tail: the `xywh=` or `t=` key
- *  stripped. The ONE definition both the embed's route ladder (target-resolve.ts fragmentOfStart)
- *  and its Content State recovery (content-state.ts) consume — the two used to carry identical
- *  3-line copies that could drift apart. */
+ *  stripped. The ONE definition both the embed's route ladder (target-resolve.ts sectionFragmentOf)
+ *  and its Content State recovery (content-state.ts) consume. */
 export interface MediaFragmentHead {
+  /** `xywh` = a pixel/percent region (image objects); `t` = a time offset in seconds-or-range (AV objects). */
   kind: "xywh" | "t";
+  /** The raw fragment value (e.g. `pixel:10,20,30,40` or `12.5` / `12.5,30`), as it rides the route. */
   value: string;
 }
 
@@ -60,10 +61,12 @@ export function parseMediaFragmentHead(value: string | undefined): MediaFragment
   return undefined;
 }
 
+/** Put the `xywh=` head on a region value that lacks it — the form a FragmentSelector parser (and so
+ *  `fitRegion`) needs. */
+export const withXywhHead = (value: string): string => (value.startsWith("xywh=") ? value : `xywh=${value}`);
+
 /** The decoded Content State — the codec's return. ADR-0022: the `iiif-content` ATTRIBUTE grammar is
- *  frozen; the return SHAPE is not, and it now carries the resource IRI the old return dropped. The
- *  embed used to re-decode the same base64 payload by hand ("in lock-step" with this gate) to recover
- *  `target.source`; that workaround is the reason this field exists. */
+ *  frozen; the return SHAPE is not. */
 export interface DecodedContentState {
   annotationId: string;
   selector: SelectorRef;

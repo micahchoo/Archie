@@ -30,7 +30,8 @@ import {
   type Library,
   type SectionLog,
 } from "@render/core";
-import { createIngestFlows, type IngestContext } from "./ingest-flows.js";
+import { createIngestFlows } from "./ingest-flows.js";
+import { replaceCtx } from "./fake-ingest-context.js";
 import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
 
 const h = vi.hoisted(() => ({
@@ -69,18 +70,6 @@ const libraryA: Library = {
   exhibits: [{ id: exId, slug: SLUG, title: "Voynich", objects: [{ id: asObjectId("o1"), source: "https://img/f1.jpg", label: "f1", width: 10, height: 10 }] }],
 };
 
-/** The minimal IngestContext replaceProjectFrom touches (cf. replace-structure.test.ts). */
-function makeCtx(over: Partial<IngestContext> = {}): IngestContext {
-  return {
-    baseUrl: "/",
-    lib: { meta: { exhibits: [] }, setMeta: () => {}, persist: async () => {} },
-    author: () => bob,
-    cancelPendingSave: () => {},
-    finishReplace: () => {},
-    ...over,
-  } as unknown as IngestContext;
-}
-
 beforeEach(() => {
   h.openStruct = null;
   h.openStructRO = null;
@@ -105,7 +94,7 @@ describe("two-author round trip: publish → .archie.zip → import merge (Archi
     const loaded = await loadLibrary(srcFs);
     // NON-flag path (Archie-b0b1): no structureRevlog is set — the import merge is ungated, driven by
     // the incoming pages that the export leg wrote, so the round trip holds regardless of the flag.
-    const flows = createIngestFlows(makeCtx());
+    const flows = createIngestFlows(replaceCtx({ author: () => bob }));
     await flows.replaceProjectFrom(loaded, srcFs);
 
     // — The merge landed: shared base deduped by rev, both concurrent edits kept as PLURAL heads.
@@ -132,7 +121,7 @@ describe("two-author round trip: publish → .archie.zip → import merge (Archi
     h.openStruct = async () => (dir ??= await (await localFs.root()).getDirectory("structure", { create: true }));
 
     const srcFs = await openArchieLibrary(zip);
-    const flows = createIngestFlows(makeCtx()); // ungated — no flag set (Archie-b0b1)
+    const flows = createIngestFlows(replaceCtx({ author: () => bob })); // ungated — no flag set (Archie-b0b1)
     await flows.replaceProjectFrom(await loadLibrary(srcFs), srcFs);
 
     const landed = await readStructureReport(dir!, exId);

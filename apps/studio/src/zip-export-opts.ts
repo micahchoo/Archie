@@ -2,7 +2,7 @@
 // button is allowed to do, and how the fields compose into the flows' ZipExportOpts.
 //
 // These live in a plain .ts module, NOT in the component's `<script module>`, for two reasons:
-// `tsc --noEmit` (the real gate for .ts here — see .claude/rules/studio-ts-typecheck-gate.md)
+// `tsc --noEmit` (the real gate for .ts here — see .claude/rules/two-typescript-compilers.md)
 // resolves `*.svelte` through an ambient module declaration that exposes only the default export,
 // so module-script helpers are invisible to it and untestable from a .ts spec; and the rules below
 // are save-correctness rules, which deserve their own unit test independent of any component.

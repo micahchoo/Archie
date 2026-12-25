@@ -52,7 +52,7 @@
   remembered best-effort within a session so returning to a place restores the
   screen, but reset by a fresh load.
 - **View preference** — how a user *likes to look at things*: the overview's
-  Canvas/List mode, the library's Exhibits/All-images lens. Persists across
+  Grid/List mode, the library's Exhibits/All-images lens. Persists across
   sessions (last choice = new default); still never part of a place. (Amends the
   original transient definition, which lumped view toggles in with transients.) Deeper UI state (selected
   note, open panel) is likewise not part of a place.

@@ -185,7 +185,6 @@ describe("the library projection keeps source / thumbnail / format / dimensions 
     expect(p.rescaled.map((r) => r.objectId)).toEqual(["big"]);
     expect(p.rescaled[0]!.from).toEqual({ width: 6000, height: 4000 });
     expect(p.rescaled[0]!.to).toEqual({ width: 2400, height: 1600 });
-    expect(p.rescaled[0]!.scale).toBeCloseTo(0.4, 5);
   });
 
   it("leaves a remote / IIIF source alone — the tier only owns bytes Archie stores", () => {
@@ -225,27 +224,24 @@ describe("applyTier: the encode is injected, and every fallback is COUNTED", () 
     const seen: { maxDim: number; quality: number }[] = [];
     const out = await applyTier(blob("src", "image/tiff"), IMG, {
       encodeImage: async (_s, maxDim, quality) => { seen.push({ maxDim, quality }); return blob("encoded", "image/webp"); },
-    }, "image/tiff");
+    });
     expect(seen).toEqual([{ maxDim: 2400, quality: 0.8 }]);
-    expect(await out.bytes.text()).toBe("encoded");
-    expect(out.mime).toBe("image/webp");
-    expect(out.fellBack).toBe(false);
+    expect(await out.text()).toBe("encoded");
     expect(tierFallbackCount()).toBe(0);
   });
 
   it("no image encoder ⇒ archival bytes, and the counter says so", async () => {
     const src = blob("src", "image/tiff");
-    const out = await applyTier(src, IMG, {}, "image/tiff");
-    expect(out.bytes).toBe(src);
-    expect(out.mime).toBe("image/tiff"); // the SOURCE's mime, not the decision's — a fallback tells the truth
-    expect(out.fellBack).toBe(true);
+    const out = await applyTier(src, IMG, {});
+    expect(out).toBe(src);
     expect(tierFallbackCount()).toBe(1);
     expect(tierFallbacksByReason()["no-image-encoder"]).toBe(1);
   });
 
   it("no audio encoder ⇒ archival bytes, counted under its OWN reason (this is today's real state)", async () => {
-    const out = await applyTier(blob("wav", "audio/wav"), AUD, {}, "audio/wav");
-    expect(out.fellBack).toBe(true);
+    const src = blob("wav", "audio/wav");
+    const out = await applyTier(src, AUD, {});
+    expect(out).toBe(src);
     expect(tierFallbacksByReason()).toMatchObject({ "no-audio-encoder": 1, "no-image-encoder": 0 });
   });
 
@@ -257,9 +253,8 @@ describe("applyTier: the encode is injected, and every fallback is COUNTED", () 
     resetVideoSkipCount();
     const src = blob("mov", "video/quicktime");
     const decision = tierDecision("video/quicktime", "web", { image: true, audio: true, video: null });
-    const out = await applyTier(src, decision, {}, "video/quicktime");
-    expect(out.bytes).toBe(src);
-    expect(out.fellBack).toBe(true);
+    const out = await applyTier(src, decision, {});
+    expect(out).toBe(src);
     expect(tierFallbacksByReason()["no-video-encoder"]).toBe(1);
     expect(videoSkipCount()).toBe(1);
   });
@@ -272,11 +267,8 @@ describe("applyTier: the encode is injected, and every fallback is COUNTED", () 
       src,
       decision,
       { encodeVideo: async () => { throw new Error("no decoder for h264"); }, videoTarget: WEB_TIER_H264 },
-      "video/quicktime",
     );
-    expect(out.bytes).toBe(src);
-    // The SOURCE's mime, not the decision's — a publish that fell back must not claim video/mp4.
-    expect(out.mime).toBe("video/quicktime");
+    expect(out).toBe(src);
     expect(tierFallbacksByReason()["video-encode-failed"]).toBe(1);
     expect(videoSkipCount()).toBe(1);
   });
@@ -290,26 +282,22 @@ describe("applyTier: the encode is injected, and every fallback is COUNTED", () 
       blob("mov", "video/quicktime"),
       decision,
       { encodeVideo: async () => encoded, videoTarget: WEB_TIER_H264 },
-      "video/quicktime",
     );
-    expect(out.bytes).toBe(encoded);
-    expect(out.mime).toBe("video/mp4");
-    expect(out.fellBack).toBe(false);
+    expect(out).toBe(encoded);
     expect(tierFallbackCount()).toBe(0);
     expect(videoSkipCount()).toBe(0);
   });
 
   it("an encoder that THROWS never fails the publish — it falls back, under a distinct reason", async () => {
     const src = blob("src", "image/jpeg");
-    const out = await applyTier(src, IMG, { encodeImage: async () => { throw new Error("decode failed"); } }, "image/jpeg");
-    expect(out.bytes).toBe(src);
-    expect(out.fellBack).toBe(true);
+    const out = await applyTier(src, IMG, { encodeImage: async () => { throw new Error("decode failed"); } });
+    expect(out).toBe(src);
     expect(tierFallbacksByReason()).toMatchObject({ "image-encode-failed": 1, "no-image-encoder": 0 });
   });
 
   it("counts ACCUMULATE across a publish and reset on demand — a count must belong to one projection", async () => {
-    await applyTier(blob("a", "image/jpeg"), IMG, {}, "image/jpeg");
-    await applyTier(blob("b", "image/jpeg"), IMG, {}, "image/jpeg");
+    await applyTier(blob("a", "image/jpeg"), IMG, {});
+    await applyTier(blob("b", "image/jpeg"), IMG, {});
     expect(tierFallbackCount()).toBe(2);
     resetTierFallbacks();
     expect(tierFallbackCount()).toBe(0);
@@ -318,9 +306,8 @@ describe("applyTier: the encode is injected, and every fallback is COUNTED", () 
 
   it("a passthrough decision is not a fallback — the tier did exactly what it decided", async () => {
     const src = blob("mp4", "video/mp4");
-    const out = await applyTier(src, { action: "passthrough", mime: "video/mp4", ext: null }, {}, "video/mp4");
-    expect(out.bytes).toBe(src);
-    expect(out.fellBack).toBe(false);
+    const out = await applyTier(src, { action: "passthrough", mime: "video/mp4", ext: null }, {});
+    expect(out).toBe(src);
     expect(tierFallbackCount()).toBe(0);
   });
 });

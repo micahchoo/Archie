@@ -24,8 +24,7 @@ import {
   transcodeVideoInBrowser,
   NO_BROWSER_VIDEO_CAPS,
 } from "./video-transcode-web.js";
-// The DECISION is now ONE function in the neutral module — this suite pins it from its home with
-// browser-flavoured capabilities (Archie-7e6f: the browser probe maps onto the one shape).
+// The shared target decision, pinned here with browser-flavoured capabilities.
 import {
   pickTarget,
   unavailableReason,

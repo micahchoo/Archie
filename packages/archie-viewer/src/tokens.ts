@@ -7,17 +7,9 @@
 //
 // WHERE IT LIVES: `packages/render-core/src/tokens.css` — layer zero, BELOW both consumers, so
 // neither depends on the other for its design vocabulary. The shell's Astro pages reach it as
-// `@render/core/tokens.css`; this package reads the same bytes through `tokens-source.mjs`. (It was
-// briefly inside apps/viewer, which had a package resolving up into an app; that is fixed, not
-// pending.) The virtual-module indirection means moving it again is one line in `tokens-source.mjs`
-// and nothing in `src/` changes.
-//
-// WHY IT MATTERED. The embed's stylesheet had hand-written literals from the pre-"Verdant Clearing"
-// palette — `#f6efe9` ground, `#d2641e` accent, `system-ui` everywhere, square white cards — against
-// a shell that had moved to warm parchment, forest ink and a display face. That is exactly the drift
-// Archie-52a9 measured as V9/V31/V69, and it is the drift a second copy always produces: the
-// canonical file even says so at its own head ("duplicated in apps/viewer/src/tokens.css — keep the
-// two in sync"), and the studio/viewer pair HAS since diverged.
+// `@render/core/tokens.css`; this package reads the same bytes through `tokens-source.mjs`. The
+// virtual-module indirection means moving it again is one line in `tokens-source.mjs` and nothing in
+// `src/` changes.
 //
 // PRIOR ART: anvil `app/src/lib/theme-apply.ts` (`applyThemeProps`) is the donor shape — ONE module
 // owns the token mapping and two callers apply it, `Read.svelte` to `document.documentElement` and

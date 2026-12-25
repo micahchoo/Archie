@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { publishLibrary } from "../publish/site.js";
-import { collectFiles } from "../publish/ghpages.js";
+import { collectFiles } from "../publish/snapshot.js";
 import { buildImageIndex } from "./image-index.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";

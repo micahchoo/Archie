@@ -1,9 +1,9 @@
-// Pure dimension math for import downscale (LARGE-MEDIA-MEMORY-CEILING #4 / CONTEXT §80). A bundled
+// Pure dimension math for import downscale (LARGE-MEDIA-MEMORY-CEILING #4). A bundled
 // display master is a single responsive image ~6000–8000px; giant images are linked via external IIIF
 // instead of bundled. So on import we cap the master's longer edge — this computes the target dims; the
 // actual canvas re-encode that downscales the pixels is browser-side (apps/studio/src/bake.ts).
 
-/** The default cap for a bundled display master's longer edge (CONTEXT §80 lower bound — the value that
+/** The default cap for a bundled display master's longer edge (the value that
  *  bites on a 40 MP phone photo; larger originals belong in external IIIF, not the bundle). */
 export const MAX_MASTER_DIM = 6000;
 

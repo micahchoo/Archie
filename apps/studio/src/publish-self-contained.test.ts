@@ -38,7 +38,6 @@ vi.mock("@render/core", async (importOriginal) => {
 vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null,
-  openExhibitAnnotationsDir: async () => null,
 }));
 
 // Force the EAGER zip path and capture the archive instead of writing it — the real
@@ -46,10 +45,11 @@ vi.mock("./store.js", async (importOriginal) => ({
 vi.mock("./binding.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./binding.js")>()),
   supportsStreamingZipSave: () => false,
-  saveZipToDisk: async (fs: ZipFilesystem, name: string) => { h.zipFs = fs; return { kind: "downloaded" as const, name }; },
+  saveZipToDisk: async (fs: ZipFilesystem, name: string) => { h.zipFs = fs; return { name }; },
 }));
 
-import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
+import { createPublishFlows } from "./publish-flows.svelte.js";
+import { publishDeps } from "./fake-publish-deps.js";
 
 const SLUG = "voynich";
 const VIEWER_ENTRY = "_viewer/archie-viewer.js";
@@ -65,16 +65,7 @@ const library = (): Library => ({
   }],
 });
 
-const deps = (over: Partial<PublishDeps> = {}): PublishDeps => ({
-  publishBase: () => "",
-  flushExhibit: async () => {},
-  loadAllLogs: async () => ({}),
-  buildFullLibrary: library,
-  exhibits: () => [],
-  canFolder: () => true,
-  currentZipName: () => "test.archie.zip",
-  ...over,
-});
+const deps = () => publishDeps(library, { canFolder: () => true, currentZipName: () => "test.archie.zip" });
 
 /** Every path in a built tree — via `collectFiles`, the same walker the GitHub push flattens with,
  *  so this reads the tree exactly as a real publish does. */

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // THE NOTE (annomea popup; CONTEXT §123) — the viewer's ONE note-content renderer, at two sizes.
+  // THE NOTE (annomea popup) — the viewer's ONE note-content renderer, at two sizes.
   //
   // Archie-c982 settled that a note has a single home. Three surfaces, three jobs: the sidebar list is
   // the INDEX (it locates, it never re-reads), this component is THE NOTE, and `ReadingSheet` is this
@@ -188,7 +188,7 @@
   .np-icon { background: none; border: none; cursor: pointer; padding: 0; line-height: 1; color: var(--np-ink-muted); transition: color 160ms ease; }
   .np-icon.close { font-size: 1.2rem; }
   .np-icon.close:hover { color: var(--accent); }
-  /* Expand-to-read — quiet cord-blue affordance beside the close, opens the centred reading sheet. */
+  /* Expand-to-read — quiet affordance beside the close, opens the centred reading sheet. */
   .np-icon.expand { font-size: 0.95rem; }
   .np-icon.expand:hover { color: var(--accent-2); }
   /* The note body scrolls if tall, while the header stays put. */

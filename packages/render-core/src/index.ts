@@ -28,12 +28,14 @@ export * from "./session/session.js";
 // undo does not survive save+reload; pure module, so the embed's eager chunk tree-shakes it away.
 export * from "./session/undo.js";
 
-// The pull-based signals layer (tldraw port) — `atom`/`computed` + `transact`; `onEpochChange` is
+// The pull-based signals layer (tldraw port) — `atom`/`computed`; `onEpochChange` is
 // the single push edge a UI framework binds to (state/index.ts documents the three-line Svelte bridge).
 export * from "./state/index.js";
 
 // Publish primitive: assemble the full site data tree + the architectural zip (CONTEXT publish).
 export * from "./publish/site.js";
+export * from "./publish/asset-prefix.js";
+export * from "./publish/snapshot.js";
 export * from "./publish/ghpages.js";
 export * from "./publish/delta.js";
 export * from "./publish/push-delta.js";
@@ -58,11 +60,11 @@ export * from "./publish/fixity.js";
 // "Deposit a copy" (Archie-039e): the same published bytes arranged as a BagIt bag, payload under data/.
 export * from "./publish/bag.js";
 
-// AV transcript adapter (CONTEXT AV): WebVTT/SRT <-> supplementing time-range Notes (import + the Archie-bd0a export inverse).
+// AV transcript adapter: WebVTT/SRT <-> supplementing time-range Notes (import + the Archie-bd0a export inverse).
 export * from "./av/transcript.js";
 export * from "./av/time.js";
 
-// Layer + tag filtering over Notes (CONTEXT Layers v1 / Tags). Archie filters; pure shows all.
+// Tag reads over internal Note records (ADR-0007).
 export * from "./query/filter.js";
 export * from "./query/marker-style.js";
 // The overlay contrast gate + the reading swatches it guards (Archie-eec7).
@@ -75,7 +77,7 @@ export { readExhibitTree, fsJsonSource, httpJsonSource, migratingJsonSource, mig
 // whose refusal keeps ADR-0020s clean-refusal guarantee intact when the gate accepts an older tree.
 export { TREE_MIGRATIONS, treeMigrationsSince, migrateTreeDoc, migrationGapMessage, type TreeMigration, type TreeMigrationScope, type TreeMigrationGap } from "./migrate/tree.js";
 
-// Schema migration runner + version stamping (CONTEXT orphan gap; strategy §39).
+// Schema migration runner + version stamping.
 export * from "./migrate/migrate.js";
 
 // Object-id migration engine (Archie-8c10): the five-class in-place legacy→composed id rewrite, behind
@@ -85,7 +87,7 @@ export * from "./migrate/object-ids.js";
 // Linkability resolution (CONTEXT linkability v1): structured refs -> published URLs + validation.
 export * from "./link/link.js";
 
-// EXIF orientation -> transform mapping (CONTEXT EXIF display-master; orphan gate §39).
+// EXIF orientation -> transform mapping.
 export * from "./exif/orientation.js";
 export * from "./exif/read.js";
 
@@ -126,11 +128,10 @@ export * from "./iiif/resolve.js";
 // Grid-thumbnail candidate chain (thumbnail-mitigations gap 2) — the ONE fallback-order definition
 // the viewer grid plates and the <archie-viewer> embed step through on <img onerror>.
 export * from "./iiif/thumb-fallback.js";
-// IIIF Image API region/thumb URLs — the free build-time crop path for IIIF-backed objects (ADR-0018 cites).
-export * from "./iiif/image.js";
 
-// Body sanitization (CONTEXT §151 XSS): HTML/markdown note bodies → safe HTML/plain text. Framework-agnostic.
+// Body sanitization (XSS): HTML/markdown note bodies → safe HTML/plain text. Framework-agnostic.
 export * from "./text/sanitize.js";
+export * from "./text/escape.js";
 // Shared title-search primitive (case/diacritic-insensitive substring) — Gallery wall + overview toolbar.
 export * from "./text/match.js";
 
@@ -147,10 +148,10 @@ export * from "./iiif/rights.js";
 export * from "./iiif/metadata.js";
 
 // The Filesystem seam (source interface) + its backend projections (Q-5):
-// memory (tests/Playground), zip (DownloadFilesystem core), fsa (Chromium folder, browser).
+// memory (tests/Playground), zip (the `.archie.zip` file), fsa (Chromium folder, browser).
 export * from "./fs/seam.js";
-// resolve (tryResolveFile — the ONE classified absent-vs-failed traversal; the read/portable/working
-// walk sites collapse onto it, Phase 1 Wave 1). Callers keep their own null-vs-throw decision.
+// resolve (tryResolveFile — the ONE classified absent-vs-failed traversal).
+// Callers keep their own null-vs-throw decision.
 export * from "./fs/resolve.js";
 export * from "./fs/memory.js";
 export * from "./fs/zip.js";

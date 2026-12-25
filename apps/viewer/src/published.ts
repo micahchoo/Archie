@@ -7,7 +7,7 @@
 //    (ADR-0010 seam). Both sources return the SAME shapes, so ViewerShell/ExhibitView are source-agnostic.
 import {
   FsaFilesystem, MemoryFilesystem, loadPortableExhibit, loadPortableGallery, readExhibitTree,
-  loadWorkingLibrary, publishLibrary, asClientId, WORKING_IRI_BASE,
+  loadWorkingLibrary, publishLibrary, WORKING_IRI_BASE,
   // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
   // redefine here (ISSUES.md Issue 5).
   openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
@@ -173,10 +173,8 @@ function revokeLiveAssetUrls(): void {
  * untouched, because a remote IIIF cover needs no help and a root-absolute path is already servable.
  * `undefined` when the bytes aren't in the tree, so the caller's own fallback still fires.
  *
- * Exported and fs-parameterized purely so it can be tested: the live source is reached through
- * `navigator.storage.getDirectory()` and nothing in this suite could stand that up, which is exactly
- * why Archie-f34b shipped unnoticed. Taking the tree as an argument makes the RULE testable against a
- * MemoryFilesystem even while the end-to-end live path stays uncovered.
+ * Exported with the tree as an argument so the rule is testable against a MemoryFilesystem
+ * (live-thumbnails.test.ts); live-source.test.ts covers the end-to-end path.
  */
 export async function treeAssetBlobUrl(
   fs: Filesystem | null,
@@ -228,7 +226,7 @@ export async function initLiveSource(): Promise<boolean> {
   try {
     const storage = (navigator as Navigator & { storage?: { getDirectory?: () => Promise<FileSystemDirectoryHandle> } }).storage;
     if (!storage?.getDirectory) { clearLiveSource(); return false; } // no OPFS on this browser — published sources only
-    const working = await loadWorkingLibrary(new FsaFilesystem(await storage.getDirectory()), { editor: asClientId("viewer-live") });
+    const working = await loadWorkingLibrary(new FsaFilesystem(await storage.getDirectory()));
     if (!working || working.library.exhibits.length === 0) {
       clearLiveSource();
       console.info("Archie: no local working library here — showing published exhibits only");
@@ -377,7 +375,7 @@ export async function openLibraryFromSrc(url: string, maxBytes: number = SRC_MAX
       await openHostedTree(url);
       return;
     } catch (treeErr) {
-      const bytes = await fetchIfZipBytes(url, maxBytes);
+      const bytes = await fetchZipBytesIfAny(url, { maxBytes });
       if (bytes) { openPortableLibrary(await openArchieLibrary(bytes)); return; }
       throw treeErr; // not a zip either — surface the tree-open error, not the sniff's
     }
@@ -404,13 +402,6 @@ async function openHostedTree(base: string): Promise<void> {
   }
 }
 
-/** Fetch a `.zip`-less URL once and return its bytes IFF they are a zip. `null` for anything else —
- *  including a network failure, so the caller can surface the original TREE error instead of this
- *  one. Now core's `fetchZipBytesIfAny` (publish/open.ts — the shared zip-fallback byte sniff, the
- *  same carve-out the embed composes at `load.ts` `openSrcAsZipIfBytesAreZip`). */
-async function fetchIfZipBytes(url: string, maxBytes: number): Promise<Uint8Array | null> {
-  return fetchZipBytesIfAny(url, { maxBytes }); // fetch defaults to the (bound) global fetch
-}
 // ----------------------------------------------------------------------------------------------
 
 /**

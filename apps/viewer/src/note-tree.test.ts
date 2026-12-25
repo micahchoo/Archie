@@ -1,7 +1,7 @@
 // THE canonical note-tree walk (Phase 5) — the ONE home for the owner search, the flat list and the
-// exact-id lookup. The V100 regression suites from note-arrival.test.ts and narrative-landing.test.ts
-// moved here (those files now pin the thin public seams over this module); the ORDER of
-// each walk (`locate` per-object interleaved, `flattenNotes` base pages first) is pinned here too.
+// exact-id lookup. The V100 regression suite lives here (narrative-landing.test.ts pins only its
+// section-index composition over this module); the ORDER of each walk
+// (`locate` per-object interleaved, `flattenNotes` base pages first) is pinned here too.
 import { describe, it, expect } from "vitest";
 import { flattenNotes, locate, noteById, type NoteTreeData } from "./note-tree.js";
 import type { W3CAnnotation } from "@render/core";
@@ -116,9 +116,9 @@ describe("locate — the owner-search ORDER", () => {
   });
 });
 
-describe("locate — the explicit object list (resolveNoteArrival's seam)", () => {
+describe("locate — the explicit object list", () => {
   it("respects the given object ORDER, not the map order", () => {
-    // The seam's contract: `objects` is the layout's list, and first-match wins IN THAT ORDER.
+    // The contract: `objects` is the layout's list, and first-match wins IN THAT ORDER.
     const d: NoteTreeData = {
       annotationsByObject: { a: [ann(ID_BASE)], b: [] },
       readingAnnotationsByObject: {},

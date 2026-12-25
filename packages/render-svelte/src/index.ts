@@ -13,14 +13,9 @@
 // with no live importer is fiction (the @render/core text fns used to ride here; every app imports
 // them straight from @render/core, so they were pruned 2026-08-07).
 
-export { createCanvasController, createDotLayer, type CanvasController, type DotLayer, type DotLayerSolved } from "./controller.js";
 // Re-export the marker-style type so adapter consumers (the viewer) needn't depend on @render/mount directly.
 export type { MarkerStyle, FrameOverlay } from "@render/mount";
 // Scale cue (Archie-93fd) — same re-export boundary as above: the viewer formats Canvas's `onzoom`
 // ratio with the SAME function studio imports straight from @render/mount, without adding that
 // package as a direct viewer dependency.
 export { formatZoomRatio } from "@render/mount";
-// Zoom band (Archie-a6fb / Archie-c1d9): same re-export boundary — the viewer weights its marks by
-// scale (withZoomBand, from @render/core) using the SAME ratio→band thresholds studio imports straight
-// from @render/mount, without adding that package as a direct viewer dependency.
-export { zoomBand, type ZoomBand } from "@render/mount";

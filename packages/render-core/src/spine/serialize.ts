@@ -36,7 +36,9 @@ import {
   ARCHIE_LAST_EDITOR,
   ARCHIE_DELETED,
 } from "../wadm/types.js";
+import { cmp } from "./compare.js";
 import { projectHeads } from "./heads.js";
+import { dedupeByRev } from "./log.js";
 import type { CarryDisposition } from "../model/carry.js";
 
 // EXHAUSTIVENESS GUARD (Issue 21): the history serialization — `recordToAnnotation` (base WADM fields)
@@ -70,23 +72,6 @@ export interface SerializeOptions {
   historyBase?: string;
 }
 
-function cmp(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** Dedupe a log by rev, preserving first-seen order. */
-function dedupe(log: AnnotationLog): AnnotationRecord[] {
-  const seen = new Set<RevId>();
-  const out: AnnotationRecord[] = [];
-  for (const r of log) {
-    if (!seen.has(r.rev)) {
-      seen.add(r.rev);
-      out.push(r);
-    }
-  }
-  return out;
-}
-
 /** logicalId → the DAG-root record's `modifiedAt`: the note's creation time (Archie-3452). The root
  *  is a `parent: null` record (v1); a partial log missing its root simply yields no entry (the
  *  heads page then omits `created` rather than inventing one). Plural roots per logicalId CAN
@@ -105,8 +90,8 @@ function rootCreatedAt(log: AnnotationLog): Map<LogicalId, IsoDateTime> {
 
 /** Synthetic session ids that must NEVER surface as a WADM `creator` (Archie-3452 charting decision).
  *  These stamp `lastEditor` on records authored without a real identity: "anonymous" (the studio's
- *  no-display-name fallback, App.svelte), "working-reader" (publish/working.ts's read-session default)
- *  and "viewer-live" (the viewer's live-source probe, published.ts). They are machine ids, not
+ *  no-display-name fallback, App.svelte), and "working-reader" and "viewer-live" (historical
+ *  read-session ids, kept for any record already stamped with them). They are machine ids, not
  *  authorship — a pure IIIF/WADM consumer (Mirador) would render them as a person's name. Only real
  *  authored names become a creator; `archie:lastEditor` on history pages is untouched either way. */
 const SYNTHETIC_EDITORS: ReadonlySet<string> = new Set(["anonymous", "working-reader", "viewer-live"]);
@@ -131,7 +116,7 @@ export interface CitationContext {
 /** Map every record's rev to its (collision-disambiguated) citation id (Q-6). */
 function citationIds(log: AnnotationLog, baseUrl: string): Map<RevId, string> {
   const groups = new Map<string, AnnotationRecord[]>();
-  for (const r of dedupe(log)) {
+  for (const r of dedupeByRev(log)) {
     const key = `${r.logicalId}/v${r.version}`;
     const arr = groups.get(key);
     if (arr) arr.push(r);
@@ -352,7 +337,7 @@ export interface HistoryOutput {
  */
 export function recordsByLogicalId(log: AnnotationLog): Map<LogicalId, AnnotationRecord[]> {
   const byLogical = new Map<LogicalId, AnnotationRecord[]>();
-  for (const r of dedupe(log)) {
+  for (const r of dedupeByRev(log)) {
     const arr = byLogical.get(r.logicalId);
     if (arr) arr.push(r);
     else byLogical.set(r.logicalId, [r]);

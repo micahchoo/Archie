@@ -1,7 +1,7 @@
-/* Self-hosted display + text faces — Verdant Clearing reskin (Sweat Sessions After, design/design.md v0.4).
+/* Self-hosted display + text faces — Verdant Clearing reskin (Sweat Sessions After).
    FOP VHS (marquee / wordmark) · Vinque Antique (ornate display, true italic) · LARAZ (clean body + chrome).
    Weight ranges let intermediate weights resolve to the shipped face instead of falling back to serif.
-   NOTE: duplicated in apps/viewer/public/fonts/fonts.css — keep in sync. */
+   NOTE: duplicated in apps/studio/public/fonts/fonts.css and apps/viewer/public/fonts/fonts.css — keep in sync. */
 @font-face { font-family: 'FOP VHS';        font-style: normal; font-weight: 400 700; font-display: swap; src: url(./FOPVHS.woff2) format('woff2'); }
 @font-face { font-family: 'Vinque Antique'; font-style: normal; font-weight: 600 800; font-display: swap; src: url(./VinqueAntique-Bold.woff2) format('woff2'); }
 @font-face { font-family: 'Vinque Antique'; font-style: italic; font-weight: 600 800; font-display: swap; src: url(./VinqueAntique-BoldItalic.woff2) format('woff2'); }

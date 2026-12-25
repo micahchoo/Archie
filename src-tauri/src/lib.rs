@@ -8,7 +8,8 @@ use tauri::menu::{MenuBuilder, SubmenuBuilder};
 use tauri::Manager;
 
 // GitHub publish handshake — device-flow sign-in + keyring token custody. See the github module;
-// the token stays in Rust (Q-12) and the endpoints have no CORS, so the webview can't call them.
+// the token persists only in the OS keyring (Q-12) and the endpoints have no CORS, so the
+// webview can't call them.
 mod github;
 
 // Native video transcode (Archie-7e6f) — the web quality tier's desktop encoder. WebKitGTK has no
@@ -22,8 +23,8 @@ pub fn run() {
         // callback in the ALREADY-RUNNING process instead of standing up a second webview. We focus
         // the existing "main" window rather than open a second writer over the native library folder
         // (Archie-623e Phase 5 — the desktop analogue of OPFS's cross-tab navigator.locks serialization,
-        // which does NOT cross OS processes). The on-disk generation-token guard is the defence-in-depth
-        // sibling of this and rides the Phase-2 resident-store mount (deferred).
+        // which does NOT cross OS processes). The on-disk generation-token guard
+        // (apps/studio/src/resident-store.ts) is the defence-in-depth sibling of this.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.unminimize();

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { publishBaseFor, rememberTarget, rememberedTarget, forgetTarget } from "./remembered.js";
+import { stubLocalStorage } from "../stub-local-storage.js";
 
 // The publish base (decided 2026-07-26). A published id should say where the thing actually lives, or
 // say nothing — never a placeholder.
@@ -13,11 +14,7 @@ import { publishBaseFor, rememberTarget, rememberedTarget, forgetTarget } from "
 const store = new Map<string, string>();
 beforeEach(() => {
   store.clear();
-  vi.stubGlobal("localStorage", {
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => void store.set(k, v),
-    removeItem: (k: string) => void store.delete(k),
-  });
+  stubLocalStorage(store);
 });
 
 const target = { owner: "you", repo: "archive", branch: "gh-pages" } as const;

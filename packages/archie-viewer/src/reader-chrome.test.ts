@@ -279,7 +279,7 @@ describe("searchExhibit — finding a note across the exhibit (Archie-1820)", ()
   });
 
   it("is MODE-INDEPENDENT: a note living only in a non-active reading is still findable", () => {
-    // search-index.ts:58-61 — the shell flattens every reading for the same reason. A finder scoped
+    // The shell (`flattenNotes`) flattens every reading for the same reason. A finder scoped
     // to the active layer quietly lies about what the exhibit contains.
     expect(searchExhibit(findable(), "cipher").map((h) => h.id)).toEqual(["r1"]);
   });

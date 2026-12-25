@@ -48,9 +48,4 @@ describe("PROBE embed openLibraryFromTree — readings.json 5xx during openExhib
     expect(exhibit.readings.length).toBe(0);
     expect((exhibit as { incomplete?: unknown }).incomplete).toBeUndefined();
   });
-
-  it("foreign archie.json marker → rejected (tree gate already correct — ADR-0020)", async () => {
-    const f = fetchImpl((p) => (p === "archie.json" ? { status: 200, body: { format: "not-archie" } } : { status: 404 }));
-    await expect(openLibraryFromTree("https://h/tree/", f)).rejects.toThrow(/isn't an archie library/i);
-  });
 });

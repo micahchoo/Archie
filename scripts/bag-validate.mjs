@@ -21,21 +21,19 @@
 // bag checks are reported as UNAVAILABLE and the run exits 2 — deliberately not 0. A missing external
 // validator is an unrun gate, not a passed one.
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { mkdtemp, readFile, writeFile, rm, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createChecklist } from "./lib/checklist.mjs";
+import { viteNodeCli } from "./lib/vite-node-cli.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
 const VIEWER_DIR = path.join(REPO, "apps/viewer");
 const keep = process.argv.includes("--keep");
 
-const req = createRequire(path.join(VIEWER_DIR, "package.json"));
-const viteNodePkgPath = req.resolve("vite-node/package.json");
-const viteNodeCli = path.join(path.dirname(viteNodePkgPath), req(viteNodePkgPath).bin["vite-node"]);
+const viteNode = viteNodeCli(VIEWER_DIR);
 
 // Per-item tolerant loop owned by scripts/lib/checklist.mjs; the default tail (summary line, exit
 // 0/1) is this gate's exit policy. The exit-2-unavailable bail for a missing bagit-python stays a
@@ -89,7 +87,7 @@ async function flipOneBit(file) {
 const work = await mkdtemp(path.join(tmpdir(), "archie-deposit-"));
 try {
   // ---- build the artifacts -------------------------------------------------
-  const build = spawnSync(process.execPath, [viteNodeCli, path.join(HERE, "deposit-fixture.mts"), work], {
+  const build = spawnSync(process.execPath, [viteNode, path.join(HERE, "deposit-fixture.mts"), work], {
     cwd: VIEWER_DIR,
     encoding: "utf8",
   });

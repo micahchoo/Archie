@@ -3,14 +3,12 @@
 //
 //   1. PROP WIRING. `onimportmetadata` crosses a component boundary. A prop can be typed and not
 //      destructured, and svelte-check reports 0 errors / 0 warnings while the control never renders
-//      (.claude/rules/svelte-no-typecheck-net.md — measured on `oncancel`/EmptyHall). The only thing that
+//      (.claude/rules/two-typescript-compilers.md; it happened to EmptyHall's `oncancel`). The only thing that
 //      catches it is asserting the control exists in a driven browser.
 //   2. WHAT THE DIALOG ACTUALLY SHOWS. The planner's suite proves the plan; it says nothing about
 //      whether the mapping step and the preview reach the DOM.
 //
-// The write path itself is NOT asserted here — it is `lib.patchObject` over patches the unit suite pins
-// exhaustively (metadata-import.test.ts, "the patch is a KEYED PARTIAL"). Saying so is the point: this
-// spec covers reach, not correctness of the patch.
+// The exact patch shape is pinned by metadata-import.test.ts; here one title is followed through import and reload.
 import { test, expect, type Page } from "@playwright/test";
 
 async function openOverview(page: Page) {

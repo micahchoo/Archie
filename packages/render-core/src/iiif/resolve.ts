@@ -3,6 +3,8 @@
 // an external IIIF info.json -> consume the institutional image server. NO in-browser libvips
 // tiling (ADR-0004 — do not re-litigate). The OSD tile-source object is built in @render/mount.
 
+import { tilePath } from "../geometry/dzi.js";
+
 /**
  * An XYZ / slippy-map basemap descriptor (geo-annotation extension; DESIGN.md). A map is mounted as a
  * BOUNDED OSD pixel raster — not a second rendering surface (NO MapLibre). The full-resolution extent is
@@ -32,9 +34,9 @@ export interface XyzTileSource {
 /**
  * A pre-generated Deep Zoom Image (DZI) tile pyramid descriptor (Phase B tiling; Q-8/Q-9). When an
  * import is too large to bundle as one responsive master (`exceedsCap`), the author-side slicer
- * (apps/studio/src/dzi-slicer.worker.ts) bakes a `.dzi`-shaped tile pyramid and records THIS on the
+ * (apps/studio/src/dzi-slicer.ts) bakes a `.dzi`-shaped tile pyramid and records THIS on the
  * object. The viewer hands it to OSD, which renders DZI natively (a tiny config — no viewer-side
- * generation). The geometry/`.dzi` XML/tile-URL math lives in geometry/dzi.ts; this is the carried
+ * generation). The geometry/tile-path math lives in geometry/dzi.ts; this is the carried
  * descriptor only. Distinct from `XyzTileSource` (a live slippy basemap) — a DZI is a baked, finite
  * pyramid of a single source image, not a world projection.
  */
@@ -109,6 +111,12 @@ export function resolveTileSource(source: string | TileSourceDescriptor): TileSo
   return { kind: "iiif", infoUrl: `${base}/info.json` };
 }
 
+/** The bare IIIF image-service base: an info.json URL minus `/info.json` (and any query), and minus one
+ *  trailing slash. */
+export function iiifServiceBase(infoUrl: string): string {
+  return infoUrl.replace(/\/info\.json(\?.*)?$/i, "").replace(/\/$/, "");
+}
+
 /**
  * A RENDERABLE thumbnail URL for an Object's source. A bare IIIF image-service base (e.g.
  * `https://…/iiif/2/{id}`) is NOT itself an image — fetching it returns info.json / an HTTP 500, so a
@@ -124,15 +132,10 @@ export function thumbnailUrl(source: string | TileSourceDescriptor, width = 240)
   // A DZI's thumbnail is its level-0 single tile (`{filesPath}/0/0_0.{ext}`) — the top of the pyramid,
   // a sub-tileSize scaled image, one fetch. Prefer the baked `thumbnail` on the object where one exists
   // (the grid path), but a bare descriptor still resolves to its smallest tile here.
-  if (t.kind === "dzi") {
-    const ext = t.format.split("/").pop() ?? "jpeg";
-    return `${t.filesPath.replace(/\/$/, "")}/0/0_0.${ext === "jpeg" ? "jpg" : ext}`;
-  }
+  if (t.kind === "dzi") return `${t.filesPath.replace(/\/$/, "")}/${tilePath(0, 0, 0, t.format)}`;
   if (t.kind === "iiif") {
-    // resolveTileSource gives us the info.json URL; the service base is that minus the trailing
-    // /info.json. Derive from the RESOLVED infoUrl (source may be a descriptor here, not a string).
-    const base = t.infoUrl.replace(/\/info\.json(\?.*)?$/i, "").replace(/\/$/, "");
-    return `${base}/full/${width},/0/default.jpg`;
+    // Derive from the RESOLVED infoUrl (source may be a descriptor here, not a string).
+    return `${iiifServiceBase(t.infoUrl)}/full/${width},/0/default.jpg`;
   }
   return t.url;
 }

@@ -7,12 +7,13 @@
 import { parseRecents, serializeRecents, ZipStreamFilesystem, type Binding, type RecentProject, type ZipFilesystem, type Filesystem } from "@render/core";
 import { isTauri, saveTauriFile, openTauriStreamingZipSave } from "./tauri-fs.js";
 import { safeGet, safeSet, safeRemove, readJson, writeJson } from "./persisted.js";
+import { slugify } from "./slug.js";
 
 const RECENTS_KEY = "archie.recentProjects.v1";
 const BINDING_KEY = "archie.activeBinding.v1";
 
 /** Chromium-class browsers expose a writable directory picker; Firefox/Safari do not (→ zip-as-file).
- *  This is the ONLY place capability is read — the user never sees it (CONTEXT principle #5). */
+ *  This is the ONLY place capability is read — the user never sees it. */
 export function supportsFolderPicker(): boolean {
   return typeof window !== "undefined" && "showDirectoryPicker" in window;
 }
@@ -29,7 +30,7 @@ export async function pickFolder(): Promise<FileSystemDirectoryHandle | null> {
 /** Hand a Blob to the browser's download pipeline (anchor click), deferring the object-URL revoke so
  *  the download has committed first (immediate revoke cancels it in some browsers). A blob URL is a
  *  REFERENCE — for a disk-backed File (OPFS staging) the browser streams from disk, no memory copy. */
-function triggerBlobDownload(blob: Blob, name: string, revokeAfterMs: number): void {
+export function triggerBlobDownload(blob: Blob, name: string, revokeAfterMs: number): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -44,9 +45,9 @@ function triggerBlobDownload(blob: Blob, name: string, revokeAfterMs: number): v
  * Save a BagIt deposit bag (Archie-039e / Archie-c367). Deliberately NOT `saveZipToDisk`, which forces
  * an `.archie.zip` suffix: a bag is not an Archie library archive — it is `data/` plus manifests, and
  * naming it `.archie.zip` would invite someone to feed it back to Archie's importer, which would then
- * fail on a missing marker. So it saves as a plain `.zip`, through the same two sinks
- * `saveZipToDisk` uses (native dialog on desktop, anchor download on web — the webview has no
- * blob-download handler, which is why the Tauri branch cannot be dropped).
+ * fail on a missing marker. So it saves as a plain `.zip`: native dialog on desktop, anchor
+ * download on web (the webview has no blob-download handler, which is why the Tauri branch cannot
+ * be dropped).
  *
  * Returns the saved name, or null when the native dialog was dismissed.
  */
@@ -82,12 +83,6 @@ type SavePicker = {
   }): Promise<FileSystemFileHandle>;
 };
 
-/** What a save actually did, so the UI can report it honestly (streamed-to-disk vs eager download). */
-export type ZipSaveResult =
-  | { kind: "streamed"; name: string }
-  | { kind: "downloaded"; name: string }
-  | { kind: "cancelled" };
-
 /**
  * EAGER save of a fully-built library zip to disk — the floor for when write-through streaming is
  * unavailable, which since the OPFS-staged and Tauri sinks landed means only a browser with neither
@@ -95,20 +90,12 @@ export type ZipSaveResult =
  * stream via `openStreamingZipSave` instead, so the tree never materializes there. `fs.toZip()` here
  * builds the whole archive as a 2nd full copy in memory, so callers gate it first with a size
  * estimate (`zipSizeOk`) and the tree itself carries an early-abort ceiling (`ZipFilesystem`
- * `maxUncompressedBytes`). (The isTauri branch is kept as a defensive fallback for direct callers,
- * though the publish flow no longer routes desktop saves here.)
+ * `maxUncompressedBytes`).
  */
-export async function saveZipToDisk(fs: ZipFilesystem, filename: string): Promise<ZipSaveResult> {
+export async function saveZipToDisk(fs: ZipFilesystem, filename: string): Promise<{ name: string }> {
   const name = filename.endsWith(".archie.zip") ? filename : `${filename}.archie.zip`;
-  if (isTauri()) {
-    // Desktop: a native Save dialog → plugin-fs write. The webview has no blob-download handler, so
-    // the browser anchor-download path below silently no-ops there — this is the real save sink.
-    const path = await saveTauriFile(name, fs.toZip());
-    if (!path) return { kind: "cancelled" };
-    return { kind: "streamed", name: path.split("/").pop() || name };
-  }
   triggerBlobDownload(new Blob([fs.toZip() as unknown as BlobPart], { type: "application/zip" }), name, 60_000);
-  return { kind: "downloaded", name };
+  return { name };
 }
 
 /** Firefox/Safari-class fallback capability: no save picker, but OPFS `createWritable` exists — the
@@ -247,7 +234,7 @@ export async function openOpfsStagedZipSave(filename: string, env: StagedSaveEnv
 
 /**
  * Open a streaming `.archie.zip` save target on whatever this platform provides — the capability
- * dance mirrors `supportsStreamingZipSave` and stays invisible to the user (CONTEXT principle #5):
+ * dance mirrors `supportsStreamingZipSave` and stays invisible to the user:
  *  - Tauri desktop → native Save dialog + plugin-fs handle (tauri-fs.ts);
  *  - Chromium → `showSaveFilePicker` → write-through to the picked file;
  *  - Firefox/Safari → OPFS staging → disk-backed download (`openOpfsStagedZipSave`).
@@ -270,7 +257,7 @@ export async function openStreamingZipSave(filename: string): Promise<StreamingZ
   }
   const writable = await handle.createWritable();
   const fs = new ZipStreamFilesystem({
-    // fflate's zip stream always hands back a freshly-allocated (never SharedArrayBuffer-backed)
+    // ZipStreamFilesystem always hands back a freshly-allocated (never SharedArrayBuffer-backed)
     // Uint8Array; FileSystemWritableFileStream.write's type is narrower than Uint8Array's default
     // generic (which allows ArrayBufferLike, i.e. SharedArrayBuffer too).
     write: (chunk) => writable.write(chunk as Uint8Array<ArrayBuffer>),
@@ -288,8 +275,7 @@ export async function openStreamingZipSave(filename: string): Promise<StreamingZ
 
 /** A filesystem-safe `.archie.zip` filename derived from a project/library title. */
 export function zipNameFor(title: string): string {
-  const base = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "library";
-  return `${base}.archie.zip`;
+  return `${slugify(title, "library")}.archie.zip`;
 }
 
 /** Load the recent-projects list from localStorage (tolerant; [] if disabled/empty/corrupt). */

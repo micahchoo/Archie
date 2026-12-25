@@ -12,7 +12,9 @@
 // (the exhibit's structure directory), and the read side recomposes via `sectionKey()`, which
 // stays the only composer (and re-asserts segment containment on untrusted on-disk ids).
 
-import { asRevId, asClientId, type ExhibitId, type RevId } from "../wadm/brand.js";
+import { asRevId, asClientId, type ExhibitId } from "../wadm/brand.js";
+import { cmp } from "./compare.js";
+import { dedupeByRev } from "./log.js";
 import { sectionKey, localSectionId, type SectionRecord, type SectionLog } from "./structure.js";
 import type { CarryDisposition } from "../model/carry.js";
 
@@ -165,23 +167,6 @@ export interface StructureHistoryOutput {
   pages: Record<string, StructurePage>;
 }
 
-function cmp(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** Dedupe a log by rev, preserving first-seen order (mirrors serialize.ts). */
-function dedupe(log: SectionLog): SectionRecord[] {
-  const seen = new Set<RevId>();
-  const out: SectionRecord[] = [];
-  for (const r of log) {
-    if (!seen.has(r.rev)) {
-      seen.add(r.rev);
-      out.push(r);
-    }
-  }
-  return out;
-}
-
 /**
  * The structure history sidecar: one page per section holding the FULL version chain (sorted
  * version-then-rev, as the annotation history pages are), plus the index mapping localId → page
@@ -189,7 +174,7 @@ function dedupe(log: SectionLog): SectionRecord[] {
  */
 export function toStructureHistory(log: SectionLog): StructureHistoryOutput {
   const byLocal = new Map<string, SectionRecord[]>();
-  for (const r of dedupe(log)) {
+  for (const r of dedupeByRev(log)) {
     const localId = localSectionId(r.logicalId);
     const arr = byLocal.get(localId);
     if (arr) arr.push(r);

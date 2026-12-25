@@ -4,13 +4,9 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 // is stubbed (node env): these pin the tolerant-load / silent-save contracts the boot path leans on.
 import { zipNameFor, loadLastBinding, saveLastBinding, loadRecents, saveRecents, subscribeRecents, supportsFolderPicker, supportsFileStreamSave, supportsOpfsStagedZipSave, openOpfsStagedZipSave, type StagedDirLike, type StagedSaveEnv } from "./binding.js";
 import { ZipFilesystem, type Binding, type RecentProject } from "@render/core";
+import { stubLocalStorage } from "./stub-local-storage.js";
 
-const store = new Map<string, string>();
-vi.stubGlobal("localStorage", {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => void store.set(k, v),
-  removeItem: (k: string) => void store.delete(k),
-});
+const store = stubLocalStorage();
 
 const BINDING_KEY = "archie.activeBinding.v1";
 const RECENTS_KEY = "archie.recentProjects.v1";

@@ -17,6 +17,7 @@
 //   corpus has no video.
 import { publishLibrary } from "../../packages/render-core/src/publish/site.ts";
 import { MemoryFilesystem } from "../../packages/render-core/src/fs/memory.ts";
+import { TILE_MIN_EDGE } from "../../apps/studio/src/archive-probe.ts";
 import { sliceToDziAuto } from "../../apps/studio/src/dzi-slice-pool.ts";
 import { bakeDisplayMasterAsync, bakeFallbackCount } from "../../apps/studio/src/bake-async.ts";
 import {
@@ -46,7 +47,6 @@ const gb = (n: number) => `${(n / 1e9).toFixed(3)} GB`;
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 // ── `tileObject` from publish-flows.svelte.ts, transcribed ──────────────────────────────────────
-const TILE_MIN_EDGE = 4096; // publish-flows.svelte.ts:195
 const tileObject = async (_slug: string, name: string, bytes: ArrayBuffer | Blob) => {
   let bmp: ImageBitmap;
   let blob: Blob;
@@ -105,7 +105,7 @@ async function main() {
       const src = await source(slug, stored);
       if (!src || tier === "archival") return src;
       const srcMime = assetMime(stored, src.type || undefined);
-      return (await applyTier(src, tierDecision(srcMime, tier, caps), tierEncoders, srcMime)).bytes;
+      return applyTier(src, tierDecision(srcMime, tier, caps), tierEncoders);
     };
     const scales = new Map<string, ReturnType<typeof selectorScaleOf>>();
     for (const r of proj.rescaled) scales.set(`${r.slug} ${r.objectId}`, selectorScaleOf(r));

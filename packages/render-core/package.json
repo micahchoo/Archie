@@ -15,7 +15,9 @@
     "./spine": "./src/spine/index.ts",
     "./worker": "./src/worker.ts",
     "./node": "./src/fs/node.ts",
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./markers.css": "./src/markers.css",
+    "./atmosphere.css": "./src/atmosphere.css"
   },
   "scripts": {
     "test": "vitest run",

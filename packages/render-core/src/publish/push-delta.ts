@@ -99,7 +99,7 @@ export function planPush(local: Readonly<Record<string, string>>, remote: Remote
 const enc = new TextEncoder();
 
 /** The raw bytes a published file will occupy: UTF-8 for text pages, decoded base64 for assets. */
-function bytesOf(fc: FileContent): Uint8Array {
+export function fileContentBytes(fc: FileContent): Uint8Array {
   if ("text" in fc) return enc.encode(fc.text);
   const bin = atob(fc.base64);
   const out = new Uint8Array(bin.length);
@@ -117,7 +117,7 @@ function bytesOf(fc: FileContent): Uint8Array {
  * that would invalidate this — and it would invalidate it into re-uploading, not into skipping.
  */
 export async function gitBlobSha(fc: FileContent): Promise<string> {
-  const body = bytesOf(fc);
+  const body = fileContentBytes(fc);
   const header = enc.encode(`blob ${body.length}\0`);
   const framed = new Uint8Array(header.length + body.length);
   framed.set(header);

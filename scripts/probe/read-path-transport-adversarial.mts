@@ -280,6 +280,10 @@ const parsedExhibits: unknown = JSON.parse(new TextDecoder().decode(realExhibits
 if (!isExhibitsJson(parsedExhibits) || parsedExhibits.exhibits.length !== 7) {
   throw new Error("fixture exhibits.json is not the expected 7-exhibit tree");
 }
+const markerBytes = tree.get("archie.json");
+if (!markerBytes) throw new Error("fixture missing archie.json");
+const realGeneration = (JSON.parse(new TextDecoder().decode(markerBytes)) as { generation?: string }).generation;
+if (!realGeneration) throw new Error("fixture archie.json has no generation");
 
 const server = new FaultServer(tree);
 await server.start();
@@ -509,7 +513,7 @@ try {
       }),
     );
     checks.check(
-      opens.length === 16 && opens.every((o) => o.ex.slug === "sampler" && o.ex.title === "Showroom Sampler" && o.ex.objects.length >= 1) && opens.every((o) => o.marker?.generation === "1n8551j"),
+      opens.length === 16 && opens.every((o) => o.ex.slug === "sampler" && o.ex.title === "Showroom Sampler" && o.ex.objects.length >= 1) && opens.every((o) => o.marker?.generation === realGeneration),
       "11a 16 parallel opens of the same tree",
       `all 16 opens succeeded (slug, title, ${opens[0]?.ex.objects.length ?? "?"} objects, marker generation ${opens[0]?.marker?.generation ?? "missing"}) — independent, no shared state`,
     );
@@ -626,7 +630,7 @@ try {
     const realMarker = await assertArchieTreeMarker(src);
     const realStrict = await assertArchieTreeMarker(src, MARKER_STRICT);
     checks.check(
-      realMarker?.generation === "1n8551j" && realStrict?.generation === "1n8551j" && classifyArchieMarker(realMarker).kind === "current",
+      realMarker?.generation === realGeneration && realStrict?.generation === realGeneration && classifyArchieMarker(realMarker).kind === "current",
       "13e real marker, both modes",
       `the committed marker (generation ${realMarker?.generation}) passes lenient AND strict; classifyArchieMarker → ${classifyArchieMarker(realMarker).kind}`,
     );

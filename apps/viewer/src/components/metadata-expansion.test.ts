@@ -13,19 +13,14 @@
 // "clear the map on object change" effect would let it. It mirrors the canvas key three elements up.
 //
 // HARNESS GAP (a real limit, not a fabricated pass): apps/viewer's vitest runs in the default NODE
-// env — no jsdom / happy-dom and no component-mount harness in its dependency tree (see
-// apps/viewer/package.json). We cannot mount Reader, click "Show more", step the carousel, and read
+// env. happy-dom is available per file, but there is no component-mount harness. We cannot mount Reader, click "Show more", step the carousel, and read
 // the DOM back. So this guards the contract STRUCTURALLY off the Svelte AST, exactly as
 // narrative-escape.test.ts in this directory does for the escape wiring: the local state exists (the
 // reason a key is needed) AND its call site is keyed on the object. An interaction-level walk is OWED
-// once the viewer gets a DOM test harness.
+// once the viewer gets a component-mount harness.
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { parse } from "svelte/compiler";
-
-const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
-const astOf = (rel: string, filename: string) => parse(read(rel), { modern: true, filename });
+import { astOf, read } from "./svelte-ast.js";
 
 type Node = Record<string, unknown>;
 

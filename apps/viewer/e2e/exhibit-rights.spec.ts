@@ -10,7 +10,7 @@ import { goOffline } from "./offline.js";
 // complete, and the OBJECT's own credit sitting in the same corner made it look correct.
 //
 // THE GATE IS THE RENDERED ARTIFACT, not a unit suite. The ticket is explicit about this and so is
-// `.claude/rules/svelte-no-typecheck-net.md`: a green suite over a surface that carries nothing is
+// `.claude/rules/two-typescript-compilers.md`: a green suite over a surface that carries nothing is
 // this repo's most-repeated failure. Everything below counts elements on the driven page.
 //
 // Offline throughout — the credit block comes from the local manifest. If it ever needed a tile to
@@ -40,7 +40,7 @@ test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
 
     // 3. The exhibit metadata run renders its rows. This is the count the ticket measured at ZERO.
     const pairs = page.locator(".reader dl.run .pair");
-    expect(await pairs.count(), "exhibit metadata rows in the reader").toBeGreaterThan(0);
+    await expect(pairs.first(), "exhibit metadata rows in the reader").toBeVisible();
   });
 
   test("both levels are NAMED when both are shown, so two credits can't read as one", async ({ page }) => {

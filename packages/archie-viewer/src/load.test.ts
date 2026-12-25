@@ -7,7 +7,6 @@ import {
   openLibraryFromFile,
   openLibraryFromSrc,
   openLibraryFromTree,
-  openFilesystem,
   readExhibit,
   SRC_MAX_BYTES,
 } from "./load.js";
@@ -140,12 +139,6 @@ describe("load seam — open vectors (no module globals)", () => {
     expect(exhibit.objects[0]?.label).toBe("Plate I");
     expect(lib1.fs).toBe(lib.fs); // same opened fs, new revoke closure
     expect(lib1.revoke).not.toBe(revoke0);
-  });
-
-  it("openFilesystem reads a gallery from an already-opened fs (published-tree-base shape)", async () => {
-    const zfs = ZipFilesystem.fromZip(await buildArchiveBytes());
-    const lib = await openFilesystem(zfs);
-    expect(lib.gallery.exhibits[0]?.slug).toBe("alpha");
   });
 });
 

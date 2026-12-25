@@ -1,6 +1,6 @@
 # Studio Library baseline checks
 
-Executed against isolated Studio Vite `http://localhost:5198/studio/` with Node 22 and fresh Playwright contexts. The create/reopen harness is `apps/studio/e2e/user-stories-library.mjs`.
+Executed against isolated Studio Vite `http://localhost:5198/studio/` with Node 22 and fresh Playwright contexts. The create/reopen harness was `user-stories-library.mjs`, a one-shot script since retired.
 
 - `STU-LIB-001`: Pass — library rendered six exhibits/examples and exhibit navigation opened an overview. Screenshot: `/tmp/archie-batch1/001-home.png`.
 - `STU-LIB-002`: Partial — `Rosettes` search returned a matching result. Clearing and media-title search were not asserted.
@@ -11,6 +11,6 @@ Executed against isolated Studio Vite `http://localhost:5198/studio/` with Node 
 - `STU-LIB-011`: Pass for identity write/read in the same test context — `Baseline Curator` remained visible after reload; cross-context verification is pending.
 - `STU-LIB-007`, `STU-LIB-008`, `STU-LIB-009`: Not tested in this run; no pass inferred from drawer/control visibility.
 
-Follow-up durable harness run (`apps/studio/e2e/user-stories-library.mjs`, output `/tmp/archie-library-stories.json`) passed `STU-LIB-007`: renamed the created exhibit, reloaded, and found the renamed card; the Details drawer also showed the unlisted checkbox checked after reload. `STU-LIB-008` passed delete confirmation and reload absence. `STU-LIB-009` exposed Select all and Clear, but the post-Clear body still contained selection text; this is a provisional UX failure requiring focused DOM inspection.
+Follow-up harness run (the same retired script, output `/tmp/archie-library-stories.json`) passed `STU-LIB-007`: renamed the created exhibit, reloaded, and found the renamed card; the Details drawer also showed the unlisted checkbox checked after reload. `STU-LIB-008` passed delete confirmation and reload absence. `STU-LIB-009` exposed Select all and Clear, but the post-Clear body still contained selection text; this is a provisional UX failure requiring focused DOM inspection.
 
 Supporting launch screenshots and suite results are in this directory and `/tmp/archie-batch1/`.

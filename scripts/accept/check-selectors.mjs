@@ -18,19 +18,21 @@
 // Run: node scripts/accept/check-selectors.mjs --web <dir> --work <dir> [--n 20]
 import fs from "node:fs";
 import path from "node:path";
+import { arg } from "../lib/args.mjs";
+import { createChecklist } from "../lib/checklist.mjs";
 
-const arg = (name, fallback) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
-};
-if (!arg("web", "") || !arg("work", "")) throw new Error("pass --web <published web tree> --work <working store>");
-const WEB = path.resolve(arg("web", ""));
-const WORK = path.resolve(arg("work", ""));
+const WEB = path.resolve(arg("web"));
+const WORK = path.resolve(arg("work"));
 const N = Number(arg("n", "20"));
 const SEED = Number(arg("seed", "20260727"));
 
-const results = [];
-const record = (ok, label, detail) => { results.push({ ok, label, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${label} — ${detail}`); };
+const { check: record, finish } = createChecklist({
+  onExit: ({ failed, passed, total }) => {
+    const ok = failed.length === 0 && rescaledSeen > 0;
+    console.log(`RESULT: ${ok ? "PASS" : "FAIL"}  (${passed}/${total})`);
+    process.exit(ok ? 0 : 1);
+  },
+});
 
 const annotated = JSON.parse(fs.readFileSync(path.join(WORK, "annotated.json"), "utf8"));
 if (annotated.length === 0) throw new Error("annotated.json is empty — the subject of this check does not exist");
@@ -88,6 +90,4 @@ for (const a of sample) {
 // PRINT THE SUBJECT (.claude/rules/post-review-fixes-are-unreviewed.md 1a): a check that examined
 // nothing prints the same verdict as one that examined everything.
 console.log(`\nsubject: ${checked} object(s) examined of ${annotated.length} annotated · ${rescaledSeen} of them were actually RESCALED by the web tier (a check over 0 rescaled objects proves nothing about rescaling)`);
-const failed = results.filter((x) => !x.ok);
-console.log(`RESULT: ${failed.length === 0 && rescaledSeen > 0 ? "PASS" : "FAIL"}  (${results.length - failed.length}/${results.length})`);
-process.exit(failed.length === 0 && rescaledSeen > 0 ? 0 : 1);
+await finish();

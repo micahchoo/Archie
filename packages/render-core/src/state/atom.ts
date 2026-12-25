@@ -48,9 +48,8 @@ class AtomImpl<Value> implements Atom<Value> {
     }
     advanceGlobalEpoch();
     this.lastChangedEpoch = getGlobalEpoch();
-    const previous = this.current;
     this.current = value;
-    atomDidChange(this as unknown as Signal<unknown> & { set(v: unknown): unknown }, previous);
+    atomDidChange();
     return value;
   }
 

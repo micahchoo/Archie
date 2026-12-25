@@ -1,22 +1,17 @@
 // Issue 22 / docs/state/TABS.md — cross-tab single-writer. The Web Locks path is exercised against the REAL
 // navigator.locks (Node implements it, process-scoped — so two createWriterLock instances on the same id
 // contend exactly like two tabs). The BroadcastChannel fallback is exercised with an in-memory bus.
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { createWriterLock } from "./writer-lock.svelte.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
 import { enqueueSave, saveStatus, setWriterGate, resetSaveQueueForTests } from "./save-queue.svelte.js";
 
 const settle = (ms = 30) => new Promise<void>((r) => setTimeout(r, ms));
 
 // Archie-198c: the display-name payload reads `archie.displayName.v1` from `localStorage` lazily at
-// send time. `localStorage` isn't a Node global (vitest environment: "node"), so stub it — same idiom
-// as view-prefs.svelte.test.ts / binding.test.ts.
-const identityStore = new Map<string, string>();
+// send time. `localStorage` isn't a Node global (vitest environment: "node"), so stub it.
+const identityStore = stubLocalStorage();
 const DISPLAY_NAME_KEY = "archie.displayName.v1";
-vi.stubGlobal("localStorage", {
-  getItem: (k: string) => identityStore.get(k) ?? null,
-  setItem: (k: string, v: string) => void identityStore.set(k, v),
-  removeItem: (k: string) => void identityStore.delete(k),
-});
 beforeEach(() => { identityStore.clear(); });
 
 /** An in-memory BroadcastChannel bus so two fallback "tabs" can talk without a browser. */

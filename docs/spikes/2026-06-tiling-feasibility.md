@@ -48,8 +48,8 @@ real bundle, but Annotorious + OSD together are the dominant mass of the 282.4 K
 
 ### DZI math — VERIFIED (headless unit test)
 
-Pure descriptor/pyramid geometry isolated in `docs/spikes/dzi-math.ts` (spike scratch),
-unit-tested in `docs/spikes/dzi-math.test.ts`:
+Pure descriptor/pyramid geometry, since promoted to `packages/render-core/src/geometry/dzi.ts` and
+its `dzi.test.ts`. The original spike run (historical; the scratch files are gone):
 
 ```
 $ pnpm exec vitest run --root ../../docs/spikes dzi-math

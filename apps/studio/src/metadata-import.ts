@@ -44,7 +44,7 @@ import {
   type MetadataEntry,
   type RightsFields,
 } from "@render/core";
-import { parseCsv } from "./csv-import.js";
+import { csvCell, parseCsv } from "./csv-import.js";
 import { sameEntries } from "./metadata-rows.js";
 
 // ---------------------------------------------------------------------------------------------
@@ -157,9 +157,9 @@ const stripExt = (s: string) => s.replace(/\.[^./]+$/, "");
  *
  * Why tiers, and why `label` is in here: Studio does NOT store the user's filename verbatim. An imported
  * file becomes `source = /assets/{objectId}-{safeName}` and, on the TIFF and EXIF paths, its extension is
- * rewritten (`ingest-flows.ts:511` → `.webp`, `:517` → `.png`). The one field that reliably holds what the
- * curator typed into their spreadsheet is `label`, which import sets to `file.name` minus its extension
- * (`ingest-flows.ts:563`). So a filename match has to consider the label, the stored source, and the
+ * rewritten (`addObjectFromFile` in ingest-flows.ts: TIFF → `.webp`, EXIF-rotated → `.png`). The one field
+ * that reliably holds what the curator typed into their spreadsheet is `label`, which import sets to
+ * `file.name` minus its extension (same function). So a filename match has to consider the label, the stored source, and the
  * preserved-original name — and has to tolerate a changed extension.
  *
  * Tier 1 is the exact name; tier 2 drops the extension and the `{objectId}-` storage prefix. Tier 1 is
@@ -271,9 +271,8 @@ export function targetLabel(target: Exclude<FieldTarget, { kind: "ignore" }>): s
 }
 
 // ---------------------------------------------------------------------------------------------
-// The mapping STEP's dropdown encoding (moved verbatim from MetadataImport.svelte, Archie-96e6, so
-// it is unit-tested beside the model it encodes; the component consumes it through the generic
-// string grid in column-mapper.ts)
+// The mapping STEP's dropdown encoding, unit-tested beside the model it encodes; the component
+// consumes it through the generic string grid in column-mapper.ts
 // ---------------------------------------------------------------------------------------------
 
 /** A dropdown's value is a string, so a FieldTarget round-trips through one: "" = ignore,
@@ -292,7 +291,7 @@ export function parseFieldTargetValue(v: string): FieldTarget {
 
 /** The Dublin Core run of the field dropdown: every DCTERMS property that does NOT collide with a
  *  native field (model/dcterms.ts METADATA_EXCLUDED_PROPERTIES — offering "dcterms:title" beside
- *  "Title" would publish two disagreeing titles). Was MetadataImport.svelte's DC_OPTIONS. */
+ *  "Title" would publish two disagreeing titles). */
 export function dctermsFieldOptions(): { property: string; label: string }[] {
   return DCTERMS_PROPERTIES.filter((p) => !METADATA_EXCLUDED_PROPERTIES.has(p.property));
 }
@@ -523,8 +522,6 @@ function buildObjectPatch(
 export const METADATA_TEMPLATE_COLUMNS = [
   "archie_id", "filename", "title", "description", "creator", "date", "identifier", "subject", "type", "rights",
 ] as const;
-
-const csvCell = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 /**
  * The export-fill-reimport door (Archie-3754: "BOTH DOORS SHIP IN V1") — a starter CSV seeded with THIS

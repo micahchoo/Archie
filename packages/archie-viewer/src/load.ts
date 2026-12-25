@@ -9,22 +9,16 @@
 // loadGallery / loadPublishedExhibit) — but that file holds `portableFs`/`liveFs`/`portableRevoke` as
 // MODULE GLOBALS (one library per tab). We deliberately diverge: state lives on `LoadedLibrary`, passed
 // in, so two embeds on one page don't clobber each other.
-//
-// The zip-bomb-cap + ADR-0020-marker-validate + capped-fetch logic that used to be copy-pasted between
-// this file and published.ts now lives in `@render/core`'s `publish/open.ts` (ISSUES.md Issue 5
-// canonicalization) — both files compose it instead of redefining it.
 
 import {
   loadPortableExhibit,
   loadPortableGallery,
   readExhibitTree,
-  // ADR-0020 tree marker gate — the SHARED validator (was a hand-rolled marker check here); the hosted
+  // ADR-0020 tree marker gate — the SHARED validator; the hosted
   // apps/viewer path (published.ts) composes the SAME function, so both surfaces apply one policy.
   assertArchieTreeMarker,
   migratingJsonSource,
-  // The untrusted-archive open seam (ISSUES.md Issue 5 canonicalization): the zip-bomb-cap +
-  // ADR-0020-marker-validate + capped-fetch logic used to be copy-pasted here and in
-  // apps/viewer/src/published.ts — both now compose these instead of redefining them.
+  // The untrusted-archive open seam: compose core's, never redefine it here.
   openArchieLibrary,
   openArchieLibraryFromUrl,
   SRC_MAX_BYTES,
@@ -35,8 +29,7 @@ import {
   // the SRC_MAX_BYTES cap live in core; this file's local `httpJsonSource` keeps only the
   // surface's friendly-error copy.
   httpJsonSource as coreHttpJsonSource,
-  // The shared zip-fallback byte sniff (the `.zip`-less-URL carve-out): was this file's
-  // openSrcAsZipIfBytesAreZip fetch+sniff body, now the primitive in publish/open.ts.
+  // The shared zip-fallback byte sniff (the `.zip`-less-URL carve-out), from publish/open.ts.
   fetchZipBytesIfAny,
   type JsonSource,
   type Filesystem,
@@ -63,18 +56,6 @@ export interface LoadedLibrary {
   openExhibit(slug: string): Promise<{ exhibit: PortableExhibit; revoke(): void }>;
 }
 
-/**
- * Normalize a thrown open-path Error to a user-facing message — used only by the tree-open path below
- * (`openLibraryFromTree`'s `exhibits.json` read). The zip-decode path's equivalent normalization now
- * lives inside `@render/core`'s `openArchieLibrary` (ISSUES.md Issue 5 canonicalization) — this local
- * copy is no longer shared with `published.ts`.
- */
-function openError(e: unknown): never {
-  throw e instanceof Error
-    ? e
-    : new Error("That file couldn't be opened. Choose a published .archie.zip exported from Archie.");
-}
-
 /** Decode + ADR-0020-validate a `.archie.zip`'s bytes into a `LoadedLibrary` — a thin wrapper over
  *  `@render/core`'s canonical `openArchieLibrary`, kept as a named export since callers/tests already
  *  depend on this shape (donor: published.ts openZipBytes, now unified — see open.ts). */
@@ -83,8 +64,7 @@ export async function openZipBytes(bytes: Uint8Array): Promise<LoadedLibrary> {
 }
 
 /** Wrap an already-opened Filesystem (marker already validated) into a `LoadedLibrary` by reading its
- *  gallery index. Split out so the published-tree-base path (which fetches `exhibits.json` over HTTP into
- *  an in-memory fs) and the zip path share one shape. */
+ *  gallery index. Shared by the zip vectors and the element's in-process `openLibraryFs`. */
 export async function openFilesystem(fs: Filesystem): Promise<LoadedLibrary> {
   const gallery = await loadPortableGallery(fs);
   return { fs, gallery, revoke() {}, openExhibit: (slug) => loadPortableExhibit(fs, slug) };
@@ -105,8 +85,9 @@ export async function openLibraryFromFile(file: Blob): Promise<LoadedLibrary> {
  *     reading per-exhibit `manifest.json` LAZILY on open (`openLibraryFromTree`). A tree base is the
  *     common non-`.zip` case and must NOT be slurped as a single payload, so we don't pre-fetch it to
  *     sniff. The byte-sniff (`looksLikeZip`) covers the remaining case: a `.zip`-less URL that actually
- *     serves zip bytes (e.g. a content-addressed link) — the tree's first JSON read fails, and the
- *     fallback re-opens the already-fetched bytes as a zip instead of surfacing a parse error.
+ *     serves zip bytes (e.g. a content-addressed link) — the tree's `exhibits.json` read fails, and
+ *     the fallback then fetches the URL itself and opens it as a zip if the bytes are one, instead of
+ *     surfacing the tree error.
  * `fetchImpl` is injectable so the seam is testable without a network (and so an `offline` element can
  * refuse remote opens at a higher layer — element.ts gates BEFORE this for any http/https/`//` src,
  * which covers a remote tree base too).
@@ -158,15 +139,12 @@ async function openSrcAsZipIfBytesAreZip(
  *  `${slug}/manifest.json`) under `base`. The CLASSIFICATION (absent-vs-failed, name containment,
  *  `SRC_MAX_BYTES` cap) is now core's `httpJsonSource` (publish/read.ts — the tree half of the open
  *  seam); what remains here is this surface's friendly-error `get` copy — per-surface product copy,
- *  not classification. Instance-scoped as before (`fetchImpl` + `base` captured here, NO module
+ *  not classification. Instance-scoped (`fetchImpl` + `base` captured here, NO module
  *  global; base-slash normalization lives in the backend).
  *
- *  Error contract (unchanged from the pre-core version):
- *   • `get`: any HTTP status (404/5xx), or a torn-200 body → console diagnosis + the friendly
- *     open error; a NETWORK fault (offline/DNS/CORS — `fetch` itself failing) propagates raw,
- *     exactly as before (only `res.ok`/`res.json()` were ever wrapped). One narrowing: a fault
- *     mid-BODY now also propagates raw (it previously fell into `json()`'s friendly wrap) —
- *     both are transport faults, now handled uniformly.
+ *  Error contract:
+ *   • `get`: an HTTP error status or a torn-200 body → console diagnosis + the friendly open error;
+ *     a transport fault (connect or mid-body) or a size-cap breach propagates raw.
  *   • `getOptional`: Issue 23 absent-vs-failed verbatim — 404 → null (genuinely absent, e.g. a
  *     base-only exhibit's readings.json); a 5xx/403, a fetch throw, or a torn-200 body →
  *     `FailedReadError` (a failed read is NOT "no data"); readExhibitTree catches it to flag a
@@ -179,7 +157,7 @@ function httpJsonSource(base: string, fetchImpl: typeof fetch): JsonSource {
       try {
         return await src.get<T>(path);
       } catch (e) {
-        // A FailedReadError WITHOUT a status is a transport fault (fetch/body throw) — raw, as before.
+        // A FailedReadError WITHOUT a status is a transport fault (fetch/body throw) — raw.
         if (e instanceof FailedReadError && e.status === undefined) throw e.cause ?? e;
         // 404 (`no such file`), a non-OK status, or a torn-200 body (an HTML error / SPA-fallback
         // page = corrupt deployment) — name it rather than surface a bare "Unexpected token <".
@@ -207,19 +185,14 @@ function httpJsonSource(base: string, fetchImpl: typeof fetch): JsonSource {
 // caller omitting `fetchImpl` must not inherit a detached (browser-throwing) Window method.
 export async function openLibraryFromTree(base: string, fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<LoadedLibrary> {
   const src = httpJsonSource(base, fetchImpl);
-  // ADR-0020 marker gate — the SHARED `assertArchieTreeMarker` (was a hand-rolled copy here). Lenient-on-
-  // absent, present-must-be-current; identical policy to the hosted apps/viewer path (published.ts).
+  // ADR-0020 marker gate — the SHARED `assertArchieTreeMarker`. Lenient-on-absent,
+  // present-must-be-current; identical policy to the hosted apps/viewer path (published.ts).
   const marker = await assertArchieTreeMarker(src);
   // Archie-69f9: the gate accepts an OLDER tree when the registry can carry it forward, so read
   // through the migrating source. Identity when the tree is current (the only case today).
   const src2 = typeof marker?.version === "number" ? migratingJsonSource(src, marker.version) : src;
   // No marker → accept iff exhibits.json parses (also the marker-present validation's gallery read).
-  let gallery: ExhibitsJson;
-  try {
-    gallery = await src2.get<ExhibitsJson>("exhibits.json");
-  } catch (e) {
-    openError(e);
-  }
+  const gallery = await src2.get<ExhibitsJson>("exhibits.json");
   return {
     fs: null,
     gallery: rebaseGallery(base, gallery),

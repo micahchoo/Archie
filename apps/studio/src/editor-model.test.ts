@@ -3,8 +3,8 @@
 // AnnotationSession + the same store factories App composes). Everything else in the model is a
 // projection of the session/log the App-level tests already drive, so this file stays small.
 import { describe, it, expect } from "vitest";
-import { AnnotationSession, asClientId } from "@render/core";
-import { createEditorModel, bboxIoU, type Bx } from "./editor-model.svelte.js";
+import { AnnotationSession, asClientId, type Box } from "@render/core";
+import { createEditorModel, bboxIoU } from "./editor-model.svelte.js";
 import { createViewState } from "./view-state.svelte.js";
 import { createReadingState } from "./reading-state.svelte.js";
 import { createStructureSession } from "./structure-session.svelte.js";
@@ -74,7 +74,7 @@ function makeModel() {
 
 describe("bboxIoU — the co-located-note overlap predicate (≥ 0.5 = a stack)", () => {
   it("identity is 1, disjoint boxes are 0", () => {
-    const b: Bx = { x: 0, y: 0, w: 10, h: 10 };
+    const b: Box = { x: 0, y: 0, w: 10, h: 10 };
     expect(bboxIoU(b, b)).toBe(1);
     expect(bboxIoU({ x: 0, y: 0, w: 5, h: 5 }, { x: 10, y: 10, w: 5, h: 5 })).toBe(0);
   });

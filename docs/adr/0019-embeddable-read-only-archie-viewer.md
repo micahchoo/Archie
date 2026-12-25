@@ -207,7 +207,7 @@ strips. It does NOT govern:
   surface that appears and vanishes on a timer would reflow the canvas mid-read, twice, which costs
   more than the seconds of overlap it buys.
 - **the OSD locator mini-map.** This is the one NAMED EXCEPTION and it is not settled by this row.
-  It is OpenSeadragon's own `navigator` (`read-mount.ts:241`, `navigatorPosition: "BOTTOM_RIGHT"`),
+  It is OpenSeadragon's own `navigator` (`osd-open.ts`, `navigatorPosition: "BOTTOM_RIGHT"`),
   it is a map OF the image rather than chrome over it, and every viewer in the corpus floats it.
   Docking it needs `navigatorId` plumbing through `@render/mount`, which is a separate change. Until
   then the smoke assertion below is scoped to a NAMED SET of docked elements rather than "anything on

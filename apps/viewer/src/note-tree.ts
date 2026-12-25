@@ -1,8 +1,7 @@
 // THE ONE walk over the published note maps (Phase 5, reading-surface home). Every consumer that
 // asks "which note is where" or "which notes exist" resolves through here — the owner search, the
 // flat index, and the exact-id lookup all used to re-implement the same base-first, first-wins
-// traversal (four copies: note-arrival.ts, narrative-landing.ts, search-index.ts, and the inline
-// walk in ExhibitView's `findNote`). The V100 logicalId bug (Archie-67b6) was found TWICE because
+// traversal in four copies. The V100 logicalId bug (Archie-67b6) was found TWICE because
 // each copy carried its own seam; there is one seam now.
 //
 // The maps live on the published exhibit shape (`PortableExhibit`): `annotationsByObject`

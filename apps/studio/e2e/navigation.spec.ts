@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { trackErrors } from "./track-errors.js";
 
 // Back/forward navigation gate (Archie-d80f). Drives the REAL Studio App through a real browser
 // history so the ADR-0024 place machinery — App.svelte `syncUrl` / `applyPlace` / `onLocationChange`
@@ -82,23 +83,8 @@ async function expectConsistent(page: Page) {
   return h;
 }
 
-// Collect uncaught exceptions (pageerror) and app-origin console errors. pageerror is the signature of
-// the re-entrancy hazards (a concurrent applyPlace / a gotoPlace throw surfaces as an uncaught rejection
-// or throw). Console errors are filtered to drop browser resource noise — "The Rosettes" streams folios
-// from a remote IIIF service, so tile/CORS/4xx load failures are expected and are NOT app faults.
-const RESOURCE_NOISE =
-  /Failed to load resource|net::ERR|ERR_|status of 4|status of 5|IIIF|openseadragon|CORS|Content Security|favicon|preload/i;
-
-function trackErrors(page: Page) {
-  const pageErrors: string[] = [];
-  const consoleErrors: string[] = [];
-  page.on("pageerror", (e) => pageErrors.push(e.message));
-  page.on("console", (m) => {
-    if (m.type() === "error" && !RESOURCE_NOISE.test(m.text())) consoleErrors.push(m.text());
-  });
-  return { pageErrors, consoleErrors };
-}
-
+// Every test asserts trackErrors' pageErrors: an uncaught rejection or throw is the signature of the
+// re-entrancy hazards (a concurrent applyPlace, or a gotoPlace that throws).
 async function boot(page: Page) {
   await page.goto("/studio/");
   await expectLibrary(page);

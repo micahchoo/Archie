@@ -138,7 +138,7 @@
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-inset-fog);
   }
-  /* Primary CTA is the one rationed signal — composes the global .signal-tile (orange focal object,
+  /* Primary CTA is the one rationed signal — composes the global .signal-tile (emerald focal object,
      signal-glow). The local rules below only set sizing — never override .signal-tile's bg/shadow. */
   button.primary {
     font-family: var(--font-ui), sans-serif;

@@ -2,15 +2,15 @@
 //
 // WHY THIS EXISTS. micahchoo/test's live tree was published with `baseUrl` left at the Studio's
 // WORKING IRI namespace (`https://archie.demo/`, `publish/working.ts`), so every absolute id in it
-// points at a host that does not exist — see ledgers/TRACE-publish-base-url-2026-07-26.md. The
-// library that produced it was authored in Studio's browser OPFS and is not reachable from a shell.
-// The published tree itself IS reachable, and `loadLibrary` (site.ts:857) is the documented inverse
+// points at a host that does not exist. The library that produced it was authored in Studio's
+// browser OPFS and is not reachable from a shell.
+// The published tree itself IS reachable, and `loadLibrary` (site.ts) is the documented inverse
 // of `publishLibrary`. So the fix needs no substitute content: read the user's own tree back, and
 // re-publish it at the base it is actually served from, with the embed bundle inside it.
 //
 // The two things `loadLibrary` deliberately DROPS by default, and why this script keeps them:
 //
-//   `recoverAssetSources` (site.ts:846-847) deletes `tileSource` and `thumbnail` when it inverts a
+//   `recoverAssetSources` (site.ts) deletes `tileSource` and `thumbnail` when it inverts a
 //   published `{base}{slug}/assets/{name}` source back to the working `/assets/{name}` form. That is
 //   correct for its own contract — those two are publish-DERIVED, and their old values name the old
 //   origin. But dropping them without handing them back would silently ship a tree with NO deep-zoom
@@ -22,8 +22,7 @@
 //   `tileObject` here does NOT slice anything — it REUSES the pyramid already in the tree, read off
 //   disk, descriptor taken from the preserved `tileSource` (which the manifest's `archie:tileSource`
 //   round-trips through objectsFromManifest). publish re-stamps `filesPath` at the new base
-//   (site.ts:536) and re-bakes the thumbnail. No manifest walk, no objId↔asset join, no thumbnail
-//   stamping — the whole recovery is the load→publish composition. Re-slicing would need
+//   (the publishLibrary asset pass) and re-bakes the thumbnail. Re-slicing would need
 //   OffscreenCanvas, which is browser-only; the tiles are right there and they are not origin-dependent.
 //
 // Usage:
@@ -32,25 +31,17 @@
 //
 // --no-viewer is the RED control: same tree, `getViewerBundle` omitted, so viewer.html / _viewer/ /
 // .nojekyll are absent and every drive assertion that depends on them must fail.
-import { readFile, readdir, mkdir, rm } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { readFile, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { NodeFilesystem } from "@render/core/node";
 import {
   publishLibrary, loadLibrary,
   type AnnotationLog, type FsDirectory, type AObject, type DziTileSource,
 } from "@render/core";
+import { arg } from "./lib/args.mjs";
+import { embedBundle } from "./lib/embed-bundle.js";
 import { treeStats } from "./lib/tree-stats.js";
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const EMBED_DIST = path.join(REPO, "packages/archie-viewer/dist");
-
-function arg(name: string, fallback?: string): string {
-  const i = process.argv.indexOf(`--${name}`);
-  if (i !== -1 && process.argv[i + 1]) return process.argv[i + 1]!;
-  if (fallback !== undefined) return fallback;
-  throw new Error(`missing --${name}`);
-}
 const SRC = path.resolve(arg("src"));
 const OUT = path.resolve(arg("out"));
 const BASE = arg("base");
@@ -58,17 +49,6 @@ const NO_VIEWER = process.argv.includes("--no-viewer");
 const PUBLISHED_AT = arg("published-at", new Date().toISOString());
 
 if (!BASE.endsWith("/")) throw new Error(`--base must end with "/" (got ${BASE})`);
-
-/** The embed bundle, exactly as `packages/archie-viewer/dist` holds it — flat, entry + chunks. */
-async function embedBundle(): Promise<Map<string, string | ArrayBuffer | Blob>> {
-  const out = new Map<string, string | ArrayBuffer | Blob>();
-  for (const name of await readdir(EMBED_DIST)) {
-    if (!name.endsWith(".js")) continue;
-    out.set(name, await readFile(path.join(EMBED_DIST, name), "utf8"));
-  }
-  if (!out.has("archie-viewer.js")) throw new Error(`${EMBED_DIST} has no archie-viewer.js — run the embed build first`);
-  return out;
-}
 
 /** Every `{level}/{col}_{row}.{ext}` tile under an existing published pyramid dir, as Blobs. */
 async function readPyramid(dir: FsDirectory): Promise<Map<string, Blob>> {
@@ -85,11 +65,6 @@ async function readPyramid(dir: FsDirectory): Promise<Map<string, Blob>> {
 }
 
 async function main(): Promise<void> {
-  // preservePublishFields (loadLibrary's lossless-on-request): the DZI descriptor + baked-thumbnail
-  // ref ride through on the objects, so publish can REUSE them (see the header) — no manifest walk
-  // for `archie:tileSource`, no objId↔asset join table, no thumbnail presence stamping. The DEFAULT
-  // loadLibrary strips both as publish projections, which is right for a working-store import but
-  // wrong for a re-publish of this same tree.
   const src = new NodeFilesystem(SRC);
   const loaded = await loadLibrary(src, { preservePublishFields: true });
   const srcRoot = await src.root();
@@ -107,8 +82,7 @@ async function main(): Promise<void> {
 
   // REUSE, never re-slice. The pyramid in the source tree is already the right pixels; only its
   // `filesPath` named the dead origin, and publish re-stamps that (site.ts asset pass). The
-  // descriptor rides on the LOADED object — publish hands it over as the 4th tileObject argument —
-  // so there is no manifest walk and no objId↔asset join table.
+  // descriptor rides on the LOADED object — publish hands it over as the 4th tileObject argument.
   let reusedPyramids = 0;
   const tileObject = async (slug: string, name: string, _bytes: ArrayBuffer | Blob, obj: AObject): Promise<{ descriptor: DziTileSource; tiles: Map<string, Blob> } | null> => {
     const descriptor = obj.tileSource?.kind === "dzi" ? obj.tileSource : undefined;

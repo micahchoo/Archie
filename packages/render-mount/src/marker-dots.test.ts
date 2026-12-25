@@ -1,15 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dotsVisibleForBand, rectCenter, imageToNavigatorPixel } from "./marker-dots.js";
-
-describe("dotsVisibleForBand — the band→visibility contract", () => {
-  it("shows the dot layer ONLY at far (fit-width)", () => {
-    expect(dotsVisibleForBand("far")).toBe(true);
-  });
-  it("hides it at mid and near (real marks carry the signal)", () => {
-    expect(dotsVisibleForBand("mid")).toBe(false);
-    expect(dotsVisibleForBand("near")).toBe(false);
-  });
-});
+import { rectCenter, imageToNavigatorPixel } from "./marker-dots.js";
 
 describe("rectCenter", () => {
   it("returns the midpoint of the on-screen rect", () => {

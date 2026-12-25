@@ -1,10 +1,10 @@
-// EXIF Orientation reader (CONTEXT §89.1 EXIF display-master; orphan gate). PURE: scans a JPEG's
+// EXIF Orientation reader (EXIF display-master). PURE: scans a JPEG's
 // APP1/Exif segment for the Orientation tag (0x0112) and returns 1..8, or 1 for anything that
 // doesn't conform (no Exif, not a JPEG, truncated, unknown value). The reader is the headless-
 // testable half: it decides whether a bake is needed and records the orientation for provenance —
 // the actual pixel push (canvas re-encode to an upright display-master) is a browser step.
 //
-// Pairs with `orientationTransform`/`normalizeDimensions` (orientation.ts, the transform mapping)
+// Pairs with `orientationTransform` (orientation.ts, the transform mapping)
 // and the corpus spec at test/fixtures/exif/manifest.json.
 
 const EXIF_SIGNATURE = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00]; // "Exif\0\0"

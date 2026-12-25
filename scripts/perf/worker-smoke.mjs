@@ -1,10 +1,9 @@
 // Boots the BUILT studio workers in a real browser and proves they initialise.
 //
-// WHY THIS EXISTS SEPARATELY FROM bench.ts: the bench aliases @render/core to a pure-geometry shim, so
-// it exercises the worker ALGORITHM but not the worker's real import graph. The shipped workers import
-// the full @render/core barrel, which re-exports text/sanitize.ts — and that module calls
-// DOMPurify.addHook() AT MODULE LOAD. A worker has no `document`, so this is exactly the class of
-// import-time explosion that already cost one silent 13-minute hang in this session.
+// WHY THIS EXISTS SEPARATELY FROM bench.ts: the bench runs worker SOURCE behind aliases, so it exercises
+// the algorithm but not the built chunks. The workers import the DOM-free @render/core/worker subpath; a
+// slip back to the @render/core barrel (text/sanitize.ts needs a DOM at load), or a bundling change,
+// would kill them on import.
 //
 // It matters more than a normal smoke test because both worker call sites FALL BACK SILENTLY
 // (sliceToDziAuto catches, bake-async catches and counts): a worker that dies on import does not break

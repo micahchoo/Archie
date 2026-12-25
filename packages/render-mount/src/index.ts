@@ -13,7 +13,7 @@ export { createMount } from "./mount.js";
 // Native-fetch escape hatch (Archie-fada): the desktop app injects a Tauri-native fetcher so a remote
 // image / IIIF info.json opens on CORS-restricted / redirecting hosts. NativeFetch is the injected
 // contract the studio implements.
-export { type NativeFetch } from "./mount.js";
+export { type NativeFetch } from "./osd-open.js";
 
 // Read-only OSD mount (ADR-0019 keystone): OSD kept, NO Annotorious/PixiJS, DOM-SVG overlay, no
 // unsafe-eval. Additive — the editor `createMount` seam above is untouched (Phase 0 boundary).
@@ -26,8 +26,8 @@ export { formatZoomRatio } from "./zoom-cue.js";
 // Zoom band (worklist 1.1): the ratio→coarse-band thresholds. The mount stamps the band on the
 // container dataset AND a host can call this to weight marks by band through the style channel
 // (Archie-a6fb — the CSS that read the dataset was inert against the WebGL mark layer).
-export { zoomBand, type ZoomBand } from "./zoom-band.js";
+export { zoomBand, type ZoomBand } from "@render/core";
 
 // Marker dots (Archie-c1d9): the pure geometry behind the far-band dot layer, which Canvas plots from
 // markerScreenRects + rectCenter.
-export { dotsVisibleForBand, rectCenter, type ScreenRect } from "./marker-dots.js";
+export { rectCenter, type ScreenRect } from "./marker-dots.js";

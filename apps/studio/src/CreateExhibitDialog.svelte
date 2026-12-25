@@ -3,18 +3,13 @@
  * @surface dialog
  * @composes create-exhibit
  * @variants new-exhibit, add-media
- * @constraint single-scrim invariant: opening REPLACES any prior scrimmed surface; three in-surface expanding paths (folder/IIIF/Map) with <code>‹ Back</code> return
+ * @constraint single-scrim invariant: opening REPLACES any prior scrimmed surface; in-surface expanding paths with <code>‹ Back</code> return
  */
-  // The create/import dialog (Archie-51cc, decided by Archie-8482 "Variant A — one scrimmed dialog,
-  // three in-surface expanding paths"). Replaces the old New-exhibit grid cell's cramped trio (a
-  // title field + a hidden folder input + `window.prompt` for IIIF) with ONE entry point: a
-  // three-card chooser that expands the picked path IN PLACE (others disappear; `‹ Back` returns to
-  // the chooser without closing the dialog) — ported from prototypes/create-surface/{app.js,styles.css},
-  // which the user reviewed and approved. This component is UI only: every actual ingest is one of
-  // the three callbacks below, already wired to ingest-flows.ts by App.svelte/LibraryHome.svelte —
-  // no new ingest logic lives here (see create-exhibit-dialog.ts / folder-drop.ts for the supporting
-  // pure/DOM helpers, which likewise only orchestrate existing ingest-flows.ts / iiif-import.ts /
-  // folder-import.ts exports).
+  // The create/import dialog (Archie-51cc): the ONE entry point for creating an exhibit or adding media.
+  // A chooser expands the picked path IN PLACE (the others disappear; `‹ Back` returns to the chooser
+  // without closing the dialog). UI only: every ingest goes out through a callback prop, wired to
+  // ingest-flows.ts by App.svelte/LibraryHome.svelte; the pure and DOM helpers live in
+  // create-exhibit-dialog.ts and folder-drop.ts.
   //
   // Scrim/dismissal (CONTEXT.md → Surfaces): via the shared modality helper (Archie-5968) — scrim-click
   // and Esc both close the WHOLE dialog in one action (the in-surface `‹ Back` link is the return-to-
@@ -26,7 +21,7 @@
   // them) — the helper's `presentScrim` REPLACES whatever scrimmed surface was open (an open PropsDrawer)
   // the moment this dialog mounts, so opening it structurally closes the drawer. That is the ONE mechanism:
   // LibraryHome's openers no longer hand-close the other surface (removed as redundant, Archie-5968).
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { fillXyzTemplate, lngLatToPixel, pixelToLngLat, type XyzTileSource } from "@render/core";
   import {
     type CreateSurfaceScope, type IiifStatus, type ManifestPreview, type PickerRow,
@@ -43,7 +38,7 @@
   import type { DiscoveredManifest, TraverseSkip } from "./collection-import.js";
   import type { ManifestPlan } from "./iiif-import.js";
   import { summarizeFolderFiles, folderGroupCount, flattenedRelativePaths, type FolderSummary } from "./folder-import.js";
-  import { readDroppedFolderFiles } from "./folder-drop.js";
+  import { receiveFolderDrop } from "./folder-drop.js";
   import { withRelativePath } from "./webkit-relative-path.js";
   import { isTauri, pickAndReadTauriFolder } from "./tauri-fs.js";
   import Spinner from "./Spinner.svelte";
@@ -54,7 +49,6 @@
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
   let {
-    open,
     scope = { kind: "new-exhibit" },
     prefillFolderFiles = null,
     oncreate,
@@ -69,14 +63,13 @@
     onaddlinks,
     onclose,
   }: {
-    open: boolean;
     /** Archie-beb6's scope parameter. "new-exhibit" (LibraryHome) mints a new exhibit; "add-to-exhibit"
      *  (Archie-56cf: overview Add-media plate + editor "+ Add media") adds into an existing one and
      *  reveals the Map path. */
     scope?: CreateSurfaceScope;
     /** Page-level folder drop (LibraryHome's drop target) hands the picked files straight in — the
      *  dialog opens already on the folder path with this folder summarized (Variant B's grafted
-     *  trait). Read once per open transition; LibraryHome clears it after handing off. */
+     *  trait). A drop onto the open dialog changes it and re-seeds; LibraryHome clears it on close. */
     prefillFolderFiles?: File[] | null;
     oncreate: (title: string) => void;
     /** Archie-46bf: the folder path's title arg is the editable field's value — present (non-blank)
@@ -482,18 +475,20 @@
     else dialogEl?.focus();
   }
 
-  // Opening (re)seeds every path's transient state — a stale IIIF preview or half-picked folder
-  // from a previous open must never bleed into the next one. A page-level folder drop instead seeds
-  // straight into the folder path with its summary already computed (skips the dropzone step).
+  // Seeds every path's transient state on mount, and again when a page-level folder drop lands while the
+  // dialog is open — a stale IIIF preview or half-picked folder must never bleed into the new pick. The
+  // drop seeds straight into the folder path with its summary already computed (skips the dropzone step).
+  // Untracked: the body reads and writes `title`, which would otherwise make the effect re-run itself.
   $effect(() => {
-    if (open) {
+    const files = prefillFolderFiles;
+    untrack(() => {
       resetAll();
-      if (prefillFolderFiles && prefillFolderFiles.length > 0) {
+      if (files && files.length > 0) {
         activePath = "folder";
-        applyFolderFiles(prefillFolderFiles);
+        applyFolderFiles(files);
       }
       void focusFirst();
-    }
+    });
   });
 
   // Esc/scrim-click both route here through the shared helper (onClose: requestDismiss): the WHOLE dialog
@@ -705,7 +700,7 @@
   // Archie-ce7a: desktop takes the NATIVE directory dialog, never the hidden <input webkitdirectory>.
   // WebKitGTK does not implement `webkitdirectory`, so that input degrades to a single-FILE picker and
   // the user's folder pick arrives as one file (the "Adding … 1 of 1" symptom). Same isTauri() branch
-  // folder-backend.ts:39 already uses for the project-binding picker; the two folder-picking surfaces
+  // folder-backend.ts's pickFolderBinding uses for the project-binding picker; the two folder-picking surfaces
   // reaching for two different mechanisms was the defect.
   async function pickFolder() {
     if (isTauri()) {
@@ -735,393 +730,376 @@
   async function onDrop(e: DragEvent) {
     e.preventDefault();
     dropActive = false;
-    const items = e.dataTransfer?.items;
-    if (!items || items.length === 0) return;
-    // The walker is itself per-entry tolerant (folder-drop.ts); this catch is the belt-and-braces
-    // half (code review S1) — a rejection here must surface a plain-language message, not an
-    // unhandled promise rejection and a silently dead drop.
-    try {
-      const { files, skipped } = await readDroppedFolderFiles(Array.from(items));
-      if (files.length > 0) applyFolderFiles(files);
-      // Archie-bf5b: fold the walker's skip-and-tally count into the same "N couldn't be added"
-      // shape ingest-flows.ts's own per-file summaries use, so an unreadable entry mid-drop reads
-      // the same as any other batch-import path instead of just quietly shrinking the import.
-      if (skipped > 0) window.alert(`${skipped} item${skipped === 1 ? "" : "s"} couldn't be added.`);
-    } catch (err) {
-      console.error("Folder drop failed", err);
-      window.alert("Couldn't read that folder.");
-    }
+    await receiveFolderDrop(e, applyFolderFiles);
   }
 </script>
 
-{#if open}
-  <!-- Sibling scrim + dialog (PropsDrawer/TutorialModal's shape): the panel needs no click-stop
-       handler since a click inside it never bubbles to a non-ancestor sibling. -->
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div class="dialog" bind:this={dialogEl} role="dialog" aria-modal="true" aria-label={surfaceTitle(scope)} tabindex="-1"
-    use:scrimmed={{ onClose: requestDismiss }} onkeydown={trapFocus}>
-    {#if importPhase.kind === "running"}
-      <!-- Import in flight (Archie-cbf6, PLAN §6). The dialog is committed to the batch: no path chooser,
-           just live progress + Cancel. Esc/scrim/× route to Cancel (requestDismiss), never a silent close. -->
-      <div class="chooser-head">
-        <h2>Importing…</h2>
-      </div>
-      <div class="import-progress" role="status">
-        <Spinner size={16} />
-        <span class="ip-count">Importing {importPhase.done} of {importPhase.total}…</span>
-      </div>
-      <div class="path-actions">
-        <button type="button" class="btn btn-ghost" onclick={cancelImport}>Cancel</button>
-      </div>
-    {:else if importPhase.kind === "done"}
-      <!-- Import summary (Archie-cbf6, PLAN §6/§8): outcome copy + per-failure lines (truncated past 10) +
-           "Undo import" (removes exactly the created slugs) when the batch committed anything. -->
-      {@const s = importPhase.summary}
-      <div class="chooser-head">
-        <h2>{s.tone === "success" ? "Import complete" : s.tone === "cancelled" ? "Import cancelled" : s.tone === "fatal" ? "Import stopped" : "Import finished"}</h2>
-        <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
-      </div>
-      <p class="import-summary" class:is-error={s.tone === "fatal"}>{s.headline}</p>
-      {#if s.failures.length > 0}
-        <ul class="import-failures">
-          {#each s.failures as line}<li>{line}</li>{/each}
-          {#if s.overflow > 0}<li class="if-more">…and {s.overflow} more</li>{/if}
-        </ul>
+<!-- Sibling scrim + dialog (PropsDrawer/TutorialModal's shape): the panel needs no click-stop
+     handler since a click inside it never bubbles to a non-ancestor sibling. -->
+<div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+<div class="dialog" bind:this={dialogEl} role="dialog" aria-modal="true" aria-label={surfaceTitle(scope)} tabindex="-1"
+  use:scrimmed={{ onClose: requestDismiss }} onkeydown={trapFocus}>
+  {#if importPhase.kind === "running"}
+    <!-- Import in flight (Archie-cbf6, PLAN §6). The dialog is committed to the batch: no path chooser,
+         just live progress + Cancel. Esc/scrim/× route to Cancel (requestDismiss), never a silent close. -->
+    <div class="chooser-head">
+      <h2>Importing…</h2>
+    </div>
+    <div class="import-progress" role="status">
+      <Spinner size={16} />
+      <span class="ip-count">Importing {importPhase.done} of {importPhase.total}…</span>
+    </div>
+    <div class="path-actions">
+      <button type="button" class="btn btn-ghost" onclick={cancelImport}>Cancel</button>
+    </div>
+  {:else if importPhase.kind === "done"}
+    <!-- Import summary (Archie-cbf6, PLAN §6/§8): outcome copy + per-failure lines (truncated past 10) +
+         "Undo import" (removes exactly the created slugs) when the batch committed anything. -->
+    {@const s = importPhase.summary}
+    <div class="chooser-head">
+      <h2>{s.tone === "success" ? "Import complete" : s.tone === "cancelled" ? "Import cancelled" : s.tone === "fatal" ? "Import stopped" : "Import finished"}</h2>
+      <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
+    </div>
+    <p class="import-summary" class:is-error={s.tone === "fatal"}>{s.headline}</p>
+    {#if s.failures.length > 0}
+      <ul class="import-failures">
+        {#each s.failures as line}<li>{line}</li>{/each}
+        {#if s.overflow > 0}<li class="if-more">…and {s.overflow} more</li>{/if}
+      </ul>
+    {/if}
+    <div class="path-actions">
+      {#if s.createdCount > 0 && onundoimport}
+        <button type="button" class="btn btn-ghost" onclick={undoImport}>Undo import</button>
       {/if}
-      <div class="path-actions">
-        {#if s.createdCount > 0 && onundoimport}
-          <button type="button" class="btn btn-ghost" onclick={undoImport}>Undo import</button>
-        {/if}
-        <button type="button" class="btn btn-primary" onclick={close}>Done</button>
-      </div>
-    {:else if activePath === null}
-      <div class="chooser-head">
-        <h2>{surfaceTitle(scope)}</h2>
-        <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
-      </div>
-      <div class="path-cards">
-        {#if offersStartEmpty(scope)}
-          <button type="button" class="path-card" onclick={() => selectPath("empty")}>
-            <span class="glyph" aria-hidden="true">+</span>
-            <span class="p-title">Start empty</span>
-            <span class="p-desc">Begin with a blank exhibit and add media as you go.</span>
-          </button>
-        {/if}
-        <button type="button" class="path-card" onclick={() => selectPath("folder")}>
-          <span class="glyph" aria-hidden="true">⌸</span>
-          <span class="p-title">From a media folder</span>
-          <span class="p-desc">Point at a folder of images, audio, or video — each file becomes an object, in folder order.</span>
+      <button type="button" class="btn btn-primary" onclick={close}>Done</button>
+    </div>
+  {:else if activePath === null}
+    <div class="chooser-head">
+      <h2>{surfaceTitle(scope)}</h2>
+      <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
+    </div>
+    <div class="path-cards">
+      {#if offersStartEmpty(scope)}
+        <button type="button" class="path-card" onclick={() => selectPath("empty")}>
+          <span class="glyph" aria-hidden="true">+</span>
+          <span class="p-title">Start empty</span>
+          <span class="p-desc">Begin with a blank exhibit and add media as you go.</span>
         </button>
-        <button type="button" class="path-card" onclick={() => selectPath("iiif")}>
-          <span class="glyph" aria-hidden="true">⇲</span>
-          <span class="p-title">From a IIIF link</span>
-          <span class="p-desc">Paste a IIIF link (from a library or museum site) and Archie fetches its pages for you.</span>
+      {/if}
+      <button type="button" class="path-card" onclick={() => selectPath("folder")}>
+        <span class="glyph" aria-hidden="true">⌸</span>
+        <span class="p-title">From a media folder</span>
+        <span class="p-desc">Point at a folder of images, audio, or video — each file becomes an object, in folder order.</span>
+      </button>
+      <button type="button" class="path-card" onclick={() => selectPath("iiif")}>
+        <span class="glyph" aria-hidden="true">⇲</span>
+        <span class="p-title">From a IIIF link</span>
+        <span class="p-desc">Paste a IIIF link (from a library or museum site) and Archie fetches its pages for you.</span>
+      </button>
+      {#if offersLink(scope)}
+        <button type="button" class="path-card" onclick={() => selectPath("link")}>
+          <span class="glyph" aria-hidden="true">↗</span>
+          <span class="p-title">From a link</span>
+          <span class="p-desc">Add a picture, audio, or video that lives at a web address — it stays there; Archie only keeps the link.</span>
         </button>
-        {#if offersLink(scope)}
-          <button type="button" class="path-card" onclick={() => selectPath("link")}>
-            <span class="glyph" aria-hidden="true">↗</span>
-            <span class="p-title">From a link</span>
-            <span class="p-desc">Add a picture, audio, or video that lives at a web address — it stays there; Archie only keeps the link.</span>
-          </button>
-        {/if}
-        {#if offersMap(scope)}
-          <button type="button" class="path-card" onclick={() => selectPath("map")}>
-            <span class="glyph" aria-hidden="true">◎</span>
-            <span class="p-title">A map</span>
-            <span class="p-desc">Add a world map as a place to annotate — pick a basemap and the area visitors see.</span>
-          </button>
-        {/if}
-      </div>
-    {:else}
-      <div class="chooser-head">
-        <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From a media folder" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
-        <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
-      </div>
-      <button type="button" class="back-link" onclick={backToMenu}><span aria-hidden="true">‹</span> Back</button>
+      {/if}
+      {#if offersMap(scope)}
+        <button type="button" class="path-card" onclick={() => selectPath("map")}>
+          <span class="glyph" aria-hidden="true">◎</span>
+          <span class="p-title">A map</span>
+          <span class="p-desc">Add a world map as a place to annotate — pick a basemap and the area visitors see.</span>
+        </button>
+      {/if}
+    </div>
+  {:else}
+    <div class="chooser-head">
+      <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From a media folder" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
+      <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
+    </div>
+    <button type="button" class="back-link" onclick={backToMenu}><span aria-hidden="true">‹</span> Back</button>
 
-      {#if activePath === "empty"}
-        <div class="field">
-          <label class="f-label" for="createTitle">Exhibit title</label>
-          <input id="createTitle" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+    {#if activePath === "empty"}
+      <div class="field">
+        <label class="f-label" for="createTitle">Exhibit title</label>
+        <input id="createTitle" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+      </div>
+      <div class="path-actions">
+        <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
+        <button type="button" class="btn btn-primary" disabled={!emptyPathValid(title)} onclick={submitEmpty}>{createActionLabel(scope)}</button>
+      </div>
+    {:else if activePath === "folder"}
+      {#if folderSummary}
+        <div class="folder-summary">
+          <span class="fs-icon" aria-hidden="true">⌸</span>
+          <span class="fs-text">
+            <span class="fs-name">{folderSummary.name}</span>
+            <span class="fs-counts">{folderSummary.images} image{folderSummary.images === 1 ? "" : "s"} · {folderSummary.audio} audio · {folderSummary.video} video</span>
+          </span>
+          <button type="button" class="text-link fs-change" onclick={pickFolder}>Change folder…</button>
         </div>
-        <div class="path-actions">
-          <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-          <button type="button" class="btn btn-primary" disabled={!emptyPathValid(title)} onclick={submitEmpty}>{createActionLabel(scope)}</button>
-        </div>
-      {:else if activePath === "folder"}
-        {#if folderSummary}
-          <div class="folder-summary">
-            <span class="fs-icon" aria-hidden="true">⌸</span>
-            <span class="fs-text">
-              <span class="fs-name">{folderSummary.name}</span>
-              <span class="fs-counts">{folderSummary.images} image{folderSummary.images === 1 ? "" : "s"} · {folderSummary.audio} audio · {folderSummary.video} video</span>
-            </span>
-            <button type="button" class="text-link fs-change" onclick={pickFolder}>Change folder…</button>
-          </div>
-          {#if folderSummary.total === 0}
-            <p class="empty-folder-note">No images, audio, or video found in that folder.</p>
-          {:else}
-            {#if folderGroups > 1 && scope.kind === "new-exhibit"}
-              <!-- Progressive disclosure (Archie-8482): only shown once the folder actually holds
-                   media subfolders — a flat folder never sees a choice with nothing to choose between.
-                   New-exhibit scope only: per-subfolder split makes SEVERAL exhibits, which is
-                   meaningless when adding INTO one exhibit (Archie-56cf) — there, every file lands here. -->
-              <fieldset class="grouping-choice">
-                <!-- Lead with the outcome, not a subfolder count (code review S2): folderGroups is
-                     planFolderImportGroups().length, which also counts a loose-top-level-files group
-                     as one — "N subfolders" over-counts whenever loose media sits alongside a real
-                     subfolder. "N exhibits" is unambiguous either way. -->
-                <legend class="f-label">This will create {folderGroups} exhibits</legend>
-                <label class="grouping-option">
-                  <input type="radio" name="grouping" checked={grouping === "per-subfolder"} onchange={() => (grouping = "per-subfolder")} />
-                  One exhibit per subfolder ({folderGroups})
-                </label>
-                <label class="grouping-option">
-                  <input type="radio" name="grouping" checked={grouping === "flatten"} onchange={() => (grouping = "flatten")} />
-                  One exhibit from everything
-                </label>
-              </fieldset>
-            {/if}
-            {#if folderTitleApplies}
-              <!-- Archie-46bf: restores the approved prototype's editable title (prototypes/create-surface/app.js
-                   pathFolderHtml) — hidden only in the "one exhibit per subfolder" branch just above, where a
-                   single title is semantically inapplicable (folderTitleFieldApplies). -->
-              <div class="field">
-                <label class="f-label" for="titleFolder">Exhibit title</label>
-                <input id="titleFolder" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
-                <span class="f-hint">We used the folder's name — change it if you like.</span>
-              </div>
-            {/if}
-          {/if}
+        {#if folderSummary.total === 0}
+          <p class="empty-folder-note">No images, audio, or video found in that folder.</p>
         {:else}
-          <div
-            class="dropzone"
-            role="presentation"
-            class:dragover={dropActive}
-            ondragover={(e) => {
-              e.preventDefault();
-              dropActive = true;
-            }}
-            ondragleave={() => (dropActive = false)}
-            ondrop={onDrop}
-          >
-            <span class="dz-title">Drag a folder here</span>
-            <span class="dz-or">or</span>
-            <button type="button" class="btn btn-ghost" onclick={pickFolder}>Choose a folder</button>
-            <span class="dz-hint">Archie sorts images, audio, and video into reading order automatically.</span>
-          </div>
-        {/if}
-        <input bind:this={dirEl} type="file" webkitdirectory style="display:none" aria-label="Choose a folder of media" onchange={onDirChange} />
-        <div class="path-actions">
-          <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-          <button type="button" class="btn btn-primary" disabled={!folderPathValid(folderSummary, folderTitleApplies, title)} onclick={submitFolder}>{createActionLabel(scope)}</button>
-        </div>
-      {:else if activePath === "iiif"}
-        <div class="field" class:has-success={iiifStatus === "valid"} class:has-error={iiifStatus === "invalid"}>
-          <label class="f-label" for="iiifUrl">IIIF link</label>
-          <input
-            id="iiifUrl"
-            type="url"
-            placeholder="https://…/manifest.json"
-            value={iiifUrl}
-            oninput={(e) => onIiifInput((e.currentTarget as HTMLInputElement).value)}
-            autocomplete="off"
-          />
-          <span class="f-hint">A IIIF link (from a library or museum site) points at a set of pages Archie can import.</span>
-          {#if iiifStatus === "checking"}
-            <div class="iiif-status checking"><Spinner size={12} /> Checking that link…</div>
-          {:else if iiifStatus === "valid" && iiifPreview}
-            <div class="iiif-status valid">Found it.</div>
-            <div class="manifest-preview">
-              <span class="mp-thumb" aria-hidden="true"></span>
-              <span class="mp-text">
-                <span class="mp-label">{iiifPreview.title}</span>
-                <span class="mp-count">{iiifPreview.canvases} canvas{iiifPreview.canvases === 1 ? "" : "es"}</span>
-              </span>
-            </div>
-          {:else if iiifStatus === "invalid" && iiifMessage}
-            <div class="iiif-status invalid" role="alert">{iiifMessage}</div>
+          {#if folderGroups > 1 && scope.kind === "new-exhibit"}
+            <!-- Progressive disclosure (Archie-8482): only shown once the folder actually holds
+                 media subfolders — a flat folder never sees a choice with nothing to choose between.
+                 New-exhibit scope only: per-subfolder split makes SEVERAL exhibits, which is
+                 meaningless when adding INTO one exhibit (Archie-56cf) — there, every file lands here. -->
+            <fieldset class="grouping-choice">
+              <!-- Lead with the outcome, not a subfolder count (code review S2): folderGroups is
+                   planFolderImportGroups().length, which also counts a loose-top-level-files group
+                   as one — "N subfolders" over-counts whenever loose media sits alongside a real
+                   subfolder. "N exhibits" is unambiguous either way. -->
+              <legend class="f-label">This will create {folderGroups} exhibits</legend>
+              <label class="grouping-option">
+                <input type="radio" name="grouping" checked={grouping === "per-subfolder"} onchange={() => (grouping = "per-subfolder")} />
+                One exhibit per subfolder ({folderGroups})
+              </label>
+              <label class="grouping-option">
+                <input type="radio" name="grouping" checked={grouping === "flatten"} onchange={() => (grouping = "flatten")} />
+                One exhibit from everything
+              </label>
+            </fieldset>
           {/if}
-        </div>
-        {#if iiifCollection}
-          <!-- Collection picker (Archie-a9e2, PLAN §3): the pasted URL is a IIIF Collection — pick which of
-               its manifests become exhibits. No editable title field here (PLAN §4 — each exhibit takes its
-               own manifest label). -->
-          <div class="collection-head">
-            <span class="ch-title">{iiifCollection.rootTitle}</span>
-            <span class="ch-count">{checkedRowCount} exhibit{checkedRowCount === 1 ? "" : "s"} will be created</span>
-          </div>
-          {#if collectionNote}
-            {#if skipDetailText}
-              <!-- Skip-reason detail is a keyboard/SR-reachable disclosure, not a hover-only title
-                   (Archie-cbf6 D1 / rev-picker): the per-reason breakdown must be readable without a mouse. -->
-              <details class="collection-note">
-                <summary>{collectionNote}</summary>
-                <p class="cn-detail">{skipDetailText}</p>
-              </details>
-            {:else}
-              <p class="collection-note">{collectionNote}</p>
-            {/if}
-          {/if}
-          <div class="picker-controls">
-            <span class="pc-count">{checkedRowCount} of {iiifCollection.rows.length} selected</span>
-            <button type="button" class="text-link pc-link" onclick={() => selectAllRows(true)}>Select all</button>
-            <span class="pc-sep" aria-hidden="true">·</span>
-            <button type="button" class="text-link pc-link" onclick={() => selectAllRows(false)}>Select none</button>
-          </div>
-          <ul class="picker-list" aria-label="Manifests to import as exhibits">
-            {#each iiifCollection.rows as row (row.ref.id)}
-              <li>
-                <label class="picker-row">
-                  <input type="checkbox" bind:checked={row.checked} />
-                  <span class="pr-text">
-                    <span class="pr-label">{row.label}</span>
-                    {#if row.context}<span class="pr-context">{row.context}</span>{/if}
-                  </span>
-                </label>
-              </li>
-            {/each}
-          </ul>
-          <div class="path-actions">
-            <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-            <button type="button" class="btn btn-primary" disabled={checkedRowCount === 0 || !oncreatefromcollection} onclick={submitCollection}>Create {checkedRowCount} exhibit{checkedRowCount === 1 ? "" : "s"}</button>
-          </div>
-        {:else}
-          {#if iiifTitleApplies && iiifStatus === "valid"}
+          {#if folderTitleApplies}
             <!-- Archie-46bf: restores the approved prototype's editable title (prototypes/create-surface/app.js
-                 pathIiifHtml), prefilled from the validated manifest's label once a check succeeds. -->
+                 pathFolderHtml) — hidden only in the "one exhibit per subfolder" branch just above, where a
+                 single title is semantically inapplicable (folderTitleFieldApplies). -->
             <div class="field">
-              <label class="f-label" for="titleIiif">Exhibit title</label>
-              <input id="titleIiif" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
-              <span class="f-hint">We used the manifest's label — change it if you like.</span>
+              <label class="f-label" for="titleFolder">Exhibit title</label>
+              <input id="titleFolder" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+              <span class="f-hint">We used the folder's name — change it if you like.</span>
             </div>
           {/if}
-          <div class="path-actions">
-            <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-            <button type="button" class="btn btn-primary" disabled={!iiifPathValid(iiifStatus, iiifTitleApplies, title)} onclick={submitIiif}>{createActionLabel(scope)}</button>
-          </div>
-        {/if}
-      {:else if activePath === "link"}
-        <!-- "From a link" (Archie-32e8, restoring the pre-Archie-56cf URL-add UI onto ingest-flows.ts's
-             addObject) — a URL field + an optional label, no preview: addObject itself sniffs media type
-             and best-effort probes image dimensions once submitted. A trailing-slash URL is the FOLDER
-             detour (folder-by-URL): one listing fetch, then a picker mirroring the collection picker's
-             grammar — see checkLinkFolder/submitLinkFolder above. -->
-        <div class="field">
-          <label class="f-label" for="linkUrl">Link</label>
-          <input id="linkUrl" type="url" bind:value={linkUrl} oninput={resetLinkPreview} placeholder="https://…/image.jpg" autocomplete="off" />
-          <span class="f-hint">Add a picture, audio, or video that lives at a web address — it stays there; Archie only keeps the link. Paste a folder address ending in “/” to pick from everything inside it.</span>
-        </div>
-        {#if linkFolder}
-          <!-- Folder picker: the pasted folder's direct-child images, all checked by default (adding the
-               folder is the intent; unchecking is the exception — the collection picker's rule). Confirm
-               emits {source,label} pairs upward; per-file labels come from filenames, so the single Label
-               field below is hidden in this state (it names ONE object, and this adds many). -->
-          <div class="collection-head">
-            <span class="ch-title">{linkFolder.rows.length} image{linkFolder.rows.length === 1 ? "" : "s"} found</span>
-            <span class="ch-count">{linkFolderChecked} will be added</span>
-          </div>
-          {#if linkFolderNote}
-            <p class="collection-note">{linkFolderNote}</p>
-          {/if}
-          <div class="picker-controls">
-            <span class="pc-count">{linkFolderChecked} of {linkFolder.rows.length} selected</span>
-            <button type="button" class="text-link pc-link" onclick={() => linkFolder && setAllChecked(linkFolder.rows, true)}>Select all</button>
-            <span class="pc-sep" aria-hidden="true">·</span>
-            <button type="button" class="text-link pc-link" onclick={() => linkFolder && setAllChecked(linkFolder.rows, false)}>Select none</button>
-          </div>
-          <ul class="picker-list" aria-label="Images to add">
-            {#each linkFolder.rows as row (row.entry.url)}
-              <li>
-                <label class="picker-row">
-                  <input type="checkbox" bind:checked={row.checked} />
-                  <span class="pr-text"><span class="pr-label">{row.entry.name}</span></span>
-                </label>
-              </li>
-            {/each}
-          </ul>
-          <div class="path-actions">
-            <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-            <button type="button" class="btn btn-primary" disabled={linkFolderChecked === 0 || !onaddlinks} onclick={submitLinkFolder}>Add {linkFolderChecked} image{linkFolderChecked === 1 ? "" : "s"}</button>
-          </div>
-        {:else}
-          {#if !linkIsFolder}
-            <div class="field">
-              <label class="f-label" for="linkLabel">Label (optional)</label>
-              <input id="linkLabel" type="text" bind:value={linkLabel} placeholder="e.g. Herbal folio 12r" autocomplete="off" />
-            </div>
-          {/if}
-          {#if linkStatus === "checking"}
-            <div class="iiif-status checking" role="status"><Spinner size={12} /> Reading the folder’s listing…</div>
-          {:else if linkStatus === "invalid" && linkMessage}
-            <div class="iiif-status invalid" role="alert">{linkMessage}</div>
-          {/if}
-          <div class="path-actions">
-            <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-            <button type="button" class="btn btn-primary" disabled={!linkPathValid(linkUrl) || linkStatus === "checking"} onclick={submitLink}>{linkIsFolder ? "Find images" : createActionLabel(scope)}</button>
-          </div>
         {/if}
       {:else}
-        <!-- Map path (Archie-56cf, absorbed from AddMapModal). Basemap + name + bounded extent. The
-             pan/zoom locator is a pointer-only VISUAL over the real numeric edges below — keyboard users
-             set the area via the presets + W/S/E/N inputs, so the locator's svg is aria-hidden decoration. -->
-        <div class="field map-basemap">
-          <label class="f-label" for="mapBasemap">Basemap</label>
-          <select id="mapBasemap" bind:value={providerId} disabled={useCustom}>
-            {#each PROVIDERS as p}<option value={p.id}>{p.name}</option>{/each}
-          </select>
-          <span class="f-hint">{useCustom ? (customAttribution || "Add attribution below — most providers require it.") : provider.attribution}</span>
-        </div>
-        <div class="field">
-          <label class="f-label" for="mapName">Name</label>
-          <input id="mapName" type="text" bind:value={mapLabel} placeholder={`${provider.name} map`} autocomplete="off" />
-        </div>
-        <fieldset class="extent">
-          <legend class="f-label">Area shown to visitors</legend>
-          <div class="presets">
-            {#each REGIONS as r}<button type="button" onclick={() => applyRegion(r.bounds)}>{r.name}</button>{/each}
-            <button type="button" class="preset-action" onclick={selectCurrent} title="Set the area to exactly what the map below shows right now"><span aria-hidden="true">⊡</span> Use view</button>
-            <button type="button" onclick={fitToBox} title="Recentre the map below so the whole area fits in view">Fit <span aria-hidden="true">⤢</span></button>
-          </div>
-          <div class="locator" bind:this={locatorEl} role="application"
-            aria-label="Region locator — drag to set the visible area, or type exact edges below"
-            style="width:{S}px;height:{S}px" style:cursor={locatorCursor}
-            onpointerdown={locatorDown} onpointermove={dragMove} onpointerup={dragUp} onpointercancel={dragUp} onpointerleave={locatorLeave} onwheel={onWheel}>
-            <div class="tiles" aria-hidden="true">{#each tiles as t (t.key)}<img src={t.url} alt="" draggable="false" style="left:{t.left}px;top:{t.top}px" />{/each}</div>
-            <svg width={S} height={S} aria-hidden="true">
-              <rect class="sel" x={boxPx.x} y={boxPx.y} width={Math.max(0, boxPx.w)} height={Math.max(0, boxPx.h)} />
-              {#each HANDLES as h}
-                <rect class="handle" x={h.fx(boxPx) - 5} y={h.fy(boxPx) - 5} width="10" height="10" />
-              {/each}
-            </svg>
-            <div class="zoom-ctrls">
-              <button type="button" onclick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in">+</button>
-              <button type="button" onclick={() => zoomBy(-1)} aria-label="Zoom out" title="Zoom out">−</button>
-            </div>
-            <span class="loc-z">z{locZoom}</span>
-          </div>
-          <div class="bounds">
-            <label>W<input type="number" step="any" bind:value={west} /></label>
-            <label>S<input type="number" step="any" bind:value={south} /></label>
-            <label>E<input type="number" step="any" bind:value={east} /></label>
-            <label>N<input type="number" step="any" bind:value={north} /></label>
-            <label>Max&nbsp;zoom<input type="number" min="1" max="22" bind:value={maxZoom} /></label>
-          </div>
-          <p class="map-hint">Drag the box to resize · drag the map to move · scroll to zoom · or type exact edges above.</p>
-        </fieldset>
-        <details class="map-advanced" bind:open={useCustom}>
-          <summary>Advanced: custom tile URL</summary>
-          <input bind:value={customTemplate} placeholder={"https://…/{z}/{x}/{y}.png"} />
-          <input bind:value={customAttribution} placeholder="Attribution (e.g. © Provider)" />
-        </details>
-        <div class="path-actions">
-          <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-          <button type="button" class="btn btn-primary" disabled={!mapValid} onclick={submitMap}>{createActionLabel(scope)}</button>
+        <div
+          class="dropzone"
+          role="presentation"
+          class:dragover={dropActive}
+          ondragover={(e) => {
+            e.preventDefault();
+            dropActive = true;
+          }}
+          ondragleave={() => (dropActive = false)}
+          ondrop={onDrop}
+        >
+          <span class="dz-title">Drag a folder here</span>
+          <span class="dz-or">or</span>
+          <button type="button" class="btn btn-ghost" onclick={pickFolder}>Choose a folder</button>
+          <span class="dz-hint">Archie sorts images, audio, and video into reading order automatically.</span>
         </div>
       {/if}
+      <input bind:this={dirEl} type="file" webkitdirectory style="display:none" aria-label="Choose a folder of media" onchange={onDirChange} />
+      <div class="path-actions">
+        <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
+        <button type="button" class="btn btn-primary" disabled={!folderPathValid(folderSummary, folderTitleApplies, title)} onclick={submitFolder}>{createActionLabel(scope)}</button>
+      </div>
+    {:else if activePath === "iiif"}
+      <div class="field" class:has-success={iiifStatus === "valid"} class:has-error={iiifStatus === "invalid"}>
+        <label class="f-label" for="iiifUrl">IIIF link</label>
+        <input
+          id="iiifUrl"
+          type="url"
+          placeholder="https://…/manifest.json"
+          value={iiifUrl}
+          oninput={(e) => onIiifInput((e.currentTarget as HTMLInputElement).value)}
+          autocomplete="off"
+        />
+        <span class="f-hint">A IIIF link (from a library or museum site) points at a set of pages Archie can import.</span>
+        {#if iiifStatus === "checking"}
+          <div class="iiif-status checking"><Spinner size={12} /> Checking that link…</div>
+        {:else if iiifStatus === "valid" && iiifPreview}
+          <div class="iiif-status valid">Found it.</div>
+          <div class="manifest-preview">
+            <span class="mp-thumb" aria-hidden="true"></span>
+            <span class="mp-text">
+              <span class="mp-label">{iiifPreview.title}</span>
+              <span class="mp-count">{iiifPreview.canvases} canvas{iiifPreview.canvases === 1 ? "" : "es"}</span>
+            </span>
+          </div>
+        {:else if iiifStatus === "invalid" && iiifMessage}
+          <div class="iiif-status invalid" role="alert">{iiifMessage}</div>
+        {/if}
+      </div>
+      {#if iiifCollection}
+        <!-- Collection picker (Archie-a9e2, PLAN §3): the pasted URL is a IIIF Collection — pick which of
+             its manifests become exhibits. No editable title field here (PLAN §4 — each exhibit takes its
+             own manifest label). -->
+        <div class="collection-head">
+          <span class="ch-title">{iiifCollection.rootTitle}</span>
+          <span class="ch-count">{checkedRowCount} exhibit{checkedRowCount === 1 ? "" : "s"} will be created</span>
+        </div>
+        {#if collectionNote}
+          {#if skipDetailText}
+            <!-- Skip-reason detail is a keyboard/SR-reachable disclosure, not a hover-only title
+                 (Archie-cbf6 D1 / rev-picker): the per-reason breakdown must be readable without a mouse. -->
+            <details class="collection-note">
+              <summary>{collectionNote}</summary>
+              <p class="cn-detail">{skipDetailText}</p>
+            </details>
+          {:else}
+            <p class="collection-note">{collectionNote}</p>
+          {/if}
+        {/if}
+        <div class="picker-controls">
+          <span class="pc-count">{checkedRowCount} of {iiifCollection.rows.length} selected</span>
+          <button type="button" class="text-link pc-link" onclick={() => selectAllRows(true)}>Select all</button>
+          <span class="pc-sep" aria-hidden="true">·</span>
+          <button type="button" class="text-link pc-link" onclick={() => selectAllRows(false)}>Select none</button>
+        </div>
+        <ul class="picker-list" aria-label="Manifests to import as exhibits">
+          {#each iiifCollection.rows as row (row.ref.id)}
+            <li>
+              <label class="picker-row">
+                <input type="checkbox" bind:checked={row.checked} />
+                <span class="pr-text">
+                  <span class="pr-label">{row.label}</span>
+                  {#if row.context}<span class="pr-context">{row.context}</span>{/if}
+                </span>
+              </label>
+            </li>
+          {/each}
+        </ul>
+        <div class="path-actions">
+          <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
+          <button type="button" class="btn btn-primary" disabled={checkedRowCount === 0 || !oncreatefromcollection} onclick={submitCollection}>Create {checkedRowCount} exhibit{checkedRowCount === 1 ? "" : "s"}</button>
+        </div>
+      {:else}
+        {#if iiifTitleApplies && iiifStatus === "valid"}
+          <!-- Archie-46bf: restores the approved prototype's editable title (prototypes/create-surface/app.js
+               pathIiifHtml), prefilled from the validated manifest's label once a check succeeds. -->
+          <div class="field">
+            <label class="f-label" for="titleIiif">Exhibit title</label>
+            <input id="titleIiif" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+            <span class="f-hint">We used the manifest's label — change it if you like.</span>
+          </div>
+        {/if}
+        <div class="path-actions">
+          <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
+          <button type="button" class="btn btn-primary" disabled={!iiifPathValid(iiifStatus, iiifTitleApplies, title)} onclick={submitIiif}>{createActionLabel(scope)}</button>
+        </div>
+      {/if}
+    {:else if activePath === "link"}
+      <!-- "From a link" (Archie-32e8, restoring the pre-Archie-56cf URL-add UI onto ingest-flows.ts's
+           addObject) — a URL field + an optional label, no preview: addObject itself sniffs media type
+           and best-effort probes image dimensions once submitted. A trailing-slash URL is the FOLDER
+           detour (folder-by-URL): one listing fetch, then a picker mirroring the collection picker's
+           grammar — see checkLinkFolder/submitLinkFolder above. -->
+      <div class="field">
+        <label class="f-label" for="linkUrl">Link</label>
+        <input id="linkUrl" type="url" bind:value={linkUrl} oninput={resetLinkPreview} placeholder="https://…/image.jpg" autocomplete="off" />
+        <span class="f-hint">Add a picture, audio, or video that lives at a web address — it stays there; Archie only keeps the link. Paste a folder address ending in “/” to pick from everything inside it.</span>
+      </div>
+      {#if linkFolder}
+        <!-- Folder picker: the pasted folder's direct-child images, all checked by default (adding the
+             folder is the intent; unchecking is the exception — the collection picker's rule). Confirm
+             emits {source,label} pairs upward; per-file labels come from filenames, so the single Label
+             field below is hidden in this state (it names ONE object, and this adds many). -->
+        <div class="collection-head">
+          <span class="ch-title">{linkFolder.rows.length} image{linkFolder.rows.length === 1 ? "" : "s"} found</span>
+          <span class="ch-count">{linkFolderChecked} will be added</span>
+        </div>
+        {#if linkFolderNote}
+          <p class="collection-note">{linkFolderNote}</p>
+        {/if}
+        <div class="picker-controls">
+          <span class="pc-count">{linkFolderChecked} of {linkFolder.rows.length} selected</span>
+          <button type="button" class="text-link pc-link" onclick={() => linkFolder && setAllChecked(linkFolder.rows, true)}>Select all</button>
+          <span class="pc-sep" aria-hidden="true">·</span>
+          <button type="button" class="text-link pc-link" onclick={() => linkFolder && setAllChecked(linkFolder.rows, false)}>Select none</button>
+        </div>
+        <ul class="picker-list" aria-label="Images to add">
+          {#each linkFolder.rows as row (row.entry.url)}
+            <li>
+              <label class="picker-row">
+                <input type="checkbox" bind:checked={row.checked} />
+                <span class="pr-text"><span class="pr-label">{row.entry.name}</span></span>
+              </label>
+            </li>
+          {/each}
+        </ul>
+        <div class="path-actions">
+          <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
+          <button type="button" class="btn btn-primary" disabled={linkFolderChecked === 0 || !onaddlinks} onclick={submitLinkFolder}>Add {linkFolderChecked} image{linkFolderChecked === 1 ? "" : "s"}</button>
+        </div>
+      {:else}
+        {#if !linkIsFolder}
+          <div class="field">
+            <label class="f-label" for="linkLabel">Label (optional)</label>
+            <input id="linkLabel" type="text" bind:value={linkLabel} placeholder="e.g. Herbal folio 12r" autocomplete="off" />
+          </div>
+        {/if}
+        {#if linkStatus === "checking"}
+          <div class="iiif-status checking" role="status"><Spinner size={12} /> Reading the folder’s listing…</div>
+        {:else if linkStatus === "invalid" && linkMessage}
+          <div class="iiif-status invalid" role="alert">{linkMessage}</div>
+        {/if}
+        <div class="path-actions">
+          <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
+          <button type="button" class="btn btn-primary" disabled={!linkPathValid(linkUrl) || linkStatus === "checking"} onclick={submitLink}>{linkIsFolder ? "Find images" : createActionLabel(scope)}</button>
+        </div>
+      {/if}
+    {:else}
+      <!-- Map path (Archie-56cf, absorbed from AddMapModal). Basemap + name + bounded extent. The
+           pan/zoom locator is a pointer-only VISUAL over the real numeric edges below — keyboard users
+           set the area via the presets + W/S/E/N inputs, so the locator's svg is aria-hidden decoration. -->
+      <div class="field map-basemap">
+        <label class="f-label" for="mapBasemap">Basemap</label>
+        <select id="mapBasemap" bind:value={providerId} disabled={useCustom}>
+          {#each PROVIDERS as p}<option value={p.id}>{p.name}</option>{/each}
+        </select>
+        <span class="f-hint">{useCustom ? (customAttribution || "Add attribution below — most providers require it.") : provider.attribution}</span>
+      </div>
+      <div class="field">
+        <label class="f-label" for="mapName">Name</label>
+        <input id="mapName" type="text" bind:value={mapLabel} placeholder={`${provider.name} map`} autocomplete="off" />
+      </div>
+      <fieldset class="extent">
+        <legend class="f-label">Area shown to visitors</legend>
+        <div class="presets">
+          {#each REGIONS as r}<button type="button" onclick={() => applyRegion(r.bounds)}>{r.name}</button>{/each}
+          <button type="button" class="preset-action" onclick={selectCurrent} title="Set the area to exactly what the map below shows right now"><span aria-hidden="true">⊡</span> Use view</button>
+          <button type="button" onclick={fitToBox} title="Recentre the map below so the whole area fits in view">Fit <span aria-hidden="true">⤢</span></button>
+        </div>
+        <div class="locator" bind:this={locatorEl} role="application"
+          aria-label="Region locator — drag to set the visible area, or type exact edges below"
+          style="width:{S}px;height:{S}px" style:cursor={locatorCursor}
+          onpointerdown={locatorDown} onpointermove={dragMove} onpointerup={dragUp} onpointercancel={dragUp} onpointerleave={locatorLeave} onwheel={onWheel}>
+          <div class="tiles" aria-hidden="true">{#each tiles as t (t.key)}<img src={t.url} alt="" draggable="false" style="left:{t.left}px;top:{t.top}px" />{/each}</div>
+          <svg width={S} height={S} aria-hidden="true">
+            <rect class="sel" x={boxPx.x} y={boxPx.y} width={Math.max(0, boxPx.w)} height={Math.max(0, boxPx.h)} />
+            {#each HANDLES as h}
+              <rect class="handle" x={h.fx(boxPx) - 5} y={h.fy(boxPx) - 5} width="10" height="10" />
+            {/each}
+          </svg>
+          <div class="zoom-ctrls">
+            <button type="button" onclick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in">+</button>
+            <button type="button" onclick={() => zoomBy(-1)} aria-label="Zoom out" title="Zoom out">−</button>
+          </div>
+          <span class="loc-z">z{locZoom}</span>
+        </div>
+        <div class="bounds">
+          <label>W<input type="number" step="any" bind:value={west} /></label>
+          <label>S<input type="number" step="any" bind:value={south} /></label>
+          <label>E<input type="number" step="any" bind:value={east} /></label>
+          <label>N<input type="number" step="any" bind:value={north} /></label>
+          <label>Max&nbsp;zoom<input type="number" min="1" max="22" bind:value={maxZoom} /></label>
+        </div>
+        <p class="map-hint">Drag the box to resize · drag the map to move · scroll to zoom · or type exact edges above.</p>
+      </fieldset>
+      <details class="map-advanced" bind:open={useCustom}>
+        <summary>Advanced: custom tile URL</summary>
+        <input bind:value={customTemplate} placeholder={"https://…/{z}/{x}/{y}.png"} />
+        <input bind:value={customAttribution} placeholder="Attribution (e.g. © Provider)" />
+      </details>
+      <div class="path-actions">
+        <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
+        <button type="button" class="btn btn-primary" disabled={!mapValid} onclick={submitMap}>{createActionLabel(scope)}</button>
+      </div>
     {/if}
-  </div>
-{/if}
+  {/if}
+</div>
 
 <style>
   .scrim {
@@ -1594,36 +1572,6 @@
     justify-content: flex-end;
     gap: var(--space-3);
     margin-top: var(--space-5);
-  }
-  .btn {
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-sm);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    padding: var(--space-2) var(--space-5);
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
-    transition: background 160ms ease, opacity 160ms ease;
-  }
-  .btn-primary {
-    background: var(--accent);
-    color: var(--ink-on-accent);
-  }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-  }
-  .btn-primary:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .btn-ghost {
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border-color: var(--border-canvas-emphasis);
-  }
-  .btn-ghost:hover {
-    background: var(--surface-canvas-overlay);
   }
 
   /* ── Map path (Archie-56cf, absorbed from AddMapModal) — restyled onto the dialog's canvas palette. */

@@ -55,11 +55,14 @@ test.describe("arrival is recoverable", () => {
 
   test("a cold arrival has no way back, and offers none", async ({ context }) => {
     // With no library open there is nothing to cancel BACK to, so the button must be absent rather
-    // than present-and-dead. `oncancel` is passed only when phase === "ready" — this is the other
-    // half of that contract, and the reason the prop is optional in the first place.
+    // than present-and-dead. `oncancel` is passed only while choosing over a loaded library
+    // (`canCancelChoosing`) — this is the other half of that contract, and the reason the prop is
+    // optional in the first place. A 404 (not an abort) is what reads as "no baked tree here".
     const cold = await context.newPage();
     await goOffline(cold);
+    await cold.route(/\/published\//, (r) => r.fulfill({ status: 404, body: "" }));
     await cold.goto("./#/__no-such-library__");
+    await expect(cold.getByRole("heading", { name: "Open a library" })).toBeVisible();
     await expect(cold.locator("button.cancel")).toHaveCount(0);
     await cold.close();
   });

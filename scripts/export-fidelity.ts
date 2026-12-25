@@ -13,7 +13,7 @@
 //          (FsaFilesystem over navigator.storage), the ZipFilesystem export leg, the DZI worker
 //          pool (apps/studio/src/dzi-slice-pool.ts) and the bake worker pool
 //          (apps/studio/src/bake-async.ts). tileObject is transcribed from the app's own wiring at
-//          apps/studio/src/publish-flows.svelte.ts:210-238 (that file carries embedded NUL bytes —
+//          apps/studio/src/publish-flows.svelte.ts (that file carries embedded NUL bytes —
 //          read it with `grep -a` / `tr -d '\000'`, plain grep reports zero matches).
 //   FIXTURE — the library itself (makeLibrary below), so the run is self-contained and needs no
 //          seeded OPFS store.
@@ -22,7 +22,8 @@
 // the verdicts in Node is deliberate: an assertion that lives inside the thing it measures can be
 // skipped by the same failure that broke the thing.
 import { publishLibrary } from "../packages/render-core/src/publish/site.ts";
-import { FsaFilesystem } from "../packages/render-core/src/fs/fsa.ts";
+import { toBase64 } from "../packages/render-core/src/publish/snapshot.ts";
+import { sha256Hex } from "../packages/render-core/src/fs/hashing.ts";
 import { ZipFilesystem } from "../packages/render-core/src/fs/zip.ts";
 import type { Filesystem, FsDirectory } from "../packages/render-core/src/fs/seam.ts";
 import { canvasIdFor } from "../packages/render-core/src/iiif/canvasid.ts";
@@ -32,6 +33,7 @@ import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../packages/re
 import type { AnnotationLog } from "../packages/render-core/src/wadm/types.ts";
 import { sliceToDziAuto } from "../apps/studio/src/dzi-slice-pool.ts";
 import { bakeThumbnailAsync, bakeFallbackCount } from "../apps/studio/src/bake-async.ts";
+import { freshOpfs } from "./lib/fresh-opfs.ts";
 
 // ── worker evidence ──────────────────────────────────────────────────────────────────────────────
 // Both worker call sites degrade SILENTLY (.claude/rules/perf-measure-the-flow.md §2): a broken
@@ -59,19 +61,6 @@ console.warn = (...args: unknown[]) => {
 
 // ── the driver's byte sink ───────────────────────────────────────────────────────────────────────
 declare function __emitFile(path: string, b64: string): Promise<void>;
-
-function toBase64(bytes: Uint8Array): string {
-  let s = "";
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) s += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  return btoa(s);
-}
-
-async function sha256(bytes: ArrayBuffer | Uint8Array): Promise<string> {
-  const buf = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes;
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", buf as ArrayBuffer));
-  return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 // ── write-order recorder ─────────────────────────────────────────────────────────────────────────
 // ADR-0020 / render-core-data-integrity rule 1: content first, `archie.json` LAST is the commit
@@ -110,7 +99,7 @@ function recordingFilesystem(inner: Filesystem, order: string[]): Filesystem {
 
 // ── fixture ──────────────────────────────────────────────────────────────────────────────────────
 const alice = asClientId("alice");
-const TILE_MIN_EDGE = 4096; // publish-flows.svelte.ts:210
+const TILE_MIN_EDGE = 4096; // mirrors TILE_MIN_EDGE in apps/studio/src/archive-probe.ts
 const NOTES_PER_OBJECT = 3;
 
 /** A real JPEG — gradient + coarse noise, so the encode does representative work and the bytes are
@@ -167,11 +156,11 @@ async function makeFixture() {
         // a library with 182 history records and ZERO inline annotations on 21 canvases.
         //
         // MEASURED, and the reason this fixture is not simpler: `publishLibrary` groups heads by
-        // EXACT canvas-IRI equality (site.ts:828 `targetSource(h) === canvasId`). A first draft
+        // EXACT canvas-IRI equality (site.ts, the `targetSource(h) === canvasId` filter). A first draft
         // targeted `/assets/plate-a.jpg#xywh=…` — the ASSET path, not the canvas IRI — and every
         // published AnnotationPage came out `items: []`: 9 authored, 0 published, history sidecars
-        // all present, publish reporting success, and `verify-publish.mjs` green (its heads check is
-        // a `check(true, …)` report line, so a zero is a PASS there). Only an in-vs-out COUNT sees it.
+        // all present, publish reporting success, and `verify-publish.mjs` green (its heads line is
+        // an `INFO` report, not a check, so a zero cannot fail there). Only an in-vs-out COUNT sees it.
         log = appendNew(log, {
           target: { type: "SpecificResource" as const, source: canvasIdFor(WORKING_IRI_BASE, slug, p.objId), selector: { type: "FragmentSelector" as const, conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=pixel:${10 + n},10,100,100` } },
           body: { type: "TextualBody", value: `Note ${n} on ${p.name}.` },
@@ -204,14 +193,6 @@ async function makeFixture() {
   return { library, getLog, plates, totalHeads };
 }
 
-async function freshOpfs(): Promise<Filesystem> {
-  const root = await navigator.storage.getDirectory();
-  for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) {
-    await root.removeEntry(name, { recursive: true }).catch(() => {});
-  }
-  return new FsaFilesystem(root);
-}
-
 // ── the publish options, transcribed from the app ────────────────────────────────────────────────
 function publishOptions(plates: Plate[], baseUrl: string) {
   const find = (slug: string, name: string) => plates.find((p) => p.slug === slug && p.name === name) ?? null;
@@ -223,7 +204,7 @@ function publishOptions(plates: Plate[], baseUrl: string) {
       const p = find(slug, name);
       return p ? await bakeThumbnailAsync(p.blob, 640, "image/jpeg") : null;
     },
-    // publish-flows.svelte.ts:211-238, with the same degrade-to-null-on-undecodable posture.
+    // publish-flows.svelte.ts `tileObject`, with the same degrade-to-null-on-undecodable posture.
     tileObject: async (_slug: string, name: string, bytes: ArrayBuffer | Blob) => {
       let bmp: ImageBitmap;
       let blob: Blob;
@@ -286,8 +267,8 @@ async function run() {
   const emitted: string[] = [];
   await emitTree(await opfs.root(), "", emitted);
 
-  // Leg 2 — the .archie.zip export surface, same library, same options (publish-flows.svelte.ts:507
-  // publishes the zip through the identical option bag). Byte-for-byte agreement between the two is
+  // Leg 2 — the .archie.zip export surface, same library, same options (publish-flows.svelte.ts
+  // `publishOpts` gives the zip the identical option bag). Byte-for-byte agreement between the two is
   // the check that the export surfaces have not drifted.
   step(`emitted ${emitted.length} files; publishing → .archie.zip`);
   const zipFs = new ZipFilesystem();
@@ -298,7 +279,7 @@ async function run() {
   step(`zip built (${zipBytes.length} bytes); hashing inputs`);
   const authoredAssets = [];
   for (const p of plates) {
-    authoredAssets.push({ slug: p.slug, name: p.name, objId: p.objId, bytes: p.blob.size, sha256: await sha256(await p.blob.arrayBuffer()) });
+    authoredAssets.push({ slug: p.slug, name: p.name, objId: p.objId, bytes: p.blob.size, sha256: await sha256Hex(new Uint8Array(await p.blob.arrayBuffer())) });
   }
 
   return {

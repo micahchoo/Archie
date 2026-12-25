@@ -98,9 +98,10 @@ describe("createNoteCard — show renders the body, hide/empty conceals it", () 
   it("selecting an annotation renders its body TEXT into the card", () => {
     const h = host();
     const card = createNoteCard(h);
-    card.showNote([annoWith("a1", "Marginalia: a star-shaped sigil.")], "a1");
     const el = h.querySelector(".archie-note-card") as HTMLElement;
     expect(el).not.toBeNull();
+    expect(el.hidden).toBe(true);
+    card.showNote([annoWith("a1", "Marginalia: a star-shaped sigil.")], "a1");
     expect(el.hidden).toBe(false);
     expect(el.textContent).toContain("star-shaped sigil");
   });
@@ -199,17 +200,6 @@ describe("createNoteCard — the reading sheet (Archie-1820)", () => {
   const sheetLayer = (h: HTMLElement): HTMLElement =>
     (h.getRootNode() as ShadowRoot).querySelector(".archie-note-sheet-layer")!;
 
-  it("offers ⤢ only while a note is open", () => {
-    const h = host();
-    const card = createNoteCard(h);
-    const expand = h.querySelector<HTMLButtonElement>(".archie-note-card__expand")!;
-    expect(expand.hidden).toBe(true);
-    card.showNote([annoWith("a", "Something to read")], "a");
-    expect(expand.hidden).toBe(false);
-    card.showNote([annoWith("a", "Something to read")], null);
-    expect(expand.hidden).toBe(true);
-  });
-
   it("⤢ opens a modal sheet carrying the SAME note, prose and media together", () => {
     // V60: the pre-Archie-dbbc sheet rendered prose only, so media silently vanished at the moment
     // the reader asked to see MORE. One renderer is what makes that unrepresentable.
@@ -240,7 +230,7 @@ describe("createNoteCard — the reading sheet (Archie-1820)", () => {
 
   it("a media TILE opens the sheet — the embed has ONE overlay, so nothing can stack", () => {
     // The shell needs a separate lightbox and therefore enforces "a modal REPLACES the sheet, never
-    // stacks on it" at three call sites (Reader.svelte:557-571). Collapsing enlarge into the sheet
+    // stacks on it" at three call sites (Reader.svelte, "ONE MODAL AT A TIME"). Collapsing enlarge into the sheet
     // means the embed cannot reach a two-modal state at all.
     const h = host();
     const card = createNoteCard(h);
@@ -278,7 +268,7 @@ describe("createNoteCard — the reading sheet (Archie-1820)", () => {
   });
 
   it("closing the sheet is 'read less' — the note stays open, it is not dismissed", () => {
-    // Reader.svelte:551-556 — only the CARD's × clears the selection. The divergence is the point.
+    // Reader.svelte, "read less" — only the CARD's × clears the selection. The divergence is the point.
     const h = host();
     const card = createNoteCard(h);
     card.showNote([annoWith("a", "Still selected")], "a");

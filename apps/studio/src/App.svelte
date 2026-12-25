@@ -20,6 +20,7 @@
   import LibraryHome from "./LibraryHome.svelte";
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorComp below (kept out of the startup bundle).
+  import type { CmdEntry } from "./cmdk-entry.js";
   import HelpMenu from "./HelpMenu.svelte";
   // Settings' diagnostics readouts (L4) — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
@@ -31,14 +32,14 @@
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
   import { modality } from "./modality.svelte";
-  import { applyClick, selectAll as selectAllIds, applyMarquee, type ClickMods } from "./overview-selection.js";
+  import { applyClick, selectAll as selectAllIds, type ClickMods } from "./overview-selection.js";
   import { teardownAndRemoveExhibits } from "./exhibit-teardown.js";
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
   import { warnAnnotationPublishCorruption, type CorruptLogFinding } from "./publish-warnings.js";
   import {
     AnnotationSession, asClientId, encodeLinkRef, stripMarkdown, onEpochChange,
-    timeFragmentValue, mediaFragmentValue, parseTimeFragment, importTranscript, thumbnailUrl,
-    tagsOf, workingToLibrary, resolveLayoutType,
+    timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
+    tagsOf, commentTextOf, workingToLibrary, resolveLayoutType,
     READING_PALETTE,
     DZI_TILE_SIZE,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
@@ -50,7 +51,10 @@
   import StorageBar from "./StorageBar.svelte";
   import { refreshQuota } from "./storage-quota.svelte.js";
   import { createWriterLock } from "./writer-lock.svelte.js";
-  import { zipNameFor } from "./binding.js";
+  import { zipNameFor, triggerBlobDownload } from "./binding.js";
+  import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
+  import { slugify } from "./slug.js";
+  import { rightsOf } from "./rights-of.js";
   import { createBindingStore } from "./binding-store.svelte.js";
   // The view-state store (worklist 0.3 cut 3): the canonical editor cursor — view triple + selection +
   // the derivations riding them. See view-state.svelte.ts for the deferred-from-the-DOMINO-cut rationale.
@@ -74,7 +78,7 @@
   import UndoControls from "./UndoControls.svelte";
   import { hasRealWorkIn } from "./safety-state.svelte.js";
   // Persisted editor-chrome view preferences (Archie-c7ef): the filmstrip's collapsed state + the
-  // inspector panel's width. Same module the overview Canvas/List + library lens live in.
+  // inspector panel's width. Same module the overview Grid/List + library lens live in.
   import { viewPrefs } from "./view-prefs.svelte.js";
   import { narrativeCueReducer } from "./narrative-cue-reducer.js";
   // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
@@ -82,12 +86,12 @@
   import { DEFAULT_EXHIBITS, seededFor, BASE, timeSel } from "./seed-data.js";
   // Light module by design — reading the remembered deploy URL must not pull the lazy deploy bundle
   // into the startup graph (see deploy/remembered.ts's header).
-  import { publishBaseFor } from "./deploy/remembered.js";
+  import { publishBaseFor, rememberedTarget } from "./deploy/remembered.js";
   // Geo-note selector math (pure, taking the tileSource explicitly) — the geo half of the DOMINO cut.
   import { geoLabelOf, geoForTarget, selectorValue } from "./geo-notes.js";
   // The ingest flows (object-add, exhibit-create, bulk-note import, library-replace) — the DOMINO cut.
   import { createIngestFlows, LOCAL_TEXT_IMPORT_MAX_BYTES } from "./ingest-flows.js";
-  import { ingestActivityOf } from "./ingest-activity.js";
+  import { ingestActivityOf, type IngestNote, type IngestStatus } from "./ingest-activity.js";
   import Spinner from "./Spinner.svelte";
   import {
     buildCsvTemplate,
@@ -106,7 +110,7 @@
   import { structureRevlogEnabled } from "./feature-flags.js";
   import { createAssetUrls } from "./asset-urls.svelte.js";
   // Place-addressable navigation (ADR-0024): the pure place model (parse/serialize/resolve) + Tauri detection.
-  import { parsePlace, serializePlace, resolvePlace, librarySnapshot, LIBRARY, type Place, type Missing } from "./place.js";
+  import { parsePlace, serializePlace, resolvePlace, librarySnapshot, type Place, type Missing } from "./place.js";
   import { isTauri, fetchRemoteAsBlobUrl, fetchRemoteJson } from "./tauri-fs.js";
 
   // The library is Studio's entry surface. Keep overview-only UI and closed dialogs out of its
@@ -135,8 +139,7 @@
   // Persisted in localStorage (metadata, not content). null = never prompted (ask on first Import);
   // "" = skipped (Anonymous); else the chosen name. `author` derives from it for any NEW sess.session.
   const IDENTITY_KEY = "archie.displayName.v1";
-  function loadIdentity(): string | null { try { return localStorage.getItem(IDENTITY_KEY); } catch { return null; } }
-  let identity = $state<string | null>(loadIdentity());
+  let identity = $state<string | null>(safeGet(IDENTITY_KEY));
 
   // The KEYSTONE matched-pair cue (ADR-0016 staging spec §3): adding the FIRST section flips the exhibit's
   // front door (the published surface leads with the narrative instead of the grid). A first-timer must be
@@ -145,8 +148,8 @@
   // dismissing; the reverse cue (last→0) is a transient confirm, not persisted (it must fire every time the
   // narrative is actually cleared).
   const FIRST_ADD_KEY = (slug: string) => `archie.narrativeFirstAddShown.v1.${slug}`;
-  function firstAddSeen(slug: string): boolean { try { return localStorage.getItem(FIRST_ADD_KEY(slug)) === "1"; } catch { return false; } }
-  function markFirstAddSeen(slug: string) { try { localStorage.setItem(FIRST_ADD_KEY(slug), "1"); } catch { /* private mode — cue simply re-shows, harmless */ } }
+  function firstAddSeen(slug: string): boolean { return persistedFlag(FIRST_ADD_KEY(slug)).get(); }
+  function markFirstAddSeen(slug: string) { persistedFlag(FIRST_ADD_KEY(slug)).set(true); }
   const author = $derived(asClientId(identity || "anonymous"));
 
   // Lazy identity prompt (Archie-2bf1, decision Archie-d71c): asked the first time a colleague's copy
@@ -167,8 +170,7 @@
     after?.();
   }
   function onIdentitySave(name: string) {
-    identity = name;
-    try { localStorage.setItem(IDENTITY_KEY, name); } catch { /* private mode — the choice just doesn't persist */ }
+    setIdentity(name);
     resumePendingIdentity();
   }
   function onIdentitySkip() {
@@ -179,7 +181,7 @@
    *  so it will NOT re-prompt (a deliberate choice, not a dodge). */
   function setIdentity(name: string) {
     identity = name;
-    try { localStorage.setItem(IDENTITY_KEY, name); } catch { /* private mode — same as above */ }
+    safeSet(IDENTITY_KEY, name);
   }
   const srcOf = (t: unknown): string | undefined => (typeof t === "string" ? t : (t as { source?: string } | null)?.source);
 
@@ -238,7 +240,7 @@
   // through the SAME resolver, so a stale remembered place degrades per #4. Read ONCE at init, before any
   // effect can overwrite it (the persist effect writes on every place change).
   const LAST_PLACE_KEY = "archie.lastPlace.v1";
-  const savedLastPlace: Place = (() => { try { return parsePlace(localStorage.getItem(LAST_PLACE_KEY) ?? ""); } catch { return LIBRARY; } })();
+  const savedLastPlace: Place = parsePlace(safeGet(LAST_PLACE_KEY) ?? "");
 
   // --- Transient screen state mirrors (ADR-0024 #6). Bound into the child screens; App remembers them
   // across the child's remount within the session. The overview's GRID scroll offset is per-slug (an
@@ -267,7 +269,7 @@
   // CmdK (⌘K cite palette — text Search + image Browse in one surface) loads on first open (rare at startup).
   let CmdKComp = $state<typeof import("./CmdK.svelte").default | null>(null);
   $effect(() => { if (cmdkOpen && !CmdKComp) void import("./CmdK.svelte").then((m) => { CmdKComp = m.default; }); });
-  // Per-exhibit Playground/Project (CONTEXT §115, the coherent model): a bundled EXAMPLE is a template —
+  // Per-exhibit Playground/Project: a bundled EXAMPLE is a template —
   // opening it is a playground (banner, nothing saved); a USER-CREATED exhibit is a project (saved, no
   // banner). One role per exhibit, one path in/out. "Keep a copy" forks an example into a saved exhibit.
   // $state: the boot reconcile may RELEASE a slug back to the user (a reclaimed sunset slug that
@@ -755,7 +757,7 @@
   // Desktop-only: remember the last place so a relaunch (no address bar) can restore it (ADR-0024 #5).
   function rememberLastPlace(url: string) {
     if (!isTauri()) return;
-    try { localStorage.setItem(LAST_PLACE_KEY, url); } catch { /* best-effort — private mode just won't restore */ }
+    safeSet(LAST_PLACE_KEY, url);
   }
   // Best-effort session memory for the overview's transient look (ADR-0024 #6): restore/remember the GRID
   // scroll offset per slug (replaces the retired canvas's tx/ty/z restore — the grid persists no pan/zoom).
@@ -876,15 +878,12 @@
   // (same as IDENTITY_KEY). The drag math is headless-tested in @render/core; ResizeDivider is the handle.
   const ASIDE_W_KEY = "archie.notesAsideWidth.v1";
   const ASIDE_COLLAPSED_KEY = "archie.notesAsideCollapsed.v1";
-  function loadAsideW(): number | null { try { const v = localStorage.getItem(ASIDE_W_KEY); return v ? (Number(v) || null) : null; } catch { return null; } }
-  function loadAsideCollapsed(): boolean { try { return localStorage.getItem(ASIDE_COLLAPSED_KEY) === "1"; } catch { return false; } }
-  let asideWidth = $state<number | null>(loadAsideW());
-  let asideCollapsed = $state<boolean>(loadAsideCollapsed());
+  const asideCollapsedFlag = persistedFlag(ASIDE_COLLAPSED_KEY);
+  let asideWidth = $state<number | null>(Number(safeGet(ASIDE_W_KEY)) || null);
+  let asideCollapsed = $state<boolean>(asideCollapsedFlag.get());
   function persistAside(s: { width: number | null; collapsed: boolean }) {
-    try {
-      if (s.width == null) localStorage.removeItem(ASIDE_W_KEY); else localStorage.setItem(ASIDE_W_KEY, String(Math.round(s.width)));
-      localStorage.setItem(ASIDE_COLLAPSED_KEY, s.collapsed ? "1" : "0");
-    } catch { /* private mode — size simply resets next load, harmless */ }
+    if (s.width == null) safeRemove(ASIDE_W_KEY); else safeSet(ASIDE_W_KEY, String(Math.round(s.width)));
+    asideCollapsedFlag.set(s.collapsed);
   }
 
   // "Done" on the note editor: commit any uncommitted comment text (edits already autosave live, but a click
@@ -934,7 +933,7 @@
   }
   function onOverviewMarquee(ids: string[]) {
     bulkConfirming = false;
-    const r = applyMarquee(ids);
+    const r = selectAllIds(ids);
     selection = r.selection; selAnchor = r.anchor;
   }
   function selectAllObjects() {
@@ -976,7 +975,7 @@
     void bulkRemove(selection);
   }
 
-  // "Keep a copy" (§115 conversion): fork the current EXAMPLE (playground) into a saved, user-owned
+  // "Keep a copy": fork the current EXAMPLE (playground) into a saved, user-owned
   // exhibit, carrying the current notes (retargeted to the copy's canvas IRIs) — so the work you did
   // while trying the template isn't lost. The copy is a project (persists; no banner). Single example
   // in hand ⇒ nothing else to lose (§146 trap avoided by construction).
@@ -1018,7 +1017,7 @@
   // opening 520 editors would thrash sess.open/thumb resolution AND unmount the create dialog that hosts the
   // import's progress/summary, since LibraryHome only renders at `view === "library"`). Archie-cbf6.
   async function createExhibitInLibrary(title: string): Promise<string> {
-    const base = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "exhibit";
+    const base = slugify(title, "exhibit");
     // "sample" is RESERVED (Issue 19e): openExhibitAnnotationsDir special-cases that slug to the LEGACY
     // top-level {project}/annotations/ dir (the pre-multi-exhibit SAMPLE_SLUG path), so a user exhibit
     // slugged "sample" would silently alias any legacy data there. Skip it like a taken slug → "sample-2".
@@ -1063,7 +1062,7 @@
   // Import feedback (AV ingest/upload UX): a large recording can take a beat to land in OPFS, so show
   // which file is importing; `importNote` carries a transient curator-voice message (unsupported file,
   // or a gentle link-by-URL nudge for very large media). Cleared at the start of each new import.
-  let importStatus = $state<{ name: string; index: number; total: number } | null>(null);
+  let importStatus = $state<IngestStatus | null>(null);
   // The message AND its disposition are ONE value, deliberately. An earlier cut of the overview band kept
   // `importNote: string` beside a separate `importFailed: boolean`, and the two drifted immediately: only
   // the runIngest wrapper maintained the flag, so the six other writers below rendered failure text under
@@ -1071,7 +1070,7 @@
   // success text under a ⚠. Pairing them makes an unset disposition a COMPILE error at every writer
   // instead of a wrong glyph at runtime — the same "make the carry structural" idiom render-core uses for
   // its model-field sentinels. `ok: false` means the message reports a refusal or a failure.
-  let importNote = $state<{ message: string; ok: boolean } | null>(null);
+  let importNote = $state<IngestNote | null>(null);
   // --- Ingest feedback for the OVERVIEW (the band in ExhibitOverview) ---------------------------------
   // `importStatus` alone cannot drive a progress band. It is null through each flow's silent discovery
   // phase (fetchManifestPlan's capped fetch, traverseCollection's walk, newExhibitFromFolder's EXIF
@@ -1152,7 +1151,7 @@
   // shape = "draw the next region, then disarm". Narrative camera framing (framingSectionId) shares the
   // same draw path. The two are mutually exclusive. No persistent Select|Rect|Polygon palette anymore.
   // Scale cue (Archie-93fd): current zoom / home zoom, streamed live from the canvas (Canvas.svelte's
-  // onzoom, itself MountSurface.getZoomRatio — zoom-band.ts's own ratio). Defaults to 1 (home/fit) so
+  // onzoom, itself MountSurface.getZoomRatio — the ratio zoomBand bands). Defaults to 1 (home/fit) so
   // the tool strip reads "1×" before the canvas has mounted, matching the eventual at-rest value.
   let zoomRatio = $state(1);
   // When set, the NEXT drawn box/outline re-targets THIS note (Scope control's "Draw a region" / "Redraw
@@ -1279,10 +1278,7 @@
   // "Fill in the blank" on-ramp: download a starter CSV seeded with THIS exhibit's items (csv-import).
   function downloadCsvTemplate() {
     const csv = buildCsvTemplate(vs.OBJECTS.map((o) => ({ id: o.id, label: o.label, ...(o.mediaType ? { mediaType: o.mediaType } : {}) })));
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = `${vs.currentSlug || "exhibit"}-notes-template.csv`; a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${vs.currentSlug || "exhibit"}-notes-template.csv`, 60_000);
   }
   // --- The annotation CSV door's opt-in mapping step (Archie-96e6). The ZERO-CONFIG invariant lives
   // here: a header that already speaks the dialect (csvHeaderConforms) imports directly, exactly as
@@ -1538,7 +1534,7 @@
       framingSectionId = null;
       return;
     }
-    const target = { type: "SpecificResource" as const, source: vs.canvasId, selector: { type: "FragmentSelector" as const, conformsTo: "http://www.w3.org/TR/media-frags/", value } };
+    const target = { type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) };
     const id = undoWire.createNote({ target, body: [{ type: "TextualBody", value: "", purpose: "supplementing" }], motivation: "supplementing" });
     vs.selected = id;
   }
@@ -1560,8 +1556,7 @@
   }
 
   // --- WADM form helpers ---
-  const bodies = (r: AnnotationRecord): W3CBody[] => (Array.isArray(r.body) ? r.body : r.body ? [r.body] : []);
-  const commentOf = (r: AnnotationRecord) => { const b = bodies(r).find((x) => { const p = (x as { purpose?: string }).purpose; return p === undefined || p === "commenting"; }); return (b as { value?: string } | undefined)?.value ?? ""; };
+  const commentOf = (r: AnnotationRecord) => commentTextOf(r) ?? "";
   // Constructed after commentOf, which the model takes as a dependency. UI-only state (notesListEl, mergeReviewOpen) stays in App.
   const model = createEditorModel({
     session: () => undoWire, // the undo-aware read surface (Archie-9da0): notes/workingAnnotations carry the overlay
@@ -1589,8 +1584,7 @@
     undoWire.editNote(vs.editing as LogicalId, { target: timeSel(vs.canvasId, Math.max(0, start), Math.max(start, end)) });
   }
 
-  // --- ⌘K intra-Library linking (CONTEXT §95): cite another note/exhibit into the Comment ---
-  interface CmdEntry { id: string; kind: "note" | "exhibit" | "object"; exhibitSlug: string; exhibitTitle: string; label: string; ref: string; thumb?: string; }
+  // --- ⌘K intra-Library linking: cite another note/exhibit into the Comment ---
   let cmdkOpen = $state(false);
   let cmdkEntries = $state<CmdEntry[]>([]);
   let commentEl = $state<HTMLTextAreaElement | null>(null);
@@ -1659,7 +1653,7 @@
   }
   let helpOpen = $state(false); // the `?` shortcuts cheat-sheet
   let tutorialOpen = $state(false); // the onboarding tutorial modal (embeds the learn decks)
-  let settingsOpen = $state(false); // the Settings panel (door: HelpMenu, shared with LibraryHome)
+  let settingsOpen = $state(false); // the Settings panel (door: the editor's HelpMenu)
   // Runtime facts the Settings panel READS (L4 — diagnostics, never knobs). Passed as a thunk so the
   // panel reads them when it opens rather than this component re-deriving them on every tick;
   // bakeFallbackCount in particular is a plain module counter, not reactive state.
@@ -1735,8 +1729,8 @@
   // Publish/Download project the WHOLE library — every exhibit (the published site IS the library:
   // collection.json + the Gallery list all exhibits). Each exhibit's notes live in its own log.
   function buildFullLibrary(opts: { includeTemplates?: boolean } = {}): Library {
-    // Exclude bundled EXAMPLE exhibits by default (CONTEXT §"Local view loop": "avoid the template
-    // ones, or opt-in") — a template is a Playground example, not the author's content. The mapping
+    // Exclude bundled EXAMPLE exhibits by default (opt in via
+    // `includeTemplates`) — a template is a Playground example, not the author's content. The mapping
     // itself is core's workingToLibrary (Q-3: one mapper with the Viewer's live source, no drift);
     // the Studio passes its LIVE template set — a reclaimed sunset slug can be RELEASED back to the
     // user (onMount reconcile), which seedVersion presence alone can't see.
@@ -1831,14 +1825,14 @@
   let initialSession = $state<import("./deploy/types.js").DeploySession | null>(null);
   // Stable id for the remembered deploy target: the Studio edits one library per project, so a single id
   // is correct. It needn't match the projected site's library id ("demo" from workingToLibrary) — this
-  // only keys "where this Studio last deployed" in deploy-flows' rememberedTarget store.
+  // only keys "where this Studio last deployed" in remembered.ts' store.
   const DEPLOY_LIBRARY_ID = "archie-studio-library";
   const deployLibrary = $derived({ id: DEPLOY_LIBRARY_ID, title: lib.meta.title || PROJECT_TITLE });
   // The machine's platform seams, packaged only once the deploy flows have loaded (null before then, so
   // the <Publish> mount stays gated). rememberedTarget re-reads on recompute (a library switch).
   const deployProps = $derived(df && deploy ? {
     deviceFlowAvailable: df.deviceFlowAvailable,
-    remembered: df.rememberedTarget(deployLibrary.id),
+    remembered: rememberedTarget(deployLibrary.id),
     signIn: df.signInWithGitHub,
     persistSession: df.persistSession,
     signOut: df.signOut,
@@ -1976,7 +1970,7 @@
     onclose={() => bnd.closeProject()}
     onrecover={() => { bnd.closeProject(); void bnd.saveProject(); }}
     ondismisserror={() => bnd.dismissError()}
-    rights={{ ...(lib.meta.rights ? { rights: lib.meta.rights } : {}), ...(lib.meta.requiredStatement ? { requiredStatement: lib.meta.requiredStatement } : {}), ...(lib.meta.metadata ? { metadata: lib.meta.metadata } : {}) }}
+    rights={rightsOf(lib.meta)}
     onrights={setLibraryRights}
     onmetadata={(metadata) => lib.patchLibrary({ metadata })}
     libTitle={lib.meta.title}
@@ -2028,7 +2022,7 @@
       ingest={ingestActivity}
       onimportdismiss={() => (importNote = null)}
       onstartnarrative={() => openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId)}
-      rights={{ ...(vs.currentExhibit.rights ? { rights: vs.currentExhibit.rights } : {}), ...(vs.currentExhibit.requiredStatement ? { requiredStatement: vs.currentExhibit.requiredStatement } : {}), ...(vs.currentExhibit.metadata ? { metadata: vs.currentExhibit.metadata } : {}) }}
+      rights={rightsOf(vs.currentExhibit)}
       onrights={setExhibitRights}
       onmetadata={(metadata) => lib.patchExhibit(vs.currentSlug, { metadata })}
       summary={vs.currentExhibit.summary}
@@ -2051,7 +2045,7 @@
         <DetailsEditorLazy.current
           title={editingObject.label}
           summary={editingObject.summary ?? ""}
-          rights={{ ...(editingObject.rights ? { rights: editingObject.rights } : {}), ...(editingObject.requiredStatement ? { requiredStatement: editingObject.requiredStatement } : {}), ...(editingObject.metadata ? { metadata: editingObject.metadata } : {}) }}
+          rights={rightsOf(editingObject)}
           scope="object"
           ontitle={(v) => renameObject(editingObject!.id, v)}
           onsummary={(v) => patchObjectMeta(editingObject!.id, { summary: v })}
@@ -2114,16 +2108,16 @@
   </header>
 
   {#if readingsOpen && ReadingsModalLazy.current}
-    <ReadingsModalLazy.current open={true} readings={currentReadings} palette={READING_PALETTE} onchange={setReadings} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
+    <ReadingsModalLazy.current readings={currentReadings} palette={READING_PALETTE} onchange={setReadings} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
   {/if}
 
   {#if settingsOpen && SettingsLazy.current}
-    <SettingsLazy.current open={true} onclose={() => (settingsOpen = false)}
+    <SettingsLazy.current onclose={() => (settingsOpen = false)}
       libraryName={lib.meta.title || PROJECT_TITLE} diagnostics={settingsDiagnostics} />
   {/if}
 
   {#if isTemplate(vs.currentSlug)}
-    <!-- Per-exhibit playground banner (§115): an EXAMPLE is a template — exploring it is honest play,
+    <!-- Per-exhibit playground banner: an EXAMPLE is a template — exploring it is honest play,
          stated plainly, with the keep-path right here. Amber = transient/attention (not green=action,
          not vermillion=error). A user's own exhibit shows no banner (it's saved). -->
     <div class="playground-banner" role="status">
@@ -2385,7 +2379,7 @@
             <DetailsEditorLazy.current
               showTitle={false}
               summary={vs.current.summary ?? ""}
-              rights={{ ...(vs.current.rights ? { rights: vs.current.rights } : {}), ...(vs.current.requiredStatement ? { requiredStatement: vs.current.requiredStatement } : {}), ...(vs.current.metadata ? { metadata: vs.current.metadata } : {}) }}
+              rights={rightsOf(vs.current)}
               scope="object"
               onsummary={setObjectSummary}
               onrights={setObjectRights}
@@ -2479,7 +2473,7 @@
         {:else if vs.current}
           <div class="no-canvas">Loading…</div>
         {:else}
-          <div class="no-canvas">Add media — drop an image here, or use “+ Media” in the “Exhibit” panel.</div>
+          <div class="no-canvas">Add media — drop an image here, or use “+ Add media” in the “Exhibit” panel.</div>
         {/if}
       </div>
       <!-- Nothing floats over the artefact (Archie-a9fc): the note editor is the INSPECTOR on the right, the
@@ -2661,13 +2655,12 @@
       preflight={p.preflight}
     />
   {/if}
-  {#if cmdkOpen && CmdKComp}{@const CK = CmdKComp}<CK open={cmdkOpen} entries={cmdkEntries} onpick={insertCite} onclose={() => (cmdkOpen = false)} />{/if}
+  {#if cmdkOpen && CmdKComp}{@const CK = CmdKComp}<CK entries={cmdkEntries} onpick={insertCite} onclose={() => (cmdkOpen = false)} />{/if}
 {/if}
 <!-- The Save dialog for zip-sink saves (file binding / no folder picker): name the file, pick the
      exhibits. Folder-bound saves and the automatic safety flushes bypass it entirely. -->
 {#if saveZipOpen && SaveZipDialogLazy.current}
   <SaveZipDialogLazy.current
-    open={true}
     exhibits={exportableExhibits}
     suggestedName={suggestedZipName}
     busy={bnd.busy}
@@ -2683,7 +2676,6 @@
      exhibit so the scope's slug/title are real. -->
 {#if vs.currentExhibit && addMediaOpen && CreateExhibitDialogLazy.current}
   <CreateExhibitDialogLazy.current
-    open={true}
     scope={{ kind: "add-to-exhibit", slug: vs.currentSlug, title: vs.currentExhibit.title }}
     oncreate={() => {}}
     oncreatefromfolder={(files) => runIngest("Folder add failed", () => flows.addFiles(files), "Couldn't finish adding those files — the import stopped part-way. Anything already added is in the grid; try the rest again.")}
@@ -2696,7 +2688,7 @@
 {/if}
 <!-- GLOBAL: the ? shortcuts cheat-sheet (generated from the registry) — reachable from any view. -->
 {#if helpOpen && ShortcutsHelpLazy.current}
-  <ShortcutsHelpLazy.current open={true} onclose={() => (helpOpen = false)} />
+  <ShortcutsHelpLazy.current onclose={() => (helpOpen = false)} />
 {/if}
 <!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by maybePromptIdentity, never at boot. -->
 {#if identityPromptOpen && IdentityPromptLazy.current}
@@ -2709,7 +2701,7 @@
 {/if}
 <!-- GLOBAL: the onboarding tutorial (embeds docs/learn decks from public/learn). -->
 {#if tutorialOpen && TutorialModalLazy.current}
-  <TutorialModalLazy.current open={true} onclose={() => (tutorialOpen = false)} />
+  <TutorialModalLazy.current onclose={() => (tutorialOpen = false)} />
 {/if}
 <!-- GLOBAL: the storage chip — fixed bottom-right corner, under every view (library / overview /
      editor). Shows absolute origin usage and goes critical on a WITNESSED write failure (reported by
@@ -2756,9 +2748,9 @@
   .publish-entry > button.publish-signal { background: var(--accent); color: var(--ink-on-accent); border: none; box-shadow: var(--shadow-signal-glow); }
   .publish-entry > button.publish-signal:hover { background: var(--accent-hover); color: var(--ink-on-accent); box-shadow: var(--shadow-signal-glow); }
   /* Secondary by design: exporting a file is the rarer verb, and it must not compete with publishing. */
-  .publish-entry > button.publish-more { background: transparent; border: 1px solid var(--border-strong, currentColor); font-size: 0.85em; }
+  .publish-entry > button.publish-more { background: transparent; border: 1px solid currentColor; font-size: 0.85em; }
 
-  /* Playground banner — honest ephemerality (§115). Warm clay-tinted card; the keep action stays a
+  /* Playground banner — honest ephemerality. Warm clay-tinted card; the keep action stays a
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
   .playground-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); margin: var(--space-3) var(--space-5) 0; background: var(--accent-3-muted); border: none; border-radius: var(--radius-md); }
 
@@ -2854,7 +2846,7 @@
   .zone-name-pen { align-self: center; font-size: 0.8rem; color: var(--ink-paper-muted); opacity: 0.55; transition: color 120ms ease, opacity 120ms ease; }
   .zone-header:hover .zone-name-pen, .zone-header:focus-within .zone-name-pen { color: var(--accent-2); opacity: 1; }
   .zone-body { padding: var(--space-3) var(--space-5) var(--space-4); }
-  /* The +Media / +Map adders, in the exhibit-zone header (adding media is an exhibit action). */
+  /* The + Add media button, in the exhibit-zone header (adding media is an exhibit action). */
   .obj-add { margin-left: auto; display: flex; gap: var(--space-2); }
   /* Section title inside a zone body — a quiet eyebrow with an optional count/note on the right. */
   .panel-title-row { display: flex; align-items: baseline; gap: var(--space-3); margin: var(--space-4) 0 var(--space-2); }
@@ -2931,7 +2923,7 @@
   .rail-collapse .chev { display: inline-block; transition: transform 160ms ease; }
   .rail-region.collapsed .rail-collapse .chev { transform: rotate(180deg); }
   /* Object rail — the exhibit's works laid along the table edge; the active one marked by a quiet
-     accent tint + soft lift (not a loud orange fill — the signal is rationed to Publish). */
+     accent tint + soft lift (not a loud emerald fill — the signal is rationed to Publish). */
   .objects {
     display: flex; gap: var(--space-2); align-items: stretch; flex: 1; min-width: 0;
     overflow-x: auto; /* many objects scroll the rail, not the page (12 plates pushed the page to ~2900px) */

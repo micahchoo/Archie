@@ -6,20 +6,20 @@
 // page built (reachable by direct URL) even though it drops out of the hall + og-image's `exhibitSlugs`
 // (the LISTED enumeration sitemap.xml.ts routes from). So the two sources deliberately DIFFER: every
 // slug builds a page; only the listed subset is advertised in the hall and sitemap.
-// Replaces the four near-identical voynich*.astro / language-atlas.astro pages: every OG/meta/JSON-LD
-// change now happens HERE, once. Per-slug copy (title / og / JSON-LD type+about+license) is carried
-// as props from getStaticPaths; slugs without authored copy default it from their exhibits.json card.
+// Per-slug copy (title / og / JSON-LD type+about+license) is carried as props from getStaticPaths;
+// slugs without authored copy default it from their exhibits.json card.
 import type { GetStaticPaths } from "astro";
 import exhibitsJson from "../../public/published/exhibits.json";
 import ExhibitView from "../components/ExhibitView.svelte";
 import "@render/core/tokens.css"; // the SHARED token layer (render-core = layer zero; the embed reads the same file)
 import "@annotorious/openseadragon/annotorious-openseadragon.css";
 import "@annotorious/plugin-tools/annotorious-plugin-tools.css";
-import "../markers.css"; // A2 + stroke-over-stroke marker styling — must load AFTER Annotorious CSS
-import "../atmosphere.css"; // Soft Static reskin layer (warm paper, soft-focus blur depth, rounded, grain)
+import "@render/core/markers.css"; // A2 + stroke-over-stroke marker styling — must load AFTER Annotorious CSS
+import "@render/core/atmosphere.css"; // the SHARED ground + grain + bloom
+import "../atmosphere.css"; // the Viewer's utility layer — must load LAST (wins source order)
 import { ogImageFor } from "../og-image.js";
 
-// Per-slug page metadata — the ONLY thing that differed across the old per-exhibit pages. JSON-LD
+// Per-slug page metadata — the ONLY thing that differs per exhibit. JSON-LD
 // `description` defaults to the shared `description` unless a page authored a distinct one (the atlas).
 // (A standalone type for the page-body `Astro.props` cast; types erase at runtime, so this stays at
 // module scope — but the META TABLE must live INSIDE getStaticPaths: Astro extracts getStaticPaths
@@ -138,8 +138,7 @@ const jsonLdDescription = meta.jsonLdDescription ?? meta.description;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href={base + "favicon.svg"} />
     <title>{meta.title} — Archie</title>
-    <!-- Shareability meta (GOAL §5: og-tags are table-stakes for exhibit publishers — mulch product-research).
-         og:image needs an absolute deploy origin — deferred (seed). -->
+    <!-- Shareability meta (GOAL §5: og-tags are table-stakes for exhibit publishers — mulch product-research). -->
     <meta name="description" content={meta.description} />
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="Archie" />

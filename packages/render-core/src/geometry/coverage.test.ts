@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { spatialCoverage, temporalCoverage, isWholeObject, isWholeObjectFor } from "./coverage.js";
+import { spatialCoverage, isWholeObject, isWholeObjectFor } from "./coverage.js";
 import type { W3CSelector } from "../wadm/types.js";
 
 // Coverage = how much of the whole media a single mark spans (7e1f). Drives the canvas-wide
@@ -43,29 +43,6 @@ describe("spatialCoverage", () => {
     expect(spatialCoverage(rect("xywh=pixel:0,0,50,50"), 0, 100)).toBe(0);
     expect(spatialCoverage(rect("xywh=pixel:0,0,50,50"), 100, 0)).toBe(0);
     expect(spatialCoverage(rect("xywh=pixel:0,0,50,50"), -100, 100)).toBe(0);
-  });
-});
-
-describe("temporalCoverage", () => {
-  it("(end−start) ÷ duration, clamped [0,1]", () => {
-    expect(temporalCoverage(0, 30, 120)).toBeCloseTo(0.25);
-  });
-
-  it("AV point marker (end undefined) → 0", () => {
-    expect(temporalCoverage(5, undefined, 120)).toBe(0);
-  });
-
-  it("end > duration clamps to 1", () => {
-    expect(temporalCoverage(0, 200, 120)).toBe(1);
-  });
-
-  it("zero or negative duration → 0", () => {
-    expect(temporalCoverage(0, 30, 0)).toBe(0);
-    expect(temporalCoverage(0, 30, -10)).toBe(0);
-  });
-
-  it("partial mid-range case", () => {
-    expect(temporalCoverage(10, 40, 60)).toBeCloseTo(0.5);
   });
 });
 

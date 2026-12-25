@@ -15,18 +15,13 @@
 //
 // PORT: never reused. The server binds its own and FAILS if the port is taken, because a reused
 // server silently drives another worktree's build — .claude/rules/viewer-e2e-shared-port.md.
-import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { arg } from "./lib/args.mjs";
 import { launchBrowser } from "./lib/driver.mjs";
 import { createChecklist } from "./lib/checklist.mjs";
+import { rewriteOrigin, serve, sr, q } from "./lib/published-tree.mjs";
 
-const arg = (name, fallback) => {
-  const i = process.argv.indexOf(`--${name}`);
-  if (i !== -1 && process.argv[i + 1]) return process.argv[i + 1];
-  if (fallback !== undefined) return fallback;
-  throw new Error(`missing --${name}`);
-};
 const DIR = process.argv.includes("--dir") ? path.resolve(arg("dir")) : null;
 const URL_TARGET = process.argv.includes("--url") ? arg("url") : null;
 const PORT = Number(arg("port", "4482"));
@@ -42,40 +37,6 @@ const { check: record, finish } = createChecklist({
     process.exit(ctx.failed.length === 0 ? 0 : 1);
   },
 });
-
-const MIME = {
-  ".html": "text/html", ".js": "text/javascript", ".json": "application/json",
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
-  ".svg": "image/svg+xml", ".txt": "text/plain", ".xml": "application/xml", ".css": "text/css",
-};
-
-/** A BARE static server: path -> file, `/` -> index.html, 404 otherwise. No SPA rewrite, no history
- *  fallback, no directory listing — the floor a GitHub Pages / S3 host offers. If the tree needs
- *  more than this, it is not "any static host". */
-function serve(rootDir, port) {
-  const server = createServer(async (req, res) => {
-    let rel = decodeURIComponent((req.url ?? "/").split("?")[0]);
-    if (rel.endsWith("/")) rel += "index.html";
-    const file = path.join(rootDir, rel);
-    if (!file.startsWith(rootDir)) { res.writeHead(403).end(); return; }
-    try {
-      const buf = await readFile(file);
-      res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream" }).end(buf);
-    } catch {
-      res.writeHead(404, { "content-type": "text/plain" }).end("not found");
-    }
-  });
-  return new Promise((resolve, reject) => {
-    server.once("error", reject); // a taken port FAILS the run — never silently reuse someone else's
-    server.listen(port, "127.0.0.1", () => resolve(() => new Promise((r) => server.close(() => r()))));
-  });
-}
-
-// NULL-SAFE on purpose: a `waitForFunction` predicate that THROWS is not retried, it rejects. During
-// a navigation the old document is still current, where `<archie-viewer>` does not exist — optional
-// chaining turns that throw into a `false` the poller waits through.
-const sr = "document.querySelector('archie-viewer')?.shadowRoot";
-const q = (sel) => `${sr}?.querySelectorAll(${JSON.stringify(sel)}).length ?? 0`;
 
 async function main() {
   const origin = URL_TARGET ?? `http://127.0.0.1:${PORT}/`;
@@ -98,33 +59,16 @@ async function main() {
     const page = await browser.newPage();
 
     // A published tree's `tileSource.filesPath` and canvas image `id` are ABSOLUTE at the deploy base
-    // (site.ts:536, `${baseUrl}${slug}/…`) — that is what IIIF ids are for. Serving the baked tree at
-    // 127.0.0.1 therefore leaves those pointers aimed at the REAL host, and the first run of this
-    // harness scored a green "deep zoom is TILED" off 32 tiles fetched from the LIVE, still-broken
-    // site. It measured production, not the artifact. Precisely
+    // (publishLibrary's filesPath stamp in site.ts, `${baseUrl}${slug}/…`) — that is what IIIF ids are
+    // for. Serving the baked tree at 127.0.0.1 therefore leaves those pointers aimed at the REAL host,
+    // and the first run of this harness scored a green "deep zoom is TILED" off 32 tiles fetched from
+    // the LIVE, still-broken site. It measured production, not the artifact. Precisely
     // .claude/rules/viewer-e2e-shared-port.md's question: did this run against MY bytes?
     //
     // So when `--rewrite-origin` is given, every request to the deploy base is served from the LOCAL
     // tree instead. Any file the artifact does not carry then 404s here rather than being quietly
     // satisfied by the host — which is the whole point.
-    // `route.continue({url})` cannot cross protocols (https -> http), so the local bytes are
-    // FULFILLED directly. A path the artifact lacks answers 404 here, exactly as the bare server does.
-    if (DIR && REWRITE_ORIGIN) {
-      await page.route(`${REWRITE_ORIGIN}**`, async (route) => {
-        const rel = decodeURIComponent(route.request().url().slice(REWRITE_ORIGIN.length).split("?")[0]);
-        const file = path.join(DIR, rel.endsWith("/") || rel === "" ? `${rel}index.html` : rel);
-        if (!file.startsWith(DIR)) { await route.fulfill({ status: 403, body: "" }); return; }
-        try {
-          await route.fulfill({
-            status: 200,
-            contentType: MIME[path.extname(file)] ?? "application/octet-stream",
-            body: await readFile(file),
-          });
-        } catch {
-          await route.fulfill({ status: 404, contentType: "text/plain", body: "not found" });
-        }
-      });
-    }
+    if (DIR && REWRITE_ORIGIN) await rewriteOrigin(page, REWRITE_ORIGIN, DIR);
 
     const foreign = [];
     page.on("request", (r) => {
@@ -173,8 +117,9 @@ async function main() {
     // (3) TILED, not merely painted. This assertion is NOT in the prototype and it is the one this
     // ticket turns on: a canvas element appears whether OSD is deep-zooming a DZI pyramid or showing
     // ONE flat 5184x3456 master, so "canvas present" cannot distinguish working deep zoom from the
-    // degraded fallback. `loadLibrary` DROPS `tileSource` on a round trip (site.ts:846), so a naive
-    // republish ships exactly that fallback with every other check green. Read the WIRE instead.
+    // degraded fallback. `loadLibrary` DROPS `tileSource` on a round trip (recoverAssetSources in
+    // site.ts, unless preservePublishFields is set), so a naive republish ships exactly that
+    // fallback with every other check green. Read the WIRE instead.
     await page.waitForTimeout(2500); // OSD requests tiles after the canvas exists, not with it
     const tiles = served.filter((u) => /_files\/\d+\/\d+_\d+\.(jpe?g|png|webp)(\?|$)/i.test(u));
     record(tiles.length > 0, "deep zoom is TILED — the tree SERVED DZI pyramid tiles, not one flat master",

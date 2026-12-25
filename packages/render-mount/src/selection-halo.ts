@@ -32,11 +32,7 @@
 
 import { createOverlayLayer, overlayBBox, shapeElement, NS, type OverlayViewerLike } from "./overlay-core.js";
 import { overlayShapeFor, type OverlayShape } from "./overlay-shape.js";
-import { selectorOf, type W3CSelector, type AnnotationLike } from "@render/core";
-
-// The ONE shared OSD viewer duck type (overlay-core.ts). Kept under its old public name so every
-// existing importer — index.ts, selection-halo.test.ts — keeps resolving.
-export type { OverlayViewerLike as HaloViewerLike } from "./overlay-core.js";
+import { luminanceOfRgb, selectorOf, type W3CSelector, type AnnotationLike } from "@render/core";
 
 /** Ring widths in CSS px (non-scaling-stroke, so they hold at any zoom). Outer → inner:
  *  a soft dark shadow for legibility on light tiles, the contrast ink that IS the selection
@@ -44,15 +40,6 @@ export type { OverlayViewerLike as HaloViewerLike } from "./overlay-core.js";
 const SHADOW_WIDTH = 7;
 const HALO_WIDTH = 4.5;
 const COLOUR_WIDTH = 2;
-
-/** Relative luminance (WCAG 2.x §relativeluminance) of an sRGB triple in 0..255. */
-const relativeLuminance = (r: number, g: number, b: number): number => {
-  const lin = (c: number): number => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-};
 
 /** Parse the colour forms the apps actually hand us: `#rgb`, `#rrggbb`, `rgb()`/`rgba()`. Anything
  *  else (a CSS var, a named colour, `currentColor`) is unresolvable here — we have no computed
@@ -76,7 +63,7 @@ const parseRGB = (colour: string): [number, number, number] | null => {
 export function contrastInk(colour: string | undefined): string {
   const rgb = colour ? parseRGB(colour) : null;
   if (!rgb) return "#ffffff";
-  return relativeLuminance(rgb[0], rgb[1], rgb[2]) > 0.45 ? "#111111" : "#ffffff";
+  return luminanceOfRgb(rgb[0], rgb[1], rgb[2]) > 0.45 ? "#111111" : "#ffffff";
 }
 
 /** The shadow that keeps the halo legible against a tile of the SAME tone as the ink. */
@@ -100,7 +87,7 @@ export interface SelectionHaloController {
  */
 export function createSelectionHalo(viewer: OverlayViewerLike): SelectionHaloController {
   const layer = createOverlayLayer<{ shape: OverlayShape; colour?: string | undefined }>(viewer, {
-    id: "archie-selection-halo", // the builder sets the same id; the wrapper names after it
+    id: "archie-selection-halo", // also names OSD's wrapper: overlay-wrapper-archie-selection-halo
     // One ring at a time — show replaces (even across a queued wait for first paint).
     single: true,
     shapeOf: (input) => input.shape,
@@ -120,9 +107,6 @@ export function createSelectionHalo(viewer: OverlayViewerLike): SelectionHaloCon
       };
 
       const svg = document.createElementNS(NS, "svg");
-      // Named so OSD's injected wrapper is `overlay-wrapper-archie-selection-halo` rather than the
-      // bare literal every unnamed overlay collides on (openseadragon.js:19051).
-      svg.id = "archie-selection-halo";
       svg.setAttribute("viewBox", `0 0 ${bbox.w} ${bbox.h}`);
       svg.setAttribute("preserveAspectRatio", "none");
       // A centred stroke puts half its width OUTSIDE the viewBox, and SVG clips to it by default —

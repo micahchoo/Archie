@@ -17,10 +17,6 @@ import { sanitizeMetadataEntries, type MetadataEntry, type RightsFields } from "
 import { metadataEntryLabel } from "../model/metadata-display.js";
 import type { IIIFLabelValue } from "./presentation.js";
 
-/** Extension key carrying the raw entries on a Collection / Manifest / Canvas. Emitted only when
- *  entries exist (byte-stable when absent); pure IIIF viewers ignore it, Archie reads it back. */
-export const ARCHIE_METADATA = "archieMetadata" as const;
-
 /**
  * Project entries → IIIF `metadata[]` display pairs. Pair order = first occurrence of each display
  * label in entry order; entries sharing a display label MERGE into one pair whose value map carries

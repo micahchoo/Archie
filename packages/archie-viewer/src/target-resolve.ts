@@ -8,9 +8,7 @@
 // THAT wiring is the only PARTIAL bit, reported honestly).
 //
 // Donor (conceptual, NOT imported — the element stays self-contained per the brief / ADR-0019):
-//   • apps/viewer/src/note-arrival.ts  resolveNoteArrival — note id → owning object (base + per-reading scan)
-//   • render-core search-index.ts      logicalIdOf — a note's deep-link identity is `archie:logicalId` ||
-//                                       a.id (a pure-WADM import has no logicalId, so it falls back to id)
+//   • apps/viewer/src/note-tree.ts     locate — note id → owning object (base + per-reading scan)
 //   • render-core model.ts Section     a section activates `objectId` at the media-fragment `start`
 //   • render-mount fitbounds.ts         clampToContentBounds — an off-image region degrades to whole-object
 //
@@ -23,15 +21,7 @@
 //                            offset past the media duration is a reader-side seek clamp). This resolver
 //                            still RETURNS the fragment; the surface degrades the FIT, not the open.
 
-import { ARCHIE_LOGICAL_ID, parseMediaFragment, parseMediaFragmentHead, mediaFragmentValue, type PortableExhibit, type ViewerRoute, type W3CAnnotation, type Section } from "@render/core";
-
-/** A media fragment to apply to the opened object's surface: a spatial region or a temporal offset. */
-export interface TargetFragment {
-  /** `xywh` = a pixel/percent region (image objects); `t` = a time offset in seconds-or-range (AV objects). */
-  kind: "xywh" | "t";
-  /** The raw fragment value (e.g. `pixel:10,20,30,40` or `12.5` / `12.5,30`), as it rides the route. */
-  value: string;
-}
+import { ARCHIE_LOGICAL_ID, parseMediaFragment, parseMediaFragmentHead, mediaFragmentValue, type MediaFragmentHead, type PortableExhibit, type ViewerRoute, type W3CAnnotation, type Section } from "@render/core";
 
 /** The resolved landing: WHAT to show, plus an optional fragment to apply, plus how we got here. */
 export interface ResolvedTarget {
@@ -40,7 +30,7 @@ export interface ResolvedTarget {
   /** Present iff `kind === "object"` — the object to open. */
   objectId?: string;
   /** Present iff a region/time rung resolved — applied to the surface AFTER open (seek-not-play for `t`). */
-  fragment?: TargetFragment;
+  fragment?: MediaFragmentHead;
   /** The RAW annotation id (a.id) to select+fit on the overlay, when a note rung resolved. Distinct from
    *  the route's `noteId`, which may be a logical id — the overlay keys by raw a.id (read-overlay.ts), so
    *  the element selects THIS, not the route id. */
@@ -52,8 +42,7 @@ export interface ResolvedTarget {
 }
 
 /** A note's deep-link identity: its published `archie:logicalId` if present, else the bare annotation id
- *  (a pure-WADM import carries no logicalId). Mirrors render-core search-index.ts logicalIdOf — replicated,
- *  not imported, so the element bundle stays self-contained. */
+ *  (a pure-WADM import carries no logicalId). Not core's `logicalIdOf`, which parses an id string. */
 function logicalIdOf(a: W3CAnnotation): string {
   const v = (a as unknown as Record<string, unknown>)[ARCHIE_LOGICAL_ID];
   return typeof v === "string" && v.length > 0 ? v : a.id;
@@ -111,7 +100,7 @@ export function resolveExhibitTarget(exhibit: PortableExhibit, route: ViewerRout
     if (!owner) return { kind: "exhibit", degraded: "note-not-found" }; // unknown id → its exhibit
     const { objectId, note, readingId } = owner;
     // The route's explicit xywh/t wins; else the note's own region selector frames it; else whole object.
-    const explicit: TargetFragment | undefined = route.xywh
+    const explicit: MediaFragmentHead | undefined = route.xywh
       ? { kind: "xywh", value: route.xywh }
       : route.t
       ? { kind: "t", value: route.t }
@@ -146,13 +135,13 @@ export function resolveExhibitTarget(exhibit: PortableExhibit, route: ViewerRout
 
 /** Resolve a narrative section's authored media start to the fragment the surface must apply.
  * Temporal starts take precedence for video sections that also carry a frame box. */
-export function sectionFragmentOf(start: string | undefined): TargetFragment | undefined {
+export function sectionFragmentOf(start: string | undefined): MediaFragmentHead | undefined {
   const parsed = parseMediaFragment(start ?? "");
   if (parsed.time) return { kind: "t", value: mediaFragmentValue({ time: parsed.time }).slice(2) };
   return parseMediaFragmentHead(start);
 }
 
-/** A recovered `xywh=`-stripped region value → a spatial TargetFragment (or undefined for none). */
-function fragmentFromRegion(region: string | null): TargetFragment | undefined {
+/** A recovered `xywh=`-stripped region value → a spatial fragment (or undefined for none). */
+function fragmentFromRegion(region: string | null): MediaFragmentHead | undefined {
   return region ? { kind: "xywh", value: region } : undefined;
 }

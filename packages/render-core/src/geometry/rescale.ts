@@ -3,8 +3,7 @@
 // THE DEFECT THIS CLOSES. Annotation geometry is stored in ABSOLUTE IMAGE PIXELS against the
 // authored master: `xywh=pixel:x,y,w,h` on a FragmentSelector, or an SvgSelector polygon in the same
 // space. The viewer maps those straight off the LOADED image's content size — OSD's
-// `viewport.imageToViewportRectangle` (`render-mount/src/read-overlay.ts:295`, `mount.ts:233`) over
-// `item.getContentSize()` (`mount.ts:405`). Nothing between the manifest's canvas dimensions and the
+// `viewport.imageToViewportRectangle` (render-mount's `overlay-core.ts`, `fitbounds.ts`). Nothing between the manifest's canvas dimensions and the
 // image actually served rescales a selector. So publishing a 6000 px master at 2400 px (the web
 // quality tier, `apps/studio/src/publish-tier.ts`) put every region 2.5x out of place.
 //

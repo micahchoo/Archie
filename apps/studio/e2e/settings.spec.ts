@@ -3,12 +3,12 @@ import { test, expect } from "@playwright/test";
 // The Settings panel, phase 1 (spec: docs/superpowers/specs/2026-07-26-studio-settings-panel-design.md).
 //
 // What this spec is NOT for, measured rather than assumed. The obvious justification would be
-// .claude/rules/svelte-no-typecheck-net.md's typed-but-unbound prop: `onsettings` is an optional prop
+// .claude/rules/two-typescript-compilers.md's typed-but-unbound prop: `onsettings` is an optional prop
 // gating an optional menu item, the exact shape the rule says renders nothing at 0 errors / 0 warnings.
 // That was injected here (removed `onsettings` from HelpMenu's destructuring, left it in the type) and
 // **svelte-check caught it**, twice: `HelpMenu.svelte 36:12` and `37:32`, "Cannot find name
-// 'onsettings'". So this spec is not the only net for that bug, and claiming otherwise would be the
-// overclaim the rule itself warns about. (The rule's `oncancel` case stands as recorded; the difference
+// 'onsettings'". So this spec is not the only net for that bug, and claiming otherwise would be an
+// overclaim. (EmptyHall's unbound `oncancel` did pass svelte-check; the difference
 // worth noting is that this menu item reaches the prop through a `{@const}`, which svelte-check
 // resolves against the script scope. Don't generalise either result without re-injecting.)
 //

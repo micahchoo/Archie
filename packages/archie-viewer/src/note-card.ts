@@ -7,8 +7,8 @@
 //         to see more of it.
 //   V64 — the sheet named itself "Note" while the card it expanded from said "Note — Herbal, f1r", so
 //         expanding LOST the note's identity.
-// One renderer and one `noteSurfaceName` mean neither can drift back (ReadingSheet.svelte:1-6, :49,
-// which is now a shell around `<NotePopup size="sheet">` and nothing else).
+// One renderer keeps V60 out here. V64 cannot arise while both surfaces are named the literal "Note"
+// (the embed has no eyebrow); the shell uses product-copy.ts's `noteSurfaceName` for that instead.
 //
 // LAZY BY CONSTRUCTION. This module is reached only through `await import("./note-card.js")`, from
 // #openObject and from av-player.ts — both already past the reader boundary. It used to be a STATIC
@@ -162,7 +162,7 @@ const NOTE_STYLES = `
  * Where the styles and the sheet layer attach.
  *
  * In the element this is always the ShadowRoot — the sheet must cover the whole embed, and `:host` is
- * the positioned ancestor it sizes against (element.ts:76). A `Document` root only happens in unit
+ * the positioned ancestor it sizes against (element.ts's `:host` rule). A `Document` root only happens in unit
  * tests, which mount a bare host into `document.body`; appending straight to a Document is illegal
  * (one element allowed), so fall back to `<body>` there rather than making every test build a shadow
  * root it does not otherwise need.
@@ -332,7 +332,7 @@ function renderNote(
 
 /** Everything inside `el` that can take focus. Excludes `[tabindex="-1"]`, and uses
  *  `getClientRects().length` rather than `offsetParent` — the latter is null for positioned
- *  elements, which every control in this sheet is (dialog-a11y.ts:39-40, :55-58). */
+ *  elements, which every control in this sheet is (as dialog-a11y.ts `focusables`). */
 function focusables(el: HTMLElement): HTMLElement[] {
   const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   return [...el.querySelectorAll<HTMLElement>(sel)].filter((n) => n.getClientRects().length > 0);
@@ -367,7 +367,6 @@ export function createNoteCard(host: HTMLElement, resources = new ResourcePolicy
   expand.setAttribute("aria-label", "Expand note to a reading sheet");
   expand.title = "Expand note to a reading sheet";
   expand.textContent = "⤢";
-  expand.hidden = true;
 
   const dismiss = doc.createElement("button");
   dismiss.type = "button";
@@ -414,14 +413,14 @@ export function createNoteCard(host: HTMLElement, resources = new ResourcePolicy
   sheet.append(sheetHead, sheetBody);
   layer.append(scrim, sheet);
   // Mounted on the ROOT, not on `host`: the sheet covers the whole element (`:host` is
-  // position:relative, element.ts:76), while `host` is one row of the reader's stage.
+  // position:relative in element.ts), while `host` is one row of the reader's stage.
   mountPoint(root, doc).appendChild(layer);
 
   layer.addEventListener("keydown", (e) => {
     const ev = e as KeyboardEvent;
     if (ev.key === "Escape") {
       // Owned here, and stopped, so no ancestor handler can co-fire and double-close
-      // (dialog-a11y.ts:72-76).
+      // (dialog-a11y.ts, the Escape branch of `onkeydown`).
       ev.preventDefault();
       ev.stopPropagation();
       closeSheet();
@@ -429,7 +428,7 @@ export function createNoteCard(host: HTMLElement, resources = new ResourcePolicy
     }
     if (ev.key !== "Tab") return;
     // Tab trap with wrap at BOTH ends — `aria-modal="true"` without one is a claim the DOM doesn't
-    // honour (dialog-a11y.ts:176-190).
+    // honour (dialog-a11y.ts, the Tab branch of `onkeydown`).
     const f = focusables(sheet);
     if (f.length === 0) { ev.preventDefault(); return; }
     const first = f[0]!;
@@ -447,9 +446,9 @@ export function createNoteCard(host: HTMLElement, resources = new ResourcePolicy
     // HIDDEN, NOT UNMOUNTED. Focus must return to the ⤢ that opened the sheet, and that button has to
     // still be in the document for `closeSheet` to find it. Unmounting the card would strand a
     // keyboard reader on nothing — and it fails in BOTH orderings, so "we'll sequence the effects" is
-    // not an escape hatch (dialog-a11y.ts:10-37, Reader.svelte:456-460). `hidden` also takes the card
-    // out of the a11y tree, which is the other half: a second legible copy of the note behind the
-    // scrim was V60's defect.
+    // not an escape hatch (dialog-a11y.ts:10-37; Reader.svelte, the `hidden-behind-sheet` comment).
+    // `hidden` also takes the card out of the a11y tree, which is the other half: a second legible
+    // copy of the note behind the scrim was V60's defect.
     card.hidden = true;
     (focusables(sheet)[0] ?? sheet).focus();
   }
@@ -461,7 +460,7 @@ export function createNoteCard(host: HTMLElement, resources = new ResourcePolicy
     releaseMedia(sheetBody);
     sheetBody.textContent = "";
     // Closing the sheet is "read LESS", not "dismiss the note" — the card comes back and the
-    // selection is untouched. Only the card's × clears the selection (Reader.svelte:551-556).
+    // selection is untouched. Only the card's × clears the selection (Reader.svelte, "read less").
     card.hidden = false;
     expand.focus();
   }
@@ -476,22 +475,17 @@ export function createNoteCard(host: HTMLElement, resources = new ResourcePolicy
       resources,
       failed,
       // A tile opens the SHEET rather than a third surface. The shell needs a separate lightbox and
-      // therefore needs a "one modal at a time" rule enforced at three call sites (Reader.svelte:
-      // 557-571); collapsing enlarge into the sheet means the embed has exactly one overlay and the
-      // stacking hazard cannot arise. Stated as a deliberate divergence in the ledger.
+      // therefore needs a "one modal at a time" rule enforced at three call sites (Reader.svelte,
+      // "ONE MODAL AT A TIME"); collapsing enlarge into the sheet means the embed has exactly one
+      // overlay and the stacking hazard cannot arise. Stated as a deliberate divergence in the ledger.
       onmedia: () => openSheet(),
     });
-    // Nothing to expand when there is nothing to read (the shell gates ⤢ on text at
-    // NotePopup.svelte:113-120; the embed gates on text OR media, since it has no separate lightbox
-    // for a media-only note to open instead).
-    expand.hidden = false;
     card.hidden = false;
   }
 
   function hide(): void {
     if (sheetOpen) closeSheet();
     card.hidden = true;
-    expand.hidden = true;
     releaseMedia(body);
     body.textContent = "";
     parts = { html: "", media: [] };

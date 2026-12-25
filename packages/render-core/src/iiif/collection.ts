@@ -1,4 +1,4 @@
-// toCollection — Library -> IIIF Presentation 3 Collection (CONTEXT §Language: Library = Collection).
+// toCollection — Library -> IIIF Presentation 3 Collection (Library = Collection).
 // Each Exhibit becomes a Manifest reference, in Library order, with the cover as a thumbnail.
 
 import type { Library } from "../model/model.js";

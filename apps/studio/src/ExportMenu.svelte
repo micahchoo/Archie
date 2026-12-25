@@ -37,7 +37,7 @@
     onzip: () => void;
     /** Absent ⇒ the host cannot build one, so the row is not offered at all (never a broken button). */
     onsinglefile?: () => void;
-    onfolderviewer?: () => void;
+    onfolderviewer: () => void;
     ondeposit?: () => void;
     onback: () => void;
   } = $props();
@@ -82,27 +82,23 @@
        (Archie-e09d deduped them onto one bundle); they differ only in whether it comes back as a file
        you double-click or a folder you serve. Presenting them apart is how an author who hits the
        single-file size refusal concludes Archie simply cannot do it. -->
-  {#if onsinglefile || onfolderviewer}
-    <div class="pair">
-      <p class="p-head">A copy someone can read — the library and a reader together</p>
-      {#if onsinglefile}
-        <button type="button" class="x-btn" data-export="single-file" data-available="true" onclick={onsinglefile}>
-          <span class="x-title">One <code>.html</code> file</span>
-          <span class="x-desc">Opens by double-click — no server, no account, no internet. Best for a USB stick or an attachment. Search isn't in it. Past about {SINGLE_FILE_CAP_MB} MB Archie will point you at the folder below instead.</span>
-        </button>
+  <div class="pair">
+    <p class="p-head">A copy someone can read — the library and a reader together</p>
+    {#if onsinglefile}
+      <button type="button" class="x-btn" data-export="single-file" data-available="true" onclick={onsinglefile}>
+        <span class="x-title">One <code>.html</code> file</span>
+        <span class="x-desc">Opens by double-click — no server, no account, no internet. Best for a USB stick or an attachment. Search isn't in it. Past about {SINGLE_FILE_CAP_MB} MB Archie will point you at the folder below instead.</span>
+      </button>
+    {/if}
+    <button type="button" class="x-btn" class:unavailable={!canFolder} data-export="folder-viewer"
+      data-available={canFolder} disabled={!canFolder} onclick={onfolderviewer}>
+      <span class="x-title">A folder with the reader built in</span>
+      <span class="x-desc">The finished site, written to a folder you pick, carrying its own reader. No size limit. Put it on any web host or hand over the whole folder.</span>
+      {#if !canFolder}
+        <span class="x-reason">Not available in this browser — writing to a folder needs the desktop app or Chrome.</span>
       {/if}
-      {#if onfolderviewer}
-        <button type="button" class="x-btn" class:unavailable={!canFolder} data-export="folder-viewer"
-          data-available={canFolder} disabled={!canFolder} onclick={onfolderviewer}>
-          <span class="x-title">A folder with the reader built in</span>
-          <span class="x-desc">The finished site, written to a folder you pick, carrying its own reader. No size limit. Put it on any web host or hand over the whole folder.</span>
-          {#if !canFolder}
-            <span class="x-reason">Not available in this browser — writing to a folder needs the desktop app or Chrome.</span>
-          {/if}
-        </button>
-      {/if}
-    </div>
-  {/if}
+    </button>
+  </div>
 
   {#if ondeposit}
     <button type="button" class="x-btn" data-export="deposit" disabled={depositing} onclick={ondeposit}>

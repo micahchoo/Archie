@@ -18,8 +18,7 @@ import type { Library, Section, Reading, RightsFields, MediaType, LayoutType } f
 import type { TileSourceDescriptor } from "../iiif/resolve.js";
 import type { OrientationTransform } from "../exif/orientation.js";
 import type { AnnotationLog } from "../wadm/types.js";
-import type { ClientId } from "../wadm/brand.js";
-import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
+import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
 import type { Exhibit, AObject } from "../model/model.js";
 import type { CarryDisposition } from "../model/carry.js";
@@ -45,7 +44,7 @@ export const WORKING_IRI_BASE = "https://archie.demo/";
 export const LIVE_CHANNEL = "archie:live";
 const SAMPLE_SLUG = "sample"; // its annotations live at the LEGACY {project}/annotations/ path
 
-/** EXIF display-master provenance (CONTEXT §89.1): the original is preserved, this records the
+/** EXIF display-master provenance: the original is preserved, this records the
  *  transform that produced the upright master `source` points at. Absent for non-baked imports. */
 export interface WorkingObjectProvenance {
   /** EXIF Orientation (2..8) read from the original. */
@@ -110,7 +109,7 @@ export interface WorkingExhibitMeta extends RightsFields {
    *  stored data (harmless when present); the Studio MUST NOT write it. Remove once no stored exhibit
    *  carries it. */
   layout?: LayoutType;
-  /** RESERVED (§43 reading-MODE axis) — v1.1 pacing variant. Unused in v1. */
+  /** RESERVED (reading-MODE axis) — v1.1 pacing variant. Unused in v1. */
   mode?: string;
   objects: WorkingObjectMeta[];
   /** Ordered narrative sections (the authored spine; IIIF Ranges at publish). */
@@ -266,11 +265,6 @@ export function libraryToWorking(library: Library): WorkingLibraryMeta {
   };
 }
 
-export interface LoadWorkingOptions extends WorkingToLibraryOptions {
-  /** Session identity for the log read (`AnnotationSession.load`). Read-only consumers keep the default. */
-  editor?: ClientId;
-}
-
 /** A cold-read working library: everything `publishLibrary` needs to project it. */
 export interface WorkingLibrary {
   /** The persisted structure as written (templates included). */
@@ -287,7 +281,7 @@ export interface WorkingLibrary {
   getThumbnail: (slug: string, name: string) => Promise<ArrayBuffer | null>;
 }
 
-async function readExhibitLog(projectDir: FsDirectory, slug: string, _editor: ClientId): Promise<AnnotationLog> {
+async function readExhibitLog(projectDir: FsDirectory, slug: string): Promise<AnnotationLog> {
   let annDir: FsDirectory;
   try {
     annDir = slug === SAMPLE_SLUG
@@ -311,7 +305,7 @@ async function readExhibitLog(projectDir: FsDirectory, slug: string, _editor: Cl
  * MemoryFilesystem in tests). Returns null when no working store exists — the caller's signal to
  * fall back to published sources. NEVER creates: a read must not materialize an empty store.
  */
-export async function loadWorkingLibrary(fs: Filesystem, opts: LoadWorkingOptions = {}): Promise<WorkingLibrary | null> {
+export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryOptions = {}): Promise<WorkingLibrary | null> {
   let projectDir: FsDirectory;
   let meta: WorkingLibraryMeta;
   try {
@@ -323,7 +317,6 @@ export async function loadWorkingLibrary(fs: Filesystem, opts: LoadWorkingOption
     return null; // no working store here (first run / different browser / cross-origin)
   }
   const library = workingToLibrary(meta, opts);
-  const editor = opts.editor ?? asClientId("working-reader");
   const logs: Record<string, AnnotationLog> = {};
   const included = new Set(library.exhibits.map((e) => e.id));
   // Read every included exhibit's log under a bounded pool (SCALE-GALLERY: this was 100 serialized awaits
@@ -334,7 +327,7 @@ export async function loadWorkingLibrary(fs: Filesystem, opts: LoadWorkingOption
   // as the serial `await` did, so the viewer's initLiveSource try/catch degrades identically.
   const toLoad = meta.exhibits.filter((ex) => included.has(asExhibitId(ex.id)));
   const loaded = await mapLimit(toLoad, PUBLISH_CONCURRENCY, async (ex) =>
-    [ex.id, await readExhibitLog(projectDir, ex.slug, editor)] as const,
+    [ex.id, await readExhibitLog(projectDir, ex.slug)] as const,
   );
   for (const [id, log] of loaded) logs[id] = log;
   const getAsset = async (slug: string, name: string): Promise<ArrayBuffer | null> => {

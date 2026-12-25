@@ -14,7 +14,10 @@ import { recordToAnnotation } from "../spine/serialize.js";
 import { targetSource } from "../spine/serialize.js";
 import { commentOfAnnotation, tagsOfAnnotation } from "../query/published.js";
 import { metadataRows } from "../model/metadata-display.js";
+import { canvasIdFor } from "../iiif/canvasid.js";
 import { licenseLabel } from "../iiif/rights.js";
+import { routeToHash } from "../url/route.js";
+import { escapeHtml as esc } from "../text/escape.js";
 
 export interface StaticPageOptions {
   baseUrl: string;
@@ -105,9 +108,6 @@ function ogImageForLibrary(library: Library): string | undefined {
   return undefined;
 }
 
-const esc = (s: string): string =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
 /** The escape-only body renderer: entity-encode, keep paragraph structure. The XSS floor. */
 export const escapeBody = (md: string): string =>
   `<p>${esc(md).replace(/\r?\n\r?\n+/g, "</p>\n<p>").replace(/\r?\n/g, "<br>")}</p>`;
@@ -154,14 +154,9 @@ function metaTags(meta: PageMeta): string {
  * descriptive metadata as a finding-aid `<dl>`. Used at all three levels (library · exhibit · object),
  * so the archival page shows the same ladder the embed does.
  *
- * WHY (V103/V104, Archie-a5b1). This page had NO concept of descriptive metadata — `grep -n metadata`
- * over this file returned nothing, the same signature V110's missing sections had — and it emitted the
- * licence URI ONLY into schema.org JSON-LD. So the durable, citable, zero-JS face of an exhibit showed
- * a reader asking "may I use this?" nothing at all, over published manifests carrying a `rights` URI on
- * every canvas and ten `dcterms` entries per folio. This is the same defect the EMBED had and fixed
- * (packages/archie-viewer/src/element.ts:958 `creditHtml`, Archie-b681/V105 — "an embed that strips a
- * required statement is legal exposure, not a missing feature"); the archival page was the last surface
- * still missing it.
+ * WHY (V103/V104, Archie-a5b1): a surface that strips a required statement is legal exposure, not a
+ * missing feature, so this zero-JS page prints credit and licence as text and not only in JSON-LD
+ * (the embed's `creditHtml` in packages/archie-viewer/src/element.ts holds the same rule).
  *
  * ALREADY-RESOLVED VALUES ONLY, like every other surface: the opt-in cascade collapses at publish, so
  * each level prints its OWN fields and nothing is inherited here. That is what makes the three blocks
@@ -258,8 +253,8 @@ export function treeViewerBase(depth: number): string {
  *    base + path by string concatenation (`fs/http.ts`) and the element rebases each exhibit's asset
  *    refs against the same value, so it wants a real absolute base.
  *  - `target` mirrors `location.hash`, so `viewer.html#/{slug}` deep-links and the browser's own
- *    back/forward work. The element re-routes in place when `target` changes (element.ts:283), so
- *    `hashchange` needs no reload.
+ *    back/forward work. The element re-routes in place when `target` changes
+ *    (element.ts `attributeChangedCallback`), so `hashchange` needs no reload.
  *
  * The inline script is a CLASSIC (non-module) script at the end of the body, so it runs before the
  * deferred module bundle: both attributes are already on the element when it upgrades.
@@ -296,16 +291,18 @@ export function viewerShellHtml(library: Library): string {
 `;
 }
 
+const pageUrls = (library: Library, baseUrl: string): string[] => [`${baseUrl}index.html`, ...library.exhibits.map((e) => `${baseUrl}${e.slug}/index.html`)];
+
 /** sitemap.txt — exactly the emitted pages: library first, then exhibits in library order. */
 export function sitemapTxt(library: Library, baseUrl: string): string {
-  return [`${baseUrl}index.html`, ...library.exhibits.map((e) => `${baseUrl}${e.slug}/index.html`)].map((u) => `${u}\n`).join("");
+  return pageUrls(library, baseUrl).map((u) => `${u}\n`).join("");
 }
 
 /** sitemap.xml — the same page set as sitemapTxt, in the sitemaps.org 0.9 schema so crawlers ingest
  *  it directly (ABSOLUTE `<loc>`s, library first then exhibits in order). `lastmod` carries the
  *  publish timestamp when known. */
 export function sitemapXml(library: Library, baseUrl: string, lastmod?: string): string {
-  const urls = [`${baseUrl}index.html`, ...library.exhibits.map((e) => `${baseUrl}${e.slug}/index.html`)];
+  const urls = pageUrls(library, baseUrl);
   const lm = lastmod ? `\n    <lastmod>${esc(lastmod)}</lastmod>` : "";
   const body = urls.map((u) => `  <url>\n    <loc>${esc(u)}</loc>${lm}\n  </url>`).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
@@ -399,7 +396,6 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   const readings = exhibit.readings ?? [];
   const readingName = (rid: string | undefined): string | undefined =>
     rid === undefined ? undefined : (readings.find((r) => r.id === rid)?.name ?? rid);
-  const canvasIRI = (objId: string) => `${opts.baseUrl}${exhibit.slug}/canvas/${objId}`;
 
   /**
    * The version block: for a note past v1, a COLLAPSED list of its prior versions with a durable
@@ -444,7 +440,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     const comment = commentOfAnnotation(ann);
     const tags = tagsOfAnnotation(ann);
     const rname = readingName(rec.reading);
-    const live = opts.viewerBase ? `${opts.viewerBase}#/${exhibit.slug}/a/${rec.logicalId}` : undefined;
+    const live = opts.viewerBase ? `${opts.viewerBase}${routeToHash({ view: "exhibit", slug: exhibit.slug, noteId: rec.logicalId })}` : undefined;
     return [
       `<article id="note-${rec.logicalId}">`,
       ...(rname !== undefined ? [`<div class="reading">${esc(rname)}</div>`] : []),
@@ -457,7 +453,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   };
 
   const parts: string[] = [];
-  parts.push(`<p><a href="../index.html">${esc("← Library")}</a></p>`);
+  parts.push(`<p><a href="../index.html">← Library</a></p>`);
   parts.push(`<h1>${esc(exhibit.title)}</h1>`);
   if (exhibit.summary) parts.push(`<p>${esc(exhibit.summary)}</p>`);
   const exRights = rightsHtml(exhibit);
@@ -469,9 +465,9 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   // so a reader can cross from the archive back into the live spine at the right place.
   const sections = exhibit.sections ?? [];
   if (sections.length > 0) {
-    parts.push(`<h2>${esc("The narrative")}</h2>`);
+    parts.push(`<h2>The narrative</h2>`);
     for (const sec of sections) {
-      const live = opts.viewerBase ? `${opts.viewerBase}#/${exhibit.slug}/s/${sec.id}` : undefined;
+      const live = opts.viewerBase ? `${opts.viewerBase}${routeToHash({ view: "exhibit", slug: exhibit.slug, sectionId: sec.id })}` : undefined;
       parts.push(
         [
           `<section id="section-${esc(sec.id)}">`,
@@ -486,7 +482,8 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
 
   const used = new Set<AnnotationRecord>();
   for (const obj of exhibit.objects) {
-    const mine = records.filter((r) => targetSource(r) === canvasIRI(obj.id));
+    const canvasId = canvasIdFor(opts.baseUrl, exhibit.slug, obj.id);
+    const mine = records.filter((r) => targetSource(r) === canvasId);
     // The object's OWN credit / licence / metadata, printed under its heading rather than hoisted into
     // one block at the top — quire puts the per-figure credit inside the figure's own caption for the
     // same reason (`packages/11ty/_includes/components/figure/caption.js:25`,
@@ -544,5 +541,5 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     jsonLd,
     csl: exhibitCsl,
   };
-  return pageShell(`${exhibit.title}${" — archival text"}`, parts.join("\n"), meta);
+  return pageShell(`${exhibit.title} — archival text`, parts.join("\n"), meta);
 }

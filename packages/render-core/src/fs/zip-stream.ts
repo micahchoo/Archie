@@ -10,7 +10,7 @@
 // reads every `{slug}/manifest.json` after the write loop (site.ts). A pure write-only sink would
 // return "absent" for those and silently drop the Gallery image index. The split that makes this safe
 // AND bounded is by WRITE KIND, not by path (path-coupling would be fragile):
-//   • STRUCTURAL files are written as STRINGS (`writeJson`/`writeText` → JSON/HTML) — small, and the
+//   • STRUCTURAL files are written as STRINGS (`writeJson`, and `writeFile` for HTML/text) — small, and the
 //     only thing ever read back. Retained in `structural` so read-back works; bounded by structural
 //     size, INDEPENDENT of media volume.
 //   • MEDIA is written as `Blob`/`ArrayBuffer` (masters, baked thumbnails, tiles, originals) — large
@@ -23,12 +23,10 @@
 // memory (a slow disk can't queue the whole archive back into RAM) and provides natural backpressure.
 
 import { strToU8 } from "fflate";
+import { bufferedWritable, concat } from "./buffered-writable.js";
+import { hasPath, joinRelative, listChildren } from "./flat-paths.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
 import { ZIP_FORMAT_LIMITS, type ZipFormatLimits, type ZipSink } from "./zip.js";
-
-function join(prefix: string, name: string): string {
-  return prefix === "" ? name : `${prefix}/${name}`;
-}
 
 const LOCAL_SIG = 0x04034b50;
 const CENTRAL_SIG = 0x02014b50;
@@ -344,18 +342,6 @@ export function buildEocdTail(
   return out;
 }
 
-function concat(chunks: Uint8Array[]): Uint8Array {
-  if (chunks.length === 1) return chunks[0]!;
-  const total = chunks.reduce((n, c) => n + c.byteLength, 0);
-  const out = new Uint8Array(total);
-  let o = 0;
-  for (const c of chunks) {
-    out.set(c, o);
-    o += c.byteLength;
-  }
-  return out;
-}
-
 /** The shared, mutable core: the hand-written zip encoder, the serialization queue, and the read-back
  *  surface. No zip library is used here (see the module doc for why) — every byte is built from
  *  offset/size/crc values this class tracks itself. */
@@ -444,22 +430,17 @@ class StreamFile implements FsFile {
     return bytes.slice().buffer;
   }
   async writable(): Promise<FsWritable> {
-    const chunks: Uint8Array[] = [];
     let isText = true; // stays true only if EVERY chunk was a string (structural); any binary → media
+    const buffered = bufferedWritable(async (bytes) => {
+      if (isText) this.state.structural.set(this.path, bytes); // retain for read-back
+      await this.state.commit(this.path, bytes); // stream into the archive (media ref released after)
+    });
     return {
-      write: async (data) => {
-        if (typeof data === "string") {
-          chunks.push(strToU8(data));
-        } else {
-          isText = false;
-          chunks.push(data instanceof ArrayBuffer ? new Uint8Array(data.slice(0)) : new Uint8Array(await data.arrayBuffer()));
-        }
+      write: (data) => {
+        if (typeof data !== "string") isText = false;
+        return buffered.write(data);
       },
-      close: async () => {
-        const bytes = concat(chunks.length ? chunks : [new Uint8Array(0)]);
-        if (isText) this.state.structural.set(this.path, bytes); // retain for read-back
-        await this.state.commit(this.path, bytes); // stream into the archive (media ref released after)
-      },
+      close: () => buffered.close(),
     };
   }
   async getFile(): Promise<File> {
@@ -479,17 +460,16 @@ class StreamDir implements FsDirectory {
     private readonly prefix: string,
   ) {}
   async getDirectory(name: string, opts?: { create?: boolean }): Promise<FsDirectory> {
-    const p = join(this.prefix, name);
+    const p = joinRelative(this.prefix, name);
     if (opts?.create !== true) {
       // Existence is over the STRUCTURAL surface only (released media leaves no trace). The full
       // publish path only ever navigates to structural read-backs, so this is sufficient.
-      const exists = [...this.state.structural.keys()].some((k) => k === p || k.startsWith(`${p}/`));
-      if (!exists) throw new Error(`no such directory: ${name}`);
+      if (!hasPath(this.state.structural.keys(), p)) throw new Error(`no such directory: ${name}`);
     }
     return new StreamDir(this.state, p);
   }
   async getFile(name: string, opts?: { create?: boolean }): Promise<FsFile> {
-    const p = join(this.prefix, name);
+    const p = joinRelative(this.prefix, name);
     if (opts?.create !== true && !this.state.structural.has(p)) throw new Error(`no such file: ${name}`);
     return new StreamFile(this.state, p, name);
   }
@@ -497,31 +477,13 @@ class StreamDir implements FsDirectory {
     // A streamed entry can't be un-written mid-stream; only the structural read-back surface can drop
     // a name. The full-publish path (the sole user of this sink) never removes — orphan pruning is a
     // FOLDER/incremental concern (`PublishOptions.removedExhibits`), never passed on the zip build.
-    const p = join(this.prefix, name);
+    const p = joinRelative(this.prefix, name);
     this.state.structural.delete(p);
     for (const k of [...this.state.structural.keys()]) if (k.startsWith(`${p}/`)) this.state.structural.delete(k);
   }
   async *entries(): AsyncIterable<{ name: string; kind: "file" | "directory" }> {
     // Reflects the structural surface only (released media is gone). The full-publish path never lists.
-    const pre = this.prefix === "" ? "" : `${this.prefix}/`;
-    const seen = new Set<string>();
-    for (const k of this.state.structural.keys()) {
-      if (!k.startsWith(pre)) continue;
-      const rest = k.slice(pre.length);
-      const slash = rest.indexOf("/");
-      if (slash === -1) {
-        if (!seen.has(rest)) {
-          seen.add(rest);
-          yield { name: rest, kind: "file" };
-        }
-      } else {
-        const dir = rest.slice(0, slash);
-        if (!seen.has(`d:${dir}`)) {
-          seen.add(`d:${dir}`);
-          yield { name: dir, kind: "directory" };
-        }
-      }
-    }
+    yield* listChildren(this.state.structural.keys(), this.prefix);
   }
 }
 

@@ -1,7 +1,8 @@
 // The ONE canvas-IRI minter (ADR-0001, ADR-0014). Every canvas id in the system is
-// `${base}${slug}/canvas/${objectId}` — the manifest writer (`toManifest`), the Studio's working-store
-// seeds, and the Viewer's published-tree helper all mint the SAME string so they can't drift. The
-// `base` differs per caller on purpose (the working IRI namespace vs the published deploy origin vs ""
+// `${base}${slug}/canvas/${objectId}` — the publisher's note grouping, the Studio's working store, and
+// the Viewer's published-tree helper all mint it here so they can't drift. The manifest writer
+// (`toManifest`) builds the same shape from its pre-joined manifest base; canvasid.test.ts pins the
+// two as equal. The `base` differs per caller on purpose (the working IRI namespace vs the published deploy origin vs ""
 // for a relative manifest); the SHAPE is what's shared. Pure.
 //
 // NOTE (canvasId SNAG, see manifest.ts canvasIdMap): consumers wiring annotation TARGETING read the

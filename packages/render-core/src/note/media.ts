@@ -1,5 +1,5 @@
 // Split a note body's MEDIA (image / audio / video) from its prose — for the Viewer's note media
-// strip + lightbox (CONTEXT §"Local view loop"). Note media render as sized-down clickable tiles
+// strip + lightbox. Note media render as sized-down clickable tiles
 // (image thumbnail · audio waveform · video poster) that open a modal carousel of ALL the note's
 // media with the prose beside it. Pure: classifies by URL extension across markdown image syntax
 // `![](url)`, markdown links `[label](url)`, and inline `<img|audio|video src>`. Non-media links

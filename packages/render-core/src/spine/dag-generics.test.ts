@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { append, linearHead, appendNew, type DagRecord } from "./log.js";
-import { headsOf, mergeLogs, conflictTiebreak } from "./merge.js";
+import { headsOf, mergeLogs } from "./merge.js";
 import { asClientId, mintLogicalId, mintRevId } from "../wadm/brand.js";
 import type { AnnotationRecord } from "../wadm/types.js";
 
@@ -55,15 +55,6 @@ describe("pin: NoInfer rejects mixing record families (compile-time — enforced
     const merged = mergeLogs(log, [foreignRecord()]);
 
     void merged;
-  });
-
-  it("conflictTiebreak refuses comparing across record families", () => {
-    const { record } = annotationLog();
-
-    // @ts-expect-error NoInfer on `b`: tiebreaking an annotation head against a foreign record is a type error
-    const winner = conflictTiebreak(record, foreignRecord());
-
-    void winner;
   });
 });
 

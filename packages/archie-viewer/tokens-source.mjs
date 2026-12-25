@@ -1,5 +1,6 @@
-// ONE declaration of what the embed's shared token layer IS, imported by both build inputs
-// (build.mjs and vitest.config.ts) so the path cannot drift between the shipped bundle and the tests.
+// ONE declaration of what the embed's shared token layer IS, imported by all three resolvers
+// (build.mjs, vitest.config.ts and apps/studio/vite.config.ts) so the path cannot drift between the
+// shipped bundle, the tests and Studio.
 //
 // A VIRTUAL module id rather than a plain `import "…/tokens.css"`. Two routes were measured and both
 // failed the same way — the token string was correct in the esbuild bundle and EMPTY under vitest:
@@ -23,7 +24,7 @@ export const TOKENS_MODULE_ID = "virtual:archie-tokens";
  *
  * It lives in render-core because render-core is layer ZERO — below the shell and below this package
  * both — so neither consumer depends on the other for its design vocabulary. A relative path rather
- * than the `@render/core/tokens.css` specifier because these two build inputs run as plain node
- * scripts, outside any bundler's resolver.
+ * than the `@render/core/tokens.css` specifier because these build inputs run in plain node,
+ * outside any bundler's resolver.
  */
 export const TOKENS_CSS_PATH = fileURLToPath(new URL("../render-core/src/tokens.css", import.meta.url));

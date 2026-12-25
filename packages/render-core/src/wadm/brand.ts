@@ -113,7 +113,7 @@ const PUBLISHED_NOTE_ID_RE = new RegExp(`\\/annotations\\/${VERSION_ID_SRC}$`);
  * a miss degrades honestly).
  *
  * WHY THIS EXISTS. The cite ladder's note rung had NEVER resolved (V100). `route.ts` parses one path
- * segment out of `#/<slug>/a/<id>`, while published ids are full IRIs, and `note-arrival.ts` compared
+ * segment out of `#/<slug>/a/<id>`, while published ids are full IRIs, and the note resolver compared
  * the two with `===`. Nothing could satisfy it, and both halves were individually correct — the bug
  * lived only in the seam. Normalising BOTH sides through this helper is what closes it, and it is why
  * the comparison must never go back to matching raw ids.

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Framework-free vanilla mount functions wiring OpenSeadragon + Annotorious headless + Wavesurfer. Exposes an imperative surface (fitBounds/setSelected/destroy) + onSelect callback the adapter owns. Filled in Phase 1 (spike-0001 module 1 delamination). (ADR-0002 / Q-2)",
+  "description": "Framework-free vanilla mount functions wiring OpenSeadragon + Annotorious headless. Exposes an imperative surface (fitBounds/setSelected/destroy) + onSelect callback the adapter owns. (ADR-0002 / Q-2)",
   "license": "GPL-3.0-only",
   "main": "./src/index.ts",
   "types": "./src/index.ts",

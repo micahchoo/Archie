@@ -11,7 +11,7 @@
 //   V30 — a 12-object exhibit's entire visible control set in the reader was `["← The Whole
 //         Manuscript"]`. There was no way to move between objects AT ALL.
 //   V70 — with no list, the marker was the ONLY door to a note. Per Archie-c982 the list is the
-//         INDEX; read-overlay.ts:212 even names that contract ("The shell's route is the notes list
+//         INDEX; read-overlay.ts even names that contract ("The shell's route is the notes list
 //         … The embed has no list, so the regions carry it") — this is the list it was waiting for.
 //   V56 — three readings in the library, zero coloured marks, no legend.
 //
@@ -21,6 +21,7 @@
 // records, now with the capability contract in ADR-0019 and recipes/smoke.mjs watching it.
 
 import {
+  colourByAnnotationId,
   commentOfAnnotation,
   overlay,
   stripMarkdown,
@@ -33,7 +34,7 @@ import {
 
 /**
  * The notes ON the canvas for one object under a reading layer: the always-visible base plus the
- * active Reading's notes overlaid (ADR-0007 / Q16). ExhibitView.svelte's `annotationsOf`, through the
+ * active Reading's notes overlaid (ADR-0007 / Q16). reading-session.svelte.ts's `annotationsOf`, through the
  * SAME render-core `overlay` — the list, the legend counts and the marks all read this one function,
  * so the index can never disagree with the canvas.
  *
@@ -108,7 +109,7 @@ export interface NoteHit {
  *
  * NO INDEX, AND THAT IS THE FINDING. `Archie-1820` expected this row to resolve as DROP-justified
  * because "the index and minisearch are real weight" — but the embed does not need either. The shell
- * builds a MiniSearch over the exhibit (`search-index.ts:48-56`, prefix + fuzzy 0.2) because its
+ * builds a MiniSearch over the exhibit (`search-index.ts`, prefix + fuzzy 0.2) because its
  * finder is a library-scale browse surface; the embed already holds the exhibit's entire note tree in
  * memory the moment the exhibit opens (`annotationsByObject`), so a scan over it is exact, allocation
  * -light, and costs no dependency at all. The weight objection dissolves rather than being paid.
@@ -117,7 +118,7 @@ export interface NoteHit {
  * can keep exactly ("these notes contain what you typed"); fuzzy scoring without a relevance-ranked UI
  * is a promise it cannot.
  *
- * Scope mirrors the shell's `flattenExhibitNotes` (`search-index.ts:62-77`): base notes PLUS every
+ * Scope mirrors the shell's `flattenNotes` (`apps/viewer/src/note-tree.ts`): base notes PLUS every
  * reading's notes, de-duped by id, first occurrence winning. The finder is mode-INDEPENDENT on
  * purpose — a note that lives only in a reading the visitor has not activated is still findable, or
  * the search quietly lies about what the exhibit contains.
@@ -148,18 +149,12 @@ export function searchExhibit(exhibit: PortableExhibit, query: string): NoteHit[
 
 /**
  * annotation id → its Reading's colour, for ONE object. Built from the exhibit's own
- * `readingAnnotationsByObject`, exactly as ExhibitView.svelte's `readingColourById` does — a note not
+ * `readingAnnotationsByObject`, through the same render-core helper the Viewer uses — a note not
  * on any reading is base (absent from the map), which is what makes the base layer colourless rather
  * than mis-coloured.
  */
 export function readingColourById(exhibit: PortableExhibit, objectId: string): Record<string, string> {
-  const m: Record<string, string> = {};
-  const byR = exhibit.readingAnnotationsByObject?.[objectId] ?? {};
-  for (const r of exhibit.readings ?? []) {
-    if (!r.colour) continue;
-    for (const a of byR[r.id] ?? []) if (a.id) m[String(a.id)] = r.colour;
-  }
-  return m;
+  return colourByAnnotationId(exhibit.readings ?? [], exhibit.readingAnnotationsByObject?.[objectId] ?? {});
 }
 
 export interface ReaderChromeOptions {

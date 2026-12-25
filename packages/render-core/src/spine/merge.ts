@@ -3,13 +3,13 @@
 //
 // The merge-base of any two heads is found by walking the parent DAG (by `rev`, the
 // collision-free node id — ADR-0003 Refinement). This is the one interactive/stateful
-// projection in the architecture (highest impl-risk-per-line). modifiedAt is an in-card
-// tiebreaker ONLY: clock skew makes wall-clock LWW a silent data-loss bug, so it never
-// drives classification or auto-resolution.
+// projection in the architecture (highest impl-risk-per-line). modifiedAt never drives
+// classification or auto-resolution: clock skew makes wall-clock LWW a silent data-loss bug.
 
 import { mintRevId, type RevId, type LogicalId, type ClientId } from "../wadm/brand.js";
 import type { AnnotationLog, AnnotationRecord, Emphasis, GeoAnchor, W3CBody, W3CTarget } from "../wadm/types.js";
 import { linearHead, append, parentsOf, type DagRecord } from "./log.js";
+import { cmp } from "./compare.js";
 import type { CarryDisposition } from "../model/carry.js";
 
 /** Index a log by `rev` for O(1) parent lookups — built once per traversal so the DAG walks stay O(n). */
@@ -17,22 +17,6 @@ function indexByRev<R extends DagRecord<string>>(log: readonly R[]): Map<RevId, 
   const m = new Map<RevId, R>();
   for (const r of log) if (!m.has(r.rev)) m.set(r.rev, r);
   return m;
-}
-
-/** The chain from `rev` to the root: [rev, parent, grandparent, …]. Self first. Cycle-guarded. */
-export function lineage(log: readonly DagRecord<string>[], rev: RevId): RevId[] {
-  const byRev = indexByRev(log);
-  const out: RevId[] = [];
-  const seen = new Set<RevId>();
-  let cur: RevId | null = rev;
-  while (cur !== null && !seen.has(cur)) {
-    seen.add(cur);
-    out.push(cur);
-    const rec = byRev.get(cur);
-    if (rec === undefined) break;
-    cur = rec.parent;
-  }
-  return out;
 }
 
 /** Proper ancestors of `rev` — a multi-parent DAG walk (follows parent + mergeParents). */
@@ -77,8 +61,8 @@ function ancestorDepths(byRev: Map<RevId, DagRecord<string>>, rev: RevId): Map<R
 }
 
 /** The merge-base: the common ancestor nearest BOTH heads (min summed distance), or null if unrelated.
- *  Multi-parent aware — a merge node's `mergeParents` history counts, which `lineage` (primary chain
- *  only) missed (Q-7). For a purely linear pair this still returns the nearest shared rev. */
+ *  Multi-parent aware: a merge node's `mergeParents` history counts (Q-7). For a purely linear
+ *  pair this still returns the nearest shared rev. */
 export function commonAncestor(log: readonly DagRecord<string>[], revA: RevId, revB: RevId): RevId | null {
   const byRev = indexByRev(log);
   const depthA = ancestorDepths(byRev, revA);
@@ -165,15 +149,6 @@ export function classifyLogical<R extends DagRecord<string>>(local: readonly R[]
   return classifyMerge(mergeLogs(local, incoming), localHead.rev, incomingHead.rev);
 }
 
-/**
- * The in-card tiebreaker HINT — prefers the later modifiedAt. This is the ONLY sanctioned
- * use of modifiedAt, and it is a UI suggestion inside a conflict card, NEVER automatic
- * resolution (Q-3). Callers must surface both sides to the user regardless.
- */
-export function conflictTiebreak<R extends DagRecord<string>>(a: R, b: NoInfer<R>): R {
-  return b.modifiedAt > a.modifiedAt ? b : a;
-}
-
 export interface ConflictResolution {
   /** Resolved body/target/motivation; default to the lexicographically-first head's. */
   body?: W3CBody | W3CBody[];
@@ -218,7 +193,7 @@ const _mergeCarry = {
  * plural heads into one. `parent` = the lexicographically-first head (deterministic), the rest
  * go in `mergeParents`; version = max(head versions) + 1. After this, headsOf returns a single
  * head. Throws if there is no conflict (< 2 heads). The conflict-card UI calls this with the
- * user's chosen/merged content; modifiedAt-tiebreak is a UI hint only (never auto-resolution).
+ * user's chosen/merged content; modifiedAt never auto-resolves.
  *
  * reading/section/emphasis/wholeObject/geo come from `resolution` when supplied, else are INHERITED from
  * whichever head carries them, here in the primitive so no caller can silently drop one (Issue 21).
@@ -228,7 +203,7 @@ export function resolveConflict(log: AnnotationLog, logicalId: LogicalId, resolu
   if (heads.length < 2) {
     throw new Error(`no conflict to resolve for ${logicalId} (${heads.length} head(s))`);
   }
-  const sorted = [...heads].sort((a, b) => (a.rev < b.rev ? -1 : a.rev > b.rev ? 1 : 0));
+  const sorted = [...heads].sort((a, b) => cmp(a.rev, b.rev));
   const primary = sorted[0]!;
   const maxVersion = Math.max(...heads.map((h) => h.version));
   const body = resolution.body ?? primary.body;

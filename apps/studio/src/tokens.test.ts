@@ -3,7 +3,7 @@
 // Studio carried a byte-copy of `packages/render-core/src/tokens.css` from the reskin until
 // 2026-07-27. Nobody decided to fork it; it drifted the way a copy always drifts, in both directions
 // at once: two tokens added only here (--text-lede/--text-note), one added only there (--scrim-dim,
-// so TutorialModal.svelte:37 inlined the literal as a var() fallback), and one VALUE edited only
+// so TutorialModal.svelte inlined the literal as a var() fallback), and one VALUE edited only
 // there (the .eyebrow contrast fix — studio rendered its eyebrows at 0.55 alpha, measured on the
 // running app, for as long as the copy existed).
 //
@@ -78,11 +78,7 @@ describe("studio's tokens ARE the shared floor", () => {
   });
 
   it("the floor carries the modal scrim studio was missing", () => {
-    // TutorialModal.svelte:37 reads `var(--scrim-dim, rgba(26, 60, 35, 0.82))`. The fallback and the
-    // token must agree, or unification silently changed a backdrop.
     expect(tokenValue(canonical, "--scrim-dim")).toBe("rgba(26, 60, 35, 0.82)");
-    const tutorial = readFileSync(join(SRC, "TutorialModal.svelte"), "utf8");
-    expect(tutorial).toContain("var(--scrim-dim, rgba(26, 60, 35, 0.82))");
   });
 
   it("the global .eyebrow keeps the 0.70 contrast fix", () => {

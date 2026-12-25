@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { ARCHIE_LOGICAL_ID, type W3CAnnotation } from "@render/core";
+import type { W3CAnnotation } from "@render/core";
 import { buildSearchIndex, filterResults, locateNotes } from "./search-index.js";
 import { flattenNotes } from "../note-tree.js";
 
-/** Minimal published-shape annotation: a commenting body + optional tag bodies + a logical id. */
+/** Minimal published-shape annotation: a commenting body + optional tag bodies. */
 function note(id: string, comment: string, tags: string[] = []): W3CAnnotation {
-  const a: W3CAnnotation = {
+  return {
     id,
     type: "Annotation",
     target: "canvas#xywh=0,0,10,10",
@@ -14,8 +14,6 @@ function note(id: string, comment: string, tags: string[] = []): W3CAnnotation {
       ...tags.map((t) => ({ type: "TextualBody", value: t, purpose: "tagging" })),
     ],
   } as W3CAnnotation;
-  (a as unknown as Record<string, unknown>)[ARCHIE_LOGICAL_ID] = `${id}-logical`;
-  return a;
 }
 
 describe("buildSearchIndex", () => {
@@ -45,15 +43,7 @@ describe("buildSearchIndex", () => {
     expect(index.search("http").map((r) => r.id)).not.toContain("n3");
     expect(index.search("example").map((r) => r.id)).not.toContain("n3");
   });
-
-  it("stores logicalId on results", () => {
-    const hit = index.search("door").find((r) => r.id === "n1");
-    expect(hit?.logicalId).toBe("n1-logical");
-  });
 });
-
-// The flatten walk moved to note-tree.ts (Phase 5) — flattenExhibitNotes is gone; the de-dupe /
-// canonical-order suite lives in note-tree.test.ts.
 
 describe("filterResults", () => {
   // Two objects' worth of notes, including one that would live only in a non-active reading.
@@ -112,7 +102,7 @@ describe("locateNotes (V106 — where a hit lives)", () => {
   });
 
   it("locates a note that lives ONLY in a non-active reading", () => {
-    // The finder indexes every reading (flattenExhibitNotes); a locus that stopped at the base page
+    // The finder indexes every reading (flattenNotes); a locus that stopped at the base page
     // would leave exactly those hits unplaced — the ones hardest to find by browsing.
     const at = locateNotes(data, objects);
     expect(at.get("n3")).toMatchObject({ objectLabel: "f85v — Rosettes" });
@@ -154,7 +144,7 @@ describe("locateNotes (V106 — where a hit lives)", () => {
       },
       objects,
     );
-    // Same first-wins order as flattenExhibitNotes, so the indexed doc and its locus agree.
+    // Same first-wins order as flattenNotes, so the indexed doc and its locus agree.
     expect(at.get("dup")?.objectLabel).toBe("f1r — Herbal");
   });
 });

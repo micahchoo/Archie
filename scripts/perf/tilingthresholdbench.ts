@@ -12,7 +12,7 @@
 //
 // For each dimension it publishes the SAME library twice into a fresh MemoryFilesystem — once
 // with tiling forced OFF (tileObject always null, single-image `source`, the pre-Q9 baseline) and
-// once with tiling forced ON regardless of TILE_MIN_EDGE (publish-flows.svelte.ts:163) — so this
+// once with tiling forced ON regardless of TILE_MIN_EDGE (apps/studio/src/archive-probe.ts) — so this
 // bench can see the tiled cost BELOW today's 4096 constant, which is the region the ticket asks
 // about. It reports, per dimension: publish time (N=3, so a single sample is never mistaken for a
 // result — a-green-run-is-one-sample), total tree file count, total tree bytes, and the bytes an
@@ -34,7 +34,7 @@ const say = (s: string) => { out.textContent += s + "\n"; console.log(s); };
 
 const alice = asClientId("alice");
 
-// The ticket's suggested sweep, plus today's live constant (4096, publish-flows.svelte.ts:163) so
+// The ticket's suggested sweep, plus today's live constant (4096, apps/studio/src/archive-probe.ts) so
 // the bench brackets the current default rather than only guessing around it. All are LONGER-EDGE
 // dimensions — TILE_MIN_EDGE compares Math.max(width, height), and MAX_MASTER_DIM (6000,
 // geometry/downscale.ts:8) is the ceiling an IMPORTED master can reach at all.

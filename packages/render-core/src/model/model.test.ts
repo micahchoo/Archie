@@ -1,24 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mediaTypeFromSource, readingFamily, isValidMode } from "./model.js";
-
-describe("isValidMode — the §43 family-binding rule + guard for untrusted JSON (v1: only 'no mode')", () => {
-  it("accepts the absence of a mode for any layout", () => {
-    expect(isValidMode("grid", undefined)).toBe(true);
-    expect(isValidMode("narrative", undefined)).toBe(true);
-  });
-  it("rejects any set mode in v1 (no reading modes defined yet — guards a hand-edited/forward file)", () => {
-    expect(isValidMode("grid", "slideshow")).toBe(false);
-    expect(isValidMode("narrative", "scrollytelling")).toBe(false);
-  });
-});
-
-describe("readingFamily — the §43 reading-mode axis the picker groups by", () => {
-  it("maps object-led arrangements vs the prose-led narrative", () => {
-    expect(readingFamily("single")).toBe("object-led");
-    expect(readingFamily("grid")).toBe("object-led");
-    expect(readingFamily("narrative")).toBe("prose-led");
-  });
-});
+import { mediaTypeFromSource } from "./model.js";
 
 describe("mediaTypeFromSource — classify an added object's media kind (default image)", () => {
   it("recognizes sound extensions", () => {

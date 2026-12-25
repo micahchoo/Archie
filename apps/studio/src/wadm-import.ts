@@ -12,6 +12,7 @@
 // Anchoring: a foreign page's `target.source` is the PUBLISHER's canvas IRI. We re-anchor by the
 // trailing `/canvas/<objectId>` segment when this exhibit has that object; rows that don't match
 // skip (never silently misplace someone's scholarship).
+import { idOf } from "./iiif-import.js";
 
 export type ImportedSelector =
   | { type: "FragmentSelector"; conformsTo: "http://www.w3.org/TR/media-frags/"; value: string }
@@ -64,15 +65,9 @@ export function canvasObjectId(source: unknown): string | null {
 /** The canvas IRI from a WADM `target.source`, tolerating a bare string OR an embedded resource
  *  object `{id | @id}`. IIIF v3 / SpecificResource producers nest the canvas as an object; then a
  *  naive `String(source)` yields "[object Object]", the `/canvas/` match fails, and a note that
- *  DOES belong here is silently dropped with the wrong "not in this exhibit" reason. Mirrors
- *  iiif-import.ts `idOf`. */
+ *  DOES belong here is silently dropped with the wrong "not in this exhibit" reason. */
 export function sourceRef(source: unknown): string {
-  if (typeof source === "string") return source;
-  if (source && typeof source === "object") {
-    const o = source as Record<string, unknown>;
-    return String(o["id"] ?? o["@id"] ?? "");
-  }
-  return "";
+  return typeof source === "string" ? source : idOf(source as Json | undefined);
 }
 
 // media-frags shapes we render: spatial xywh (optionally pixel:/percent:) and temporal t=.

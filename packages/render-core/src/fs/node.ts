@@ -19,9 +19,9 @@
 //     large-media publish path depends on getFile() never pre-materializing bytes into the JS heap.
 
 import * as fsp from "node:fs/promises";
-import type { FileHandle } from "node:fs/promises";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
 import { lazyFile } from "./lazy-file.js";
+import { writeAllToHandle, type TauriWriteHandle } from "./tauri.js";
 import { assertSafeName, joinPath } from "./names.js";
 
 /** Does the path exist? ENOENT → false (absent); any other stat fault (EACCES, ENOSPC) → rethrown (failed). */
@@ -35,15 +35,10 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** Drain ONE chunk fully into a file handle, looping over POSIX short writes (a bare call can silently
- *  truncate). The in-core sibling of fs/tauri.ts `writeAllToHandle`. */
-async function writeAllToHandle(handle: FileHandle, chunk: Uint8Array): Promise<void> {
-  let off = 0;
-  while (off < chunk.byteLength) {
-    const { bytesWritten } = await handle.write(chunk.subarray(off));
-    if (bytesWritten <= 0) throw new Error(`node write made no progress at byte ${off}/${chunk.byteLength}`);
-    off += bytesWritten;
-  }
+/** Open `path` for streaming writes, in the handle shape `writeAllToHandle` drains into. */
+async function openWriteHandle(path: string): Promise<TauriWriteHandle> {
+  const fh = await fsp.open(path, "w");
+  return { write: async (data) => (await fh.write(data)).bytesWritten, close: () => fh.close() };
 }
 
 // Monotonic suffix for atomic-write temp files. Unique-per-process is sufficient: writes to any one
@@ -70,7 +65,7 @@ class NodeFile implements FsFile {
     //     chunk, so it never fully materializes (the buffered path would OOM — fs/tauri.ts header).
     const tmp = `${this.path}.tmp-${tmpSeq++}`;
     const chunks: Uint8Array[] = [];
-    let handle: FileHandle | null = null;
+    let handle: TauriWriteHandle | null = null;
     const discardTemp = async (): Promise<void> => {
       try {
         if (handle) await handle.close();
@@ -88,7 +83,7 @@ class NodeFile implements FsFile {
         try {
           if (data instanceof Blob) {
             if (!handle) {
-              handle = await fsp.open(tmp, "w");
+              handle = await openWriteHandle(tmp);
               // Switching to streaming must first preserve every earlier buffered chunk.
               for (const chunk of chunks) await writeAllToHandle(handle, chunk);
               chunks.length = 0;

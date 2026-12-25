@@ -359,8 +359,8 @@ async function main() {
 
         // ---- V55: the note card must not sit on top of the locator mini-map ----
         //
-        // Both wanted the same corner: `note-card.ts` anchors bottom-right, and read-mount asks OSD for
-        // `navigatorPosition: "BOTTOM_RIGHT"` (read-mount.ts:241). Measured as an intersection of the
+        // Both wanted the same corner: `note-card.ts` anchors bottom-right, and osd-open.ts asks OSD for
+        // `navigatorPosition: "BOTTOM_RIGHT"` (packages/render-mount/src/osd-open.ts). Measured as an intersection of the
         // two rects rather than by eye — an overlap of a few pixels is a different bug from a card
         // sitting squarely on the map, and only the numbers tell them apart.
         const occlusion = await page.evaluate(() => {
@@ -1023,7 +1023,6 @@ async function main() {
             tileSrc: tiles[0]?.querySelector("img")?.getAttribute("src") ?? null,
             // NoteMedia.svelte:33 — the button owns the name, so the child image stays decorative.
             tileImgAlt: tiles[0]?.querySelector("img")?.getAttribute("alt"),
-            expandVisible: !s.querySelector(".archie-note-card__expand")?.hidden,
           };
         });
 
@@ -1079,7 +1078,7 @@ async function main() {
           const c = s.querySelector(".archie-note-card");
           return {
             sheetClosed: layer ? layer.hasAttribute("hidden") : true,
-            // "Read less", not "dismiss the note" — the note stays open (Reader.svelte:551-556).
+            // "Read less", not "dismiss the note" — the note stays open (Reader.svelte).
             cardBack: c ? !c.hasAttribute("hidden") : false,
             focusOnExpand: s.activeElement?.classList.contains("archie-note-card__expand") ?? false,
           };

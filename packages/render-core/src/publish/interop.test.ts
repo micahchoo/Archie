@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { libraryToZip } from "./site.js";
 import { ZipFilesystem } from "../fs/zip.js";
-import type { FsDirectory } from "../fs/seam.js";
+import type { Filesystem } from "../fs/seam.js";
+import { readJson } from "../fs/test-read.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import type { Library } from "../model/model.js";
@@ -45,23 +46,17 @@ const library: Library = {
 };
 
 /** Resolve a published absolute URL to a file inside the zip (strip baseUrl, walk dirs). */
-async function fetchJson(root: FsDirectory, url: string): Promise<Record<string, unknown>> {
-  const rel = url.startsWith(base) ? url.slice(base.length) : url;
-  const parts = rel.split("/");
-  let dir = root;
-  for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!);
-  const file = await dir.getFile(parts[parts.length - 1]!);
-  return JSON.parse(new TextDecoder().decode(await file.readable())) as Record<string, unknown>;
+async function fetchJson(fs: Filesystem, url: string): Promise<Record<string, unknown>> {
+  return readJson(fs, url.startsWith(base) ? url.slice(base.length) : url);
 }
 
 describe("Phase-2 interop gate: consumer traversal collection -> manifest -> canvas annotations", () => {
   it("every canvas's annotations[].id resolves to a page of exactly that canvas's heads", async () => {
     const reopened = ZipFilesystem.fromZip((await libraryToZip(library, () => buildLog(), { baseUrl: base })).zip);
-    const root = await reopened.root();
 
-    const collection = await fetchJson(root, `${base}collection.json`);
+    const collection = await fetchJson(reopened, `${base}collection.json`);
     const manifestRef = (collection.items as Array<{ id: string }>)[0]!;
-    const manifest = await fetchJson(root, manifestRef.id);
+    const manifest = await fetchJson(reopened, manifestRef.id);
 
     const canvases = manifest.items as Array<{ id: string; annotations?: Array<{ id: string }> }>;
     expect(canvases).toHaveLength(2);
@@ -70,7 +65,7 @@ describe("Phase-2 interop gate: consumer traversal collection -> manifest -> can
     for (const canvas of canvases) {
       const annUrl = canvas.annotations?.[0]?.id;
       expect(annUrl, `canvas ${canvas.id} must reference an annotation page`).toBeDefined();
-      const page = await fetchJson(root, annUrl!); // MUST resolve to a real file (the bug: it didn't)
+      const page = await fetchJson(reopened, annUrl!); // MUST resolve to a real file (the bug: it didn't)
       expect(page.type).toBe("AnnotationPage");
       const items = page.items as Array<{ target: { source: string } }>;
       // every item on this page targets THIS canvas
@@ -83,9 +78,8 @@ describe("Phase-2 interop gate: consumer traversal collection -> manifest -> can
 
   it("manifest embeds each canvas's heads INLINE (annotations[].items) — no second fetch / no CORS", async () => {
     const reopened = ZipFilesystem.fromZip((await libraryToZip(library, () => buildLog(), { baseUrl: base })).zip);
-    const root = await reopened.root();
-    const collection = await fetchJson(root, `${base}collection.json`);
-    const manifest = await fetchJson(root, (collection.items as Array<{ id: string }>)[0]!.id);
+    const collection = await fetchJson(reopened, `${base}collection.json`);
+    const manifest = await fetchJson(reopened, (collection.items as Array<{ id: string }>)[0]!.id);
 
     const canvases = manifest.items as Array<{ id: string; annotations?: Array<{ id: string; items?: Array<{ target: { source: string } }> }> }>;
     // A pure IIIF viewer reads items straight from the manifest — never dereferencing the page id

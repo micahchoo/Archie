@@ -30,14 +30,14 @@ test("FLOW-042 surfaces a quota write failure and retries successfully", async (
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(String(error)));
   page.on("dialog", (dialog) => void dialog.accept());
-  await page.goto("http://localhost:5173/studio/#/");
+  await page.goto("/studio/#/");
   await expect(page.getByRole("heading", { name: /Library/ })).toBeVisible();
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await page.getByText("Start empty", { exact: true }).click();
   await page.getByRole("textbox", { name: /title/i }).fill("FLOW042 empty");
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await expect(page.getByRole("heading", { name: /FLOW042 empty/ })).toBeVisible();
-  await page.goto("http://localhost:5173/studio/#/");
+  await page.goto("/studio/#/");
   await page.getByRole("button", { name: /Save to disk/ }).click();
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Details — Library" }).click();

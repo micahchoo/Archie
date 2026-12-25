@@ -79,14 +79,13 @@ export const DEFAULT_TRAVERSE_CAPS: TraverseCaps = { depth: 3, docs: 25, manifes
 
 export type FetchJson = (url: string) => Promise<unknown>;
 
-/** `over-manifest-cap` is the caller's cue to refuse (PLAN §5); `manifestCount` is still the true
- *  total found so the caller can name it. `ok` may still carry `skips` — ok-with-skips is normal. */
+/** `over-manifest-cap` is the caller's cue to refuse (PLAN §5); `manifests` still holds everything
+ *  found so the caller can name the total. `ok` may still carry `skips` — ok-with-skips is normal. */
 export interface TraverseResult {
   status: "ok" | "over-manifest-cap";
   manifests: DiscoveredManifest[]; // document order, deduped
   skips: TraverseSkip[];
   docsAttempted: number; // collection docs charged to the fetch budget: root + every fetch ATTEMPT
-  manifestCount: number; // === manifests.length; the count to show on an over-cap refusal
 }
 
 /** Depth-first, document-order flatten of a collection nesting into manifest refs, with fetch
@@ -162,7 +161,6 @@ export async function traverseCollection(
     manifests,
     skips,
     docsAttempted,
-    manifestCount: manifests.length,
   };
 }
 

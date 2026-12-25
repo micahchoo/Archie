@@ -1,4 +1,4 @@
-// Archie authoring domain model (CONTEXT.md §Language). Distinct from the WADM annotation
+// Archie authoring domain model (vocabulary: CONTEXT.md). Distinct from the WADM annotation
 // format: this is the exhibit/object structure the Studio authors and the IIIF projections
 // (manifest/collection/exhibits.json) derive from. Exhibit-nested ownership (ADR-0001 / Q-1):
 // an Exhibit owns its Objects; there is no shared object pool.
@@ -28,34 +28,14 @@ export function mediaTypeFromSource(source: string, format?: string): MediaType 
   return "image";
 }
 
-// Layout = the author's declaration of reading intent. CONTEXT §43: a "layout" conflates TWO orthogonal
+// Layout = the author's declaration of reading intent. A "layout" conflates TWO orthogonal
 // axes — SPATIAL ARRANGEMENT (one / many / side-by-side) and READING MODE (click vs scroll, object-led
 // vs prose-led). The forward-compatibility RULE (so the picker never sprawls into a template menu):
 //   • a new spatial ARRANGEMENT → a new `LayoutType` value (e.g. `compare`, v1.1);
 //   • a new reading MODE of an existing arrangement → the `mode` field on Exhibit, NOT a new LayoutType
-//     (e.g. slideshow = a mode of grid; scrollytelling = a mode of narrative — both §92).
+//     (e.g. slideshow = a mode of grid; scrollytelling = a mode of narrative).
 /** The v1 layout set (the SPATIAL-arrangement axis; `narrative` also carries the prose-led reading). */
 export type LayoutType = "single" | "grid" | "narrative";
-
-/** The reading-mode family (CONTEXT §43/§122): is the OBJECT the subject, or the author's PROSE? Names a
- *  reading relationship rather than an interchangeable skin.
- *  RESERVED for the v1.1 'compare' arrangement; no v1 production consumer (the layout-picker is retired — ADR-0016). */
-export type ReadingFamily = "object-led" | "prose-led";
-
-/** Which reading family a layout belongs to. (Single/Grid/Compare = object-led; Narrative = prose-led.) */
-export function readingFamily(layout: LayoutType): ReadingFamily {
-  return layout === "narrative" ? "prose-led" : "object-led";
-}
-
-/**
- * Is `mode` a valid reading-mode for `layout`? The §43 family-binding rule, in code (not just comments)
- * — and the guard for untrusted input (published JSON / a hand-edited file may carry any string). v1:
- * no reading modes are defined yet, so only the absence of a mode is valid; v1.1 widens this to bind
- * each mode to its arrangement (e.g. "slideshow" ⇒ grid only, "scrollytelling" ⇒ narrative only).
- */
-export function isValidMode(_layout: LayoutType, mode: string | undefined): boolean {
-  return mode === undefined;
-}
 
 /**
  * One descriptive-metadata entry (Dublin Core pipeline, Archie-c6bf). `property` is a
@@ -173,8 +153,7 @@ export function sanitizeMetadataEntries(v: unknown): MetadataEntry[] | undefined
  * for free: `requiredStatement` → IIIF `requiredStatement` (a MUST-display label/value pair), `rights`
  * → IIIF `rights` (a single license URI — CC / RightsStatements.org), `metadata` → IIIF `metadata`
  * (ordered display pairs) + the lossless `archieMetadata` extension (iiif/metadata.ts). `provider` /
- * contributors / per-field opt-in `inherit` remain ADDITIVE (the IIIF fields exist; exposed
- * progressively).
+ * contributors / per-field opt-in `inherit` are not modelled or projected yet.
  */
 export interface RightsFields {
   /** A license URI (CC / RightsStatements.org). Projects to IIIF `rights`. Studio = an approved-URI picker. */
@@ -222,7 +201,7 @@ export interface AObject extends RightsFields {
   /** MIME type of the source (e.g. image/jpeg). */
   format?: string;
   /** Preserved-original filename, published to `{slug}/assets-original/{name}` for citation when opted in
-   *  (CONTEXT §89.1 EXIF display-master). Set from the bake provenance; absent for non-baked objects. */
+   *  (EXIF display-master). Set from the bake provenance; absent for non-baked objects. */
   originalName?: string;
   /** A BAKED sized thumbnail for the gallery/overview grid — a small derivative so a multi-object
    *  exhibit doesn't load N full-resolution masters just to paint ~280px plates. Working value
@@ -234,7 +213,7 @@ export interface AObject extends RightsFields {
 
 /**
  * One ordered unit of a Narrative exhibit's spine; projects to an IIIF Range. Its `start` is
- * what the canvas shows when the section is active (CONTEXT §Language: Section). A Single
+ * what the canvas shows when the section is active. A Single
  * exhibit has no sections; a Narrative exhibit has N ordered ones (prose is the spine).
  */
 export interface Section {
@@ -256,7 +235,7 @@ export interface Section {
  * canvas legend is a radio); a Note belongs to one Reading via `record.reading` (this id) or none
  * (the always-visible base). Projects to an IIIF `AnnotationCollection` per Exhibit; each object's
  * notes for the reading form an `AnnotationPage` whose `partOf` points at it.
- * NB: DISTINCT from the §42 reading-MODE axis (`Exhibit.mode` / `readingFamily`) — a Reading is
+ * NB: DISTINCT from the §42 reading-MODE axis (`Exhibit.mode`) — a Reading is
  * *interpretation*; a mode is *pacing* (click vs scroll). Different concepts, similar word.
  */
 export interface Reading {
@@ -300,7 +279,7 @@ export interface Exhibit extends RightsFields {
    *  stored data (harmless when present); the Studio MUST NOT write it. Remove once no stored exhibit
    *  carries it. */
   layout?: LayoutType;
-  /** RESERVED (§43 reading-MODE axis) — a pacing/mode variant of `layout` (e.g. "slideshow" of grid,
+  /** RESERVED (reading-MODE axis) — a pacing/mode variant of `layout` (e.g. "slideshow" of grid,
    *  "scrollytelling" of narrative). Unused in v1 (no mode is set); reserved so v1.1 modes attach here
    *  additively instead of becoming new flat LayoutType templates. */
   mode?: string;
@@ -313,20 +292,4 @@ export interface Library extends RightsFields {
   title?: string;
   summary?: string;
   exhibits: Exhibit[];
-}
-
-/**
- * Scope a Library to a single Exhibit — the "single-exhibit export = a Library with N=1" resolution
- * (CONTEXT §"Local view loop"): NOT a new artifact type, just a one-exhibit Library. Drops the
- * Library title/summary so the Gallery collapses straight to the exhibit (shouldRenderGallery →
- * false). Unknown slug → an empty Library (defensive; nothing to publish).
- */
-export function singleExhibitLibrary(library: Library, slug: string): Library {
-  const ex = library.exhibits.find((e) => e.slug === slug);
-  return { id: library.id, exhibits: ex ? [ex] : [] };
-}
-
-/** Resolve a Reading id to its registry entry (name/description/colour), or undefined (ADR-0007). */
-export function readingById(exhibit: Pick<Exhibit, "readings">, id: string): Reading | undefined {
-  return exhibit.readings?.find((r) => r.id === id);
 }

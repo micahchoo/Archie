@@ -12,9 +12,10 @@ import {
 } from "./structure.js";
 import { mergeLogs } from "./merge.js";
 import { STRUCTURE_PAGE_FORMAT, type StructurePage } from "./structure-serialize.js";
-import { writeStructure, readStructure, readStructureReport, StructureCorruptError } from "./structure-persist.js";
+import { writeStructure, readStructureReport, StructureCorruptError } from "./structure-persist.js";
 import { MemoryFilesystem } from "../fs/memory.js";
-import type { FsDirectory, FsFile, FsWritable } from "../fs/seam.js";
+import { RecordingDir } from "../fs/recording-dir.js";
+import type { FsDirectory } from "../fs/seam.js";
 import { asClientId, asExhibitId } from "../wadm/brand.js";
 
 // Archie-a911 — the durable shape the probe did NOT prove (PROBE-structure-revlog sharp edge 5):
@@ -61,13 +62,13 @@ async function structDirOf(fs: MemoryFilesystem): Promise<FsDirectory> {
   return (await fs.root()).getDirectory("structure", { create: true });
 }
 
-describe("writeStructure / readStructure — the full round-trip the probe lacked", () => {
+describe("writeStructure / readStructureReport — the full round-trip the probe lacked", () => {
   it("author -> persist -> reload == authored log (whole DAG, rev-exact)", async () => {
     const log = authoredLog();
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
     await writeStructure(dir, log);
-    const reloaded = await readStructure(dir, ex);
+    const { log: reloaded } = await readStructureReport(dir, ex);
     expect(sortByRev(reloaded)).toEqual(sortByRev(log));
   });
 
@@ -76,7 +77,7 @@ describe("writeStructure / readStructure — the full round-trip the probe lacke
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
     await writeStructure(dir, log);
-    const reloaded = await readStructure(dir, ex);
+    const { log: reloaded } = await readStructureReport(dir, ex);
 
     const fresh = projectSections(log, liveObjects); // never touched disk
     const persisted = projectSections(reloaded, liveObjects);
@@ -93,9 +94,18 @@ describe("writeStructure / readStructure — the full round-trip the probe lacke
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
     await writeStructure(dir, log);
-    const reloaded = await readStructure(dir, ex);
-    await writeStructure(dir, reloaded);
-    expect(sortByRev(await readStructure(dir, ex))).toEqual(sortByRev(log));
+    const readRaw = async (name: string) =>
+      new TextDecoder().decode(await (await (await dir.getDirectory("history")).getFile(`${name}.json`)).readable());
+    const pageNames = ["intro", "map", "gone", "back"];
+    const pagesBefore = await Promise.all(pageNames.map(readRaw));
+    const indexBefore = JSON.parse(await readRaw("index"));
+
+    // Permuted and duplicated, so page order and dedupe must come from the writer, not the input.
+    const { log: reloaded } = await readStructureReport(dir, ex);
+    await writeStructure(dir, [...reloaded, ...reloaded].reverse());
+
+    expect(await Promise.all(pageNames.map(readRaw))).toEqual(pagesBefore);
+    expect(JSON.parse(await readRaw("index"))).toEqual(indexBefore); // key order follows log order
   });
 });
 
@@ -128,41 +138,10 @@ describe("on-disk shape — local ids only, exhibit context comes from where the
     const dir = await structDirOf(fs);
     await writeStructure(dir, log);
     const other = asExhibitId("other");
-    const reloaded = await readStructure(dir, other);
+    const { log: reloaded } = await readStructureReport(dir, other);
     expect(new Set(reloaded.map((r) => r.logicalId))).toEqual(new Set([sectionKey(other, "intro"), sectionKey(other, "map"), sectionKey(other, "gone"), sectionKey(other, "back")]));
   });
 });
-
-/** A directory wrapper that records the order in which files are OPENED for writing
- *  (same instrument as persist.corruption.test.ts). */
-class RecordingDir implements FsDirectory {
-  constructor(
-    private readonly inner: FsDirectory,
-    private readonly log: string[],
-  ) {}
-  async getDirectory(name: string, opts?: { create?: boolean }): Promise<FsDirectory> {
-    return new RecordingDir(await this.inner.getDirectory(name, opts), this.log);
-  }
-  async getFile(name: string, opts?: { create?: boolean }): Promise<FsFile> {
-    const f = await this.inner.getFile(name, opts);
-    const log = this.log;
-    return {
-      readable: () => f.readable(),
-      getFile: () => f.getFile(),
-      size: () => f.size(),
-      writable: async (): Promise<FsWritable> => {
-        log.push(name);
-        return f.writable();
-      },
-    };
-  }
-  remove(name: string): Promise<void> {
-    return this.inner.remove(name);
-  }
-  entries(): AsyncIterable<{ name: string; kind: "file" | "directory" }> {
-    return this.inner.entries();
-  }
-}
 
 describe("write order — the index is the commit point (rule #1)", () => {
   it("writes every content page BEFORE history/index.json", async () => {
@@ -170,8 +149,8 @@ describe("write order — the index is the commit point (rule #1)", () => {
     const fs = new MemoryFilesystem();
     const order: string[] = [];
     await writeStructure(new RecordingDir(await structDirOf(fs), order), log);
-    const idxPos = order.indexOf("index.json");
-    const pagePositions = order.map((n, i) => ({ n, i })).filter(({ n }) => n !== "index.json").map(({ i }) => i);
+    const idxPos = order.indexOf("history/index.json");
+    const pagePositions = order.map((n, i) => ({ n, i })).filter(({ n }) => n !== "history/index.json").map(({ i }) => i);
     expect(idxPos).toBe(order.length - 1); // LAST write, nothing after the commit point
     expect(pagePositions.length).toBe(4);
     for (const p of pagePositions) expect(p).toBeLessThan(idxPos);
@@ -215,7 +194,7 @@ describe("tolerant read — corrupt ≠ empty, per-page skip-and-report (rule #2
     expect(new Set(read.map((r) => r.logicalId))).toEqual(new Set([kMap, kGone, kBack])); // NOT all-or-nothing
   });
 
-  it("a CORRUPT page (torn JSON) reports corruption; other pages survive; log-only read does not throw", async () => {
+  it("a CORRUPT page (torn JSON) reports corruption; other pages survive; the read does not throw", async () => {
     const { dir, hist } = await writtenStore();
     const f = await hist.getFile("map.json", { create: true });
     const w = await f.writable();
@@ -226,7 +205,6 @@ describe("tolerant read — corrupt ≠ empty, per-page skip-and-report (rule #2
     expect(corrupt.map((c) => c.localId)).toEqual(["map"]);
     expect(corrupt[0]!.reason).toMatch(/JSON/i);
     expect(new Set(read.map((r) => r.logicalId))).toEqual(new Set([kIntro, kGone, kBack]));
-    await expect(readStructure(dir, ex)).resolves.toHaveLength(read.length); // tolerant, no reject
   });
 
   it("a HOSTILE localId inside a page refuses to compose (containment) — reported corrupt, never a key escape", async () => {

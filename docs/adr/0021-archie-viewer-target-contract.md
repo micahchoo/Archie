@@ -36,7 +36,7 @@ the library Gallery (or the lone exhibit if the library has one). No blank/error
   hard-to-reverse part). `src` / `target` / `offline` are the whole surface; adding is allowed,
   renaming/removing is not.
 - **Reused free** (deeplink-verify): a note deep-link auto-activates the note's Reading so its marker
-  shows (`ExhibitView.arriveAtNote` → `resolveNoteArrival`); a deep-link into a narrative exhibit
+  shows (`ExhibitView.arriveAtNote` → `locate`); a deep-link into a narrative exhibit
   lands at the target, not a forced section-1 intro; "target set before the zip loads" works for the
   `src=` path; 4 of 5 route rungs already parse.
 - **New work the contract implies** (full list in `docs/plans/EMBED-VIEWER-IMPLEMENTATION-STRATEGY.md`):

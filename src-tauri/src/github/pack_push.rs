@@ -16,7 +16,7 @@ const COMMIT_MESSAGE: &str = "Publish to the web";
 // spike found is NOT reliably `main`/`master` across libgit2 builds.
 const LOCAL_PUSH_REF: &str = "refs/heads/gh-pages";
 
-/// The push outcome. Mirrors the Task 6 contract `{ commitSha }`.
+/// The push outcome. `apps/studio/src/deploy/deploy-flows.svelte.ts` reads it as `{ commitSha }`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PushResult {
@@ -312,7 +312,7 @@ mod tests {
     /// Create the scratch repo first, e.g. `gh repo create <owner>/<repo> --private`, then:
     ///   GITHUB_TOKEN=$(gh auth token) cargo test -p archie push_live -- --ignored --nocapture
     #[test]
-    #[ignore = "requires GITHUB_TOKEN + a scratch repo; run manually (plan Task 6 Step 3)"]
+    #[ignore = "requires GITHUB_TOKEN + a scratch repo; run manually"]
     fn push_live() {
         let token = std::env::var("GITHUB_TOKEN").expect("set GITHUB_TOKEN");
         let owner = std::env::var("ARCHIE_PUSH_OWNER").unwrap_or_else(|_| "micahchoo".into());

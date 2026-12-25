@@ -160,7 +160,7 @@
   .info:hover { color: var(--ink-canvas-primary); border-color: var(--ink-canvas-secondary); }
   .info:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
   /* Hide-all toggle — a quiet trailing action after a hairline divider, distinct from the layer radios.
-     Pressed (notes hidden) flips to the rationed cord-blue connector accent so the off-state reads. */
+     Pressed (notes hidden) flips to the rationed amber connector accent so the off-state reads. */
   .hide-toggle {
     flex: none; padding: var(--space-1) var(--space-2);
     border: none; border-left: 1px solid var(--border-canvas); background: transparent; cursor: pointer;

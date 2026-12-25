@@ -5,12 +5,12 @@
 // the two rot in different ways.
 //
 // Headless by construction: this file imports nothing but vitest and render-core. That is the
-// point of putting the signals layer in render-core rather than render-svelte
-// (`ledgers/LEARN-tldraw-merged-2026-07-22.md` §1a: "Testable without Svelte").
+// point of putting the signals layer in render-core rather than render-svelte: it is testable
+// without Svelte.
 
 import { describe, it, expect } from "vitest";
 import { AnnotationSession } from "./session.js";
-import { onEpochChange, transact } from "../state/index.js";
+import { onEpochChange } from "../state/index.js";
 import { asClientId, type LogicalId } from "../wadm/brand.js";
 import type { W3CAnnotation } from "../wadm/types.js";
 
@@ -118,26 +118,6 @@ describe("AnnotationSession · the revision atom is the subscription seam", () =
       expect(ticks).toBe(2);
       s.deleteNote(id);
       expect(ticks).toBe(3);
-    } finally {
-      off();
-    }
-  });
-
-  it("a bulk create in ONE transact ticks once, not N times", () => {
-    // The bulk-import shape. Note what this does NOT claim: it does not reduce the number of
-    // PROJECTIONS, which laziness already handled — see state.test.ts's (b) test, which pins
-    // that distinction. It reduces how many times a subscriber is woken.
-    const s = newSession();
-    let ticks = 0;
-    const off = onEpochChange(() => {
-      ticks += 1;
-    });
-    try {
-      transact(() => {
-        for (let i = 0; i < 20; i++) addNote(s);
-      });
-      expect(ticks).toBe(1);
-      expect(s.workingAnnotations()).toHaveLength(20);
     } finally {
       off();
     }

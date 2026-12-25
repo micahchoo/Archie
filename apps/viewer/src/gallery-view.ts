@@ -1,9 +1,9 @@
 // Library Gallery view logic (SCALE-GALLERY Phase 3.3 / spike-0004 §2, §4). Pure, headless — the
 // component (Gallery.svelte) owns chrome; this owns "which views exist" and "what a search shows".
-// One search box filters the ACTIVE view by TITLE via the shared `matchesTitle` primitive (case- and
+// One search box filters BOTH corpora by TITLE via the shared `matchesTitle` primitive (case- and
 // diacritic-insensitive substring — @render/core), so exhibit-card and image-wall search behave identically.
 
-import { matchesTitle, type ImageIndex, type ImageIndexEntry } from "@render/core";
+import { matchesTitle, type ImageIndex } from "@render/core";
 
 /** The Gallery's two views: exhibit cards (always) and the all-images wall (only when an index loaded). */
 export type GalleryView = "exhibits" | "wall";
@@ -14,9 +14,9 @@ export function hasWall(index: ImageIndex | null | undefined): boolean {
   return !!index && index.images.length > 0;
 }
 
-/** Exhibit cards filtered by exhibit title (empty/whitespace query → all). */
-export function filterExhibits<T extends { title: string }>(cards: readonly T[], query: string): T[] {
-  return cards.filter((c) => matchesTitle(c.title, query));
+/** Entries filtered by title (empty/whitespace query → all). */
+export function filterByTitle<T extends { title: string }>(entries: readonly T[], query: string): T[] {
+  return entries.filter((e) => matchesTitle(e.title, query));
 }
 
 /**
@@ -33,11 +33,6 @@ export function listedExhibits<T extends { slug: string; unlisted?: boolean }>(c
  *  unlisted exhibit out of the WHOLE hall surface, not just the cards. Empty set = nothing hidden. */
 export function unlistedSlugSet(cards: readonly { slug: string; unlisted?: boolean }[]): Set<string> {
   return new Set(cards.filter((c) => c.unlisted).map((c) => c.slug));
-}
-
-/** Image-index entries filtered by object title (empty/whitespace query → all). */
-export function filterImages(images: readonly ImageIndexEntry[], query: string): ImageIndexEntry[] {
-  return images.filter((e) => matchesTitle(e.title, query));
 }
 
 /**
@@ -91,10 +86,4 @@ export function mergeImageIndex(
   const liveImages = live?.images ?? [];
   const hostedImages = (hosted?.images ?? []).filter((e) => !liveSlugs.has(e.exhibitSlug)); // drop stale/collision
   return { images: [...liveImages, ...hostedImages] };
-}
-
-/** The in-app hash route for an image on the wall → the Object in its published Exhibit (existing grammar
- *  `#/<slug>/o/<id>`; the index's objectId IS the bare object id). No new routing. */
-export function wallHref(entry: ImageIndexEntry): string {
-  return `#/${entry.exhibitSlug}/o/${entry.objectId}`;
 }

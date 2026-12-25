@@ -2,12 +2,11 @@
 // STRAIGHT from docs/plans/GHPAGES-PUBLISH-UX.md §"Every dialog state" — this module OWNS the machine;
 // Publish.svelte is a thin view over it.
 //
-// WHY a `.svelte.ts` and not just the component (deviates from Task 10's "Publish.svelte + its test"
-// pathspec, flagged to main): studio tests run headless in the node env with NO DOM and no component-
-// mounting library (vitest.config.ts `environment: "node"`), so a state machine trapped inside a
+// WHY a `.svelte.ts` and not just the component: studio tests run headless in the node env with NO DOM
+// and no component-mounting library (vitest.config.ts `environment: "node"`), so a state machine trapped inside a
 // `.svelte` template can't be driven in a test. The proven house pattern is logic-in-`.svelte.ts` +
 // thin `.svelte` view (cf. library-meta.svelte.ts / .svelte.test.ts). It's also strictly SAFER per
-// `.claude/rules/svelte-no-typecheck-net.md`: `tsc --noEmit` skips `.svelte` but DOES typecheck a
+// `.claude/rules/two-typescript-compilers.md`: `tsc --noEmit` skips `.svelte` but DOES typecheck a
 // `.svelte.ts`, so the copy-heavy transition logic gets a type net the template can't have.
 //
 // The machine takes its platform seams as injected deps (signIn / deploy / openUrl / copy / onpublish /
@@ -15,14 +14,15 @@
 // lives only inside the in-memory DeploySession this machine holds; it is never read into any copy,
 // preview, or persisted target.
 
-import { pagesUrlFor } from "@render/core";
+import { formatClock, pagesUrlFor } from "@render/core";
 import type { GitHubTarget, GitHubPublishResult, PublishProgress } from "@render/core";
 import type { DeploySession, DeployTarget, DeployProgress, DeployError } from "./deploy/types.js";
 import type { DeployResult } from "./deploy/deploy-flows.svelte.js";
+import { slugify } from "./slug.js";
 
 /** Every screen the dialog can show. `name-taken` / `repo-picker` are the existing-repo paths (Task 11);
  *  `update-confirm` is the return-visit one-click re-publish and `manual-pages` the org-policy fallback
- *  (Task 12). `pages-building` is folded into the `publishing` checklist, not its own screen. */
+ *  (Task 12). */
 export type PublishState =
   | "intro-desktop"
   | "device-code"
@@ -110,8 +110,7 @@ export interface PublishMachineDeps {
 }
 
 /** The ordered publish checklist. Maps `DeployProgress` phases to the design's stepped copy
- *  (GHPAGES-PUBLISH-UX §click-by-click step 6). `pages-building` is a terminal "all done, GitHub is
- *  building" state handled separately. */
+ *  (GHPAGES-PUBLISH-UX §click-by-click step 6). */
 const PUBLISH_STEPS: ReadonlyArray<{ phase: DeployProgress["phase"]; label: string }> = [
   { phase: "staging", label: "Getting your library ready…" },
   { phase: "creating-repo", label: "Creating your site's home on GitHub…" },
@@ -121,12 +120,10 @@ const PUBLISH_STEPS: ReadonlyArray<{ phase: DeployProgress["phase"]; label: stri
 
 export type PublishStep = { label: string; status: "done" | "active" | "pending" };
 
-/** Slugify a library title into a default GitHub repo / site name: lowercase, non-alphanumerics to
- *  single dashes, trimmed. Falls back to `my-library` for an all-symbol title. Only the prefill
- *  seed; validateSiteName checks what the author types. */
+/** Slugify a library title into a default GitHub repo / site name. Only the prefill seed;
+ *  validateSiteName checks what the author types. */
 export function slugifyTitle(title: string): string {
-  const slug = title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug || "my-library";
+  return slugify(title, "my-library");
 }
 
 /** In-field validation for the site name: it's a bare GitHub repo name, so reject anything a pasted URL
@@ -154,8 +151,6 @@ export function errorCopyFor(err: DeployError): { message: string; offerSignInAg
       return { message: err.message || "GitHub couldn't finish the request. Try again in a moment.", offerSignInAgain: false };
     case "network":
       return { message: "Couldn't reach GitHub. Check your internet connection, then try again.", offerSignInAgain: false };
-    case "rate-limited":
-      return { message: "GitHub is asking us to slow down. Wait a minute, then try again.", offerSignInAgain: false };
     case "push":
       return { message: err.message || "Something went wrong while uploading your library. Try publishing again.", offerSignInAgain: false };
     case "device-flow-disabled":
@@ -228,7 +223,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       repo: string; // the repository name (bare name)
       branch: string; // which branch to publish onto ("gh-pages" default)
       token: string; // the paste-in PAT
-      includeOriginals: boolean; // opt-in: ship preserved source originals for citation (CONTEXT §89.1)
+      includeOriginals: boolean; // opt-in: ship preserved source originals for citation
       phase: "idle" | "publishing" | "done" | "error";
       commitUrl: string;
       pagesUrl: string; // visitor-facing URL, returned by publishToGitHub (project- vs user-site aware)
@@ -498,7 +493,9 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     s.state = "name-site";
   }
 
-  /** From name-taken: publish into the repo of that name after all (deliberate update). */
+  /** Deploy into the named repo as a deliberate update: from name-taken, or [Publish update] on the return
+   *  visit. No name-taken pre-flight — that guard exists only to protect a NEW site from clobbering a
+   *  stranger's repo; here the author means to overwrite this one. */
   function updateExisting(): void {
     s.intent = "update";
     s.updateTargetRepo = s.repo.trim();
@@ -526,15 +523,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
   }
 
   // --- return visit: update-confirm (Task 12) ---
-
-  /** [Publish update] on the return visit: the author already published this library here, so update the
-   *  remembered repo directly — no name-taken pre-flight (that guard exists only to protect a NEW site
-   *  from clobbering a stranger's repo; here the author owns this one and means to overwrite it). */
-  function publishUpdate(): void {
-    s.intent = "update";
-    s.updateTargetRepo = s.repo.trim();
-    void runDeploy();
-  }
 
   /** "Publish somewhere else…" — leave the one-click confirm for the full naming step (where they can type
    *  a new name or open the picker to update a different existing site). Editing the name away from the
@@ -638,24 +626,18 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       return Math.max(0, Math.ceil((s.expiresAt - now()) / 1000));
     },
     get countdownLabel(): string {
-      const total = this.remainingSeconds;
-      const m = Math.floor(total / 60);
-      const sec = total % 60;
-      return `${m}:${sec.toString().padStart(2, "0")}`;
+      return formatClock(this.remainingSeconds);
     },
 
     /** The publish checklist with per-step status, for the stepped `publishing` UI. */
     get steps(): PublishStep[] {
       const phase = s.progress?.phase ?? "staging";
-      // pages-building = every push step done, GitHub now building.
-      const cur = phase === "pages-building" ? PUBLISH_STEPS.length : PUBLISH_STEPS.findIndex((x) => x.phase === phase);
+      const cur = PUBLISH_STEPS.findIndex((x) => x.phase === phase);
       return PUBLISH_STEPS.map((step, i) => {
         const status: PublishStep["status"] = i < cur ? "done" : i === cur ? "active" : "pending";
-        const label = i === cur && s.progress?.detail ? `${step.label.replace(/…$/, "")} — ${s.progress.detail}…` : step.label;
-        return { label, status };
+        return { label: step.label, status };
       });
     },
-    get buildingPages(): boolean { return s.progress?.phase === "pages-building"; },
 
     /** Plain-language error copy + whether to offer "Sign in again" (401 only). */
     get errorCopy(): { message: string; offerSignInAgain: boolean } {
@@ -768,12 +750,9 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     updateExisting,
     openPicker,
     chooseRepo,
-    publishUpdate,
     publishElsewhere,
     signOut: doSignOut,
     recheck,
     dismissResult,
   };
 }
-
-export type PublishMachine = ReturnType<typeof createPublishMachine>;

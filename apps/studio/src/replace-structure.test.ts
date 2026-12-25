@@ -19,7 +19,8 @@ import {
   type FsDirectory,
   type SectionLog,
 } from "@render/core";
-import { createIngestFlows, type IngestContext } from "./ingest-flows.js";
+import { createIngestFlows } from "./ingest-flows.js";
+import { replaceCtx } from "./fake-ingest-context.js";
 
 const h = vi.hoisted(() => ({
   /** Per-slug local structure dir factory — installed per test; null = OPFS unavailable. */
@@ -48,18 +49,6 @@ function divergedLogs(): { local: SectionLog; incoming: SectionLog } {
     local: appendEditSection(base, k1, { title: "Intro (local)", lastEditor: alice, now: 2 }).log,
     incoming: appendEditSection(base, k1, { title: "Intro (incoming)", lastEditor: bob, now: 3 }).log,
   };
-}
-
-/** The minimal IngestContext replaceProjectFrom touches; everything else is inert. */
-function makeCtx(over: Partial<IngestContext> = {}): IngestContext {
-  return {
-    baseUrl: "/",
-    lib: { meta: { exhibits: [] }, setMeta: () => {}, persist: async () => {} },
-    author: () => alice,
-    cancelPendingSave: () => {},
-    finishReplace: () => {},
-    ...over,
-  } as unknown as IngestContext;
 }
 
 /** A LoadedLibrary for one empty-object exhibit (annotation logs are not under test). */
@@ -94,7 +83,7 @@ describe("replaceProjectFrom — structure-log merge wiring (Archie-2a9a, ungate
     await writeStructure(dir, local);
     h.openStruct = async () => dir;
 
-    const flows = createIngestFlows(makeCtx()); // no structureRevlog — the flag field is gone
+    const flows = createIngestFlows(replaceCtx()); // no structureRevlog — the flag field is gone
     await flows.replaceProjectFrom(loadedLib(), await makeSrcFs(incoming));
 
     expect(h.structOpens).toBeGreaterThan(0); // the local structure dir WAS opened, flag or no flag
@@ -104,13 +93,13 @@ describe("replaceProjectFrom — structure-log merge wiring (Archie-2a9a, ungate
   });
 
   it("incoming tree WITHOUT structure pages: local structure store never opened (seed-from-array stays)", async () => {
-    const flows = createIngestFlows(makeCtx());
+    const flows = createIngestFlows(replaceCtx());
     await flows.replaceProjectFrom(loadedLib(), await makeSrcFs());
     expect(h.structOpens).toBe(0);
   });
 
   it("no source fs (a caller without the tree in hand): structure untouched", async () => {
-    const flows = createIngestFlows(makeCtx());
+    const flows = createIngestFlows(replaceCtx());
     await flows.replaceProjectFrom(loadedLib());
     expect(h.structOpens).toBe(0);
   });
@@ -121,7 +110,7 @@ describe("replaceProjectFrom — structure-log merge wiring (Archie-2a9a, ungate
     let dir: FsDirectory | null = null;
     h.openStruct = async () => (dir ??= await (await localFs.root()).getDirectory("structure", { create: true }));
 
-    const flows = createIngestFlows(makeCtx());
+    const flows = createIngestFlows(replaceCtx());
     await flows.replaceProjectFrom(loadedLib(), await makeSrcFs(incoming));
 
     const landed = (await readStructureReport(dir!, exId)).log;

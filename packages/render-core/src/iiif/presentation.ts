@@ -16,19 +16,10 @@ export interface IIIFLabelValue {
   value: LangMap;
 }
 
-/** A IIIF Agent (the `provider` of a resource — an institution/person). Additive; emitted in the later phase. */
-export interface IIIFAgent {
-  id: string;
-  type: "Agent";
-  label: LangMap;
-  homepage?: Array<{ id: string; type: "Text"; label?: LangMap }>;
-  logo?: Array<{ id: string; type: "Image"; format?: string }>;
-}
-
 /**
  * The IIIF rights properties Archie projects onto a Collection / Manifest / Canvas
  * (CONTEXT "Exhibit / Library rights & metadata"). `rights` = one license URI; `requiredStatement` =
- * a MUST-display credit; `metadata` / `provider` are additive. Mixed into the three resource types so
+ * a MUST-display credit; `metadata` is additive. Mixed into the three resource types so
  * the same fields appear at every level (mirrors the model's `RightsFields`).
  */
 export interface IIIFRightsProps {
@@ -38,7 +29,6 @@ export interface IIIFRightsProps {
   /** Archie extension (iiif/metadata.ts): the raw MetadataEntry[] behind the display `metadata[]`
    *  pairs — the lossless round-trip carrier. Pure IIIF viewers ignore it. */
   archieMetadata?: MetadataEntry[];
-  provider?: IIIFAgent[];
 }
 
 export interface IIIFContentResource {

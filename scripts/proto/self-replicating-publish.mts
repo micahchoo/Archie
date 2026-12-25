@@ -22,7 +22,6 @@
 // build. This harness NEVER reuses: it binds its own port and fails if that port is taken.
 //
 // Run:  cd apps/viewer && pnpm exec vite-node ../../scripts/proto/self-replicating-publish.mts
-import { createServer } from "node:http";
 import { readFile, readdir, stat, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -32,12 +31,14 @@ import {
   publishLibrary, loadLibrary, appendNew, asClientId,
   type AnnotationLog,
 } from "@render/core";
+import { createChecklist } from "../lib/checklist.mjs";
 import { launchBrowser } from "../lib/driver.mjs";
+import { serve, sr, q } from "../lib/published-tree.mjs";
+import { embedBundle } from "../lib/embed-bundle.js";
 import { treeStats } from "../lib/tree-stats.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SOURCE_TREE = path.join(REPO, "apps/viewer/public/published");
-const EMBED_DIST = path.join(REPO, "packages/archie-viewer/dist");
 
 const NO_VIEWER = process.argv.includes("--no-viewer");
 const portArg = process.argv.indexOf("--port");
@@ -47,33 +48,25 @@ const KEEP = process.argv.includes("--keep");
 // The exhibit the drive uses. It must be OFFLINE-capable — local `assets/` bytes, not a remote IIIF
 // service — or the run would be measuring Yale's CDN rather than this tree.
 //
-// It is also the ONLY offline exhibit in the committed fixture tree, and it carries ZERO annotations
-// (measured: `canvas/*/annotations.json` items = 0 across all 20 canvases, while voynich has 21 and
-// language-atlas 8 — all of them remote-sourced). The first version of this harness drove it anyway
-// and reported "no note card", a false RED against perfectly good code: the subject was empty. So
+// It is also the ONLY offline exhibit in the committed fixture tree, and it carries ZERO untagged
+// annotations (measured: `canvas/*/annotations.json` items = 0 across all 20 canvases, because every
+// note is tagged with a reading and lives in the per-reading `annotations-<reading>.json` pages;
+// voynich has 21 untagged and language-atlas 8 — all of them remote-sourced). The first version of
+// this harness drove it anyway and reported "no note card", a false RED: the subject was empty. So
 // the harness AUTHORS one note onto its first canvas below. That is not a fixture cheat — the note
 // travels through the real spine (`appendNew` → `publishLibrary` → the published annotation page),
 // which is exactly the path under test.
 const SLUG = "screenshots";
 const PROBE_NOTE = "A note authored by the self-replicating publish drive.";
 
-const results: { ok: boolean; label: string; detail: string }[] = [];
-const record = (ok: boolean, label: string, detail: string): void => {
-  results.push({ ok, label, detail });
-  console.log(`${ok ? "PASS" : "FAIL"}  ${label} — ${detail}`);
-};
+const { check: record, finish } = createChecklist({
+  onExit: ({ failed, passed, total }) => {
+    console.log(`\nRESULT: ${failed.length === 0 ? "PASS" : "FAIL"}  (${passed}/${total})`);
+    process.exit(failed.length === 0 ? 0 : 1);
+  },
+});
 
 // ------------------------------------------------------------------ bake
-
-/** The embed bundle, exactly as `packages/archie-viewer/dist` holds it — flat, entry + chunks. */
-async function embedBundle(): Promise<Map<string, string | ArrayBuffer | Blob>> {
-  const out = new Map<string, string | ArrayBuffer | Blob>();
-  for (const name of await readdir(EMBED_DIST)) {
-    if (!name.endsWith(".js")) continue;
-    out.set(name, await readFile(path.join(EMBED_DIST, name), "utf8"));
-  }
-  return out;
-}
 
 async function bake(baseUrl: string): Promise<{ dir: string; bytes: number; files: number }> {
   const src = new NodeFilesystem(SOURCE_TREE);
@@ -125,45 +118,7 @@ async function bake(baseUrl: string): Promise<{ dir: string; bytes: number; file
   return { dir, bytes, files };
 }
 
-// ------------------------------------------------------------------ serve
-
-const MIME: Record<string, string> = {
-  ".html": "text/html", ".js": "text/javascript", ".json": "application/json",
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
-  ".svg": "image/svg+xml", ".txt": "text/plain", ".xml": "application/xml", ".css": "text/css",
-};
-
-/** A BARE static server: path → file, `/` → index.html, 404 otherwise. No SPA rewrite, no history
- *  fallback, no directory listing — the floor a GitHub Pages / S3 / `python3 -m http.server` host
- *  offers. If the tree needs anything more than this, it is not "any static host". */
-function serve(rootDir: string, port: number): Promise<() => Promise<void>> {
-  const server = createServer(async (req, res) => {
-    let rel = decodeURIComponent((req.url ?? "/").split("?")[0]!);
-    if (rel.endsWith("/")) rel += "index.html";
-    const file = path.join(rootDir, rel);
-    if (!file.startsWith(rootDir)) { res.writeHead(403).end(); return; }
-    try {
-      const buf = await readFile(file);
-      res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream" }).end(buf);
-    } catch {
-      res.writeHead(404, { "content-type": "text/plain" }).end("not found");
-    }
-  });
-  return new Promise((resolve, reject) => {
-    server.once("error", reject); // a taken port FAILS the run — never silently reuse someone else's
-    server.listen(port, "127.0.0.1", () => resolve(() => new Promise((r) => server.close(() => r()))));
-  });
-}
-
 // ------------------------------------------------------------------ drive
-
-// NULL-SAFE on purpose. A `waitForFunction` predicate that throws is not retried — it rejects — and
-// during a navigation the OLD document is still current for a beat, where `<archie-viewer>` does not
-// exist. The first version of this harness read that as "the archival page's link never reached the
-// viewer" while `page.url()` in the very same failure line showed it had. Optional chaining turns a
-// throw into a `false` the poller can wait through.
-const sr = "document.querySelector('archie-viewer')?.shadowRoot";
-const q = (sel: string): string => `${sr}?.querySelectorAll(${JSON.stringify(sel)}).length ?? 0`;
 
 async function main(): Promise<void> {
   const origin = `http://127.0.0.1:${PORT}/`;
@@ -306,9 +261,7 @@ async function main(): Promise<void> {
     else await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 
-  const failed = results.filter((r) => !r.ok);
-  console.log(`\nRESULT: ${failed.length === 0 ? "PASS" : "FAIL"}  (${results.length - failed.length}/${results.length})`);
-  process.exit(failed.length === 0 ? 0 : 1);
+  await finish();
 }
 
 /** Both file:// blockers, measured rather than assumed. Neither is a pass/fail of the prototype —

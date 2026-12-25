@@ -13,6 +13,7 @@
  // The textarea element is exposed via `bind:commentEl` so App's ⌘K cite-splice (citeIntoComment) and
  // its commit-on-close can read the live value / caret. The reader helpers (commentOf/tagsOf/timeOf)
  // and the mutating actions arrive as props — this component is presentation, the logic stays in App.
+ import { formatClock } from "@render/core";
  import type {
   AnnotationRecord,
   Reading,
@@ -95,10 +96,8 @@
  const emphasis = $derived<Emphasis>(sel.emphasis ?? "normal");
  const trange = $derived(timeOf(sel));
 
- // mm:ss ⇄ seconds for the AV time fieldset (listening notes are second-precision). Parse is tolerant:
- // "1:30" or bare "90" both work; floor on display keeps it from ever rendering "1:60".
- const fmtMMSS = (s: number) =>
-  `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+ // mm:ss → seconds for the AV time fieldset (listening notes are second-precision). Parse is tolerant:
+ // "1:30" or bare "90" both work.
  function parseMMSS(v: string): number {
   const t = v.trim();
   if (t.includes(":")) {
@@ -165,7 +164,7 @@
      type="text"
      inputmode="numeric"
      placeholder="m:ss"
-     value={fmtMMSS(trange.start)}
+     value={formatClock(trange.start)}
      onchange={(e) =>
       applyTime(
        parseMMSS((e.currentTarget as HTMLInputElement).value),
@@ -178,7 +177,7 @@
      type="text"
      inputmode="numeric"
      placeholder="m:ss"
-     value={fmtMMSS(trange.end ?? trange.start)}
+     value={formatClock(trange.end ?? trange.start)}
      onchange={(e) =>
       applyTime(
        trange.start,
@@ -363,7 +362,7 @@
   text-transform: uppercase;
   color: var(--ink-paper-muted);
  }
- /* Comment field header: label + the ⌘K "Cite" link affordance (cord-blue link tone). */
+ /* Comment field header: label + the ⌘K "Cite" link affordance (amber link tone). */
  .wadm .field-head {
   display: flex;
   align-items: center;
@@ -447,7 +446,7 @@
   color: var(--ink-paper-muted);
   padding: 0 var(--space-1);
  }
- /* Delete = a quiet destructive-toned soft button (not orange — the signal is reserved for Done). */
+ /* Delete = a quiet destructive-toned soft button (not emerald — the signal is reserved for Done). */
  .del {
   align-self: flex-start;
   font-family: var(--font-ui);
@@ -474,7 +473,7 @@
   align-items: center;
   gap: var(--space-3);
  }
- /* Done = the ONE focal action in this form → the orange signal. */
+ /* Done = the ONE focal action in this form → the emerald signal. */
  .save {
   cursor: pointer;
   font-family: var(--font-ui);

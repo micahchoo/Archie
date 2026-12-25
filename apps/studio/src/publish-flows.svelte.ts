@@ -10,7 +10,7 @@ import {
   preflightTree, rightsCoverageFinding, blocksPublish, writeBag, type PreflightFinding,
   type Filesystem, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type MissingAsset, type GitHubTarget, type PublishProgress, type IncrementalScope, type SectionLog, type PublishResult,
   type SelectorScale, type UnscaledSelector, type ViewerBundleFiles, type PublishOptions,
-  resolveTileSource, type AObject,
+  resolveTileSource, iiifServiceBase, type AObject,
 } from "@render/core";
 import { probeArchive, TILE_MIN_EDGE, type ArchiveProbe } from "./archive-probe.js";
 import { libraryInventory } from "./archive-inventory.js";
@@ -92,22 +92,17 @@ export interface PublishDeps {
   canFolder: () => boolean;
   /** The zip filename for downloads — binding-aware (a file-bound Library keeps its name). */
   currentZipName: () => string;
-  /** The QUALITY TIER this publish projects at (Archie-4b0a). Absent = `DEFAULT_TIER`, i.e.
-   *  "archival" — the bytes as ingested, which is exactly today's behaviour, so wiring the tier
-   *  engine in changes nothing until a caller asks otherwise. Archie-c367's publish surface is what
-   *  will supply the author's choice; the engine deliberately ships no opinion about pre-checking. */
-  tier?: () => QualityTier;
 }
 
 // The .archie.zip / GH upload guard threshold (LARGE-MEDIA-MEMORY-CEILING #1).
 const ZIP_WARN_BYTES = 250 * 1024 * 1024; // ~250 MB
 // Hard early-abort ceiling for the EAGER in-memory assembly — now only the floor for a browser with
 // neither `showSaveFilePicker` nor OPFS `createWritable` (Chromium, Firefox/Safari, and Tauri all
-// STREAM via openStreamingZipSave, which needs no ceiling — the tree never accumulates; its only
-// bound is the .zip format itself, ZIP_FORMAT_LIMITS). The eager path holds the whole tree in a Map
-// AND toZip() builds a 2nd full copy → peak ≈2×; a browser tab OOMs on ArrayBuffer allocation around
-// a couple GB. 1 GiB uncompressed (≈2 GiB peak) is the backstop — past it ZipFilesystem throws an
-// actionable "publish to a folder / link by URL" error instead of OOMing (SCALE requirement #2).
+// STREAM via openStreamingZipSave, which needs no ceiling — the tree never accumulates).
+// The eager path holds the whole tree in a Map AND toZip() builds a 2nd full copy → peak ≈2×; a
+// browser tab OOMs on ArrayBuffer allocation around a couple GB. 1 GiB uncompressed (≈2 GiB peak) is
+// the backstop — past it ZipFilesystem throws an actionable "publish to a folder / link by URL" error
+// instead of OOMing (SCALE requirement #2).
 const EAGER_ZIP_CEILING_BYTES = 1024 * 1024 * 1024; // 1 GiB
 
 // The single-file export's HARD cap — a refusal, not a confirm, and the only guard in this file shaped
@@ -159,7 +154,7 @@ export function createPublishFlows(deps: PublishDeps) {
     unscaledSelectors: [],
     tierFallbacks: 0,
     // The author's quality choice on the publish surface (Archie-c367). `null` = they have not chosen,
-    // so `tierFor` falls through to the host dep / DEFAULT_TIER. Set by `setTier` when the surface's
+    // so `tierFor` falls through to DEFAULT_TIER. Set by `setTier` when the surface's
     // control moves, INCLUDING when it is pre-set from the probe's recommendation — a pre-selected
     // control that the engine cannot see would publish at a tier the surface never showed.
     tier: null,
@@ -263,7 +258,7 @@ export function createPublishFlows(deps: PublishDeps) {
   // (Image API 3.0); a direct image URL → itself; structured xyz/dzi → null (not a remote raster).
   const iiifFullImageUrl = (source: string): string | null => {
     const ts = resolveTileSource(source);
-    if (ts.kind === "iiif") return `${ts.infoUrl.replace(/\/info\.json(\?.*)?$/i, "")}/full/max/0/default.jpg`;
+    if (ts.kind === "iiif") return `${iiifServiceBase(ts.infoUrl)}/full/max/0/default.jpg`;
     if (ts.kind === "image") return ts.url;
     return null;
   };
@@ -315,7 +310,7 @@ export function createPublishFlows(deps: PublishDeps) {
     const mb = Math.round(bytes / (1024 * 1024));
     const steer = deps.canFolder()
       ? "On this browser, “Save to disk” → choose a folder writes straight to disk without holding the whole library in memory — better for a library this size."
-      : "Tip: link large media by URL (paste a source URL in “+ Media”) so your library links the file instead of copying it in.";
+      : "Tip: link large media by URL (paste a source URL in “+ Add media”) so your library links the file instead of copying it in.";
     return window.confirm(`This library is about ${mb} MB, which may be slow to build and download.\n\n${steer}\n\nBuild the zip anyway?`);
   }
   // Size guard for the GH publish path — parity with zipSizeOk (publish uploads file-by-file).
@@ -386,12 +381,11 @@ export function createPublishFlows(deps: PublishDeps) {
   /** The same, for the quality tier — one resolution point so no sink can publish at a tier the
    *  cache key was not computed from.
    *
-   *  THREE sources, narrowest first: an explicit per-call override; the author's choice on the publish
-   *  surface (`setTier`, Archie-c367 — the tier control the engine deliberately shipped no opinion
-   *  about); the host's dep. Absent all three = `DEFAULT_TIER` ("archival"), i.e. today's behaviour.
+   *  TWO sources, narrowest first: an explicit per-call override; the author's choice on the publish
+   *  surface (`setTier`, Archie-c367). Absent both = `DEFAULT_TIER` ("archival").
    *  No cache invalidation is needed on a change: `collectSiteFiles` already compares `cachedSiteTier`
    *  against this, so a tier switch re-projects by construction (Archie-4b0a). */
-  const tierFor = (override?: QualityTier) => override ?? s.tier ?? deps.tier?.() ?? DEFAULT_TIER;
+  const tierFor = (override?: QualityTier) => override ?? s.tier ?? DEFAULT_TIER;
 
   /** The browser-side WebP re-encode the web tier needs, reusing the ingest bake's worker pool rather
    *  than opening a second one — `bakeDisplayMasterAsync` already owns a process-wide pool with a
@@ -400,7 +394,7 @@ export function createPublishFlows(deps: PublishDeps) {
   const tierEncoders: TierEncoders = {
     encodeImage: async (src, maxDim, quality) => (await bakeDisplayMasterAsync(src, { maxDim, mime: "image/webp", quality })).blob,
     // No `encodeAudio`: WebCodecs AudioEncoder is widely available now but emits raw Opus packets with
-    // no container, and this repo ships no Ogg/WebM muxer. See publish-tier.ts `audioEncodeAvailable`
+    // no container, and this repo ships no Ogg/WebM muxer. See publish-tier.ts `TierEncoders.encodeAudio`
     // for the matrix and what closing it needs. Until then audio takes the counted passthrough.
   };
 
@@ -487,7 +481,7 @@ export function createPublishFlows(deps: PublishDeps) {
       // Always through `applyTier`, including for a passthrough: a passthrough the tier was FORCED
       // into (no encoder for a type it owns) is a counted degradation, and short-circuiting here
       // would be exactly the silent fallback this engine is not allowed to have.
-      return (await applyTier(src, tierDecision(srcMime, tier, caps), enc, srcMime)).bytes;
+      return applyTier(src, tierDecision(srcMime, tier, caps), enc);
     };
     // SELECTOR RESCALE (Archie-4b0a). The projection already knows, per object, how far the pixel
     // space moved — that report was the ticket's evidence that the web tier misplaced every note.
@@ -634,7 +628,6 @@ export function createPublishFlows(deps: PublishDeps) {
     if (!(await zipSizeOk(opts.slugs))) return { saved: false };
     const { fs, brokenLinks, incompleteCanvases, missingAssets } = await buildZipFs(opts.slugs);
     const res = await saveZipToDisk(fs, name);
-    if (res.kind === "cancelled") return { saved: false, brokenLinks, incompleteCanvases, missingAssets };
     return { saved: true, name: res.name, brokenLinks, incompleteCanvases, missingAssets };
   }
   // ONE folder writer for the two folder sinks (binding autosave/Save + local publish). Takes the
@@ -811,7 +804,8 @@ export function createPublishFlows(deps: PublishDeps) {
      * Studio's startup chunk — Vite splits it into its own chunk, loaded the first time an author
      * exports. `?raw` because the text is data here, not code this app runs.
      *
-     * Returns false when the size guard declined; the caller surfaces nothing (the guard already did).
+     * Returns `too-large` with the size when the library is at or over SINGLE_FILE_MAX_BYTES; the
+     * caller must tell the author.
      */
     async exportSelfContained(opts?: ZipExportOpts): Promise<SelfContainedResult> {
       // HARD cap, not a confirm — see SINGLE_FILE_MAX_BYTES. The other size guards in this file are
@@ -931,4 +925,3 @@ export function createPublishFlows(deps: PublishDeps) {
     },
   };
 }
-export type PublishFlows = ReturnType<typeof createPublishFlows>;

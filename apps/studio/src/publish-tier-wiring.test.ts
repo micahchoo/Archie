@@ -18,7 +18,7 @@
 // is the real one — real `publishLibrary`, real manifest, real MemoryFilesystem tree.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
-  MemoryFilesystem, ZipFilesystem, collectFiles, asLibraryId, asExhibitId, asObjectId, asClientId, appendNew,
+  MemoryFilesystem, collectFiles, asLibraryId, asExhibitId, asObjectId, asClientId, appendNew,
   type Library, type FileContent, type GitHubTarget,
 } from "@render/core";
 
@@ -53,7 +53,6 @@ vi.mock("@render/core", async (importOriginal) => {
 vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null,
-  openExhibitAnnotationsDir: async () => null,
   readAssetBlob: async (slug: string, name: string) => {
     h.assetReads.push(`${slug}/${name}`);
     return name.endsWith(".tif") || name.endsWith(".jpg") || name.endsWith(".wav") ? new Blob([`RAW:${name}`], { type: "" }) : null;
@@ -73,14 +72,8 @@ vi.mock("./bake-async.js", async (importOriginal) => ({
   },
 }));
 
-vi.mock("./binding.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./binding.js")>()),
-  supportsStreamingZipSave: () => false,
-  saveZipToDisk: async (fs: ZipFilesystem, name: string) => ({ kind: "downloaded" as const, name, fs }),
-}));
-
 import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
-import type { QualityTier } from "./publish-tier.js";
+import { publishDeps } from "./fake-publish-deps.js";
 
 const SLUG = "ex";
 const library: Library = {
@@ -98,18 +91,7 @@ const library: Library = {
   }],
 };
 
-function deps(tier: () => QualityTier): PublishDeps {
-  return {
-    publishBase: () => "",
-    flushExhibit: async () => {},
-    loadAllLogs: async () => ({}),
-    buildFullLibrary: () => library,
-    exhibits: () => [],
-    canFolder: () => false,
-    currentZipName: () => "lib.archie.zip",
-    tier,
-  };
-}
+const deps = () => publishDeps(() => library);
 
 const textAt = (files: Record<string, FileContent>, path: string): string => {
   const c = files[path];
@@ -154,7 +136,8 @@ beforeEach(() => {
 describe("every asset path the published manifest cites RESOLVES to a file in the tree", () => {
   for (const tier of ["archival", "web"] as const) {
     it(`${tier}: no manifest reference is orphaned`, async () => {
-      const flows = createPublishFlows(deps(() => tier));
+      const flows = createPublishFlows(deps());
+      flows.setTier(tier);
       const fs = new MemoryFilesystem();
       await flows.writeToFolder(fs);
       const files = await collectFiles(await fs.root());
@@ -169,7 +152,8 @@ describe("every asset path the published manifest cites RESOLVES to a file in th
   }
 
   it("web: the cited names are the RE-ENCODED ones, and the bytes behind them came from the encoder", async () => {
-    const flows = createPublishFlows(deps(() => "web"));
+    const flows = createPublishFlows(deps());
+    flows.setTier("web");
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
     const files = await collectFiles(await fs.root());
@@ -193,7 +177,8 @@ describe("every asset path the published manifest cites RESOLVES to a file in th
   });
 
   it("archival is byte-for-byte today's behaviour — original names, original bytes, no encode attempted", async () => {
-    const flows = createPublishFlows(deps(() => "archival"));
+    const flows = createPublishFlows(deps());
+    flows.setTier("archival");
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
     const files = await collectFiles(await fs.root());
@@ -233,8 +218,8 @@ describe("the TIER is part of the projection cache key (Archie-4b0a, the sibling
   };
 
   it("a tree projected at WEB is not reused for an ARCHIVAL publish — it re-projects", async () => {
-    let tier: QualityTier = "web";
-    const flows = createPublishFlows({ ...deps(() => tier), publishBase: () => DEPLOYED });
+    const flows = createPublishFlows({ ...deps(), publishBase: () => DEPLOYED });
+    flows.setTier("web");
 
     // Warm the cache exactly the way the dialog does, and wait for the background projection.
     expect(await flows.openPublish()).toBe(true);
@@ -243,7 +228,7 @@ describe("the TIER is part of the projection cache key (Archie-4b0a, the sibling
 
     // The author changes the tier on the surface AFTER the warm projection — the ordering that makes
     // this a cache-key question rather than a parameter-passing one.
-    tier = "archival";
+    flows.setTier("archival");
     await flows.publish(TARGET);
 
     expect(h.bases, "the push reused the web-tier tree instead of re-projecting").toEqual([DEPLOYED, DEPLOYED]);
@@ -253,7 +238,8 @@ describe("the TIER is part of the projection cache key (Archie-4b0a, the sibling
   });
 
   it("an UNCHANGED tier still reuses the warm tree — the key discriminates, it does not just disable the cache", async () => {
-    const flows = createPublishFlows({ ...deps(() => "web"), publishBase: () => DEPLOYED });
+    const flows = createPublishFlows({ ...deps(), publishBase: () => DEPLOYED });
+    flows.setTier("web");
     expect(await flows.openPublish()).toBe(true);
     await warmCache(flows);
 
@@ -265,14 +251,16 @@ describe("the TIER is part of the projection cache key (Archie-4b0a, the sibling
 
 describe("a web-tier fallback is COUNTED and reaches the surface — never silent", () => {
   it("audio has no encoder today, so a web publish reports the passthrough", async () => {
-    const flows = createPublishFlows(deps(() => "web"));
+    const flows = createPublishFlows(deps());
+    flows.setTier("web");
     await flows.projectSiteFs();
     expect(flows.tierFallbacks, "the audio passthrough was not counted").toBe(1);
   });
 
   it("an image encode that throws is counted too — the publish still succeeds", async () => {
     h.encodeThrows = true;
-    const flows = createPublishFlows(deps(() => "web"));
+    const flows = createPublishFlows(deps());
+    flows.setTier("web");
     const fs = await flows.projectSiteFs();
     const files = await collectFiles(await fs.root());
     // 2 images that failed to encode + 1 thumbnail + 1 audio with no encoder.
@@ -282,7 +270,8 @@ describe("a web-tier fallback is COUNTED and reaches the surface — never silen
   });
 
   it("an ARCHIVAL publish reports zero of both — the counters belong to the tier that ran", async () => {
-    const flows = createPublishFlows(deps(() => "archival"));
+    const flows = createPublishFlows(deps());
+    flows.setTier("archival");
     await flows.projectSiteFs();
     expect(flows.tierFallbacks).toBe(0);
     expect(flows.tierRescaled).toEqual([]);
@@ -300,7 +289,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     l = appendNew(l, { target: { type: "SpecificResource", source: `${SLUG}/canvas/o2`, selector: sel("xywh=pixel:100,100,50,50") }, lastEditor: asClientId("a"), modifiedAt: "t", now: 3 } as never).log;
     return l;
   })();
-  const annotatedDeps = (tier: () => QualityTier): PublishDeps => ({ ...deps(tier), loadAllLogs: async () => ({ [SLUG]: log }) });
+  const annotatedDeps = (): PublishDeps => ({ ...deps(), loadAllLogs: async () => ({ [SLUG]: log }) });
 
   /** Selector values on one canvas's published base page, SORTED — never keyed on projection order
    *  (`.claude/rules/a-green-run-is-one-sample.md`). */
@@ -310,7 +299,8 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   };
 
   it("a WEB publish ships selectors in the SERVED pixel space — both shapes, on the object that moved", async () => {
-    const flows = createPublishFlows(annotatedDeps(() => "web"));
+    const flows = createPublishFlows(annotatedDeps());
+    flows.setTier("web");
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
     const files = await collectFiles(await fs.root());
@@ -326,14 +316,16 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   });
 
   it("the object that did NOT move keeps its authored coordinates", async () => {
-    const flows = createPublishFlows(annotatedDeps(() => "web"));
+    const flows = createPublishFlows(annotatedDeps());
+    flows.setTier("web");
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
     expect(publishedSelectors(await collectFiles(await fs.root()), "o2")).toEqual(["xywh=pixel:100,100,50,50"]);
   });
 
   it("an ARCHIVAL publish ships the authored coordinates unchanged — the tier is what decides", async () => {
-    const flows = createPublishFlows(annotatedDeps(() => "archival"));
+    const flows = createPublishFlows(annotatedDeps());
+    flows.setTier("archival");
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
     expect(publishedSelectors(await collectFiles(await fs.root()), "o1")).toEqual([
@@ -343,7 +335,8 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   });
 
   it("the HISTORY sidecar keeps master-space coordinates even at the web tier (projection-only)", async () => {
-    const flows = createPublishFlows(annotatedDeps(() => "web"));
+    const flows = createPublishFlows(annotatedDeps());
+    flows.setTier("web");
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);
     const files = await collectFiles(await fs.root());
@@ -361,7 +354,8 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   });
 
   it("a web publish names every object whose pixel space moved", async () => {
-    const flows = createPublishFlows(deps(() => "web"));
+    const flows = createPublishFlows(deps());
+    flows.setTier("web");
     await flows.projectSiteFs();
     // Only the 6000px master moves; the 1200px plate is already under the 2400 cap.
     expect(flows.tierRescaled.map((r) => r.objectId)).toEqual(["o1"]);
@@ -369,8 +363,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   });
 
   it("the default tier is archival, so an engine-only wiring changes nothing", async () => {
-    const { tier: _omitted, ...noTier } = deps(() => "web"); // the dep genuinely ABSENT, not set to undefined
-    const flows = createPublishFlows(noTier);
+    const flows = createPublishFlows(deps());
     expect(flows.tier).toBe("archival");
     const fs = new MemoryFilesystem();
     await flows.writeToFolder(fs);

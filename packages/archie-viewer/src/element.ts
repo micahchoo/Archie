@@ -33,7 +33,7 @@
 // The rule that governs this file's static edges is .claude/rules/archie-viewer-eager-closure.md —
 // `node build.mjs --check` is what proves the closure did not grow.
 import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
-import { parseRoute, thumbnailCandidates, licenseLabel, metadataRows, validateArchieMarker, type Filesystem, type ViewerRoute, type ExhibitsJson, type AObject, type PortableExhibit, type RightsFields, type W3CAnnotation } from "@render/core";
+import { escapeHtml, parseRoute, thumbnailCandidates, licenseLabel, metadataRows, validateArchieMarker, withXywhHead, type Filesystem, type ViewerRoute, type ExhibitsJson, type AObject, type PortableExhibit, type RightsFields, type W3CAnnotation } from "@render/core";
 // Type-only (erased): naming the reader's surface costs the eager graph nothing. A VALUE import from
 // either module is the leak — .claude/rules/archie-viewer-eager-closure.md.
 import type { EmbedReaderSurface } from "./reader.js";
@@ -165,16 +165,14 @@ export class ArchieViewerElement extends HTMLElement {
   /** The narrative spine's pane, mounted instead of the chrome on a narrative reading (narrative.ts). */
   #narrative: NarrativeAside | null = null;
   /** The READING LAYER (Phase 7 collapse): ONE controller owning the active reading id, the note
-   *  projection, the colour map and the canvas repaint — the four fields (#activeReading /
-   *  #markColours / #reloadAnnotations / #layerNotes) it replaces used to spread the same state
-   *  across the element and let the V56 ordering hazard in. The lifetime rules live in
+   *  projection, the colour map and the canvas repaint. The lifetime rules live in
    *  reading-layer.ts as code, not prose: the layer PERSISTS across objects (stepping objects
    *  re-binds its projection via setObject) and RESETS across exhibits (#openExhibit drops it and
    *  creates a fresh one — the layer is exhibit-scoped by construction). Both halves are asserted by
    *  recipes/smoke.mjs ("a reading survives stepping to the next object (V56)" / "a Reading does not
    *  follow you into another exhibit (V56)").
    *
-   *  The note card is NOT here anymore (Phase 7 openNote contract): the surfaces own their cards —
+   *  The surfaces own their note cards:
    *  reader.ts's EmbedReaderSurface and av-player.ts's AvPlayerSurface both expose `openNote(id)`. */
   #reading: ReadingLayer | null = null;
   /** The AV player surface for a sound/video object — mounted instead of OSD, torn down like #surface. */
@@ -304,30 +302,16 @@ export class ArchieViewerElement extends HTMLElement {
 
   // --- LOAD: src → fetch/open; no src → drop zone. State on the instance. ----------------------
   async #load(): Promise<void> {
-    const seq = ++this.#loadSeq;
+    const src = this.src;
+    if (src) return this.#adopt(() => this.#openSrc(src));
+
+    ++this.#loadSeq; // supersede any load still in flight for the src that was removed
     this.#loadAbort.abort();
     this.#loadAbort = new AbortController();
     this.#beginNavigation();
     this.#library?.revoke();
     this.#library = null;
-
-    const src = this.src;
-    if (!src) {
-      this.#setView({ kind: "empty" });
-      return;
-    }
-
-    this.#setView({ kind: "loading" });
-    try {
-      const lib = await this.#openSrc(src);
-      if (seq !== this.#loadSeq) { lib.revoke(); return; } // superseded by a newer load
-      this.#library = lib;
-      this.#setView({ kind: "gallery" });
-      this.#applyAddress();
-    } catch (e) {
-      if (seq !== this.#loadSeq) return;
-      this.#setView({ kind: "empty", error: e instanceof Error ? e.message : "Couldn't open the library." });
-    }
+    this.#setView({ kind: "empty" });
   }
 
   /** Open the `src` — offline blocks a remote fetch entirely. */
@@ -344,8 +328,9 @@ export class ArchieViewerElement extends HTMLElement {
     return openLibraryFromSrc(src, SRC_MAX_BYTES, fetchImpl);
   }
 
-  /** The no-src load body, shared by every public opener (`openFile`, `openLibraryFs`). Sequenced by
-   *  `#loadSeq` so a superseding open discards the loser's library instead of clobbering the winner's. */
+  /** The load body, shared by `src` loads and every public opener (`openFile`, `openLibraryFs`).
+   *  Sequenced by `#loadSeq` so a superseding open discards the loser's library instead of
+   *  clobbering the winner's. */
   async #adopt(open: () => Promise<LoadedLibrary>): Promise<void> {
     const seq = ++this.#loadSeq;
     this.#loadAbort.abort();
@@ -482,7 +467,7 @@ export class ArchieViewerElement extends HTMLElement {
       this.#reading = createReadingLayer({
         exhibit,
         // The canvas repaint: the mount's style channel recolours every mark at draw time, so
-        // repainting IS recolouring (the old reloadAnnotations closure — the V56 hazard — is gone).
+        // repainting IS recolouring.
         onRepaint: (notes) => this.#surface?.showAnnotations(notes),
         // The list AND the legend both describe the layer, so they are rebuilt; the canvas is not.
         onRebuild: () => {
@@ -514,7 +499,6 @@ export class ArchieViewerElement extends HTMLElement {
    *  it could drive a per-exhibit cold notice — kept minimal here (the Gallery cold flag covers the
    *  unreachable-slug case; a deeper-than-reachable cite still lands sensibly on the grid). */
   #applyResolved(exhibit: PortableExhibit, resolved: ResolvedTarget): void {
-    if (resolved.kind === "gallery") { this.#setView({ kind: "gallery" }); return; }
     if (resolved.kind === "object" && resolved.objectId) {
       const obj = exhibit.objects.find((o) => o.id === resolved.objectId);
       // object-not-found is already mapped to kind:"exhibit" by the resolver; this guard is belt-and-braces.
@@ -563,11 +547,10 @@ export class ArchieViewerElement extends HTMLElement {
     }
 
     const annotations = reading?.notes() ?? [];
-    const canvasId = exhibit.canvasIdByObject?.[object.id];
 
-    // The note card is NOT created here anymore (Phase 7 openNote contract): the reader surface owns
-    // it — reader.ts mounts it into `.reader-note` (handed over as noteCardHost) and drives it from
-    // overlay selection AND openNote. The element's overlay hook is now only the INDEX half (V70's
+    // The reader surface owns the note card: reader.ts mounts it into `.reader-note` (handed over as
+    // noteCardHost) and drives it from overlay selection AND openNote. The element's overlay hook is
+    // only the INDEX half (V70's
     // other direction): a mark clicked on the canvas highlights its row in the list.
     const onSelect = (id: string | null): void => {
       this.#chrome?.setSelected(id);
@@ -579,7 +562,6 @@ export class ArchieViewerElement extends HTMLElement {
       const surface = await openObject(host, {
         object,
         annotations,
-        ...(canvasId ? { canvasId } : {}),
         offline: this.offline,
         signal,
         onSelect,
@@ -695,8 +677,7 @@ export class ArchieViewerElement extends HTMLElement {
 
   /** Switch the visible Reading layer without tearing down the canvas (the legend is a radio). The
    *  layer repaints the canvas AND rebuilds the list + legend in ONE call (its onRepaint/onRebuild
-   *  hooks) — the element's old ordering (set id → reload → destroy chrome → remount) had the V56
-   *  hazard and now lives behind the layer's single `setReading`. */
+   *  hooks). */
   #setReading(id: string | null): void {
     if (this.#view.kind !== "reader") return;
     const view = this.#view;
@@ -707,8 +688,7 @@ export class ArchieViewerElement extends HTMLElement {
   /** The ONE door to a note from the chrome list: whichever surface is mounted opens it. Each
    *  surface owns its card + its medium's travel (the reader selects + fits + shows; the AV player
    *  seeks to the cue + shows) and reports whether the note actually opened — the caller styles the
-   *  row only when something did (the S1 rule; the media-kind + card-ownership bifurcation that
-   *  used to live in #mountAside's onselect is gone). */
+   *  row only when something did (the S1 rule). */
   #openNote(id: string): boolean {
     const s = this.#avSurface ?? this.#surface;
     return s ? s.openNote(id) : false;
@@ -731,7 +711,7 @@ export class ArchieViewerElement extends HTMLElement {
     const isAv = object?.mediaType === "sound" || object?.mediaType === "video";
     if (object && !isAv && v.kind === "reader" && v.object.id === object.id && this.#surface) {
       this.#view = { kind: "reader", exhibit, object, section: index };
-      if (s.start) this.#surface.fitRegion(s.start.startsWith("xywh=") ? s.start : `xywh=${s.start}`);
+      if (s.start) this.#surface.fitRegion(withXywhHead(s.start));
       this.#narrative?.destroy();
       this.#narrative = null;
       await this.#mountAside(exhibit, object, index);
@@ -808,8 +788,7 @@ export class ArchieViewerElement extends HTMLElement {
       // fitRegion's parser needs the prefixed FragmentSelector form — add it when absent (mirrors
       // apps/viewer Reader.svelte focusRegion). A `percent:` value parses to null → a safe no-op, so
       // an unsupported region never breaks the landing (the selectId fit above still frames the note).
-      const v = resolved.fragment.value;
-      surface.fitRegion(v.startsWith("xywh=") ? v : `xywh=${v}`);
+      surface.fitRegion(withXywhHead(resolved.fragment.value));
     }
   }
 
@@ -1080,9 +1059,6 @@ function creditHtml(rights: RightsFields | undefined): string {
     </div>`;
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
-}
 function escapeAttr(s: string): string {
   return escapeHtml(s).replace(/'/g, "&#39;");
 }

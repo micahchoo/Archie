@@ -1,23 +1,18 @@
-// Imported-asset blob I/O — extracted from store.ts (Archie-cf93) so the asset-blob cluster (binary
-// masters/originals/thumbnails + the audio peak cache) is its own module. Behavior unchanged for callers;
-// store.ts re-exports every name below so existing importers need no change.
+// Imported-asset blob I/O: binary masters, originals and thumbnails, plus the audio peak cache.
+// store.ts re-exports every function below.
 //
 // Imported files persist at {PROJECT}/exhibits/{slug}/assets/{name}; an object stores source
 // "/assets/{name}" and resolves to a blob: URL at load time (see asset-urls.svelte.ts).
 //
-// RESIDENT SEAM (Archie-623e Phase 2): this module now talks to the RESIDENT working store through the
-// `Filesystem` seam (resident-store.ts `residentProjectDir`) — the native folder on desktop, OPFS on web —
-// instead of raw `navigator.storage.getDirectory()` handles. ONE code path, no `isTauri()` fork here: the
-// seam's lazy `getFile()` / `size()` / `readable()` serve both backends. The extension the flip needed
-// (lazy getFile that never pre-materializes, a stat-only size, an optional resolveUrl) lives in the seam,
-// not in a branch here (the Phase-2 design decision).
+// All I/O goes through the resident `Filesystem` seam (resident-store.ts `residentProjectDir`): the native
+// folder on desktop, OPFS on web. No `isTauri()` fork here; backend differences live in the seam.
 //
 // Web behaviour note: the image blob-URL readers below now materialize the bytes (readable() → a real
 // in-memory Blob) rather than the pre-flip zero-copy `opfsFile.slice()` — the desktop backend can't back a
 // lazy blob: URL over a native path, so one code path materializes on both. Images are display-once and
 // revoked after (Phase-4: "tens of MB materialized once is fine"); the publish/size/original readers stay
 // lazy (getFile()/size()) so a multi-GB asset is never pulled into heap.
-import { BAKE_SCHEMA_VERSION, isNotFound, type FsDirectory, type FsFile } from "@render/core";
+import { ASSET_PREFIX, BAKE_SCHEMA_VERSION, isNotFound, type FsDirectory, type FsFile } from "@render/core";
 import { residentProjectDir, residentPeaksDir } from "./resident-store.js";
 
 /** Schema-version marker written into regenerable asset directories. Bump BAKE_SCHEMA_VERSION
@@ -45,8 +40,7 @@ async function bakeSchemaMatches(dir: FsDirectory): Promise<boolean> {
  }
 }
 
-/** The source prefix marking an object as an imported asset (vs an external URL). */
-export const ASSET_PREFIX = "/assets/";
+export { ASSET_PREFIX };
 /** Is this object source an imported asset? (One definition — App + publish flows share it.) */
 export const isAsset = (src: string | undefined): boolean => !!src && src.startsWith(ASSET_PREFIX);
 
@@ -76,7 +70,7 @@ export async function saveAssetFile(slug: string, name: string, file: Blob): Pro
  await writeBakeSchema(dir); // stamp after the asset lands — torn write leaves stale schema → regenerate
 }
 
-/** Preserve the UNTOUCHED original beside the master (CONTEXT §89.1 provenance), in `assets-original/`.
+/** Preserve the UNTOUCHED original beside the master, in `assets-original/`.
  *  Not published unless "include source for citation" is opted in (follow-up). No-op if unsupported.
  *  Does NOT stamp a bake-schema marker — originals are NOT regenerable. */
 export async function saveOriginalFile(slug: string, name: string, file: Blob): Promise<void> {

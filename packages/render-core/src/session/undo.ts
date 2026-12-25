@@ -31,6 +31,7 @@ import type { AnnotationRecord, W3CAnnotation } from "../wadm/types.js";
 import type { LogicalId } from "../wadm/brand.js";
 import type { AnnotationSession, NewNote, NoteEdit } from "./session.js";
 import { emptyDiff, isEmptyDiff, reverseRecordsDiff, squashRecordDiffsMutable, type RecordsDiff } from "./records-diff.js";
+import { cmpRecord } from "../spine/compare.js";
 import { recordsToWorking } from "../spine/serialize.js";
 
 /** A diff over the note projection, keyed by the stable logicalId the surface selects on. */
@@ -54,15 +55,6 @@ type Presence = { present: true; record: AnnotationRecord } | { present: false }
  *  cut a block's stop off with it — that loses undo DEPTH only, never correctness. */
 const DEFAULT_UNDO_LIMIT = 500;
 
-function cmp(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** `projectHeads`'s ordering (spine/heads.ts): by logicalId, then rev. The composed projection has
- *  to re-establish it, because an overlay can reinstate a record the session no longer emits. */
-function cmpRecord(x: AnnotationRecord, y: AnnotationRecord): number {
-  return cmp(x.logicalId, y.logicalId) || cmp(x.rev, y.rev);
-}
 export class AnnotationUndoManager {
   private readonly session: AnnotationSession;
 
@@ -254,6 +246,7 @@ export class AnnotationUndoManager {
     for (const [id, o] of this.overlay) {
       if (o.present && !seen.has(id)) out.push(o.record);
     }
+    // Re-establish projection order: an overlay can reinstate a record the session no longer emits.
     out.sort(cmpRecord);
     this.composed = out;
     this.composedBase = base;
@@ -290,7 +283,7 @@ export class AnnotationUndoManager {
     const rev = this.session.revision.get();
     const delta = rev - this.observedRevision;
     if (delta > this.selfRevisions) {
-      // eslint-disable-next-line no-console -- the tripwire IS the feature: a bypassed mutation
+      // The tripwire IS the feature: a bypassed mutation
       // fails silently on the surface, so it must be loud somewhere.
       console.error(
         `AnnotationUndoManager: ${delta - this.selfRevisions} session mutation(s) did not go through ` +

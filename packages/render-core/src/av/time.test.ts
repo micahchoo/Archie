@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseTimeFragment, activeNoteIndex, timeFragmentValue, type TimeRange } from "./time.js";
+import { parseTimeFragment, clampSeekStart, activeNoteIndex, timeFragmentValue, formatClock, type TimeRange } from "./time.js";
 
 // Reads back what transcript.ts writes (`t=start,end`) for the player's seek + highlight, plus the
 // bare media-fragments forms a Studio author / import may supply.
@@ -38,6 +38,40 @@ describe("timeFragmentValue — write-side inverse of parseTimeFragment (one sou
   });
 });
 
+describe("clampSeekStart — route t= → paused initial-seek offset", () => {
+  it("returns the parsed start for an in-range t=", () => {
+    expect(clampSeekStart("t=12", 300)).toBe(12);
+    expect(clampSeekStart("t=12,15.5", 300)).toBe(12); // range start, not end
+    expect(clampSeekStart("12", 300)).toBe(12); // bare RFC form
+  });
+
+  it("clamps a start past the duration down to the duration", () => {
+    expect(clampSeekStart("t=500", 300)).toBe(300);
+  });
+
+  it("garbage / missing t → 0 (land at the head, paused)", () => {
+    expect(clampSeekStart("t=abc", 300)).toBe(0);
+    expect(clampSeekStart("", 300)).toBe(0);
+    expect(clampSeekStart(undefined, 300)).toBe(0);
+    expect(clampSeekStart(null, 300)).toBe(0);
+    expect(clampSeekStart("t=-5", 300)).toBe(0); // parseTimeFragment rejects negative → 0
+  });
+
+  it("never returns NaN or negative for any input", () => {
+    for (const t of ["t=NaN", "t=", "t=,", "t=1,2,3", "nonsense"]) {
+      const r = clampSeekStart(t, 300);
+      expect(Number.isNaN(r)).toBe(false);
+      expect(r).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("with unknown duration (≤0 / non-finite) applies no upper clamp", () => {
+    expect(clampSeekStart("t=42", 0)).toBe(42); // metadata not yet known
+    expect(clampSeekStart("t=42", NaN)).toBe(42);
+    expect(clampSeekStart("t=abc", 0)).toBe(0);
+  });
+});
+
 describe("activeNoteIndex — the cue active at time t (half-open [start,end))", () => {
   const ranges: TimeRange[] = [
     { start: 0, end: 5 },
@@ -65,5 +99,16 @@ describe("activeNoteIndex — the cue active at time t (half-open [start,end))",
     expect(activeNoteIndex([{ start: 0, end: 10 }, { start: 3, end: 6 }], 4)).toBe(1);
     // outside the inner range, the outer one is active again.
     expect(activeNoteIndex([{ start: 0, end: 10 }, { start: 3, end: 6 }], 8)).toBe(0);
+  });
+});
+
+describe("formatClock — seconds → `m:ss`", () => {
+  it("pads seconds and lets minutes run past the hour", () => {
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(65)).toBe("1:05");
+    expect(formatClock(3725)).toBe("62:05");
+  });
+  it("floors fractions, so it never renders 1:60", () => {
+    expect(formatClock(119.9)).toBe("1:59");
   });
 });

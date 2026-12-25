@@ -1,17 +1,12 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { AnnotationSession, asClientId } from "@render/core";
-// localStorage is stubbed (node env) — same idiom as canvas-first-use.test.ts / binding.test.ts.
 import {
   othersLiveNoteCount, computeImportFreshness, freshnessBadgeText,
   loadImportFreshness, saveImportFreshness, recordImportFreshness,
 } from "./import-freshness.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
 
-const store = new Map<string, string>();
-vi.stubGlobal("localStorage", {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => void store.set(k, v),
-  removeItem: (k: string) => void store.delete(k),
-});
+const store = stubLocalStorage();
 beforeEach(() => store.clear());
 
 const sel = (x: number) => ({

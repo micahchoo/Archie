@@ -13,10 +13,9 @@
   // Esc closes it first (the ladder's top rung, ahead of any scrimmed surface). Archie-5968.
   import { floating } from "./modality.svelte";
   // `onsettings` is OPTIONAL so a host that has no settings surface offers no item, rather than a
-  // dead one — the same shape as Publish's `previewtree`/`onexportselfcontained`. It lives here, on
-  // the shared menu, because both the editor chrome AND the library home mount it: one edit, and the
-  // door is reachable from either place. (CmdK alone would be undiscoverable; a new chrome control
-  // would be a second thing to find.)
+  // dead one — the same shape as Publish's `previewtree`/`onexportselfcontained`. Only the
+  // editor chrome passes it today; the library home does not, so the item is absent there. (CmdK alone
+  // would be undiscoverable; a new chrome control would be a second thing to find.)
   let { ontutorial, onshortcuts, onsettings }: {
     ontutorial: () => void;
     onshortcuts: () => void;

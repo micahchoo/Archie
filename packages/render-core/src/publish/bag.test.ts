@@ -11,7 +11,8 @@ import {
 } from "./bag.js";
 import { FIXITY_MANIFEST_NAME, parseFixityManifest } from "./fixity.js";
 import { MemoryFilesystem } from "../fs/memory.js";
-import type { Filesystem, FsDirectory } from "../fs/seam.js";
+import type { FsDirectory } from "../fs/seam.js";
+import { readBytes, readText } from "../fs/test-read.js";
 import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import type { Library } from "../model/model.js";
 
@@ -57,20 +58,6 @@ async function listFiles(dir: FsDirectory, prefix = ""): Promise<string[]> {
     else out.push(path);
   }
   return out.sort();
-}
-
-async function readText(fs: Filesystem, path: string): Promise<string> {
-  const parts = path.split("/");
-  let dir = await fs.root();
-  for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!);
-  return new TextDecoder().decode(await (await dir.getFile(parts[parts.length - 1]!)).readable());
-}
-
-async function readBytes(fs: Filesystem, path: string): Promise<Uint8Array> {
-  const parts = path.split("/");
-  let dir = await fs.root();
-  for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!);
-  return new Uint8Array(await (await dir.getFile(parts[parts.length - 1]!)).readable());
 }
 
 describe("writeBag — the bag's structure (RFC 8493)", () => {

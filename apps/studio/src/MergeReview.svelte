@@ -14,7 +14,7 @@
   // import or a live-sync session — this component reads nothing but the session/conflicts it's given).
   // KEEP-BOTH CUT: `keep()` calls session.resolve, which appends a keep-one-head merge node — the DAG
   // preserves the loser in history (MERGE-CONTRACT.md C12); there is no field-level merge here.
-  import type { AnnotationSession, LogicalId, AnnotationRecord, W3CBody } from "@render/core";
+  import { commentTextOf, type AnnotationSession, type LogicalId, type AnnotationRecord } from "@render/core";
   import { scrimmed, trapFocus, modality } from "./modality.svelte.js";
 
   /** The resolution surface this dialog drives — the raw AnnotationSession, or the undo-aware wire
@@ -31,12 +31,6 @@
 
   const current = $derived(conflicts[0]);
   const heads = $derived<AnnotationRecord[]>(current ? session.conflictHeads(current as LogicalId) : []);
-
-  const bodyText = (r: AnnotationRecord): string => {
-    const bs: W3CBody[] = Array.isArray(r.body) ? r.body : r.body ? [r.body] : [];
-    const c = bs.find((b) => { const p = (b as { purpose?: string }).purpose; return p === undefined || p === "commenting"; });
-    return (c as { value?: string } | undefined)?.value ?? "(empty)";
-  };
 
   function keep(head: AnnotationRecord) {
     // ADR-0007: tags (including legacy layers, folded into purpose:tagging bodies at load) ride on
@@ -63,7 +57,7 @@
 {#if open}
   <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Review conflicting notes" tabindex="-1"
-    use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
+    use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
     <button class="close" onclick={onclose} aria-label="Close">✕</button>
     {#if current}
       <p class="eyebrow">Resolve · {conflicts.length} left</p>
@@ -72,7 +66,7 @@
       {#each heads as h (h.rev)}
         <button class="side" onclick={() => keep(h)}>
           <span class="who">{h.lastEditor}</span>
-          <span class="text">{bodyText(h)}</span>
+          <span class="text">{commentTextOf(h) ?? "(empty)"}</span>
         </button>
       {/each}
     {:else}

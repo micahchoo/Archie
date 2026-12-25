@@ -20,6 +20,7 @@
 // view-state atom — they are pure projections of `notes` + `currentReadings` — so folding them in would
 // only drag the whole notes-derivation chain into this store for zero coupling gain. What the marginalia
 // rail actually couples to is `selected` / `hoverNote` (it DRIVES them), and those live here.
+import { canvasIdFor } from "@render/core";
 import type { ExhibitMeta } from "./store.js";
 import type { DrawTool } from "@render/mount";
 import { LIBRARY, type Place } from "./place.js";
@@ -64,7 +65,7 @@ export function createViewState(deps: ViewStateDeps) {
   const OBJECTS = $derived(currentExhibit?.objects ?? []);
   const current = $derived(OBJECTS.find((o) => o.id === s.currentObjectId) ?? OBJECTS[0]);
   const currentObjectIndex = $derived(OBJECTS.findIndex((o) => o.id === s.currentObjectId));
-  const canvasId = $derived(`${deps.baseUrl}${s.currentSlug}/canvas/${s.currentObjectId}`);
+  const canvasId = $derived(canvasIdFor(deps.baseUrl, s.currentSlug, s.currentObjectId));
   // The current place is a pure function of the view triple (ADR-0024 #6): modals/panels/selections can never
   // leak into the URL because currentPlace reads ONLY view/slug/object.
   const currentPlace = $derived<Place>(
@@ -109,7 +110,7 @@ export function createViewState(deps: ViewStateDeps) {
     get canvasId(): string { return canvasId; },
     get currentPlace(): Place { return currentPlace; },
     /** Canvas IRI for an object of the CURRENT exhibit (matches publishLibrary's grammar per slug). */
-    canvasIdOf(objId: string): string { return `${deps.baseUrl}${s.currentSlug}/canvas/${objId}`; },
+    canvasIdOf(objId: string): string { return canvasIdFor(deps.baseUrl, s.currentSlug, objId); },
     // — transitions —
     switchObject,
   };

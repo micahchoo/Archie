@@ -17,8 +17,6 @@ name: Acceptance harness (capped)
 # deliberately, never on every PR.
 #
 # NOT wired here, with reasons:
-#   probe-dom.mjs — a debug probe for the drive's region search, not an assertion; its overlay
-#     evidence (regions by t+300 ms) is subsumed by the drive's region + real-click rows.
 #   sink.mjs / harness.mjs — libraries with no CLI; they execute inside every page-driven step.
 on:
   workflow_dispatch:
@@ -80,7 +78,7 @@ jobs:
 
       # The six real masters gen-corpus derives the corpus from (Yale IIIF / LOC / Wikimedia).
       # Cached so only the FIRST dispatch pays the download; a master URL that rots is replaced in
-      # BOTH scripts/perf/webptierrun.mjs and gen-corpus.mjs — bump the key when that happens.
+      # scripts/lib/masters.mjs — bump the key when that happens.
       - name: Cache the six source masters
         uses: actions/cache@v4
         with:

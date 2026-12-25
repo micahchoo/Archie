@@ -14,7 +14,7 @@ import OpenSeadragon from "openseadragon";
 import { createOSDAnnotator, W3CImageFormat, UserSelectAction } from "@annotorious/openseadragon";
 import type { ImageAnnotation, W3CImageAnnotation, DrawingStyle, DrawingStyleExpression } from "@annotorious/openseadragon";
 import { mountPlugin } from "@annotorious/plugin-tools";
-import { resolveTileSource, isDegenerateSelectorValue, selectorBBox, regionPixelRect } from "@render/core";
+import { resolveTileSource, isDegenerateSelectorValue, selectorBBox, regionPixelRect, zoomBand } from "@render/core";
 import { dispatchFitBounds, applyFitBounds, clampViewportToRegion, type ViewportLike, type ClampViewportLike } from "./fitbounds.js";
 import { openOsdViewer, type NativeFetch } from "./osd-open.js";
 import { createFrameOverlay } from "./frame-overlay.js";
@@ -22,17 +22,9 @@ import { createSelectionHalo } from "./selection-halo.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
-import { zoomBand } from "./zoom-band.js";
 import { imageToNavigatorPixel, type NavigatorDot } from "./marker-dots.js";
 import type { W3CSelector, TileSourceDescriptor, AnnotationLike } from "@render/core";
 import type { MountSurface, SelectionId, FrameOverlay, MarkerStyle } from "./surface.js";
-
-// The native-fetch escape hatch + tile-source resolver moved to osd-open.ts (the ONE OSD
-// construction home); re-exported here so every existing importer — index.ts, mount-fetch.test.ts —
-// keeps resolving them from "./mount.js".
-export { resolveOsdTileSources, type NativeFetch } from "./osd-open.js";
-
-/** Plain fit (no sidebar reservation) — used when the adapter supplies no fit options. */
 
 export interface MountOptions {
   /** Image URL or IIIF source to LOAD into the viewer (classified by resolveTileSource — ADR-0004). */
@@ -304,7 +296,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   // The navigator re-lays-out on viewer resize; note dots are otherwise static (whole-image map).
   viewer.addHandler("resize", renderNavDots);
 
-  // Shared rect math for markerScreenRect(s): selector bbox in image px → viewer-element coords +
+  // Rect math for markerScreenRects: selector bbox in image px → viewer-element coords +
   // the container's page offset, so a position:fixed anchor works regardless of layout (ADR-0006).
   const rectFromSelectorValue = (
     v: string | undefined,
@@ -390,21 +382,10 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     setDrawingTool(tool) {
       annotator.setDrawingTool(tool);
     },
-    markerScreenRect(id) {
-      // Compute from the PUBLIC annotation list + core geometry (NOT Annotorious internals — that store
-      // lookup proved fragile). Find the W3C annotation by id, take its selector bbox (rect or polygon via
-      // core selectorBBox), convert image px → VIEWPORT px (element coords + the OSD container's page offset)
-      // so a position:fixed popover anchors to the marker regardless of layout (ADR-0006).
-      try {
-        const anns = annotator.getAnnotations() as Array<{ id?: string; target?: { selector?: { value?: string } } }>;
-        return rectFromSelectorValue(anns.find((a) => a.id === id)?.target?.selector?.value, viewer.element.getBoundingClientRect());
-      } catch {
-        return null;
-      }
-    },
     markerScreenRects(ids) {
       // Cut A (worklist 2.1): the marginalia layout's per-frame input — ONE offset read + ONE pass
-      // over the public annotation list for ALL requested markers. Unresolvable ids stay null.
+      // over the PUBLIC annotation list (NOT Annotorious internals — that store lookup proved fragile)
+      // for ALL requested markers. Unresolvable ids stay null.
       const out: Record<string, { left: number; top: number; right: number; bottom: number } | null> = {};
       for (const id of ids) out[id] = null;
       if (ids.length === 0) return out;
@@ -416,7 +397,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
           if (a.id === undefined || !want.has(a.id)) continue;
           out[a.id] = rectFromSelectorValue(a.target?.selector?.value, o);
         }
-      } catch { /* leave the nulls — same degrade contract as markerScreenRect */ }
+      } catch { /* leave the nulls: an unresolvable marker degrades to null */ }
       return out;
     },
     onViewportChange(cb) {

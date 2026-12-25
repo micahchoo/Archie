@@ -9,9 +9,7 @@
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts, save-queue.svelte.ts): the $state container
 // is never reassigned, so reads stay live across modules/components. Same localStorage
 // try/catch idiom as App.svelte's FIRST_ADD_KEY — private mode / disabled storage just means the
-// preference resets to default next load, never an error — now via persisted.ts's persistedFlag /
-// persistedString / safeGet / safeSet / safeRemove (Archie-3148). The rune $state SHAPE stays exactly
-// as it was: persisted.ts is wrapped INSIDE this singleton, not used to replace the reactivity.
+// preference resets to default next load, never an error (see persisted.ts).
 import { persistedFlag, persistedString, safeGet, safeSet, safeRemove } from "./persisted.js";
 
 // Overview mode: the exhibit overview's Grid/List switch. The old spatial-canvas mode (pan/zoom over a
@@ -75,7 +73,7 @@ const s = $state<{ overviewMode: OverviewMode; overviewDensity: OverviewDensity;
   inspectorWidth: loadInspectorWidth(),
 });
 
-/** The exhibit overview's Canvas/List mode + the library's Exhibits/All-images lens + the editor's
+/** The exhibit overview's Grid/List mode and grid density + the library's Exhibits/All-images lens + the editor's
  *  filmstrip-collapsed and inspector-width — persisted, last-set wins, shared across every component that
  *  reads/writes them (one preference, not per-slug). */
 export const viewPrefs = {

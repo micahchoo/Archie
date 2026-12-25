@@ -1,12 +1,8 @@
 // The Filesystem seam (ADR-0003 storage row / Q-5 source-before-projection; spike-0001
 // module 3, CLEAN-LIFT from anvil storage/backends/types.ts).
 //
-// This is the SOURCE interface; its backends are the thin projections. Per the
-// source-before-projection rule the seam is declared FIRST (Phase 0) and the three
-// backends are built behind it in Phase 2:
-//   - FsaFilesystem      — Chromium folder (the git / GH-Pages on-ramp; autosave in place)
-//   - DownloadFilesystem — non-Chromium (OPFS working copy + zip IS the canonical file)
-//   - (OPFS ephemeral)   — Playground working store
+// This is the SOURCE interface; its backends live beside this file (memory, zip, zip-stream, fsa,
+// tauri, node, http) and conformance.ts is the contract they share.
 // The user-facing model is ONLY Playground vs Project; capability never leaks to the user.
 //
 // Names are Fs-prefixed to avoid shadowing the DOM `File` / `Directory` globals.

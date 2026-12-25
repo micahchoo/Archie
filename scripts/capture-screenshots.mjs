@@ -102,7 +102,7 @@ async function captureViewer(browser, viewport) {
   const pages = [
     ["viewer-home", `${VIEWER}/`],
     ["viewer-voynich", `${VIEWER}/voynich`],
-    // The bidar exhibit was sunset 2026-06-09 (.gitignore §"bidar example"); geo-map is the
+    // The bidar exhibit was sunset 2026-06-09; geo-map is the
     // live geo/map demo in the published sample tree.
     ["viewer-geo-map", `${VIEWER}/geo-map`],
   ];

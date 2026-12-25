@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLinkIndex, resolveLink, resolveViewerLink, citedExhibitSlug, validateLink, encodeLinkRef, parseLinkRef, rewriteArchieLinks, remapArchieRefs, type LinkTarget } from "./link.js";
+import { buildLinkIndex, resolveLink, resolveViewerLink, validateLink, encodeLinkRef, parseLinkRef, rewriteArchieLinks, remapArchieRefs, type LinkTarget } from "./link.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId } from "../wadm/brand.js";
 import type { AnnotationLog } from "../wadm/types.js";
@@ -47,25 +47,6 @@ describe("resolveViewerLink — cite projection to the single-shell Viewer route
   it("degrades to the durable static-archival anchor when no viewer is configured", () => {
     expect(resolveViewerLink({ exhibitSlug: "main", noteLogicalId: n2.logicalId }, { dataBase: "https://host/lib/" })).toBe(`https://host/lib/main/index.html#note-${n2.logicalId}`);
     expect(resolveViewerLink({ exhibitSlug: "main", rangeId: "sec-3" }, { dataBase: "https://host/lib/" })).toBe("https://host/lib/main/index.html");
-  });
-});
-
-describe("citedExhibitSlug — detect an EXHIBIT cite (for the viewer cite-card), both grammars", () => {
-  const known = new Set(["voynich", "bidar"]);
-  it("returns the slug for a live viewer-route exhibit cite", () => {
-    expect(citedExhibitSlug("https://h/Archie/viewer/#/bidar", known)).toBe("bidar");
-  });
-  it("returns the slug for the static-archival fallback form", () => {
-    expect(citedExhibitSlug("https://h/lib/bidar/index.html", known)).toBe("bidar");
-    expect(citedExhibitSlug("https://h/lib/bidar/", known)).toBe("bidar");
-  });
-  it("returns null for a NOTE cite (has the /a/ segment)", () => {
-    expect(citedExhibitSlug("https://h/Archie/viewer/#/bidar/a/n3", known)).toBeNull();
-  });
-  it("returns null for an unknown slug or a plain external link", () => {
-    expect(citedExhibitSlug("https://h/Archie/viewer/#/ghost", known)).toBeNull();
-    expect(citedExhibitSlug("https://example.org/article", known)).toBeNull();
-    expect(citedExhibitSlug("https://example.org/ghost/index.html", known)).toBeNull();
   });
 });
 

@@ -1,13 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-// localStorage is stubbed (node env) — same idiom as binding.test.ts.
 import { hintSeen, markHintSeen } from "./canvas-first-use.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
 
-const store = new Map<string, string>();
-vi.stubGlobal("localStorage", {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => void store.set(k, v),
-  removeItem: (k: string) => void store.delete(k),
-});
+const store = stubLocalStorage();
 
 beforeEach(() => store.clear());
 
@@ -35,12 +30,5 @@ describe("canvas-first-use — private-mode tolerance", () => {
     expect(() => hintSeen()).not.toThrow();
     expect(hintSeen()).toBe(false); // treated as never-seen — cue simply re-shows, harmless
     expect(() => markHintSeen()).not.toThrow();
-
-    // restore the working stub for any later test in this file
-    vi.stubGlobal("localStorage", {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-      removeItem: (k: string) => void store.delete(k),
-    });
   });
 });

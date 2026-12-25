@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { forkExample } from "./fork-example.js";
 
 // THE HOME CARD (Q-15) — the return visit, driven.
 //
@@ -7,11 +8,9 @@ import { test, expect, type Page } from "@playwright/test";
 // disowns the home rather than merely navigating away from it.
 //
 // Driven rather than unit-tested because every one of those is prop WIRING and routing, which
-// svelte-check is structurally blind to (.claude/rules/svelte-no-typecheck-net.md) and which the
+// svelte-check is structurally blind to (.claude/rules/two-typescript-compilers.md) and which the
 // studio suite has no mount harness for.
 
-const TEMPLATE_HASH = "#/voynich-rosettes/o/ex-voynich.o9";
-const COPY_HASH = "#/voynich-rosettes-copy/o/ex-voynich.o9";
 const IDENTITY_KEY = "archie.displayName.v1";
 // The key `deploy/remembered.ts` writes. Hard-coded rather than imported: this file runs in Node
 // against a built app, and a drifted key must show up as a RED test here, not as a silent skip.
@@ -41,13 +40,8 @@ async function seedHome(page: Page, publishedAt: number | null) {
 }
 
 async function openPublishOnAFork(page: Page) {
-  await page.goto(`/studio/${TEMPLATE_HASH}`);
-  await page.getByRole("button", { name: /^Keep a copy$/i }).click();
-  await expect(page).toHaveURL(/voynich-rosettes-copy/);
-  await page.goto(`/studio/${COPY_HASH}`);
+  await forkExample(page);
   await page.locator(".publish-signal").click();
-  const skip = page.getByRole("button", { name: /skip for now/i });
-  if (await skip.isVisible().catch(() => false)) await skip.click();
   return page.getByRole("dialog", { name: "Publish" });
 }
 

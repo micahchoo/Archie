@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { trackErrors } from "./track-errors.js";
 
 // Core-loop gate (Archie-c9ac). Drives the REAL Studio App through a real browser to prove the
 // author's central path end-to-end: CREATE a note → it AUTOSAVES to OPFS (survives a reload) →
@@ -14,16 +15,16 @@ import { join } from "node:path";
 // WHAT THIS SUITE PROVES, and what it deliberately cannot (studio-only config — the Astro Viewer is
 // NOT booted here; see e2e/playwright.config.ts, "Scoped to apps/studio only"):
 //   ✔ create   — a note is authored via the canvas new-note tool strip (the "Whole image" tool,
-//                App.svelte:2271 → createWholeObjectNote). NOT a freehand PixiJS-canvas draw: the seed
+//                App.svelte → createWholeObjectNote). NOT a freehand PixiJS-canvas draw: the seed
 //                objects all stream from REMOTE IIIF (seed-data.ts — no local/bundled image), so the
 //                OSD/Annotorious/PixiJS canvas cannot mount deterministically headless-offline, and a
 //                synthetic draw on a WebGL surface is inherently flaky. The whole-object tool is the
-//                same createNote seam a box/outline draw lands on (App.svelte:1384-1440), minus the
+//                same createNote seam a box/outline draw lands on (App.svelte), minus the
 //                non-deterministic gesture — determinism over breadth, per the ticket.
 //   ✔ autosave — proven by RELOAD PERSISTENCE (the strongest proof): the note is read back from OPFS
 //                after a full page reload, on a SAVED exhibit. Seed exhibits are templates that never
 //                bind an OPFS annotation dir (exhibit-session.svelte.ts — save() early-returns on a
-//                template), so the suite first forks one via "Keep a copy" (App.svelte:864 keepCopy)
+//                template), so the suite first forks one via "Keep a copy" (App.svelte keepCopy)
 //                into a user-owned exhibit that persists.
 //   ✔ publish  — the in-browser .zip destination (Publish.svelte's one-flow chooser → ondownload=
 //                publish-flows `download`). It flushes the exhibit and builds the site projection
@@ -37,30 +38,17 @@ import { join } from "node:path";
 //
 // Fixtures (verified in apps/studio/src/seed-data.ts + voynich.ts): the bundled example "The Rosettes",
 // slug `voynich-rosettes`, is a SINGLE-object template exhibit whose one object is `o9`. "Keep a copy"
-// forks it to the deterministic slug `voynich-rosettes-copy` (App.svelte:869), carrying object ids.
+// forks it to the deterministic slug `voynich-rosettes-copy` (App.svelte keepCopy), carrying object ids.
 const TEMPLATE_SLUG = "voynich-rosettes";
 const OBJ = "ex-voynich.o9";
 const COPY_SLUG = "voynich-rosettes-copy";
-const IDENTITY_KEY = "archie.displayName.v1"; // App.svelte:102 — pre-seed to skip the identity prompt.
+const IDENTITY_KEY = "archie.displayName.v1"; // App.svelte IDENTITY_KEY — pre-seed to skip the identity prompt.
 
 const editorHash = (slug: string) => `#/${slug}/o/${OBJ}`;
 
-// Remote-resource console noise: the seed objects stream folios from a remote IIIF service, so
-// tile/CORS/4xx failures are EXPECTED in a headless run and are NOT app faults. Same filter posture as
-// navigation.spec.ts. (This suite never depends on those loads succeeding — the whole-object note tool
-// and the publish path are independent of whether the canvas image mounted.)
-const RESOURCE_NOISE =
-  /Failed to load resource|net::ERR|ERR_|status of 4|status of 5|IIIF|openseadragon|CORS|Content Security|favicon|preload|Couldn't load this media/i;
-
-function trackErrors(page: Page) {
-  const pageErrors: string[] = [];
-  const consoleErrors: string[] = [];
-  page.on("pageerror", (e) => pageErrors.push(e.message));
-  page.on("console", (m) => {
-    if (m.type() === "error" && !RESOURCE_NOISE.test(m.text())) consoleErrors.push(m.text());
-  });
-  return { pageErrors, consoleErrors };
-}
+// This suite never depends on the remote image loading: the whole-object note tool and the publish
+// path are independent of whether the canvas image mounted. So the canvas's own load failure is noise.
+const CANVAS_LOAD_NOISE = /Couldn't load this media/i;
 
 // --- Screen markers (role/label, mirroring navigation.spec.ts) ---
 const marker = (page: Page) => ({
@@ -74,7 +62,7 @@ const marker = (page: Page) => ({
   // (`.note-editor-region#note-editor-<logicalId>`); the Comment field is its FIRST textbox
   // (NoteEditor.svelte:92, before Tags/Reading) — role + structural scope, no brittle text match.
   commentBox: page.locator(".note-editor-region").getByRole("textbox").first(),
-  // "← Overview" (App.svelte:1946 backToOverview) — leaving the editor runs an awaited save() that
+  // "← Overview" (App.svelte backToOverview) — leaving the editor runs an awaited save() that
   // flushes the current exhibit's edits to OPFS synchronously (exhibit-session.svelte.ts save()).
   overviewBack: page.getByRole("button", { name: "Overview", exact: true }),
   overviewGroup: page.getByRole("group", { name: "Overview mode" }),
@@ -131,7 +119,7 @@ async function forkToSavedEditor(page: Page) {
 async function authorNote(page: Page, body: string) {
   const m = marker(page);
   await m.wholeImageTool.click();
-  // Creating selects the note, which auto-opens its in-place editor (App.svelte:971 selected→editing).
+  // Creating selects the note, which auto-opens its in-place editor (App.svelte selected→editing).
   await expect(m.commentBox).toBeVisible();
   await m.commentBox.fill(body);
   await m.commentBox.blur(); // <textarea> commits on change/blur → applyForm → editNote
@@ -144,7 +132,7 @@ test.describe("Studio core loop: create → autosave → publish (Archie-c9ac)",
   });
 
   test("1. authored note autosaves to OPFS and survives a full reload", async ({ page }) => {
-    const errs = trackErrors(page);
+    const errs = trackErrors(page, CANVAS_LOAD_NOISE);
     const body = `E2E autosave note ${crypto.randomUUID()}`;
 
     await bootClean(page);
@@ -167,7 +155,7 @@ test.describe("Studio core loop: create → autosave → publish (Archie-c9ac)",
   });
 
   test("2. local publish carries the authored note into the published .archie.zip", async ({ page }) => {
-    const errs = trackErrors(page);
+    const errs = trackErrors(page, CANVAS_LOAD_NOISE);
     const body = `E2E publish note ${crypto.randomUUID()}`;
 
     await bootClean(page);

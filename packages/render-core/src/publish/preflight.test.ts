@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { MemoryFilesystem } from "../fs/memory.js";
+import { seedWritableFs, type SeedFiles } from "../fs/conformance.js";
 import {
   preflightTree, rightsCoverage, rightsCoverageFinding, blocksPublish, looksLikeLfsPointer,
   REPO_SIZE_SOFT_LIMIT_BYTES,
@@ -12,20 +13,7 @@ oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393
 size 12345
 `;
 
-async function tree(files: Record<string, string | Uint8Array>): Promise<MemoryFilesystem> {
-  const fs = new MemoryFilesystem();
-  for (const [path, body] of Object.entries(files)) {
-    const segs = path.split("/");
-    let dir = await fs.root();
-    for (const seg of segs.slice(0, -1)) dir = await dir.getDirectory(seg, { create: true });
-    const file = await dir.getFile(segs[segs.length - 1]!, { create: true });
-    const w = await file.writable();
-    const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
-    await w.write(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
-    await w.close();
-  }
-  return fs;
-}
+const tree = (files: SeedFiles) => seedWritableFs(new MemoryFilesystem(), files);
 
 describe("looksLikeLfsPointer", () => {
   it("recognises a real pointer", () => {

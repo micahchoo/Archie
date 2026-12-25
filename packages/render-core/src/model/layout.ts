@@ -1,4 +1,4 @@
-// Layout resolution (CONTEXT §Layout v1: Single + Grid + Narrative; ADR-0016 "narrative as an
+// Layout resolution (v1: Single + Grid + Narrative; ADR-0016 "narrative as an
 // emergent reading mode"). The leading surface is a PURE FUNCTION OF CONTENT — `resolveLayout`
 // always DERIVES the type (sections → narrative, multiple objects → grid, one object → single)
 // and IGNORES any author-stored `exhibit.layout` (deprecated; see model.ts). Slideshow is a Grid

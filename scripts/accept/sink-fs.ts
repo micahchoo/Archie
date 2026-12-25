@@ -24,12 +24,11 @@ function assertSafeName(name: string): void {
 export interface SinkFsStats {
   writes: number;
   writeBytes: number;
-  reads: number;
   writeMs: number;
 }
 
 export class SinkFilesystem {
-  readonly stats: SinkFsStats = { writes: 0, writeBytes: 0, reads: 0, writeMs: 0 };
+  readonly stats: SinkFsStats = { writes: 0, writeBytes: 0, writeMs: 0 };
   constructor(private readonly base: string) {}
   async root(): Promise<SinkDirectory> {
     return new SinkDirectory(this, this.base, "");
@@ -72,7 +71,6 @@ class SinkFile {
   async readable(): Promise<ArrayBuffer> {
     const r = await fetch(`${this.base}/r/${this.path}`);
     if (!r.ok) throw new Error(`no such file: ${this.path}`);
-    this.fs.stats.reads++;
     return await r.arrayBuffer();
   }
   async getFile(): Promise<File> {

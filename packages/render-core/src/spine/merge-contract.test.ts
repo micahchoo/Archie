@@ -1,14 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { append, appendNew, appendEdit, appendDelete, linearHead } from "./log.js";
 import {
-  lineage,
   ancestors,
   commonAncestor,
   headsOf,
   mergeLogs,
   classifyMerge,
   classifyLogical,
-  conflictTiebreak,
   resolveConflict,
 } from "./merge.js";
 import { projectHeads } from "./heads.js";
@@ -295,13 +293,12 @@ describe("C8 — mergeLogs algebra", () => {
 });
 
 describe("C9 — ancestry", () => {
-  it("C9: lineage walks the primary parent chain only — a merge node's secondary branch is absent", () => {
+  it("C9: a merge node's secondary branch is a proper ancestor", () => {
     const { aliceLog, bobLog, v1, v2alice, v2bob } = diverge();
     const resolved = resolveConflict(mergeLogs(aliceLog, bobLog), v1.logicalId, { lastEditor: alice, now: 4000 });
     const m = headsOf(resolved, v1.logicalId)[0]!;
     expect(m.parent).toBe(v2alice.rev); // primary = lexicographically-first (earlier now)
-    expect(lineage(resolved, m.rev)).toEqual([m.rev, v2alice.rev, v1.rev]); // v2bob NOT in the chain
-    expect(ancestors(resolved, m.rev).has(v2bob.rev)).toBe(true); // but IS a proper ancestor
+    expect(ancestors(resolved, m.rev).has(v2bob.rev)).toBe(true);
   });
 
   it("C9: commonAncestor finds a merge-base reachable only through a mergeParents edge", () => {
@@ -510,19 +507,6 @@ describe("C16 — modifiedAt is an in-card tiebreaker only", () => {
     const { aliceLog, bobLog, v2alice, v2bob } = diverge();
     expect(v2bob.modifiedAt > v2alice.modifiedAt).toBe(true);
     expect(classifyMerge(mergeLogs(aliceLog, bobLog), v2alice.rev, v2bob.rev).kind).toBe("conflict");
-  });
-
-  it("C16: conflictTiebreak prefers the later modifiedAt (a UI hint, never auto-resolution)", () => {
-    const { v2alice, v2bob } = diverge();
-    expect(conflictTiebreak(v2alice, v2bob).rev).toBe(v2bob.rev);
-    expect(conflictTiebreak(v2bob, v2alice).rev).toBe(v2bob.rev);
-  });
-
-  it("C16: on an exact modifiedAt tie, the FIRST argument wins", () => {
-    const { v2alice } = diverge();
-    const twin: AnnotationRecord = { ...v2alice, rev: mintRevId(0, () => 0.9) };
-    expect(conflictTiebreak(v2alice, twin).rev).toBe(v2alice.rev);
-    expect(conflictTiebreak(twin, v2alice).rev).toBe(twin.rev);
   });
 });
 

@@ -1,8 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-// Archie-81fa: the dialog a11y action (the focus trap shared by NoteLightbox + SearchOverlay) had zero
-// tests. This suite pins its keyboard contract in a real DOM — happy-dom PER-FILE (this docblock), so
+// Archie-81fa: pins the dialog a11y action's keyboard contract in a real DOM — happy-dom PER-FILE (this docblock), so
 // the rest of the viewer suite keeps running in plain node. No visibility stubbing is needed: happy-dom
 // gives every attached element one client rect (measured), so the action's `getClientRects().length > 0`
 // filter sees the fixture elements as visible.

@@ -1,18 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { resolve } from 'node:path';
-
-async function openLocalArticle(page: import('@playwright/test').Page) {
-  await page.goto('/studio/');
-  await page.getByRole('button', { name: /New exhibit/ }).first().click();
-  await page.getByText('From a media folder', { exact: true }).click();
-  await page.getByLabel('Choose a folder of media').setInputFiles(resolve(process.cwd(), 'public/voynich'));
-  await expect(page.getByText(/image/).first()).toBeVisible();
-  await page.getByRole('button', { name: /Create exhibit/ }).click();
-  await expect(page.getByRole('group', { name: 'Media items — reading order' })).toBeVisible({ timeout: 15000 });
-  await page.getByRole('button', { name: /^1 article$/ }).click();
-  await expect(page.getByRole('navigation', { name: 'Exhibit objects' })).toBeVisible();
-  await expect(page.locator('.canvas-plate').first()).toBeVisible({ timeout: 15000 });
-}
+import { CORE_URL } from './persisted-targets.js';
+import { openLocalArticle } from './local-article.js';
 
 async function createWholeNote(page: import('@playwright/test').Page, comment: string) {
   await page.getByRole('button', { name: /Whole image/ }).click();
@@ -86,10 +74,10 @@ test('STU-ANN-008 stacked note navigation', async ({ page }) => {
   };
   await draw('Stack first');
   await page.waitForTimeout(1200);
-  await page.evaluate(async () => {
+  await page.evaluate(async (coreUrl) => {
     const slug = location.hash.split('/')[1] ?? '';
     const store = await import('/studio/src/store.ts');
-    const core = await import('/studio/@fs/mnt/Ghar/2TA/DevStuff/Annotators/Image/Archie/packages/render-core/src/index.ts');
+    const core = await import(/* @vite-ignore */ coreUrl);
     const dir = await store.openExhibitAnnotationsDir(slug);
     if (!dir) throw new Error('stack fixture annotation directory unavailable');
     const session = await core.AnnotationSession.load(dir, 'fixture');
@@ -97,22 +85,10 @@ test('STU-ANN-008 stacked note navigation', async ({ page }) => {
     if (!first) throw new Error('stack fixture first region unavailable');
     session.createNote({ target: first.target, body: { type: 'TextualBody', value: 'Stack second' } });
     await session.save(dir);
-  });
+  }, CORE_URL);
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Stack second');
-  const storedTargets = await page.evaluate(async () => {
-    const slug = location.hash.split('/')[1] ?? '';
-    const store = await import('/studio/src/store.ts');
-    const core = await import('/studio/@fs/mnt/Ghar/2TA/DevStuff/Annotators/Image/Archie/packages/render-core/src/index.ts');
-    const dir = await store.openExhibitAnnotationsDir(slug);
-    if (!dir) return [];
-    const session = await core.AnnotationSession.load(dir, 'probe');
-    return session.notes().map((n: any) => ({ id: n.logicalId, target: n.target }));
-  });
-  console.log(JSON.stringify({ storedTargets }));
-  console.log(JSON.stringify({ stackAfterCreate: { notes: await page.getByRole('list', { name: 'Notes on this object' }).innerText(), editors: await page.locator('.note-editor-region').count() } }));
   await page.getByLabel('Notes inspector').getByRole('button', { name: /Stack first/ }).click();
-  console.log(JSON.stringify({ stackAfterSelect: { editors: await page.locator('.note-editor-region').count(), groups: await page.getByRole('group', { name: 'Stacked notes at this spot' }).count() } }));
   await expect(page.getByRole('group', { name: 'Stacked notes at this spot' })).toBeVisible();
   await page.getByRole('button', { name: 'Next note here' }).click();
   await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue('Stack second');

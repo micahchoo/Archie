@@ -13,7 +13,7 @@
 import {
   stripMarkdown, readingMarkerStyle, emphasisOf, withZoomBand, readingIdOf, zoomBand,
   isWholeObjectFor, wholeObjectFlagOf, selectorOf, selectorBBox,
-  type AnnotationSession, type AnnotationRecord, type W3CAnnotation, type Reading,
+  type AnnotationSession, type AnnotationRecord, type W3CAnnotation, type Reading, type Box,
   // Structurally identical to @render/mount's MarkerStyle (core declares the compatibility); the
   // mount's FrameOverlay is a 2-field structural type. Deliberately NOT imported from @render/mount:
   // the mount barrel statically drags OpenSeadragon, which cannot load in this package's headless
@@ -75,11 +75,8 @@ export const selHasSelector = (r: AnnotationRecord | undefined): boolean =>
 // notes list renders the same swatch (App template), so it lives here with the styling chain.
 export const BASE_MARKER = "#3A8C5D";
 
-/** A 2-D box in selector (image-pixel) space — the co-located-note geometry unit. */
-export interface Bx { x: number; y: number; w: number; h: number; }
-
 /** Overlap of two boxes as IoU ∈ [0,1] — the co-located-note predicate (≥ 0.5 = a stack). Pure. */
-export const bboxIoU = (a: Bx, b: Bx): number => {
+export const bboxIoU = (a: Box, b: Box): number => {
   const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
   const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
   const inter = ix * iy, uni = a.w * a.h + b.w * b.h - inter;
@@ -278,7 +275,7 @@ export function createEditorModel(deps: EditorModelDeps) {
   // Co-located notes — a "stack" of notes whose hitboxes overlap so much you can't separate them by
   // clicking the canvas (e.g. the cipher/hoax/abjad reading notes share one region). The note editor cycles
   // through them so every note at a spot is reachable. Overlap = bbox IoU ≥ 0.5 on the SAME object.
-  const bboxOf = (t: unknown): Bx | null => { const s = selectorOf({ target: t }); return s ? selectorBBox(s) : null; };
+  const bboxOf = (t: unknown): Box | null => { const s = selectorOf({ target: t }); return s ? selectorBBox(s) : null; };
   const coLocated = $derived.by<AnnotationRecord[]>(() => {
     if (!sel) return [];
     const sb = bboxOf(sel.target);
@@ -333,4 +330,3 @@ export function createEditorModel(deps: EditorModelDeps) {
     cycleCoLocated,
   };
 }
-export type EditorModel = ReturnType<typeof createEditorModel>;

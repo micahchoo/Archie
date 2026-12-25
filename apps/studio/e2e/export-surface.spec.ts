@@ -4,26 +4,23 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { forkExample } from "./fork-example.js";
 
 // The export surface (Archie-c367) — driven, because the thing under test is prop WIRING and hit
-// targets, which svelte-check is structurally blind to (.claude/rules/svelte-no-typecheck-net.md:
+// targets, which svelte-check is structurally blind to (.claude/rules/two-typescript-compilers.md:
 // a prop can be typed and not bound, and nothing static complains).
 //
 // The claims, one test each:
 //   1. the probe's recommendation arrives PRE-SELECTED, and it is a destination that actually fits;
 //   2. an unavailable destination is GREYED WITH ITS REASON and is NEVER silently swapped — the
 //      centrepiece, and the one red-greened by forcing `showDirectoryPicker` away;
-//   3. the quality question is asked ONLY where its answer changes something (Q-15) — the
-//      "switching quality re-states every number" half moved to export-surface.test.ts, which can
-//      drive both tiers against a probe this small fixture cannot produce;
+//   3. the quality question is asked ONLY where its answer changes something (Q-15);
 //   4. the embed snippet is on the success panel, where a URL exists — and nowhere earlier;
 //   5. "Deposit a copy" produces a real BagIt bag, and the panel says what it is.
 //
 // The fixture is the same one publish-empty.spec.ts uses: fork a seeded example with "Keep a copy",
 // which is the only way to get a publishable library without inventing one.
 
-const TEMPLATE_HASH = "#/voynich-rosettes/o/ex-voynich.o9";
-const COPY_HASH = "#/voynich-rosettes-copy/o/ex-voynich.o9";
 const IDENTITY_KEY = "archie.displayName.v1";
 
 test.setTimeout(90_000);
@@ -47,13 +44,8 @@ async function removeFolderPicker(page: Page) {
 
 /** Fork the seeded example into a real, publishable library and open the Publish surface on it. */
 async function openPublishOnAFork(page: Page) {
-  await page.goto(`/studio/${TEMPLATE_HASH}`);
-  await page.getByRole("button", { name: /^Keep a copy$/i }).click();
-  await expect(page).toHaveURL(/voynich-rosettes-copy/);
-  await page.goto(`/studio/${COPY_HASH}`);
+  await forkExample(page);
   await page.locator(".publish-signal").click();
-  const skip = page.getByRole("button", { name: /skip for now/i });
-  if (await skip.isVisible().catch(() => false)) await skip.click();
   const dialog = page.getByRole("dialog", { name: "Publish" });
   await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
   return dialog;
@@ -138,7 +130,7 @@ test("an unavailable destination is greyed WITH ITS REASON, and nothing is swapp
 test("Deposit a copy produces a real BagIt bag, and says what it is", async ({ page }) => {
   // Archie-039e shipped writeBag and its external bagit-python validation, and explicitly left the
   // Studio wiring to this ticket. `ondeposit` is a NEW PROP, and a prop can be typed and not bound
-  // with every gate green (.claude/rules/svelte-no-typecheck-net.md) — so this drives the control and
+  // with every gate green (.claude/rules/two-typescript-compilers.md) — so this drives the control and
   // reads the artifact, rather than trusting the type.
   await seedIdentity(page);
   await page.addInitScript(() => {
@@ -164,7 +156,7 @@ test("Deposit a copy produces a real BagIt bag, and says what it is", async ({ p
   // which has no marker to find in it (see `saveBagZip`).
   expect(download.suggestedFilename()).toMatch(/-bag\.zip$/);
 
-  // MEASURE THE ARTIFACT, not the exit code (.claude/rules/svelte-no-typecheck-net.md). A .zip with
+  // MEASURE THE ARTIFACT, not the exit code (.claude/rules/two-typescript-compilers.md). A .zip with
   // the right name is not a bag; RFC 8493 wants `bagit.txt`, the payload under `data/`, and a
   // checksum line per payload file.
   const dir = mkdtempSync(join(tmpdir(), "archie-bag-"));
@@ -199,17 +191,9 @@ test("Deposit a copy produces a real BagIt bag, and says what it is", async ({ p
 });
 
 test("the quality question is not asked when its answer changes nothing", async ({ page }) => {
-  // THE Q-15 CLAIM, and the inverse of what this test used to assert. The tier was a permanent
-  // top-level control on the c367 wall: asked on every publish, whether or not the two answers
-  // differed. For this fixture — a small library on GitHub Pages — archival and web both fit and both
-  // cost nothing, so the choice is between two identical outcomes and the flow does not pose it.
-  //
-  // WHAT MOVED, so nobody reads this as lost coverage: the old assertion here was "switching quality
-  // re-states every number on every row". That claim now lives in
-  // `src/export-surface.test.ts` ("rowsFor re-states every number when the tier changes"), which can
-  // exercise BOTH tiers against a probe of any size — something this fixture cannot do, since it is
-  // deliberately small enough to fit everywhere. The decision itself is pinned by `qualityMatters`'s
-  // own unit tests.
+  // Q-15: ask for quality only when the answer changes something. This small library fits GitHub Pages
+  // at both tiers for free, so the flow must not ask. Tier switching is covered in
+  // src/export-surface.test.ts, which can use a probe of any size.
   await seedIdentity(page);
   const dialog = await openPublishOnAFork(page);
 

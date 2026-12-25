@@ -1,14 +1,15 @@
 // Tauri desktop glue — the platform binding for the TauriFilesystem backend (the headless core +
 // node-bridge conformance live in @render/core fs/tauri.ts). Mirrors the headless-core / app-glue
-// split that src/binding.ts documents for the browser (FSA/zip/localStorage). This is the ONLY
-// place @tauri-apps/* is touched.
+// split that src/binding.ts documents for the browser (FSA/zip/localStorage). The filesystem,
+// dialog and http plugin bindings the app shares live here; deploy-flows, video-transcode and Publish
+// import their own Tauri modules lazily.
 //
 // The @tauri-apps/* imports are LITERAL dynamic imports: Vite bundles each as its own lazy chunk,
 // so they are resolvable inside the webview at runtime BUT are never fetched on the web (isTauri()
 // is false there, so the import() never runs). That keeps the desktop deps off the browser's hot
 // path while still letting the packaged app load them from the bundle.
 
-import { TauriFilesystem, ZipStreamFilesystem, type TauriFsBridge, type TauriDirEntry } from "@render/core";
+import { TauriFilesystem, ZipStreamFilesystem, writeAllToHandle, type TauriFsBridge, type TauriDirEntry } from "@render/core";
 import { readNativeFolderFiles, type NativeFolderResult } from "./folder-native.js";
 import type { StreamingZipTarget } from "./binding.js"; // type-only — erased, no runtime cycle
 
@@ -56,7 +57,7 @@ export async function defaultLibraryRoot(): Promise<string> {
 
 /** The OS app-data dir ITSELF (not the library subdir) — the scoped root for ephemeral staging
  *  (the video sidecar bridge stages under it; capabilities/default.json `fs:scope` covers
- *  `$APPDATA/**`). Kept here so `@tauri-apps/*` stays touched in this file only. */
+ *  `$APPDATA/**`). */
 export async function tauriAppDataDir(): Promise<string> {
   const { appDataDir } = await import("@tauri-apps/api/path");
   return appDataDir();
@@ -74,14 +75,13 @@ export async function pickTauriFolder(): Promise<string | null> {
  * (Archie-ce7a). The desktop replacement for `<input type="file" webkitdirectory>`, which WebKitGTK
  * degrades to a single-file picker — see folder-native.ts for the full why and for the memory bound.
  *
- * Lives here rather than in the dialog because this module is the ONLY place `@tauri-apps/*` is
- * touched (see the file header); folder-native.ts stays platform-free and unit-testable, and this is
+ * Lives here rather than in the dialog because this module holds the native folder picker and
+ * fs bridge; folder-native.ts stays platform-free and unit-testable, and this is
  * the three-line composition that binds it to the real bridge. Returns null when the user cancels —
  * distinct from a folder that yielded no importable media, which is `files: []`.
  *
- * Path joining is a plain "/" join, not `@tauri-apps/api/path`'s async `join`: the walker needs a
- * synchronous joiner, and forward slashes are accepted by the Rust std path handling behind
- * plugin-fs on every platform Archie targets.
+ * The walker joins paths with a plain "/", not `@tauri-apps/api/path`'s async `join`: forward slashes
+ * are accepted by the Rust std path handling behind plugin-fs on every platform Archie targets.
  */
 export async function pickAndReadTauriFolder(): Promise<NativeFolderResult | null> {
   const rootPath = await pickTauriFolder();
@@ -148,30 +148,11 @@ export async function saveTauriFile(suggestedName: string, bytes: Uint8Array): P
   return path;
 }
 
-/** The slice of a plugin-fs `FileHandle` the streaming zip sink needs (injectable for tests —
- *  the real handle comes from `fs.open`, which vitest can't reach). */
-export interface TauriFileHandleLike {
-  write(data: Uint8Array): Promise<number>;
-  close(): Promise<void>;
-}
-
-/** Drain ONE chunk fully into a plugin-fs handle. `FileHandle.write` follows the POSIX contract —
- *  it may commit FEWER bytes than given and returns how many — so a single bare call can silently
- *  truncate the archive; loop until the chunk is fully committed. */
-export async function writeAllToTauriHandle(fh: TauriFileHandleLike, chunk: Uint8Array): Promise<void> {
-  let off = 0;
-  while (off < chunk.byteLength) {
-    const n = await fh.write(off === 0 ? chunk : chunk.subarray(off));
-    if (n <= 0) throw new Error(`plugin-fs write made no progress at byte ${off}/${chunk.byteLength}`);
-    off += n;
-  }
-}
-
 /**
  * Desktop streaming `.archie.zip` save — the Tauri analogue of the browser `openStreamingZipSave`
- * (SCALE #1): native Save dialog → plugin-fs `open()` → each published file streams through the
- * fflate zip into the handle and is released, so a full-media export runs in bounded memory instead
- * of tripping the eager path's 1 GiB assembly ceiling. `null` = the user cancelled the dialog.
+ * (SCALE #1): native Save dialog → plugin-fs `open()` → each published file streams through
+ * ZipStreamFilesystem into the handle and is released, so a full-media export runs in
+ * bounded memory instead of tripping the eager path's 1 GiB assembly ceiling. `null` = the user cancelled the dialog.
  *
  * Deliberately streams STRAIGHT to the picked path (no temp-then-rename, unlike TauriFilesystem's
  * durable-state writes — see .claude/rules/tauri-fs-seam.md): the dialog's runtime scope grant
@@ -190,7 +171,7 @@ export async function openTauriStreamingZipSave(suggestedName: string): Promise<
   const fsp = await import("@tauri-apps/plugin-fs");
   const fh = await fsp.open(path, { write: true, create: true, truncate: true });
   const fs = new ZipStreamFilesystem({
-    write: (chunk) => writeAllToTauriHandle(fh, chunk),
+    write: (chunk) => writeAllToHandle(fh, chunk),
     close: () => fh.close(),
   });
   return {

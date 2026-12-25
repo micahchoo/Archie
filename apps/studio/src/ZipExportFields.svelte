@@ -1,12 +1,12 @@
 <!-- The control cluster every .archie.zip save surface shares: name the file, pick the exhibits.
-     Three consumers — the Publish dialog's working-copy panel, its local-publish zip fallback, and
-     the Save dialog (SaveZipDialog) — so the fields, their notes, and the opts composition live
-     here ONCE. The parent owns the bindables (name/selected), the action buttons, and the phase
-     machine; `exportOpts` composes what the flows' download/save seams take. -->
+     Two consumers — the Publish dialog's working-copy panel and the Save dialog (SaveZipDialog) —
+     so the fields, their notes, and the opts composition live here ONCE. The parent owns
+     the bindables (name/selected), the action buttons, and the phase machine; `exportOpts` composes
+     what the flows' download/save seams take. -->
 <script lang="ts">
 /**
  * @surface paper
- * @composes SaveZipDialog
+ * @composes standalone
  * @variants {compact, full}
  * @constraint {paper surface: warm tokens (--surface-paper, --ink-paper-*)}
  */

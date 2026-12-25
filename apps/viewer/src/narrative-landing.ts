@@ -4,14 +4,7 @@
 // never found — the spine fell to section 0, stranding the link-follower on the wrong prose. This pure
 // resolver scans BOTH the base notes AND every reading overlay, then maps the owning object to its
 // section index. Headless-tested; NarrativeReader consumes it for both initial arrival and re-selection.
-import type { W3CAnnotation } from "@render/core";
-import { locate } from "./note-tree.js";
-
-export interface NarrativeOwnerData {
-  annotationsByObject: Record<string, W3CAnnotation[]>;
-  /** objectId → readingId → that reading's notes (ADR-0007). */
-  readingAnnotationsByObject: Record<string, Record<string, W3CAnnotation[]>>;
-}
+import { locate, type NoteTreeData } from "./note-tree.js";
 
 /**
  * The object id that owns `noteId`, searching base pages AND per-reading pages, or null if no object
@@ -21,7 +14,7 @@ export interface NarrativeOwnerData {
 export function ownerObjectOf(
   noteId: string,
   objectIds: readonly string[],
-  data: NarrativeOwnerData,
+  data: NoteTreeData,
 ): string | null {
   return locate(noteId, data, objectIds.map((id) => ({ id })))?.objectId ?? null;
 }
@@ -35,7 +28,7 @@ export function arrivalSectionIndex(
   noteId: string | null | undefined,
   objectIds: readonly string[],
   sections: readonly { objectId: string }[],
-  data: NarrativeOwnerData,
+  data: NoteTreeData,
 ): number {
   if (!noteId) return 0;
   const ownerId = ownerObjectOf(noteId, objectIds, data);

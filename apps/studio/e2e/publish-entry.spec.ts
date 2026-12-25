@@ -1,14 +1,13 @@
 import { test, expect } from "@playwright/test";
+import { forkExample } from "./fork-example.js";
 
 // THE SPLIT ENTRY POINT (Q-15) — one header control, two verbs.
 //
 // "Publish" opens the site half (the home card, or the first-run setup); "Export a copy…" opens the
 // artifact half directly. Driven, because `intent` is a NEW PROP threaded App → publish-flows →
 // Publish.svelte, and a prop can be typed and never destructured while svelte-check reports 0/0
-// (.claude/rules/svelte-no-typecheck-net.md — that exact defect shipped a dead Cancel button once).
+// (.claude/rules/two-typescript-compilers.md — that exact defect shipped a dead Cancel button once).
 
-const TEMPLATE_HASH = "#/voynich-rosettes/o/ex-voynich.o9";
-const COPY_HASH = "#/voynich-rosettes-copy/o/ex-voynich.o9";
 const IDENTITY_KEY = "archie.displayName.v1";
 
 test.setTimeout(90_000);
@@ -17,10 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript((key) => {
     try { localStorage.setItem(key, "E2E Tester"); } catch { /* private mode */ }
   }, IDENTITY_KEY);
-  await page.goto(`/studio/${TEMPLATE_HASH}`);
-  await page.getByRole("button", { name: /^Keep a copy$/i }).click();
-  await expect(page).toHaveURL(/voynich-rosettes-copy/);
-  await page.goto(`/studio/${COPY_HASH}`);
+  await forkExample(page);
 });
 
 test("Export a copy… opens the artifact half directly", async ({ page }) => {

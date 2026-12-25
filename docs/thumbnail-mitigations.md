@@ -136,7 +136,7 @@ source → the existing honest placeholder/label cover. No request is added on t
 happy path and no derive goes async. The ONE definition (the ADR-0013 point above)
 is `thumbnailCandidates` in `packages/render-core/src/iiif/thumb-fallback.ts`
 (exported via the `@render/core` barrel), consumed by both grid surfaces:
-`apps/viewer/src/lib/media-thumb.ts` `thumbSrcChain` → `MediaThumbnail.svelte`
+`apps/viewer/src/components/MediaThumbnail.svelte`
 (attempt-indexed `onerror` stepping), and the embed's
 `packages/archie-viewer/src/element.ts` `objectCoverHtml`/`#wireCoverFallbacks`
 (the remaining rungs ride `data-srcs`). The viewer Gallery's wall/covers need no

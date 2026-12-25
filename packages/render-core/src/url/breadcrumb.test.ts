@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { breadcrumbFor } from "./breadcrumb.js";
 
-// CONTEXT §125: Library›Exhibit, Library = the Gallery (#/), always clickable.
+// Library›Exhibit, Library = the Gallery (#/), always clickable.
 
 describe("breadcrumbFor", () => {
   it("gallery route → just the Gallery crumb", () => {

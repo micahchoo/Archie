@@ -21,8 +21,8 @@ export interface CanvasController {
 export interface ControllerOptions {
   /** Zoom to a marker when the USER selects it on the surface (reader UX). setSelected is the
    *  feedback-loop hazard the inversion guards against — fitBounds is not; it only moves the
-   *  camera. Off by default: an EDITING canvas (Studio) anchors a popover to the marker instead,
-   *  and zooming under it would be disruptive. */
+   *  camera. Off by default: on an EDITING canvas (Studio) a click selects a mark to work on, and
+   *  moving the camera under it would be disruptive. */
   zoomOnSurfaceSelect?: boolean;
 }
 

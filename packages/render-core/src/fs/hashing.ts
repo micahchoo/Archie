@@ -2,7 +2,7 @@
 // a SHA-256 of every file's bytes as it is written, keyed by the file's path relative to the root.
 //
 // WHY A DECORATOR AND NOT A HASH CALL AT EACH WRITE SITE. The published tree is written from at least
-// eight places — `writeJson`/`writeText`/`writeTilePyramid`/the asset, thumbnail and original byte
+// eight places — `writeJson`/`writeFile`/`writeTilePyramid`/the asset, thumbnail and original byte
 // passes in `publish/site.ts`, `writeTreeViewer`, and `spine/structure-persist.ts` in a different
 // module entirely. A fixity manifest's whole value is COMPLETENESS ("every payload file is listed"),
 // and a per-call-site hash makes completeness a thing a future writer must remember. Wrapping the
@@ -21,6 +21,8 @@
 // implementation; a streaming digest would need a hand-rolled SHA-256, which is a bigger claim than
 // this buys. See ledgers/PROTO-bagit-fixity-2026-07-27.md.
 
+import { concat } from "./buffered-writable.js";
+import { joinRelative } from "./flat-paths.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
 
 /** One file's fixity record: path relative to the tree root, lowercase hex SHA-256, byte length. */
@@ -28,23 +30,6 @@ export interface FixityRecord {
   path: string;
   sha256: string;
   bytes: number;
-}
-
-function join(prefix: string, name: string): string {
-  return prefix === "" ? name : `${prefix}/${name}`;
-}
-
-function concat(chunks: Uint8Array<ArrayBuffer>[]): Uint8Array<ArrayBuffer> {
-  if (chunks.length === 1) return chunks[0]!;
-  let total = 0;
-  for (const c of chunks) total += c.byteLength;
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.byteLength;
-  }
-  return out;
 }
 
 /**
@@ -112,16 +97,16 @@ class HashingDir implements FsDirectory {
   ) {}
 
   async getDirectory(name: string, opts?: { create?: boolean }): Promise<FsDirectory> {
-    return new HashingDir(await this.inner.getDirectory(name, opts), join(this.path, name), this.owner);
+    return new HashingDir(await this.inner.getDirectory(name, opts), joinRelative(this.path, name), this.owner);
   }
 
   async getFile(name: string, opts?: { create?: boolean }): Promise<FsFile> {
-    return new HashingFile(await this.inner.getFile(name, opts), join(this.path, name), this.owner);
+    return new HashingFile(await this.inner.getFile(name, opts), joinRelative(this.path, name), this.owner);
   }
 
   async remove(name: string): Promise<void> {
     await this.inner.remove(name);
-    this.owner.noteRemoved(join(this.path, name));
+    this.owner.noteRemoved(joinRelative(this.path, name));
   }
 
   entries(): AsyncIterable<{ name: string; kind: "file" | "directory" }> {
@@ -180,7 +165,7 @@ class HashingFile implements FsFile {
       },
       close: async () => {
         await inner.close();
-        const bytes = concat(chunks.length > 0 ? chunks : [new Uint8Array(0)]);
+        const bytes = concat(chunks);
         this.owner.put({ path: this.path, sha256: await sha256Hex(bytes), bytes: bytes.byteLength });
       },
     };

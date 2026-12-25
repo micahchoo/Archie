@@ -4,7 +4,7 @@
 //   • mediaFragmentOfAnnotation — read a note's t= / xywh media fragment
 //   • activeNoteIndex     — which cue is "now playing" (highlight on timeupdate)
 //   • transcriptTextOf    — a cue's / whole-track note's prose
-//   • parseTimeFragment   — the landing `t=` offset (clamped here, mirroring apps/viewer av-landing.ts)
+//   • clampSeekStart      — the landing `t=` offset, clamped to the recording
 //   • createNoteCard (./note-card) — the SANITIZED note body + media, reused verbatim
 //
 // LAZY-loaded: element.ts `await import("./av-player.js")` only when an AV object opens, so the
@@ -26,8 +26,10 @@ import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
 import {
   mediaFragmentOfAnnotation,
   activeNoteIndex,
+  formatClock,
   transcriptTextOf,
-  parseTimeFragment,
+  clampSeekStart,
+  wholeTrackNotesOf,
   type AObject,
   type W3CAnnotation,
   type TimeRange,
@@ -39,12 +41,6 @@ export interface AvCue {
   id: string;
   text: string;
   range: TimeRange;
-}
-
-/** A whole-track note (no `t=`): about the WHOLE recording — the AV analogue of the image frame-border. */
-export interface WholeTrackNote {
-  id: string;
-  text: string;
 }
 
 /** What the element hands the AV player to open one sound/video object. */
@@ -112,41 +108,8 @@ export function cuesOf(annotations: readonly W3CAnnotation[]): AvCue[] {
   return out.sort((x, y) => x.range.start - y.range.start);
 }
 
-/**
- * Whole-track notes → bare-target / non-time notes (no `t=`): they apply to the WHOLE recording.
- * PURE. Mirrors MediaPlayer's `wholeTrackNotes` derivation. Empty-text notes are dropped.
- */
-export function wholeTrackNotesOf(annotations: readonly W3CAnnotation[]): WholeTrackNote[] {
-  const out: WholeTrackNote[] = [];
-  for (const a of annotations) {
-    if (!a.id) continue;
-    const f = mediaFragmentOfAnnotation(a);
-    if (!f.time) {
-      const text = transcriptTextOf(a);
-      if (text) out.push({ id: String(a.id), text });
-    }
-  }
-  return out;
-}
-
-/** Clamp a route `t=` offset to a safe paused-seek start in `[0, dur]`. Mirrors apps/viewer
- *  av-landing.ts clampSeekStart (which lives in the Svelte app, not a shared dep) over the SAME
- *  render-core parseTimeFragment — garbage / absent → 0; dur≤0 → floor at 0 only. Never NaN/negative. */
-function clampSeekStart(t: string | null | undefined, dur: number): number {
-  if (!t) return 0;
-  const parsed = parseTimeFragment(t);
-  if (!parsed) return 0;
-  const start = parsed.start;
-  if (!Number.isFinite(dur) || dur <= 0) return Math.max(0, start);
-  return Math.max(0, Math.min(dur, start));
-}
-
-const fmt = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-
-// AV player chrome. Written against the SHARED token layer (tokens.ts) like every other module in
-// this package — the old block held the exact pre-"Verdant Clearing" literals (#f6efe9 ground,
-// #d2641e accent, #fffdfb paper, #1c1714 stage) the tokens.ts header names as the drift V9/V31/V69
-// closed; no hex remains here. The STAGE stays DELIBERATELY DARK — a media stage wants the
+// AV player chrome, written against the shared token layer (tokens.ts); no hex here.
+// The STAGE stays DELIBERATELY DARK — a media stage wants the
 // recording to be the brightest thing in it — as a SCOPED LOCAL choice over the --moss-shadow token
 // (the same deep-green stage the reader surface uses behind the OSD canvas), documented here and
 // not promoted to a global token: no other surface in this package needs a dark ground.
@@ -279,7 +242,7 @@ export function mountAvPlayer(host: HTMLElement, opts: AvPlayerOptions): AvPlaye
       btn.dataset["cue"] = c.id;
       const t = doc.createElement("span");
       t.className = "t";
-      t.textContent = fmt(c.range.start);
+      t.textContent = formatClock(c.range.start);
       const line = doc.createElement("span");
       line.className = "line";
       line.textContent = c.text;

@@ -1,14 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-// localStorage is stubbed (node env) — same idiom as binding.test.ts. reloadViewPrefsForTests re-reads
-// the module-singleton $state container from the stub so each test can prime storage first.
+// reloadViewPrefsForTests re-reads the module-singleton $state container from the localStorage stub so
+// each test can prime storage first.
 import { viewPrefs, reloadViewPrefsForTests, overviewDensityMetrics } from "./view-prefs.svelte";
+import { stubLocalStorage } from "./stub-local-storage.js";
 
-const store = new Map<string, string>();
-vi.stubGlobal("localStorage", {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => void store.set(k, v),
-  removeItem: (k: string) => void store.delete(k),
-});
+const store = stubLocalStorage();
 
 beforeEach(() => {
   store.clear();
@@ -181,13 +177,5 @@ describe("view-prefs — private-mode tolerance", () => {
     // just won't survive a reload this session (same contract as App.svelte's FIRST_ADD_KEY idiom).
     expect(viewPrefs.overviewMode).toBe("list");
     expect(viewPrefs.galleryView).toBe("wall");
-
-    // restore the working stub for any later test in this file
-    vi.stubGlobal("localStorage", {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-      removeItem: (k: string) => void store.delete(k),
-    });
-    reloadViewPrefsForTests();
   });
 });

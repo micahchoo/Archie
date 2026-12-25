@@ -5,7 +5,7 @@
 // (first entry per visit), record on dismiss, ignore-seen reopen via the legend's (i). The pure
 // gates (`wallTextFor`/`visibleReadings`) stay in reading-walltext.ts — this module holds the
 // STATE. The seen-store is injectable so the machine is headless-testable next to those rules.
-import { overlay, readingMarkerStyle, emphasisOf, selectorOf, isWholeObjectFor, wholeObjectFlagOf, type Reading, type W3CAnnotation } from "@render/core";
+import { overlay, colourByAnnotationId, readingMarkerStyle, emphasisOf, selectorOf, isWholeObjectFor, wholeObjectFlagOf, type Reading, type W3CAnnotation } from "@render/core";
 import type { MarkerStyle } from "@render/svelte";
 import { wallTextFor, wallTextSeenKey } from "./reading-walltext.js";
 
@@ -155,15 +155,8 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
   }
 
   function readingColourById(objectId: string): Record<string, string> {
-    const m: Record<string, string> = {};
     const d = deps.data();
-    if (!d) return m;
-    const byR = d.readingAnnotationsByObject[objectId] ?? {};
-    for (const r of d.readings) {
-      if (!r.colour) continue;
-      for (const a of byR[r.id] ?? []) if (a.id) m[a.id] = r.colour;
-    }
-    return m;
+    return d ? colourByAnnotationId(d.readings, d.readingAnnotationsByObject[objectId] ?? {}) : {};
   }
 
   // 1489 emphasis — id → visible annotation, built from the SAME source the canvas renders

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { geoLabelOf, geoForTarget, selectorValue } from "./geo-notes.js";
-import { geoBasemap } from "./seed-data.js";
+import { geoBasemap } from "../../viewer/fixtures/geo.js";
 import { lngLatToPixel, type AnnotationRecord, type W3CTarget } from "@render/core";
 
 // geo-notes.ts — the pure geo selector math lifted out of App.svelte. The load-bearing property is the

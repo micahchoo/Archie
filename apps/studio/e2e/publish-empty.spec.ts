@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { forkExample } from "./fork-example.js";
 
 // A library with nothing publishable in it must REFUSE and explain, not build an empty site.
 //
@@ -43,14 +44,7 @@ test("forking an example clears the refusal — the destinations come back", asy
   // The other half of the claim: the refusal is about the library's CONTENT, not a dead screen. If
   // this passed while the first test passed against a permanently-disabled chooser, the feature would
   // be indistinguishable from "publish is broken".
-  await page.goto(`/studio/${HASH_EDITOR}`);
-  await page.getByRole("button", { name: /^keep a copy$/i }).click();
-  await expect(page).toHaveURL(/voynich-rosettes-copy/);
-
-  // keepCopy lands on the copy's EXHIBIT, and `.publish-signal` lives in the object-editor header
-  // (App.svelte), so step into the object. The copy carries its source's object ids verbatim
-  // (`objects: ex.objects.map((o) => ({ ...o }))`, App.svelte:931) — hence the same `ex-voynich.o9`.
-  await page.goto(`/studio/#/voynich-rosettes-copy/o/ex-voynich.o9`);
+  await forkExample(page);
   await page.locator(".publish-signal").click();
   const skip = page.getByRole("button", { name: /skip for now/i });
   if (await skip.isVisible().catch(() => false)) await skip.click();

@@ -1,37 +1,13 @@
 // P0-2/P0-3/P0-6 — createReadOnlyOverlay draws per-annotation region shapes as DOM-SVG overlays
 // (createElementNS only), hit-tests them to onSelect, and labels them for a11y. happy-dom gives a
-// real createElementNS; a fake viewer (donor: frame-overlay.test.ts:10-28) captures overlays/removed/
+// real createElementNS; a fake viewer (fake-overlay-viewer.ts) captures overlays/removed/
 // openHandlers + a fake viewport. No live OSD (memory: leave real-render visuals to the human).
 // Phase 6: the fake drives the ONE shared duck type (overlay-core.ts) the lifecycle now owns.
 import { describe, it, expect, vi } from "vitest";
 import { createReadOnlyOverlay } from "./read-overlay.js";
 import type { OverlayShapeStyle } from "./read-overlay.js";
-import type { OverlayViewerLike } from "./overlay-core.js";
+import { fakeViewer } from "./fake-overlay-viewer.js";
 import type { W3CAnnotation } from "@render/core";
-
-type Overlay = { element: SVGElement | HTMLElement; location: unknown };
-
-function fakeViewer(opts: { hasItem?: boolean } = {}): OverlayViewerLike & {
-  overlays: Overlay[];
-  removed: (SVGElement | HTMLElement)[];
-  openHandlers: (() => void)[];
-} {
-  const overlays: Overlay[] = [];
-  const removed: (SVGElement | HTMLElement)[] = [];
-  const openHandlers: (() => void)[] = [];
-  const hasItem = opts.hasItem ?? true;
-  return {
-    overlays,
-    removed,
-    openHandlers,
-    addOverlay: (o) => overlays.push(o as Overlay),
-    removeOverlay: (el) => removed.push(el),
-    world: { getItemAt: () => (hasItem ? { getBounds: () => ({ x: 0, y: 0, width: 1, height: 1 }) } : undefined) },
-    // Identity rect — the gate.test.ts idiom (imageToViewportRectangle(x,y,w,h) → {x,y,w,h}).
-    viewport: { imageToViewportRectangle: (x, y, w, h) => ({ x, y, w, h }) },
-    addOnceHandler: (name, handler) => { if (name === "open") openHandlers.push(handler); },
-  };
-}
 
 const rectAnn = (id: string, value = "xywh=pixel:100,50,200,80"): W3CAnnotation =>
   ({ id, target: { type: "SpecificResource", source: "c1", selector: { type: "FragmentSelector", value } } }) as unknown as W3CAnnotation;
@@ -368,21 +344,6 @@ describe("createReadOnlyOverlay — explicit focus-visible ring (Archie-09a0)", 
       svg.focus();
       expect(svg.style.outline).not.toBe("");
       expect(svg.style.boxShadow).not.toBe("");
-    } finally {
-      svg.remove();
-    }
-  });
-
-  it("blur clears the explicit ring", () => {
-    const v = fakeViewer();
-    createReadOnlyOverlay(v).setAnnotations([rectAnn("r")]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    document.body.appendChild(svg);
-    try {
-      svg.focus();
-      svg.blur();
-      expect(svg.style.outline).toBe("");
-      expect(svg.style.boxShadow).toBe("");
     } finally {
       svg.remove();
     }

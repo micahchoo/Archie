@@ -130,8 +130,7 @@ export function folderGroupCount<T extends PickedFile>(files: T[]): number {
  *  subfolder segment so a downstream `planFolderImportGroups` call groups everything under one
  *  loose/root key, same as if the folder had no subfolders at all. Pure: `File.webkitRelativePath`
  *  is a live browser property this DOM-free module can't set directly — callers apply the returned
- *  paths to real File objects (see ingest-flows.test.ts's `Object.assign(file,
- *  { webkitRelativePath })` fixture pattern for the same technique, reused by CreateExhibitDialog). */
+ *  paths to real File objects with withRelativePath (webkit-relative-path.ts). */
 export function flattenedRelativePaths<T extends PickedFile>(files: T[]): string[] {
   const root = folderNameFrom(files);
   return files.map((f) => {

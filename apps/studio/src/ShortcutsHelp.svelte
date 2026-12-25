@@ -12,40 +12,38 @@
   // itself arrives through App's global keydown → modality.handleEsc (the ? key also toggles it there).
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
-  let { open, onclose }: { open: boolean; onclose: () => void } = $props();
+  let { onclose }: { onclose: () => void } = $props();
 
   const byGroup = (g: Shortcut["group"]) => SHORTCUTS.filter((s) => s.group === g);
   // Split a display string ("[ ]", "← →", "⌘S") into its individual key caps.
   const caps = (keys: string) => keys.split(" ").filter(Boolean);
 </script>
 
-{#if open}
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabindex="-1"
-      use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
-      <header>
-        <h2>Keyboard shortcuts</h2>
-        <button class="close" onclick={onclose} aria-label="Close">✕</button>
-      </header>
-      <div class="groups">
-        {#each SHORTCUT_GROUPS as g}
-          <section>
-            <h3>{g}</h3>
-            <dl>
-              {#each byGroup(g) as s}
-                <div class="row">
-                  <dt>{#each caps(s.keys) as c}<kbd>{c}</kbd>{/each}</dt>
-                  <dd>{s.label}</dd>
-                </div>
-              {/each}
-            </dl>
-          </section>
-        {/each}
-      </div>
-      <p class="foot">Press <kbd>?</kbd> or <kbd>Esc</kbd> to close.</p>
+<div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabindex="-1"
+    use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
+    <header>
+      <h2>Keyboard shortcuts</h2>
+      <button class="close" onclick={onclose} aria-label="Close">✕</button>
+    </header>
+    <div class="groups">
+      {#each SHORTCUT_GROUPS as g}
+        <section>
+          <h3>{g}</h3>
+          <dl>
+            {#each byGroup(g) as s}
+              <div class="row">
+                <dt>{#each caps(s.keys) as c}<kbd>{c}</kbd>{/each}</dt>
+                <dd>{s.label}</dd>
+              </div>
+            {/each}
+          </dl>
+        </section>
+      {/each}
     </div>
+    <p class="foot">Press <kbd>?</kbd> or <kbd>Esc</kbd> to close.</p>
   </div>
-{/if}
+</div>
 
 <style>
   /* Soft Static cheat-sheet — warm paper card floating over a hazy warm scrim. */

@@ -15,6 +15,7 @@
   // mounted is the only one alive (the editor header and the library project bar are mutually exclusive
   // views), so one `<svelte:window onkeydown>` per live instance is exactly one live handler app-wide.
   import { computeSafetyState } from "./safety-state.svelte.js";
+  import { matches } from "./shortcuts.js";
   import type { Binding } from "@render/core";
   import type { SaveHealth } from "./save-queue.svelte.js";
 
@@ -85,7 +86,7 @@
   /** ⌘S / Ctrl+S anywhere — universal "flush now". Owns preventDefault so no mount site needs its own
    *  binding for the browser save dialog. */
   function onSaveKey(e: KeyboardEvent): void {
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "s") return;
+    if (!matches(e, "⌘S")) return;
     e.preventDefault();
     act();
   }

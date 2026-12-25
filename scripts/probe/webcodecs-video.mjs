@@ -49,10 +49,8 @@
 //
 // It needs `playwright` from the repo root's node_modules; nothing else, and no network.
 
-import { chromium } from "playwright";
 import { createServer } from "node:http";
-
-const SYSTEM_CHROMIUM = "/usr/bin/chromium-browser";
+import { launchBrowser } from "../lib/driver.mjs";
 
 /** The web-tier candidates from apps/studio/src/video-transcode.ts, plus the two audio partners.
  *  `avc1.640028` is H.264 High@4.0; `vp09.00.10.08` is VP9 Profile 0, level 1.0, 8-bit. */
@@ -85,19 +83,6 @@ const CONTAINER_SURFACE = [
   "VideoDemuxer",
 ];
 
-async function launch() {
-  try {
-    return await chromium.launch({ headless: true });
-  } catch (e) {
-    console.log(`  bundled chromium failed (${String(e.message).slice(0, 80)}); trying system chromium`);
-    return await chromium.launch({
-      headless: true,
-      executablePath: SYSTEM_CHROMIUM,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    });
-  }
-}
-
 async function main() {
   // WebCodecs is SECURE-CONTEXT ONLY, and `about:blank` is NOT one.
   //
@@ -113,7 +98,7 @@ async function main() {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;
 
-  const browser = await launch();
+  const browser = await launchBrowser();
   const page = await browser.newPage();
   await page.goto(`http://localhost:${port}/`);
 

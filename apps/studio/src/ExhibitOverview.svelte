@@ -142,7 +142,7 @@
     // this component reflects it + emits pointer intents. ---
     /** The App-owned selected object ids. */
     selection: Set<string>;
-    /** Select-mode ON = checkboxes + click-toggles + background marquee; OFF = click opens, drag pans. */
+    /** Select-mode ON = checkboxes + click-toggles + background marquee; OFF = click opens, background inert. */
     selectMode: boolean;
     /** Toggle select-mode (App owns it so the Esc ladder can exit it). */
     onselectmode: () => void;
@@ -234,8 +234,7 @@
 
   // --- Toolbar: search / sort (Phase 2). VIEW-only local $state — these never touch the canonical
   // `objects` array (sort is a view, never a reorder — plan :21). `displayObjects` folds filter→sort
-  // ONCE; both render blocks iterate it. The density "Size" slider was removed (Archie-a9fc chrome trim,
-  // W9+W12 grill): canvas plates and list rows now use ONE fixed size (the former slider midpoint). ---
+  // ONCE; both render blocks iterate it. ---
   let search = $state("");
   let sortMode = $state<"reading" | "name" | "recent">("reading");
   // Eyebrow honesty (O6): the header's last segment names the ACTIVE arrangement — "reading order" only
@@ -246,7 +245,7 @@
   // Reorder is meaningless outside canonical order — a drop index in a filtered/sorted view ≠ canonical
   // index. So drag is live ONLY in reading order with no active search; otherwise the grip/legend say why.
   // Pure predicates live in reorder-state.ts (tested headless) — this $derived is its only caller here,
-  // plus the canvas indicator, the list-mode hint, AND the list grip's title all share reorderMessage
+  // plus the grid hint, the list-mode hint, AND the list grip's title all share reorderMessage
   // below (never !reorderable / "clear search & sort" duplicated as separate, driftable copies).
   // The writer lock joins the same gate (O1): read-only makes drag/move-mode inert through the ONE
   // predicate every drag/lift path already consults, and the read-only reason rides the SAME message
@@ -259,9 +258,9 @@
   // never touched).
   const reorderMessage = $derived(canWrite ? reorderBlockedMessage(sortMode, search) : READ_ONLY_MSG);
 
-  // Archie-3b9f — "Set as reading order". Sort was deliberately scoped as a pure VIEW (:232), which
-  // left no way to say "this arrangement IS the order" without dragging ~100 plates by hand. This is
-  // the explicit COMMIT that scoping left out, and it stays explicit: nothing about changing a sort
+  // Archie-3b9f — "Set as reading order". Sort was deliberately scoped as a pure VIEW
+  // (see the toolbar comment above), which left no way to say "this arrangement IS the order" without
+  // dragging ~100 plates by hand. This is the explicit COMMIT that scoping left out, and it stays explicit: nothing about changing a sort
   // touches the canonical array, exactly as before.
   //
   // Offered only when a sort is active and NO search is filtering — a filtered view is a subset, and
@@ -307,7 +306,7 @@
 
   // Opening a media item (the plate click / dbl-click gesture the hint teaches) — first successful open
   // dismisses the hint permanently (canvas-first-use.ts). A single choke point so every open call site
-  // (plain click, dbl-click, canvas + list) shares one dismissal.
+  // (plain click, dbl-click, grid + list) shares one dismissal.
   function openPlate(id: string) {
     if (showHint) { showHint = false; markHintSeen(); }
     onopenobject(id);
@@ -497,7 +496,7 @@
   // --- Keyboard "move mode" reorder (Archie-f260, docs/research/a11y-interactions.md §1 — the WAI-ARIA APG
   // Grid pattern's rearrangeable-row grammar: the ⠿ grip toggles move mode, arrows move the row, Home/End
   // jump it to an end, Enter/Space drops, Escape cancels — the keyboard twin of the pointer drag above, and
-  // its ONLY keyboard path (canvas stays mouse/touch-primary per Archie-a9fc, so this is list-mode only).
+  // its ONLY keyboard path (grid reorder stays mouse/touch-primary per Archie-a9fc, so this is list-mode only).
   // The pure reducer + announcement grammar live in overview-move-mode.ts (headless-tested). A lift snapshots
   // the canonical order into moveState.order (the list renders THAT while lifted); arrows re-index within the
   // copy so Escape is a pure discard and only a Drop reaches onreorder — same single commit channel the drag
@@ -574,7 +573,7 @@
     if (to && listRoot?.contains(to)) return;
     cancelMove(moveState.movingId, false);
   }
-  // Exit move mode if the surface changes underneath it (mode switch to canvas, a search/sort that turns
+  // Exit move mode if the surface changes underneath it (mode switch to grid, a search/sort that turns
   // reordering off, or the lifted object disappearing) — a silent discard, never a stranded lifted row.
   $effect(() => {
     if (moveState && (mode !== "list" || !reorderable || !objects.some((o) => o.id === moveState!.movingId))) {
@@ -588,7 +587,7 @@
        DOM always (text-toggled, never {#if}-mounted) so AT reliably announces each change (some AT only
        announce a CHANGE to existing content, not a region that appears already-populated). Visually hidden. -->
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
-  <!-- Exhibit-scale header: where you are + the exhibit's reading-intent + the canvas/list switch. -->
+  <!-- Exhibit-scale header: where you are + the exhibit's reading-intent + the grid/list switch. -->
   <header>
     <button class="back" onclick={onback}><span aria-hidden="true">←</span> Exhibits</button>
     <div class="titles">
@@ -709,9 +708,10 @@
   {#if ingest}
     <div class="ingest-bar" class:settled={ingest.kind === "done"}>
       {#if ingest.kind === "running"}
-        <!-- role="status" on the TEXT row only, matching the house pattern (CreateExhibitDialog:751,
-             Publish:890): the live region announces the human sentence while <progress> carries the
-             machine-readable value, so AT reads a count it can also poll rather than a re-announced band. -->
+        <!-- role="status" on the TEXT row only, matching the house pattern (CreateExhibitDialog's
+             .import-progress, Publish's advanced-publish progress note): the live region announces
+             the human sentence while <progress> carries the machine-readable value, so AT reads a count
+             it can also poll rather than a re-announced band. -->
         <p class="ib-line" role="status">
           <span class="ib-what">Adding “{ingest.name}”…</span>
           <span class="ib-count">{ingest.index} of {ingest.total}</span>
@@ -721,7 +721,7 @@
              role="progressbar", aria-valuenow and aria-valuemax come from the platform, so there is no
              authored ARIA here to drift out of sync with `value`. This is the FIRST determinate bar in
              this codebase — every existing progress affordance is a ring spinner + counted text, so there
-             was no internal geometry to match, only the accent/track pairing (App.svelte:2971). -->
+             was no internal geometry to match, only the accent/track pairing (Spinner.svelte). -->
         <progress class="ib-track" value={ingest.done} max={ingest.total}></progress>
       {:else if ingest.kind === "preparing"}
         <!-- Total not known yet — the silent discovery phases (manifest fetch, collection walk, EXIF
@@ -734,7 +734,7 @@
       {:else}
         <!-- Settled. The band PERSISTS rather than vanishing: importStatus alone has no terminal state, so
              a bar that simply disappeared would leave someone who looked away during a 400-file import
-             with no idea whether it worked. Dismissed by hand, like the status strip's note (App:2188). -->
+             with no idea whether it worked. Dismissed by hand, like the status strip's note (App's .ss-note-x). -->
         <p class="ib-line" role="status">
           <span class="ib-glyph" class:warn={!ingest.ok} aria-hidden="true">{ingest.ok ? "✓" : "⚠"}</span>
           <span class="ib-what">{ingest.message}</span>
@@ -846,7 +846,7 @@
               title={o.label}>
               {#if selectMode}<span class="checkbox" class:checked={selection.has(o.id)} aria-hidden="true"></span>{/if}
               <span class="order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>
-              <span class="frame" class:av={!thumb || failed.has(o.id)}>
+              <span class="frame">
                 {#if thumb && !failed.has(o.id)}<img class="img" src={thumb} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => markFailed(o.id)} />{:else}<span class="glyph" aria-hidden="true">{typeGlyph(o.mediaType)}</span>{/if}
               </span>
               <!-- Caption legibility at scale (O3): WIDTH-ADAPTIVE middle truncation keeps a filename
@@ -948,7 +948,7 @@
               title={o.label}>
               {#if selectMode}<span class="checkbox" class:checked={selection.has(o.id)} aria-hidden="true"></span>{/if}
               <span class="li-order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>
-              <span class="li-thumb" class:av={!thumbFor(o) || failed.has(o.id)}>{#if thumbFor(o) && !failed.has(o.id)}<img src={thumbFor(o)} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => markFailed(o.id)} />{:else}<span class="glyph" aria-hidden="true">{typeGlyph(o.mediaType)}</span>{/if}</span>
+              <span class="li-thumb">{#if thumbFor(o) && !failed.has(o.id)}<img src={thumbFor(o)} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => markFailed(o.id)} />{:else}<span class="glyph" aria-hidden="true">{typeGlyph(o.mediaType)}</span>{/if}</span>
               <span class="li-lbl" class:authored={!isIdentifierTitle(o.label)}>{isIdentifierTitle(o.label) ? midEllipsis(o.label, 40) : o.label}</span>
               {#if noteCountOf(o.id) > 0}<span class="li-cnt">{noteCountOf(o.id)} {noteCountOf(o.id) === 1 ? "note" : "notes"}</span>{/if}
             </button>
@@ -1012,8 +1012,7 @@
 
 <style>
   /* The exhibit at the overview scale — plates as soft warm paper on the atmospheric ground (Soft Static). */
-  /* The overview occupies the middle ~80vh band, FULL WIDTH — the canvas is fully available, not a framed
-     window. Vertically centred by .overview-stage (App). */
+  /* Full-width band, vertically centred by .overview-stage (App). */
   .overview { display: flex; flex-direction: column; height: 92vh; min-height: 36rem; width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
 
   /* Ingest band — a pinned chrome band in the same family as .narrative-strip / .toolbar: full-bleed,
@@ -1049,7 +1048,7 @@
     .ib-track::-webkit-progress-value { transition: none; }
   }
 
-  /* Narrative strip — sits between the header and the canvas; quiet, on the dark canvas ground. The invite
+  /* Narrative strip — sits between the header and the grid/list; quiet, on the dark canvas ground. The invite
      variant is a one-line CTA; the spine variant a capped, scrollable read-only list (authored elsewhere). */
   .narrative-strip { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
   .narrative-strip.spine { flex-direction: column; align-items: stretch; gap: var(--space-2); }
@@ -1079,17 +1078,16 @@
   .ns-beat-gone .ns-with { font-style: italic; }
 
   header { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
-  .back { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
-  .back:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
+  /* One quiet chip family; the saturated CTA stays rationed to "Start the narrative". */
+  .back, .chip, .tb-add { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
+  .back:hover, .chip:hover, .tb-add:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .titles .eyebrow { margin: 0; }
   .titles h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); }
   .titles .intent { margin: 4px 0 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-canvas-muted); }
   .spacer { flex: 1; }
-  .chip { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
   .chip.rights { display: inline-flex; align-items: center; gap: var(--space-1); }
   .chip.rights.set { border-color: var(--accent-2-muted); }
   .chip.rights .dot { color: var(--accent-2); font-size: 0.55rem; }
-  .chip:hover { border-color: var(--border-canvas-emphasis); color: var(--ink-canvas-primary); }
   .viewtoggle { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
   .viewtoggle button { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: 6px var(--space-3); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; } /* 6px v-pad -> 25px hit box (Fitts) */
   .viewtoggle button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -1130,7 +1128,6 @@
      absolutely-positioned replaced element keeps its intrinsic size; object-fit replaces the old
      background-size/position cover so the crop is pixel-identical. */
   .frame .img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-  .frame.av { background: var(--surface-canvas-overlay); }
   .frame .glyph { font-size: 2rem; color: var(--accent-2); }
   .caption { display: flex; flex-direction: column; gap: 2px; }
   /* Width-adaptive middle truncation (O3): the label is a nowrap flex row — the HEAD shrinks under
@@ -1227,7 +1224,7 @@
   .li-lbl { flex: 1; font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; color: var(--ink-canvas-primary); }
   .li-cnt { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-canvas-muted); }
   /* Per-row pencil (Archie-79be): a trailing quiet glyph — the shared .details-pencil (atmosphere.css)
-     look, same as the canvas plate's pencil and the LibraryHome card's. Selector outspecifies
+     look, same as the grid plate's pencil and the LibraryHome card's. Selector outspecifies
      `.list > div button` (which sets flex:1) so flex:none holds and the open-button keeps the row width;
      `.list > div button:hover` also matches this (it's a button), so transform is explicitly cancelled.
      Review fix: `.list > div .row-edit` (0,2,1) still beats the GLOBAL `.details-pencil` (0,1,0) on every
@@ -1238,8 +1235,6 @@
   .list > div .row-edit {
     flex: 0 0 auto; margin-left: var(--space-1);
     padding: 0; min-height: 0; border-radius: var(--radius-sm); color: var(--ink-canvas-secondary);
-    /* box-shadow dropped from the transition: `.details-pencil` lost its lift in Archie-1244 phase 1
-       and this variant's :hover sets none either, so there is nothing left here to animate. */
     transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease;
   }
   .list > div .row-edit:hover { color: var(--accent); border-color: var(--accent); transform: none; }
@@ -1263,10 +1258,6 @@
   .tb-select { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease, background 160ms ease; }
   .tb-select:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .tb-select.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
-  /* Persistent toolbar add (O7) — same quiet chip family as .tb-select; the saturated CTA stays rationed
-     to "Start the narrative". */
-  .tb-add { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
-  .tb-add:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
 
   /* Selection tray: a real flex child of .overview, NOT an absolute overlay. .grid-scroll/.list are flex:1,
      so its height comes out of their share; an earlier overlay version covered the last plate row. */
@@ -1317,9 +1308,6 @@
   .li-add.ro:hover { color: var(--ink-canvas-secondary); border-color: var(--border-canvas-emphasis); transform: none; }
   .tb-add.ro:hover, .tb-select.ro:hover { color: var(--ink-canvas-secondary); border-color: var(--border-canvas); }
 
-  /* Marquee rubber-band — a faint accent-tinted rectangle over the canvas while background-dragging in select-mode. */
+  /* Marquee rubber-band — a faint accent-tinted rectangle over the grid while background-dragging in select-mode. */
   .marquee { position: absolute; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: var(--accent-muted); border-radius: 2px; }
-
-  /* Visually-hidden live region (keyboard move-mode announcements) — present for AT, invisible on screen. */
-  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 </style>

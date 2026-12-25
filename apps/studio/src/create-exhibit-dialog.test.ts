@@ -218,13 +218,12 @@ function dm(id: string, opts: { label?: string; trail?: string[] } = {}): Discov
   if (opts.label !== undefined) ref.label = opts.label;
   return ref;
 }
-function traverse(manifests: DiscoveredManifest[], opts: { skips?: TraverseSkip[]; status?: "ok" | "over-manifest-cap"; manifestCount?: number } = {}): TraverseResult {
+function traverse(manifests: DiscoveredManifest[], opts: { skips?: TraverseSkip[]; status?: "ok" | "over-manifest-cap" } = {}): TraverseResult {
   return {
     status: opts.status ?? "ok",
     manifests,
     skips: opts.skips ?? [],
     docsAttempted: 1,
-    manifestCount: opts.manifestCount ?? manifests.length,
   };
 }
 function plan(title: string): ManifestPlan {
@@ -244,7 +243,7 @@ describe("routeCollectionPreview — the dialog's routing of ingest-flows' discr
     expect(routeCollectionPreview(preview)).toEqual({ kind: "error", message: "Couldn't open that link." });
   });
   it("turns an over-manifest-cap collection into a refusal naming the count — no picker", () => {
-    const preview: CollectionPreview = { kind: "collection", rootTitle: "Big", result: traverse([], { status: "over-manifest-cap", manifestCount: 1500 }) };
+    const preview: CollectionPreview = { kind: "collection", rootTitle: "Big", result: traverse(Array.from({ length: 1500 }, (_, i) => dm(`https://x/m${i}`)), { status: "over-manifest-cap" }) };
     const route = routeCollectionPreview(preview);
     expect(route.kind).toBe("over-cap");
     if (route.kind === "over-cap") expect(route.message).toContain("1500");

@@ -10,6 +10,7 @@
   // this component is just the rows. Renaming NEVER changes a reading's id — notes reference
   // readings by id; ids mint once, on add.
   import type { Reading } from "@render/core";
+  import { slugify } from "./slug.js";
 
   let { readings, palette, onchange, onadd }: {
     readings: Reading[];
@@ -34,7 +35,7 @@
     onchange(readings.map((r) => (r.id === id ? clean({ ...r, ...fields }) : r)));
 
   function mintId(name: string): string {
-    const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || `r${readings.length + 1}`;
+    const base = slugify(name, `r${readings.length + 1}`);
     let id = base, n = 2;
     while (readings.some((r) => r.id === id)) id = `${base}-${n++}`;
     return id;

@@ -28,7 +28,7 @@ export const BAKE_SCHEMA_VERSION = 1;
  * remaining consumer of legacy `archie:layers` data. It reads/strips `layers` via cast since the field
  * is no longer typed.
  */
-export function normalizeRecord(record: AnnotationRecord): AnnotationRecord {
+export function foldLayersIntoTags(record: AnnotationRecord): AnnotationRecord {
  const layers = (record as { layers?: string[] }).layers;
  if (layers === undefined || layers.length === 0) return record;
  const bodies: W3CBody[] =
@@ -45,10 +45,6 @@ export function normalizeRecord(record: AnnotationRecord): AnnotationRecord {
  delete (rest as { layers?: string[] }).layers;
  return { ...rest, body: bodies };
 }
-
-
-/** Legacy name for `normalizeRecord` — same function; kept for existing call sites (deserialize.ts, reading.test.ts). */
-export const foldLayersIntoTags = normalizeRecord;
 
 /** Stamp the current schema version onto a document (call when writing). */
 export function stamp<T extends object>(doc: T): T & { schemaVersion: number } {

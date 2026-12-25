@@ -165,7 +165,7 @@ describe("openLibraryFs — the in-process door (Studio preview)", () => {
   it("opens an ALREADY-BUILT tree without serializing it, and renders the gallery", async () => {
     const fs = await buildArchiveFs({ slug: "alpha", title: "Alpha Exhibit", libTitle: "Preview Lib" });
     // The point of this door: no .toZip(), no Blob, no URL. Spy proves the tree is never serialized —
-    // publish-flows.svelte.ts:72 records that materializing the zip builds a 2nd full copy (peak ≈2×).
+    // apps/studio/src/binding.ts records that materializing the zip builds a 2nd full copy (peak ≈2×).
     const toZip = vi.spyOn(fs, "toZip");
     const el = mount();
     await el.openLibraryFs(fs);

@@ -7,7 +7,7 @@
  */
   // Onboarding tutorial — embeds the docs/learn slide decks (synced to public/learn) in an
   // iframe. The decks own their own slide nav + cross-step flow; this is just the framed shell.
-  let { open, onclose }: { open: boolean; onclose: () => void } = $props();
+  let { onclose }: { onclose: () => void } = $props();
   // Scrimmed surface via the shared helper (Archie-5968): drops the private svelte:window Esc handler —
   // Esc now arrives through App's global keydown → modality.handleEsc, with scrim-click + focus trap/return.
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
@@ -17,24 +17,22 @@
   const src = `${base}learn/0001-the-archie-journey.html`;
 </script>
 
-{#if open}
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
-    <div class="panel" role="dialog" aria-modal="true" aria-label="Archie tutorial" tabindex="-1"
-      use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
-      <header>
-        <h2>Tutorial</h2>
-        <button class="close" onclick={onclose} aria-label="Close tutorial">✕</button>
-      </header>
-      <iframe class="frame" src={src} title="Archie onboarding tutorial"></iframe>
-    </div>
+<div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Archie tutorial" tabindex="-1"
+    use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
+    <header>
+      <h2>Tutorial</h2>
+      <button class="close" onclick={onclose} aria-label="Close tutorial">✕</button>
+    </header>
+    <iframe class="frame" src={src} title="Archie onboarding tutorial"></iframe>
   </div>
-{/if}
+</div>
 
 <style>
   .scrim {
     position: fixed; inset: 0; z-index: 110;
     display: flex; align-items: center; justify-content: center; padding: var(--space-5);
-    background: var(--scrim-dim, rgba(26, 60, 35, 0.82));
+    background: var(--scrim-dim);
   }
   .panel {
     width: min(64rem, 100%); height: min(46rem, 92vh);

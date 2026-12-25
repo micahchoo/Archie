@@ -1,5 +1,5 @@
 <script lang="ts">
-  // First-class AV note (CONTEXT §81): a Sound/Video object read against its transcript. The
+  // First-class AV note: a Sound/Video object read against its transcript. The
   // supplementing Notes carry `t=start,end` ranges (transcript.ts wrote them); here we read them back
   // (parseTimeFragment) as a prose SPINE beside the media — clicking a line travels the audio (seek),
   // and playback lights the active line (activeNoteIndex on timeupdate). The same reading idiom as the
@@ -23,10 +23,10 @@
   //     `PrimaryWindow.jsx:46-70`, on the canvas alone.
   // So the note surface, the sheet, the lightbox and the rich prose renderer are shared components
   // here, not re-implementations: ONE note renderer (Archie-c982/dbbc), reached from a temporal spine.
-  import { mediaFragmentOfAnnotation, activeNoteIndex, transcriptTextOf, metadataRows, stripMarkdown, readingIdOf, type Reading, type RightsFields, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, transcriptTextOf, wholeTrackNotesOf, metadataRows, stripMarkdown, type Reading, type RightsFields, type W3CAnnotation, type TimeRange } from "@render/core";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
-  import { clampSeekStart } from "../av-landing.js";
-  import { loadAsideWidth, saveAside, type AsideState } from "../aside-persistence.js";
+  import { loadAsideWidth, saveAsideWidth, type AsideState } from "../aside-persistence.js";
+  import { readingColourOf } from "../reading-colour.js";
   import Credit from "./Credit.svelte";
   import MetadataRun from "./MetadataRun.svelte";
   import NoteLightbox from "./NoteLightbox.svelte";
@@ -81,21 +81,13 @@
     currentId?: string;
     onstep?: (id: string) => void;
     onoverview?: () => void;
-    /** A tag chip on the open note was clicked (Q-4) — open the finder pre-scoped with that tag.
-     *
-     *  DELIBERATELY OPTIONAL AND GATED. `NotePopup` renders every tag as a `<button>` whose click calls
-     *  `onopenfinder?.(t)`, so handing it tags with no handler wired would ship a control that renders
-     *  and does nothing — the AV note-list row's exact defect, and the `oncancel` shape
-     *  `.claude/rules/svelte-no-typecheck-net.md` records (typed, unbound, statically silent). So the
-     *  tags below are passed ONLY when this is wired; until `ExhibitView` threads it, an AV note's tags
-     *  are honestly absent rather than dishonestly inert. (No fixture AV note carries tags today, so
-     *  this path is currently unexercised either way — recorded rather than inferred.) */
+    /** A tag chip on the open note was clicked (Q-4) — open the finder pre-scoped with that tag. */
     onopenfinder?: (tag: string) => void;
     /** THE READING LEGEND (Archie-4524, V53's last enumerated-not-built drop).
      *
      *  A recording can be read several ways too — the seed's sounded folio carries an `abjad` note
      *  arguing that a stretch of it is speech rather than an artefact of the encoding
-     *  (`apps/viewer/fixtures/voynich.ts:363`) — and until this prop set existed there was no control
+     *  (`voynichAvNotes` in `apps/viewer/fixtures/voynich.ts`) — and until this prop set existed there was no control
      *  on this surface that could reach it. The note was in the published tree and structurally
      *  unreachable, which is why the fixture landed first (`5252f69`) and the control second: a legend
      *  over a corpus with no reading-bearing AV note lists nothing and any assertion over it cannot
@@ -108,8 +100,8 @@
      *  `styleOf` — the fifth prop the ticket named — is DELIBERATELY NOT TAKEN, and its absence is a
      *  finding rather than an omission. It returns a `MarkerStyle` for OpenSeadragon marks; this
      *  surface has no marker canvas to apply one to. The layer's colour still reaches the reader, by
-     *  the route the image reader's own note LIST uses rather than its canvas: `readingIdOf(note)`
-     *  against the `readings` registry (`Reader.svelte:172-176`), which needs no extra prop. */
+     *  the route the image reader's own note LIST uses rather than its canvas: `readingColourOf`
+     *  over the `readings` registry, which needs no extra prop. */
     readings?: Reading[];
     activeReading?: string | null;
     onreading?: (id: string | null) => void;
@@ -133,7 +125,6 @@
   // value (voynich.ts o12 = 296s) so the strip can lay out before the file's metadata arrives.
   const dur = $derived(mediaDuration || object.duration || 0);
 
-  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
   // `preview` is the markdown-stripped text, computed ONCE here rather than at each render site.
   //
@@ -145,12 +136,6 @@
   // string. `text` stays on the interface because the NOTE CARD needs the markup live (that is the whole
   // point of ProseCites); only chrome — a line, a tooltip, an accessible name — wants it flattened.
   interface Cue { id: string; text: string; preview: string; range: TimeRange; box?: { x: number; y: number; w: number; h: number }; colour?: string; }
-  /** A note's Reading colour from the registry — the image note list's own route (`Reader.svelte:172-176`),
-   *  not a canvas `styleOf`. Undefined for a base note, which keeps its existing border treatment. */
-  const readingColourOf = (a: W3CAnnotation): string | undefined => {
-    const rid = readingIdOf(a);
-    return rid !== undefined ? readings.find((r) => r.id === rid)?.colour : undefined;
-  };
   // Notes carrying a temporal selector, sorted by start — the transcript spine. A video note may also carry
   // a spatial box (`t=…&xywh=percent:…`, ADR-0006) read via parseMediaFragment.
   const cues = $derived.by<Cue[]>(() => {
@@ -159,7 +144,7 @@
       const f = mediaFragmentOfAnnotation(a);
       if (f.time) {
         const text = transcriptTextOf(a);
-        const colour = readingColourOf(a);
+        const colour = readingColourOf(a, readings);
         out.push({ id: a.id, text, preview: stripMarkdown(text), range: f.time, ...(f.box ? { box: f.box } : {}), ...(colour ? { colour } : {}) });
       }
     }
@@ -183,18 +168,7 @@
   // carries NO time fragment, so `cues` drops it — yet it applies to the WHOLE recording. Render it as a
   // persistent band (the AV analogue of the image frame-border) so an authored whole-track note is never
   // invisible. `transcriptTextOf` reads its comment the same way a cue's text is read.
-  const wholeTrackNotes = $derived.by<{ id: string; text: string }[]>(() => {
-    const out: { id: string; text: string }[] = [];
-    for (const a of annotations) {
-      if (!a.id) continue;
-      const f = mediaFragmentOfAnnotation(a);
-      if (!f.time) {
-        const text = transcriptTextOf(a);
-        if (text) out.push({ id: a.id, text });
-      }
-    }
-    return out;
-  });
+  const wholeTrackNotes = $derived(wholeTrackNotesOf(annotations));
   // Publish the current cue upward for the address (V52/V101). Fires on cue BOUNDARIES, not per frame.
   $effect(() => {
     const c = activeIdx >= 0 ? cues[activeIdx] : undefined;
@@ -216,8 +190,8 @@
   // the reader's behalf, which is the same failure Archie-01a6 named when a nav affordance and a note
   // card fused. Selection is explicit-click only, and it survives playback moving on.
   //
-  // ONE CLICK, BOTH MOTIONS — and this is parity, not invention. `Reader.svelte:473` gives a list entry
-  // a single `onclick={() => (selected = it.id)}`, and because `selected` is bound into `Canvas` with
+  // ONE CLICK, BOTH MOTIONS — and this is parity, not invention. `Reader.svelte` gives a note-list
+  // entry a single `onclick={() => (surface.selected = it.id)}`, and because `selected` is bound into `Canvas` with
   // `zoomOnSelect`, that one click BOTH travels the viewport to the note and opens it. The temporal
   // analogue of "travel the viewport" is "seek", so a cue row does both here for the same reason.
   // The corpus splits on this and the split is about PURPOSE, not media: clover-iiif's transcript cue
@@ -234,7 +208,7 @@
   // transcript-imported cue's body carries `purpose: "supplementing"` (`av/transcript.ts:70`), which
   // `commentOfAnnotation` does not match, so it would render every imported cue as "(untitled)"; the
   // same read the spine uses, so the card and the line cannot disagree), the eyebrow (the object
-  // label), the tag-chip finder wiring (absent ⇒ no tags render), the canvas-binding callback
+  // label), the tag-chip finder wiring, the canvas-binding callback
   // (`onSelect` — ONE CLICK, BOTH MOTIONS: selecting a cue seeks to it, the temporal analogue of
   // the spatial readers' `zoomOnSelect`), and the Escape ladder's up-a-level rung (`onback ??
   // onoverview`). No object-change reset is needed here: ExhibitView keys the player per object.
@@ -285,7 +259,6 @@
   // (`js/hyperaudio-lite.js:648-664`: hiding the transcript obliges you to re-home the position signal):
   // it lives in `main`, so narrowing the spine never costs the reader their place in the recording.
   const ASIDE_W_KEY = "archie.avAsideWidth.v1";
-  const ASIDE_COLLAPSED_KEY = "archie.avAsideCollapsed.v1";
   let asideWidth = $state<number | null>(loadAsideWidth(ASIDE_W_KEY));
 
   const isVideo = $derived(object.mediaType === "video");
@@ -398,7 +371,7 @@
 
   <main>
     <!-- THE READING LEGEND (Archie-4524) — the media column's leading ROW, which is the same seat the
-         image reader gives it (`Reader.svelte:386-389`, `.canvas-dock`). Deliberately in `main` and not
+         image reader gives it (`Reader.svelte`'s `.canvas-dock`). Deliberately in `main` and not
          in the aside: the ticket's Watch says a legend must not push the transcript toward collapse,
          and this aside cannot collapse at all (`collapsible={false}` — it holds the object nav), so
          anything added to it comes straight out of the reading measure. A row above the media takes its
@@ -429,7 +402,7 @@
       {#if !mediaError && !mediaReady}
         <div class="media-loading"><span class="dot"></span><span>Loading the recording…</span></div>
       {/if}
-      <!-- The media on the dark light-table — same surface as the image canvas, so sound/image read
+      <!-- The media on --surface-canvas, the same surface as the image canvas, so sound/image read
            as one kind of object. Controls are the native scrubber (read-only consumer). -->
       {#if mediaError}
         <p class="media-failed">This recording couldn’t be loaded. The file may be missing, or its format isn’t supported by this browser.</p>
@@ -475,8 +448,8 @@
           {#each cues as c, i (c.id)}
             <button type="button" class="tl-mark" class:active={i === activeIdx}
               style={`left:${(c.range.start / dur) * 100}%; width:${Math.max(0.8, (((c.range.end ?? c.range.start) - c.range.start) / dur) * 100)}%`}
-              title={`${fmt(c.range.start)} · ${c.preview}`}
-              aria-label={`Note at ${fmt(c.range.start)}: ${c.preview}`}
+              title={`${formatClock(c.range.start)} · ${c.preview}`}
+              aria-label={`Note at ${formatClock(c.range.start)}: ${c.preview}`}
               onclick={(e) => { e.stopPropagation(); surface.open(c.id); }}></button>
           {/each}
           <div class="tl-cursor" style={`left:${(currentTime / dur) * 100}%`} aria-hidden="true"></div>
@@ -513,7 +486,7 @@
        designed reading measure. `collapsible={false}`: this aside holds the AV object nav — see the
        ASIDE_W_KEY block in the script for why collapsing it would re-create V65. -->
   <ResizeDivider side="right" label="transcript" min={320} max={560} collapsible={false}
-    bind:width={asideWidth} oncommit={(s: AsideState) => saveAside(ASIDE_W_KEY, ASIDE_COLLAPSED_KEY, s)} />
+    bind:width={asideWidth} oncommit={(s: AsideState) => saveAsideWidth(ASIDE_W_KEY, s.width)} />
 
   <aside style:--av-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
     {#if wholeTrackNotes.length > 0}
@@ -566,7 +539,7 @@
           <li>
             <!-- The reading's own colour on the left edge (Archie-4524), inline so it wins over the
                  `.active` rule — the exact arrangement the image note list uses
-                 (`Reader.svelte:540`: `style="border-left-color: {readingColourOf(it) ?? 'transparent'}"`).
+                 (`Reader.svelte`: `style="border-left-color: {readingColourOf(it, readings) ?? 'transparent'}"`).
                  Set ONLY when the cue belongs to a reading, which is the one difference and it is
                  deliberate: `Reader`'s list has no playhead, this spine does, and `.cues button.active`
                  spends the same border on "the line being spoken". Leaving a base cue's border alone
@@ -577,7 +550,7 @@
               aria-current={c.id === surface.selected ? "true" : undefined}
               style={c.colour ? `border-left-color: ${c.colour}` : undefined}
               onclick={() => surface.open(c.id)}>
-              <span class="t">{fmt(c.range.start)}</span>
+              <span class="t">{formatClock(c.range.start)}</span>
               <span class="line">{c.preview}</span>
             </button>
           </li>
@@ -653,8 +626,8 @@
   /* Escape-out from an index-opened AV recording (ADR-0016 §137 precision-in/escape-out, §223 anti-trap):
      a quiet step back to the index grid, at the top-left of the media column. There is no fixed top bar
      to clear any more, so no `--topbar-h`; and a listening station has no image for it to obscure.
-     Mirrors the sibling escapes' language — transparent chrome, canvas inks, connector-blue (--accent-2)
-     hover keeps the rationed orange free. */
+     Mirrors the sibling escapes' language — transparent chrome, canvas inks, amber (--accent-2)
+     hover keeps the rationed emerald free. */
   .to-index {
     position: absolute; z-index: 20; top: var(--space-3); left: var(--space-5);
     display: inline-flex; align-items: center; gap: var(--space-1);
@@ -675,7 +648,7 @@
     background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas);
   }
   .media-region { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-6) var(--space-8) var(--space-8); }
-  /* Loading veil (#10) — the shell's breathing-dot idiom over the dark stage until metadata arrives. */
+  /* Loading veil (#10) — the shell's breathing-dot idiom over the stage until metadata arrives. */
   .media-loading { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-3); background: var(--surface-canvas); color: var(--ink-canvas-secondary); font-family: var(--font-ui), sans-serif; font-size: 0.8125rem; letter-spacing: 0.16em; text-transform: uppercase; }
   .media-loading .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: media-pulse 1.4s ease-in-out infinite; }
   @keyframes media-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }

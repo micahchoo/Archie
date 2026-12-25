@@ -29,15 +29,6 @@ import { validateArchieMarker } from "./marker.js";
 import { SRC_MAX_BYTES } from "../limits.js";
 export { SRC_MAX_BYTES };
 
-/** Normalize a thrown open-path error to a user-facing message. `ZipFilesystem.fromZip`'s zip-bomb
- *  caps and `validateArchieMarker`'s ADR-0020 rejects already carry friendly messages, so re-throw an
- *  Error verbatim; a non-Error throw (shouldn't happen) degrades to one generic line. */
-function openError(e: unknown): never {
-  throw e instanceof Error
-    ? e
-    : new Error("That file couldn't be opened. Choose a published .archie.zip exported from Archie.");
-}
-
 /** A zip's first 4 bytes are the local-file-header signature `PK\x03\x04` (or the empty-archive
  *  `PK\x05\x06`). Exposed so a caller with an ambiguous source (a `.zip`-less URL) can decide whether
  *  fetched bytes are a zip before committing to `openArchieLibrary`. */
@@ -74,13 +65,8 @@ export async function openArchieLibrary(
   const inHand = bytes instanceof Blob ? bytes.size : bytes.byteLength;
   if (inHand > maxBytes) throw new Error("That library is too large to open here.");
   const raw = bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes;
-  let fs: ZipFilesystem;
-  try {
-    fs = ZipFilesystem.fromZip(raw); // throws on a zip-bomb cap breach (zip.ts) — friendly message
-    await validateArchieMarker(fs); // ADR-0020: reject a non-Archie / wrong-schema zip BEFORE reading it
-  } catch (e) {
-    openError(e);
-  }
+  const fs = ZipFilesystem.fromZip(raw); // throws on a zip-bomb cap breach (zip.ts) — friendly message
+  await validateArchieMarker(fs); // ADR-0020: reject a non-Archie / wrong-schema zip BEFORE reading it
   return fs;
 }
 

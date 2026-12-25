@@ -133,7 +133,6 @@ describe("traverseCollection — flatten in document order", () => {
     ]);
     expect(r.skips).toEqual([]);
     expect(r.docsAttempted).toBe(1);
-    expect(r.manifestCount).toBe(2);
   });
 
   it("descends sub-collections depth-first, carrying the parent label trail", async () => {
@@ -238,7 +237,6 @@ describe("traverseCollection — caps and skip accounting", () => {
     ]);
     const r = await traverseCollection(root, "root", fakeFetcher({}), caps({ manifests: 2 }));
     expect(r.status).toBe("over-manifest-cap");
-    expect(r.manifestCount).toBe(3);
     expect(r.manifests).toHaveLength(3);
   });
 

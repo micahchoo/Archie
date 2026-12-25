@@ -3,6 +3,7 @@ import {
   encodeContentState,
   decodeContentState,
   parseMediaFragmentHead,
+  withXywhHead,
   buildNoteDeepLink,
   parseNoteDeepLink,
 } from "./deeplink.js";
@@ -77,6 +78,13 @@ describe("parseMediaFragmentHead — the ONE fragment-head parser (xywh=/t= stri
     expect(parseMediaFragmentHead("")).toBeUndefined();
     expect(parseMediaFragmentHead("pixel:10,20,30,40")).toBeUndefined();
     expect(parseMediaFragmentHead("#xywh=1,2,3,4")).toBeUndefined(); // a raw IRI tail is not a fragment value
+  });
+});
+
+describe("withXywhHead", () => {
+  it("adds the head when it is absent and leaves a prefixed value alone", () => {
+    expect(withXywhHead("pixel:1,2,3,4")).toBe("xywh=pixel:1,2,3,4");
+    expect(withXywhHead("xywh=1,2,3,4")).toBe("xywh=1,2,3,4");
   });
 });
 

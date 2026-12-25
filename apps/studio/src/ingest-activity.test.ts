@@ -19,7 +19,7 @@ describe("ingestActivityOf", () => {
   });
 
   it("counts done as index-1, because the tick precedes the work", () => {
-    // ingest-flows.ts:492 sets the status BEFORE addObjectFromFile runs, so on the 8th tick seven have
+    // addFiles sets the status BEFORE addObjectFromFile runs, so on the 8th tick seven have
     // actually landed. The visible "8 of 24" and the bar's 7/24 are both correct about different things.
     const a = ingestActivityOf(1, { name: "f41v.jpg", index: 8, total: 24 }, null);
     expect(a).toMatchObject({ kind: "running", index: 8, done: 7, total: 24 });
@@ -43,8 +43,8 @@ describe("ingestActivityOf", () => {
   });
 
   it("suppresses a stale note while a new run is in flight", () => {
-    // Only two of the five flows blank importNote at start (ingest-flows.ts:311/461), so without this
-    // precedence a previous import's summary would sit beside the new run's bar.
+    // Not every flow start clears importNote, so without this precedence a previous import's summary
+    // would sit beside the new run's bar.
     const stale = { message: "Added 3 images.", ok: true };
     expect(ingestActivityOf(1, null, stale)).toEqual({ kind: "preparing" });
     expect(ingestActivityOf(1, { name: "a.jpg", index: 2, total: 9 }, stale)).toMatchObject({ kind: "running" });

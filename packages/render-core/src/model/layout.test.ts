@@ -3,7 +3,7 @@ import { resolveLayout } from "./layout.js";
 import type { Exhibit } from "./model.js";
 import { asExhibitId, asObjectId } from "../wadm/brand.js";
 
-// Layout resolution (CONTEXT §Layout v1 = Single + Grid + Narrative; ADR-0016 "narrative as an
+// Layout resolution (v1 = Single + Grid + Narrative; ADR-0016 "narrative as an
 // emergent reading mode"). The leading surface is a PURE FUNCTION OF CONTENT: the type is always
 // DERIVED (sections → narrative, multiple objects → grid, one object → single) and any author-stored
 // `exhibit.layout` is IGNORED (the field is deprecated, kept only for legacy read-tolerance).

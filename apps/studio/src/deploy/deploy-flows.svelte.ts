@@ -1,17 +1,13 @@
 // The one-motion "Publish to the web" deploy — the function the Publish button ultimately calls
 // (plan Task 8). It stitches four platform seams into a single flow:
 //   staging → creating-repo → pushing → enabling-pages → live URL
-// Deliberately a NEW module, NOT a method on publish-flows.svelte.ts: that file (and App.svelte /
-// binding-store) is being churned by Issue 11, so the deploy path keeps its own home and imports the
-// engine pieces (`publishLibrary` → `MemoryFilesystem` staging, `ensureRepo` / `enablePagesFor` /
-// `pagesUrlFor` REST) straight from @render/core.
+// Separate from publish-flows.svelte.ts so the GitHub REST + Tauri seams load only when needed.
 //
 // SEAM (how the library reaches deploy, for Task 10): `createDeployFlows({ library, projectSite })`.
-// `library` is the stable `{ id, title }` (id keys the remembered-target store; title is the default
-// repo name upstream can derive from). `projectSite` is the SAME projection publish-flows' private
-// `projectSite()` builds — the App injects it here so media tiling / thumbnails match every other sink
-// and this module never has to duplicate the browser-only tiling closures. deployToPages then keeps the
-// exact Task-8 contract signature `(session, target, onProgress)`.
+// `library` is the stable `{ id }` that keys the remembered-target store. `projectSite`
+// is the SAME projection publish-flows' private `projectSite()` builds — the App injects it here so
+// media tiling / thumbnails match every other sink and this module never has to duplicate the
+// browser-only tiling closures. deployToPages then keeps the exact Task-8 contract signature `(session, target, onProgress)`.
 //
 // TOKEN SAFETY (Q-12): the token lives only in `session` (in memory) and is handed to `gh_push_tree`
 // as a push credential. It is NEVER written to the remembered-target store — that store holds
@@ -21,20 +17,17 @@
 // throws a typed `push` error early. The Tauri path/fs/core modules are lazy dynamic imports (like
 // tauri-fs.ts) so they never load in the browser bundle.
 
-import { collectFiles, ensureRepo, enablePagesFor, pagesUrlFor, GitHubPublishError, type FileContent, type Filesystem } from "@render/core";
+import { collectFiles, ensureRepo, enablePagesFor, pagesUrlFor, fileContentBytes, GitHubPublishError, type FileContent, type Filesystem } from "@render/core";
 import { isTauri } from "../tauri-fs.js";
-// Split out (2026-07-26) so the PUBLISH path can read the remembered URL without importing this
-// lazily-loaded module. Re-exported: existing callers are unaffected.
-import { rememberTarget, rememberedTarget } from "./remembered.js";
-export { rememberedTarget } from "./remembered.js";
+import { rememberTarget } from "./remembered.js";
 import type { DeploySession, DeployTarget, DeployProgress, DeployError, DeviceStart, DevicePollResult } from "./types.js";
 import archieConfig from "../../../../archie.config.json";
 
 /** The seam the App (Task 10) fills: the library's stable identity plus the same site projection every
  *  other publish sink uses. `projectSite` returns the populated in-memory tree; staging flattens it. */
 export interface DeploySource {
-  /** Stable identity. `id` keys `archie:deploy:<id>`; `title` is the human name (default repo upstream). */
-  library: { id: string; title: string };
+  /** Stable identity. `id` keys `archie:deploy:<id>`. */
+  library: { id: string };
   /** Project the authored library into the static site tree (a `MemoryFilesystem`), exactly as
    *  publish-flows' `projectSite()` does — reuses the same media tiling / thumbnail path. */
   projectSite: (baseUrl: string) => Promise<Filesystem>;
@@ -45,7 +38,7 @@ export interface DeploySource {
 export type DeployResult = { url: string; commitSha: string; manualPagesNeeded?: boolean };
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set<DeployError["kind"]>([
-  "auth-pending", "slow-down", "expired", "denied", "device-flow-disabled", "network", "rate-limited", "push", "gh",
+  "expired", "denied", "device-flow-disabled", "network", "push", "gh",
 ]);
 
 /** A value that already IS a typed DeployError (e.g. a `gh_push_tree` invoke rejection serialized from
@@ -69,14 +62,6 @@ function toDeployError(e: unknown): DeployError {
   return deployError("push", e instanceof Error ? e.message : String(e));
 }
 
-/** base64 (from `collectFiles`, for binary assets) → bytes for the Tauri fs plugin's `writeFile`. */
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
 /** Write the flattened site tree into a FRESH throwaway dir under the OS temp dir via the Tauri fs
  *  plugin, and return its absolute path. `gh_push_tree` stages everything under this dir into one pack;
  *  each file's parent is `mkdir -p`'d (idempotent) before the write. Text pages write as UTF-8; binary
@@ -93,7 +78,7 @@ async function stageToTempDir(files: Record<string, FileContent>): Promise<strin
     await fsp.mkdir(dir, { recursive: true }); // recursive → nested + already-exists are both no-ops
     const abs = await join(dir, name);
     if ("text" in content) await fsp.writeTextFile(abs, content.text);
-    else await fsp.writeFile(abs, base64ToBytes(content.base64));
+    else await fsp.writeFile(abs, fileContentBytes(content));
   }
   return root;
 }
@@ -226,7 +211,7 @@ export async function recheckPages(session: DeploySession, target: DeployTarget)
 
 // ---------------------------------------------------------------------------------------------------
 // Session half (plan Task 9) — GitHub device-flow sign-in + "stay signed in" (Q-12). The Rust commands
-// (github.rs) own the two things a webview can't: the CORS-blocked device-flow endpoints and the token,
+// (src-tauri/src/github/) own the two things a webview can't: the CORS-blocked device-flow endpoints and the token,
 // which stays off the JS heap except for the in-memory DeploySession. These wrappers turn those commands
 // into one awaitable sign-in, an honest persist, and a startup restore. TOKEN SAFETY: the token lives
 // only in the returned DeploySession (memory) and the OS keyring (via gh_token_save) — never elsewhere.
@@ -280,7 +265,7 @@ export async function signInWithGitHub(
     clientId: GITHUB_CLIENT_ID,
     deviceCode: start.deviceCode,
     interval: start.interval,
-    expiresIn: start.expiresIn, // the Rust deadline guard needs this — see github.rs gh_device_poll.
+    expiresIn: start.expiresIn, // the Rust deadline guard needs this — see github/device_flow.rs gh_device_poll.
   });
   const login = await fetchLogin(token);
   return { login, token };

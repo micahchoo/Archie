@@ -4,18 +4,20 @@
 //   1. NO-LOG COMPATIBILITY: a publish without a structure log (absent callback, or a callback
 //      returning []) is byte-for-byte identical to the pre-Archie-aef4 output.
 //   2. EMISSION LAYOUT: {slug}/structure/history/{localId}.json + history/index.json — exactly
-//      what readStructure/readStructureReport (and thus mergeImportedStructure) read back.
+//      what readStructureReport (and thus mergeImportedStructure) read back.
 //   3. WRITE ORDER: structure pages before the structure index (rule #1 via writeStructure), and
 //      archie.json stays the LAST file of the WHOLE publish (the global commit point).
 //   4. VIEWER TOLERANCE: a published tree WITH structure pages renders identically to one
 //      without — the read paths fetch known files and never enumerate directories.
 import { describe, it, expect } from "vitest";
-import { publishLibrary, libraryToZip, readPublishedExhibit } from "./site.js";
-import { collectFiles } from "./ghpages.js";
+import { publishLibrary, libraryToZip } from "./site.js";
+import { migratedFsJsonSource, readExhibitTree } from "./read.js";
+import { collectFiles } from "./snapshot.js";
 import { MemoryFilesystem } from "../fs/memory.js";
+import { RecordingDir } from "../fs/recording-dir.js";
 import { ZipFilesystem } from "../fs/zip.js";
-import type { Filesystem, FsDirectory, FsFile, FsWritable } from "../fs/seam.js";
-import { readStructure, readStructureReport } from "../spine/structure-persist.js";
+import type { Filesystem } from "../fs/seam.js";
+import { readStructureReport } from "../spine/structure-persist.js";
 import { appendNewSection, appendEditSection, sectionKey, orderKeyBetween, type SectionLog } from "../spine/structure.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
@@ -54,7 +56,7 @@ describe("publishLibrary — structure rev-log emission (Archie-aef4)", () => {
     expect(Object.keys(a).some((p) => p.includes("structure"))).toBe(false);
   });
 
-  it("emits {slug}/structure/history/ pages + index that readStructure round-trips (the import merge's layout)", async () => {
+  it("emits {slug}/structure/history/ pages + index that readStructureReport round-trips (the import merge's layout)", async () => {
     const fs = new MemoryFilesystem();
     const log = structLog();
     await publishLibrary(fs, library, getLog, { ...OPTS, getStructure: (exhibitId) => (exhibitId === "exA" ? log : []) });
@@ -78,14 +80,14 @@ describe("publishLibrary — structure rev-log emission (Archie-aef4)", () => {
     const { zip } = await libraryToZip(library, getLog, { ...OPTS, getStructure: () => log });
     const back = ZipFilesystem.fromZip(zip);
     const structDir = await (await (await back.root()).getDirectory("a")).getDirectory("structure");
-    const reloaded = await readStructure(structDir, exA.id);
+    const { log: reloaded } = await readStructureReport(structDir, exA.id);
     expect(reloaded.map((r) => r.rev).sort()).toEqual(log.map((r) => r.rev).sort());
   });
 
   it("WRITE ORDER: structure pages before structure index; archie.json is the LAST write of the whole publish", async () => {
     const order: string[] = [];
     const mem = new MemoryFilesystem();
-    const fs: Filesystem = { root: async () => new RecordingDir(await mem.root(), order, "") };
+    const fs: Filesystem = { root: async () => new RecordingDir(await mem.root(), order) };
     await publishLibrary(fs, library, getLog, { ...OPTS, getStructure: () => structLog() });
     const structIdx = order.indexOf("a/structure/history/index.json");
     expect(structIdx).toBeGreaterThan(-1);
@@ -103,41 +105,8 @@ describe("publishLibrary — structure rev-log emission (Archie-aef4)", () => {
     await publishLibrary(withStruct, library, getLog, { ...OPTS, getStructure: () => structLog() });
     // The shared published-tree reader (readExhibitTree via the fs source) — the same domino the
     // Viewer/preview paths consume. It reads known files, so the extra structure/ dir is inert.
-    const a = await readPublishedExhibit(bare, "a");
-    const b = await readPublishedExhibit(withStruct, "a");
+    const a = await readExhibitTree(await migratedFsJsonSource(bare), "a");
+    const b = await readExhibitTree(await migratedFsJsonSource(withStruct), "a");
     expect(b).toEqual(a);
   });
 });
-
-/** Directory wrapper recording the full path of every file OPENED for writing (the same
- *  instrument as structure-persist.test.ts's RecordingDir, with path prefixes). */
-class RecordingDir implements FsDirectory {
-  constructor(
-    private readonly inner: FsDirectory,
-    private readonly log: string[],
-    private readonly prefix: string,
-  ) {}
-  async getDirectory(name: string, opts?: { create?: boolean }): Promise<FsDirectory> {
-    return new RecordingDir(await this.inner.getDirectory(name, opts), this.log, `${this.prefix}${name}/`);
-  }
-  async getFile(name: string, opts?: { create?: boolean }): Promise<FsFile> {
-    const f = await this.inner.getFile(name, opts);
-    const log = this.log;
-    const path = `${this.prefix}${name}`;
-    return {
-      readable: () => f.readable(),
-      getFile: () => f.getFile(),
-      size: () => f.size(),
-      writable: async (): Promise<FsWritable> => {
-        log.push(path);
-        return f.writable();
-      },
-    };
-  }
-  remove(name: string): Promise<void> {
-    return this.inner.remove(name);
-  }
-  entries(): AsyncIterable<{ name: string; kind: "file" | "directory" }> {
-    return this.inner.entries();
-  }
-}

@@ -1,7 +1,5 @@
 // The SINGLE Voynich seed — Beinecke MS 408, the genuinely-plural Readings exhibit (ADR-0007).
-// Authored directly as render-core `AObject[]` (no more VoynichObject/VoynichNote mini-schema).
-// SOURCE OF TRUTH for both the Viewer (sample-data.ts) and the Studio (App.svelte) — the duplicate
-// apps/studio/src/voynich.ts was deleted in the Phase-4 A2 surgery (one source of truth).
+// Source of truth for both the Viewer (sample-data.ts) and the Studio (apps/studio/src/seed-data.ts).
 //
 // IMAGE OBJECTS (o1–o11) reference Yale IIIF DIRECTLY (no download): `source` is the bare image-service
 // base `https://collections.library.yale.edu/iiif/2/{imageId}` — resolveTileSource (ADR-0004) normalises
@@ -12,7 +10,7 @@
 // o12 is the SOUND object (the Kryptogramm sonification of folio 18v) — the AV evidence in the
 // cipher/hoax/natural-language debate (04-design §E; 02-av-and-material-manifest §1). It maps to o2 (f18v),
 // the very page it sonifies.
-import { asObjectId, type AObject, type MetadataEntry, type Reading } from "@render/core";
+import { asObjectId, type AObject, type MetadataEntry, type Reading, type Section } from "@render/core";
 
 export const voynichCredits =
   "Voynich folios courtesy of the Beinecke Rare Book and Manuscript Library, Yale University (MS 408), via the IIIF image service. Sound: Kryptogramm — “04-f18v” (Elias Schwerdtfeger), CC BY-NC-SA 3.0.";
@@ -165,7 +163,7 @@ export const voynichWholeObjectNotes: VoynichWholeNote[] = [
 // because render-core exports no SvgSelector constructor (only `fragmentSelector`,
 // `geometry/mediafragment.ts:20`) — one source of truth for the value, the same reason geo.ts
 // pre-computes its pin geometry for both seeds.
-export interface VoynichPolygonNote { objectId: string; points: string; comment: string; reading?: string }
+export interface VoynichPolygonNote { objectId: string; points: string; comment: string }
 /** The WADM `SvgSelector.value` for a points list — the one place the seed's polygon markup is built. */
 export const polygonSelectorValue = (points: string): string => `<svg><polygon points="${points}" /></svg>`;
 export const voynichPolygonNotes: VoynichPolygonNote[] = [
@@ -180,18 +178,8 @@ export const voynichPolygonNotes: VoynichPolygonNote[] = [
   // The content reason: f67r's astronomical foldout is built out of radial wheels, so a wheel is the
   // same argument as a rosette — round subject, round annotation.
   //
-  // The TEST reason, which is why a second one exists at all. `buildVoynichLog`'s `keep()` filter had no
-  // test that could fail: of the three exhibits it produces, the only object-restricted one
-  // (`voynich-rosettes`, o9 ONLY) *carries* o9, so there was no exhibit from which a polygon should be
-  // absent. The old negative assertion named the atlas / geo / sampler — but those are built by
-  // `buildAtlasLog` / `buildGeoLog` / `buildSamplerLog`, three functions that never reference this array,
-  // so no change to `keep()` could ever put a polygon in them. It asserted over data the filter cannot
-  // reach, and deleting `keep()` outright left it green at 8/8.
-  //
-  // Putting a polygon on an object the rosettes exhibit EXCLUDES makes that exhibit a genuine negative
-  // case: this note must appear in `voynich` and `voynich-reading` and must NOT appear in
-  // `voynich-rosettes`. Delete `keep()` and that assertion goes red. The branch is now covered by a test
-  // that can fail, which is the only kind worth having.
+  // The TEST reason: o5 is not in voynich-rosettes, so this note is the one keep() must drop there
+  // (fixture-reach.test.ts, seed-carry.test.ts).
   {
     objectId: "ex-voynich.o5",
     points: "1420,940 1928,1140 2290,1557 2257,2112 1920,2528 1420,2745 906,2548 602,2106 555,1559 909,1136",
@@ -313,32 +301,14 @@ export const voynichAvNotes: VoynichAvNote[] = [
   { t: "45,80", comment: "A repeated cadence surfaces. Under the abjad reading this resembles a root-and-pattern morphology (Bax); under the grille reading it is the predictable repetition the prefix/stem/suffix tables force; under the cipher reading it is enciphered structure showing through." },
   { t: "120,160", comment: "Here the “words” cluster like labels. Cryptanalysts attacked exactly such short tokens as cribs (cipher); Rugg's tables emit them just as readily (grille); Bax read them as proper names (abjad)." },
   { t: "250,296", comment: "The reading ends without resolving. That the ear can't decide between language and noise is the manuscript's whole condition — undeciphered, even when sounded." },
-  // A FIFTH note, appended (never folded into the four above — `.claude/rules/test-fixtures.md`), and the
-  // FIRST AV note in any fixture to carry a `reading`. Archie-4524: the AV surface has no ReadingLegend,
-  // and the reason it was not built is that a legend over no reading-bearing AV note would list nothing
-  // and any assertion over it would be vacuous — the exact failure Archie-0cc6 records. This is the
-  // fixture half, landed on its own so the control has something real to legend when it lands.
-  //
-  // IT IS DELIBERATELY NOT ASSERTED YET, and that is the point rather than an omission. `ExhibitView`'s
-  // `annotationsOf` (:388-392) returns the base notes alone while `activeReading === null`, and the AV
-  // surface has no control that can set it — so this note is present in the published data and
-  // currently unreachable in the AV reader. That is exactly why the count in `av-surface.spec.ts`
-  // (`.cues li` toHaveCount(4)) is UNCHANGED by adding it: it drives the default view. When the legend
-  // lands, that count becomes the red-green — activate this reading and the fifth cue appears.
-  //
+  // The only AV note with a reading: av-surface.spec.ts activates it and expects a fifth cue.
   // `abjad` because the natural-language claim is the one that turns on how the recording SOUNDS, which
   // is the only reading an AV note can argue better than a folio can.
   { t: "165,205", reading: "abjad", comment: "Listen to this stretch for word length rather than sound: the runs come in the short, repeating shapes a root-and-pattern morphology produces, and they fall where a reader of an unknown but real language would expect breaks. Under the cipher and hoax readings the same seconds are an artefact of the encoding; here they are speech." },
 ];
 
-// A self-contained narrative reading beat (ADR-0005): its own camera target (`start`) + curator prose,
-// independent of the Note layer. `objectId` selects which folio the beat opens on; `start` is its xywh
-// camera region (APPROX, human visual-tune on verify). Published as IIIF Ranges, round-tripped via
-// sectionsFromManifest. Shape matches @render/core's Section.
-export interface VoynichSection { id: string; title: string; objectId: string; start: string; prose: string }
-
 // §G — the 6-beat narrative spine (03 §3). Curator voice (names what the visitor sees — no dev jargon).
-export const voynichSections: VoynichSection[] = [
+export const voynichSections: Section[] = [
   { id: "s1", title: "Herbal", objectId: "ex-voynich.o1", start: "xywh=pixel:200,200,2600,3400", prose: "The book opens as a herbal: a plant to a page, text flowing around the drawing. None of these plants can be named with certainty — some look observed, some invented — and the writing has never been read. Step back, first, to the leaf entire:\n\n[Folio 1r, as a whole object.](archie:voynich/#/o/ex-voynich.o1)" },
   { id: "s2", title: "Astronomical", objectId: "ex-voynich.o5", start: "xywh=pixel:400,300,4000,3100", prose: "The pages widen into fold-out wheels of Sun, Moon, and stars, each star tied to a small labelled word. Conventional zodiac figures appear, but the labels around them stay closed to us." },
   { id: "s3", title: "Balneological", objectId: "ex-voynich.o8", start: "xywh=pixel:200,400,2400,3000", prose: "Small bathing figures move through green networks of pipes and basins. The script shifts character here — measurably a different system than the herbal — as if a second voice took up the pen." },

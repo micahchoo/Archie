@@ -172,7 +172,7 @@ export interface WorkingStructure {
 }
 
 /** Project the log into the Studio's working structure (see {@link WorkingStructure}). NOTE the
- *  dedupe: `toWorkingSections` would emit one row PER plural head — duplicate `Section.id`s, which
+ *  dedupe: `projectSections` emits one row PER plural head — duplicate `Section.id`s, which
  *  the keyed `{#each}` in NarrativeEditor (and library.json consumers) cannot hold. */
 export function workingStructure(log: SectionLog, liveObjectIds: ReadonlySet<string>): WorkingStructure {
   const proj = projectSections(log, liveObjectIds);

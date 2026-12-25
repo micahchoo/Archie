@@ -8,7 +8,7 @@ import { withRecording } from "./media-fixtures.js";
  * The precedent this file exists under: the AV note-list row was a DEAD DOOR. It rendered, it looked
  * exactly like the image reader's, and clicking it did nothing, because `#mountAside` was called
  * without `liveAnnotations`. A unit test on the handler could not have caught that, and neither could
- * `svelte-check` — `.claude/rules/svelte-no-typecheck-net.md` records the general form: a prop can be
+ * `svelte-check` — `.claude/rules/two-typescript-compilers.md` records the general form: a prop can be
  * typed and not bound and nothing static complains. So every affordance restored here is asserted by
  * (a) the control being VISIBLE and (b) a REAL driven click producing the effect. Never
  * `dispatchEvent(new MouseEvent("click"))` — that skips hit-testing, which is exactly what
@@ -55,11 +55,17 @@ async function openAudioObject(page: Page, opts: { media?: boolean } = {}): Prom
 const cueRow = (page: Page, i: number): Locator => page.locator(".cues li button").nth(i);
 const card = (page: Page): Locator => page.locator(".note-pop");
 
-async function rectOf(loc: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+type Rect = { x: number; y: number; width: number; height: number };
+
+async function rectOf(loc: Locator): Promise<Rect> {
   const box = await loc.boundingBox();
   expect(box, "element has no box — it is not laid out").not.toBeNull();
   return box!;
 }
+
+/** Do two rects share any area at all? Touching edges is fine; overlap is not. */
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 test.describe("V53 · the note surface the AV reader had no way to reach", () => {
   test("a real click on a transcript line opens THE NOTE, and the line is genuinely hittable", async ({ page }) => {
@@ -151,10 +157,8 @@ test.describe("V53 · the note surface the AV reader had no way to reach", () =>
 
     const c = await rectOf(card(page));
     const map = await rectOf(page.locator(".tl-track"));
-    const overlaps =
-      c.x < map.x + map.width && map.x < c.x + c.width && c.y < map.y + map.height && map.y < c.y + c.height;
     expect(
-      overlaps,
+      overlaps(c, map),
       `card [${Math.round(c.x)},${Math.round(c.y)} ${Math.round(c.width)}x${Math.round(c.height)}] ` +
         `vs map [${Math.round(map.x)},${Math.round(map.y)} ${Math.round(map.width)}x${Math.round(map.height)}]`,
     ).toBe(false);
@@ -243,11 +247,6 @@ test.describe("V53 · an AV note's tags are a real door into the finder", () => 
     // `[role=dialog]` would pass against it. What makes the door WORTH opening is arriving pre-scoped,
     // so the assertion is on the facet chip's `aria-pressed`, which is bound to `activeTags`
     // (`SearchOverlay.svelte:89-90`) and is the only observable that distinguishes the two.
-    //
-    // `.claude/rules/svelte-no-typecheck-net.md` is the reason this is driven at all: a prop can be
-    // typed and not bound and NOTHING static complains — that rule was written after `oncancel` was
-    // added to a `$props()` type annotation but left out of the destructuring beside it, and
-    // svelte-check reported 1464 files 0/0 while the control silently never rendered.
     await goOffline(page);
     await page.goto("./#/sampler");
     await page.reload();
@@ -395,9 +394,6 @@ test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () 
   // `occlusion.spec.ts` is the sibling file for the image reader; this is the AV column's version, and
   // it lives here because only this file owns the machinery that gives the map a duration to lay out
   // with.
-  const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
-    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
   test("the transcript's temporal map is not covered by the filmstrip", async ({ page }) => {
     await openAudioObject(page, { media: true });
     await expect(page.locator(".timeline")).toBeVisible(); // needs a real duration — hence `media: true`
@@ -451,16 +447,7 @@ test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () 
 });
 
 test.describe("Archie-4524 · the reading legend the AV surface did not have", () => {
-  // FIXTURE FIRST, CONTROL SECOND — and the order is the whole ticket. `Archie-4524` refused to build
-  // this legend while no fixture AV note carried a `reading`, because a legend over such a corpus lists
-  // only "General notes", and an assertion over it passes whether the control works or not. That is
-  // `Archie-0cc6`'s shape: a correct guard on a route no fixture can reach, where reverting it leaves
-  // the suite green.
-  //
-  // The fixture landed on its own in `5252f69` — `apps/viewer/fixtures/voynich.ts:363`, a fifth AV note
-  // on the sounded folio carrying `reading: "abjad"`, deliberately unasserted at the time and saying so
-  // at the fixture. This is the other half. The red-green the ticket asks for is therefore available and
-  // was run: delete that fixture note, and `the abjad layer adds its line` fails at 4 cues instead of 5.
+  // Needs the `abjad` note of `voynichAvNotes` in fixtures/voynich.ts (guarded by fixtures/fixture-reach.test.ts).
   //
   // WHAT THIS ASSERTS THAT "THE LEGEND RENDERS" WOULD NOT. `ReadingLegend` emits nothing at all for
   // `readings.length === 0`, so `toBeVisible()` on the aside is a real check that SOMETHING arrived —
@@ -505,7 +492,7 @@ test.describe("Archie-4524 · the reading legend the AV surface did not have", (
     await expect(added.locator(".t")).toHaveText("2:45");
 
     // The layer's COLOUR reached the spine, not only the legend. `#4c5d8a` is abjad's own
-    // (fixtures/voynich.ts:257), taken by `readingIdOf` against the registry — the image note list's
+    // (`voynichReadings`), taken by `readingIdOf` against the registry — the image note list's
     // route (`Reader.svelte:172-176`), not a canvas `styleOf`, which this surface has no canvas for.
     await expect(added).toHaveCSS("border-left-color", "rgb(76, 93, 138)");
     // And a base cue is untouched: it keeps the border the playhead signal spends.

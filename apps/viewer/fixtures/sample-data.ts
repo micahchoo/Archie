@@ -2,7 +2,7 @@
 // one shared seed rendered three ways (rosettes / grid / narrative). `published.ts` runs this through
 // publishLibrary and reads it back per-exhibit, exactly as a static consumer would. One log per exhibit;
 // each note targets its object's canvas.
-import { appendNew, asClientId, asExhibitId, asLibraryId, type AObject, type AnnotationLog, type Library } from "@render/core";
+import { appendNew, asClientId, asExhibitId, asLibraryId, fragmentSelector, type AObject, type AnnotationLog, type Library } from "@render/core";
 import { voynichObjects, voynichNotes, voynichReadings, voynichReadingNotes, voynichAvNotes, voynichWholeObjectNotes, voynichPolygonNotes, voynichMediaNotes, polygonSelectorValue, voynichSections, voynichCredits, voynichExhibitMetadata, BEINECKE_RIGHTS } from "./voynich.js";
 import { canvasIdFor } from "../src/published-base.js";
 import { atlasTitle, atlasSummary, atlasRights, atlasReadings, atlasObjects, atlasNotes } from "./atlas.js";
@@ -54,7 +54,7 @@ function buildAtlasLog(slug: string): AnnotationLog {
   for (const n of atlasNotes) {
     const [x, y, w, h] = n.region;
     ({ log } = appendNew(log, {
-      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=pixel:${x},${y},${w},${h}` } },
+      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: fragmentSelector(`xywh=pixel:${x},${y},${w},${h}`) },
       body: addBody(n.comment),
       motivation: "commenting", lastEditor: author, now: ++now, rng,
       ...(n.reading ? { reading: n.reading } : {}),
@@ -73,7 +73,7 @@ function buildGeoLog(slug: string): AnnotationLog {
   const rng = seededRng(3); // per-builder seed — reproducible ids (ADR-0014 durable anchors)
   for (const n of geoNotes) {
     ({ log } = appendNew(log, {
-      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=pixel:${n.x},${n.y},${n.w},${n.h}` } },
+      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: fragmentSelector(`xywh=pixel:${n.x},${n.y},${n.w},${n.h}`) },
       body: addBody(n.comment),
       geo: n.geo, // geo-truth (Q4) → archie:geo on the published canvas annotation
       motivation: "commenting", lastEditor: author, now: ++now, rng,
@@ -92,7 +92,7 @@ function buildSamplerLog(slug: string): AnnotationLog {
   const rng = seededRng(4); // per-builder seed — reproducible ids, disjoint from voynich/atlas/geo
   for (const n of [...samplerVideoNotes, ...samplerAudioNotes]) {
     ({ log } = appendNew(log, {
-      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `t=${n.t}` } },
+      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: fragmentSelector(`t=${n.t}`) },
       // Tagging bodies alongside the comment (V53) — `SamplerTimeNote.tags` is read HERE and in
       // `apps/studio/src/seed-data.ts`; a tag only one of them carries is a silent seed divergence.
       body: addBody(n.comment, n.tags),
@@ -116,8 +116,8 @@ function buildSamplerLog(slug: string): AnnotationLog {
 // it owns its log/running-now LOCALLY and filters by object id, so the three logs never share state.
 // Append ORDER inside a log is load-bearing (appendNew needs a monotonic, distinct `now`, and the
 // published logical IDs depend on it): base → reading → AV → whole-object → polygon → media.
-function buildVoynichLog(slug: string, opts: { objectIds?: Set<string>; includeAv: boolean }): AnnotationLog {
-  const keep = (objectId: string) => !opts.objectIds || opts.objectIds.has(objectId);
+function buildVoynichLog(slug: string, objectIds?: Set<string>): AnnotationLog {
+  const keep = (objectId: string) => !objectIds || objectIds.has(objectId);
   let log: AnnotationLog = [];
   let now = 0; // running `now` — appendNew needs monotonic, distinct timestamps
   const rng = seededRng(slugSeed(slug)); // PER-SLUG seed — distinct logicalIds per exhibit, reproducible (ADR-0014; §258 SNAG)
@@ -126,7 +126,7 @@ function buildVoynichLog(slug: string, opts: { objectIds?: Set<string>; includeA
     if (!keep(n.objectId)) continue;
     const [x, y, w, h] = n.region;
     ({ log } = appendNew(log, {
-      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=pixel:${x},${y},${w},${h}` } },
+      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: fragmentSelector(`xywh=pixel:${x},${y},${w},${h}`) },
       body: addBody(n.comment), motivation: "commenting", lastEditor: author, now: ++now, rng,
     }));
   }
@@ -134,16 +134,16 @@ function buildVoynichLog(slug: string, opts: { objectIds?: Set<string>; includeA
   for (const n of voynichReadingNotes) {
     if (!keep(n.objectId)) continue;
     ({ log } = appendNew(log, {
-      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=pixel:${n.xywh}` } },
+      target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: fragmentSelector(`xywh=pixel:${n.xywh}`) },
       body: addBody(n.comment, n.tags), motivation: "commenting", lastEditor: author, now: ++now, rng, ...(n.reading ? { reading: n.reading } : {}),
     }));
   }
   // §E — AV-1…4 reading-bearing notes on the o12 sound canvas, appended AFTER the §D reading notes.
   // Only the GRID + NARRATIVE exhibits carry o12; t= ranges are PROVISIONAL.
-  if (opts.includeAv && keep("ex-voynich.o12")) {
+  if (keep("ex-voynich.o12")) {
     for (const a of voynichAvNotes) {
       ({ log } = appendNew(log, {
-        target: { type: "SpecificResource", source: canvasIdFor(slug, "ex-voynich.o12"), selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `t=${a.t}` } },
+        target: { type: "SpecificResource", source: canvasIdFor(slug, "ex-voynich.o12"), selector: fragmentSelector(`t=${a.t}`) },
         body: addBody(a.comment, a.tags), motivation: "commenting", lastEditor: author, now: ++now, rng, ...(a.reading ? { reading: a.reading } : {}),
       }));
     }
@@ -166,7 +166,7 @@ function buildVoynichLog(slug: string, opts: { objectIds?: Set<string>; includeA
     if (!keep(n.objectId)) continue;
     ({ log } = appendNew(log, {
       target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: { type: "SvgSelector", value: polygonSelectorValue(n.points) } },
-      body: addBody(n.comment), motivation: "commenting", lastEditor: author, now: ++now, rng, ...(n.reading ? { reading: n.reading } : {}),
+      body: addBody(n.comment), motivation: "commenting", lastEditor: author, now: ++now, rng,
     }));
   }
   // Media-bearing whole-object notes (Archie-0cc6 review) — appended after the polygons, LAST of all, so
@@ -183,9 +183,9 @@ function buildVoynichLog(slug: string, opts: { objectIds?: Set<string>; includeA
 }
 
 // One log per slug from the SHARED note data (the wiring contract: notes target canvasIdFor(slug, …)).
-const rosettesLog = buildVoynichLog("voynich-rosettes", { objectIds: new Set(["ex-voynich.o9"]), includeAv: false }); // only o9's R7 notes
-const voynichLog = buildVoynichLog("voynich", { includeAv: true }); // all folios + o12 (grid main)
-const readingLog = buildVoynichLog("voynich-reading", { includeAv: true }); // all + AV (narrative)
+const rosettesLog = buildVoynichLog("voynich-rosettes", new Set(["ex-voynich.o9"])); // only o9's R7 notes
+const voynichLog = buildVoynichLog("voynich"); // all folios + o12 (grid main)
+const readingLog = buildVoynichLog("voynich-reading"); // all + AV (narrative)
 
 // Credits and licences live per object on the shared seed (voynich.ts).
 // The SINGLE exhibit's object set: only o9 (the Rosettes foldout), carrying its own Beinecke credit.

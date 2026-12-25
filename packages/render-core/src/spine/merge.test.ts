@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { appendNew, appendEdit } from "./log.js";
-import { lineage, ancestors, commonAncestor, headsOf, mergeLogs, classifyMerge, classifyLogical, conflictTiebreak, resolveConflict } from "./merge.js";
+import { ancestors, commonAncestor, headsOf, mergeLogs, classifyMerge, classifyLogical, resolveConflict } from "./merge.js";
 import { asClientId } from "../wadm/brand.js";
 import type { AnnotationLog } from "../wadm/types.js";
 
@@ -20,13 +20,12 @@ function diverge() {
   return { base, v1, aliceLog: aliceLog.log, v2alice: aliceLog.record, bobLog: bobLog.log, v2bob: bobLog.record };
 }
 
-describe("lineage / ancestors", () => {
-  it("lineage lists self then each parent up to the root", () => {
+describe("ancestors", () => {
+  it("proper ancestors exclude self and reach the root", () => {
     const { log: l1, record: v1 } = appendNew([], { target, lastEditor: alice, modifiedAt: "t", now: 1 });
-    const { log: l2, record: v2 } = appendEdit(l1, v1.logicalId, { lastEditor: alice, modifiedAt: "t", now: 2 });
+    const { log: l2 } = appendEdit(l1, v1.logicalId, { lastEditor: alice, modifiedAt: "t", now: 2 });
     const { log: l3, record: v3 } = appendEdit(l2, v1.logicalId, { lastEditor: alice, modifiedAt: "t", now: 3 });
-    expect(lineage(l3, v3.rev)).toEqual([v3.rev, v2.rev, v1.rev]);
-    expect(ancestors(l3, v3.rev).has(v3.rev)).toBe(false); // proper ancestors exclude self
+    expect(ancestors(l3, v3.rev).has(v3.rev)).toBe(false);
     expect(ancestors(l3, v3.rev).has(v1.rev)).toBe(true);
   });
 });
@@ -50,7 +49,7 @@ describe("commonAncestor", () => {
     const merge = headsOf(resolved, v1.logicalId)[0]!;
     expect(merge.mergeParents?.length ?? 0).toBeGreaterThan(0);
     const secondary = merge.parent === v2alice.rev ? v2bob : v2alice; // the head that landed in mergeParents
-    // `secondary` is reachable from M ONLY through the mergeParents edge. A lineage-only walk (the
+    // `secondary` is reachable from M ONLY through the mergeParents edge. A primary-parent-only walk (the
     // pre-fix behavior) would miss it and fall back to v1; the multi-parent walk sees it as a proper
     // ancestor, so the merge-base of (M, secondary) IS secondary, not v1.
     expect(ancestors(resolved, merge.rev).has(secondary.rev)).toBe(true);
@@ -89,11 +88,6 @@ describe("modifiedAt is an in-card tiebreaker ONLY (Q-3)", () => {
     const union = mergeLogs(aliceLog, bobLog);
     // Still a conflict — classification ignores modifiedAt entirely.
     expect(classifyMerge(union, v2alice.rev, v2bob.rev).kind).toBe("conflict");
-  });
-
-  it("conflictTiebreak (the in-card hint, never auto-resolution) prefers the later modifiedAt", () => {
-    const { v2alice, v2bob } = diverge();
-    expect(conflictTiebreak(v2alice, v2bob).rev).toBe(v2bob.rev); // Bob is later — only a UI hint
   });
 });
 

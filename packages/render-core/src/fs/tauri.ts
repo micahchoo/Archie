@@ -24,8 +24,7 @@ export interface TauriDirEntry {
 /**
  * A streaming write handle — the slice of a plugin-fs `FileHandle` the large-write path needs
  * (`open()` below). Its `write` follows the POSIX contract: it may commit FEWER bytes than given
- * and returns how many, so callers must loop (see `writeAllToHandle`). Structural sibling of
- * apps/studio/src/tauri-fs.ts `TauriFileHandleLike`.
+ * and returns how many, so callers must loop (see `writeAllToHandle`).
  */
 export interface TauriWriteHandle {
   write(data: Uint8Array): Promise<number>;
@@ -75,12 +74,12 @@ export interface TauriFsBridge {
 }
 
 /** Drain ONE chunk fully into a streaming handle, looping over POSIX short writes (a bare call can
- *  silently truncate). The in-core sibling of apps/studio/src/tauri-fs.ts `writeAllToTauriHandle`. */
-async function writeAllToHandle(handle: TauriWriteHandle, chunk: Uint8Array): Promise<void> {
+ *  silently truncate). Shared with fs/node.ts and Studio's streaming writes. */
+export async function writeAllToHandle(handle: TauriWriteHandle, chunk: Uint8Array): Promise<void> {
   let off = 0;
   while (off < chunk.byteLength) {
     const n = await handle.write(off === 0 ? chunk : chunk.subarray(off));
-    if (n <= 0) throw new Error(`tauri write made no progress at byte ${off}/${chunk.byteLength}`);
+    if (n <= 0) throw new Error(`file write made no progress at byte ${off}/${chunk.byteLength}`);
     off += n;
   }
 }

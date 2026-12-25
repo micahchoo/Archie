@@ -4,7 +4,7 @@
 //   history/index.json          — localId -> history page url (the commit point, written LAST)
 //   history/{localId}.json      — full version chain for one section
 // No heads page: sections have no external WADM consumer — the consumer projection is
-// `projectSections`/`toWorkingSections` at the publish seam, derived from the reloaded log.
+// `projectSections` at the publish seam, derived from the reloaded log.
 //
 // Crash-consistency (rule render-core-data-integrity #1): content pages FIRST, index LAST. The
 // index is what the read discovers pages through, so a torn write (crash/quota between files)
@@ -76,13 +76,4 @@ export async function readStructureReport(structDir: FsDirectory, exhibitId: Exh
   ({ id, url, reason }) => new StructureCorruptError([{ localId: id, url, reason }], "structure index.json"),
  );
  return { log, corrupt: corrupt.map(({ id, url, reason }) => ({ localId: id, url, reason })) };
-}
-
-/**
- * Reload the structure log (the tolerant read's log half — every page that read). Callers needing
- * the corrupt-vs-empty distinction use {@link readStructureReport}; this convenience mirrors
- * `readAnnotations`.
- */
-export async function readStructure(structDir: FsDirectory, exhibitId: ExhibitId): Promise<SectionLog> {
- return (await readStructureReport(structDir, exhibitId)).log;
 }

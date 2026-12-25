@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { ZipFilesystem } from "@render/core";
-import { writeAllToTauriHandle, openTauriStreamingZipSave, fetchRemoteAsBlobUrl, fetchRemoteJson, type TauriFileHandleLike } from "./tauri-fs.js";
+import { ZipFilesystem, writeAllToHandle, type TauriWriteHandle } from "@render/core";
+import { openTauriStreamingZipSave, fetchRemoteAsBlobUrl, fetchRemoteJson } from "./tauri-fs.js";
 
 // The desktop streaming zip sink (the Tauri analogue of openStreamingZipSave). The @tauri-apps
 // plugins only exist inside the webview, so they're mocked at the module seam; these pin the
@@ -59,10 +59,10 @@ const concatWritten = (): Uint8Array => {
   return out;
 };
 
-describe("tauri streaming zip — writeAllToTauriHandle (POSIX partial-write loop)", () => {
+describe("tauri streaming zip — writeAllToHandle (POSIX partial-write loop)", () => {
   it("loops until a short-writing handle has committed every byte, in order", async () => {
     const committed: number[] = [];
-    const fh: TauriFileHandleLike = {
+    const fh: TauriWriteHandle = {
       write: async (d) => {
         const n = Math.min(d.byteLength, 3); // commit at most 3 bytes per call
         committed.push(...d.subarray(0, n));
@@ -71,13 +71,13 @@ describe("tauri streaming zip — writeAllToTauriHandle (POSIX partial-write loo
       close: async () => {},
     };
     const chunk = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    await writeAllToTauriHandle(fh, chunk);
+    await writeAllToHandle(fh, chunk);
     expect(committed).toEqual([...chunk]); // all bytes, exactly once, in order
   });
 
   it("throws (instead of spinning) on a handle that makes no progress", async () => {
-    const fh: TauriFileHandleLike = { write: async () => 0, close: async () => {} };
-    await expect(writeAllToTauriHandle(fh, new Uint8Array(8))).rejects.toThrow(/no progress/i);
+    const fh: TauriWriteHandle = { write: async () => 0, close: async () => {} };
+    await expect(writeAllToHandle(fh, new Uint8Array(8))).rejects.toThrow(/no progress/i);
   });
 });
 

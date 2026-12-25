@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Post-publish verification (Archie-fde8): fetch the live/local published tree back and verify it
 // actually carries what `publishLibrary` wrote — the enforcement arm of this repo's own doctrine
-// that a gate must measure the ARTIFACT, not the exit code (.claude/rules/svelte-no-typecheck-net.md
+// that a gate must measure the ARTIFACT, not the exit code (.claude/rules/two-typescript-compilers.md
 // general form). "Publish said success" and "the site works" are different claims; this checks the
 // second one, against the SERVED bytes, not the code that wrote them.
 //
@@ -19,21 +19,21 @@
 // Exit 0 = every check passed. Exit 1 = at least one failed. Per-item tolerant: every check runs and
 // is printed regardless of earlier failures — read the full PASS/FAIL list, not just the exit code.
 //
-// WHY THIS IS TWO FILES. This plain-node entrypoint is the one the gate above documents ("runs under
-// plain node"). The actual checks (verify-publish-run.mts) import @render/core's REAL readers
+// WHY THIS IS TWO FILES. This entrypoint runs under plain node. The actual checks
+// (verify-publish-run.mts) import @render/core's REAL readers
 // (readExhibitTree, assertArchieTreeMarker, HttpFilesystem, fsJsonSource) — the design requirement
 // is "exercise the same code path the viewer uses", not a hand-rolled re-implementation that could
 // silently drift from it. Plain Node can't resolve render-core's TS-source workspace package (its
 // relative imports use TS's `.js`-for-`.ts` convention, which Node's own type-stripping does not
-// remap) and per scripts/perf/publishrun.mjs's header, render-core's isomorphic-dompurify dep has
+// remap) and per scripts/perf/render-core-shim.ts's header, render-core's isomorphic-dompurify dep has
 // import-time CJS interop effects that need a bundler present to resolve safely. So the real logic
 // runs under `vite-node` — already a workspace devDependency (apps/viewer's own
 // `scripts/gen-published.mts` boots the identical way to bake the sample-data tree) — spawned from
 // here. The user-facing command stays `node scripts/verify-publish.mjs …`.
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { viteNodeCli } from "./lib/vite-node-cli.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
@@ -54,15 +54,8 @@ const isUrl = /^https?:\/\//i.test(target);
 const resolvedTarget = isUrl ? target : path.resolve(process.cwd(), target);
 const forwardArgs = [resolvedTarget, ...argv.slice(1)];
 
-// Resolve vite-node's CLI via a package that actually depends on it (apps/viewer) — not a hardcoded
-// pnpm-store hash path, which is unstable across installs/pnpm versions.
-const req = createRequire(path.join(VIEWER_DIR, "package.json"));
-const viteNodePkgPath = req.resolve("vite-node/package.json");
-const viteNodePkg = req(viteNodePkgPath);
-const viteNodeCli = path.join(path.dirname(viteNodePkgPath), viteNodePkg.bin["vite-node"]);
-
 const inner = path.join(HERE, "verify-publish-run.mts");
-const result = spawnSync(process.execPath, [viteNodeCli, inner, ...forwardArgs], {
+const result = spawnSync(process.execPath, [viteNodeCli(VIEWER_DIR), inner, ...forwardArgs], {
   cwd: VIEWER_DIR,
   stdio: "inherit",
 });

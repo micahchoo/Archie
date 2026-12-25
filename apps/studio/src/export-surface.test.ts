@@ -74,6 +74,7 @@ describe("rowsFor — every destination is drawn, always", () => {
     // The web tier re-encodes at 2400px, so the same destination reports fewer bytes.
     const byId = (rs: ReturnType<typeof rowsFor>, id: string) => rs.find((r) => r.id === id)!;
     expect(byId(web, "github-pages").facts).not.toBe(byId(archival, "github-pages").facts);
+    expect(byId(web, "object-storage").facts).not.toBe(byId(archival, "object-storage").facts);
     expect(probe.tiers.web.publishedBytes).toBeLessThan(probe.tiers.archival.publishedBytes);
   });
 
@@ -209,31 +210,5 @@ describe("qualityMatters — the setup flow asks about quality only where it cha
     // tier on evidence we do not have is the same error as pre-selecting a greyed row.
     const stripped = { ...BIG, destinations: BIG.destinations.filter((d) => d.destination !== "folder") };
     expect(qualityMatters(stripped, "folder")).toBe(true);
-  });
-});
-
-describe("rowsFor re-states every number when the tier changes", () => {
-  // Moved here from `e2e/export-surface.spec.ts` when the tier stopped being a permanent control on
-  // the surface (Q-15: it is asked only where it changes something, and the e2e fixture is small
-  // enough that it never does). The claim is unchanged and is worth keeping: the web tier re-encodes
-  // every image at 2,400 px, so the same destination reports different bytes at each tier. A tier
-  // that moves nothing here is a tier the projection never heard — publish-flows keys its site cache
-  // on it (`cachedSiteTier`).
-  const probe = probeArchive(images(600, 4000, 9_000_000));
-
-  it("gives a destination different facts at archival and at web", () => {
-    const factsAt = (tier: "archival" | "web") =>
-      Object.fromEntries(rowsFor(probe, tier).map((r) => [r.id, r.facts]));
-    const archival = factsAt("archival");
-    const web = factsAt("web");
-    expect(archival["github-pages"]).not.toBe("");
-    expect(web["github-pages"]).not.toBe(archival["github-pages"]);
-    expect(web["object-storage"]).not.toBe(archival["object-storage"]);
-  });
-
-  it("and it is a two-way door — asking for archival again returns the archival numbers", () => {
-    const first = rowsFor(probe, "archival").map((r) => r.facts);
-    rowsFor(probe, "web");
-    expect(rowsFor(probe, "archival").map((r) => r.facts)).toEqual(first);
   });
 });

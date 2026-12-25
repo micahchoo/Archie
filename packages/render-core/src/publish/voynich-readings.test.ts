@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { publishLibrary } from "./site.js";
 import { MemoryFilesystem } from "../fs/memory.js";
+import { readJson } from "../fs/test-read.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import type { Library, Exhibit } from "../model/model.js";
@@ -51,19 +52,13 @@ function buildLog(): AnnotationLog {
 }
 
 describe("Phase 5 — the Voynich publishes as a genuinely-plural Readings exhibit (ADR-0007)", () => {
-  const readJson = async (fs: MemoryFilesystem, ...path: string[]) => {
-    let dir = await fs.root();
-    for (let i = 0; i < path.length - 1; i++) dir = await dir.getDirectory(path[i]!);
-    return JSON.parse(new TextDecoder().decode(await (await dir.getFile(path[path.length - 1]!)).readable()));
-  };
-
   it("the KEYSTONE: the same region is annotated under all three readings, on separate toggleable pages", async () => {
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, library, (id) => (id === "voynich" ? buildLog() : []), { baseUrl: BASE });
 
-    const cipher = await readJson(fs, "voynich", "canvas", "f1", "annotations-cipher.json");
-    const hoax = await readJson(fs, "voynich", "canvas", "f1", "annotations-hoax.json");
-    const abjad = await readJson(fs, "voynich", "canvas", "f1", "annotations-abjad.json");
+    const cipher = await readJson(fs, "voynich/canvas/f1/annotations-cipher.json");
+    const hoax = await readJson(fs, "voynich/canvas/f1/annotations-hoax.json");
+    const abjad = await readJson(fs, "voynich/canvas/f1/annotations-abjad.json");
     expect(cipher.items).toHaveLength(1);
     expect(hoax.items).toHaveLength(1);
     expect(abjad.items).toHaveLength(1);
@@ -79,7 +74,7 @@ describe("Phase 5 — the Voynich publishes as a genuinely-plural Readings exhib
   it("base holds the uncontested fact + the apparatus note; apparatus rides a Tag, not a Reading", async () => {
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, library, (id) => (id === "voynich" ? buildLog() : []), { baseUrl: BASE });
-    const base = await readJson(fs, "voynich", "canvas", "f1", "annotations.json");
+    const base = await readJson(fs, "voynich/canvas/f1/annotations.json");
     expect(base.items).toHaveLength(2); // the neutral fact + the paleography note (both reading-less)
     const hasPaleographyTag = base.items.some((a: { body?: unknown }) => {
       const bodies = Array.isArray(a.body) ? a.body : a.body ? [a.body] : [];
@@ -91,14 +86,14 @@ describe("Phase 5 — the Voynich publishes as a genuinely-plural Readings exhib
   it("the manifest exposes base + all three readings as separate AnnotationPages (Mirador-toggleable)", async () => {
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, library, (id) => (id === "voynich" ? buildLog() : []), { baseUrl: BASE });
-    const manifest = await readJson(fs, "voynich", "manifest.json");
+    const manifest = await readJson(fs, "voynich/manifest.json");
     expect(manifest.items[0].annotations.map((a: { id: string }) => a.id)).toEqual([
       `${CANVAS}/annotations.json`,
       `${CANVAS}/annotations-cipher.json`,
       `${CANVAS}/annotations-hoax.json`,
       `${CANVAS}/annotations-abjad.json`,
     ]);
-    const coll = await readJson(fs, "voynich", "annotations", "readings", "hoax.json");
+    const coll = await readJson(fs, "voynich/annotations/readings/hoax.json");
     expect(coll.summary.en[0]).toContain("Cardan");
   });
 
@@ -111,7 +106,7 @@ describe("Phase 5 — the Voynich publishes as a genuinely-plural Readings exhib
   it("publishes a BYTE-STABLE manifest.json (inline-embed key order frozen)", async () => {
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, library, (id) => (id === "voynich" ? buildLog() : []), { baseUrl: BASE });
-    const manifest = await readJson(fs, "voynich", "manifest.json");
+    const manifest = await readJson(fs, "voynich/manifest.json");
     // /annotations/{10-digit counter}{16 random chars}(.json|/v1) → mask the 16 random chars only.
     // Archie-b9f4 adds a BARE `archie:logicalId` value (no /annotations/ prefix) carrying the same
     // random tail — mask it too, else the snapshot drifts every run on the per-run random ULID.

@@ -10,9 +10,7 @@
 // of `apps/viewer/public/published/**`. So these assertions prove the fixture reaches the bake's input,
 // NOT that the committed tree was regenerated. **Nothing here goes red if someone edits a fixture and
 // forgets `pnpm gen`**; the e2e suite's prebuild is what covers that, by regenerating and driving the
-// result. Same shape as `.claude/rules/svelte-no-typecheck-net.md`'s "a gate proves the code compiled,
-// never that the output carries anything" — worth stating plainly in a file whose whole subject is
-// assertions that answer a narrower question than they appear to.
+// result.
 //
 // EVERY PREDICATE HERE IS IMPORTED FROM THE APP, NEVER RESTATED. `offline.ts:112-124` records what a
 // restated classifier costs: a hand-written "has a selector ⇒ region" test passed on a tree where the
@@ -26,7 +24,7 @@
 // actually calls is `overlayShapeFor` (`@render/mount`), and asserting against it directly would be
 // the strongest form. apps/viewer does NOT depend on `@render/mount` — it reaches it only through
 // `@render/svelte`, which re-exports named pieces precisely so the viewer "needn't depend on
-// @render/mount directly" (`packages/render-svelte/src/index.ts:12`, `:23`). Adding a direct dep for a
+// @render/mount directly" (`packages/render-svelte/src/index.ts`). Adding a direct dep for a
 // test would also mean an `optimizeDeps.include` entry
 // (`.claude/rules/viewer-optimizedeps-bare-includes.md`), which is a real cost for a test-only reach.
 // `overlayShapeFor` is `isV1Shape` + `parsePolygonPoints` composed, and both are asserted below; the
@@ -36,7 +34,7 @@ import { selectorOf, selectorBBox, shapeLabel, isWholeObjectFor, wholeObjectFlag
 import { getLog } from "./sample-data.js";
 import { voynichPolygonNotes, polygonSelectorValue, voynichAvNotes } from "./voynich.js";
 
-/** o9's native pixel dimensions (fixtures/voynich.ts:99) — the canvas the coverage test measures against. */
+/** o9's native pixel dimensions (voynichObjects, ex-voynich.o9) — the canvas the coverage test measures against. */
 const O9 = { w: 7925, h: 7268 };
 
 /**
@@ -145,13 +143,7 @@ describe("Archie-f4fb — the seed carries a polygon region, and it renders as o
   });
 });
 
-describe("Archie-4524 — the AV surface's first reading-bearing note (FIXTURE HALF ONLY)", () => {
-  // DELIBERATELY NOT ASSERTING A LEGEND, and saying so rather than leaving it silent. The AV surface has
-  // no `ReadingLegend`; building one now would need five props threaded from `ExhibitView` and would
-  // render a control over a list that the reader has no way to populate. The ticket is left OPEN for
-  // the control half. What IS assertable today is that the data the legend will consume exists and is
-  // on the reading channel — which is the half that, missing, would make the legend's own test vacuous
-  // in precisely the way `Archie-0cc6` documents.
+describe("Archie-4524 — the AV surface's first reading-bearing note", () => {
   const avNoteWithReading = voynichAvNotes.filter((a) => a.reading);
 
   it("exactly one AV note carries a reading, and it names a real Reading", () => {
@@ -162,11 +154,7 @@ describe("Archie-4524 — the AV surface's first reading-bearing note (FIXTURE H
   });
 
   it("the DEFAULT view still shows exactly the four base AV notes", () => {
-    // This is the assertion that keeps `av-surface.spec.ts`'s `.cues li` toHaveCount(4) honest, and it
-    // is the reason adding the fifth note broke no consumer: `ExhibitView.annotationsOf` (:388-392)
-    // returns base notes alone while `activeReading === null`, and the AV surface has no control that
-    // can set it. When the legend lands, THIS number is the red-green — activating the reading must
-    // make it five.
+    // av-surface.spec.ts drives the same split: 4 cues by default, 5 with the abjad reading active.
     expect(voynichAvNotes.filter((a) => !a.reading)).toHaveLength(4);
   });
 

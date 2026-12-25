@@ -57,7 +57,7 @@ export type ArchieMarkerVerdict =
   | { kind: "current" }
   | { kind: "newer"; version: number }
   | { kind: "older-migratable"; version: number }
-  | { kind: "older-gap"; version: number; gap: unknown }
+  | { kind: "older-gap"; version: number; gap: TreeMigrationGap }
   | { kind: "malformed" }
   | { kind: "foreign" };
 
@@ -70,8 +70,7 @@ export function classifyArchieMarker(marker: Partial<ArchieMarker> | null | unde
   if (marker.version > SCHEMA_VERSION) return { kind: "newer", version: marker.version };
   if (marker.version < SCHEMA_VERSION) {
     // Older is accepted ONLY as far as the registry reaches (Archie-69f9): acceptance means "I have the
-    // migrations" — a gap stays a clean refusal (tldraw's rule, StoreSchema.mjs:108). The `gap` payload
-    // is the planner's own `TreeMigrationGap`, handed verbatim to `migrationGapMessage` by the gates.
+    // migrations" — a gap stays a clean refusal (tldraw's rule, StoreSchema.mjs:108).
     const resolved = treeMigrationsSince(marker.version, SCHEMA_VERSION);
     if (!resolved.ok) return { kind: "older-gap", version: marker.version, gap: resolved.gap };
     return { kind: "older-migratable", version: marker.version };
@@ -146,13 +145,13 @@ export async function validateArchieMarker(fs: Filesystem): Promise<number> {
         );
       case "older-gap":
         // OLDER tree, newer reader — the MIGRATABLE direction (Archie-69f9) is refused ONLY when the
-        // registry cannot carry it forward (the classifier's `gap` is the planner's TreeMigrationGap).
+        // registry cannot carry it forward.
         // The gate is loosened exactly as far as the registry reaches and not one version further. A
         // GAP is still a clean refusal, which is tldraw's rule too (`StoreSchema.mjs:108` returns
         // `Result.err("Incompatible schema?")` for a persisted version absent from its sequence). That
         // is what keeps ADR-0020's guarantee intact: accepting an old marker no longer risks the
         // downstream undebuggable parse failure, because acceptance now MEANS "I have the migrations".
-        throw new NotAnArchieLibraryError(migrationGapMessage(verdict.version, verdict.gap as TreeMigrationGap));
+        throw new NotAnArchieLibraryError(migrationGapMessage(verdict.version, verdict.gap));
       case "older-migratable":
       case "current":
         break; // accepted — structural probe below

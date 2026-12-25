@@ -4,22 +4,9 @@
 // extracts NUMBERS — so the data path is geometry-only. A failure here is a Red Line (security
 // exposure), not a test to relax.
 import { describe, it, expect, vi } from "vitest";
-import { createReadOnlyOverlay, type OverlayViewerLike } from "./read-overlay.js";
+import { createReadOnlyOverlay } from "./read-overlay.js";
+import { fakeViewer } from "./fake-overlay-viewer.js";
 import type { W3CAnnotation } from "@render/core";
-
-type Overlay = { element: SVGElement | HTMLElement; location: unknown };
-
-function fakeViewer(): OverlayViewerLike & { overlays: Overlay[] } {
-  const overlays: Overlay[] = [];
-  return {
-    overlays,
-    addOverlay: (o) => overlays.push(o as Overlay),
-    removeOverlay: () => {},
-    world: { getItemAt: () => ({ getBounds: () => ({ x: 0, y: 0, width: 1, height: 1 }) }) },
-    viewport: { imageToViewportRectangle: (x, y, w, h) => ({ x, y, w, h }) },
-    addOnceHandler: () => {},
-  };
-}
 
 // A hostile SvgSelector: a valid <polygon> PLUS injected <script>/<image onerror> payloads.
 const HOSTILE =

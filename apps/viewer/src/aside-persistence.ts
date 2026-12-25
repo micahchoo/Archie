@@ -1,8 +1,5 @@
-// Resizable/collapsible reader-aside persistence (Phase-2 expandability) — the localStorage load/save
-// that Reader.svelte and NarrativeReader.svelte shared VERBATIM (they differed only in their key strings).
-// Pure helpers parameterized by key, NOT a rune factory: each reader keeps its own bindable $state for
-// ResizeDivider's bind:width / bind:collapsed, so this is just the duplicated I/O contract in one place.
-// Viewer-local (studio's App.svelte keeps its own copy — out of scope here).
+// Reader-aside persistence. Pure helpers parameterized by key, NOT a rune factory: each host keeps its own bindable
+// $state for ResizeDivider's bind:width / bind:collapsed. Viewer-local; studio's App.svelte keeps its own copy.
 
 /** Read a persisted aside width override — null = no override (use the responsive clamp() default). */
 export function loadAsideWidth(key: string): number | null {

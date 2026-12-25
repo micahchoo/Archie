@@ -1,7 +1,7 @@
 // Bounded-concurrency map (SCALE-GALLERY): run `fn` over `items` with at most `limit` promises in
 // flight, resolving to results in INPUT order. A single unbounded `Promise.all` over a large library
 // floods the backend — hundreds of concurrent fs handles on FSA/OPFS, or the GH Contents-API secondary
-// rate limit (see publish/ghpages.ts, which kept a private copy of this worker-pool before this module).
+// rate limit (see BLOB_CONCURRENCY in publish/ghpages.ts).
 // The publish engine (publish/site.ts, iiif/image-index.ts, publish/working.ts) shares this one scheduler.
 
 /** The publish/read fan-out width. Chosen in the ~6–8 band: enough to hide per-exhibit await latency

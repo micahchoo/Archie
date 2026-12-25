@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openLocalArticle } from './local-article.js';
 
 test('STU-UX-001 modal Escape closes and restores focus', async ({ page }) => {
   await page.goto('/studio/');
@@ -33,12 +34,7 @@ test('STU-UX-007 tutorial opens, advances, and dismisses', async ({ page }) => {
 });
 
 test('STU-UX-010 citation picker supports keyboard and Browse view', async ({ page }) => {
-  await page.goto('/studio/');
-  await page.getByRole('button', { name: /New exhibit/ }).first().click();
-  await page.getByText('From a media folder', { exact: true }).click();
-  await page.getByLabel('Choose a folder of media').setInputFiles('public/voynich');
-  await page.getByRole('button', { name: /Create exhibit/ }).click();
-  await page.getByRole('button', { name: /^1 article$/ }).click();
+  await openLocalArticle(page);
   await page.getByRole('button', { name: /Whole image/ }).click();
   const editor = page.locator('.note-editor-region');
   await editor.getByRole('textbox').first().fill('Citation UX');
@@ -58,12 +54,7 @@ test('STU-UX-010 citation picker supports keyboard and Browse view', async ({ pa
 });
 
 test('STU-UX-003 rail keyboard activates a media item', async ({ page }) => {
-  await page.goto('/studio/');
-  await page.getByRole('button', { name: /New exhibit/ }).first().click();
-  await page.getByText('From a media folder', { exact: true }).click();
-  await page.getByLabel('Choose a folder of media').setInputFiles('public/voynich');
-  await page.getByRole('button', { name: /Create exhibit/ }).click();
-  await page.getByRole('button', { name: /^1 article$/ }).click();
+  await openLocalArticle(page);
   const rail = page.getByRole('navigation', { name: 'Exhibit objects' });
   const article = rail.getByRole('button', { name: /article/ }).first();
   await article.focus();

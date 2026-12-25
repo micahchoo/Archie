@@ -117,10 +117,10 @@ describe("cappedPixels — the cap is on the LONGER EDGE, applied to a pixel cou
 
 describe("tileFileCount — delegates to render-core's dziPyramid", () => {
   it("matches the count PROBE-tiling-threshold measured against the real slicer", () => {
-    // That ledger's table: 6000x4500 -> 592 tiles/object, measured AND analytic. +1 for the .dzi.
-    expect(tileFileCount(6000, 4500)).toBe(592 + 1);
-    expect(tileFileCount(4096, 3072)).toBe(320 + 1);
-    expect(tileFileCount(2400, 1800)).toBe(117 + 1);
+    // That ledger's table: 6000x4500 -> 592 tiles/object, measured AND analytic.
+    expect(tileFileCount(6000, 4500)).toBe(592);
+    expect(tileFileCount(4096, 3072)).toBe(320);
+    expect(tileFileCount(2400, 1800)).toBe(117);
   });
   it("is zero for a degenerate size instead of throwing", () => {
     expect(tileFileCount(0, 100)).toBe(0);
@@ -148,8 +148,6 @@ describe("inventory 1 — a 300-file photo folder", () => {
     expect(p.folder.images).toBe(300);
     expect(p.folder.audio).toBe(0);
     expect(p.folder.mediaBytes).toBe(300 * 2.5 * MB);
-    expect(p.sample.medianLongEdge).toBe(4000);
-    expect(p.sample.dominantImageMime).toBe("image/jpeg");
     expect(p.confidence.imagesSampledFraction).toBe(1);
   });
 
@@ -415,11 +413,9 @@ describe("video IS modelled when a transcode is reachable (Archie-7e6f's named f
 describe("edge cases", () => {
   it("an empty folder probes to zeros and recommends the best destination rather than crashing", () => {
     const p = probeArchive([]);
-    expect(p.folder.totalFiles).toBe(0);
     expect(p.folder.mediaFiles).toBe(0);
     expect(p.tiers.web.publishedBytes).toBe(0);
     expect(p.tiers.web.driver).toBeNull();
-    expect(p.sample.medianLongEdge).toBeNull();
     expect(p.confidence.imagesSampledFraction).toBe(1);
     expect(p.blockers).toEqual([]);
     expect(p.recommendation?.destination).toBe("github-pages");
@@ -427,14 +423,12 @@ describe("edge cases", () => {
     expect(p.tiers.web.publishedFiles).toBe(PUBLISH_FIXED_FILES + PUBLISH_FILES_PER_EXHIBIT);
   });
 
-  it("a folder of only non-media reports every file as skipped", () => {
+  it("a folder of only non-media counts no media files or bytes", () => {
     const p = probeArchive([
       { name: "catalogue.csv", relativePath: "A/catalogue.csv", type: "text/csv", bytes: 4096 },
       { name: "readme.txt", relativePath: "A/readme.txt", type: "text/plain", bytes: 512 },
     ]);
     expect(p.folder.mediaFiles).toBe(0);
-    expect(p.folder.skippedFiles).toBe(2);
-    expect(p.folder.totalBytes).toBe(4608);
     expect(p.folder.mediaBytes).toBe(0);
   });
 
@@ -478,9 +472,8 @@ describe("edge cases", () => {
 
 // ===============================================================================================
 describe("destination limits are the REAL ones, and the zip's are a parameter", () => {
-  it("cites GitHub's published 1 GB site limit and 100 MiB file limit", () => {
+  it("cites GitHub's published 1 GB site limit", () => {
     expect(GITHUB_PAGES_LIMITS.maxSiteBytes).toBe(1024 * 1024 * 1024);
-    expect(GITHUB_PAGES_LIMITS.maxFileBytes).toBe(100 * 1024 * 1024);
   });
 
   it("refuses GitHub Pages at exactly one byte over the published limit, and allows it at the limit", () => {

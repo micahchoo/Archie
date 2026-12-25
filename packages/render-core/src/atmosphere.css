@@ -1,0 +1,43 @@
+/* Shared atmosphere: gradient ground, bloom, vignette, grain and form chrome for Studio and the Viewer.
+   Depth is built from blur + light, never from a hard offset shadow; content rides on warm-parchment
+   surfaces so text stays legible at any scroll.
+   Import it immediately before each app's own atmosphere.css, which holds the per-app rules. Page-level
+   (html, body), so the embed must not import it. */
+
+/* ── Ground: the blush→dusk vertical gradient, fixed as a backdrop ── */
+html {
+  background: var(--ground-gradient) fixed;
+  background-color: var(--blush);
+}
+/* Body transparent so the gradient + bloom show through gaps; default cursor (the stillness is the
+   signal — no arcade crosshair here). */
+body { background: transparent; cursor: default; color: var(--ink-canvas-primary); }
+
+/* ── Atmospheric overlays — fixed, non-interactive ── */
+html::before, html::after, body::after { content: ""; position: fixed; inset: 0; pointer-events: none; }
+/* focal bloom — a warm luminous core, screen-blended behind content */
+html::before { z-index: 0; background: var(--focal-bloom); mix-blend-mode: screen; filter: blur(40px); opacity: 0.85; }
+/* vignette — soft edge darkening pulls focus to the warm center */
+html::after { z-index: 9996; background: var(--vignette); }
+/* grain — the defining texture (dialed to ~0.08 for dense-UI legibility; spec allows 0.07 on text) */
+body::after {
+  z-index: 9998; opacity: 0.08; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+::selection { background: var(--accent-muted); color: var(--ink); }
+
+/* ── Global soft form chrome — warm paper, soft rounded, no hard edges ── */
+input, textarea, select {
+  background: var(--surface-canvas-raised);
+  color: var(--ink-canvas-primary);
+  border: 1px solid var(--border-canvas-emphasis);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+}
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-muted);
+}
+input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); }

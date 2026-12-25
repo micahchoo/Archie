@@ -1,25 +1,14 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { makeWav } from "./wav.js";
 
 const fixtureDir = "/tmp/archie-caption-fixture";
 const wavPath = `${fixtureDir}/clip.wav`;
 const vttPath = `${fixtureDir}/captions.vtt`;
 
-function makeWav(): Buffer {
-  const sampleRate = 8_000;
-  const samples = sampleRate;
-  const data = Buffer.alloc(samples * 2);
-  const h = Buffer.alloc(44);
-  h.write("RIFF", 0); h.writeUInt32LE(36 + data.length, 4); h.write("WAVE", 8);
-  h.write("fmt ", 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
-  h.writeUInt32LE(sampleRate, 24); h.writeUInt32LE(sampleRate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
-  h.write("data", 36); h.writeUInt32LE(data.length, 40);
-  return Buffer.concat([h, data]);
-}
-
 async function createAudioExhibit(page: import("@playwright/test").Page) {
   mkdirSync(fixtureDir, { recursive: true });
-  writeFileSync(wavPath, makeWav());
+  writeFileSync(wavPath, makeWav(8_000));
   writeFileSync(vttPath, "WEBVTT\n\n00:00.000 --> 00:00.500\nBaseline caption cue\n");
   await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Baseline Tester"));
   await page.goto("/studio/");

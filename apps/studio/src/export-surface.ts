@@ -78,10 +78,6 @@ export interface DestinationRow {
   reason: string;
   /** "900 MB · 2,780 files", plus an upload estimate where the destination has a known write rate. */
   facts: string;
-  /** Present for object storage only — what the author will pay, monthly. */
-  monthlyCostUsd?: number;
-  /** True when this destination also carries `assets-original/` (the .zip, by decision 3 on Archie-34a2). */
-  carriesOriginals: boolean;
   /** True on the one row the probe recommends at THIS tier. */
   recommended: boolean;
 }
@@ -125,7 +121,6 @@ export function rowsFor(probe: ArchiveProbe, tier: QualityTier): DestinationRow[
         available: false,
         reason: "Archie could not work out whether this one fits.",
         facts: "",
-        carriesOriginals: false,
         recommended: false,
       };
     }
@@ -136,8 +131,6 @@ export function rowsFor(probe: ArchiveProbe, tier: QualityTier): DestinationRow[
       available: v.fits,
       reason: v.reason,
       facts: factsFor(v),
-      ...(typeof v.estimatedMonthlyCostUsd === "number" ? { monthlyCostUsd: v.estimatedMonthlyCostUsd } : {}),
-      carriesOriginals: v.carriesOriginals,
       recommended: recommended?.destination === id && recommended.tier === tier,
     };
   });

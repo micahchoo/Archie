@@ -1,7 +1,7 @@
 // The overview's ingest feedback, as a render model.
 //
 // WHY THIS EXISTS: `importStatus` (App) is written by the four ticking ingest flows (ingest-flows.ts
-// 320/492/574/644) and cleared in their `finally` blocks — but its only renderer lived inside App's
+// addUrlObjects/addFiles/newExhibitFromFolder/importManifestObjects) and cleared in their `finally` blocks — but its only renderer lived inside App's
 // editor-branch status strip, so an import started from the OVERVIEW's own Add-media affordances
 // (ExhibitOverview `.tb-add` / `.plate.add` / `.li-add` → onaddobject) showed the user nothing at all.
 // This module folds App's three separate signals — in-flight run count, the per-item tick, and the
@@ -22,16 +22,15 @@ export type ImportTone = "ok" | "problem";
 /** The terminal message a flow composes when it finishes (App's `importNote` channel). */
 export type IngestNote = {
   message: string;
-  /** The run settled without throwing. NOT "everything succeeded" — a flow composes partial-failure
-   *  text into `message` itself (e.g. addFiles' `failed` tally, ingest-flows.ts:517) and still resolves.
-   *  So this drives the ✓-vs-⚠ glyph on the outcome line, while the nuance stays in the text. */
+  /** False for a refusal, a partial loss, or a throw. The producing flow declares it through
+   *  ImportTone, because a refusal resolves normally. Drives the ✓-vs-⚠ glyph on the outcome line. */
   ok: boolean;
 };
 
 export type IngestActivity =
   /** A run is underway but hasn't reported a total yet — the silent discovery phases: fetchManifestPlan
-   *  (ingest-flows.ts:614, up to 32MB), traverseCollection (:766), newExhibitFromFolder's EXIF pre-pass
-   *  (:531-540). Renders as an indeterminate spinner, so a slow start doesn't read as a hang. */
+   *  (up to 32MB), traverseCollection, newExhibitFromFolder's EXIF pre-pass. Renders as an
+   *  indeterminate spinner, so a slow start doesn't read as a hang. */
   | { kind: "preparing" }
   /** A run with a known total. Renders as a determinate bar. */
   | { kind: "running"; name: string; index: number; total: number; done: number }
@@ -44,9 +43,9 @@ export type IngestActivity =
  * Precedence is deliberate:
  *  1. `status` wins over everything — a live tick is the most specific thing we know.
  *  2. `busy` without a tick is the discovery lead-in (spinner, not bar).
- *  3. `note` shows only once nothing is in flight, which is what suppresses a STALE note from a previous
- *     import sitting beside a new run's bar (App clears `importNote` at the start of only two of the five
- *     flows — ingest-flows.ts:311/461 — so the guard has to live here, not there).
+ *  3. `note` shows only once nothing is in flight. This suppresses a STALE note from a previous import:
+ *     App's runIngest clears `importNote`, but the create-exhibit flows run outside it, and a flow can
+ *     also set a note mid-run (the large-AV nudge).
  *
  * @param busy   count of ingest runs currently in flight (App increments around each flow call)
  * @param status the latest per-item tick, or null between runs
@@ -59,7 +58,7 @@ export function ingestActivityOf(
 ): IngestActivity | null {
   if (status) {
     // `done` is index-1, not index: every tick site sets the status BEFORE processing that item
-    // (ingest-flows.ts:492 sets `list[i].name` ahead of addObjectFromFile), so `index` names the item
+    // (addFiles ticks the file's name ahead of addObjectFromFile), so `index` names the item
     // being worked on and index-1 is the count actually landed. The bar therefore tops out at
     // (total-1)/total rather than ever painting a full track mid-run — completion is signalled by the
     // flip to the `done` line, not by a filled bar.

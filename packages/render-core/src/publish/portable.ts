@@ -2,16 +2,12 @@
 // `.archie.zip` opened via ZipFilesystem.fromZip), resolving embedded `{slug}/assets/{name}` media
 // to `blob:` object URLs — because the portable Viewer has NO server to resolve those paths.
 //
-// Sibling of `readPublishedExhibit` (site.ts): same Filesystem-seam read, but (a) it mints blob URLs
-// for embedded assets and rewrites the image URLs to them, and (b) it ALSO carries the Readings
-// registry that `readPublishedExhibit` omits (the Viewer's legend needs it), mirroring the Viewer's
-// HTTP `loadPublishedExhibit` (apps/viewer/src/published.ts). The Viewer's published.ts gains the
-// hosted/portable branch that calls this in PV-2; this module is the pure, tested data source.
+// Same read as `readExhibitTree` (read.ts), but it mints blob URLs for embedded assets and rewrites the
+// image URLs to them.
 //
 // Why blob URLs are cheap downstream: `thumbnailUrl` passes `blob:`/`data:` through unchanged
-// (resolve.ts:41) so ObjectGrid/Reader/MediaPlayer need no change; note-body media (`m.url`, fed by
+// so ObjectGrid/Reader/MediaPlayer need no change; note-body media (`m.url`, fed by
 // splitNoteMedia) works because we rewrite the `/assets/` token inside the body text too.
-// Provenance of this code: promoted from spikes/portable-viewer-seam/approach-p (ADR-0010 donor).
 
 import type { Filesystem } from "../fs/seam.js";
 // The ONE classified absent-vs-failed traversal — the mint helpers collapse their hand-rolled walks onto it.
@@ -22,15 +18,14 @@ import type { ExhibitsJson } from "../iiif/exhibits.js";
 import type { PublishedExhibitData } from "./site.js";
 import { readExhibitTree, migratedFsJsonSource, type NoteTransform } from "./read.js";
 
-/** A portably-read exhibit: the preview/HTTP `PublishedExhibitData` PLUS the Readings registry (the
- *  legend needs it) — structurally what the Viewer consumes. As of the ADR-0007 read↔write fix,
- *  `readPublishedExhibit` also returns this superset; `loadPortableExhibit` adds only the blob rewrite. */
+/** `PublishedExhibitData` PLUS the Readings registry (the legend needs it) — structurally what the
+ *  Viewer consumes. `readExhibitTree` returns it; `loadPortableExhibit` adds only the blob rewrite. */
 export interface PortableExhibit extends PublishedExhibitData {
   readings: Reading[];
   readingAnnotationsByObject: Record<string, Record<string, W3CAnnotation[]>>;
 }
 
-/** A load result + its revoke handle (App.svelte:99 lifecycle). Call `revoke()` on navigation away /
+/** A load result + its revoke handle. Call `revoke()` on navigation away /
  *  library close / "open another library" to free the minted blob URLs. */
 export interface PortableLoad {
   exhibit: PortableExhibit;
@@ -114,7 +109,7 @@ async function rewriteNoteBodyMedia(fs: Filesystem, slug: string, note: W3CAnnot
 /**
  * Read ONE published exhibit from the opened Filesystem, resolving embedded media to blob URLs.
  * Mirrors the Viewer's HTTP `loadPublishedExhibit`, including the readings registry — so the
- * portable path is data-complete for the legend. Adds only the blob rewrite over `readPublishedExhibit`.
+ * portable path is data-complete for the legend. Adds only the blob rewrite over `readExhibitTree`.
  */
 export async function loadPortableExhibit(fs: Filesystem, slug: string): Promise<PortableLoad> {
   const blobUrls: string[] = [];

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { HashingFilesystem, sha256Hex } from "./hashing.js";
 import { MemoryFilesystem } from "./memory.js";
+import { seedWritableFs } from "./conformance.js";
 
 // The oracle is node:crypto, deliberately — an INDEPENDENT implementation of the same algorithm.
 // Comparing our WebCrypto digest against our own WebCrypto digest would be a tautology.
@@ -9,15 +10,7 @@ function nodeSha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-async function write(fs: MemoryFilesystem | HashingFilesystem, path: string, data: string | Uint8Array): Promise<void> {
-  const parts = path.split("/");
-  let dir = await fs.root();
-  for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!, { create: true });
-  const file = await dir.getFile(parts[parts.length - 1]!, { create: true });
-  const w = await file.writable();
-  await w.write(typeof data === "string" ? data : (data.buffer as ArrayBuffer).slice(data.byteOffset, data.byteOffset + data.byteLength));
-  await w.close();
-}
+const write = (fs: HashingFilesystem, path: string, data: string | Uint8Array) => seedWritableFs(fs, { [path]: data });
 
 describe("sha256Hex", () => {
   it("matches the RFC 6234 test vector for the empty string and for 'abc'", async () => {

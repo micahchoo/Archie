@@ -1,7 +1,7 @@
 // In-exhibit navigation helpers (SCALE-GALLERY Phase 4) — the pure step/position logic behind the
 // filmstrip jump, ←/→ object-stepping, and the "Object N of M" / "Section N of M" indicators. Kept
 // out of the Svelte components so the index math is unit-testable (the components stay presentational,
-// as the viewer's `note-arrival` / `section-landing` helpers already are). Viewer-local.
+// as the viewer's `note-tree` / `section-landing` helpers already are). Viewer-local.
 
 /** Step from `currentId` by `delta` (±1) over an ordered object list, WITHOUT wrapping. Returns the
  *  target object id, or null when there is no neighbour (at an end, an unknown/absent current, or a

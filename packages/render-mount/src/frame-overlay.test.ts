@@ -5,32 +5,7 @@
 // stay with the human. Phase 6: the fake drives OverlayViewerLike.
 import { describe, it, expect, vi } from "vitest";
 import { createFrameOverlay } from "./frame-overlay.js";
-import type { OverlayViewerLike } from "./overlay-core.js";
-
-type Overlay = { element: SVGElement | HTMLElement; location: unknown };
-
-function fakeViewer(opts: { hasItem?: boolean } = {}): OverlayViewerLike & {
-  overlays: Overlay[];
-  removed: (SVGElement | HTMLElement)[];
-  openHandlers: (() => void)[];
-} {
-  const overlays: Overlay[] = [];
-  const removed: (SVGElement | HTMLElement)[] = [];
-  const openHandlers: (() => void)[] = [];
-  const hasItem = opts.hasItem ?? true;
-  return {
-    overlays,
-    removed,
-    openHandlers,
-    addOverlay: (o) => overlays.push(o as Overlay),
-    removeOverlay: (el) => removed.push(el),
-    world: { getItemAt: () => (hasItem ? { getBounds: () => ({ x: 0, y: 0, width: 1, height: 1 }) } : undefined) },
-    // The shared duck type requires the viewport surface (the core's default anchor needs it); the
-    // frame supplies a custom locationFor, so this identity is never consulted by the frame path.
-    viewport: { imageToViewportRectangle: (x, y, w, h) => ({ x, y, w, h }) },
-    addOnceHandler: (name, handler) => { if (name === "open") openHandlers.push(handler); },
-  };
-}
+import { fakeViewer } from "./fake-overlay-viewer.js";
 
 const frame = (onActivate = vi.fn()) => ({ colour: "#c83", onActivate });
 
@@ -171,21 +146,6 @@ describe("createFrameOverlay — explicit focus-visible ring (Archie-09a0)", () 
       svg.focus();
       expect(svg.style.outline).not.toBe("");
       expect(svg.style.boxShadow).not.toBe("");
-    } finally {
-      svg.remove();
-    }
-  });
-
-  it("blur clears the explicit ring", () => {
-    const v = fakeViewer();
-    createFrameOverlay(v).draw(frame());
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    document.body.appendChild(svg);
-    try {
-      svg.focus();
-      svg.blur();
-      expect(svg.style.outline).toBe("");
-      expect(svg.style.boxShadow).toBe("");
     } finally {
       svg.remove();
     }

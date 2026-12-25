@@ -1,8 +1,9 @@
 // Deep Zoom Image (DZI) descriptor + pyramid math (Phase B tiling; Q-9). PROMOTED verbatim from the
-// verified feasibility spike (docs/spikes/dzi-math.ts + its test) — the geometry was unit-tested headlessly
+// verified feasibility spike (docs/spikes/2026-06-tiling-feasibility.md) — the geometry was unit-tested headlessly
 // in the spike and is re-tested here as production code. This module is PURE math/string assembly: it
-// decides how many tiles/levels a source produces, at what scaled dimensions, the `.dzi` XML descriptor,
-// and the tile URL/path scheme. NO pixel encode lives here (that is the browser worker — dzi-slicer.worker).
+// decides how many tiles/levels a source produces, at what scaled dimensions,
+// and the tile path scheme. NO pixel encode lives here (apps/studio/src/dzi-slicer.ts and
+// dzi-tile-worker.ts do that in the browser).
 //
 // DZI format recap (what OSD reads natively):
 //   - <name>.dzi  XML descriptor: TileSize, Overlap, Format, Size(Width,Height)
@@ -102,23 +103,6 @@ export function tileExt(format: string): string {
 /** The tile's path within the pyramid: `{level}/{col}_{row}.{ext}` (relative to the `_files` directory). */
 export function tilePath(level: number, col: number, row: number, format: string): string {
   return `${level}/${col}_${row}.${tileExt(format)}`;
-}
-
-/** Build a tile's full URL by joining a `_files` base path with the tile's pyramid path. */
-export function tileUrl(filesPath: string, level: number, col: number, row: number, format: string): string {
-  return `${filesPath.replace(/\/$/, "")}/${tilePath(level, col, row, format)}`;
-}
-
-/** Build the `.dzi` XML descriptor string OSD reads natively. Mirrors the Deep Zoom schema:
- *  `<Image TileSize Overlap Format xmlns><Size Width Height/></Image>`. */
-export function dziDescriptorXml(p: Pick<DziPyramid, "width" | "height" | "tileSize" | "overlap">, format: string): string {
-  return (
-    `<?xml version="1.0" encoding="UTF-8"?>\n` +
-    `<Image xmlns="http://schemas.microsoft.com/deepzoom/2008"` +
-    ` TileSize="${p.tileSize}" Overlap="${p.overlap}" Format="${tileExt(format)}">` +
-    `<Size Width="${p.width}" Height="${p.height}"/>` +
-    `</Image>`
-  );
 }
 
 /** Build the carried `DziTileSource` model descriptor for a baked pyramid (the value stored on

@@ -1,4 +1,4 @@
-// Viewer top-level hash routing (CONTEXT §"Local view loop": "one smart hall", routing=hash).
+// Viewer top-level hash routing ("one smart hall").
 // The single client shell owns ALL exhibits, so the route is slug-qualified — the grammar MOVES
 // up from page-local `#/a/<id>` (deeplink.ts, when each exhibit had its own page) to:
 //   `#/`                          → the Library Gallery

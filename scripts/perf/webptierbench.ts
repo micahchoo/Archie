@@ -13,6 +13,7 @@
 //           downscale loss. Comparing a 1600px WebP against the 6000px master would conflate them and
 //           make every quality look equally bad.
 // Global SSIM on luma, 8×8 windows, standard C1/C2 — the usual formulation, not a bespoke metric.
+import { fitWithin, MAX_MASTER_DIM } from "../../packages/render-core/src/geometry/downscale.ts";
 
 declare global {
   interface Window {
@@ -33,8 +34,6 @@ const DIMS = [1600, 2400, 3200];
 // 0.92 is not a web-tier candidate — it is `bakeDisplayMaster`'s default, swept so the ARCHIVAL
 // tier's per-pixel cost is measured on the same corpus rather than extrapolated off q0.9.
 const QUALITIES = [0.7, 0.8, 0.9, 0.92];
-/** apps/studio ingest cap — `packages/render-core/src/geometry/downscale.ts:8`. */
-const MAX_MASTER_DIM = 6000;
 /** `bakeDisplayMaster`'s default lossy quality — `apps/studio/src/bake.ts:34`. */
 const ARCHIVAL_QUALITY = 0.92;
 
@@ -43,13 +42,6 @@ const say = (s: string) => {
   logEl.textContent += `\n${s}`;
   console.log(s);
 };
-
-function fitWithin(width: number, height: number, maxDim: number) {
-  const longest = Math.max(width, height);
-  if (longest <= maxDim || longest === 0) return { width, height };
-  const scale = maxDim / longest;
-  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
-}
 
 function drawTo(bmp: ImageBitmap, w: number, h: number): HTMLCanvasElement {
   const c = document.createElement("canvas");

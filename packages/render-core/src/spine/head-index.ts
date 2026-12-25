@@ -21,6 +21,7 @@
 // test is what tells you this file drifted.
 
 import { linearHeadOf, parentsOf, type DagRecord } from "./log.js";
+import { cmp, cmpRecord } from "./compare.js";
 import type { RevId } from "../wadm/brand.js";
 
 interface Group<R> {
@@ -32,15 +33,6 @@ interface Group<R> {
   heads: R[];
   /** First-appearance rank of this logicalId, so `conflicts()` can restore `headsByLogicalId` order. */
   order: number;
-}
-
-function cmp(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** Order records exactly as `projectHeads` sorts them: by logicalId, then rev. */
-function cmpRecord(x: DagRecord<string>, y: DagRecord<string>): number {
-  return cmp(x.logicalId, y.logicalId) || cmp(x.rev, y.rev);
 }
 
 /**
@@ -192,8 +184,8 @@ export class HeadIndex<R extends DagRecord<string>> {
 
   /** The single head of one logicalId — equivalent to `linearHead(log, logicalId)`, including its
    *  absent / plural / cyclic throws, which come from the SHARED `linearHeadOf` guards rather than a
-   *  second copy. O(1) instead of a whole-log filter: this is what takes `appendEdit`/`appendDelete`
-   *  (and therefore every bulk note loop) off the quadratic path. */
+   *  second copy. O(1) instead of a whole-log filter: this is what takes `AnnotationSession`'s
+   *  `editNote`/`deleteNote` (and therefore every bulk note loop) off the quadratic path. */
   linearHead(logicalId: R["logicalId"]): R {
     const g = this.groups.get(logicalId);
     return linearHeadOf(logicalId, g?.versions ?? [], g?.heads ?? []);

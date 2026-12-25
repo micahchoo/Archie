@@ -9,6 +9,7 @@
 // the heads page is derived and regeneratable.
 
 import { parentsOf, type DagRecord } from "./log.js";
+import { cmpRecord } from "./compare.js";
 import type { RevId } from "../wadm/brand.js";
 
 /**
@@ -56,9 +57,5 @@ export function projectHeads<R extends DagRecord<string>>(log: readonly R[]): R[
       if (!head.deleted) out.push(head);
     }
   }
-  return out.sort((x, y) => cmp(x.logicalId, y.logicalId) || cmp(x.rev, y.rev));
-}
-
-function cmp(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+  return out.sort(cmpRecord);
 }

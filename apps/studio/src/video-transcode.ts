@@ -34,9 +34,9 @@ import {
   KNOWN_KINDS,
   NO_VIDEO_CAPABILITIES,
   VideoTranscodeError,
+  WEB_TIER_H264,
   type VideoCapabilities,
   type VideoErrorKind,
-  type VideoProgress,
   type VideoTargetParams,
   type VideoTranscodeResult,
 } from "./video-profiles.js";
@@ -51,8 +51,6 @@ import { isTauri } from "./tauri-fs.js";
  *  the real one is built lazily by {@link tauriVideoBridge}. */
 export interface VideoBridge {
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
-  /** Subscribe to a global event; resolves to an unsubscribe function. */
-  listen(event: string, handler: (payload: unknown) => void): Promise<() => void>;
 }
 
 /** Mirrors `EncoderReport` in src-tauri/src/video.rs (serde `rename_all = "camelCase"`). The probe
@@ -87,37 +85,10 @@ export function classifyVideoError(e: unknown): VideoTranscodeError {
   return new VideoTranscodeError("encode-failed", e instanceof Error ? e.message : String(e));
 }
 
-/** True when a payload really is a progress event for `jobId`. Progress rides one global event name,
- *  so two concurrent transcodes share a channel — without this filter a second job's events would
- *  drive the first job's bar. */
-export function isProgressFor(jobId: string, payload: unknown): payload is VideoProgress {
-  return (
-    typeof payload === "object" && payload !== null &&
-    (payload as { jobId?: unknown }).jobId === jobId &&
-    typeof (payload as { outTimeUs?: unknown }).outTimeUs === "number" &&
-    typeof (payload as { done?: unknown }).done === "boolean"
-  );
-}
-
-/** 0..1, or null when the source duration isn't known. Clamped: ffmpeg's reported position can drift
- *  a frame past a container's advertised duration, and a bar that reads 103% looks broken. */
-export function progressFraction(p: VideoProgress, sourceDurationSec: number | null): number | null {
-  if (sourceDurationSec === null || !(sourceDurationSec > 0)) return null;
-  if (p.done) return 1;
-  return Math.max(0, Math.min(1, p.outTimeUs / 1_000_000 / sourceDurationSec));
-}
-
-const PROGRESS_EVENT = "archie://video-transcode-progress";
-
 async function tauriVideoBridge(): Promise<VideoBridge> {
   const { invoke } = await import("@tauri-apps/api/core"); // lazy: no video, no Tauri IPC module
-  const { listen } = await import("@tauri-apps/api/event");
   return {
     invoke: <T,>(command: string, args?: Record<string, unknown>) => invoke<T>(command, args),
-    listen: async (event, handler) => {
-      const un = await listen(event, (e: { payload: unknown }) => handler(e.payload));
-      return () => un();
-    },
   };
 }
 
@@ -174,9 +145,6 @@ export interface TranscodeVideoOptions {
   /** Absolute path to write. */
   output: string;
   target: VideoTargetParams;
-  /** Source duration in seconds, when known — only used to turn progress into a fraction. */
-  sourceDurationSec?: number | null;
-  onProgress?: (p: VideoProgress, fraction: number | null) => void;
   bridge?: VideoBridge;
 }
 
@@ -186,8 +154,7 @@ export interface TranscodeVideoOptions {
  *  sidecar here". It does NOT fall back to copying the original: that decision belongs to the caller,
  *  which must record it via {@link noteVideoSkipped} so the skip is visible. */
 export async function transcodeVideo(opts: TranscodeVideoOptions): Promise<VideoTranscodeResult> {
-  const { jobId, input, output, target, onProgress } = opts;
-  const duration = opts.sourceDurationSec ?? null;
+  const { jobId, input, output, target } = opts;
   if (!opts.bridge && !isTauri()) {
     throw new VideoTranscodeError(
       "unavailable",
@@ -196,13 +163,6 @@ export async function transcodeVideo(opts: TranscodeVideoOptions): Promise<Video
   }
   const bridge = opts.bridge ?? (await tauriVideoBridge());
 
-  let unlisten: (() => void) | null = null;
-  if (onProgress) {
-    unlisten = await bridge.listen(PROGRESS_EVENT, (payload) => {
-      if (!isProgressFor(jobId, payload)) return;
-      onProgress(payload, progressFraction(payload, duration));
-    });
-  }
   try {
     return await bridge.invoke<VideoTranscodeResult>("video_transcode", {
       request: {
@@ -217,10 +177,6 @@ export async function transcodeVideo(opts: TranscodeVideoOptions): Promise<Video
     });
   } catch (e) {
     throw classifyVideoError(e);
-  } finally {
-    // Unsubscribing in `finally` matters: a listener left attached after a failed job would keep
-    // driving a bar for a transcode that is over.
-    unlisten?.();
   }
 }
 
@@ -233,7 +189,7 @@ export async function transcodeVideo(opts: TranscodeVideoOptions): Promise<Video
  *  measured on synthetic test patterns would be fiction, and real material varies by an order of
  *  magnitude between a static talking head and handheld footage. An estimate the author can sanity
  *  check beats a precise-looking number nobody can reproduce. */
-export const WEB_TIER_VIDEO_KBPS = 2000 + 128;
+const WEB_TIER_VIDEO_KBPS = WEB_TIER_H264.webBitrateKbps + WEB_TIER_H264.audioKbps;
 
 export interface VideoInventory {
   /** How many video objects the library holds. */

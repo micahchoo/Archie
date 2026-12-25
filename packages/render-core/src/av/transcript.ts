@@ -1,4 +1,4 @@
-// AV transcript adapter (CONTEXT AV decision). Import: author supplies WebVTT/SRT; each cue becomes
+// AV transcript adapter. Import: author supplies WebVTT/SRT; each cue becomes
 // a Note with motivation:supplementing targeting the AV object's time range (FragmentSelector
 // `t=start,end`). Export (Archie-bd0a): the inverse — those notes reconstructed as a WebVTT/SRT
 // string, so an imported-then-corrected transcript can leave as a caption file again. No client-side
@@ -72,7 +72,6 @@ export interface ImportTranscriptOptions {
   source: string;
   lastEditor: ClientId;
   now?: number;
-  rng?: () => number;
 }
 
 /** Import a transcript file's cues as supplementing Notes appended to the log. */
@@ -87,7 +86,6 @@ export function importTranscript(log: AnnotationLog, input: string, opts: Import
       motivation: note.motivation,
       lastEditor: opts.lastEditor,
       ...(now !== undefined ? { now } : {}),
-      ...(opts.rng !== undefined ? { rng: opts.rng } : {}),
     });
     current = res.log;
     if (now !== undefined) now += 1; // distinct, time-ordered ids per cue

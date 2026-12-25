@@ -5,8 +5,8 @@
   // callbacks.
   // NOT in the tsc/test gate (real OSD render = browser verification).
   import { onMount, onDestroy } from "svelte";
-  import { createMount, dotsVisibleForBand, rectCenter, type ZoomBand, type ScreenRect, type MountSurface, type DrawTool, type MarkerStyle, type FrameOverlay, type NativeFetch } from "@render/mount";
-  import { type W3CAnnotation, type TileSourceDescriptor } from "@render/core";
+  import { createMount, rectCenter, type ZoomBand, type ScreenRect, type MountSurface, type DrawTool, type MarkerStyle, type FrameOverlay, type NativeFetch } from "@render/mount";
+  import { dotsVisibleForBand, type W3CAnnotation, type TileSourceDescriptor } from "@render/core";
   import { createCanvasController, createDotLayer, type CanvasController, type DotLayer } from "./controller.js";
 
   let {
@@ -60,7 +60,8 @@
     /** A canvas-wide coverage border framing the whole object (7e1f). null clears; undefined = leave as-is. */
     frame?: FrameOverlay | null;
     /** Live zoom-magnitude readout (Archie-93fd scale cue) — fired once the surface is ready and again
-     *  on every viewport change, with the SAME raw ratio (current zoom / home zoom) zoom-band.ts bands.
+     *  on every viewport change, with the SAME raw ratio (current zoom / home zoom) that zoomBand
+     *  (@render/core) bands.
      *  The host formats it with `formatZoomRatio` (@render/mount) and renders its own chrome — this
      *  component stays free of app-specific chrome placement (studio's a9fc "nothing floats over the
      *  artefact" vs. the viewer's canvas-corner overlays are contradictory idioms; see App.svelte /
@@ -116,7 +117,7 @@
   let el: HTMLDivElement;
   let surface: MountSurface | undefined;
   let controller: CanvasController | undefined;
-  let offViewport: (() => void) | undefined; // unsubscribe from OSD pan/zoom (popover re-anchor)
+  let offViewport: (() => void) | undefined; // unsubscribe from OSD pan/zoom (marginalia rects, zoom cue, dots)
   // Set in onDestroy. The mount is async, so a {#key canvasId} remount can unmount THIS instance before
   // createMount resolves — at which point `controller` (the normal teardown, controller.destroy() →
   // surface.destroy()) is still undefined, so onDestroy's controller?.destroy() no-ops and the
@@ -154,7 +155,7 @@
       // is not reactive, so it never re-fires. Fit it once here, or a cross-object navigate (studio's
       // narrative card → another object, and the viewer's cross-object section) never frames its region.
       if (focus) surface.fitRegion(focus);
-      // Follow the selected marker as the viewport moves (OSD-native re-anchor — donor pattern, no dep).
+      // Re-read everything that depends on the viewport as it moves: marginalia rects, zoom cue, far-band dots.
       offViewport = surface.onViewportChange(() => { emitRects(); emitZoom(); dotLayer?.requestSolve(); });
       emitRects();
       emitZoom();
@@ -191,8 +192,8 @@
 <div class="archie-canvas-wrap">
   <div bind:this={el} class="archie-canvas"></div>
   <!-- LOD far-band dots (Archie-c1d9): a location dot per note at fit-width, hidden in mid/near.
-       Each dot is position:fixed at the marker's viewport-space centre (the same coord space the
-       editing popover anchors in — markerScreenRects), so there is NO covering layer to intercept
+       Each dot is position:fixed at the marker's viewport-space centre (from
+       markerScreenRects), so there is NO covering layer to intercept
        pointer events between dots. Real, clickable, aria-labelled buttons — the marker-level a11y home. -->
   {#if dots && dots.length > 0 && status === "ready" && dotsVisibleForBand(dotBand)}
     {#each dots as d (d.id)}

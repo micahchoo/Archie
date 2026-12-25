@@ -184,6 +184,20 @@ check(
 const demoScanFiles: string[] = ["archie.json", "exhibits.json", "index.html"];
 let libraryTotalHeads = 0;
 
+async function checkTitledPage(path: string, title: string, label: string): Promise<void> {
+  const htmlRead = await tryReadText(path);
+  const titleTag = `<h1>${escHtml(title)}</h1>`;
+  check(
+    htmlRead.ok && htmlRead.text !== null && htmlRead.text.includes(titleTag),
+    label,
+    !htmlRead.ok
+      ? `read FAILED — ${String(htmlRead.error instanceof Error ? htmlRead.error.message : htmlRead.error)}`
+      : htmlRead.text === null
+        ? "index.html is ABSENT"
+        : `${htmlRead.text.length} bytes; title tag ${htmlRead.text.includes(titleTag) ? "present" : `MISSING (looked for ${JSON.stringify(titleTag)})`}`,
+  );
+}
+
 for (const slug of slugs) {
   demoScanFiles.push(`${slug}/manifest.json`, `${slug}/index.html`);
 
@@ -210,39 +224,16 @@ for (const slug of slugs) {
   );
   const slugHeads = baseHeads + readingHeads;
   libraryTotalHeads += slugHeads;
-  check(true, `slug ${slug}: annotation heads present`, `${baseHeads} base + ${readingHeads} reading-scoped = ${slugHeads} total`);
+  console.log(`INFO  slug ${slug}: annotation heads — ${baseHeads} base + ${readingHeads} reading-scoped = ${slugHeads} total`);
 
-  const htmlRead = await tryReadText(`${slug}/index.html`);
-  const titleTag = `<h1>${escHtml(exhibit.title)}</h1>`;
-  check(
-    htmlRead.ok && htmlRead.text !== null && htmlRead.text.length > 0 && htmlRead.text.includes(titleTag),
-    `slug ${slug}: index.html non-empty and carries the exhibit title`,
-    !htmlRead.ok
-      ? `read FAILED — ${String(htmlRead.error instanceof Error ? htmlRead.error.message : htmlRead.error)}`
-      : htmlRead.text === null
-        ? "index.html is ABSENT"
-        : `${htmlRead.text.length} bytes; title tag ${htmlRead.text.includes(titleTag) ? "present" : `MISSING (looked for ${JSON.stringify(titleTag)})`}`,
-  );
+  await checkTitledPage(`${slug}/index.html`, exhibit.title, `slug ${slug}: index.html non-empty and carries the exhibit title`);
 }
-check(true, "library: total annotation heads across all exhibits", String(libraryTotalHeads));
+console.log(`INFO  library: total annotation heads across all exhibits — ${libraryTotalHeads}`);
 
 // ---------------------------------------------------------------------------
 // 6. Library landing page (root index.html) non-empty + carries the library title.
 // ---------------------------------------------------------------------------
-{
-  const htmlRead = await tryReadText("index.html");
-  const libTitle = gallery?.library.title ?? "Library";
-  const titleTag = `<h1>${escHtml(libTitle)}</h1>`;
-  check(
-    htmlRead.ok && htmlRead.text !== null && htmlRead.text.length > 0 && htmlRead.text.includes(titleTag),
-    "library: root index.html non-empty and carries the library title",
-    !htmlRead.ok
-      ? `read FAILED — ${String(htmlRead.error instanceof Error ? htmlRead.error.message : htmlRead.error)}`
-      : htmlRead.text === null
-        ? "index.html is ABSENT"
-        : `${htmlRead.text.length} bytes; title tag ${htmlRead.text.includes(titleTag) ? "present" : `MISSING (looked for ${JSON.stringify(titleTag)})`}`,
-  );
-}
+await checkTitledPage("index.html", gallery?.library.title ?? "Library", "library: root index.html non-empty and carries the library title");
 
 // ---------------------------------------------------------------------------
 // 7. No occurrence of the authoring namespace (`archie.demo`, WORKING_IRI_BASE) on the FOUR

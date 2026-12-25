@@ -6,9 +6,10 @@
 // `export default ""` — correct string in the shipped esbuild bundle, EMPTY under vitest. See
 // .claude/rules/vitest-css-id-empty-string.md for the measurement.
 //
-// Two build inputs implement it and must stay in step, both reading `tokens-source.mjs` for the path and id:
+// Three build inputs implement it and must stay in step, all reading `tokens-source.mjs` for the path and id:
 //   • build.mjs        — the `archieTokens` esbuild plugin (onResolve → namespace, onLoad minifies)
 //   • vitest.config.ts — the `archieTokens` Vite plugin, same esbuild minify, `enforce: "pre"`
+//   • apps/studio/vite.config.ts — Studio's own `archieTokens` Vite plugin, same minify, `enforce: "pre"`
 //
 // THIRD CONSUMER (2026-07-26): apps/studio now depends on this package (ViewerPreview.svelte lazy-
 // imports it for the publish preview), so svelte-check resolves into this SOURCE and reaches the

@@ -1,10 +1,11 @@
-// ZipFilesystem — the DownloadFilesystem core (ADR-0003 storage / Q-5; UX-Q2). Backs the
+// ZipFilesystem (ADR-0003 storage / Q-5; UX-Q2). Backs the
 // Filesystem seam over an in-memory flat file tree, serializable to/from a `.archie.zip`
 // (fflate). On non-Chromium the zip IS the canonical file: explicit Save = download the zip,
 // Open = pick it (the "Word-doc 2003" model). Directories are implicit (zip path prefixes).
 
 import { zipSync, unzipSync, type Unzipped, type Zippable, type ZipOptions } from "fflate";
 import { bufferedWritable } from "./buffered-writable.js";
+import { hasPath, joinRelative, listChildren } from "./flat-paths.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
 import { assertSafeName } from "./names.js";
 
@@ -24,8 +25,8 @@ const STORED: ZipOptions = { level: 0 };
  * a small share of the bytes, so it is worth the milliseconds. Extension-based on purpose: the store
  * is a flat path→bytes map with no recorded MIME.
  *
- * NOTE the streaming sink (`ZipStreamFilesystem`) uses `ZipPassThrough`, i.e. STORED for *everything*
- * including text. The two sinks therefore emit different bytes for the same tree; both are valid
+ * NOTE the streaming sink (`ZipStreamFilesystem`) hand-writes every entry STORED, including text.
+ * The two sinks therefore emit different bytes for the same tree; both are valid
  * zips and both round-trip through `fromZip`, so nothing depends on them agreeing.
  */
 function isPrecompressed(path: string): boolean {
@@ -170,10 +171,6 @@ class ZipStore {
   }
 }
 
-function join(prefix: string, name: string): string {
-  return prefix === "" ? name : `${prefix}/${name}`;
-}
-
 class ZipFile implements FsFile {
   constructor(
     private readonly store: ZipStore,
@@ -208,16 +205,13 @@ class ZipDir implements FsDirectory {
     // addressable — a later copy-tree re-join of an entries() name re-joins it through the guarded
     // tauri/node/http backends, so the zip backend cannot be the unguarded one (probe A2).
     assertSafeName(name);
-    const p = join(this.prefix, name);
-    if (opts?.create !== true) {
-      const exists = [...this.store.files.keys()].some((k) => k === p || k.startsWith(`${p}/`));
-      if (!exists) throw new Error(`no such directory: ${name}`);
-    }
+    const p = joinRelative(this.prefix, name);
+    if (opts?.create !== true && !hasPath(this.store.files.keys(), p)) throw new Error(`no such directory: ${name}`);
     return new ZipDir(this.store, p);
   }
   async getFile(name: string, opts?: { create?: boolean }): Promise<FsFile> {
     assertSafeName(name);
-    const p = join(this.prefix, name);
+    const p = joinRelative(this.prefix, name);
     if (!this.store.files.has(p)) {
       if (opts?.create !== true) throw new Error(`no such file: ${name}`);
       this.store.set(p, new Uint8Array(0));
@@ -225,30 +219,12 @@ class ZipDir implements FsDirectory {
     return new ZipFile(this.store, p, name);
   }
   async remove(name: string): Promise<void> {
-    const p = join(this.prefix, name);
+    const p = joinRelative(this.prefix, name);
     this.store.delete(p);
     for (const k of [...this.store.files.keys()]) if (k.startsWith(`${p}/`)) this.store.delete(k);
   }
   async *entries(): AsyncIterable<{ name: string; kind: "file" | "directory" }> {
-    const pre = this.prefix === "" ? "" : `${this.prefix}/`;
-    const seen = new Set<string>();
-    for (const k of this.store.files.keys()) {
-      if (!k.startsWith(pre)) continue;
-      const rest = k.slice(pre.length);
-      const slash = rest.indexOf("/");
-      if (slash === -1) {
-        if (!seen.has(rest)) {
-          seen.add(rest);
-          yield { name: rest, kind: "file" };
-        }
-      } else {
-        const dir = rest.slice(0, slash);
-        if (!seen.has(`d:${dir}`)) {
-          seen.add(`d:${dir}`);
-          yield { name: dir, kind: "directory" };
-        }
-      }
-    }
+    yield* listChildren(this.store.files.keys(), this.prefix);
   }
 }
 
@@ -256,8 +232,8 @@ class ZipDir implements FsDirectory {
  * Friendly decode-failure message for a corrupt/truncated `.archie.zip` — the same steer the open
  * seam surfaces ("That file couldn't be opened…"), with the underlying detail kept for diagnosis.
  * Deliberately NOT fflate's raw message on its own ("invalid zip data", "unknown compression
- * type 99"): a user dropping a garbage zip deserves the steer (probe A3), and `openError` rethrows
- * any Error verbatim, so fromZip must carry the friendly message itself. The cap refusals
+ * type 99"): a user dropping a garbage zip deserves the steer (probe A3), and `openArchieLibrary` lets
+ * the Error through unchanged, so fromZip must carry the friendly message itself. The cap refusals
  * (strategy 5.1) keep their own exact text — this wrap is ONLY for fflate's own decode failures
  * and the torn-body verification below.
  */

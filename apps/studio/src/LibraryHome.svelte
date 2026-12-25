@@ -24,6 +24,7 @@
   import type { Binding, MetadataEntry, RecentProject, RightsFields } from "@render/core";
   import { lazyComponent } from "./lazy.svelte.js";
   import type { RightsFieldsPatch } from "./bulk-rights.js";
+  import { rightsOf } from "./rights-of.js";
   import type { CollectionPreview, CollectionImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest } from "./collection-import.js";
   import type { ManifestPlan } from "./iiif-import.js";
@@ -40,7 +41,7 @@
   import { saveStatus } from "./save-queue.svelte.js";
   import { hasRealWorkIn } from "./safety-state.svelte.js";
   import { viewPrefs } from "./view-prefs.svelte.js";
-  import { readDroppedFolderFiles } from "./folder-drop.js";
+  import { receiveFolderDrop } from "./folder-drop.js";
   import { isTauri } from "./tauri-fs.js";
 
   // Closed drawers and dialogs are not part of the library's first paint. Load each surface only
@@ -214,7 +215,7 @@
   // Archie-2308 resolution), so the lens toggle itself is hidden while a search is live (nothing left for
   // it to govern). The lens is a persisted VIEW PREFERENCE (Archie-a9fc / CONTEXT.md Navigation § "View
   // preference") — last choice wins and survives app restarts, read through the same shared store as
-  // ExhibitOverview's Canvas/List toggle. `gallerySearch` is a bindable prop (transient screen state,
+  // ExhibitOverview's Grid/List toggle. `gallerySearch` is a bindable prop (transient screen state,
   // ADR-0024 #6 — see $props above), never persisted. The wall reads the library LIVE (flatten OPFS meta)
   // — never the baked images.json (unpublished edits would make it stale).
   //
@@ -231,16 +232,14 @@
   const allImages = $derived(flattenLibraryImages(exhibits));
   const galleryView = $derived(allImages.length > 0 ? viewPrefs.galleryView : "exhibits");
 
-  // PERF (scale/library-search): at 10k Objects, filterImages recomputing on EVERY keystroke (gallery-data.ts
-  // was also re-folding all 10k titles per keystroke — fixed separately by precomputing `searchKey` at
-  // flatten time) was the expensive part of typing, not updating the box. `gallerySearch` itself stays
-  // instant (the input reads/writes it every keystroke, same as the old bind:value, so typing never feels
-  // laggy and App still gets the live value for its cross-remount memory — see the prop doc above); the
-  // FILTER inputs read a separately-DEBOUNCED `filterQuery` instead, coalescing a burst of keystrokes into
+  // PERF (scale/library-search): at 10k Objects, filterImages recomputing on EVERY keystroke is the
+  // expensive part of typing, not updating the box. `gallerySearch` itself stays instant (the input
+  // reads/writes it every keystroke, so typing never feels laggy and App still gets the live value for
+  // its cross-remount memory — see the prop doc above); the FILTER inputs read a separately-DEBOUNCED `filterQuery` instead, coalescing a burst of keystrokes into
   // one recompute (mirrors library-meta.svelte.ts's schedulePersist / CreateExhibitDialog's iiifTimer idiom:
   // an explicit handler + a closured timer, not an $effect). Clearing the box resets immediately (no reason
   // to wait to show "everything" again) — createSearchDebouncer's contract. Seeded via `untrack` (like
-  // examplesOpen below): gallerySearch can already be non-empty on mount (App remembers it across a
+  // examplesOpen above): gallerySearch can already be non-empty on mount (App remembers it across a
   // remount), and this is a deliberate one-time snapshot, not a live binding.
   let filterQuery = $state(untrack(() => gallerySearch));
   const searchDebouncer = createSearchDebouncer((q) => { filterQuery = q; });
@@ -264,24 +263,13 @@
   // Resolves to its full ExhibitMeta so the shared DetailsEditor can read title/description/rights.
   let editingSlug = $state<string | null>(null);
   const editingExhibit = $derived(exhibits.find((e) => e.slug === editingSlug) ?? null);
-  // Projects an exhibit's FULL RightsFields (incl. the Dublin Core `metadata` entries — Archie-5a9b
-  // audit: a projection that drops a field trains callers to clobber it). Consumers stay metadata-safe:
-  // DetailsEditor/RightsEditor write back a KEYED `{ rights, requiredStatement }` patch (below at
-  // onrights) and the bulk-rights dialog only summarizes license/credit — neither touches `metadata`.
-  const rightsOf = (e: ExhibitMeta): RightsFields => ({
-    ...(e.rights ? { rights: e.rights } : {}),
-    ...(e.requiredStatement ? { requiredStatement: e.requiredStatement } : {}),
-    ...(e.metadata && e.metadata.length ? { metadata: e.metadata } : {}),
-  });
 
   // --- Exhibit multi-select (SCALE-GALLERY Phase 2, ledgers/PLAN-collection-import.md §9). Transient
   // SCREEN STATE (CONTEXT.md → Navigation): never part of a place, never persisted, discarded when this
   // component unmounts (opening an exhibit / a fresh load resets it) — unlike gallerySearch, which App
-  // remembers across the remount. Selection lives HERE (not App): unlike ExhibitOverview's App-owned
-  // selection, the library surface owns no bulk-action path yet; delete/rights-edit arrive as later
-  // tickets (Archie-ddaa / Archie-d2cc, which this blocks) that will thread callbacks — or lift state —
-  // then. The GRAMMAR is the shared reducer (library-selection.ts → overview-selection.ts): NO second
-  // idiom. ---
+  // remembers across the remount. Selection lives HERE (not App); bulk actions hand App the slugs
+  // through onbulkrights / onbulkdelete. The GRAMMAR is the shared reducer (library-selection.ts →
+  // overview-selection.ts): NO second idiom. ---
   let selection = $state<Set<string>>(new Set());
   let selAnchor = $state<string | null>(null);
   let selectMode = $state(false);
@@ -298,7 +286,7 @@
   const exhibitsShown = $derived(hasQuery || galleryView !== "wall");
   // ONE source of truth (review FIX 3): when an exhibit disappears (per-card pencil remove) under a live
   // selection, prune it out of the selection STATE itself — not just a derived view — so the count, the
-  // card `selected` marks, the Esc rung, and the coming bulk tickets all read the same `selection`. Guarded
+  // card `selected` marks, the Esc rung, and the bulk actions all read the same `selection`. Guarded
   // by selectionChanged so it only writes when something was actually dropped (no self-triggering loop).
   $effect(() => {
     if (selection.size === 0) return;
@@ -309,7 +297,7 @@
   const allInViewSelected = $derived(allSelected(selection, selectable));
 
   // Bulk rights edit (Phase 2, §9 / Archie-d2cc): a scrimmed dialog scoped to the selection. `rightsOf`
-  // (above) projects each selected exhibit to its RightsFields so the dialog can show the current spread
+  // projects each selected exhibit to its RightsFields so the dialog can show the current spread
   // (all-agree / mixed / none) and the apply never blanks an untouched field. Transient screen state, like
   // the selection itself. Selection PERSISTS after an apply (the user may run more bulk actions).
   let bulkRightsOpen = $state(false);
@@ -415,22 +403,7 @@
   async function onLibraryDrop(e: DragEvent) {
     e.preventDefault();
     libraryDragOver = false;
-    const items = e.dataTransfer?.items;
-    if (!items || items.length === 0) return;
-    // The walker is itself per-entry tolerant (folder-drop.ts); this catch is the belt-and-braces
-    // half (code review S1) — a rejection here must surface a plain-language message, not an
-    // unhandled promise rejection and a silently dead drop.
-    try {
-      const { files, skipped } = await readDroppedFolderFiles(Array.from(items));
-      if (files.length > 0) openCreate(files);
-      // Archie-bf5b: fold the walker's skip-and-tally count into the same "N couldn't be added"
-      // shape ingest-flows.ts's own per-file summaries use, so an unreadable entry mid-drop reads
-      // the same as any other batch-import path instead of just quietly shrinking the import.
-      if (skipped > 0) window.alert(`${skipped} item${skipped === 1 ? "" : "s"} couldn't be added.`);
-    } catch (err) {
-      console.error("Folder drop failed", err);
-      window.alert("Couldn't read that folder.");
-    }
+    await receiveFolderDrop(e, openCreate);
   }
 
   // A human "x ago" for a recent project's last-opened stamp.
@@ -439,7 +412,7 @@
     if (s < 60) return "just now";
     const m = Math.round(s / 60); if (m < 60) return `${m} min ago`;
     const h = Math.round(m / 60); if (h < 24) return `${h} hr ago`;
-    return `${Math.round(h / 24)} days ago`;
+    const d = Math.round(h / 24); return `${d} day${d === 1 ? "" : "s"} ago`;
   }
 </script>
 
@@ -527,7 +500,6 @@
          the "add-to-exhibit" scope (Archie-56cf) is a separate instance, mounted globally by App.svelte. -->
     {#if createOpen && CreateExhibitDialogLazy.current}
     <CreateExhibitDialogLazy.current
-      open={true}
       prefillFolderFiles={createPrefillFolder}
       {oncreate}
       {oncreatefromfolder}
@@ -672,8 +644,7 @@
        select-mode is on OR a selection exists (the ⌘A / ctrl-click power path) — but ONLY where exhibit
        cards are on screen (review FIX 1: never over the All-images wall). Select-all respects the active
        search — `selectable` is the on-screen, non-template set — so "search Documents → Select all" acts on
-       only the filtered exhibits. NO bulk-action buttons yet (delete/rights are Archie-ddaa / Archie-d2cc);
-       the .sel-actions slot is already here so they drop in without reshaping the bar. -->
+       only the filtered exhibits. -->
   {#if exhibitsShown && (selectMode || selectedCount > 0)}
     <div class="selection-bar" role="toolbar" aria-label="Exhibit selection">
       <span class="sel-count" aria-live="polite">{selectedCount} selected</span>
@@ -705,7 +676,6 @@
        (the modality helper closes/returns focus; onbulkrights → App → lib.patchExhibits does the one write). -->
   {#if bulkRightsOpen && BulkRightsDialogLazy.current}
     <BulkRightsDialogLazy.current
-      open={true}
       selected={selectedRights}
       onapply={applyBulkRights}
       onclose={() => (bulkRightsOpen = false)}
@@ -900,8 +870,8 @@
   .select-toggle:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .select-toggle.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); }
 
-  /* Selection summary bar: the count + Select-all/Clear + a reserved actions slot (bulk delete/rights land
-     there next — Archie-ddaa / Archie-d2cc). Mirrors ExhibitOverview's .selection-tray look. */
+  /* Selection summary bar: the count + Select-all/Clear + the bulk actions. Mirrors ExhibitOverview's
+     .selection-tray look. */
   .selection-bar { max-width: 60rem; margin: 0 auto var(--space-5); display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); }
   .sel-count { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; letter-spacing: 0.02em; color: var(--ink-canvas-primary); }
   .sel-btn {
@@ -919,7 +889,6 @@
   .sel-btn.danger { color: var(--semantic-error); }
   .sel-btn.danger:hover:not(:disabled) { color: var(--ink-on-accent); background: var(--semantic-error); border-color: transparent; }
   .sel-btn.danger.confirming { color: var(--ink-on-accent); background: var(--semantic-error); border-color: transparent; font-weight: 600; }
-  /* Reserved slot for bulk actions (Archie-ddaa / Archie-d2cc) — pushes future buttons to the trailing edge. */
   .sel-actions { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
 
   /* Selected card: the same 2px accent ring ExhibitOverview draws on a selected plate. */

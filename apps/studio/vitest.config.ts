@@ -1,10 +1,9 @@
 import { defineConfig } from "vitest/config";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
-// Studio's unit tests: the pure library-meta reducers (plain data) AND the rune store wrapper
-// (library-meta.svelte.ts) — the svelte plugin compiles `$state` in `.svelte.ts` so the persist /
-// touchBinding seam is guarded headlessly. Node env (no DOM needed for these). The Svelte SHELL
-// (App.svelte) still needs manual smoke — build-green ≠ run-green; studio seeds separately.
+// Studio's unit tests. The svelte plugin compiles `$state` in `.svelte.ts` modules (e.g.
+// library-meta.svelte.ts) so rune stores are testable headlessly. Node env, no DOM: the Svelte
+// shell (App.svelte) is not mounted here, so a green run does not prove the app renders.
 export default defineConfig({
   plugins: [svelte()],
   test: {

@@ -1,4 +1,4 @@
-// toManifest — Exhibit -> IIIF Presentation 3 Manifest (ADR-0001 / Q-1; CONTEXT §Language).
+// toManifest — Exhibit -> IIIF Presentation 3 Manifest (ADR-0001 / Q-1).
 // Each Object becomes a Canvas with a painting AnnotationPage (the image/AV) plus a reference
 // to the Archie heads AnnotationPage where the notes for that canvas load.
 
@@ -12,6 +12,7 @@ import type {
   W3CTextualBody,
 } from "../wadm/types.js";
 import { WADM_CONTEXT } from "../wadm/types.js";
+import { fragmentSelector } from "../geometry/mediafragment.js";
 import { resolveTileSource, thumbnailUrl, type TileSourceDescriptor } from "./resolve.js";
 
 /** Object/Canvas extension key carrying a Map's tile-source descriptor (geo-annotation; ADR-0015). Emitted
@@ -309,7 +310,7 @@ export function sectionToAnnotation(section: Section, index: number, manifestBas
       ? {
           type: "SpecificResource",
           source: canvasId,
-          selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: section.start },
+          selector: fragmentSelector(section.start),
         }
       : canvasId;
   return {

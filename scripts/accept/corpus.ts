@@ -15,7 +15,7 @@
 //
 // The dimension mix spans 2000–6000 px on the longer edge, which is the band an ingested asset can
 // actually occupy: `MAX_MASTER_DIM` is 6000 (`geometry/downscale.ts`), and `TILE_MIN_EDGE` is 4096
-// (`publish-flows.svelte.ts:195`) — so the mix deliberately straddles the tiling threshold rather
+// (`archive-probe.ts`) — so the mix deliberately straddles the tiling threshold rather
 // than sitting entirely above it, because "how many of a real folder's images tile" is one of the
 // numbers this acceptance run has to produce.
 const out = document.querySelector("#out")!;

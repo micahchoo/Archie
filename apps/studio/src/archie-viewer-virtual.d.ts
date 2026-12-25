@@ -1,12 +1,10 @@
 // `virtual:archie-tokens` — re-declared HERE because Studio is now a consumer of
 // `@render/archie-viewer` (ViewerPreview.svelte lazy-imports it to render the publish preview).
 //
-// The canonical declaration lives in `packages/archie-viewer/src/css-text.d.ts`, whose header used to
-// say "there is no third consumer — the package is source-consumed by esbuild and vitest only." That
-// stopped being true when Studio took the dependency, and the failure it predicted is exactly what
-// happened: svelte-check resolves `@render/archie-viewer` into that package's SOURCE, reaches
-// `tokens.ts`'s `import "virtual:archie-tokens"`, and reports TS2307 — because a `.d.ts` inside the
-// dependency is not in Studio's `include` (`["src"]`, tsconfig.json:3) and so is never loaded.
+// The canonical declaration lives in `packages/archie-viewer/src/css-text.d.ts`. svelte-check resolves
+// `@render/archie-viewer` into that package's SOURCE and reaches `tokens.ts`'s import of the virtual id;
+// a `.d.ts` inside a dependency is not in Studio's `include` (`["src"]`), so without this copy it
+// reports TS2307.
 //
 // Two shapes were rejected before this one:
 //   • Widening Studio's `include` to reach into a sibling package — that pulls the whole dependency's

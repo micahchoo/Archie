@@ -39,10 +39,18 @@ const toSrgb = (v: number): number => {
 };
 const hex2 = (v: number): string => Math.round(toSrgb(v) * 255).toString(16).padStart(2, "0");
 
+/** Relative luminance of three 0..1 sRGB channels. */
+const luminance = (r: number, g: number, b: number): number =>
+  0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+
 /** WCAG relative luminance. */
 export function relativeLuminance(hex: string): number {
-  const [r, g, b] = channels(hex).map(toLinear) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance(...channels(hex));
+}
+
+/** WCAG relative luminance from 0..255 sRGB channels. */
+export function luminanceOfRgb(r: number, g: number, b: number): number {
+  return luminance(r / 255, g / 255, b / 255);
 }
 
 /** WCAG contrast ratio between two colours, 1..21. */

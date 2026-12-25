@@ -6,20 +6,12 @@
 //
 // WHY THIS FILE EXISTS, stated as the two seams it serves:
 //
-//   1. ONE DECISION. `pickTarget` used to exist twice — `pickTarget(report)` over ffmpeg's
-//      `EncoderReport` in video-transcode.ts and `pickBrowserTarget(caps)` over `BrowserVideoCaps`
-//      in video-transcode-web.ts. Two copies of one preference order is how a third artifact shape
-//      enters a published tree: one side "improves" its copy, the other does not, and the files the
-//      two platforms publish drift apart without anything failing. Both probes now report the ONE
-//      `VideoCapabilities` shape and the ONE `pickTarget` chooses from it. The browser-specific
-//      reasoning is preserved in the probe mapping and in `pickTarget`'s comments below.
+//   1. ONE DECISION. Both probes report the one `VideoCapabilities` shape and the one `pickTarget`
+//      chooses from it. Two copies of the preference order would let the platforms publish different
+//      artifact shapes without anything failing.
 //
-//   2. THE BROWSER PATH MUST NOT DRAG DESKTOP GLUE. `video-transcode-web.ts` used to import the
-//      profiles from `video-transcode.ts`, which imports `isTauri` from `tauri-fs.js` — so the
-//      browser path transitively imported the desktop fs bridge. That module is cheap today (every
-//      @tauri-apps/* import behind `await import`), but it is the wrong dependency in principle and
-//      the kind of thing that grows into a real leak. This module imports NOTHING, so a browser-only
-//      graph can reach it without touching tauri-fs.js at all.
+//   2. THE BROWSER PATH MUST NOT DRAG DESKTOP GLUE. This module imports NOTHING, so a browser-only
+//      graph can reach the profiles without pulling in tauri-fs.js.
 //
 // What deliberately stays OUT of this file: the probes and the encode calls (`probeVideoEncoders`,
 // `probeBrowserVideoCaps`, `transcodeVideo`, `transcodeVideoInBrowser`) — those are the platform
@@ -51,7 +43,7 @@ export interface VideoTargetParams {
    *  is a media type, and every other tier writes a bare one, so a parameterised string there is both
    *  off-spec and inconsistent with its siblings. Two fields, two jobs. */
   containerMime: string;
-  /** Downscale-only cap on the long-ish edge (height). A smaller source is left alone. */
+  /** Downscale-only cap on the output height in pixels. A smaller source is left alone. */
   maxHeight: number;
   /** Constant-quality knob. The scales are NOT comparable between codecs: 23 is a normal H.264
    *  value, 33 a normal VP9 one. Used by the ffmpeg sidecar ONLY. */
@@ -62,10 +54,8 @@ export interface VideoTargetParams {
    *  (rate pinned, quality varies). There is no exchange rate between them — a CRF-to-bitrate formula
    *  would be a fabricated number dressed as a derivation, so both are stated instead.
    *
-   *  The H.264 figure is not free-chosen: it is `WEB_TIER_VIDEO_KBPS` minus this profile's audio, so
-   *  the bitrate the browser actually encodes at and the bitrate `estimateWebTierVideoBytes` predicts
-   *  are THE SAME NUMBER. Before this path existed the estimate answered for nobody; now a size
-   *  estimate that misses is a bug with one cause instead of two. VP9 is set lower at the same
+   *  `estimateWebTierVideoBytes` predicts from the H.264 profile's video + audio bitrates, so the
+   *  bitrate the browser encodes at and the bitrate the estimate assumes are THE SAME NUMBER. VP9 is set lower at the same
    *  perceived quality, which is the codec's whole point. */
   webBitrateKbps: number;
   audioKbps: number;
@@ -101,15 +91,6 @@ export const WEB_TIER_VP9: VideoTargetParams = {
   webBitrateKbps: 1400,
   audioKbps: 96,
 };
-
-const VIDEO_MIME_PREFIX = "video/";
-
-/** True for a mime this seam is willing to hand to the encoder. Deliberately permissive — ffmpeg
- *  reads far more than folder-import's EXT_MIME names, and an input it cannot read comes back as a
- *  classified `unsupported-input` rather than being pre-refused on a guess. */
-export function isTranscodableVideoMime(mime: string): boolean {
-  return mime.startsWith(VIDEO_MIME_PREFIX);
-}
 
 // ---------------------------------------------------------------------------------------------------
 // Capability + the ONE target decision
@@ -239,18 +220,7 @@ export class VideoTranscodeError extends Error {
 // The wire shapes (mirror src-tauri/src/video.rs, serde `rename_all = "camelCase"`)
 // ---------------------------------------------------------------------------------------------------
 
-/** Mirrors `TranscodeProgress`. `outTimeUs` is MICROseconds — ffmpeg's own `out_time_ms` field is a
- *  misnomer that also reports microseconds (measured), so the Rust side never reads it. */
-export interface VideoProgress {
-  jobId: string;
-  outTimeUs: number;
-  frame: number;
-  speed: number | null;
-  totalSize: number | null;
-  done: boolean;
-}
-
-/** Mirrors `TranscodeResult`. */
+/** Mirrors `TranscodeResult`. `outTimeUs` is MICROseconds. */
 export interface VideoTranscodeResult {
   output: string;
   bytes: number;

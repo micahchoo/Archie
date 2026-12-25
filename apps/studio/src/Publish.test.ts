@@ -234,10 +234,9 @@ describe("publish machine — publishing checklist + success", () => {
     expect(steps[1]!.label).toContain("Creating your site's home on GitHub");
     expect(steps[3]!.status).toBe("pending");
 
-    dd.progress({ phase: "pushing", detail: "12 of 40 images" });
+    dd.progress({ phase: "pushing" });
     steps = m.steps;
     expect(steps[2]!.status).toBe("active");
-    expect(steps[2]!.label).toContain("12 of 40 images");
 
     dd.resolve({ url: "https://micah.github.io/voynich-folios/", commitSha: "abc123" });
     await p;
@@ -443,7 +442,7 @@ describe("publish machine — return visit + fallbacks (Task 12)", () => {
     }));
     m.open();
     expect(m.state).toBe("update-confirm");
-    m.publishUpdate();
+    m.updateExisting();
     await flush();
     expect(checked).toBe(0); // the pre-flight name check is NOT run for an update
     expect(m.intent).toBe("update");
@@ -614,11 +613,11 @@ describe("publish machine — session-resumable auth & progress (Archie-7d9b)", 
     await flush();
     expect(m.state).toBe("publishing");
 
-    dd.progress({ phase: "pushing", detail: "3 of 10 images" });
+    dd.progress({ phase: "pushing" });
     // Reopen mid-flight: the checklist must show the SAME live progress, not reset to the first step.
     m.open();
     expect(m.state).toBe("publishing");
-    expect(m.steps[2]!.label).toContain("3 of 10 images");
+    expect(m.steps[2]!.status).toBe("active");
 
     // The publish completes while the surface is (hypothetically) still closed — nothing in the machine
     // depends on the component being mounted to finish the deploy.
@@ -649,7 +648,7 @@ describe("publish machine — session-resumable auth & progress (Archie-7d9b)", 
     const REMEMBERED = { target: { owner: "micah", repo: "voynich-folios", branch: "gh-pages" } as DeployTarget, url: "https://micah.github.io/voynich-folios/" };
     const m = createPublishMachine(makeDeps({ initialSession: SESSION, remembered: REMEMBERED, deploy: async () => ({ url: REMEMBERED.url, commitSha: "abc123" }) }));
     m.open();
-    m.publishUpdate();
+    m.updateExisting();
     await flush();
     expect(m.state).toBe("success");
 
@@ -908,6 +907,7 @@ describe("publish machine — advanced token form", () => {
     m.advRepo = "voynich-folios";
     m.advToken = "github_pat_secret";
     void m.publishAdvanced();
+    expect(m.advProgressText).toBe("Preparing the library…");
     d.progress({ phase: "comparing" });
     expect(m.advProgressText).toBe("Checking what's already published…");
     d.progress({ phase: "uploading", done: 3, total: 10, unchanged: 0 });
@@ -918,8 +918,6 @@ describe("publish machine — advanced token form", () => {
     expect(m.advProgressText).toBe("Creating the commit…");
     d.progress({ phase: "enabling-pages" });
     expect(m.advProgressText).toBe("Turning on GitHub Pages…");
-    d.progress({ phase: "pushing" });
-    expect(m.advProgressText).toBe("Preparing the library…");
     d.resolve({ commitUrl: "c", pagesUrl: "p", pagesEnabled: true });
     await flush();
   });

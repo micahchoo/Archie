@@ -6,13 +6,10 @@
 // worktree's bytes (.claude/rules/viewer-e2e-shared-port.md).
 import fs from "node:fs";
 import path from "node:path";
+import { arg } from "../lib/args.mjs";
 import { startSink, walkTree } from "./sink.mjs";
 import { runPage, REPO } from "./harness.mjs";
 
-const arg = (name, fallback) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
-};
 const ROOT = arg("root", "/mnt/Ghar/archie-accept-c74e");
 const WORK = path.resolve(arg("work", path.join(ROOT, "work")));
 const BASE_URL = arg("base", "https://accept.example/thousand/");

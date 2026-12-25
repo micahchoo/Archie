@@ -20,16 +20,16 @@ import { toExhibitsJson, toReadingCollection, type ExhibitsJson } from "../iiif/
 import { buildImageIndex } from "../iiif/image-index.js";
 import { toManifest, objectsFromManifest, canvasIdMap, sectionsFromManifest, sectionsToAnnotationCollection, embedHeadsIntoManifest, findCanvasesMissingDimensions, type HeadsEmbed } from "../iiif/manifest.js";
 import { rightsFromIIIF } from "../iiif/rights.js";
-import { rebaseCanvasId } from "../iiif/canvasid.js";
+import { canvasIdFor, rebaseCanvasId } from "../iiif/canvasid.js";
 import { isIdentityScale, scaleMediaFragmentValue, scaleTarget, type SelectorScale } from "../geometry/rescale.js";
 import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.js";
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
-import type { PortableExhibit } from "./portable.js"; // type-only (erased) — the readings superset; type-cycle is harmless
-import { readExhibitTree, fsJsonSource, migratedFsJsonSource } from "./read.js";
+import { fsJsonSource, migratedFsJsonSource } from "./read.js";
 import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, treeViewerBase, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE } from "./static-pages.js";
 import { citationCff } from "../cite/citation.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
+import { writeJson } from "../spine/page-store.js";
 import { writeStructure } from "../spine/structure-persist.js";
 import type { SectionLog } from "../spine/structure.js";
 import { asExhibitId, asLibraryId } from "../wadm/brand.js";
@@ -38,6 +38,7 @@ import { projectHeads } from "../spine/heads.js";
 import { headsPageFromRecords, headsPagesByReading, citationIdMap, targetSource, recordsByLogicalId } from "../spine/serialize.js";
 import { stamp } from "../migrate/migrate.js";
 import { ARCHIE_LIBRARY_MARKER } from "./marker.js";
+import { ASSET_PREFIX, THUMB_PREFIX } from "./asset-prefix.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { HashingFilesystem, type FixityRecord } from "../fs/hashing.js";
 import { FIXITY_MANIFEST_NAME, formatFixityManifest, mergeFixity, parseFixityManifest, type FixityEntry } from "./fixity.js";
@@ -53,7 +54,7 @@ export interface PublishOptions {
    */
   getAsset?: (slug: string, name: string) => Promise<ArrayBuffer | Blob | null>;
   /**
-   * Provide bytes for an object's PRESERVED ORIGINAL (the untouched pre-bake source, CONTEXT §89.1).
+   * Provide bytes for an object's PRESERVED ORIGINAL (the untouched pre-bake source).
    * When given, publishLibrary writes each object's `originalName` into `{slug}/assets-original/{name}`
    * for citation. Opt-in — without it, originals stay in the working store and never ship. Keyed by (slug, name).
    */
@@ -196,7 +197,7 @@ export interface PublishOptions {
    *
    * WHY IT IS A CALLBACK AND NOT A COMPUTATION. Annotation geometry is absolute image pixels against
    * the master (`xywh=pixel:…`, SvgSelector polygons), and the viewer maps it off the LOADED image's
-   * content size (`render-mount/src/read-overlay.ts:295` → `mount.ts:405` `getContentSize()`). Any
+   * content size (render-mount `overlay-core.ts` / `fitbounds.ts`, OSD `viewport.imageToViewportRectangle`). Any
    * tier that re-encodes an image smaller — Studio's web tier at 2400 px — therefore has to move the
    * selectors with it, and only the tier knows by how much: it computed the served dimensions with
    * `fitWithin` before any encode ran (`apps/studio/src/publish-tier.ts` `projectLibraryForTier`).
@@ -231,8 +232,6 @@ export interface IncrementalScope {
   /** Subset of `exhibits` whose asset/tile/thumbnail byte passes must rerun (object added / asset changed). */
   reassets: Set<string>;
 }
-
-const ASSET_PREFIX = "/assets/";
 
 /** Look up the annotation log for an Exhibit (by Exhibit id). */
 export type LogLookup = (exhibitId: string) => AnnotationLog;
@@ -388,17 +387,10 @@ function scaleHeadTarget(rec: AnnotationRecord, s: SelectorScale | null, exhibit
   return r.value === rec.target ? rec : { ...rec, target: r.value };
 }
 
-async function writeJson(dir: FsDirectory, name: string, data: unknown): Promise<void> {
+async function writeFile(dir: FsDirectory, name: string, content: string | Blob | ArrayBuffer): Promise<void> {
   const file = await dir.getFile(name, { create: true });
   const w = await file.writable();
-  await w.write(JSON.stringify(data, null, 2));
-  await w.close();
-}
-
-async function writeText(dir: FsDirectory, name: string, text: string): Promise<void> {
-  const file = await dir.getFile(name, { create: true });
-  const w = await file.writable();
-  await w.write(text);
+  await w.write(content);
   await w.close();
 }
 
@@ -429,16 +421,11 @@ async function writeTreeViewer(
     } catch { /* absent or unreadable — write it */ }
   }
   if (writeBytes) {
-    for (const [name, content] of files) {
-      const file = await dir.getFile(name, { create: true });
-      const w = await file.writable();
-      await w.write(content);
-      await w.close();
-    }
+    for (const [name, content] of files) await writeFile(dir, name, content);
   }
-  await writeText(root, TREE_VIEWER_PAGE, shell);
+  await writeFile(root, TREE_VIEWER_PAGE, shell);
   // Jekyll off. Empty file; its NAME is the whole signal.
-  await writeText(root, ".nojekyll", "");
+  await writeFile(root, ".nojekyll", "");
 }
 
 /** Write a DZI tile pyramid into `filesDir` through the fs seam. Tile keys are `{level}/{col}_{row}.{ext}`;
@@ -454,10 +441,7 @@ async function writeTilePyramid(filesDir: FsDirectory, tiles: Map<string, Blob>)
       dir = await filesDir.getDirectory(level, { create: true });
       levelDirs.set(level, dir);
     }
-    const file = await dir.getFile(fileName, { create: true });
-    const w = await file.writable();
-    await w.write(blob);
-    await w.close();
+    await writeFile(dir, fileName, blob);
   }
 }
 
@@ -475,7 +459,7 @@ async function removeIfExists(dir: FsDirectory, name: string): Promise<void> {
 function assetRelPath(ref: string, baseUrl: string, slug: string): { dir: string; name: string } | null {
   const published = `${baseUrl}${slug}/`;
   const tail = ref.startsWith(published) ? ref.slice(published.length)
-    : ref.startsWith(ASSET_PREFIX) || ref.startsWith("/assets-thumb/") || ref.startsWith("/assets-original/") ? ref.slice(1) // "/assets/x" -> "assets/x"
+    : ref.startsWith(ASSET_PREFIX) || ref.startsWith(THUMB_PREFIX) || ref.startsWith("/assets-original/") ? ref.slice(1) // "/assets/x" -> "assets/x"
     : null;
   if (tail === null) return null;
   const m = /^(assets|assets-thumb|assets-original)\/([^/]+)$/.exec(tail);
@@ -533,7 +517,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // completion marker. In-place republish retains the prior marker until this pass completes;
   // marker-last alone does not isolate readers from partially replaced existing content.
   await writeJson(root, "collection.json", toCollection(library, { baseUrl }));
-  // Stamp the Gallery source with the schema version so it stays migratable (orphan gap §39). Keep the
+  // Stamp the Gallery source with the schema version so it stays migratable. Keep the
   // object for the generation hash (below) so the generation id is a pure function of published content.
   const exhibitsJson = stamp(toExhibitsJson(library));
   await writeJson(root, "exhibits.json", exhibitsJson);
@@ -680,10 +664,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
             missingAssets.push({ exhibitSlug: exhibit.slug, objectId: o.id, name });
             return o;
           }
-          const f = await assetsDir.getFile(name, { create: true });
-          const w = await f.writable();
-          await w.write(bytes);
-          await w.close();
+          await writeFile(assetsDir, name, bytes);
           const next: AObject = { ...o, source: `${baseUrl}${exhibit.slug}/assets/${name}` };
           // DZI tiling (Q-9): if the app supplies a slicer and it returns a pyramid for this asset, write
           // the tiles to {slug}/{name}_files/… and stamp tileSource (filesPath → the published pyramid) so
@@ -713,10 +694,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           if (thumbDir && o.thumbnail !== undefined) {
             const tb = await opts.getThumbnail!(exhibit.slug, name);
             if (tb) {
-              const tf = await thumbDir.getFile(name, { create: true });
-              const tw = await tf.writable();
-              await tw.write(tb);
-              await tw.close();
+              await writeFile(thumbDir, name, tb);
               next.thumbnail = `${baseUrl}${exhibit.slug}/assets-thumb/${name}`;
             }
           }
@@ -792,7 +770,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     }
     const embeds = new Map<string, HeadsEmbed>();
 
-    // Opt-in: publish preserved ORIGINALS for citation (CONTEXT §89.1). Written beside the tree at
+    // Opt-in: publish preserved ORIGINALS for citation. Written beside the tree at
     // {slug}/assets-original/{name}; NOT referenced by any canvas (the display master is) — a citation
     // sidecar a scholar can dereference. Only objects carrying an `originalName` (an EXIF-baked import).
     if (runAssets && opts.getOriginal) {
@@ -802,10 +780,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
         for (const o of withOriginals) {
           const bytes = await opts.getOriginal(exhibit.slug, o.originalName!);
           if (!bytes) continue; // unavailable — skip rather than write an empty file
-          const f = await origDir.getFile(o.originalName!, { create: true });
-          const w = await f.writable();
-          await w.write(bytes);
-          await w.close();
+          await writeFile(origDir, o.originalName!, bytes);
         }
       }
     }
@@ -887,7 +862,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // their shared Map only on distinct keys with no await between check and set, and `brokenLinks.push`
     // / distinct-key `embeds.set` are atomic on the single JS thread.
     await Promise.all(exhibit.objects.map(async (obj) => {
-      const canvasId = `${baseUrl}${exhibit.slug}/canvas/${obj.id}`;
+      const canvasId = canvasIdFor(baseUrl, exhibit.slug, obj.id);
       const objDir = await canvasDir.getDirectory(obj.id, { create: true });
       // SELECTOR RESCALE, half 2 of 2 (Archie-4b0a). Applied HERE rather than beside the rebase at
       // `heads` because the factor is per OBJECT and this is the one place the object is known — the
@@ -970,25 +945,25 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // An exhibit page sits ONE directory below the root, so its link to the tree's own viewer is
     // `../viewer.html` (Archie-e09d). Without a tree viewer this is `opts.viewerBase`, unchanged.
     const exViewerBase = viewerBaseAt(1);
-    await writeText(exDir, "index.html", exhibitPageHtml(manifestExhibit, htmlRecords, { baseUrl, history: historyByLogical, ...(exViewerBase !== undefined ? { viewerBase: exViewerBase } : {}), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
+    await writeFile(exDir, "index.html", exhibitPageHtml(manifestExhibit, htmlRecords, { baseUrl, history: historyByLogical, ...(exViewerBase !== undefined ? { viewerBase: exViewerBase } : {}), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
   });
   // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
   // cannot exist without it, and well before the archie.json commit marker.
   if (treeViewer) await writeTreeViewer(root, viewerFiles!, viewerShellHtml(library), inc !== undefined);
   // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
   const libViewerBase = viewerBaseAt(0);
-  await writeText(root, "index.html", libraryPageHtml(library, { baseUrl, ...(libViewerBase !== undefined ? { viewerBase: libViewerBase } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
+  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...(libViewerBase !== undefined ? { viewerBase: libViewerBase } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
   // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
   // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
   // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
   // one is worse than none: it teaches every downstream tool a wrong fact with the repo's authority
   // behind it. `citationCff` returns undefined in that case; no file, no stub.
   const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
-  if (cff) await writeText(root, "CITATION.cff", cff);
+  if (cff) await writeFile(root, "CITATION.cff", cff);
   // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
   // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
-  await writeText(root, "sitemap.txt", sitemapTxt(library, baseUrl));
-  await writeText(root, "sitemap.xml", sitemapXml(library, baseUrl, opts.publishedAt));
+  await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
+  await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, opts.publishedAt));
   // Library-level image index (ADR-0023, spike-0004): a cheap always-rewritten projection like
   // exhibits.json — built by reading the just-written / prior manifests, so it stays correct on both full
   // and incremental publishes. Exempt from dirty-tracking; the Viewer Gallery wall reads this one file.
@@ -1023,7 +998,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const written = hashing.written();
     const sizeOf = new Map(written.map((r: FixityRecord) => [r.path, r.bytes]));
     const entries = mergeFixity(priorFixity, written, hashing.removedPrefixes(), [FIXITY_MANIFEST_NAME, "archie.json"]);
-    await writeText(root, FIXITY_MANIFEST_NAME, formatFixityManifest(entries));
+    await writeFile(root, FIXITY_MANIFEST_NAME, formatFixityManifest(entries));
     fixity = entries.map((e) => ({ ...e, bytes: sizeOf.get(e.path) ?? null }));
   }
 
@@ -1210,15 +1185,4 @@ export interface PublishedExhibitData extends RightsFields {
    *  (that layer degraded to empty), but the Viewer surfaces a visible "some notes couldn't load" indicator
    *  so a transient failure is never mistaken for a complete exhibit. Omitted when the read was clean. */
   incomplete?: boolean;
-}
-
-/**
- * Read ONE published exhibit from a Filesystem — the in-memory PREVIEW path (CONTEXT §"Local view
- * loop": Preview renders the published projection, so what you preview == what publishes). Mirrors
- * the Viewer's HTTP loadPublishedExhibit, but over the Filesystem seam: Studio runs publishLibrary
- * into a MemoryFilesystem, then reads it back here — NO fetch, NO second app.
- */
-export async function readPublishedExhibit(fs: Filesystem, slug: string): Promise<PortableExhibit> {
-  // Thin adapter over the shared reader (the domino); preview is the fs source, no transform.
-  return readExhibitTree(await migratedFsJsonSource(fs), slug); // Archie-69f9
 }

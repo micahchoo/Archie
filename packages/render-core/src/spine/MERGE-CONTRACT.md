@@ -97,13 +97,11 @@ order (`merge.ts:115-124`: local order first). All downstream semantics are orde
 either way — so the union is commutative where it matters, and only there. `mergeLogs(a, a)`
 returns exactly `a`'s records (idempotent); merging the same log again adds nothing.
 
-### C9 — Ancestry: lineage is primary-chain-only; ancestors and merge-base are multi-parent
-`lineage` (`merge.ts:25-38`) walks self-then-`parent` to the root, cycle-guarded — it does NOT
-follow `mergeParents` (documented at `merge.ts:85-86`). `ancestors` (`merge.ts:44-57`) is the
-proper-ancestor set (excludes self) following `parent` + `mergeParents`. `commonAncestor`
-(`merge.ts:87-101`) picks the shared ancestor minimizing summed BFS distance from both heads
-(`ancestorDepths`, `merge.ts:62-82`, also multi-parent), or `null` for unrelated histories. A rev
-reachable only through a `mergeParents` edge IS an ancestor and CAN be the merge-base.
+### C9 — Ancestry: ancestors and merge-base are multi-parent
+`ancestors` (`merge.ts`) is the proper-ancestor set (excludes self) following `parent` +
+`mergeParents`. `commonAncestor` picks the shared ancestor minimizing summed BFS distance from both
+heads (`ancestorDepths`, also multi-parent), or `null` for unrelated histories. A rev reachable
+only through a `mergeParents` edge IS an ancestor and CAN be the merge-base.
 
 ### C10 — Classification is ancestry-only: identical / fast-forward / conflict
 `classifyMerge` (`merge.ts:138-145`): same rev → `identical`; one head an ancestor of the other →
@@ -166,9 +164,8 @@ content fields, C3).
 
 ### C16 — modifiedAt is an in-card tiebreaker ONLY
 Classification (C10) and resolution (C12) never read `modifiedAt`; a later timestamp does not
-fast-forward or win anything (`../wadm/types.ts:204-208,223-224`). The ONLY sanctioned use is
-`conflictTiebreak` (`merge.ts:174-176`), a UI hint inside a conflict card that prefers the later
-`modifiedAt` and returns its FIRST argument on ties. Callers must surface both sides regardless.
+fast-forward or win anything (`../wadm/types.ts:204-208,223-224`). A conflict
+card may show it as a hint, but must surface both sides regardless.
 
 ### C17 — version is a citation ordinal, not identity; identity is rev, everywhere
 `version` is NOT unique under concurrency (sibling heads share it) and is never renumbered — that
@@ -267,7 +264,7 @@ gets the same rev-log treatment, the clauses split cleanly:
 | C13 | `C13 — omitted resolution content defaults to the primary head's` (2 tests) |
 | C14 | `C14 — field carry through resolution` (3 tests) |
 | C15 | `C15 — tombstones and branches` (3 tests, incl. OQ-3 pin) |
-| C16 | `C16 — modifiedAt is an in-card tiebreaker only` (3 tests) |
+| C16 | `C16 — modifiedAt is an in-card tiebreaker only` (1 test) |
 | C17 | `C17 — version is a citation ordinal; identity is rev` (3 tests) |
 | C18 | `C18 — duplicate explicit logicalId creates a second root` (1 test, OQ-5 pin) |
 

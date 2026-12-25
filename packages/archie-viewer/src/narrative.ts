@@ -15,7 +15,7 @@
 // not the component (ADR-0019: framework-free by design).
 
 import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
-import { renderMarkdown, type PortableExhibit, type Section } from "@render/core";
+import { renderMarkdown, type PortableExhibit } from "@render/core";
 import { injectStyle, positionLabel } from "./reader-chrome.js";
 
 export interface NarrativeOptions {
@@ -63,11 +63,6 @@ const NARRATIVE_STYLES = `
   .nr-pos { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); letter-spacing: .08em; color: var(--ink-paper-muted); }
 `;
 
-/** The spine, ordered as published. Exposed so the element can resolve a section's object/camera. */
-export function sectionsOf(exhibit: PortableExhibit): Section[] {
-  return exhibit.sections ?? [];
-}
-
 /**
  * Mount the narrative aside into `aside` (the reader layout's reading pane). The canvas half is the
  * ordinary reader surface — a Section names an `objectId` and a `start` fragment, and the element
@@ -75,7 +70,7 @@ export function sectionsOf(exhibit: PortableExhibit): Section[] {
  */
 export function mountNarrative(aside: HTMLElement, opts: NarrativeOptions): NarrativeAside {
   const doc = aside.ownerDocument;
-  const sections = sectionsOf(opts.exhibit);
+  const sections = opts.exhibit.sections;
   const index = Math.min(Math.max(opts.index, 0), Math.max(sections.length - 1, 0));
 
   const style = injectStyle(aside, NARRATIVE_STYLES, "data-archie-narrative");

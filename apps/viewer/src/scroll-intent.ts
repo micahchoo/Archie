@@ -11,10 +11,7 @@
  *
  *  - FROM ABOVE it is pinned. At 100000 every `arm` takes the nothing-to-do branch and the
  *    prose stops following at all; `activate → camera AND prose … stepping the canvas nav` reddens.
- *  - FROM BELOW it is pinned too, and an earlier version of this note said the opposite. The suite IS
- *    green at 0 — but that is a coverage gap, not redundancy: every probe in it jumps to `max` or `0`,
- *    hundreds of pixels past the target, so every intent is released by overshoot and the tolerance
- *    never has to do anything. Two independent mechanisms make 0 a real defect.
+ *  - FROM BELOW it is pinned too. Two independent mechanisms make 0 a real defect.
  *      (a) CHROMIUM ROUNDS `scrollTo` TO WHOLE PIXELS, while this target comes from
  *          `getBoundingClientRect()` and is fractional — 20 of 21 beats are non-exact, landing up to
  *          0.48px short, stable across DPR 1 → 2.4. Landing 0.36px short satisfies
@@ -23,8 +20,8 @@
  *      (b) the same constant gates the nothing-to-do branch in `arm`, so at 0 a sub-pixel
  *          target arms an intent whose `scrollTo` may not move the column at all — and therefore may
  *          emit no scroll event, so nothing is ever there to notice the arrival.
- *    Pinned by "a sub-pixel arrival still ends the intent" below: at 2 the highlight follows the
- *    column to the truth, at 0 it stays stuck on the activated beat. */
+ *    Pinned by "a sub-pixel arrival still ends the intent" in e2e/narrative-coupling.spec.ts: at 2 the
+ *    highlight follows the column to the truth, at 0 it stays stuck on the activated beat. */
 export const ARRIVE_PX = 2;
 /** The backstop for an intent that never arrives — a target made unreachable by a reflow mid-flight
  *  (prose images landing, the pane toggle) is the realistic path. See the timer in `arm`. */

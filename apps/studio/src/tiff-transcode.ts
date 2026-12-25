@@ -47,7 +47,7 @@ export async function transcodeTiff(bytes: ArrayBuffer, maxDim: number, quality 
   const width = page.width, height = page.height;
   if (!width || !height) throw new Error("TIFF page decoded to zero dimensions");
   // Whole-page RGBA in memory (w*h*4 bytes) is this path's ceiling — a 6000px-edge scan is ~100 MB
-  // transient, in line with the §80 display-master budget. The cap applies at DRAW, below.
+  // transient, in line with the display-master budget. The cap applies at DRAW, below.
   const rgba = UTIF.toRGBA8(page);
 
   const src = document.createElement("canvas");

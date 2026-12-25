@@ -176,7 +176,7 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
     });
 
     it("an edit arriving after a tombstone head does not evict a neighbour from the sorted array", () => {
-      // The delete-vs-edit conflict session.ts:209-211 calls out: one client deletes, another edits the
+      // The delete-vs-edit conflict AnnotationSession.conflicts() calls out: one client deletes, another edits the
       // same base. Replaying the merged log appends the edit while the group's only head is a TOMBSTONE
       // — so the group holds a head but occupies NO slot in the live sorted array. A resplice that
       // counts `before.length` instead of `before.filter(live).length` deletes one entry too many, and
@@ -216,7 +216,7 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
   });
 
   describe("linearHead — the O(1) route must refuse exactly what the scanning route refuses", () => {
-    // appendEdit/appendDelete now take this head instead of re-deriving it with a whole-log filter.
+    // The session passes this head to editRecord/deleteRecord instead of re-deriving it.
     // If the fast route ACCEPTED something linearHead rejects, a bad edit would enter the log — so
     // every rejection case is compared against the real `linearHead`, error message included.
     const bothReject = (log: AnnotationLog, id: LogicalId) => {

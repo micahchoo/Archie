@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { publishLibrary, libraryToZip, loadLibrary } from "./site.js";
-import { collectFiles } from "./ghpages.js";
+import { collectFiles } from "./snapshot.js";
 import { objectsFromManifest } from "../iiif/manifest.js";
 import type { DziTileSource } from "../iiif/resolve.js";
 import { ZipFilesystem } from "../fs/zip.js";
 import { MemoryFilesystem } from "../fs/memory.js";
+import { readJson, readText } from "../fs/test-read.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "../fs/seam.js";
 import { readAnnotations, AnnotationsCorruptError } from "../spine/persist.js";
 import { appendNew } from "../spine/log.js";
@@ -119,7 +120,7 @@ describe("publishLibrary — write the full site data tree via the seam", () => 
     expect(JSON.stringify(manifest)).toContain("/assets/photo.jpg");
   });
 
-  it("publishes a preserved ORIGINAL for citation when getOriginal is supplied (CONTEXT §89.1 opt-in)", async () => {
+  it("publishes a preserved ORIGINAL for citation when getOriginal is supplied (opt-in)", async () => {
     const exP = { id: asExhibitId("exP"), slug: "p", title: "P", objects: [{ id: asObjectId("o1"), source: "/assets/master.png", label: "Phone photo", width: 4, height: 4, originalName: "IMG_0042.heic" }] };
     const orig = new Uint8Array([9, 8, 7]).buffer;
     const fs = new MemoryFilesystem();
@@ -149,7 +150,7 @@ describe("libraryToZip — the architectural zip primitive", () => {
     expect(collection.type).toBe("Collection");
     const exhibits = JSON.parse(new TextDecoder().decode(await (await root.getFile("exhibits.json")).readable()));
     expect(exhibits.exhibits).toHaveLength(2);
-    expect(exhibits.schemaVersion).toBeGreaterThanOrEqual(1); // stamped for migratability (§39)
+    expect(exhibits.schemaVersion).toBeGreaterThanOrEqual(1); // stamped for migratability
     const manifest = JSON.parse(new TextDecoder().decode(await (await (await root.getDirectory("a")).getFile("manifest.json")).readable()));
     expect(manifest.type).toBe("Manifest");
     expect(manifest.items).toHaveLength(1);
@@ -393,24 +394,18 @@ describe("intra-Library links — resolved on the heads projection, raw in the c
   const n3id = a3.record.logicalId;
   const lkLib: Library = { id: asLibraryId("lib"), exhibits: [{ id: asExhibitId("lk"), slug: "lk", title: "Linked", objects: [{ id: asObjectId("o1"), source: "https://img/x.jpg", label: "O1", width: 9, height: 9 }] }] };
 
-  const readJson = async (fs: MemoryFilesystem, ...path: string[]) => {
-    let dir = await fs.root();
-    for (const seg of path.slice(0, -1)) dir = await dir.getDirectory(seg);
-    return JSON.parse(new TextDecoder().decode(await (await dir.getFile(path[path.length - 1]!)).readable()));
-  };
-
   it("rewrites a valid ref to its display URL on the heads page, keeps it raw in history, reports the broken one", async () => {
     const fs = new MemoryFilesystem();
     const { brokenLinks } = await publishLibrary(fs, lkLib, (id) => (id === "lk" ? lkLog : []), { baseUrl: base, viewerBase: viewer });
 
     // Heads page (consumer projection): valid ref → resolved URL, no `archie:`; broken → plain text.
-    const heads = JSON.stringify(await readJson(fs, "lk", "canvas", "o1", "annotations.json"));
+    const heads = JSON.stringify(await readJson(fs, "lk/canvas/o1/annotations.json"));
     expect(heads).toContain(`${viewer}#/lk/a/${n2id}`); // corrected grammar: slug-qualified viewer route (was the dead {slug}/#/a/<id> the router dropped)
     expect(heads).not.toContain("archie:lk/"); // no raw in-body ref survives (≠ the archie:hasHistory PROV prop)
     expect(heads).toContain("A dead one."); // degraded, no dangling href
 
     // History sidecar (canonical source for reload): the raw `archie:` ref is PRESERVED.
-    const hist = JSON.stringify(await readJson(fs, "lk", "annotations", "history", `${n1id}.json`));
+    const hist = JSON.stringify(await readJson(fs, `lk/annotations/history/${n1id}.json`));
     expect(hist).toContain(`archie:lk/#/a/${n2id}`);
 
     // Broken link surfaced for a publish-time warning.
@@ -435,7 +430,7 @@ describe("intra-Library links — resolved on the heads projection, raw in the c
     };
     const fs = new MemoryFilesystem();
     const { brokenLinks } = await publishLibrary(fs, secLib, (id) => (id === "lk" ? lkLog : []), { baseUrl: base, viewerBase: viewer });
-    const manifest = JSON.stringify(await readJson(fs, "lk", "manifest.json"));
+    const manifest = JSON.stringify(await readJson(fs, "lk/manifest.json"));
     expect(manifest).toContain(`${viewer}#/lk/a/${n1id}`); // section cite resolved to the live viewer route
     expect(manifest).not.toContain("archie:lk/");           // no raw ref shipped into the manifest summary
     expect(manifest).toContain("a ghost");                   // broken section cite degraded to plain text
@@ -471,17 +466,11 @@ describe("publishLibrary — Readings emit per-reading AnnotationPages + collect
   // A cipher note ON the canvas; hoax has NO note on o1 (→ an empty hoax page must still be emitted).
   const logV: AnnotationLog = appendNew([], { target: rCanvas, body: { type: "TextualBody", value: "noun-phrase" }, reading: "cipher", lastEditor: alice, modifiedAt: "t", now: 1 }).log;
 
-  const readJson = async (fs: MemoryFilesystem, ...path: string[]) => {
-    let dir = await fs.root();
-    for (let i = 0; i < path.length - 1; i++) dir = await dir.getDirectory(path[i]!);
-    return JSON.parse(new TextDecoder().decode(await (await dir.getFile(path[path.length - 1]!)).readable()));
-  };
-
   it("manifest lists base + a page per reading; cipher page carries the note + partOf; hoax page empty; collection emitted", async () => {
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, libV, (id) => (id === "exV" ? logV : []), { baseUrl: rbase });
 
-    const manifest = await readJson(fs, "v", "manifest.json");
+    const manifest = await readJson(fs, "v/manifest.json");
     expect(manifest.items[0].annotations.map((a: { id: string }) => a.id)).toEqual([
       `${rCanvas}/annotations.json`,
       `${rCanvas}/annotations-cipher.json`,
@@ -496,19 +485,19 @@ describe("publishLibrary — Readings emit per-reading AnnotationPages + collect
     expect(cipherRef.items).toHaveLength(1);
     expect(cipherRef.partOf).toEqual([{ id: `${rbase}v/annotations/readings/cipher.json`, type: "AnnotationCollection" }]);
 
-    const cipher = await readJson(fs, "v", "canvas", "o1", "annotations-cipher.json");
+    const cipher = await readJson(fs, "v/canvas/o1/annotations-cipher.json");
     expect(cipher.items).toHaveLength(1);
     expect(cipher.partOf).toEqual([{ id: `${rbase}v/annotations/readings/cipher.json`, type: "AnnotationCollection" }]);
 
-    const hoax = await readJson(fs, "v", "canvas", "o1", "annotations-hoax.json");
+    const hoax = await readJson(fs, "v/canvas/o1/annotations-hoax.json");
     expect(hoax.items).toHaveLength(0); // empty page so the manifest ref resolves
     expect(hoax.partOf).toEqual([{ id: `${rbase}v/annotations/readings/hoax.json`, type: "AnnotationCollection" }]);
 
-    const base = await readJson(fs, "v", "canvas", "o1", "annotations.json");
+    const base = await readJson(fs, "v/canvas/o1/annotations.json");
     expect(base.items).toHaveLength(0); // the only note went to the cipher reading
     expect(base.partOf).toBeUndefined();
 
-    const coll = await readJson(fs, "v", "annotations", "readings", "cipher.json");
+    const coll = await readJson(fs, "v/annotations/readings/cipher.json");
     expect(coll.type).toBe("AnnotationCollection");
     expect(coll.label.en[0]).toBe("Cipher");
   });
@@ -957,11 +946,6 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
       ["chunk-XY.js", "export const osd=1;"],
     ]);
 
-  const read = async (fs: MemoryFilesystem, ...path: string[]): Promise<string> => {
-    let dir = await fs.root();
-    for (const seg of path.slice(0, -1)) dir = await dir.getDirectory(seg);
-    return new TextDecoder().decode(await (await dir.getFile(path[path.length - 1]!)).readable());
-  };
   const names = async (dir: FsDirectory): Promise<string[]> => {
     const out: string[] = [];
     for await (const e of dir.entries()) out.push(`${e.kind}:${e.name}`);
@@ -976,8 +960,8 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     expect(root).not.toContain("file:viewer.html");
     expect(root).not.toContain("file:.nojekyll");
     // and the pages still link OUT to the canonical hosted instance, exactly as before.
-    expect(await read(fs, "index.html")).toContain(`href="${HOSTED}"`);
-    expect(await read(fs, "a", "index.html")).toContain(`href="${HOSTED}#/a"`);
+    expect(await readText(fs, "index.html")).toContain(`href="${HOSTED}"`);
+    expect(await readText(fs, "a/index.html")).toContain(`href="${HOSTED}#/a"`);
   });
 
   it("writes the bundle under _viewer/, a viewer.html shell that loads it, and .nojekyll", async () => {
@@ -987,9 +971,9 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     expect(await names(await (await fs.root()).getDirectory("_viewer"))).toEqual(
       expect.arrayContaining(["file:archie-viewer.js", "file:chunk-XY.js"]),
     );
-    expect(await read(fs, "_viewer", "chunk-XY.js")).toBe("export const osd=1;");
+    expect(await readText(fs, "_viewer/chunk-XY.js")).toBe("export const osd=1;");
     // the shell loads the entry RELATIVE to itself — the chunk then resolves beside it
-    const shell = await read(fs, "viewer.html");
+    const shell = await readText(fs, "viewer.html");
     expect(shell).toContain('<script type="module" src="./_viewer/archie-viewer.js">');
     expect(shell).toContain("<archie-viewer></archie-viewer>");
     // GitHub Pages runs Jekyll by default, and Jekyll drops `_`-prefixed directories. Without this
@@ -1002,11 +986,11 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     // Both supplied: the tree's own copy wins, because a self-contained tree that still links out is
     // not self-contained.
     await publishLibrary(fs, library, getLog, { baseUrl: BASE, viewerBase: HOSTED, getViewerBundle: async () => bundle() });
-    const lib = await read(fs, "index.html");
+    const lib = await readText(fs, "index.html");
     expect(lib).toContain('href="viewer.html"');
     expect(lib).not.toContain(HOSTED);
     // an exhibit page is ONE directory down, so its link climbs
-    const ex = await read(fs, "a", "index.html");
+    const ex = await readText(fs, "a/index.html");
     expect(ex).toContain('href="../viewer.html#/a"');
     expect(ex).not.toContain(HOSTED);
   });
@@ -1016,7 +1000,7 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
       const fs = new MemoryFilesystem();
       await publishLibrary(fs, library, getLog, { baseUrl: BASE, viewerBase: HOSTED, getViewerBundle: empty });
       expect(await names(await fs.root())).not.toContain("file:viewer.html");
-      expect(await read(fs, "a", "index.html")).toContain(`href="${HOSTED}#/a"`);
+      expect(await readText(fs, "a/index.html")).toContain(`href="${HOSTED}#/a"`);
     }
   });
 
@@ -1040,11 +1024,11 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
       getViewerBundle: async () => changed,
       incremental: { exhibits: new Set(["a"]), reassets: new Set() },
     });
-    expect(await read(fs, "_viewer", "archie-viewer.js")).not.toBe("REWRITTEN");
-    expect(await read(fs, "viewer.html")).toContain("./_viewer/archie-viewer.js");
+    expect(await readText(fs, "_viewer/archie-viewer.js")).not.toBe("REWRITTEN");
+    expect(await readText(fs, "viewer.html")).toContain("./_viewer/archie-viewer.js");
     // A FULL republish is how the bundle gets refreshed — otherwise a viewer upgrade could never land.
     await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => changed });
-    expect(await read(fs, "_viewer", "archie-viewer.js")).toBe("REWRITTEN");
+    expect(await readText(fs, "_viewer/archie-viewer.js")).toBe("REWRITTEN");
   });
 
   it("commits the viewer BEFORE archie.json — the marker stays the commit point (Issue 25b)", async () => {

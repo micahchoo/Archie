@@ -40,7 +40,7 @@ import { execFileSync, spawnSync, spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { launchPersistentProfile } from "../lib/driver.mjs";
+import { launchPersistentProfile, sleep } from "../lib/driver.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..");
@@ -60,7 +60,6 @@ const SAVES = process.env.FSA_SAVES ?? "25";
 const env = { ...process.env, DISPLAY, DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 delete env.WAYLAND_DISPLAY; // gotcha 1
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (cmd, args) => spawnSync(cmd, args, { env, encoding: "utf8" }).stdout ?? "";
 const xdo = (...a) => execFileSync("xdotool", a, { env, encoding: "utf8" }).trim();
 /** FSA_SHOTS=/dir captures the drive step by step — the only way to see why a click missed, since

@@ -1,4 +1,4 @@
-// exhibits.json — the Library-level Gallery source (CONTEXT §Gallery; UX-Q7). The survey's
+// exhibits.json — the Library-level Gallery source (UX-Q7). The survey's
 // MAJOR greenfield gap: nobody emits a multi-exhibit index, so this is ours to build. Studio
 // library-browse and the published Gallery share this one source.
 //
@@ -36,7 +36,7 @@ export interface ExhibitsJson {
   presentation: Record<string, never>;
 }
 
-/** Derived-cover width — matches the viewer MediaThumbnail plate width (media-thumb.ts thumbSrc). */
+/** Derived-cover width — matches the viewer's plate width (MediaThumbnail.svelte). */
 const COVER_WIDTH = 480;
 
 /**
@@ -110,19 +110,8 @@ export function toReadingCollection(reading: Reading, id: string): W3CAnnotation
 }
 
 /**
- * The single-exhibit collapse THRESHOLD (UX-Q7): skip the Gallery only when there is exactly
- * one Exhibit AND no Library title/intro to frame it; otherwise render it.
- */
-export function shouldRenderGallery(library: Library): boolean {
-  const single = library.exhibits.length === 1;
-  const hasFraming = (library.title ?? "").length > 0 || (library.summary ?? "").length > 0;
-  return !(single && !hasFraming);
-}
-
-/**
- * Consumer-side collapse threshold: the Viewer fetches `exhibits.json` (an ExhibitsJson), not a
- * Library, so it can't call shouldRenderGallery. Same rule, on the published shape — skip the
- * Gallery only when exactly one Exhibit AND no Library title/summary to frame it.
+ * The single-exhibit collapse THRESHOLD (UX-Q7), on the published shape: skip the Gallery only
+ * when there is exactly one Exhibit AND no Library title/summary to frame it.
  */
 export function shouldRenderGalleryFromJson(ex: ExhibitsJson): boolean {
   const single = ex.exhibits.length === 1;

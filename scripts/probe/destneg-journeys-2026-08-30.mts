@@ -171,7 +171,7 @@ try {
     checks.check(
       stale.length > 0,
       "F6-republish-stale-files",
-      `re-publish after deleting exhibit b leaves ${stale.length} stale file(s) under b/ (${stale.slice(0, 3).join(", ")}${stale.length > 3 ? ", …" : ""}) — done-folder copy claims "clears out what you deleted"; it does not`,
+      `re-publish after deleting exhibit b leaves ${stale.length} stale file(s) under b/ (${stale.slice(0, 3).join(", ")}${stale.length > 3 ? ", …" : ""}) — Publish.svelte states this caveat; fix tracked in Archie-11e5`,
     );
     // CONTROL: the pruning mechanism EXISTS (PublishOptions.removedExhibits) — the journey just
     // never passes it. Same re-publish WITH the removals:

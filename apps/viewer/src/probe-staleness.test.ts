@@ -85,12 +85,11 @@ describe("hosted schema gate — loadGallery reads archie.json (READPOLICY rp2)"
   });
 });
 
-describe("PROBE loadImageIndex — images.json 5xx vs 404 (published.ts:290 fetchJsonOptional)", () => {
-  it("images.json 500 → wall degrades silently (indistinguishable from a legit 404-absent index?)", async () => {
+describe("loadImageIndex — a 5xx images.json degrades to no wall", () => {
+  it("images.json 500 → null, the same as an absent index", async () => {
     stub(() => ({ status: 500 }));
     const idx = await loadImageIndex();
-    console.log("[PROBE] loadImageIndex 500:", JSON.stringify(idx));
-    expect(idx).toBeNull(); // ACTUAL: a transient 5xx degrades to "no wall" exactly like a legit absent index
+    expect(idx).toBeNull();
   });
 });
 

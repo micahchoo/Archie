@@ -7,8 +7,8 @@
   // error fallback an actual broken file gets. Type is read off the object in lib/media-thumb.ts:
   // xyz tileSource ⇒ map, else mediaType — a `dzi` tileSource is a baked pyramid of an ordinary IMAGE
   // (publish-time tiling stamps it on photos), so it stays on the image path and shows its raster.
-  import type { AObject } from "@render/core";
-  import { thumbKind, thumbSrcChain, videoPosterSrc } from "../lib/media-thumb.js";
+  import { thumbnailCandidates, type AObject } from "@render/core";
+  import { thumbKind, videoPosterSrc } from "../lib/media-thumb.js";
 
   let { object }: { object: AObject } = $props();
 
@@ -17,7 +17,7 @@
   // hosts, misclassified extensionless URLs), so each onerror steps to the next candidate; only past
   // the end does the plate show the honest "couldn't load" card. Zero extra requests when the first
   // candidate renders.
-  const candidates = $derived(thumbSrcChain(object, 480));
+  const candidates = $derived(thumbnailCandidates(object, 480));
   // A baked poster if the object has one; otherwise nothing is fetched for this card (see below).
   const poster = $derived(videoPosterSrc(object));
 

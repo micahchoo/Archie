@@ -6,7 +6,7 @@
   // camera. The index is built over the FLATTENED note tree (base + every reading page), so a note that
   // lives only in a non-active reading is still findable (note-tree.flattenNotes — the ONE walk).
   import { tagsOfAnnotation, type W3CAnnotation } from "@render/core";
-  import { buildSearchIndex, filterResults, locateNotes, type StoredDoc } from "../lib/search-index.js";
+  import { buildSearchIndex, filterResults, locateNotes, type SearchDoc } from "../lib/search-index.js";
   import { flattenNotes } from "../note-tree.js";
   import { dialog } from "../lib/dialog-a11y.js";
 
@@ -46,7 +46,7 @@
 
   // WHERE each note lives, in the reader's nouns (V106, Archie-9eeb). Derived, not stored: `objects`
   // and `sections` are props, and a narrative's spine can change under the overlay in principle.
-  // This builds no address — `ExhibitView.svelte:206` (`locus`) is the one address writer, and
+  // This builds no address — `ExhibitView.svelte`'s `locus` is the one address writer, and
   // `choose` routes through `arriveAtNote`, which feeds that writer. See `locateNotes`.
   const placeOf = $derived(locateNotes(data, objects, sections));
 
@@ -61,7 +61,7 @@
   }
 
   // PURE filter (search-index.filterResults): tags OR each other (union), the text query ANDs that union.
-  const results = $derived<StoredDoc[]>(filterResults(index, query, activeTags));
+  const results = $derived<SearchDoc[]>(filterResults(index, query, activeTags));
 
   function choose(noteId: string): void {
     onselect(noteId); // ExhibitView.arriveAtNote — flips reading + object + fits camera

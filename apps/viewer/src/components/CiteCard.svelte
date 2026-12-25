@@ -6,28 +6,19 @@
   // router so a click routes in-app (ViewerShell listens on hashchange): object → #/<slug>/o/<id>,
   // note → #/<slug>/a/<id>, region → #/<slug>/a/<id>?xywh=…. Carries the load-bearing `cite-card` class
   // so it opts OUT of the prose ¶ link-scent (the readers' :not(.cite-card) selectors) like ExhibitCiteCard.
-  // A region cite renders the kind badge over an empty cover TODAY; the baked IIIF/preview crop is Phase 4
-  // (ADR-0018) — iiifRegionUrl/iiifThumbUrl exist in render-core but no publish/ step emits `crop` yet, so
-  // the `crop` prop is forward-compat wiring and is currently always undefined.
-  import type { ClassifiedCite, ExhibitsJson } from "@render/core";
+  // A region cite shows only its kind badge.
+  import { routeToHash, type ClassifiedCite, type ExhibitsJson } from "@render/core";
 
-  let { cite, label, entry, crop }: {
+  let { cite, label, entry }: {
     cite: ClassifiedCite;
     label: string;
     entry?: ExhibitsJson["exhibits"][number];
-    crop?: string;
   } = $props();
 
-  const href = $derived(address(
-    cite.kind === "object" ? `#/${cite.slug}/o/${cite.objectId}`
-    : cite.kind === "region" ? `#/${cite.slug}/a/${cite.noteId}?xywh=${cite.xywh}`
-    : cite.kind === "note" ? `#/${cite.slug}/a/${cite.noteId}`
-    : `#/${cite.slug}`
-  ));
+  const href = $derived(address(routeToHash({ ...cite, view: "exhibit", slug: cite.slug ?? "" })));
   const kindLabel = $derived(cite.kind === "object" ? "Object" : cite.kind === "region" ? "Detail" : "Note");
   const go = $derived(cite.kind === "object" ? "→ open object" : cite.kind === "region" ? "→ open detail" : "→ open note");
-  // Region cites show the cropped detail (baked IIIF/preview url); others fall back to the exhibit cover.
-  const img = $derived(crop ?? (cite.kind === "region" ? undefined : entry?.cover));
+  const img = $derived(cite.kind === "region" ? undefined : entry?.cover);
 </script>
 
 <a class="cite-card cite-card--{cite.kind}" {href} title={`Open ${label}`}>
@@ -56,7 +47,7 @@
     background-color: var(--surface-canvas); background-size: cover; background-position: center;
     border-radius: var(--radius-sm); display: flex; align-items: flex-end; justify-content: flex-start;
   }
-  /* A region crop is the load-bearing visual — give it more room and contain (not cover) so the detail reads. */
+  /* A region card's cover box is wider, and currently empty but for the badge. */
   .cc-crop { background-size: contain; background-repeat: no-repeat; width: 120px; }
   .cc-kind {
     font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs); letter-spacing: 0.08em;

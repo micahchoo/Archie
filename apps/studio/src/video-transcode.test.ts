@@ -1,29 +1,22 @@
 // video-transcode seam (Archie-7e6f). Everything here runs against an INJECTED bridge — no Tauri, no
 // subprocess, no ffmpeg. What is pinned is the seam's own logic: which target a machine gets, how a
-// Rust rejection becomes a typed error, how the shared progress channel is filtered, and the shape of
-// the measure-and-tell string.
+// Rust rejection becomes a typed error, and the shape of the measure-and-tell string.
 //
 // WHAT THIS SUITE CANNOT SEE, stated so nobody mistakes it for coverage of the desktop path: it never
 // spawns ffmpeg, so it proves nothing about argv correctness, progress parsing, or stderr
 // classification. Those live in `src-tauri/src/video.rs`'s own `#[cfg(test)]` module against verbatim
 // captured fixtures, and neither suite substitutes for a packaged run.
 import { describe, it, expect, beforeEach, vi } from "vitest";
-// The DECISION and the shared contract moved to the neutral module (video-profiles.ts) — this suite
-// pins that decision from its new home, and the seam's own halves from the seam.
 import {
   WEB_TIER_H264,
   WEB_TIER_VP9,
-  isTranscodableVideoMime,
   pickTarget,
   unavailableReason,
   VideoTranscodeError,
   type VideoCapabilities,
-  type VideoProgress,
 } from "./video-profiles.js";
 import {
   classifyVideoError,
-  isProgressFor,
-  progressFraction,
   probeVideoEncoders,
   transcodeVideo,
   videoSkipCount,
@@ -45,25 +38,14 @@ const caps = (over: Partial<VideoCapabilities> = {}): VideoCapabilities => ({
   ...over,
 });
 
-/** A bridge whose invoke/listen are scripted per test. `emit` pushes a payload to every listener. */
+/** A bridge whose invoke is scripted per test. */
 function fakeBridge(
   invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>,
-): VideoBridge & { emit: (p: unknown) => void; listenerCount: () => number } {
-  const handlers = new Set<(p: unknown) => void>();
+): VideoBridge {
   return {
     invoke: <T,>(cmd: string, args?: Record<string, unknown>) => invoke(cmd, args) as Promise<T>,
-    listen: async (_event, handler) => {
-      handlers.add(handler);
-      return () => handlers.delete(handler);
-    },
-    emit: (p) => handlers.forEach((h) => h(p)),
-    listenerCount: () => handlers.size,
   };
 }
-
-const progress = (over: Partial<VideoProgress> = {}): VideoProgress => ({
-  jobId: "job-1", outTimeUs: 0, frame: 0, speed: null, totalSize: null, done: false, ...over,
-});
 
 beforeEach(() => resetVideoSkipCount());
 
@@ -105,13 +87,6 @@ describe("target selection", () => {
     expect(WEB_TIER_H264.mime).toContain("avc1");
     expect(WEB_TIER_VP9.ext).toBe("webm");
     expect(WEB_TIER_VP9.mime).toContain("vp9");
-  });
-
-  it("accepts any video/* mime and no other", () => {
-    expect(isTranscodableVideoMime("video/quicktime")).toBe(true);
-    expect(isTranscodableVideoMime("video/x-matroska")).toBe(true);
-    expect(isTranscodableVideoMime("audio/mpeg")).toBe(false);
-    expect(isTranscodableVideoMime("image/tiff")).toBe(false);
   });
 });
 
@@ -158,40 +133,6 @@ describe("error classification", () => {
   });
 });
 
-describe("progress", () => {
-  it("ignores another job's events on the shared channel", () => {
-    // Progress rides ONE global event name, so two concurrent transcodes share it. Without this
-    // filter a second job would drive the first job's bar.
-    expect(isProgressFor("job-1", progress({ jobId: "job-1" }))).toBe(true);
-    expect(isProgressFor("job-1", progress({ jobId: "job-2" }))).toBe(false);
-  });
-
-  it("ignores a malformed payload", () => {
-    expect(isProgressFor("job-1", null)).toBe(false);
-    expect(isProgressFor("job-1", { jobId: "job-1" })).toBe(false);
-    expect(isProgressFor("job-1", "job-1")).toBe(false);
-  });
-
-  it("reads MICROseconds — a 3.000 s position against a 6 s source is half done", () => {
-    // ffmpeg's out_time_us for 3.000 s is 3_000_000 (measured). Treating it as milliseconds would
-    // give 500x and slam the bar to full on the first event.
-    expect(progressFraction(progress({ outTimeUs: 3_000_000 }), 6)).toBeCloseTo(0.5, 6);
-  });
-
-  it("clamps an overshoot rather than reporting more than 100%", () => {
-    expect(progressFraction(progress({ outTimeUs: 7_000_000 }), 6)).toBe(1);
-  });
-
-  it("returns null when the source duration is unknown, never a fake zero", () => {
-    expect(progressFraction(progress({ outTimeUs: 1_000_000 }), null)).toBeNull();
-    expect(progressFraction(progress({ outTimeUs: 1_000_000 }), 0)).toBeNull();
-  });
-
-  it("reports 1 on the terminating block whatever the clock says", () => {
-    expect(progressFraction(progress({ outTimeUs: 10, done: true }), 600)).toBe(1);
-  });
-});
-
 describe("the seam", () => {
   it("passes a typed request — never an argv — to the Rust command", async () => {
     // The webview must not be able to express ffmpeg arguments; that boundary is what keeps the
@@ -214,36 +155,15 @@ describe("the seam", () => {
     expect(Object.keys(request)).not.toContain("args");
   });
 
-  it("delivers this job's progress with a fraction, and drops the other job's", async () => {
-    const seen: Array<[VideoProgress, number | null]> = [];
-    let bridge!: ReturnType<typeof fakeBridge>;
-    bridge = fakeBridge(async () => {
-      bridge.emit(progress({ jobId: "job-1", outTimeUs: 3_000_000 }));
-      bridge.emit(progress({ jobId: "OTHER", outTimeUs: 6_000_000 }));
-      bridge.emit(progress({ jobId: "job-1", outTimeUs: 6_000_000, done: true }));
-      return { output: "/tmp/o.mp4", bytes: 9, outTimeUs: 6_000_000 };
-    });
-    await transcodeVideo({
-      jobId: "job-1", input: "/tmp/in.mov", output: "/tmp/o.mp4", target: WEB_TIER_H264,
-      sourceDurationSec: 6, bridge, onProgress: (p, f) => seen.push([p, f]),
-    });
-    expect(seen.map(([, f]) => f)).toEqual([0.5, 1]);
-    expect(seen.every(([p]) => p.jobId === "job-1")).toBe(true);
-  });
-
-  it("unsubscribes the listener even when the transcode FAILS", async () => {
-    // A listener left attached would keep driving a bar for a job that is over.
-    let bridge!: ReturnType<typeof fakeBridge>;
-    bridge = fakeBridge(async () => {
+  it("rejects with the sidecar's own typed failure", async () => {
+    const bridge = fakeBridge(async () => {
       throw { kind: "codec-missing", message: "no libx264" };
     });
     await expect(
       transcodeVideo({
-        jobId: "job-1", input: "/tmp/in.mov", output: "/tmp/o.mp4", target: WEB_TIER_H264,
-        bridge, onProgress: () => {},
+        jobId: "job-1", input: "/tmp/in.mov", output: "/tmp/o.mp4", target: WEB_TIER_H264, bridge,
       }),
     ).rejects.toMatchObject({ kind: "codec-missing" });
-    expect(bridge.listenerCount()).toBe(0);
   });
 
   it("throws `unavailable` on the web rather than pretending to convert", async () => {

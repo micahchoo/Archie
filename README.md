@@ -12,14 +12,12 @@ You can host it yourself or share a `.archie.zip` file. Remote images, tiles, an
 
 ## Quickstart
 
-Install Node.js 24, pnpm 9 or newer, and Git LFS. Then run:
+Install Node.js 24 and pnpm 9 or newer. Then run:
 
 ```bash
-git lfs install
 git clone https://github.com/micahchoo/Archie.git
 cd Archie
 pnpm install
-sh qa/hooks/install.sh
 pnpm dev
 ```
 

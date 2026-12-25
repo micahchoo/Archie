@@ -1,8 +1,8 @@
 // Pure predicate for the exhibit overview's drag-to-reorder availability (Archie-adae canvas review).
 // Reorder is meaningful ONLY over canonical reading order with no active search — a drop index computed
 // against a filtered/sorted view doesn't map onto a canonical array position. Kept framework-free (cf.
-// overview-selection.ts) so ExhibitOverview.svelte's `reorderable` $derived and the canvas mode's
-// persistent "reordering is off" state indicator share ONE definition instead of two copies of the same
+// overview-selection.ts) so ExhibitOverview.svelte's `reorderable` $derived and the grid's
+// persistent "reordering is off" hint share ONE definition instead of two copies of the same
 // two-part condition drifting apart.
 
 export type OverviewSortMode = "reading" | "name" | "recent";
@@ -12,13 +12,9 @@ export function isReorderable(sortMode: OverviewSortMode, search: string): boole
   return sortMode === "reading" && search.trim() === "";
 }
 
-/** The accurate, plain-language reason reordering is off right now — split by WHICH condition(s)
- *  actually block it (Archie-adae review follow-up): "clear search & sort" was wrong for a user who'd
- *  only touched ONE of the two (told to clear a sort they never set). "" when reordering IS available
- *  (isReorderable true), so callers can render this directly without a separate isReorderable branch —
- *  the canvas indicator, list mode's persistent hint, AND the list grip's title all share this ONE
- *  function instead of three copies of the same two-part condition (the pre-existing flaw was in all
- *  three call sites, not just the canvas indicator this was written for). */
+/** Why reordering is off right now. Names only the condition(s) that block it, so nobody is told to
+ *  clear a sort they never set. "" when reordering is available, so every caller can render it
+ *  directly without its own isReorderable branch. */
 export function reorderBlockedMessage(sortMode: OverviewSortMode, search: string): string {
   const searchActive = search.trim() !== "";
   const sortActive = sortMode !== "reading";

@@ -1,11 +1,10 @@
-// The library-meta store (the first POLISH-Q10 cut out of App.svelte). Owns the reactive LibraryMeta
-// + the single persist trigger, collapsing ~14 hand-rolled `{...exhibits.map(...)}; persistLibrary()`
-// copies into thin methods. A `.svelte.ts` rune module on purpose (cf. spike-0001 lib/undo.svelte.ts):
-// the reactive owner that CONSUMES the framework-free store.ts (saveLibraryMeta) — not folded into it.
+// The library-meta store. Owns the reactive LibraryMeta + the single persist trigger. A `.svelte.ts`
+// rune module on purpose: the reactive owner that CONSUMES the framework-free store.ts
+// (saveLibraryMeta) — not folded into it.
 //
 // Cross-module rune rule: the $state CONTAINER is never reassigned (only `s.meta` is), so reads stay
 // live across modules. `persist` is injected with `onAfterPersist` (the App's `touchBinding`) so the
-// binding seam stays on the App side for the next cut — the store owns persistence, not binding state.
+// binding seam stays on the App side — the store owns persistence, not binding state.
 import { saveLibraryMeta, type LibraryMeta, type ExhibitMeta, type ObjectMeta } from "./store";
 import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn, type ExhibitMetaPatch } from "./library-meta-reducers";
 import { enqueueSave } from "./save-queue.svelte";

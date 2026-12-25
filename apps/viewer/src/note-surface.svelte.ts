@@ -36,7 +36,7 @@ export interface NoteSurfaceDeps {
    *  card and the sheet must name the same thing — one value feeds both). */
   eyebrow: () => string;
   /** A tag chip was clicked (Q-4) — open the mode-independent finder pre-scoped with that tag.
-   *  Absent ⇒ the surface renders NO tags at all (MediaPlayer's gating, made universal): a tag chip
+   *  Absent ⇒ the surface renders NO tags at all: a tag chip
    *  with no handler is a control that renders and does nothing. */
   onopenfinder?: (tag: string) => void;
   /** The host's canvas-binding callback — what selecting a note does BEYOND the surface. The

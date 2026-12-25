@@ -88,8 +88,7 @@ That is the deciding difference, and it is structural rather than a matter of tu
 reads an explicit revision counter: `let rev = $state(0)` with `const bump = () => { rev += 1; … }`
 (`apps/studio/src/App.svelte:1109-1110`), consumed as `$derived.by(() => { void rev; return
 sess.session.notes()… })` (`:1400`). An undo manager integrates by calling the same `bump()`. No
-signals primitive is required, and the `@tldraw/state` port sketched in
-`ledgers/RESEARCH-tldraw-source-scout-2026-07-22.md` §1 is not a prerequisite for either pattern.
+signals primitive is required: a `@tldraw/state` port is not a prerequisite for either pattern.
 
 **Not blocked on manager decomposition.** The prototype wraps `AnnotationSession` from outside and
 `session.ts` is untouched. Decomposing the session was not needed and would not help.

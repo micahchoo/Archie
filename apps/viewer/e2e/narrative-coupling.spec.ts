@@ -195,7 +195,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // injection that came back GREEN.
     //
     // The first draft gated the guard on "a section cite settles on the cited beat". Deleting
-    // `if (intentActive()) return;` did not redden it: the arrival scroll is instant, so the observer's
+    // `if (scrollIntent.active()) return;` did not redden it: the arrival scroll is instant, so the observer's
     // first delivery already sees the settled column, and for the cited beat used (the last) the
     // column-end rule answers correctly with or without the guard. The RESTING PLACE is not where the
     // two directions fight — the JOURNEY is. Without the guard a programmatic sweep reports every beat
@@ -251,9 +251,9 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // rather than with the mouse. Adding `pointerdown` to the cancel list treats the symptom; ending
     // the intent on ARRIVAL removes the failure mode.
     //
-    // Injected defect that reddens it: restore the quiet-timer design (replace the `intentArrived()`
-    // check in `onColumnScroll` with a re-armed 150ms timer). `ARRIVE_PX` at 0 does NOT redden it —
-    // measured, and correctly so: see that constant's note.
+    // Injected defect that reddens it: restore the quiet-timer design (replace the `arrived()`
+    // check in scroll-intent.ts `onScroll()` with a re-armed 150ms timer). `ARRIVE_PX` at 0 does NOT redden it —
+    // measured, and correctly so: see "a sub-pixel arrival still ends the intent" below.
     //
     // The activation below is a REAL-distance one, deliberately, and finding out why cost an injection
     // that came back green. Review's own repro was a ZERO-distance click, and `scrollToBeat` now
@@ -261,7 +261,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // zero-distance case alone could not redden the restored quiet timer. It is the weaker probe.
     // Driving a genuine journey and then scrolling away from it is the general form, and it exposed a
     // second hole in the first arrival draft: a scripted scroll steps ~58px per frame, so it can
-    // straddle an exact-target window and never "arrive" — which is why `intentArrived` asks whether
+    // straddle an exact-target window and never "arrive" — which is why `arrived()` asks whether
     // the column has reached OR PASSED the target rather than testing equality.
     // ACTIVATION AND SCROLL IN ONE `evaluate`, with no CDP round-trip between them. Driving the click
     // from the test side made the RED direction a race: the injected quiet timer releases 150ms after
@@ -355,8 +355,8 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // real scroll gesture arrives — so those paths were correct by luck, not by construction.
     // `pointerdown` is not a scroll gesture, so nothing stopped the animation.
     //
-    // Injected defect that reddens it: delete the `el.scrollTo({ top: el.scrollTop })` line from
-    // `onColumnInput`, leaving it to clear the token alone.
+    // Injected defect that reddens it: delete the `surface.scrollTo(surface.readScrollTop(), "auto")`
+    // line from `input()` in scroll-intent.ts, leaving it to clear the token alone.
     //
     // A SYNTHETIC `pointerdown` on the column, not a real `page.mouse.down()`, and review's own false
     // positive is the reason: a real press lands on whatever beat has scrolled under the cursor, so it
@@ -391,7 +391,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     //
     // What this does NOT gate, stated so nobody reads it as more than it is: dropping `"pointerdown"`
     // from `INPUTS` leaves it green, because that removes the trigger rather than the bug. This pins
-    // the scroll-stop in `onColumnInput`, which is the part that makes all four input paths correct by
+    // the scroll-stop in scroll-intent.ts `input()`, which is the part that makes all four input paths correct by
     // construction instead of three of them correct by Chromium's gesture-cancellation behaviour.
     expect(visited, "the pointer press un-muted the observer over a still-running scroll").toEqual([
       "Section 19 of 21",
@@ -466,7 +466,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // non-arriving case directly: activate far away, then park the column somewhere short of the target
     // without any input event, and wait past the ceiling.
     //
-    // Injected defect that reddens it: delete the `intentTimer = setTimeout(...)` line.
+    // Injected defect that reddens it: delete the `timer = schedule(...)` line in scroll-intent.ts `arm()`.
     await openNarrative(page, "screenshots", 21);
     await beatReachedLine(page, 0, "the spine did not rest on its first beat");
 

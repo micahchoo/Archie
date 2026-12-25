@@ -1,52 +1,12 @@
-/* Verdant Clearing atmosphere + utility layer (Sweat Sessions After, design/design.md v0.4).
-   The always-on identity: a fixed parchment→forest-shade gradient backdrop, an emerald focal bloom, a
-   soft edge vignette, and a grain film over everything. Depth is built from blur + light, never from a
-   hard offset shadow. Functional content rides on warm-parchment surfaces so text stays legible at any
-   scroll. MUST load LAST (after markers.css). NOTE: duplicated in apps/viewer/src/atmosphere.css. */
-
-/* ── Ground: the blush→dusk vertical gradient, fixed as a backdrop ── */
-html {
-  background: var(--ground-gradient) fixed;
-  background-color: var(--blush);
-}
-/* Body transparent so the gradient + bloom show through gaps; default cursor (the stillness is the
-   signal — no arcade crosshair here). */
-body { background: transparent; cursor: default; color: var(--ink-canvas-primary); }
-
-/* ── Atmospheric overlays — fixed, non-interactive ── */
-html::before, html::after, body::after { content: ""; position: fixed; inset: 0; pointer-events: none; }
-/* focal bloom — a warm luminous core, screen-blended behind content */
-html::before { z-index: 0; background: var(--focal-bloom); mix-blend-mode: screen; filter: blur(40px); opacity: 0.85; }
-/* vignette — soft edge darkening pulls focus to the warm center */
-html::after { z-index: 9996; background: var(--vignette); }
-/* grain — the defining texture (dialed to ~0.08 for dense-UI legibility; spec allows 0.07 on text) */
-body::after {
-  z-index: 9998; opacity: 0.08; mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-::selection { background: var(--accent-muted); color: var(--ink); }
-
-/* ── Global soft form chrome — warm paper, soft rounded, no hard edges ── */
-input, textarea, select {
-  background: var(--surface-canvas-raised);
-  color: var(--ink-canvas-primary);
-  border: 1px solid var(--border-canvas-emphasis);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-body);
-}
-input:focus, textarea:focus, select:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-muted);
-}
-input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); }
+/* The Viewer's utility layer: focus ring, scrollbars, buttons, touch targets and text links. The shared
+   ground, bloom, grain and form chrome are in @render/core/atmosphere.css. MUST load LAST, straight
+   after that file. */
 
 /* ── Keyboard-only focus ring (Q-5) ──
    The index (note cards, section beats, finder results, tag chips) is the keyboard surface, so any
    focused interactive element needs a VISIBLE ring — but only for keyboard users (:focus-visible), so a
-   mouse click never paints a ring on a button. A single connector-blue ring (the secondary nav signal,
-   not the rationed orange) reads on BOTH the dark canvas and the warm paper. Mouse :focus stays quiet. */
+   mouse click never paints a ring on a button. A single amber (--accent-2) ring (the secondary nav signal,
+   not the rationed emerald) reads on BOTH the dark canvas and the warm paper. Mouse :focus stays quiet. */
 a:focus-visible, button:focus-visible, [tabindex]:focus-visible,
 input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent-2);
@@ -64,17 +24,13 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 ::-webkit-scrollbar-thumb { background: var(--mist-blue); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
 
 /* ── Soft Static utility primitives (the component pass composes these) ── */
-/* The single saturated object — the orange screen. One per surface, focal CTA / live marker only. */
+/* The single saturated object — the emerald screen. One per surface, focal CTA / live marker only. */
 .signal-tile {
   background: var(--signal-sheen); color: var(--ink-on-accent);
   border: none; border-radius: 14px; padding: 14px 22px;
   box-shadow: var(--shadow-signal-glow);
   font-family: var(--font-ui); font-weight: 500; letter-spacing: 0.04em;
 }
-/* `.soft-card` was here and is GONE (Archie-1244): zero consumers in either app — the only
-   `.soft-card` left in the repo is `prototypes/metadata-panel/`, which carries its own stylesheet
-   and does not load this file. It was a static card wearing --shadow-lift-low, which 5c1d's Option C
-   forbids anyway, so there was nothing to recalibrate — only something to delete. */
 /* A quiet (non-signal) button: warm, soft, low-key — the default for secondary actions. */
 .soft-btn {
   font-family: var(--font-ui); font-weight: 500; letter-spacing: 0.06em;
@@ -122,19 +78,6 @@ button.text-link, a.text-link { min-height: 0; min-width: 0; }
 }
 .text-link:hover { color: var(--accent-2-hover); text-decoration-thickness: 2px; }
 .text-link:disabled { color: var(--ink-paper-muted); text-decoration: none; cursor: default; }
-
-/* ── Safety-net redefinitions: any 8-Bit Orbit utility classes still present render SOFT until the
-     component pass converts them (no neon, no hard shadow, no square corners, no uppercase cascade). ── */
-/* `.pixel-btn`, `.pixel-btn--pink` and `.pixel-card` were here and are GONE (Archie-1244). The
-   safety net was for 8-Bit Orbit classes "still present until the component pass converts them";
-   for these three that pass is finished — zero consumers anywhere in either app. `.label-pill` and
-   `.pixel-bracket` below are still worn (3 files each), so the net itself stays. */
-.label-pill { /* old navy pill → quiet Soft Static eyebrow */
-  display: inline-block; font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400;
-  letter-spacing: 0.26em; text-transform: uppercase; color: rgba(26,60,35,0.55);
-  background: transparent; padding: 0;
-}
-.pixel-bracket::before, .pixel-bracket::after { display: none; } /* no corner brackets in Soft Static */
 
 @media (prefers-reduced-motion: reduce) {
   .soft-btn { transition: none; }

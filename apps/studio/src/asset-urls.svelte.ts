@@ -189,4 +189,3 @@ export function createAssetUrls(deps: AssetUrlDeps) {
     },
   };
 }
-export type AssetUrls = ReturnType<typeof createAssetUrls>;

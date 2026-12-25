@@ -4,7 +4,8 @@
 // forced so the capture point is ONE seam: binding.js's saveZipToDisk.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { collectFiles, asExhibitId, asLibraryId, asObjectId, type Filesystem, type Library } from "@render/core";
-import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
+import { createPublishFlows } from "./publish-flows.svelte.js";
+import { publishDeps } from "./fake-publish-deps.js";
 
 const h = vi.hoisted(() => ({
   captured: [] as { fs: Filesystem; name: string }[],
@@ -14,7 +15,7 @@ vi.mock("./binding.js", async (importOriginal) => ({
   supportsStreamingZipSave: () => false, // force the eager path — saveZipToDisk is the capture seam
   saveZipToDisk: async (fs: Filesystem, name: string) => {
     h.captured.push({ fs, name });
-    return { kind: "downloaded" as const, name };
+    return { name };
   },
 }));
 vi.mock("./store.js", async (importOriginal) => ({
@@ -29,17 +30,7 @@ const library: Library = {
     { id: asExhibitId("recipes"), slug: "recipes", title: "Recipes", objects: [{ id: asObjectId("o2"), source: "https://img/r1.jpg", label: "r1", width: 10, height: 10 }] },
   ],
 };
-function deps(): PublishDeps {
-  return {
-    publishBase: () => "https://u.gh.io/lib/",
-    flushExhibit: async () => {},
-    loadAllLogs: async () => ({}),
-    buildFullLibrary: () => library,
-    exhibits: () => [],
-    canFolder: () => false,
-    currentZipName: () => "lib.archie.zip",
-  };
-}
+const deps = () => publishDeps(() => library, { publishBase: () => "https://u.gh.io/lib/" });
 const shippedPaths = async () => Object.keys(await collectFiles(await h.captured[0]!.fs.root()));
 
 describe("working-copy export options (rename + exhibit subset)", () => {
@@ -61,14 +52,5 @@ describe("working-copy export options (rename + exhibit subset)", () => {
     expect(paths.some((p) => p.startsWith("recipes/"))).toBe(false);
     const exhibits = JSON.parse(((await collectFiles(await h.captured[0]!.fs.root()))["exhibits.json"] as { text: string }).text) as { exhibits: { slug: string }[] };
     expect(exhibits.exhibits.map((e) => e.slug)).toEqual(["herbal"]); // the root index names only what ships
-  });
-
-  // The local-publish zip fallback (non-Chromium "Publish locally") takes the same opts and, unlike
-  // download(), REPORTS the saved name back to the dialog's done screen.
-  it("localPublishZip: honors the opts and reports the name that was actually saved", async () => {
-    const name = await createPublishFlows(deps()).localPublishZip({ name: "for-the-viewer.archie.zip", slugs: ["recipes"] });
-    expect(name).toBe("for-the-viewer.archie.zip");
-    expect(h.captured[0]!.name).toBe("for-the-viewer.archie.zip");
-    expect((await shippedPaths()).some((p) => p.startsWith("herbal/"))).toBe(false);
   });
 });

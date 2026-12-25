@@ -1,4 +1,4 @@
-// Keyboard-shortcut REGISTRY — the single source of truth (CONTEXT §79 keyboard-registry intent). The data
+// Keyboard-shortcut REGISTRY — the single source of truth. The data
 // here drives BOTH the `?` cheat-sheet overlay (ShortcutsHelp.svelte) AND the handlers (App / AvEditor, via
 // `matches`), so the help can never go stale. Pure, no DOM imports.
 

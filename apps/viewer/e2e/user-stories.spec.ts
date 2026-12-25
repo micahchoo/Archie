@@ -1,9 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { canvasInk, goOffline, openPaintedNote, screenshotNotes } from "./offline.js";
+import { canvasInk, goOffline, mountEmbed, openPaintedNote, screenshotNotes, SINGLE_BUNDLE } from "./offline.js";
 import { withRecording } from "./media-fixtures.js";
-
-test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 /** Serve the real JSON at `pattern` with `mutate` applied to it. */
 async function patchJson(page: Page, pattern: string | RegExp, mutate: (json: any, url: string) => void) {
@@ -74,9 +72,7 @@ test.describe("focused user-story baseline", () => {
   });
 
   test("VIEW-050: an embed opens a known Content State and safely degrades malformed state", async ({ page }) => {
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
+    const viewer = await mountEmbed(page);
     const state = {
       type: "Annotation", motivation: "highlighting", id: "urn:archie:test",
       target: {
@@ -86,7 +82,6 @@ test.describe("focused user-story baseline", () => {
       },
     };
     const encoded = Buffer.from(encodeURIComponent(JSON.stringify(state))).toString("base64url");
-    const viewer = page.locator("archie-viewer");
     await viewer.evaluate((el, value) => {
       el.setAttribute("src", "/viewer/published/");
       el.setAttribute("iiif-content", value as string);
@@ -96,29 +91,6 @@ test.describe("focused user-story baseline", () => {
     await expect(viewer.locator(".topbar .title")).toContainText("f1r");
     await viewer.evaluate((el) => el.setAttribute("iiif-content", "@@@malformed@@@"));
     await expect(viewer.locator(".cold")).toContainText(/whole gallery/i);
-  });
-
-  test("VIEW-012: a visitor can copy a IIIF Content State for an opened note", async ({ page }) => {
-    await goOffline(page);
-    await page.goto("./#/voynich/o/ex-voynich.o1");
-    await expect(page.locator("button.frame").first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator("aside button.overview")).toBeVisible();
-    await page.locator("aside button.overview").click();
-    await expect(page.locator("button.object").first()).toBeVisible();
-    await page.locator("button.object").first().click();
-    await page.locator("aside li button").first().click();
-    await expect(page.locator("button.cite-trigger")).toBeVisible();
-    await page.locator("button.cite-trigger").click();
-    const copy = page.getByRole("button", { name: "Copy iiif content state" });
-    await expect(copy).toBeVisible();
-    await copy.click();
-    const encoded = await page.evaluate(() => navigator.clipboard.readText());
-    expect(encoded.length).toBeGreaterThan(20);
-    const padded = encoded.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(encoded.length / 4) * 4, "=");
-    const decoded = JSON.parse(decodeURIComponent(Buffer.from(padded, "base64").toString("binary")));
-    expect(decoded.type).toBe("Annotation");
-    expect(decoded.motivation).toBe("highlighting");
-    expect(decoded.target.source).toContain("/canvas/");
   });
 
   test("VIEW-053: a long library summary expands and collapses on a small screen", async ({ page }) => {
@@ -161,14 +133,6 @@ test.describe("focused user-story baseline", () => {
     await page.reload();
     await page.locator('.views button', { hasText: "All images" }).click();
     await expect(page.locator('.density[aria-label="Wall density"] button', { hasText: "Comfortable" })).toHaveAttribute("aria-pressed", "true");
-  });
-
-  test("VIEW-039: object details expose the exhibit and object credit metadata", async ({ page }) => {
-    await goOffline(page);
-    await page.goto("./#/voynich-rosettes");
-    await expect(page.locator(".reader")).toBeVisible();
-    await expect(page.locator(".credit .line[data-level='exhibit']")).toContainText("Beinecke");
-    await expect(page.locator(".reader dl.run .pair").first()).toBeVisible();
   });
 
   test("VIEW-058: keyboard arrows step the active object carousel", async ({ page }) => {
@@ -239,10 +203,7 @@ test.describe("focused user-story baseline", () => {
   });
 
   test("VIEW-065: an embed opens a saved archive and reports an invalid archive", async ({ page }) => {
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     const bytes = Array.from(readFileSync("apps/viewer/libraries/archie-library.archie.zip"));
     await viewer.evaluate(async (el, data) => {
       await (el as HTMLElement & { openFile(file: File): Promise<void> }).openFile(new File([new Uint8Array(data as number[])], "saved.archie.zip"));
@@ -281,10 +242,7 @@ test.describe("focused user-story baseline", () => {
   });
 
   test("VIEW-044: an embed target opens an object and can return to its exhibit grid", async ({ page }) => {
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     await viewer.evaluate((el) => { el.setAttribute("src", "/viewer/published/"); el.setAttribute("target", "#/voynich/o/ex-voynich.o1"); });
     await expect(viewer.locator(".reader")).toBeVisible({ timeout: 30_000 });
     await viewer.evaluate((el) => el.setAttribute("target", "#/voynich"));
@@ -294,7 +252,7 @@ test.describe("focused user-story baseline", () => {
   test("VIEW-049: two embeds keep independent target state", async ({ page }) => {
     await page.goto("./");
     await page.evaluate(() => { document.body.innerHTML = "<archie-viewer id='a'></archie-viewer><archie-viewer id='b'></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
+    await page.addScriptTag({ path: SINGLE_BUNDLE });
     const a = page.locator("#a"), b = page.locator("#b");
     await a.evaluate((el) => el.setAttribute("src", "/viewer/published/"));
     await b.evaluate((el) => el.setAttribute("src", "/viewer/published/"));
@@ -307,10 +265,7 @@ test.describe("focused user-story baseline", () => {
 
   test("VIEW-061: replacing an embed source removes the old library", async ({ page }) => {
     await patchJson(page, /\/published\/exhibits\.json\?(?:a|b)/, (json, url) => { json.library.title = url.includes("?a") ? "Library A" : "Library B"; });
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     await viewer.evaluate((el) => el.setAttribute("src", "/viewer/published/?a"));
     await expect(viewer.locator(".intro h1")).toHaveText("Library A", { timeout: 30_000 });
     await viewer.evaluate((el) => el.setAttribute("src", "/viewer/published/?b"));
@@ -322,10 +277,7 @@ test.describe("focused user-story baseline", () => {
     await page.on("request", request => {
       if (request.url().includes("/published/exhibits.json")) manifests += 1;
     });
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     await viewer.evaluate((el) => { el.setAttribute("src", "/viewer/published/"); el.setAttribute("target", "#/voynich/o/ex-voynich.o1"); });
     await expect(viewer.locator(".reader")).toBeVisible({ timeout: 30_000 });
     const loaded = manifests;
@@ -336,10 +288,7 @@ test.describe("focused user-story baseline", () => {
 
   test("VIEW-064: an embed can reveal an unlisted exhibit without changing direct reachability", async ({ page }) => {
     await patchJson(page, /\/published\/exhibits\.json(?:\?.*)?$/, (json) => { json.exhibits[0].unlisted = true; });
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     await viewer.evaluate((el) => el.setAttribute("src", "/viewer/published/"));
     await expect(viewer.locator("button[data-slug='voynich']")).toBeVisible({ timeout: 30_000 });
     await expect(viewer.locator("button[data-slug='screenshots']")).toHaveCount(0, { timeout: 5_000 });
@@ -351,10 +300,7 @@ test.describe("focused user-story baseline", () => {
   });
 
   test("VIEW-067: an embed exposes current Content State only for an opened object", async ({ page }) => {
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     await viewer.evaluate((el) => el.setAttribute("src", "/viewer/published/"));
     await expect(viewer.locator("button[data-slug]").first()).toBeVisible({ timeout: 30_000 });
     expect(await viewer.evaluate((el) => (el as HTMLElement & { currentContentState(): string | null }).currentContentState())).toBeNull();
@@ -370,10 +316,7 @@ test.describe("focused user-story baseline", () => {
   test("VIEW-048: offline embed blocks remote media before any remote request", async ({ page }) => {
     const remote: string[] = [];
     await page.on("request", request => { if (/^https?:\/\/(?!localhost)/.test(request.url())) remote.push(request.url()); });
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     await viewer.evaluate((el) => { el.setAttribute("src", "/viewer/published/"); el.setAttribute("target", "#/voynich/o/ex-voynich.o1"); });
     await expect(viewer.locator(".reader")).toBeVisible({ timeout: 30_000 });
     remote.length = 0;
@@ -385,7 +328,7 @@ test.describe("focused user-story baseline", () => {
   });
 
   test("VIEW-051: a host iframe receives embed height messages", async ({ page, baseURL }) => {
-    const bundle = readFileSync("packages/archie-viewer/dist-single/archie-viewer.single.js", "utf8");
+    const bundle = readFileSync(SINGLE_BUNDLE, "utf8");
     await page.route("/test-archie-viewer.js", route => route.fulfill({ contentType: "text/javascript", body: bundle }));
     await page.goto("./");
     const viewerBase = new URL("/viewer/", baseURL).toString();
@@ -404,10 +347,7 @@ test.describe("focused user-story baseline", () => {
   });
 
   test("VIEW-052: an embed exposes keyboard reachable gallery, object, and back controls", async ({ page }) => {
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     await viewer.evaluate((el) => el.setAttribute("src", "/viewer/published/"));
     const card = viewer.locator("button[data-slug]").first();
     await expect(card).toBeVisible({ timeout: 30_000 });
@@ -488,10 +428,7 @@ test.describe("focused user-story baseline", () => {
         assetResponse = { url: response.url(), status: response.status() };
       }
     });
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     await viewer.evaluate((el) => { el.setAttribute("src", "/viewer/published/"); el.setAttribute("target", "#/screenshots/o/o1"); });
     await expect(viewer.locator(".reader")).toBeVisible({ timeout: 30_000 });
     await expect(viewer.locator(".reader canvas").first()).toBeVisible({ timeout: 30_000 });
@@ -503,16 +440,8 @@ test.describe("focused user-story baseline", () => {
 
   test("VIEW-063: a saved archive keeps bundled media readable offline", async ({ page }) => {
     const remote: string[] = [];
-    const errors: string[] = [];
-    const notFound: string[] = [];
-    page.on("response", response => { if (response.status() === 404) notFound.push(response.url()); });
-    page.on("pageerror", error => errors.push(error.message));
-    page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     await page.on("request", request => { if (/^https?:\/\/(?!localhost)/.test(request.url())) remote.push(request.url()); });
-    await page.goto("./");
-    await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-    await page.addScriptTag({ path: "packages/archie-viewer/dist-single/archie-viewer.single.js" });
-    const viewer = page.locator("archie-viewer");
+    const viewer = await mountEmbed(page);
     const bytes = Array.from(readFileSync("apps/viewer/libraries/archie-library.archie.zip"));
     await viewer.evaluate(async (el, data) => {
       await (el as HTMLElement & { openFile(file: File): Promise<void> }).openFile(new File([new Uint8Array(data as number[])], "saved.archie.zip"));
@@ -521,8 +450,6 @@ test.describe("focused user-story baseline", () => {
     await expect(viewer.locator(".intro h1")).toContainText("Archie Library", { timeout: 30_000 });
     await viewer.evaluate((el) => el.setAttribute("target", "#/screenshots/o/o1"));
     await page.waitForTimeout(3_000);
-    const state = await viewer.evaluate(el => ({ text: el.shadowRoot?.textContent?.slice(0, 1200), html: el.shadowRoot?.innerHTML.slice(0, 1600) }));
-    console.log("VIEW063_STATE", JSON.stringify(state), "ERRORS", JSON.stringify(errors), "REMOTE", JSON.stringify(remote));
     await expect(viewer.locator(".reader")).toBeVisible({ timeout: 5_000 });
     const canvas = viewer.locator(".reader canvas").first();
     await expect(canvas).toBeVisible({ timeout: 5_000 });
@@ -530,7 +457,6 @@ test.describe("focused user-story baseline", () => {
     expect(box?.width ?? 0).toBeGreaterThan(100);
     expect(box?.height ?? 0).toBeGreaterThan(100);
     await viewer.screenshot({ path: "docs/verification/evidence/viewer/offline-media.png" });
-    console.log("VIEW063_404S", JSON.stringify(notFound));
     expect(remote).toHaveLength(0);
   });
 

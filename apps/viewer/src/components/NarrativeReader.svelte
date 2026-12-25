@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Narrative layout (CONTEXT §92; ADR-0005 — the "third-layer" model). A prose-spine of ordered Sections
+  // Narrative layout (ADR-0005 — the "third-layer" model). A prose-spine of ordered Sections
   // beside the canvas. Reading is prose-led: the ACTIVE section DRIVES the canvas — it switches to that
   // section's `objectId` object and fits its `start` region (a media fragment) — NOT coupled to annotation
   // order (the old section-i↔note-i index coupling is gone). An AV-object section renders the temporal
-  // MediaPlayer instead of the OSD canvas. Markers shown = the active object's notes (progressive §122 = v1.1).
+  // MediaPlayer instead of the OSD canvas. Markers shown = the active object's notes (progressive = v1.1).
   import Canvas from "@render/svelte/Canvas.svelte";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import MediaPlayer from "./MediaPlayer.svelte";
@@ -14,15 +14,16 @@
   import MetadataRun from "./MetadataRun.svelte";
   import ReadingLegend from "./ReadingLegend.svelte";
   import ProseCites from "./ProseCites.svelte";
-  import { type MarkerStyle, type FrameOverlay, formatZoomRatio, zoomBand } from "@render/svelte";
+  import { type MarkerStyle, type FrameOverlay, formatZoomRatio } from "@render/svelte";
   import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
   import { untrack } from "svelte";
-  import { commentOfAnnotation as commentOf, tagsOfAnnotation as tagsOf, overlay, readingIdOf, stripMarkdown, metadataRows, withZoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
+  import { commentOfAnnotation as commentOf, tagsOfAnnotation as tagsOf, stripMarkdown, metadataRows, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { ownerObjectOf, arrivalSectionIndex } from "../narrative-landing.js";
   import { narrativeSeekOf } from "../narrative-av.js";
   import { navPosition, navRegionName, navStepName, noteIndexOpenMark } from "../product-copy.js";
   import { createScrollIntent } from "../scroll-intent.js";
   import { createNoteSurface } from "../note-surface.svelte.js";
+  import { readingColourOf } from "../reading-colour.js";
 
   // Resizable / collapsible narrative spine (Phase-2 expandability). `asideWidth` is a px OVERRIDE of the
   // responsive clamp() default (null ⇒ default); persisted per the archie.*.v1 metadata idiom. Drag math
@@ -44,6 +45,8 @@
     canvasIdOf,
     annotationsByObject = {},
     readingAnnotationsByObject = {},
+    annotationsOf,
+    readingCountOf,
     sections = [],
     title = "",
     rights,
@@ -70,6 +73,10 @@
     annotationsByObject?: Record<string, W3CAnnotation[]>;
     /** Per object id → per reading id → that reading's notes (ADR-0007). */
     readingAnnotationsByObject?: Record<string, Record<string, W3CAnnotation[]>>;
+    /** The notes visible on an object: base plus the active reading (the session's rule, Q16/ADR-0007). */
+    annotationsOf: (objectId: string) => W3CAnnotation[];
+    /** Per-layer note counts for an object's legend (id = null → base / General notes). */
+    readingCountOf: (objectId: string) => (id: string | null) => number;
     sections?: Section[];
     title?: string;
     /** The exhibit-level credit/license (Q5), shown under the title beside the spine hint. */
@@ -139,9 +146,7 @@
   // svelte-ignore state_referenced_locally -- this is a one-shot cold-arrival seed; later route changes
   // are handled by ExhibitView remounting the narrative reader.
   let arrivalRegionActive = $state(Boolean(initialRegion));
-  const arrivalFocus = $derived(initialRegion
-    ? (initialRegion.startsWith("xywh=") ? initialRegion : `xywh=${initialRegion}`)
-    : null);
+  const arrivalFocus = $derived(initialRegion ? withXywhHead(initialRegion) : null);
   // Selection lives on the shared note surface (`surface.selected`, seeded from `initialSelected` by
   // the factory — same initial-capture contract as the old `$state(initialSelected)`; later changes
   // are adopted by the re-selection seam (A0) $effect below via prevInitialSelected). A clicked marker
@@ -188,10 +193,8 @@
   //   - annomea/anvil have no scroll-coupled surface at all.
   // Here the observer's root IS the scroller we scroll, so the re-entry is real. So this is ours:
   //
-  // the guard's mechanism — the intent token (armed → deadline → arrival → re-entry), its tolerance
-  // constants, and the backstop — moved to `scroll-intent.ts`, headless-tested; `scrollIntent` below
-  // is this component's wiring of it. The rationale that follows there: arrival not timer, the 2px
-  // band, the 1500ms ceiling.
+  // The guard's mechanism and rationale (arrival not timer, the 2px band, the 1500ms ceiling) live in
+  // `scroll-intent.ts`; `scrollIntent` below is this component's wiring of it.
   //
   // What the guard is and is NOT gated by, measured rather than assumed: deleting the observer's
   // `if (scrollIntent.active()) return;` does NOT change where a section cite lands (the arrival scroll
@@ -206,14 +209,6 @@
    *  column's current position. The backstop's way of asking "so where are we actually?". */
   let resyncObserver: (() => void) | undefined;
 
-  // ── The scroll-intent guard, now a headless state machine (scroll-intent.ts) ─────────────────────
-  //
-  // The intent token (armed → deadline → arrival → re-entry) and its two tolerance constants
-  // (ARRIVE_PX, INTENT_MAX_MS) moved out of this component so they are unit-tested against an
-  // injected scroll surface; the full design rationale — arrival not timer, the 2px band, the 1500ms
-  // backstop — lives with that code. THIS file keeps what is genuinely DOM: the observer effect
-  // below, the column's listeners, `centreTopFor`'s live-rect math, and the wiring here — the machine
-  // is told how to read the column, scroll it, and re-observe it, and asks no further questions.
   const scrollIntent = createScrollIntent({
     readScrollTop: () => asideEl?.scrollTop ?? 0,
     scrollTo: (top, behavior) => asideEl?.scrollTo({ top, behavior }),
@@ -328,14 +323,7 @@
   });
   const isAV = $derived(activeObject?.mediaType === "sound" || activeObject?.mediaType === "video");
   const activeSeek = $derived(narrativeSeekOf(activeSection?.start));
-  // Base notes are always visible (Q16); an active Reading overlays its notes on top (ADR-0007) —
-  // mirrors ExhibitView.annotationsOf / Reader semantics so the narrative spine carries Readings too.
-  const activeNotes = $derived.by(() => {
-    if (!activeObject) return [] as W3CAnnotation[];
-    const base = annotationsByObject[activeObject.id] ?? [];
-    if (activeReading === null) return base;
-    return overlay(base, readingAnnotationsByObject[activeObject.id]?.[activeReading]);
-  });
+  const activeNotes = $derived(activeObject ? annotationsOf(activeObject.id) : []);
   // Scale-aware weight (Archie-c1d9 inherited decision, parity with Reader): wrap the reading styleOf
   // with withZoomBand off the coarse band (memoized BY VALUE so the styleOf identity only re-mints on a
   // band crossing, not every zoom frame). No arrival pulse here — the narrative has no arrival moment.
@@ -352,7 +340,7 @@
   // 7e1f coverage border (parity with Reader.svelte): the whole-object mark for the ACTIVE object, if any.
   // Without this a selectorless (ADR-0018) whole-object note has no marker (read-overlay skips it — no
   // geometry to draw) AND no sidebar entry (the aside here is the section spine, not a note list) — so it
-  // was unreachable in the narrative. The frame's corners activate the same `selected` path a marker does.
+  // was unreachable in the narrative. The frame's border activates the same `selected` path a marker does.
   const activeFrame = $derived(activeObject && frameFor ? frameFor(activeObject.id) : null);
   // V46 (Archie-52a0): survives Hide-all — same reasoning as Reader.svelte's canvasFrame. The frame
   // is the canvas's only named tab stop; declutter hides REGION marks, not keyboard infrastructure.
@@ -362,12 +350,7 @@
   const multiObject = $derived(new Set(sections.map((s) => s.objectId)).size > 1);
   // Per-layer note count on the ACTIVE object for the legend (id=null → base / General notes). Re-mints
   // when the active section's object changes, so the legend's counts track the canvas you're reading.
-  const readingCount = $derived.by(() => {
-    const oid = activeObject?.id;
-    const base = oid ? (annotationsByObject[oid] ?? []) : [];
-    const byR = oid ? (readingAnnotationsByObject[oid] ?? {}) : {};
-    return (id: string | null): number => (id === null ? base.length : (byR[id]?.length ?? 0));
-  });
+  const readingCount = $derived(activeObject ? readingCountOf(activeObject.id) : () => 0);
 
   // THE one function that owns a section transition — quire's `goToFigureState` shape (canvas-panel.js:68).
   // Every door into a new section goes through here: a spine click, the canvas stepper, the observer.
@@ -461,11 +444,6 @@
   // Notes mode reuses the Reader sidebar's card idiom; a card selects the same `selected` path a marker
   // click does. Per-session component state (like the filmstrip), defaults to the leading read.
   let asidePane = $state<"sections" | "notes">("sections");
-  // A note's Reading colour (from the registry) — accents its list card's edge (ADR-0007; mirrors Reader).
-  const readingColourOf = (it: W3CAnnotation): string | undefined => {
-    const rid = readingIdOf(it);
-    return rid !== undefined ? readings.find((r) => r.id === rid)?.colour : undefined;
-  };
 
   // Archie-01a6 — SECTION nav belongs to the canvas, in BOTH aside states.
   //
@@ -488,16 +466,14 @@
   const noteEyebrow = $derived(
     `${activeSection?.title ?? title}${multiObject && activeObject ? ` · ${activeObject.label}` : ""}`,
   );
-  // THE OPEN-NOTE SURFACE — ONE state machine (note-surface.svelte.ts, Phase 5). This reader used
-  // to hold `selected`/`readingSheet`/`lightbox` + the current/noteParts/geoCoord derivations + the
-  // mount handlers itself (~100 ln duplicated across the three reading hosts). The host keeps only
-  // what is genuinely per-host: the Canvas binding (`bind:selected` below — the surface's `onSelect`
+  // THE OPEN-NOTE SURFACE — ONE state machine (note-surface.svelte.ts). The host keeps only what is
+  // genuinely per-host: the Canvas binding (`bind:selected` below — the surface's `onSelect`
   // stays unset here; the camera follows the section, not the note), the live eyebrow above, the
   // tag-chip finder wiring, and the Escape ladder's up-a-level rung (`onindex`). `reset()` is called
   // by `goToSection` so a spine step can never leave a sheet or lightbox behind.
   // svelte-ignore state_referenced_locally -- initial-capture is the contract: `initialSelected` seeds
   // the surface's selection once; LATER changes are adopted by the re-selection seam (A0) $effect
-  // below via prevInitialSelected.
+  // above via prevInitialSelected.
   const surface = createNoteSurface({
     annotations: () => activeNotes,
     textOf: commentOf,
@@ -624,7 +600,7 @@
       <!-- THE NOTE (shared NotePopup), in narrative form: the eyebrow is "Section · object" where the
            Reader's is the object label — the mode difference is DATA, which is why one component still
            serves both (Archie-c982). It carries no stepper: section nav is canvas chrome now.
-           `hidden-behind-sheet` and the `display: contents` wrapper: see Reader.svelte's note, which
+           `hidden-behind-sheet`: see Reader.svelte's note, which
            records the full reasoning — anvil's mount guard (EmbeddedReader.svelte:670/:689) is the
            stronger form and is unavailable here, because unmounting the card takes the ⤢ that
            `use:dialog` returns focus to out of the document (V62/V63). -->
@@ -724,7 +700,7 @@
           <!-- Archie-dbbc / V60, ported from the Reader's list for the same reason: while its note is
                open this entry MARKS POSITION and stops restating the text. Both note lists in the viewer
                are the same idiom, so both had the same duplication. -->
-          <button class:active={it.id === surface.selected} aria-current={it.id === surface.selected ? "true" : undefined} style="border-left-color: {readingColourOf(it) ?? 'transparent'}" onclick={() => (surface.selected = it.id)}>
+          <button class:active={it.id === surface.selected} aria-current={it.id === surface.selected ? "true" : undefined} style="border-left-color: {readingColourOf(it, readings) ?? 'transparent'}" onclick={() => (surface.selected = it.id)}>
             {#if it.id === surface.selected}
               <span class="card-open">{noteIndexOpenMark(i, activeNotes.length)}</span>
             {:else}
@@ -765,7 +741,7 @@
 <style>
   /* Prose-led reading (Soft Static, narrative): the canvas floats on the warm gradient ground (left);
      the prose spine reads as a field journal on warm paper (right); section nav chrome is quiet mono,
-     the active section is marked by a single rationed signal-orange edge — not a loud fill. Soft serif
+     the active section is marked by a single rationed --accent edge — not a loud fill. Soft serif
      headings, generous radii, wide low-opacity warm shadows. No hard pixel edge anywhere. */
   .narrative { position: relative; display: flex; height: 100%; min-height: 0; background: var(--surface-canvas); }
   /* THE STAGE — canvas chrome bar · canvas · the open note, as rows (ADR-0019's layout row). */
@@ -798,14 +774,14 @@
   aside.collapsed { width: 0; min-width: 0; padding: 0; border-left: 0; overflow: hidden; }
   .eyebrow { color: var(--ink-paper-muted); }
   /* Persistent position indicator (Phase 4 / §146): "Section N of M", live as the spine scrolls. A quiet
-     tabular-numeral echo in the eyebrow — connector-blue lifts it just off the category label beside it. */
+     tabular-numeral echo in the eyebrow — --accent-2 lifts it just off the category label beside it. */
   .spine-pos { color: var(--accent-2); font-variant-numeric: tabular-nums; }
   aside h1 { font-family: var(--font-display); font-weight: 300; font-size: 2rem; line-height: 1.2; margin: var(--space-2) 0 var(--space-3); color: var(--ink-paper-primary); text-shadow: var(--shadow-text-haze); }
   .hint { font-family: var(--font-body); font-size: 0.8rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0 0 var(--space-5); }
 
   /* Pane toggle (sections ⇄ notes) — a quiet segmented pair in the spine's mono eyebrow voice; the
      active pane gets the muted-accent fill (the same "you are here" mark the active section card uses),
-     never a loud orange. */
+     never a solid --accent fill. */
   /* STICKY, because this column is the scroll container (`aside { overflow: auto }`) and the toggle is
      the only way to reach an item's notes. Before Archie-1474 it scrolled away with the header, so the
      further a reader got into a narrative the more unreachable the Notes pane became — the reported
@@ -868,7 +844,7 @@
   .sections button.active { border-left-color: var(--accent); background: var(--accent-muted); }
   /* Per-beat position (V85) — the quietest thing on the card: tabular mono, muted, on its own line
      above the title. It locates; it must never compete with the prose it labels. The ACTIVE beat's
-     lifts to connector-blue, the same "you are here" register `.spine-pos` uses in the eyebrow. */
+     lifts to --accent-2, the same "you are here" register `.spine-pos` uses in the eyebrow. */
   .beat-pos {
     display: block; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums;
     font-size: 0.68rem; letter-spacing: 0.08em; color: var(--ink-paper-muted);
@@ -898,8 +874,7 @@
     display: flex; align-items: center; gap: var(--space-2);
   }
   /* Section nav (Archie-01a6) — the twin of Reader.svelte's object nav, ported verbatim so the two
-     readers' canvas chrome reads as one control (its legibility rationale is documented there: the
-     plate is opaque, not a scrim). Deliberate duplication: the two readers differ in
+     readers' canvas chrome reads as one control. Deliberate duplication: the two readers differ in
      container structure and in what they step, and the only shared part is a pill of markup whose
      WORDING already lives in `product-copy`. */
   .canvas-nav {
@@ -924,9 +899,8 @@
   }
   /* Grid-index escape — a quiet canvas overlay, sibling to the legend (same warm-paper pill language).
      Recedes so the read stays the star, but is always reachable so the narrative can never trap the
-     visitor (§223 anti-trap, §137 escape-out). Connector-blue (--accent-2) hover — the secondary
-     up/nav signal — keeps the rationed orange for the one focal action, and is the established
-     green-on-dark-canvas contrast rescue (system.md §contrast). */
+     visitor (§223 anti-trap, §137 escape-out). --accent-2 hover — the secondary up/nav
+     signal — keeps the rationed --accent for the one focal action. */
   .to-index {
     display: inline-flex; align-items: center; gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
@@ -978,10 +952,7 @@
   .tag-btn:hover { color: var(--ink-paper-primary); background: var(--accent-muted); }
   .empty { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-4); background: var(--surface-paper-hover); border-radius: var(--radius-md); }
 
-  /* The standalone note card's styles now live in the shared NotePopup.svelte component. */
-  /* The card's slot (Archie-dbbc / V60). `display: contents` generates no box, so the card keeps
-     `.narrative` as its containing block and its absolute anchoring is unchanged; `display: none`
-     takes the whole card off screen and out of the a11y tree while the reading sheet — the SAME note,
-     larger — is open, without unmounting the ⤢ that `use:dialog` returns focus to. */
+  /* `display: none` takes the card off screen and out of the a11y tree while the reading sheet — the
+     SAME note, larger — is open, without unmounting the ⤢ that `use:dialog` returns focus to. */
   .note-slot.hidden-behind-sheet { display: none; }
 </style>

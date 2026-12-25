@@ -3,7 +3,7 @@
 // Two things are under test, and only the second is obvious:
 //   1. The tree is a REAL published tree — same publishLibrary projection the deploy pushes, so a
 //      preview is evidence about what readers get rather than a second rendering path.
-//   2. It is NOT the eager-zip path. publish-flows.svelte.ts:72 records that materializing the zip
+//   2. It is NOT the eager-zip path. The LARGE-MEDIA note in publish-flows.svelte.ts records that materializing the zip
 //      builds a second full copy (peak ≈2×) and OOMs a tab on large libraries. Preview must never
 //      pay that, so the assertion is structural (not a ZipFilesystem), not a comment.
 //
@@ -21,7 +21,8 @@ import {
   asObjectId,
   type Library,
 } from "@render/core";
-import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
+import { createPublishFlows } from "./publish-flows.svelte.js";
+import { publishDeps } from "./fake-publish-deps.js";
 
 vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
@@ -36,17 +37,7 @@ const library: Library = {
     { id: asExhibitId("recipes"), slug: "recipes", title: "Recipes", objects: [{ id: asObjectId("o2"), source: "https://img/r1.jpg", label: "r1", width: 10, height: 10 }] },
   ],
 };
-function deps(): PublishDeps {
-  return {
-    publishBase: () => "https://u.gh.io/lib/",
-    flushExhibit: async () => {},
-    loadAllLogs: async () => ({}),
-    buildFullLibrary: () => library,
-    exhibits: () => [],
-    canFolder: () => false,
-    currentZipName: () => "lib.archie.zip",
-  };
-}
+const deps = () => publishDeps(() => library, { publishBase: () => "https://u.gh.io/lib/" });
 
 describe("previewTree — the in-Studio preview source", () => {
   it("projects the whole published tree, marker included", async () => {

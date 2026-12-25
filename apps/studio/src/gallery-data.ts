@@ -7,19 +7,11 @@
 // component could render both — but Studio reads OPFS LIVE (never the baked index; unpublished edits
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
-import { matchesTitle } from "@render/core";
+import { foldForSearch, matchesTitle } from "@render/core";
 import type { ExhibitMeta, ObjectMeta } from "./store.js";
 
-// PERF (scale/library-search): matchesTitle NFKD-normalizes + strips diacritics + lowercases BOTH its
-// arguments on every call (render-core text/match.ts `fold`) — fine for filterExhibits (library-sized:
-// tens of exhibits) but at 10k Objects, filterImages running matchesTitle per tile per keystroke was ~10k
-// redundant title folds every time a key was pressed, with no debounce. `fold` itself isn't exported (only
-// `matchesTitle` is) and render-core is out of territory for this change, so it's duplicated here — SAME
-// two-line body — to precompute each image's folded title ONCE at flatten time instead of per keystroke.
-// Follow-up: render-core could export `fold` directly so this wrapper isn't a second copy of the primitive.
-function foldForSearch(s: string): string {
-  return s.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-}
+// PERF: image titles are folded ONCE, at flatten time. matchesTitle re-folds both arguments per call —
+// fine for filterExhibits (tens of exhibits), but ~10k folds per keystroke on a wall of 10k Objects.
 
 /** One tile on the all-images wall — every Object across every Exhibit, in library → reading order. */
 export interface GalleryImage {
@@ -28,7 +20,7 @@ export interface GalleryImage {
   exhibitTitle: string;
   /** Object label (the wall's search + caption key). */
   title: string;
-  /** `title`, NFKD-folded ONCE at flatten time (PERF: see foldForSearch above) — filterImages' search key,
+  /** `title`, NFKD-folded ONCE at flatten time (see the PERF note above) — filterImages' search key,
    *  so a keystroke does a plain `.includes` over 10k precomputed strings instead of re-folding every title. */
   searchKey: string;
   /** The object's source (`/assets/{name}` OPFS import, or a remote/IIIF URL) — drives thumb resolution. */
@@ -95,7 +87,7 @@ export function filterExhibits(exhibits: ReadonlyArray<ExhibitMeta>, query: stri
 }
 
 /** Filter wall tiles by object title (same primitive as the cards + the overview toolbar — ONE definition,
- *  same MATCH semantics as matchesTitle — see foldForSearch above). PERF: folds the query ONCE here rather
+ *  same MATCH semantics as matchesTitle, through core's foldForSearch). PERF: folds the query ONCE here rather
  *  than per-tile (matchesTitle would re-fold both sides on every call); each tile's side of the fold is
  *  already sitting in `searchKey` from flatten time, so this is a plain substring test per tile, not a
  *  normalize+strip+lowercase per tile. Empty / whitespace query still returns the input array unchanged

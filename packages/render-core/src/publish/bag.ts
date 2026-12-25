@@ -12,9 +12,10 @@
 // WHERE HASHING LIVES: PUBLISH TIME. The ticket asks the question explicitly, and this file is the
 // answer. `publishLibrary` hashes each file as its bytes pass through the write pass — the only
 // moment they are in hand on every sink (`ZipStreamFilesystem` streams media straight out and cannot
-// be read back). This function therefore re-hashes NOTHING of the payload: it publishes into `data/`
-// with fixity on and prefixes the resulting manifest lines. The only bytes hashed here are the four
-// tag files, for the optional tag manifest. Doing it at export time instead would mean a second full
+// be read back). This function therefore re-reads almost none of the payload: it publishes into
+// `data/` with fixity on and prefixes the resulting manifest lines. It hashes only the three tag files
+// the tag manifest covers, and the two payload files publish cannot hash itself: the tree manifest and
+// `archie.json`, which is written after it. Doing it at export time instead would mean a second full
 // read of every asset and tile, and would leave the published tree with no fixity at all.
 //
 // WRITE ORDER (render-core-data-integrity rule 1): payload → `bagit.txt` → `manifest-sha256.txt` →

@@ -1,7 +1,8 @@
 // Runs the real createIngestFlows factory (not a reimplementation) against a minimal in-memory IngestContext.
 // "NEGSPACE row N" in a describe title refers to docs/state/NEGSPACE.md.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createIngestFlows, type IngestContext } from "./ingest-flows.js";
+import { createIngestFlows } from "./ingest-flows.js";
+import { makeCtx } from "./fake-ingest-context.js";
 import type { ExhibitMeta } from "./store.js";
 import type { ManifestPlan } from "./iiif-import.js";
 import type { DiscoveredManifest } from "./collection-import.js";
@@ -35,75 +36,6 @@ vi.mock("./bake.js", () => ({
   }),
   bakeThumbnail: vi.fn(async () => null),
 }));
-
-/** A minimal in-memory IngestContext. `currentSlug` is a mutable ref so a test can simulate the user
- *  navigating to a different exhibit mid-import — exactly the case the mid-flow-interruption fix guards. */
-function makeCtx(overrides: Partial<IngestContext> = {}) {
-  const exhibits: ExhibitMeta[] = [];
-  let currentSlug = "";
-  let currentObjectId = "";
-  const alerts: string[] = [];
-  const notes: string[] = [];
-  const ctx: IngestContext = {
-    baseUrl: "/",
-    lib: {
-      meta: { exhibits },
-      appendObject: async (slug: string, obj: any) => {
-        const ex = exhibits.find((e) => e.slug === slug);
-        if (ex) (ex.objects as any[]).push(obj);
-      },
-      // Bulk append (scale-fix): the import loops now commit a run of objects in ONE call (one library.json
-      // persist) instead of one appendObject per object — mirror that here so persist-count spies are real.
-      appendObjects: async (slug: string, objs: any[]) => {
-        const ex = exhibits.find((e) => e.slug === slug);
-        if (ex) (ex.objects as any[]).push(...objs);
-      },
-      setMeta: () => {},
-      persist: async () => {},
-      patchExhibit: (slug: string, fields: any) => {
-        const ex = exhibits.find((e) => e.slug === slug);
-        if (ex) Object.assign(ex, fields);
-      },
-    } as any,
-    author: () => "alice" as any,
-    currentSlug: () => currentSlug,
-    storeReady: () => true,
-    objects: () => (exhibits.find((e) => e.slug === currentSlug)?.objects ?? []) as any,
-    currentObjectId: () => currentObjectId,
-    currentReadings: () => [],
-    session: () => ({}) as any,
-    seedMaster: () => {},
-    setPlate: () => {},
-    setCurrentObjectId: (id: string) => { currentObjectId = id; },
-    setImportStatus: () => {},
-    setImportNote: (s: string) => notes.push(s),
-    addPendingNotes: () => 0,
-    setCollabNote: () => {},
-    canvasIdOf: (id: string) => id,
-    switchObject: () => {},
-    toEditor: () => {},
-    newExhibit: async (title: string) => {
-      const slug = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "exhibit";
-      exhibits.push({ id: `ex-${slug}`, slug, title, objects: [] } as unknown as ExhibitMeta);
-      currentSlug = slug; // mirrors App.svelte's newExhibit -> openExhibit side effect
-    },
-    // Non-navigating create (Archie-cbf6): pushes the exhibit + returns its slug WITHOUT moving currentSlug —
-    // mirrors App's createExhibitInLibrary. The collection batch uses this so it never opens each exhibit.
-    newExhibitInLibrary: async (title: string) => {
-      const slug = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "exhibit";
-      exhibits.push({ id: `ex-${slug}`, slug, title, objects: [] } as unknown as ExhibitMeta);
-      return slug;
-    },
-    openExhibit: async (slug: string) => { currentSlug = slug; },
-    bump: () => {},
-    cancelPendingSave: () => {},
-    finishReplace: () => {},
-    confirmReplace: () => true,
-    alert: (msg: string) => alerts.push(msg),
-    ...overrides,
-  };
-  return { ctx, exhibits, alerts, notes, switchTo: (slug: string) => { currentSlug = slug; } };
-}
 
 describe("newExhibitFromManifest — mid-flow exhibit switch (NEGSPACE row 3)", () => {
   it("keeps every planned object on the exhibit the import created, even if the user switches away mid-import", async () => {
@@ -484,7 +416,7 @@ describe("fetchCollectionPreview (PLAN §5)", () => {
     if (preview.kind !== "collection") return;
     expect(preview.rootTitle).toBe("Big");
     expect(preview.result.status).toBe("over-manifest-cap");
-    expect(preview.result.manifestCount).toBe(1001);
+    expect(preview.result.manifests).toHaveLength(1001);
   });
 
   it("returns the traversal for an in-cap collection", async () => {
@@ -878,8 +810,8 @@ describe("imageDims — remote dimension probe routes through the injected nativ
 
 // ── The view is steered ONCE per import, not once per chunk (Archie-4855) ────────────────────────
 // The bug: `beginBatch`'s chunk flush called setCurrentObjectId every IMPORT_PERSIST_CHUNK (25) files.
-// Each move fires App.svelte:1182's rail effect — `scrollIntoView({ behavior: "smooth" })` — plus a
-// roving-tabindex jump (:1193) and a master re-mint, so a 100-file import scrolled the rail out from
+// Each move fires App.svelte's rail effect — `scrollIntoView({ behavior: "smooth" })` — plus a
+// roving-tabindex jump and a master re-mint, so a 100-file import scrolled the rail out from
 // under the pointer four times and a 1,000-file one forty times. Clicking an object mid-import missed.
 //
 // These count the CALLS, because the count is the whole defect: steering to the newest object is

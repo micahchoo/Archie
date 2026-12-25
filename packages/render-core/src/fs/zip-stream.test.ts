@@ -9,6 +9,7 @@ import {
   buildEocdTail,
 } from "./zip-stream.js";
 import { ZipFilesystem } from "./zip.js";
+import { seedWritableFs } from "./conformance.js";
 import type { Filesystem } from "./seam.js";
 
 // ZipStreamFilesystem — the WRITE-THROUGH streaming .archie.zip sink (SCALE LARGE-MEDIA-MEMORY-CEILING
@@ -46,24 +47,10 @@ function collector() {
   };
 }
 
-/** Mirror site.ts writeJson/writeText: STRUCTURAL files are written as STRINGS (→ retained for read-back). */
-async function writeText(fs: Filesystem, path: string, text: string): Promise<void> {
-  const parts = path.split("/");
-  let dir = await fs.root();
-  for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!, { create: true });
-  const w = await (await dir.getFile(parts[parts.length - 1]!, { create: true })).writable();
-  await w.write(text);
-  await w.close();
-}
+/** Mirror publish's writeJson/writeFile: STRUCTURAL files are written as STRINGS (→ retained for read-back). */
+const writeText = (fs: Filesystem, path: string, text: string) => seedWritableFs(fs, { [path]: text });
 /** Mirror the media path: masters/thumbs/tiles are written as BYTES (→ streamed + released). */
-async function writeBin(fs: Filesystem, path: string, bytes: Uint8Array): Promise<void> {
-  const parts = path.split("/");
-  let dir = await fs.root();
-  for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!, { create: true });
-  const w = await (await dir.getFile(parts[parts.length - 1]!, { create: true })).writable();
-  await w.write(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
-  await w.close();
-}
+const writeBin = (fs: Filesystem, path: string, bytes: Uint8Array) => seedWritableFs(fs, { [path]: bytes });
 
 it("streaming zip preserves mixed chunk order and captures buffer bytes at write time", async () => {
   const output = collector();

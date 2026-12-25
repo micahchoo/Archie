@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readingOf, filterByReading, allReadings, baseNotes, tagsOf } from "./filter.js";
+import { tagsOf } from "./filter.js";
 import { foldLayersIntoTags } from "../migrate/migrate.js";
-import { readingById } from "../model/model.js";
-import type { Exhibit } from "../model/model.js";
 import { appendNew, appendEdit } from "../spine/log.js";
 import { toHistory, toHeadsPage, headsPagesByReading, citationIdMap } from "../spine/serialize.js";
 import { fromHistory } from "../spine/deserialize.js";
@@ -33,42 +31,12 @@ function note(opts: { value: string; target?: string; reading?: string; tags?: s
   }).record;
 }
 
-describe("readingOf — a single reading, or base", () => {
-  it("returns the note's reading, or undefined for a base note", () => {
-    expect(readingOf(note({ value: "x", reading: "cipher" }))).toBe("cipher");
-    expect(readingOf(note({ value: "y" }))).toBeUndefined();
-  });
-});
-
-describe("filterByReading / baseNotes / allReadings", () => {
-  const records: AnnotationRecord[] = [
-    note({ value: "1", reading: "cipher" }),
-    note({ value: "2", reading: "hoax" }),
-    note({ value: "3", reading: "cipher" }),
-    note({ value: "4" }), // base (no reading)
-  ];
-  it("filters to one reading (a note is in exactly one)", () => {
-    expect(filterByReading(records, "cipher")).toHaveLength(2);
-    expect(filterByReading(records, "hoax")).toHaveLength(1);
-    expect(filterByReading(records, "none")).toHaveLength(0);
-  });
-  it("baseNotes = the always-visible notes in no reading (Q16)", () => {
-    expect(baseNotes(records)).toHaveLength(1);
-  });
-  it("allReadings enumerates distinct readings, sorted, base excluded", () => {
-    expect(allReadings(records)).toEqual(["cipher", "hoax"]);
-  });
-});
-
 describe("the keystone — rival readings of the SAME region coexist (ADR-0007)", () => {
-  it("two notes on one region, different readings, isolate by reading; no merge conflict", () => {
+  it("two notes on one region, different readings, keep their own reading; no merge conflict", () => {
     const region = "folio1#xywh=pixel:10,10,50,50";
     const cipher = note({ value: "enciphered noun-phrase", target: region, reading: "cipher" });
     const hoax = note({ value: "meaningless glyph-string", target: region, reading: "hoax" });
-    const all = [cipher, hoax];
-    expect(filterByReading(all, "cipher")).toEqual([cipher]);
-    expect(filterByReading(all, "hoax")).toEqual([hoax]);
-    expect(baseNotes(all)).toHaveLength(0);
+    expect([cipher.reading, hoax.reading]).toEqual(["cipher", "hoax"]);
     // Different logicalIds → these are DIFFERENT notes, never a version conflict (the Q12 synergy):
     // competing readings coexist; merge only reconciles same-logicalId divergence.
     expect(cipher.logicalId).not.toBe(hoax.logicalId);
@@ -165,22 +133,5 @@ describe("headsPagesByReading — partition a canvas into per-Reading Annotation
     expect(out).toHaveLength(1);
     expect(out[0]!.reading).toBeUndefined();
     expect(out[0]!.page.partOf).toBeUndefined();
-  });
-});
-
-describe("Exhibit readings registry resolves id -> identity (sub-phase 1D, ADR-0007)", () => {
-  const exhibit: Pick<Exhibit, "readings"> = {
-    readings: [
-      { id: "cipher", name: "Cipher", description: "an enciphered natural language", colour: "#a33" },
-      { id: "hoax", name: "Hoax" },
-    ],
-  };
-  it("resolves a reading id to its registry entry (name/description/colour)", () => {
-    expect(readingById(exhibit, "cipher")?.name).toBe("Cipher");
-    expect(readingById(exhibit, "cipher")?.colour).toBe("#a33");
-  });
-  it("returns undefined for an unknown id or an absent registry", () => {
-    expect(readingById(exhibit, "nope")).toBeUndefined();
-    expect(readingById({}, "cipher")).toBeUndefined();
   });
 });

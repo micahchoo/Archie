@@ -1,16 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-// localStorage is stubbed (node env) — same idiom as canvas-first-use.test.ts / binding.test.ts.
 import { safeGet, safeSet, safeRemove, persistedFlag, persistedString, readJson, writeJson } from "./persisted.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
 
-const store = new Map<string, string>();
-const workingStub = {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => void store.set(k, v),
-  removeItem: (k: string) => void store.delete(k),
-};
+const store = stubLocalStorage();
 const deny = () => { throw new Error("SecurityError"); };
 const throwingStub = { getItem: deny, setItem: deny, removeItem: deny };
-vi.stubGlobal("localStorage", workingStub);
 
 beforeEach(() => store.clear());
 
@@ -28,7 +22,7 @@ describe("safeGet / safeSet / safeRemove — the core", () => {
     expect(safeGet("k")).toBeNull();
     expect(() => safeSet("k", "v")).not.toThrow();
     expect(() => safeRemove("k")).not.toThrow();
-    vi.stubGlobal("localStorage", workingStub);
+    stubLocalStorage(store);
   });
 });
 
@@ -55,7 +49,7 @@ describe("persistedFlag", () => {
     const f = persistedFlag("archie.flag.v1");
     expect(f.get()).toBe(false);
     expect(() => f.set(true)).not.toThrow();
-    vi.stubGlobal("localStorage", workingStub);
+    stubLocalStorage(store);
   });
 });
 
@@ -82,7 +76,7 @@ describe("persistedString", () => {
     const p = persistedString<Mode>("archie.mode.v1", ["list"], "grid");
     expect(p.get()).toBe("grid");
     expect(() => p.set("list")).not.toThrow();
-    vi.stubGlobal("localStorage", workingStub);
+    stubLocalStorage(store);
   });
 });
 
@@ -116,6 +110,6 @@ describe("readJson / writeJson", () => {
     vi.stubGlobal("localStorage", throwingStub);
     expect(readJson<Thing>("archie.thing.v1", isThing)).toBeNull();
     expect(() => writeJson("archie.thing.v1", { a: 1, b: "x" })).not.toThrow();
-    vi.stubGlobal("localStorage", workingStub);
+    stubLocalStorage(store);
   });
 });

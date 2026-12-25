@@ -1,6 +1,6 @@
 import annotoriousCss from "@annotorious/openseadragon/annotorious-openseadragon.css?raw";
 import toolsCss from "@annotorious/plugin-tools/annotorious-plugin-tools.css?raw";
-import markerCss from "./markers.css?raw";
+import markerCss from "@render/core/markers.css?raw";
 
 const STYLE_ATTRIBUTE = "data-archie-exhibit-styles";
 

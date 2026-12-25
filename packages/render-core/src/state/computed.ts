@@ -17,11 +17,10 @@
 //   2. `!haveParentsChanged(this)` — O(parents), each a deref plus an epoch compare. Catches
 //      "something changed, but not anything WE depend on".
 //
-// LAZINESS IS THE BATCHING. Worth stating because it is easy to attribute to the wrong
-// primitive: a computed recomputes on READ, never on write, so N writes followed by one read
-// cost one recompute whether or not they were wrapped in `transact`. What `transact` batches is
-// the SUBSCRIBER tick (`epoch.ts` `notifyListeners`) — i.e. how many times an interested party
-// is prompted to re-read. See `state.test.ts`, which measures both halves separately.
+// LAZINESS IS THE BATCHING. A computed recomputes on READ, never on write, so N writes followed
+// by one read cost one recompute. The SUBSCRIBER tick (`epoch.ts` `notifyListeners`) is not
+// batched: a subscriber that re-reads on every tick pays one recompute per write. See
+// `state.test.ts`, which measures both halves separately.
 
 import {
   haveParentsChanged,

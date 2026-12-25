@@ -157,7 +157,7 @@ class HttpDir implements FsDirectory {
     throw new ReadOnlyFilesystemError(`remove(${JSON.stringify(name)})`);
   }
 
-  // eslint-disable-next-line require-yield -- enumerating is unsupported, not empty
+  // No yield: enumerating is unsupported, not empty
   async *entries(): AsyncIterable<{ name: string; kind: "file" | "directory" }> {
     throw new Error("HttpFilesystem cannot enumerate entries: plain HTTP has no directory listing — read known paths instead");
   }

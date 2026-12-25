@@ -14,7 +14,7 @@ Until today, the publish dialog's last screen was a chore list: upload this zip 
 a GitHub release, or the Internet Archive; paste the URL back; or leave the app entirely for a
 `pnpm build`-commit-Actions ritual. The scholars and curators Archie exists for — people with
 primary sources and no server budget — stalled exactly there. Now the dialog does the job it was
-describing: connect your GitHub account with a six-digit code, click **Publish to the web**, and
+describing: connect your GitHub account with a short code, click **Publish to the web**, and
 Studio pushes your built exhibit to your repository and hands back the live address. In our
 timing run, a 554-file exhibit went from local folder to live URL in 36 seconds.
 
@@ -41,7 +41,7 @@ request written in the product's own words.
 > `apps/studio/src/Publish.svelte:721,740`.
 
 **Is it usable — what's the aha moment and how fast?** First run: a GitHub device-flow screen (a
-six-digit code, entered on github.com — no developer settings, no token pasting), then one button.
+short code, entered on github.com — no developer settings, no token pasting), then one button.
 Aha = the live URL appearing in under a minute (probe: 0.6 min end-to-end). A paste-a-token field
 remains in settings as the fallback for forks, air-gapped setups, and the distrustful.
 

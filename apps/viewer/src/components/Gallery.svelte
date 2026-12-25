@@ -1,15 +1,15 @@
 <script lang="ts">
   import { useViewerAddress } from "../viewer-address-context.js";
   const address = useViewerAddress();
-  // The Library Gallery (CONTEXT §Gallery, UX-Q7) — rendered FROM exhibits.json at runtime, PLUS an
+  // The Library Gallery (UX-Q7) — rendered FROM exhibits.json at runtime, PLUS an
   // all-images wall from the baked image index (ADR-0023 / Phase 3.3). One surface, two views (Exhibit
-  // cards / all-images wall), one search box filtering the ACTIVE view by title. Cards link via the hash
+  // cards / all-images wall), one search box that filters BOTH corpora by title. Cards link via the hash
   // router (#/<slug>); wall images link to the object in its exhibit (#/<slug>/o/<id>) — the shell handles
   // navigation, no page reload. The wall only appears when the image index loaded (older trees: cards only).
   import { onMount } from "svelte";
   import type { ExhibitsJson, ImageIndex } from "@render/core";
   import { isLiveSlug, publishedAssetUrl } from "../published.js";
-  import { hasWall, filterExhibits, filterImages, wallHref, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, type GalleryView } from "../gallery-view.js";
+  import { hasWall, filterByTitle, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, type GalleryView } from "../gallery-view.js";
   import { type Density, loadGridDensity, saveGridDensity, densityMetrics } from "../grid-density.js";
   import Credit from "./Credit.svelte";
 
@@ -48,8 +48,8 @@
   // the placeholder said so, so typing before noticing searched the wrong corpus and an empty result read as
   // "this library doesn't have it".
   const searching = $derived(searchActive(query));
-  const shownCards = $derived(filterExhibits(cards, query));
-  const shownImages = $derived(imageIndex ? filterImages(imageIndex.images.filter((e) => !hidden.has(e.exhibitSlug)), query) : []);
+  const shownCards = $derived(filterByTitle(cards, query));
+  const shownImages = $derived(imageIndex ? filterByTitle(imageIndex.images.filter((e) => !hidden.has(e.exhibitSlug)), query) : []);
 
   // Wall density (Phase 4, reused): a 2-step per-device preference; metrics drive the min column width AND
   // the contain-intrinsic-size estimate together, so the content-visibility virtualization can't jank.
@@ -176,7 +176,7 @@
   <ul class="grid wallgrid" style:--grid-min={metrics.minCol} style:--grid-intrinsic={metrics.intrinsic}>
     {#each items as img (`${img.exhibitSlug}/${img.objectId}`)}
       <li style:aspect-ratio={aspectOf(img.width, img.height)}>
-        <a class="tile" href={address(wallHref(img))} title={img.title}>
+        <a class="tile" href={address({ view: "exhibit", slug: img.exhibitSlug, objectId: img.objectId })} title={img.title}>
           {#if img.thumbnail && !failed.has(`${img.exhibitSlug}/${img.objectId}`)}
             <img src={publishedAssetUrl(img.thumbnail)} alt={img.title} loading="lazy" decoding="async" onerror={() => markFailed(`${img.exhibitSlug}/${img.objectId}`)} />
           {:else}

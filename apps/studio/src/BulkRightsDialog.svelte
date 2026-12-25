@@ -2,7 +2,6 @@
 /**
  * @surface dialog
  * @composes bulk-rights
- * @variants open, closed
  * @constraint single-scrim invariant: opening REPLACES any prior scrimmed surface; no close-confirmation (autosave makes dismissal lossless)
  */
   // Bulk rights edit (collection-import Phase 2, plan §9 / Archie-d2cc): set ONE license + credit across
@@ -35,12 +34,10 @@
   } from "./bulk-rights.js";
 
   let {
-    open,
     selected,
     onapply,
     onclose,
   }: {
-    open: boolean;
     /** The rights of every selected exhibit — drives the count + the current-spread hints. */
     selected: RightsFields[];
     /** Emit the built patch (only the gated fields). The host forwards to lib.patchExhibits(slugs, patch). */
@@ -49,10 +46,6 @@
   } = $props();
 
   let form = $state<BulkRightsForm>({ ...EMPTY_BULK_RIGHTS_FORM });
-  // Re-seed on each open so a previous edit (or a prior selection's fields) never bleeds into the next one.
-  $effect(() => {
-    if (open) form = { ...EMPTY_BULK_RIGHTS_FORM };
-  });
 
   const count = $derived(selected.length);
   const noun = $derived(count === 1 ? "exhibit" : "exhibits");
@@ -79,70 +72,68 @@
   }
 </script>
 
-{#if open}
-  <!-- Sibling scrim + dialog (CreateExhibitDialog's shape). scrim-click = Esc via modality.dismiss. -->
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div
-    class="dialog"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="bulk-rights-title"
-    tabindex="-1"
-    use:scrimmed={{ onClose: onclose }}
-    onkeydown={trapFocus}
-  >
-    <div class="head">
-      <h2 id="bulk-rights-title">Rights — {count} {noun}</h2>
-      <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
-    </div>
-    <p class="lede">
-      Set the license and credit for the selected {noun} at once. Anything you leave unchecked keeps each
-      exhibit's own value.
-    </p>
-
-    <div class="field">
-      <label class="gate">
-        <input type="checkbox" bind:checked={form.changeLicense} />
-        Change license
-      </label>
-      <label class="control">
-        <span class="field-head">License</span>
-        <select bind:value={form.license} disabled={!form.changeLicense} aria-describedby="bulk-license-spread">
-          {#each LICENSES as opt (opt.uri)}
-            <option value={opt.uri}>{opt.label}</option>
-          {/each}
-        </select>
-      </label>
-      <span class="spread" id="bulk-license-spread">{licenseHint}</span>
-    </div>
-
-    <div class="field">
-      <label class="gate">
-        <input type="checkbox" bind:checked={form.changeCredit} />
-        Change attribution
-      </label>
-      <label class="control">
-        <span class="field-head">Attribution / credit</span>
-        <textarea
-          rows="2"
-          bind:value={form.credit}
-          disabled={!form.changeCredit}
-          placeholder="Who to credit when these {noun} are shown or shared"
-          aria-describedby="bulk-credit-spread bulk-credit-note"
-        ></textarea>
-      </label>
-      <span class="spread" id="bulk-credit-spread">{creditHint}</span>
-      <!-- Deliberate divergence from per-exhibit editing (bulk-rights.ts buildBulkRightsPatch): a uniform
-           bulk stamp writes the default "Attribution" label, replacing any per-exhibit custom label. -->
-      <span class="note" id="bulk-credit-note">Applies one shared credit — replaces any custom attribution labels.</span>
-    </div>
-
-    <div class="actions">
-      <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
-      <button type="button" class="btn btn-primary" disabled={!canApply} onclick={apply}>Apply to {count} {noun}</button>
-    </div>
+<!-- Sibling scrim + dialog (CreateExhibitDialog's shape). scrim-click = Esc via modality.dismiss. -->
+<div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+<div
+  class="dialog"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="bulk-rights-title"
+  tabindex="-1"
+  use:scrimmed={{ onClose: onclose }}
+  onkeydown={trapFocus}
+>
+  <div class="head">
+    <h2 id="bulk-rights-title">Rights — {count} {noun}</h2>
+    <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
   </div>
-{/if}
+  <p class="lede">
+    Set the license and credit for the selected {noun} at once. Anything you leave unchecked keeps each
+    exhibit's own value.
+  </p>
+
+  <div class="field">
+    <label class="gate">
+      <input type="checkbox" bind:checked={form.changeLicense} />
+      Change license
+    </label>
+    <label class="control">
+      <span class="field-head">License</span>
+      <select bind:value={form.license} disabled={!form.changeLicense} aria-describedby="bulk-license-spread">
+        {#each LICENSES as opt (opt.uri)}
+          <option value={opt.uri}>{opt.label}</option>
+        {/each}
+      </select>
+    </label>
+    <span class="spread" id="bulk-license-spread">{licenseHint}</span>
+  </div>
+
+  <div class="field">
+    <label class="gate">
+      <input type="checkbox" bind:checked={form.changeCredit} />
+      Change attribution
+    </label>
+    <label class="control">
+      <span class="field-head">Attribution / credit</span>
+      <textarea
+        rows="2"
+        bind:value={form.credit}
+        disabled={!form.changeCredit}
+        placeholder="Who to credit when these {noun} are shown or shared"
+        aria-describedby="bulk-credit-spread bulk-credit-note"
+      ></textarea>
+    </label>
+    <span class="spread" id="bulk-credit-spread">{creditHint}</span>
+    <!-- Deliberate divergence from per-exhibit editing (bulk-rights.ts buildBulkRightsPatch): a uniform
+         bulk stamp writes the default "Attribution" label, replacing any per-exhibit custom label. -->
+    <span class="note" id="bulk-credit-note">Applies one shared credit — replaces any custom attribution labels.</span>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
+    <button type="button" class="btn btn-primary" disabled={!canApply} onclick={apply}>Apply to {count} {noun}</button>
+  </div>
+</div>
 
 <style>
   /* Canvas-scrimmed dialog — matches CreateExhibitDialog (the sibling create/import surface). */
@@ -291,35 +282,5 @@
     justify-content: flex-end;
     gap: var(--space-3);
     margin-top: var(--space-2);
-  }
-  .btn {
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-sm);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    padding: var(--space-2) var(--space-5);
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
-    transition: background 160ms ease, opacity 160ms ease;
-  }
-  .btn-primary {
-    background: var(--accent);
-    color: var(--ink-on-accent);
-  }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-  }
-  .btn-primary:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .btn-ghost {
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border-color: var(--border-canvas-emphasis);
-  }
-  .btn-ghost:hover {
-    background: var(--surface-canvas-overlay);
   }
 </style>

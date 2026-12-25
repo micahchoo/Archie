@@ -190,7 +190,7 @@ if (CHECK) rmSync(dirname(singleOut), { recursive: true, force: true });
 
 if (CHECK) {
   if (!existsSync(BASELINE)) {
-    console.warn(`no baseline at ${BASELINE} — run \`node build.mjs\` once to set it`);
+    console.warn(`no baseline at ${BASELINE} — run \`node build.mjs --update\` once to set it`);
     process.exit(0);
   }
   const base = JSON.parse(readFileSync(BASELINE, "utf8"));
@@ -206,7 +206,7 @@ if (CHECK) {
   let failed = false;
   for (const g of gates) {
     if (typeof g.base !== "number") {
-      console.warn(`no baseline for ${g.label} — run \`node build.mjs\` once to record it`);
+      console.warn(`no baseline for ${g.label} — run \`node build.mjs --update\` once to record it`);
       continue;
     }
     const allowed = Math.max(g.base * 0.1, 10);
@@ -229,10 +229,10 @@ console.log(`  single ${single.singleFileRawKB}KB min  ${single.singleFileGzKB}K
 //
 // This write used to be unconditional, which quietly defeated the whole ratchet. `dist/` here is a
 // committed, CDN-published artifact and CI enforces that it matches (`pnpm sync-dist:check`,
-// checks.yml:196) — so a plain `node build.mjs` is not an optional convenience, it is REQUIRED after
-// any source change. That same command relicensed the reference point, so a regression and its new
-// baseline got committed together and CI then compared the regressed build against the regressed
-// baseline. Proven end to end by injecting the exact leak archie-viewer-eager-closure.md describes:
+// checks.yml, step "Root dist/ mirrors the package dist/") — so a plain `node build.mjs` is not an
+// optional convenience, it is REQUIRED after any source change. That same command relicensed
+// the reference point, so a regression and its new baseline got committed together and CI then
+// compared the regressed build against the regressed baseline. Proven end to end by injecting the exact leak archie-viewer-eager-closure.md describes:
 //
 //   A. leak present, committed baseline   FAIL eager 38.9 → 270.5KB (Δ +231.6, allowed +10.0)  exit 1
 //   B. node build.mjs                     baseline silently rewritten to 270.5
@@ -243,10 +243,11 @@ console.log(`  single ${single.singleFileRawKB}KB min  ${single.singleFileGzKB}K
 // the worse the regression. (`--check` was never the hole; it exits above, and builds to a temp dir.)
 //
 // The root ratchet already had this right — its baseline is refreshed by a separately named script
-// (`pnpm bundle:baseline`, checks.yml:161), not by building. This file was the odd one out.
+// (`pnpm bundle:baseline`, checks.yml, step "App bundle size ratchet"), not by building.
+// This file was the odd one out.
 if (UPDATE) {
   writeFileSync(BASELINE, JSON.stringify({ measuredAt: new Date().toISOString(), ...m, ...single }, null, 2) + "\n");
   console.log(`  baseline UPDATED → ${BASELINE}`);
 } else {
-  console.log(`  baseline unchanged (run \`pnpm bundle:baseline\` to move it — a deliberate, reviewable act)`);
+  console.log(`  baseline unchanged (run \`node build.mjs --update\` to move it — a deliberate, reviewable act)`);
 }

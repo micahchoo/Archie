@@ -4,7 +4,7 @@ import { goOffline, screenshotNotes } from "./offline.js";
 // V100 / Archie-67b6 — the cite ladder's NOTE rung.
 //
 // It had never resolved, once. `route.ts` parses `#/<slug>/a/<id>` into ONE path segment; a published
-// annotation id is the full IRI `{base}{slug}/annotations/{ULID}/v{n}`; `note-arrival.ts` compared the
+// annotation id is the full IRI `{base}{slug}/annotations/{ULID}/v{n}`; the note resolver compared the
 // two with `===`. Nothing could satisfy it, and both halves were individually correct — the defect
 // lived only in the seam, which is why it survived a green unit suite (whose fixture used the same
 // string on both sides) and five hand-driven spellings in the audit.

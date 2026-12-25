@@ -285,13 +285,9 @@ export class AnnotationSession {
     return this.index.headsOf(logicalId);
   }
 
-  /**
-   * Resolve a conflict by appending a merge node with the chosen/merged content. reading/section/
-   * emphasis/wholeObject/geo are carried onto the node by `resolveConflict` itself now — from the choice when
-   * supplied, else inherited from whichever head carries them (Issue 21: the carry moved INSIDE the
-   * primitive, so this delegate can no longer be the only thing standing between a note and a silent
-   * data-loss on resolution). This method just threads the editor identity + the user's choice through.
-   */
+  /** Resolve a conflict by appending a merge node with the chosen/merged content, stamped with this
+   *  session's editor. Fields the choice omits are inherited from the competing heads by
+   *  `resolveConflict` (spine/merge.ts). */
   resolve(
     logicalId: LogicalId,
     choice: { body?: W3CBody | W3CBody[]; target?: W3CTarget; motivation?: string | string[]; reading?: string; section?: string; emphasis?: Emphasis; wholeObject?: boolean; geo?: GeoAnchor } = {},

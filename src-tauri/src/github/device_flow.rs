@@ -1,7 +1,7 @@
 // OAuth device-flow sign-in — the "enter this code on github.com" flow. The webview can't do this
-// itself (`github.com/login/*` sends no CORS headers) and the token must stay off the JS heap
-// (Q-12). This module owns the whole handshake: start (fetch the code), poll (sleep + re-ask until
-// the scholar authorizes), and the token-endpoint wire shapes.
+// itself (`github.com/login/*` sends no CORS headers). This module owns the whole
+// handshake: start (fetch the code), poll (sleep + re-ask until the scholar authorizes), and the
+// token-endpoint wire shapes.
 //
 // The poll loop is a pure timing state machine over an injected `PollIo` — the same pure/impure
 // split video.rs uses. The tauri command wires the real tokio clock + reqwest; the unit tests

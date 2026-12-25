@@ -5,7 +5,7 @@
 //
 // A single SVG, held in a closure var so re-drawing replaces it and clearing removes it. Annotorious is
 // per-shape only, so this is a NEW mechanism (not a marker style). The SVG ignores pointer events except
-// at the 4 corner hit-targets, leaving the centre free for pan/zoom (donor: stroke-over-stroke halo).
+// on the border's transparent hit stroke, leaving the centre free for pan/zoom (donor: stroke-over-stroke halo).
 //
 // Phase 6: the lifecycle is delegated to the ONE overlay core (overlay-core.ts) — open-queue,
 // add/remove, OSD-wrapper neutralisation, the wrapper-capture clear, the focus ring, base styling,
@@ -18,7 +18,7 @@ import { createOverlayLayer, makeClickable, NS, type OverlayViewerLike } from ".
 
 /** A drawable frame layer over the OBJECT: `draw` (re)renders the coverage border, `clear` removes it. */
 export interface FrameOverlayController {
-  /** Draw (replacing any current frame) the object-spanning coverage border with 4 corner hit-targets. */
+  /** Draw (replacing any current frame) the object-spanning coverage border with its hit stroke. */
   draw(frame: FrameOverlay): void;
   /** Remove the current frame SVG (no-op if none). */
   clear(): void;
@@ -30,7 +30,7 @@ export interface FrameOverlayController {
  */
 export function createFrameOverlay(viewer: OverlayViewerLike): FrameOverlayController {
   return createOverlayLayer<FrameOverlay>(viewer, {
-    id: "archie-object-frame",
+    id: "archie-object-frame", // also names OSD's wrapper: overlay-wrapper-archie-object-frame
     // One frame at a time — draw replaces (even across a queued wait for first paint).
     single: true,
     focusable: true,
@@ -41,9 +41,6 @@ export function createFrameOverlay(viewer: OverlayViewerLike): FrameOverlayContr
     locationFor: (_frame, v) => v.world.getItemAt(0)!.getBounds(),
     build: (frame) => {
       const svg = document.createElementNS(NS, "svg");
-      // Named so OSD's wrapper becomes `overlay-wrapper-archie-object-frame` rather than the bare
-      // literal every unnamed overlay shares (openseadragon.js:19051).
-      svg.id = "archie-object-frame";
       svg.setAttribute("viewBox", "0 0 100 100");
       svg.setAttribute("preserveAspectRatio", "none"); // stretch the 100×100 box to the object's rect
       // Archie-9413: the frame is operable (border click → activate the whole-object note), so the

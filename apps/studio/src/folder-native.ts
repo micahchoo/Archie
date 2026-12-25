@@ -5,7 +5,7 @@
 // implement, so in the packaged desktop app the control silently degrades to an ordinary single-FILE
 // picker: the user picks a folder, gets one file, and the import sits at `Adding "x" 1 of 1` forever.
 // The app already owns the right door — `pickTauriFolder()` (tauri-fs.ts) wraps the native directory
-// dialog, and folder-backend.ts:39 is the in-repo precedent for branching on `isTauri()`. This module
+// dialog, and folder-backend.ts's `pickFolderBinding` is the in-repo precedent for branching on `isTauri()`. This module
 // supplies the missing half: turning a native path into the same `File[]` the browser paths yield.
 //
 // THE CONTRACT IT MUST MATCH. folder-import.ts's grouping/naming logic reads
@@ -64,15 +64,10 @@ export function folderNameFromPath(rootPath: string): string {
 
 /**
  * Walk a native directory into the `File[]` the folder-import planner already understands.
- *
- * `join` is injected because path joining is the platform's business (tauri's api/path on desktop);
- * the default is a plain "/" join, which is what the walk's own relative bookkeeping needs and what
- * the tests exercise.
  */
 export async function readNativeFolderFiles(
   rootPath: string,
   bridge: NativeFolderBridge,
-  join: (...parts: string[]) => string = (...parts) => parts.join("/"),
 ): Promise<NativeFolderResult> {
   const out: File[] = [];
   let skipped = 0;
@@ -98,7 +93,7 @@ export async function readNativeFolderFiles(
         // Prune a hidden DIRECTORY before descending — otherwise a ".thumbnails" tree costs a readDir
         // per level to produce files the planner would discard anyway.
         if (isHiddenPath(relativePath)) continue;
-        await walk(join(dirPath, entry.name), `${relativePath}/`);
+        await walk(`${dirPath}/${entry.name}`, `${relativePath}/`);
         continue;
       }
       // THE FILTER THAT BOUNDS MEMORY — both predicates run before a single byte is read.
@@ -111,7 +106,7 @@ export async function readNativeFolderFiles(
 
       let bytes: Uint8Array;
       try {
-        bytes = await bridge.readFile(join(dirPath, entry.name));
+        bytes = await bridge.readFile(`${dirPath}/${entry.name}`);
       } catch (e) {
         console.warn(`[folder-native] skipped unreadable file "${relativePath}"`, e);
         skipped++;

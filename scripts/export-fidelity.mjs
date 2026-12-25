@@ -58,8 +58,8 @@
 //     silent degradation perf-measure-the-flow §2 describes, and nothing else in the repo except
 //     `worker-smoke.mjs` can see it.
 //   • With the ANNOTATION injection taken to its limit (a first fixture draft published ZERO of 9
-//     authored heads), `verify-publish.mjs` reported `exit 0; 12 checks, 0 failed`. Its heads line is
-//     `check(true, …)` (verify-publish-run.mts:258) — a report, not an assertion — so an empty tree
+//     authored heads), `verify-publish.mjs` exited 0 with no failed check. Its heads line is an
+//     `INFO` line (verify-publish-run.mts) — a report, not an assertion — so an empty tree
 //     passes it. An in-vs-out COUNT is the only thing that catches that class.
 //
 // Unchanged-tree repeatability: 12 runs, 12 pass, 0 fail (a-green-run-is-one-sample — a red-green
@@ -74,6 +74,7 @@ import net from "node:net";
 import path from "node:path";
 import { launchBrowser } from "./lib/driver.mjs";
 import { createChecklist } from "./lib/checklist.mjs";
+import { RENDER_CORE_ALIAS } from "./perf/bench-page.mjs";
 
 /** A port the OS says is free right now. Reserved-then-released, so there IS a race window — which
  *  is why the caller pairs it with `strictPort: true`. */
@@ -151,20 +152,17 @@ async function main() {
     root: HERE,
     configFile: false,
     logLevel: "warn",
-    // The `@render/core` alias applies to BARE specifiers only, i.e. exactly the four studio worker
-    // modules (dzi-slicer/dzi-slice-pool/bake/bake-worker). MEASURED here, not assumed: without it
-    // every DZI worker died at module-evaluation with `TypeError: Cannot read properties of
-    // undefined (reading 'bind')` inside `node_modules/.vite/deps/isomorphic-dompurify.js:1450` —
-    // DOMPurify has no `document` in a Worker, so `createDOMPurify()` returns a stub and the
-    // package's own `purify.sanitize.bind(purify)` at module scope throws. The pool then fell back
-    // to the inline slicer SILENTLY, which is the degradation this harness exists to catch. The
-    // shim re-exports the geometry/concurrency modules those four files actually import, so no
-    // measured code is substituted (scripts/perf/render-core-shim.ts:9-12).
+    // The aliases reach only the studio modules that import `@render/core` by name: dzi-slicer,
+    // dzi-slice-pool and bake take the bare barrel, the two workers take `@render/core/worker`. The
+    // barrel's isomorphic-dompurify import throws at module evaluation under this bare server
+    // (render-core-shim.ts says why), and a worker that cannot load falls back to the inline path
+    // SILENTLY, which is the degradation this harness exists to catch. Both aliases name shipped
+    // geometry/concurrency modules, so no measured code is substituted.
     //
     // WHAT THIS COSTS, stated: with the alias, "the worker booted" is a claim about the worker's
     // ALGORITHM, not about the real barrel's import graph. `scripts/perf/worker-smoke.mjs` is the
     // gate for the latter (it boots the BUILT worker chunks) and this harness does not replace it.
-    resolve: { alias: { "@render/core": path.join(REPO, "scripts/perf/render-core-shim.ts") } },
+    resolve: { alias: RENDER_CORE_ALIAS },
     // EPHEMERAL PORT. `server.listen(0)` does NOT work — vite treats 0 as absent, falls back to its
     // default 5173 and INCREMENTS on collision (measured: it landed on 5175, i.e. straight into a
     // sibling worktree's range — the exact false-green shape of [[viewer-e2e-shared-port]]). So ask

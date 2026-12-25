@@ -1,16 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { openOwnedOverview } from './owned-overview.js';
 
 async function openOwnedMap(page: import('@playwright/test').Page) {
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
-  await page.goto('/studio/');
-  const example = page.locator('button.card').filter({ hasText: 'The Rosettes' }).first();
-  await expect(example).toBeVisible();
-  await example.click();
-  await expect(page.getByRole('group', { name: 'Overview mode' })).toBeVisible();
-  await page.goto('/studio/#/voynich-rosettes/o/ex-voynich.o9');
-  await expect(page.getByRole('button', { name: 'Keep a copy' })).toBeVisible();
-  await page.getByRole('button', { name: 'Keep a copy' }).click();
-  await expect(page.getByRole('group', { name: 'Overview mode' })).toBeVisible();
+  await openOwnedOverview(page);
   await page.getByRole('button', { name: 'Add media' }).first().click();
   await page.getByText('A map', { exact: true }).click();
   await page.locator('#mapName').fill('Map note probe');

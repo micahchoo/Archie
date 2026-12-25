@@ -17,9 +17,10 @@
   import { loadAsideWidth, loadAsideCollapsed, saveAside, type AsideState } from "../aside-persistence.js";
   import { navPosition, navRegionName, navStepName, noteIndexOpenMark } from "../product-copy.js";
   import { stripMarkdown, metadataRows } from "@render/core";
-  import { type MarkerStyle, formatZoomRatio, zoomBand } from "@render/svelte";
-  import { commentOfAnnotation as commentOf, tagsOfAnnotation as tagsOf, readingIdOf, arrivalPulseIntensity, withArrivalPulse, withZoomBand, type MarkerStyleSpec, type RightsFields, type W3CAnnotation, type Reading, type TileSourceDescriptor } from "@render/core";
+  import { type MarkerStyle, formatZoomRatio } from "@render/svelte";
+  import { commentOfAnnotation as commentOf, tagsOfAnnotation as tagsOf, arrivalPulseIntensity, withArrivalPulse, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type RightsFields, type W3CAnnotation, type Reading, type TileSourceDescriptor } from "@render/core";
   import { createNoteSurface } from "../note-surface.svelte.js";
+  import { readingColourOf } from "../reading-colour.js";
   import { stepObjectId } from "../exhibit-nav.js";
 
   // Resizable / collapsible reader sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE of the
@@ -193,12 +194,6 @@
     tablistEl?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
   }
 
-  // A note's Reading colour (from the registry) — accents its list card + marker (ADR-0007).
-  const readingColourOf = (it: W3CAnnotation): string | undefined => {
-    const rid = readingIdOf(it);
-    return rid !== undefined ? readings.find((r) => r.id === rid)?.colour : undefined;
-  };
-
   // Scale cue (Archie-93fd): current zoom / home zoom, streamed live from Canvas's onzoom. Defaults
   // to 1 (home/fit) — the value it settles back to once the canvas mounts and reports its own home.
   let zoomRatio = $state(1);
@@ -215,9 +210,7 @@
   // xywh VALUE (no `xywh=` prefix); fitRegion's parser needs the prefixed form, so add it when absent. A
   // `percent:` value parses to null in fitRegion → a safe no-op (the note's own bounds then drive the
   // camera), so an unsupported region never breaks the landing. null = no region cite.
-  const focusRegion = $derived(
-    initialRegion ? (initialRegion.startsWith("xywh=") ? initialRegion : `xywh=${initialRegion}`) : null,
-  );
+  const focusRegion = $derived(initialRegion ? withXywhHead(initialRegion) : null);
 
   // Worklist 1.3 (arrival moment): on first paint — and again when the carousel lands on another
   // object — the marks briefly emphasize, then settle to their quiet resting weight. Answers "where
@@ -474,10 +467,7 @@
            So: hidden, and hidden the way that gives the same OBSERVABLE guarantee. `display: none` takes
            the card out of rendering AND out of the a11y tree — the ticket's defect was "in the DOM and
            LEGIBLE", and e2e/note-surface.spec.ts asserts the count of VISIBLE `.note-body` elements is
-           exactly one. The wrapper is `display: contents` when shown, so it generates no box: `.note-pop`
-           takes no row in the stage, so the canvas reclaims the height while the sheet is up. (This used
-           to also have to be right for the `getFitOptions` reservation, which read `.note-pop`'s 0×0 box
-           as "not occluding"; that reservation is gone.) -->
+           exactly one. Hiding the row also returns its height to the canvas while the sheet is up. -->
 
       <div class="note-slot note-dock" class:hidden-behind-sheet={surface.readingSheet}>
       <NotePopup
@@ -543,7 +533,7 @@
                entry keeps everything only an index can give (reading colour, tags, where you are in the
                list); what it drops is the copy of the prose that is, right now, fully legible on screen.
                `aria-current` says the same thing to a screen reader that `.active` says to the eye. -->
-          <button class:active={it.id === surface.selected} aria-current={it.id === surface.selected ? "true" : undefined} style="border-left-color: {readingColourOf(it) ?? 'transparent'}" onclick={() => (surface.selected = it.id)} onfocus={() => onnotehover?.(it.id ?? null)} onblur={() => onnotehover?.(null)}>
+          <button class:active={it.id === surface.selected} aria-current={it.id === surface.selected ? "true" : undefined} style="border-left-color: {readingColourOf(it, readings) ?? 'transparent'}" onclick={() => (surface.selected = it.id)} onfocus={() => onnotehover?.(it.id ?? null)} onblur={() => onnotehover?.(null)}>
             {#if it.id === surface.selected}
               <span class="card-open">{noteIndexOpenMark(i, annotations.length)}</span>
             {:else}
@@ -685,19 +675,8 @@
   }
   /* Object nav (Archie-01a6) — a quiet canvas pill in the same warm-paper-over-dark language as the
      narrative's "All items" escape. Louder than the readout beside it (it is an action, not a cue) and
-     quieter than the image. Tabular numerals so stepping never reflows the row, and connector-blue
-     (--accent-2) hover keeps the rationed orange for the focal signal.
-
-     LEGIBILITY over arbitrary imagery: `--surface-canvas-raised` is `#FDFCF5` — a fully OPAQUE plate,
-     not a translucent scrim. That is deliberate and it is the strongest of the corpus's four
-     techniques: clover-iiif's `PanelToggle` is the only thing it floats over a canvas and it is
-     likewise an opaque theme-coloured plate with a drop shadow, sidestepping contrast rather than
-     negotiating it (universalviewer, anvil and immarkus all use scrims and then need blur, borders or
-     text-shadow halos to rescue them). It also happens to be Archie's own existing idiom — `.to-index`,
-     `.scale-cue` and the note card are the same plate — so the nav needs no new mechanism and adds no
-     new failure mode at either luminance pole (dark Voynich parchment, near-white screenshots).
-     Contrast legibility in general is V42/Archie-de08 and is not this ticket; the obligation here is
-     only not to make it worse. */
+     quieter than the image. Tabular numerals so stepping never reflows the row, and amber
+     (--accent-2) hover keeps the rationed emerald for the focal signal. */
   .canvas-nav {
     display: inline-flex; align-items: center; gap: var(--space-2);
     padding: var(--space-1) var(--space-2);
@@ -799,7 +778,7 @@
   .object-summary { font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0 0 var(--space-2); }
   .credit-row { margin: 0 0 var(--space-3); }
 
-  /* Quiet found-meta chips (mono, tinted) — not loud orange fills; the orange stays rationed. */
+  /* Quiet found-meta chips (mono, tinted) — not loud emerald fills; the emerald stays rationed. */
   .tag { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); padding: 2px var(--space-3); border-radius: var(--radius-sm); }
   /* Clickable tag chip (Q-4 facet trigger) — button reset over the chip look; hover signals the
      cross-cutting discovery affordance with the rationed connector accent. */
@@ -808,7 +787,6 @@
   .hint { font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-secondary); line-height: 1.6; margin-top: var(--space-5); }
   .empty { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-4); background: var(--surface-paper-hover); border-radius: var(--radius-md); }
 
-  /* The standalone note card's styles now live in the shared NotePopup.svelte component. */
   /* The card's slot (Archie-dbbc / V60) IS the docked row now — it used to be `display: contents` so
      the absolutely-positioned card could keep `.reader` as its containing block, and there is no
      absolute positioning left to preserve. `display: none` still takes the whole card off screen and

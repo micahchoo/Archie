@@ -60,7 +60,7 @@
     position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: min(92vw, 680px); max-height: 86vh; box-sizing: border-box;
     display: flex; flex-direction: column;
-    padding: var(--space-7, var(--space-6)) var(--space-7, var(--space-6)) var(--space-6);
+    padding: var(--space-6);
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border: none; border-radius: var(--radius-lg, var(--radius-md));
     box-shadow: var(--shadow-lift-mid);

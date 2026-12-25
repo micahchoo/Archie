@@ -21,9 +21,8 @@
     targets,
     options,
     ontarget,
-    heading = "Your columns",
-    targetHead = "Target",
-    targetAria = (h: string) => h,
+    targetHead,
+    targetAria,
   }: {
     /** The sheet's header row — one row per column. */
     header: string[];
@@ -34,18 +33,17 @@
     /** What a column can be pointed at — the host's vocabulary. */
     options: MapperOption[];
     ontarget: (column: number, value: string) => void;
-    heading?: string;
     /** The third column's heading ("Archie field" for the catalogue import). */
-    targetHead?: string;
+    targetHead: string;
     /** The sr-only label naming the column a dropdown points (the host supplies the vocabulary). */
-    targetAria?: (header: string, index: number) => string;
+    targetAria: (header: string) => string;
   } = $props();
 
   const groups = $derived(groupOptions(options));
 </script>
 
 <div class="field">
-  <span class="field-head">{heading}</span>
+  <span class="field-head">Your columns</span>
   <table class="mapping">
     <thead>
       <tr><th scope="col">Column</th><th scope="col">First row</th><th scope="col">{targetHead}</th></tr>
@@ -57,7 +55,7 @@
           <td class="sample">{sample[i] ?? ""}</td>
           <td>
             <label class="control">
-              <span class="sr-only">{targetAria(h || `column ${i + 1}`, i)}</span>
+              <span class="sr-only">{targetAria(h || `column ${i + 1}`)}</span>
               <select value={targets[i] ?? ""} onchange={(e) => ontarget(i, e.currentTarget.value)}>
                 {#each groups as g (g.name)}
                   {#if g.name}
@@ -150,16 +148,5 @@
   }
   .mapping td:last-child {
     width: 40%;
-  }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
   }
 </style>

@@ -74,3 +74,21 @@ export async function readDroppedFolderFiles(items: readonly DataTransferItem[])
   }
   return { files: out, skipped };
 }
+
+/** Handle a drop event's folder payload: walk it, hand any files to `onFiles`, and tell the user about
+ *  anything that couldn't be read. The walk starts before the first await because a DataTransfer's items
+ *  expire once the drop handler returns. */
+export async function receiveFolderDrop(e: DragEvent, onFiles: (files: File[]) => void): Promise<void> {
+  const items = e.dataTransfer?.items;
+  if (!items || items.length === 0) return;
+  // The walker is per-entry tolerant; this catch is the belt-and-braces half — a rejection here must
+  // surface a plain-language message, not an unhandled rejection and a silently dead drop.
+  try {
+    const { files, skipped } = await readDroppedFolderFiles(Array.from(items));
+    if (files.length > 0) onFiles(files);
+    if (skipped > 0) window.alert(`${skipped} item${skipped === 1 ? "" : "s"} couldn't be added.`);
+  } catch (err) {
+    console.error("Folder drop failed", err);
+    window.alert("Couldn't read that folder.");
+  }
+}

@@ -3,10 +3,10 @@
 //
 // happy-dom media is limited (no real decode, no live `timeupdate`/`loadedmetadata` from a network
 // source), so we test what's deterministic: the DOM STRUCTURE rendered, the PURE cue split
-// (cuesOf / wholeTrackNotesOf), the click→seek+note wiring (driven by firing the handler directly),
+// (cuesOf), the click→seek+note wiring (driven by firing the handler directly),
 // and the clamped paused landing seek (landSeek via a synthetic loadedmetadata + a duration shim).
 import { describe, it, expect } from "vitest";
-import { mountAvPlayer, cuesOf, wholeTrackNotesOf } from "./av-player.js";
+import { mountAvPlayer, cuesOf } from "./av-player.js";
 import { fragmentSelector, type AObject, type W3CAnnotation } from "@render/core";
 
 // A note targeting a time range (cue) or a whole track (no t=). The overlay/resolver key selection by
@@ -82,14 +82,6 @@ describe("cuesOf — time-region notes become cues, sorted by start", () => {
     expect(cues).toHaveLength(1);
     expect(cues[0]!.range.start).toBe(7);
     expect(cues[0]!.range.end).toBeUndefined();
-  });
-});
-
-describe("wholeTrackNotesOf — bare-target notes (no t=) are whole-track", () => {
-  it("returns only selectorless / non-time notes", () => {
-    const anns = [timeNote("a", 1, 2, "cue"), wholeNote("w1", "whole one"), wholeNote("w2", "whole two")];
-    const whole = wholeTrackNotesOf(anns);
-    expect(whole.map((n) => n.id)).toEqual(["w1", "w2"]);
   });
 });
 

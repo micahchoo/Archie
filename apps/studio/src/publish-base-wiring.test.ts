@@ -52,7 +52,6 @@ vi.mock("@render/core", async (importOriginal) => {
 vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null,
-  openExhibitAnnotationsDir: async () => null,
 }));
 
 // Force the EAGER zip path (no save picker in the test env) and capture the built archive instead of
@@ -60,10 +59,11 @@ vi.mock("./store.js", async (importOriginal) => ({
 vi.mock("./binding.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./binding.js")>()),
   supportsStreamingZipSave: () => false,
-  saveZipToDisk: async (fs: ZipFilesystem, name: string) => { h.zipFs = fs; return { kind: "downloaded" as const, name }; },
+  saveZipToDisk: async (fs: ZipFilesystem, name: string) => { h.zipFs = fs; return { name }; },
 }));
 
 import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
+import { publishDeps } from "./fake-publish-deps.js";
 
 const SLUG = "voynich";
 const library: Library = {
@@ -78,18 +78,7 @@ const library: Library = {
 };
 
 /** A library that has NEVER deployed — `publishBaseFor` returns `""`, i.e. relative ids. */
-function deps(over: Partial<PublishDeps> = {}): PublishDeps {
-  return {
-    publishBase: () => "",
-    flushExhibit: async () => {},
-    loadAllLogs: async () => ({}),
-    buildFullLibrary: () => library,
-    exhibits: () => [],
-    canFolder: () => false,
-    currentZipName: () => "lib.archie.zip",
-    ...over,
-  };
-}
+const deps = (over: Partial<PublishDeps> = {}) => publishDeps(() => library, over);
 
 const TARGET: GitHubTarget = { owner: "micahchoo", repo: "test", branch: "gh-pages", token: "tok" };
 const PAGES = "https://micahchoo.github.io/test/";

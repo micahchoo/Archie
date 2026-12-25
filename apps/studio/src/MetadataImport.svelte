@@ -40,6 +40,7 @@
     type PlannedUpdate,
   } from "./metadata-import.js";
   import { parseCsv } from "./csv-import.js";
+  import { triggerBlobDownload } from "./binding.js";
   import { setTargetAt, type MapperOption } from "./column-mapper.js";
   import ColumnMapper from "./ColumnMapper.svelte";
 
@@ -62,6 +63,7 @@
   } = $props();
 
   // --- the picked file ---
+  // App mounts this dialog afresh per open, so a previous file's mapping never carries into the next one.
   let fileName = $state("");
   let text = $state("");
   let readError = $state("");
@@ -73,13 +75,6 @@
   const header = $derived(rows[0] ?? []);
   /** The first data row, shown beside each column so the curator maps against real values, not guesses. */
   const sample = $derived(rows[1] ?? []);
-
-  // Re-seed on each open: a previous file's mapping must never carry into the next one.
-  $effect(() => {
-    if (!open) return;
-    fileName = ""; text = ""; readError = "";
-    targets = []; matchColumn = -1; matchKey = "filename";
-  });
 
   const MATCH_KEYS: { key: MatchKey; label: string; hint: string }[] = [
     { key: "filename", label: "File name", hint: "Matches the name each file had when you added it." },
@@ -101,8 +96,7 @@
   ];
 
   // The grid the shared ColumnMapper edits is the dropdown's native string language; the FieldTargets
-  // the planner consumes are derived (metadata-import.ts parseFieldTargetValue). Same encode/decode
-  // that lived inline here before the mapping step was extracted (Archie-96e6).
+  // the planner consumes are derived (metadata-import.ts parseFieldTargetValue).
   function setTarget(column: number, v: string) {
     targets = setTargetAt(targets, column, v, header.length);
   }
@@ -144,12 +138,7 @@
 
   function downloadTemplate() {
     const csv = buildMetadataCsvTemplate(objects);
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${exhibitName || "exhibit"}-metadata.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${exhibitName || "exhibit"}-metadata.csv`, 60_000);
   }
 
   function importNow() {
@@ -466,17 +455,6 @@
     color: var(--ink-canvas-secondary);
   }
 
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
 
   .actions {
     display: flex;
@@ -484,35 +462,5 @@
     justify-content: flex-end;
     gap: var(--space-3);
     margin-top: var(--space-2);
-  }
-  .btn {
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-sm);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    padding: var(--space-2) var(--space-5);
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
-    transition: background 160ms ease, opacity 160ms ease;
-  }
-  .btn-primary {
-    background: var(--accent);
-    color: var(--ink-on-accent);
-  }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-  }
-  .btn-primary:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .btn-ghost {
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border-color: var(--border-canvas-emphasis);
-  }
-  .btn-ghost:hover {
-    background: var(--surface-canvas-overlay);
   }
 </style>

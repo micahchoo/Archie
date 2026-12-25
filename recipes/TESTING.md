@@ -40,7 +40,7 @@ Replace the active element with one variant at a time.
 
 | Variant | Current expected behavior |
 |---|---|
-| `target="#/voynich/o/o1"` | Opens sample object `o1`. |
+| `target="#/voynich/o/ex-voynich.o1"` | Opens sample object `ex-voynich.o1`. |
 | `target="#/voynich/a/0000000001SEBWXFTSHHP00TVY"` | Opens the matching note in the generated Voynich fixture. |
 | Unknown note identifier | Opens the exhibit grid. This fallback is not a successful note arrival. |
 | `offline` with the local tree URL | Blocks the URL-based library load and shows an error. Same-origin URLs are also subject to the offline policy. |

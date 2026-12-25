@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { hasWall, filterExhibits, filterImages, wallHref, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks } from "./gallery-view.js";
+import { hasWall, filterByTitle, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks } from "./gallery-view.js";
 import { loadImageIndex } from "./published.js";
 import type { ImageIndex } from "@render/core";
 
@@ -22,18 +22,15 @@ describe("gallery-view — hasWall (ADR-0023 degradation)", () => {
 describe("gallery-view — title filtering (shared matchesTitle)", () => {
   const cards = [{ title: "Coastal Survey", slug: "a" }, { title: "Archive Scans", slug: "b" }];
   it("filters exhibit cards by title, case-insensitively; empty query keeps all", () => {
-    expect(filterExhibits(cards, "coastal").map((c) => c.slug)).toEqual(["a"]);
-    expect(filterExhibits(cards, "SCAN").map((c) => c.slug)).toEqual(["b"]);
-    expect(filterExhibits(cards, "")).toHaveLength(2);
+    expect(filterByTitle(cards, "coastal").map((c) => c.slug)).toEqual(["a"]);
+    expect(filterByTitle(cards, "SCAN").map((c) => c.slug)).toEqual(["b"]);
+    expect(filterByTitle(cards, "")).toHaveLength(2);
   });
   it("filters image entries by title, ignoring diacritics; empty query keeps all", () => {
-    expect(filterImages(idx.images, "cafe").map((e) => e.objectId)).toEqual(["o2"]); // "cafe" ~ "Café"
-    expect(filterImages(idx.images, "coastal").map((e) => e.objectId)).toEqual(["o1"]);
-    expect(filterImages(idx.images, "  ")).toHaveLength(2);
-    expect(filterImages(idx.images, "zzz")).toHaveLength(0);
-  });
-  it("wallHref points at the object in its exhibit (existing route grammar)", () => {
-    expect(wallHref(idx.images[0]!)).toBe("#/a/o/o1");
+    expect(filterByTitle(idx.images, "cafe").map((e) => e.objectId)).toEqual(["o2"]); // "cafe" ~ "Café"
+    expect(filterByTitle(idx.images, "coastal").map((e) => e.objectId)).toEqual(["o1"]);
+    expect(filterByTitle(idx.images, "  ")).toHaveLength(2);
+    expect(filterByTitle(idx.images, "zzz")).toHaveLength(0);
   });
 });
 

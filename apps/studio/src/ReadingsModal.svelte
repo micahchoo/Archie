@@ -2,7 +2,7 @@
 /**
  * @surface {dialog}
  * @composes {ReadingsEditor, modality helper}
- * @variants {open, closed}
+ * @variants {open}
  * @constraint {single-scrim invariant; scrim-click + Esc + focus trap/return via shared modality helper}
  */
   // The teaching copy lives permanently in this header, so there is no first-add gate to remember.
@@ -11,8 +11,7 @@
   import ReadingsEditor from "./ReadingsEditor.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
-  let { open, readings, palette, onchange, onadd, onclose }: {
-    open: boolean;
+  let { readings, palette, onchange, onadd, onclose }: {
     readings: Reading[];
     palette: readonly string[]; // readonly: the swatch list is a shared constant, never mutated here
     onchange: (next: Reading[]) => void;
@@ -22,34 +21,32 @@
   } = $props();
 </script>
 
-{#if open}
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Readings" tabindex="-1"
-    use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-    <button class="x" onclick={onclose} aria-label="Close">×</button>
-    <header>
-      <p class="eyebrow">Readings</p>
-      <h2>Ways of reading this exhibit</h2>
-      <p class="lede">
-        A reading is one interpretation of what's in this exhibit — for example, a <em>Cipher</em>
-        reading beside a <em>Hoax</em> reading. Competing readings sit side by side and are never merged.
-      </p>
-      <ul class="points">
-        <li>Notes you write while a reading is active belong to <strong>it alone</strong>. Your
-          <strong>general notes stay visible</strong> under every reading, so shared ground is always there.</li>
-        <li>Each reading's <strong>colour</strong> sets its marks apart on the image.</li>
-        <li>The <strong>description</strong> appears under the reading's name in the published
-          legend — it's how visitors learn what this way of seeing claims.</li>
-        <li><strong>Renaming is safe</strong> — notes stay attached. Removing a reading keeps its
-          notes, shown under “General notes”.</li>
-      </ul>
-    </header>
-    <div class="body">
-      <ReadingsEditor {readings} {palette} {onchange} {onadd} />
-    </div>
-    <div class="actions"><button type="button" class="done soft-btn" onclick={onclose}>Done</button></div>
+<div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+<div class="dialog" role="dialog" aria-modal="true" aria-label="Readings" tabindex="-1"
+  use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
+  <button class="x" onclick={onclose} aria-label="Close">×</button>
+  <header>
+    <p class="eyebrow">Readings</p>
+    <h2>Ways of reading this exhibit</h2>
+    <p class="lede">
+      A reading is one interpretation of what's in this exhibit — for example, a <em>Cipher</em>
+      reading beside a <em>Hoax</em> reading. Competing readings sit side by side and are never merged.
+    </p>
+    <ul class="points">
+      <li>Notes you write while a reading is active belong to <strong>it alone</strong>. Your
+        <strong>general notes stay visible</strong> under every reading, so shared ground is always there.</li>
+      <li>Each reading's <strong>colour</strong> sets its marks apart on the image.</li>
+      <li>The <strong>description</strong> appears under the reading's name in the published
+        legend — it's how visitors learn what this way of seeing claims.</li>
+      <li><strong>Renaming is safe</strong> — notes stay attached. Removing a reading keeps its
+        notes, shown under “General notes”.</li>
+    </ul>
+  </header>
+  <div class="body">
+    <ReadingsEditor {readings} {palette} {onchange} {onadd} />
   </div>
-{/if}
+  <div class="actions"><button type="button" class="done soft-btn" onclick={onclose}>Done</button></div>
+</div>
 
 <style>
   .scrim { position: fixed; inset: 0; background: rgba(59,49,56,0.58); z-index: 40; }

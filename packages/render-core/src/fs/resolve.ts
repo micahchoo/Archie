@@ -1,11 +1,9 @@
-// tryResolveFile — the ONE classified absent-vs-failed traversal across the read stack (Phase 1 Wave 1).
-// read.ts's fsJsonSource, portable.ts's mint helpers, and working.ts's getAsset/getThumbnail each
-// hand-rolled the same getDirectory→…→getFile walk with their own try/catch isNotFound. This collapses
-// them onto a single seam-level primitive: ABSENT (isNotFound — the seam's canonical `no such
-// (file|directory)` error or a DOMException NotFoundError) → `null`; FAILED (anything else — EACCES,
-// ENOSPC, a torn body, a decode error) → rethrown unchanged, never silently read as "no data"
-// (data-integrity contract #2). Callers keep their own domain decision on the null: an optional read
-// returns it as-is, a hard read turns it back into the canonical absent error.
+// tryResolveFile — the ONE classified absent-vs-failed traversal across the read stack.
+// ABSENT (isNotFound — the seam's canonical `no such (file|directory)` error or a DOMException
+// NotFoundError) → `null`; FAILED (anything else — EACCES, ENOSPC, a torn body, a decode error)
+// → rethrown unchanged, never silently read as "no data" (data-integrity contract #2). Callers keep
+// their own domain decision on the null: an optional read returns it as-is, a hard read turns it back
+// into the canonical absent error.
 
 import type { Filesystem, FsFile } from "./seam.js";
 import { isNotFound } from "./seam.js";

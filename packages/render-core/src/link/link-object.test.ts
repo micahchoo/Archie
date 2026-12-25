@@ -6,7 +6,6 @@ import {
   resolveViewerLink,
   validateLink,
   buildLinkIndex,
-  citedExhibitSlug,
   classifyCite,
   type LinkTarget,
 } from "./link.js";
@@ -41,17 +40,12 @@ describe("Object cite resolution", () => {
   });
 });
 
-describe("Object cite validation + card guard", () => {
+describe("Object cite validation", () => {
   it("validates against exhibit presence in the index (like a range/exhibit ref)", () => {
     const { log } = appendNew([], { target: "https://x/voynich/canvas/f1r", lastEditor: asClientId("a") });
     const index = buildLinkIndex({ voynich: log });
     expect(validateLink(obj, index)).toBe(true);
     expect(validateLink({ exhibitSlug: "missing", objectId: "x" }, index)).toBe(false);
-  });
-  it("an object cite is NOT promoted to a bare-exhibit card", () => {
-    const known = new Set(["voynich"]);
-    expect(citedExhibitSlug("https://v/#/voynich/o/f1r", known)).toBeNull(); // object → its own card (Phase 4)
-    expect(citedExhibitSlug("https://v/#/voynich", known)).toBe("voynich"); // bare exhibit → exhibit card
   });
 });
 
@@ -65,12 +59,14 @@ describe("classifyCite (type-driven rendering — Phase 4)", () => {
   });
   it("classifies the static-archival fallback forms", () => {
     expect(classifyCite("https://h/lib/bidar/index.html", known)).toEqual({ kind: "exhibit", slug: "bidar" });
+    expect(classifyCite("https://h/lib/bidar/", known)).toEqual({ kind: "exhibit", slug: "bidar" });
     expect(classifyCite("https://h/lib/bidar/index.html#note-n3", known)).toEqual({ kind: "note", slug: "bidar", noteId: "n3" });
     expect(classifyCite("https://h/lib/bidar/index.html#object-f1r", known)).toEqual({ kind: "object", slug: "bidar", objectId: "f1r" });
   });
   it("an unknown slug or external link is external (→ plain link)", () => {
     expect(classifyCite("https://v/#/unknown", known)).toEqual({ kind: "external" });
     expect(classifyCite("https://example.org/x", known)).toEqual({ kind: "external" });
+    expect(classifyCite("https://example.org/ghost/index.html", known)).toEqual({ kind: "external" });
     expect(classifyCite("", known)).toEqual({ kind: "external" });
   });
 });

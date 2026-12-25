@@ -16,14 +16,12 @@
   import { allSelected, baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
 
   let {
-    open = false,
     exhibits = [],
     suggestedName = "",
     busy = false,
     onsave,
     oncancel,
   }: {
-    open?: boolean;
     exhibits?: { slug: string; title: string }[];
     /** The bound zip's name, else derived from the library title (the field's starting value). */
     suggestedName?: string;
@@ -34,33 +32,29 @@
 
   let name = $state("");
   let selected = $state<Record<string, boolean>>({});
-  // Re-arm the fields on every open: the name from the current suggestion, everything checked.
+  // Seed the fields: the name from the current suggestion, everything checked.
   $effect(() => {
-    if (open) {
-      name = baseNameOf(suggestedName);
-      selected = allSelected(exhibits);
-    }
+    name = baseNameOf(suggestedName);
+    selected = allSelected(exhibits);
   });
   const canSave = $derived(canExport(selected, exhibits));
 </script>
 
-{#if open}
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Save your library" tabindex="-1"
-    use:scrimmed={{ onClose: oncancel }} onkeydown={trapFocus}>
-    <header>
-      <p class="eyebrow">Save</p>
-      <h2>Save your library</h2>
-      <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file.</p>
-    </header>
-    <ZipExportFields {exhibits} bind:name bind:selected
-      subsetWarning="This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use Publish → Share a working copy instead." />
-    <div class="actions">
-      <button type="button" class="ghost" onclick={oncancel}>Cancel</button>
-      <button type="button" class="primary" disabled={busy || !canSave} onclick={() => onsave(exportOpts(name, selected, exhibits))}>{busy ? "Saving…" : "Save"}</button>
-    </div>
+<div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+<div class="dialog" role="dialog" aria-modal="true" aria-label="Save your library" tabindex="-1"
+  use:scrimmed={{ onClose: oncancel }} onkeydown={trapFocus}>
+  <header>
+    <p class="eyebrow">Save</p>
+    <h2>Save your library</h2>
+    <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file.</p>
+  </header>
+  <ZipExportFields {exhibits} bind:name bind:selected
+    subsetWarning="This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use Publish → Share a working copy instead." />
+  <div class="actions">
+    <button type="button" class="ghost" onclick={oncancel}>Cancel</button>
+    <button type="button" class="primary" disabled={busy || !canSave} onclick={() => onsave(exportOpts(name, selected, exhibits))}>{busy ? "Saving…" : "Save"}</button>
   </div>
-{/if}
+</div>
 
 <style>
   /* Same Soft Static chrome as the Publish surface (scrim + floating warm-paper dialog). */

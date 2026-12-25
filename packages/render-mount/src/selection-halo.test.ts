@@ -8,36 +8,12 @@
 // belong to `apps/viewer/e2e` and `recipes/smoke.mjs` (see .claude/rules/osd-overlay-wrapper.md for
 // the case where every cheap test passes against code a real mouse can't use).
 //
-// Fake viewer: the read-overlay.test.ts:11-30 donor, unchanged. Phase 6: it drives the ONE shared
-// duck type (overlay-core.ts); HaloViewerLike is a compatibility alias for the same surface.
+// The fake viewer (fake-overlay-viewer.ts) drives the ONE shared duck type (overlay-core.ts).
 import { describe, it, expect } from "vitest";
 import { createSelectionHalo, contrastInk } from "./selection-halo.js";
-import type { OverlayViewerLike } from "./overlay-core.js";
+import { fakeViewer } from "./fake-overlay-viewer.js";
 import type { OverlayShape } from "./overlay-shape.js";
 import type { AnnotationLike } from "@render/core";
-
-type Overlay = { element: SVGElement | HTMLElement; location: unknown };
-
-function fakeViewer(opts: { hasItem?: boolean } = {}): OverlayViewerLike & {
-  overlays: Overlay[];
-  removed: (SVGElement | HTMLElement)[];
-  openHandlers: (() => void)[];
-} {
-  const overlays: Overlay[] = [];
-  const removed: (SVGElement | HTMLElement)[] = [];
-  const openHandlers: (() => void)[] = [];
-  const hasItem = opts.hasItem ?? true;
-  return {
-    overlays,
-    removed,
-    openHandlers,
-    addOverlay: (o) => overlays.push(o as Overlay),
-    removeOverlay: (el) => removed.push(el),
-    world: { getItemAt: () => (hasItem ? { getBounds: () => ({ x: 0, y: 0, width: 1, height: 1 }) } : undefined) },
-    viewport: { imageToViewportRectangle: (x, y, w, h) => ({ x, y, w, h }) },
-    addOnceHandler: (name, handler) => { if (name === "open") openHandlers.push(handler); },
-  };
-}
 
 const RECT: OverlayShape = { kind: "rect", box: { x: 100, y: 50, w: 200, h: 80 } };
 const POLY: OverlayShape = { kind: "polygon", points: [{ x: 10, y: 10 }, { x: 110, y: 10 }, { x: 60, y: 90 }] };

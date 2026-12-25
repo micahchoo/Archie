@@ -8,10 +8,10 @@
 // over App's module scope. App constructs the context once and spreads the returned flows.
 import {
   AnnotationSession, loadLibrary, openArchieLibrary, libraryToWorking, mintObjectId,
-  mediaTypeFromSource, readExifOrientation, isOrientationNoop, orientationTransform, MAX_MASTER_DIM,
+  mediaTypeFromSource, readExifOrientation, isOrientationNoop, orientationTransform, MAX_MASTER_DIM, THUMB_PREFIX,
   readExifCaptureDate,
   type Filesystem, type FsDirectory,
-  type Library, type ClientId, type XyzTileSource, type W3CTextualBody,
+  type ClientId, type XyzTileSource, type W3CTextualBody,
   type WorkingObjectMeta as ObjectMeta,
 } from "@render/core";
 // Worker-backed bakes (perf 2026-07-24): identical semantics to bake.ts, off the UI thread. In an
@@ -31,7 +31,7 @@ import { manifestToExhibit, ManifestImportError, classifyIiifDocument, labelToSt
 import { traverseCollection, urlSegment, type DiscoveredManifest, type TraverseResult } from "./collection-import.js";
 import { planCsvImport, type CsvColumnMapping, type CsvPendingNote } from "./csv-import.js";
 import { planWadmImport } from "./wadm-import.js";
-import { createImportRunTracker, type ImportTone } from "./ingest-activity.js";
+import { createImportRunTracker, type ImportTone, type IngestStatus } from "./ingest-activity.js";
 import { collabBreakdown, collabSummaryText } from "./collab.js";
 import { recordImportFreshness } from "./import-freshness.js";
 import { rectSel } from "./seed-data.js";
@@ -42,14 +42,13 @@ import type { UndoWire } from "./undo-wire.js";
 
 const LARGE_MEDIA_BYTES = 100 * 1024 * 1024; // ~100 MB — above this, suggest linking by URL (never blocks)
 const THUMB_DIM = 640; // grid/overview thumbnail longest-edge px — covers retina plates, tiny vs the master
-const ASSET_THUMB_PREFIX = "/assets-thumb/"; // working ref for a baked thumbnail (sibling of ASSET_PREFIX)
 
 // A remote IIIF manifest is JSON, not media — even a huge institutional collection's manifest runs a
 // few MB. 32 MB is generous headroom; above it something is wrong (or hostile) rather than merely big.
 // Distinct from @render/core's SRC_MAX_BYTES (the untrusted-.archie.zip byte cap), which caps a DIFFERENT
 // trust boundary — this one guards an arbitrary-JSON fetch that had NO cap at all (tend Issue 7,
-// docs/state/NEGSPACE.md row 5). Exported (Archie-51cc) so create-exhibit-dialog.ts's validation-preview
-// fetch enforces the SAME cap as the real import below — one definition, not a second copy that could drift.
+// docs/state/NEGSPACE.md row 5). Exported so folder-listing.ts's preview fetch enforces the SAME cap —
+// one definition, not a second copy that could drift.
 export const IIIF_MANIFEST_MAX_BYTES = 32 * 1024 * 1024;
 
 // The three local-file bulk-import vectors (CSV notes, WADM notes, VTT/SRT captions) had no size cap
@@ -59,16 +58,17 @@ export const IIIF_MANIFEST_MAX_BYTES = 32 * 1024 * 1024;
 export const LOCAL_TEXT_IMPORT_MAX_BYTES = 64 * 1024 * 1024;
 
 // The fetch + double-cap + parse CORE, shared by the single-manifest head (fetchManifestPlan), the
-// collection preview (fetchCollectionPreview), and the traversal's per-sub-collection fetch (Archie-656a,
-// PLAN §5). ONE definition of the IIIF_MANIFEST_MAX_BYTES discipline (declared content-length THEN actual
-// byteLength, mirroring @render/core's fetchArchieLibraryBytes) so a manifest fetch, a collection doc, and
-// a background hydration fetch can never drift on the cap — the same "one fetch head" contract the
+// collection preview (fetchCollectionPreview), create-exhibit-dialog.ts's previewManifest, and
+// the traversal's per-sub-collection fetch (Archie-656a, PLAN §5). ONE definition of the
+// IIIF_MANIFEST_MAX_BYTES discipline (declared content-length THEN actual byteLength,
+// mirroring @render/core's fetchArchieLibraryBytes) so a manifest fetch, a collection doc, and a
+// background hydration fetch can never drift on the cap — the same "one fetch head" contract the
 // untrusted-archive-open seam enforces. Throws a TYPED error the caller maps to voice: fetchManifestPlan
 // re-derives its exact pre-656a alert copy, and traverseCollection turns a throw into a counted
 // `fetch-failed` skip carrying the message. Honors an AbortSignal so a paste-time preview is abortable.
 class IiifHttpError extends Error { constructor(readonly status: number) { super(`HTTP ${status}`); } }
-class IiifTooLargeError extends Error {}
-async function fetchJsonCapped(url: string, signal?: AbortSignal): Promise<unknown> {
+export class IiifTooLargeError extends Error {}
+export async function fetchJsonCapped(url: string, signal?: AbortSignal): Promise<unknown> {
   const resp = await fetch(url, signal ? { signal } : {});
   if (!resp.ok) throw new IiifHttpError(resp.status);
   const declared = Number(resp.headers.get("content-length"));
@@ -97,8 +97,8 @@ function isAbortError(e: unknown): boolean {
  *                    into a plan lets the dialog show title + canvas count WITHOUT a second fetch of the same
  *                    URL (the pre-cbf6 shape carried no payload, forcing the dialog to re-fetch via
  *                    previewManifest);
- *   - `collection` → the traversal (its `status` distinguishes ok from over-manifest-cap, with the exact
- *                    `manifestCount` for a refuse-with-count) plus the root title for the picker header;
+ *   - `collection` → the traversal (its `status` distinguishes ok from over-manifest-cap, with every
+ *                    manifest found for a refuse-with-count) plus the root title for the picker header;
  *   - `error`      → a message the dialog renders;
  *   - `aborted`    → the caller cancelled this preview (a newer keystroke superseded it). CONTRACT: the
  *                    dialog DISCARDS this outcome silently — no alert fired, and NO partial/phantom
@@ -226,7 +226,7 @@ export interface IngestContext {
   /** The ONE live-progress slot App renders. Flows never call this directly — they tick a per-run
    *  handle from `importRuns` (createImportRunTracker), which arbitrates overlapping runs in front of
    *  this setter so concurrent imports can't alternate in the band or blank each other's progress. */
-  setImportStatus: (s: { name: string; index: number; total: number } | null) => void;
+  setImportStatus: (s: IngestStatus | null) => void;
   /** The terminal message for an import. `tone` defaults to "ok" — pass "problem" when the message
    *  reports a REFUSAL or a failure, so the overview's ingest band can pick its glyph honestly. Proven
    *  necessary by driving the real app: a browser without OPFS refused an import, and a band deriving
@@ -467,7 +467,7 @@ export function createIngestFlows(ctx: IngestContext) {
     ctx.toEditor();
   }
   // Add a LOCAL image file: store bytes in OPFS (persists), source "/assets/{name}". For phone photos
-  // with EXIF orientation (≠1), BAKE an upright display master (CONTEXT §89.1) — the original is
+  // with EXIF orientation (≠1), BAKE an upright display master — the original is
   // preserved beside it (assets-original/), provenance records the transform, and the object targets
   // the upright master so the coord layer stays orientation-blind.
   // Returns whether an object was created + any per-file advisory (large-AV nudge / unsupported), so the
@@ -510,7 +510,7 @@ export function createIngestFlows(ctx: IngestContext) {
       let avThumb: string | undefined;
       const probe = await probeAvFile(file, mediaType === "video" ? "video" : "audio");
       if (probe.poster && (await persistAsset(slug, () => saveThumbFile(slug, avName, probe.poster!)))) {
-        avThumb = `${ASSET_THUMB_PREFIX}${avName}`;
+        avThumb = `${THUMB_PREFIX}${avName}`;
         ctx.setPlate(id, URL.createObjectURL(probe.poster));
       }
       await place({
@@ -567,7 +567,7 @@ export function createIngestFlows(ctx: IngestContext) {
       dims = { w: t.width, h: t.height };
       name = `${id}-${safe.replace(/\.[^.]+$/, "")}.webp`;
     } else if (!isOrientationNoop(orientation)) {
-      // EXIF path: upright PNG master, capped to the §80 display size; the untouched original is
+      // EXIF path: upright PNG master, capped to the display-master size; the untouched original is
       // preserved for citation (the master differs by rotation — provenance records the transform).
       const baked = await bakeDisplayMasterAsync(file, { maxDim: MAX_MASTER_DIM }); // upright PNG; capped
       master = baked.blob;
@@ -579,7 +579,7 @@ export function createIngestFlows(ctx: IngestContext) {
       if (!(await persistAsset(slug, () => saveOriginalFile(slug, originalName, file)))) return { added: false, reason: "storage" };
       provenance = { exifOrientation: orientation, transform: orientationTransform(orientation), originalName };
     } else {
-      // No rotation needed. If the image exceeds the §80 cap, downscale to a display master PRESERVING
+      // No rotation needed. If the image exceeds the display-master cap, downscale to a display master PRESERVING
       // the source format (LARGE-MEDIA-MEMORY-CEILING #4) — a big JPEG stays JPEG. Under the cap → keep
       // the raw file untouched. Decode ONCE to read dims; downscale only if over the cap (POLISH P6).
       const prepared = await downscaleIfNeededAsync(file, MAX_MASTER_DIM, file.type);
@@ -606,7 +606,7 @@ export function createIngestFlows(ctx: IngestContext) {
       // failed thumb write is recorded in saveStatus yet never aborts the import — the object is added
       // without a `thumbnail` ref (the grid falls back to the master), so there is no dangling reference.
       if (thumb && (await persistAsset(slug, () => saveThumbFile(slug, name, thumb)))) {
-        thumbnail = `${ASSET_THUMB_PREFIX}${name}`;
+        thumbnail = `${THUMB_PREFIX}${name}`;
         plateBlob = thumb;
       }
     } catch (e) {
@@ -936,8 +936,8 @@ export function createIngestFlows(ctx: IngestContext) {
   // under the SAME IIIF_MANIFEST_MAX_BYTES discipline as a manifest, classify it, then:
   //  • manifest   → signal the dialog to route to the existing single-manifest path (no traversal);
   //  • collection → traverse it (each sub-collection doc fetched under the same cap, honoring `signal`),
-  //                 returning the TraverseResult (its `status` carries over-manifest-cap + the exact
-  //                 `manifestCount` for the dialog's refuse-with-count) and the root title for the picker;
+  //                 returning the TraverseResult (its `status` carries over-manifest-cap, and its
+  //                 `manifests` the total for the dialog's refuse-with-count) and the root title for the picker;
   //  • neither    → an error the dialog renders.
   // A network failure alerts in fetchManifestPlan's voice — the ONE place this preview drives chrome; per
   // the design note it otherwise returns DATA and lets the dialog own the UI.
@@ -1353,5 +1353,3 @@ export function createIngestFlows(ctx: IngestContext) {
     importNotesCsv, importNotesWadm, replaceProjectFrom, openZip,
   };
 }
-export type IngestFlows = ReturnType<typeof createIngestFlows>;
-export type { Library };

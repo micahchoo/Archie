@@ -2,7 +2,7 @@
 /**
  * @surface scrimmed
  * @composes standalone
- * @variants open, closed
+ * @variants open
  * @constraint modal — focus trap + Esc, on the shared dismissal ladder
  */
   // The Settings panel (spec: docs/superpowers/specs/2026-07-26-studio-settings-panel-design.md).
@@ -28,7 +28,6 @@
   import { scrimmed, trapFocus } from "./modality.svelte";
 
   let {
-    open,
     onclose,
     libraryName,
     /** Diagnostics (L4): READ-ONLY in v1. These are what the app decided at runtime, not knobs.
@@ -37,7 +36,6 @@
      *  when a pool is sized against the wrong model. */
     diagnostics,
   }: {
-    open: boolean;
     onclose: () => void;
     libraryName: string;
     diagnostics: () => {
@@ -55,74 +53,72 @@
 
   // Read once per open, not per render: these are runtime facts that only move when work runs, and a
   // live-polling readout would be a spinner pretending to be information.
-  const d = $derived(open ? diagnostics() : null);
+  const d = $derived(diagnostics());
 </script>
 
-{#if open}
-  <div class="scrim" role="presentation" onclick={onclose}></div>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1"
-    use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-    <header>
-      <p class="eyebrow">Settings</p>
-      <h2>Settings</h2>
-    </header>
+<div class="scrim" role="presentation" onclick={onclose}></div>
+<div class="dialog" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1"
+  use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
+  <header>
+    <p class="eyebrow">Settings</p>
+    <h2>Settings</h2>
+  </header>
 
-    <section aria-labelledby="set-app">
-      <h3 id="set-app">This app</h3>
-      <p class="sec-note">Belongs to Archie on this machine. Doesn't travel with your library.</p>
+  <section aria-labelledby="set-app">
+    <h3 id="set-app">This app</h3>
+    <p class="sec-note">Belongs to Archie on this machine. Doesn't travel with your library.</p>
 
-      <div class="row readonly">
-        <div class="r-label">
-          <span class="r-title">Import workers</span>
-          <span class="r-desc">How many images Archie prepares at once when you add them.</span>
-        </div>
-        <span class="r-value">{d?.bakeWorkers ?? "—"}</span>
+    <div class="row readonly">
+      <div class="r-label">
+        <span class="r-title">Import workers</span>
+        <span class="r-desc">How many images Archie prepares at once when you add them.</span>
       </div>
-
-      <div class="row readonly">
-        <div class="r-label">
-          <span class="r-title">Fell back to the slow path</span>
-          <span class="r-desc">
-            When a worker can't start, Archie still finishes the import — just slower, and without
-            saying so. This is the count since the app opened. Anything other than zero is worth
-            reporting.
-          </span>
-        </div>
-        <span class="r-value" class:warn={(d?.bakeFallbacks ?? 0) > 0}>{d?.bakeFallbacks ?? "—"}</span>
-      </div>
-
-      <div class="row readonly">
-        <div class="r-label">
-          <span class="r-title">Publish tiling</span>
-          <span class="r-desc">Large images are cut into {d?.dziTileSize ?? "—"} px tiles so the viewer loads only what's on screen.</span>
-        </div>
-        <span class="r-value">{d === null ? "—" : d.tilePoolAvailable ? "In parallel" : "One at a time"}</span>
-      </div>
-
-      <p class="pending">Saving cadence and reclaiming disk space aren't here yet.</p>
-    </section>
-
-    <section aria-labelledby="set-lib">
-      <h3 id="set-lib">This library <span class="lib-name">({libraryName})</span></h3>
-      <p class="sec-note">Travels with the library — anyone you send it to gets these.</p>
-      <p class="pending">Nothing here yet. Library-level rights and metadata stay where you author
-        them, on the library and exhibit screens; settings never edits your content.</p>
-    </section>
-
-    <div class="actions">
-      <button type="button" class="ghost" onclick={onclose}>Close</button>
+      <span class="r-value">{d.bakeWorkers}</span>
     </div>
+
+    <div class="row readonly">
+      <div class="r-label">
+        <span class="r-title">Fell back to the slow path</span>
+        <span class="r-desc">
+          When a worker can't start, Archie still finishes the import — just slower, and without
+          saying so. This is the count since the app opened. Anything other than zero is worth
+          reporting.
+        </span>
+      </div>
+      <span class="r-value" class:warn={d.bakeFallbacks > 0}>{d.bakeFallbacks}</span>
+    </div>
+
+    <div class="row readonly">
+      <div class="r-label">
+        <span class="r-title">Publish tiling</span>
+        <span class="r-desc">Large images are cut into {d.dziTileSize} px tiles so the viewer loads only what's on screen.</span>
+      </div>
+      <span class="r-value">{d.tilePoolAvailable ? "In parallel" : "One at a time"}</span>
+    </div>
+
+    <p class="pending">Saving cadence and reclaiming disk space aren't here yet.</p>
+  </section>
+
+  <section aria-labelledby="set-lib">
+    <h3 id="set-lib">This library <span class="lib-name">({libraryName})</span></h3>
+    <p class="sec-note">Travels with the library — anyone you send it to gets these.</p>
+    <p class="pending">Nothing here yet. Library-level rights and metadata stay where you author
+      them, on the library and exhibit screens; settings never edits your content.</p>
+  </section>
+
+  <div class="actions">
+    <button type="button" class="ghost" onclick={onclose}>Close</button>
   </div>
-{/if}
+</div>
 
 <style>
-  .scrim { position: fixed; inset: 0; background: var(--scrim, rgba(26, 60, 35, 0.28)); z-index: 100; }
+  .scrim { position: fixed; inset: 0; background: rgba(26, 60, 35, 0.28); z-index: 100; }
   .dialog {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 101;
     width: min(38rem, calc(100vw - var(--space-6))); display: flex; flex-direction: column;
     gap: var(--space-5); padding: var(--space-6);
     background: var(--surface-paper-card); border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lift-high, 0 24px 60px rgba(26, 60, 35, 0.22));
+    box-shadow: 0 24px 60px rgba(26, 60, 35, 0.22);
     /* The Publish surface shipped without these and could not be scrolled at all once a fourth card
        crossed the viewport — fixed + transform-centred means overflow leaves BOTH edges unreachable.
        Any new dialog gets them from the start. */

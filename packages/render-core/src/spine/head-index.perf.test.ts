@@ -127,7 +127,7 @@ describe("HeadIndex scaling gate — an edit must not rebuild the projection", (
   });
 
   it("one bulk deletion costs a small fraction of one pass over the log", () => {
-    // App.svelte's per-canvas bulk delete (:517, :890) is one deleteNote per note. When each mutation
+    // App.svelte's bulk delete (deleteObjectNotesAndMeta, bulkRemove) is one deleteNote per note. When each mutation
     // rebuilt the projection this loop was quadratic — 21 ms for 200 notes, ~100 ms for 1000 at 20k.
     //
     // HONEST SCOPE: this does NOT assert per-deletion cost is flat, because it is not. `resplice`

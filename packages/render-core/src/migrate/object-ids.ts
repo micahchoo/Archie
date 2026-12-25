@@ -33,14 +33,13 @@
 // `result.corrupt`, and the run CONTINUES. Corruption is never converted into silence (a rewritten-empty
 // page) nor into a whole-run abort. The corrupt page also sits verbatim in the snapshot.
 //
-// SCOPE (Archie-8c10): the ENGINE only. The three trigger points (studio open, untrusted-archive open,
-// merge ingestion) are Archie-8439 — this module wires NONE of them. `migrateLibraryObjectIds` /
-// `readIdScheme` are exported from the @render/core barrel for 8439 to consume.
+// This module only provides the engine; Studio triggers it (apps/studio/src/store.ts `migrateResidentStoreIds`).
 
 import { isLegacyObjectId, composeLegacyObjectId } from "../object-id.js";
 import { remapArchieRefs, type LinkTarget } from "../link/link.js";
 import { objIdFromCanvasId } from "../iiif/manifest.js";
 import { WORKING_PROJECT } from "../publish/working.js";
+import { writeJson } from "../spine/page-store.js";
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
 import type { CarryDisposition } from "../model/carry.js";
 
@@ -125,13 +124,6 @@ export interface MigrateIdsResult {
 }
 
 const zeroCounts = (): RewriteCounts => ({ libraryObjects: 0, librarySectionObjectIds: 0, annotationTargets: 0, bodyLinks: 0, sectionObjectIds: 0, pendingNotes: 0 });
-
-async function writeJson(dir: FsDirectory, name: string, data: unknown): Promise<void> {
-  const file = await dir.getFile(name, { create: true });
-  const w = await file.writable();
-  await w.write(JSON.stringify(data, null, 2));
-  await w.close();
-}
 
 /** Read a project's object-id scheme from its marker. Absent OR unparseable ⇒ `LEGACY_ID_SCHEME` (a
  *  corrupt marker reads as un-migrated, so the idempotent engine simply re-runs). Production
@@ -274,7 +266,6 @@ interface LibraryShape {
  *  `mapCrossLink`. `objectId` is the migrated field; the rest pass through untouched (non-object refs and
  *  identifiers this migration does not rewrite). */
 const _linkTargetIdCarry = {
-  libraryId: "carry",
   exhibitSlug: "carry", // names the target exhibit — used to resolve, not rewritten
   noteLogicalId: "carry", // a ULID, not an object id
   objectId: "carry", // ← the class-3 field the migration remaps when legacy

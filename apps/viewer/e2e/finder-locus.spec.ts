@@ -8,7 +8,7 @@ import { goOffline } from "./offline.js";
 // grammar parses and writes every rung — and `SearchOverlay.svelte` went on rendering a bare body and
 // some tags. So the assertions below are deliberately about the RENDERED DOM of the running app, not
 // about `locateNotes`. `search-index.test.ts` proves the projection; only a driven browser proves a
-// reader can see it. (.claude/rules/svelte-no-typecheck-net.md: a gate proves the code COMPILED,
+// reader can see it. (.claude/rules/two-typescript-compilers.md: a gate proves the code COMPILED,
 // never that the output CARRIES anything.)
 //
 // `screenshots` deliberately, for three reasons at once: its images are LOCAL so this runs hermetic;

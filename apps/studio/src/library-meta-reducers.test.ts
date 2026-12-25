@@ -2,9 +2,8 @@ import { describe, it, expect } from "vitest";
 import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta } from "./store.js";
 
-// The pure reducers behind the library-meta store — App.svelte's ~14 hand-rolled
-// `{...exhibits.map(...)}` patches, factored out so they're testable headless (the rune store + Svelte
-// shell stay manual-smoke). Immutability + per-slug/per-object isolation are the load-bearing properties.
+// The pure reducers behind the library-meta store. Immutability + per-slug/per-object isolation are the
+// load-bearing properties.
 const meta = (): LibraryMeta => ({
   title: "Lib",
   exhibits: [

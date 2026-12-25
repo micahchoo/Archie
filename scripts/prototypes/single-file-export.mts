@@ -22,7 +22,7 @@
 //      (ADR-0019: OSD is bundled IN, "a CDN consumer has no build step"). A pixel route would have
 //      to invent a renderer; this one reuses the shipped one.
 //   2. The data problem is already solved by an EXISTING public seam. `ArchieViewerElement.openFile`
-//      (element.ts:327) takes a `Blob` — the drag-drop vector — and `load.ts:98 openLibraryFromFile`
+//      (element.ts) takes a `Blob` — the drag-drop vector — and `load.ts openLibraryFromFile`
 //      composes `@render/core`'s canonical `openArchieLibrary` (publish/open.ts), whose
 //      `loadPortableExhibit` (publish/portable.ts) rewrites every asset ref to a `blob:` URL —
 //      the rewrite moved out of load.ts with the read-path deepening. So a `.archie.zip` carried
@@ -41,14 +41,13 @@
 //
 // THE FIXTURE, and the trap in it. `screenshots` is the ONLY exhibit in the committed tree with
 // LOCAL `assets/` bytes (every other one is remote IIIF: Yale, archive.org, OSM tiles) — so it is
-// the only one that can be offline at all. It also carries ZERO annotations that survive
-// `loadLibrary`: its `annotations/history/*.json` targets `https://archie.demo/screenshots/canvas/o1`
-// while its canvases are `…/canvas/ex-screenshots.o1` — a base AND an id-grammar mismatch
-// (apps/viewer/scripts/reexport-library-zip.mts's header records the same rot). Driving it as-is
-// gives a click assertion with an EMPTY SUBJECT that reports "no note" against perfectly good code —
-// exactly the false red `scripts/proto/self-replicating-publish.mts` hit first time. So this script
-// AUTHORS its probe note through the real spine (`appendNew` → `libraryToZip` → the published
-// annotation page), same as that donor, and PRINTS the region count so an empty subject cannot hide.
+// the only one that can be offline at all. Every note in it is tagged with a reading, so its untagged
+// `annotations.json` pages are empty, and a drive that reads only those has an EMPTY SUBJECT that
+// reports "no note" against perfectly good code — exactly the false red
+// `scripts/proto/self-replicating-publish.mts` hit first time. So this script AUTHORS one untagged
+// probe note, with a known centred region and known text, through the real spine (`appendNew` →
+// `libraryToZip` → the published annotation page), same as that donor, and PRINTS the region count so
+// an empty subject cannot hide.
 //
 // RED-GREEN, and it takes TWO levers because one of them only proves a precondition. `--no-library`
 // emits the same document with an EMPTY base64 payload: the boot fails and every later assertion goes
@@ -68,10 +67,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { NodeFilesystem } from "@render/core/node";
 import {
-  libraryToZip, loadLibrary, appendNew, asClientId,
+  libraryToZip, loadLibrary, appendNew, asClientId, ZipFilesystem, fsJsonSource,
   type AnnotationLog, type Library,
 } from "@render/core";
 import { buildSingleFileHtml } from "../../apps/studio/src/single-file-export.js";
+import { createChecklist } from "../lib/checklist.mjs";
 import { launchBrowser } from "../lib/driver.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -96,11 +96,12 @@ const PROBE_NOTE = "A note authored by the single-file export drive.";
 // and the published canvas id must agree, so both are derived from this one constant.
 const BASE = "https://archie.local/";
 
-const results: { ok: boolean; label: string; detail: string }[] = [];
-const record = (ok: boolean, label: string, detail: string): void => {
-  results.push({ ok, label, detail });
-  console.log(`${ok ? "PASS" : "FAIL"}  ${label} — ${detail}`);
-};
+const { check: record, finish } = createChecklist({
+  onExit: ({ failed, passed, total }) => {
+    console.log(`\nRESULT: ${failed.length === 0 ? "PASS" : "FAIL"}  (${passed}/${total})`);
+    process.exit(failed.length === 0 ? 0 : 1);
+  },
+});
 
 // ------------------------------------------------------------------ bake
 
@@ -123,8 +124,8 @@ async function bake(): Promise<Baked> {
     exhibits: [{ ...exhibit, objects }],
   };
 
-  // The authored probe note. The fixture's own history does not survive loadLibrary (header), so a
-  // drive that clicked "its" annotations would be clicking nothing. This travels the real spine.
+  // The authored probe note. The fixture's own notes are all tagged with a reading (header), so a
+  // drive that read only the untagged pages would be clicking nothing. This travels the real spine.
   const obj = objects[0]!;
   const w = obj.width ?? 1000, h = obj.height ?? 1000;
   const log = appendNew([], {
@@ -171,14 +172,11 @@ async function bake(): Promise<Baked> {
 
   // How many exhibit cards the emitted `exhibits.json` claims a cover for. The drive needs this as
   // its EXPECTED count: a card with no cover renders the same `<span class="cover">` fallback as a
-  // card whose cover failed to load (element.ts:874 vs :902), so counting rendered `<img>`s alone
-  // cannot tell "no thumbnail" from "broken thumbnail". Read back out of the zip that actually ships,
-  // not off the in-memory model, so it describes the artifact.
-  const covers = await (async (): Promise<number> => {
-    const { ZipFilesystem, fsJsonSource } = await import("@render/core");
-    const gallery = await fsJsonSource(ZipFilesystem.fromZip(zip)).get<{ exhibits: { cover?: string }[] }>("exhibits.json");
-    return gallery.exhibits.filter((e) => e.cover !== undefined).length;
-  })();
+  // card whose cover failed to load (element.ts, the cover cell and #wireCoverFallbacks), so counting
+  // rendered `<img>`s alone cannot tell "no thumbnail" from "broken thumbnail". Read back out of
+  // the zip that actually ships, not off the in-memory model, so it describes the artifact.
+  const gallery = await fsJsonSource(ZipFilesystem.fromZip(zip)).get<{ exhibits: { cover?: string }[] }>("exhibits.json");
+  const covers = gallery.exhibits.filter((e) => e.cover !== undefined).length;
 
   return {
     html,
@@ -247,10 +245,10 @@ async function main(): Promise<void> {
     // been asked for yet is indistinguishable from one that loaded.
     //
     // Read the COVER CELL, not `querySelectorAll('img')`. A cover that 404s does not linger as a
-    // broken image — element.ts:885-902 swaps it for a `<span class="cover">` carrying the title. So
-    // an img-only probe finds an EMPTY SUBJECT and returns a confident "0 broken" (measured: it did
-    // exactly that, 10 runs, while the request list showed the miss every time). The cell's tagName
-    // is what survives the fallback.
+    // broken image — #wireCoverFallbacks in element.ts swaps it for a `<span class="cover">` carrying
+    // the title. So an img-only probe finds an EMPTY SUBJECT and returns a confident "0 broken"
+    // (measured: it did exactly that, 10 runs, while the request list showed the miss every time). The
+    // cell's tagName is what survives the fallback.
     await page.waitForTimeout(1500);
     const coverCells = await page.evaluate(`[...(${sr}?.querySelectorAll('.grid .cover') ?? [])].map((e) => ({
       tag: e.tagName, src: (e.currentSrc || e.getAttribute('src') || ""), w: e.naturalWidth ?? -1,
@@ -345,10 +343,11 @@ async function main(): Promise<void> {
     //     It currently FAILS, and the failure is the prototype's one real defect rather than a flaw
     //     in the check. Measured: `exhibits.json` carries `cover: "screenshots/assets/o1-e1-embed.png"`
     //     and the bytes ARE in the zip at exactly that path — so this is a REWRITE gap, not missing
-    //     data. `loadPortableGallery` (render-core publish/portable.ts:195) reads `exhibits.json`
-    //     straight through, under the comment "No media, so no blob lifecycle" — but `ExhibitCard.cover`
-    //     IS media. The zip path has no analogue of the TREE path's `rebaseGallery`
-    //     (archie-viewer load.ts:281), so the card's `<img>` resolves against the HOST PAGE.
+    //     data. `loadPortableGallery` (render-core publish/portable.ts) reads `exhibits.json`
+    //     straight through — but `ExhibitCard.cover` IS media. The zip path has no analogue of the TREE
+    //     path's `rebaseGallery` (archie-viewer load.ts). In this offline document the resource policy
+    //     refuses the unrewritten path, so the card shows the text fallback; in a non-offline embed the
+    //     card's `<img>` resolves against the HOST PAGE. Tracked as Archie-9c00.
     //     That makes it a PRE-EXISTING defect of the zip vector generally — a `.archie.zip` dropped
     //     into the CDN embed on any page has the same broken cover — and the same class as V11 /
     //     Archie-84e0, which fixed exactly this for the tree path. Fixing it means editing a surface
@@ -392,9 +391,7 @@ async function main(): Promise<void> {
     else await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 
-  const failed = results.filter((r) => !r.ok);
-  console.log(`\nRESULT: ${failed.length === 0 ? "PASS" : "FAIL"}  (${results.length - failed.length}/${results.length})`);
-  process.exit(failed.length === 0 ? 0 : 1);
+  await finish();
 }
 
 await main();

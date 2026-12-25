@@ -38,10 +38,7 @@ async function settled(page: Page, selector: string): Promise<Rect | null> {
   return rectOf(page.locator(selector));
 }
 
-/** Do two rects share any area at all? Touching edges is fine; overlap is not. */
-const overlaps = (a: Rect, b: Rect): boolean =>
-  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
+/** The area two rects share. Touching edges is fine (0); overlap is not. */
 const areaOf = (a: Rect, b: Rect): number =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
@@ -252,7 +249,7 @@ test.describe("a fitted region is not clipped by chrome (V48)", () => {
       for (const sel of ["aside.legend", ".note-pop", ".canvas-dock", ".chrome-dock"]) {
         const chrome = await rectOf(page.locator(sel));
         if (!chrome || chrome.width === 0) continue;
-        if (!overlaps(halo!, chrome)) continue;
+        if (areaOf(halo!, chrome) === 0) continue;
         offenders.push(describeOverlap(`${sel} over the fitted region (${note.ulid})`, chrome, halo!));
       }
     }

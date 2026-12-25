@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { TREE_MIGRATIONS, treeMigrationsSince, migrateTreeDoc, migrationGapMessage, type TreeMigration } from "./tree.js";
-import { fsJsonSource, migratingJsonSource, type JsonSource } from "../publish/read.js";
+import { fsJsonSource, migratedFsJsonSource, migratingJsonSource, readExhibitTree, type JsonSource } from "../publish/read.js";
 import { validateArchieMarker, NotAnArchieLibraryError } from "../publish/marker.js";
 import { loadPortableGallery } from "../publish/portable.js";
-import { publishLibrary, readPublishedExhibit } from "../publish/site.js";
+import { publishLibrary } from "../publish/site.js";
 import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import { SCHEMA_VERSION } from "./migrate.js";
 import { MemoryFilesystem } from "../fs/memory.js";
@@ -13,6 +13,12 @@ import { MemoryFilesystem } from "../fs/memory.js";
 
 const docMigration = (to: number, path: (p: string) => boolean, up: (d: unknown) => unknown): TreeMigration =>
   ({ to, description: `v${to}`, scope: "doc", path, up });
+
+const writeJson = async (fs: MemoryFilesystem, name: string, data: unknown): Promise<void> => {
+  const w = await (await (await fs.root()).getFile(name, { create: true })).writable();
+  await w.write(new TextEncoder().encode(JSON.stringify(data)).buffer as ArrayBuffer);
+  await w.close();
+};
 
 describe("treeMigrationsSince — the coverage planner", () => {
   const m2 = docMigration(2, () => true, (d) => d);
@@ -127,14 +133,8 @@ describe("validateArchieMarker — an older tree opens IFF the registry covers i
 
   const treeAt = async (version: number): Promise<MemoryFilesystem> => {
     const fs = new MemoryFilesystem();
-    const root = await fs.root();
-    const write = async (name: string, data: unknown): Promise<void> => {
-      const w = await (await root.getFile(name, { create: true })).writable();
-      await w.write(new TextEncoder().encode(JSON.stringify(data)).buffer as ArrayBuffer);
-      await w.close();
-    };
-    await write("archie.json", { format: "archie-library", version, generator: "archie" });
-    await write("exhibits.json", { exhibits: [] });
+    await writeJson(fs, "archie.json", { format: "archie-library", version, generator: "archie" });
+    await writeJson(fs, "exhibits.json", { exhibits: [] });
     return fs;
   };
 
@@ -195,10 +195,7 @@ describe("the WIRING carries a migration through a real production read path (Ar
     // Rewrite the marker to v0 — an "older tree" without touching SCHEMA_VERSION. This is the
     // acceptance criterion's shape (publish current, make the reader newer, re-open) with the version
     // gap created on the file rather than in the constant, so nothing is mocked.
-    const root = await fs.root();
-    const w = await (await root.getFile("archie.json", { create: true })).writable();
-    await w.write(new TextEncoder().encode(JSON.stringify({ format: "archie-library", version: 0, generator: "archie" })).buffer as ArrayBuffer);
-    await w.close();
+    await writeJson(fs, "archie.json", { format: "archie-library", version: 0, generator: "archie" });
     return fs;
   };
 
@@ -216,7 +213,7 @@ describe("the WIRING carries a migration through a real production read path (Ar
     expect(gallery.exhibits[0]!.title).toBe("A (migrated)");
   });
 
-  it("readPublishedExhibit migrates a per-exhibit manifest on an older tree", async () => {
+  it("readExhibitTree over migratedFsJsonSource migrates a per-exhibit manifest on an older tree", async () => {
     // A different seam AND a different document kind (a path-matched manifest, not the root index) —
     // so this doesn't merely re-test the previous line through another name.
     const fs = await publishedThenDowngraded();
@@ -225,7 +222,7 @@ describe("the WIRING carries a migration through a real production read path (Ar
       const m = d as { label?: unknown; items?: unknown[] };
       return { ...m, label: { none: ["Migrated title"] } };
     }));
-    const read = await readPublishedExhibit(fs, "a");
+    const read = await readExhibitTree(await migratedFsJsonSource(fs), "a");
     expect(read.title).toBe("Migrated title");
     // Assert the SUBJECT is non-empty too: a reader that returned an empty exhibit would satisfy a
     // title check on its own and prove nothing about the manifest actually being read.
@@ -236,10 +233,7 @@ describe("the WIRING carries a migration through a real production read path (Ar
     // The other direction. Without this, a wiring that migrated unconditionally would pass both tests
     // above while corrupting every normal library.
     const fs = await publishedThenDowngraded();
-    const root = await fs.root();
-    const w = await (await root.getFile("archie.json", { create: true })).writable();
-    await w.write(new TextEncoder().encode(JSON.stringify({ format: "archie-library", version: SCHEMA_VERSION, generator: "archie" })).buffer as ArrayBuffer);
-    await w.close();
+    await writeJson(fs, "archie.json", { format: "archie-library", version: SCHEMA_VERSION, generator: "archie" });
     TREE_MIGRATIONS.push(docMigration(1, () => true, () => ({ exhibits: [] })));
     expect((await loadPortableGallery(fs)).exhibits).toHaveLength(1); // migration NOT applied
   });

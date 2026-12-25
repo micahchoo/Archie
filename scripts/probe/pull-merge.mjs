@@ -23,15 +23,14 @@
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mkdtemp, writeFile, mkdir, rm, readFile as readFileFs } from "node:fs/promises";
+import { mkdtemp, rm, readFile as readFileFs } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import { extname } from "node:path";
 
-import { MemoryFilesystem } from "../../packages/render-core/src/fs/memory.ts";
+import { NodeFilesystem } from "../../packages/render-core/src/fs/node.ts";
 import { HttpFilesystem } from "../../packages/render-core/src/fs/http.ts";
 import { publishLibrary } from "../../packages/render-core/src/publish/site.ts";
-import { collectFiles } from "../../packages/render-core/src/publish/ghpages.ts";
 import { readAnnotations } from "../../packages/render-core/src/spine/persist.ts";
 import { classifyLogical } from "../../packages/render-core/src/spine/merge.ts";
 import { appendEdit, linearHead } from "../../packages/render-core/src/spine/log.ts";
@@ -68,23 +67,13 @@ function say(s) {
 async function main() {
   say("=== Archie-30ff pull-merge probe ===\n");
 
-  // 1. Publish the seed to an in-memory tree (publishLibrary is pure — no browser needed).
-  const mem = new MemoryFilesystem();
-  const result = await publishLibrary(mem, library, getLog, { baseUrl: BASE });
-  say(`publishLibrary: ${library.exhibits.length} exhibits, ${result.brokenLinks?.length ?? 0} broken link(s)`);
-
-  const files = await collectFiles(await mem.root());
-  say(`collectFiles: ${Object.keys(files).length} files flattened from the memory tree`);
-
-  // 2. Write the flattened tree to a REAL temp dir on disk, so a plain static server can serve it
-  //    exactly as a static host would (GitHub Pages, Netlify, a bucket, ...).
+  // 1. Make a REAL temp dir on disk, so a plain static server can serve the tree exactly as a static
+  //    host would (GitHub Pages, Netlify, a bucket, ...).
   const dir = await mkdtemp(path.join(tmpdir(), "archie-pull-merge-"));
-  for (const [relPath, content] of Object.entries(files)) {
-    const abs = path.join(dir, relPath);
-    await mkdir(path.dirname(abs), { recursive: true });
-    if ("text" in content) await writeFile(abs, content.text, "utf8");
-    else await writeFile(abs, Buffer.from(content.base64, "base64"));
-  }
+
+  // 2. Publish the seed straight into it (no browser needed).
+  const result = await publishLibrary(new NodeFilesystem(dir), library, getLog, { baseUrl: BASE });
+  say(`publishLibrary: ${library.exhibits.length} exhibits, ${result.brokenLinks?.length ?? 0} broken link(s)`);
   say(`wrote tree to disk: ${dir}`);
   say(`  annotations dir on disk: ${path.join(dir, SLUG, "annotations", "history")}`);
 
@@ -155,7 +144,6 @@ async function main() {
       localLogOriginal,
       mutateId,
       { lastEditor: asClientId("probe-agent"), body: { type: "TextualBody", value: "PROBE MUTATION — Archie-30ff pull-merge" } },
-      head,
     );
     say(`\n=== PASS 2: local mutation on ${mutateId} ===`);
     say(`  new local rev ${record.rev} (version ${record.version}, parent ${record.parent})`);

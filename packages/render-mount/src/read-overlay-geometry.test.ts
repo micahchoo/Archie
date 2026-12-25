@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import type { W3CSelector } from "@render/core";
 import { selectorOf } from "@render/core";
-import { overlayShapeFor } from "./read-overlay.js";
+import { overlayShapeFor } from "./overlay-shape.js";
 
 const rect = (value: string): W3CSelector => ({ type: "FragmentSelector", value });
 const poly = (value: string): W3CSelector => ({ type: "SvgSelector", value });

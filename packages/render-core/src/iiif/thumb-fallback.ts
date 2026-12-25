@@ -6,9 +6,9 @@
 // time), the grids render a real `<img>` which already fires `onerror`: this module derives the
 // ORDERED list of URLs to try, and the consumer steps down the chain on each error — zero extra
 // requests on the happy path, no async derive. ONE definition (ADR-0013 anti-drift): apps/viewer's
-// MediaThumbnail (via lib/media-thumb.ts) and the <archie-viewer> embed (element.ts objectCoverHtml /
+// MediaThumbnail and the <archie-viewer> embed (element.ts objectCoverHtml /
 // #wireCoverFallbacks) both consume THIS chain; a new grid surface must too, never a hand-rolled copy.
-import { resolveTileSource, thumbnailUrl, type TileSourceDescriptor } from "./resolve.js";
+import { iiifServiceBase, resolveTileSource, thumbnailUrl, type TileSourceDescriptor } from "./resolve.js";
 
 /** The object fields the chain derives from — structural (a `Pick` of AObject) so this stays below
  *  model.ts in the layer graph (model.ts already imports resolve.ts for TileSourceDescriptor). */
@@ -50,9 +50,8 @@ export function thumbnailCandidates(object: ThumbnailSource, width = 480): strin
     return out;
   }
 
-  const base = t.infoUrl.replace(/\/info\.json(\?.*)?$/i, "").replace(/\/$/, "");
-  push(`${base}/full/${width},/0/default.jpg`);
-  push(`${base}/full/full/0/default.jpg`);
+  push(thumbnailUrl(src, width));
+  push(`${iiifServiceBase(t.infoUrl)}/full/full/0/default.jpg`);
   // Explicit `…/info.json` is genuinely IIIF — the raw-source rung applies only to the
   // extensionless-string default classification (and info.json itself is not an <img> source).
   if (typeof src === "string" && !/\/info\.json(\?.*)?$/i.test(src)) push(src);

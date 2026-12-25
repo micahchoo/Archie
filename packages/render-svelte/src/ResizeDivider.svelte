@@ -17,7 +17,6 @@
     side = "right",
     min = 280,
     max = 720,
-    step = 24,
     label = "panel",
     collapsible = true,
     oncommit,
@@ -30,8 +29,6 @@
     side?: PanelSide;
     min?: number;
     max?: number;
-    /** Keyboard nudge increment, px. */
-    step?: number;
     /** Human name of the panel, for the divider + collapse-button aria/title. */
     label?: string;
     /** Whether the divider offers a collapse toggle. Default true. Set false for a panel that must always
@@ -41,6 +38,8 @@
     /** Fired on pointer-up / reset / collapse so the host can persist {width, collapsed}. */
     oncommit?: (state: { width: number | null; collapsed: boolean }) => void;
   } = $props();
+
+  const STEP = 24; // keyboard nudge, px
 
   let el = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -85,7 +84,7 @@
     const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (dir === 0) return;
     e.preventDefault();
-    width = stepPanelWidth(width ?? measurePanel(), dir as 1 | -1, step, side, bounds());
+    width = stepPanelWidth(width ?? measurePanel(), dir as 1 | -1, STEP, side, bounds());
     oncommit?.({ width, collapsed });
   }
 
@@ -162,7 +161,7 @@
   .resize-divider.collapsed .grip { opacity: 0; }
 
   /* Collapse chevron — a small quiet disc centred on the seam; always reachable so the panel can
-     never be permanently hidden (anti-trap). Cord-blue hover, never the rationed orange. */
+     never be permanently hidden (anti-trap). Amber hover, never the rationed emerald. */
   .collapse {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
     display: flex; align-items: center; justify-content: center;

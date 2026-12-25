@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { isWholeObjectFor, selectorOf, wholeObjectFlagOf } from "@render/core";
 import type { W3CAnnotation } from "@render/core";
 
@@ -143,6 +144,37 @@ export async function aWholeObjectNote(baseURL: string): Promise<PublishedNote> 
   const n = (await screenshotNotes(baseURL)).find((x) => x.wholeObject);
   if (!n) throw new Error("no whole-object note in the published screenshots manifest");
   return n;
+}
+
+/** Open the first Voynich object's first note from the list; returns the list entry that opened it. */
+export async function openFirstNote(page: Page): Promise<Locator> {
+  await goOffline(page);
+  await page.goto("./#/voynich");
+  await page.locator("button.object").first().click();
+  const note = page.locator("aside li button").first();
+  await expect(note).toBeVisible();
+  await note.click();
+  await expect(page.locator(".note-pop")).toBeVisible();
+  return note;
+}
+
+/** Expand the open note card into the reading sheet. */
+export async function openSheet(page: Page): Promise<void> {
+  const expand = page.locator(".note-pop button.expand");
+  test.skip((await expand.count()) === 0, "this note has no expandable text");
+  await expand.click();
+  await expect(page.locator(".sheet")).toBeVisible();
+}
+
+/** The committed single-file embed, resolved from here so it loads whatever directory Playwright runs in. */
+export const SINGLE_BUNDLE = fileURLToPath(new URL("../../../packages/archie-viewer/dist-single/archie-viewer.single.js", import.meta.url));
+
+/** Replace the app with a bare embed running the single-file bundle. Install routes and listeners first. */
+export async function mountEmbed(page: Page): Promise<Locator> {
+  await page.goto("./");
+  await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
+  await page.addScriptTag({ path: SINGLE_BUNDLE });
+  return page.locator("archie-viewer");
 }
 
 export const CANVAS = ".openseadragon-canvas";

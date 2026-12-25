@@ -67,7 +67,7 @@ describe("published.ts hosted/portable seam (PV-2a)", () => {
     const ex = await loadPublishedExhibit(SLUG);
     expect(ex.title).toBe("Voynich");
     expect(ex.objects[0]!.source.startsWith("blob:")).toBe(true); // embedded media resolved via the core seam
-    expect(Array.isArray(ex.readings)).toBe(true); // the readings field (now also read by core's readPublishedExhibit, ADR-0007)
+    expect(Array.isArray(ex.readings)).toBe(true);
   });
 
   it("a superseded concurrent load self-revokes its blobs, keeping the live exhibit's (revoke-race guard)", async () => {
@@ -224,8 +224,7 @@ describe("entry vectors (file + ?src=)", () => {
   });
 });
 
-// Live source (Q-3): the hall-merge invariants. The OPFS probe itself is browser-only
-// (BROWSER-VERIFY-OWED); the merge is the pure half.
+// Live source (Q-3): the hall-merge invariants. The OPFS probe is covered in live-source.test.ts.
 describe("mergeGalleries (live over hosted)", () => {
   const card = (slug: string, order: number) => ({ slug, title: slug, order });
   const live: ExhibitsJson = { library: { id: "demo", title: "My Library" }, exhibits: [card("mine", 0), card(SLUG, 1)], presentation: {} };

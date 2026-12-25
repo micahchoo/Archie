@@ -14,8 +14,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { dziPyramid } from "../../packages/render-core/src/geometry/dzi.ts";
 import { fitWithin } from "../../packages/render-core/src/geometry/downscale.ts";
+import { arg } from "../lib/args.mjs";
 
-const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const ROOT = path.resolve(arg("root", "/mnt/Ghar/archie-accept-c74e"));
 
 const corpus = JSON.parse(fs.readFileSync(path.join(ROOT, "corpus-summary.json"), "utf8"));
@@ -28,7 +28,7 @@ const library = JSON.parse(fs.readFileSync(path.join(ROOT, "work", "library.json
 // checking is the tautology `PROTO-folder-probe`'s own red-green found live in its first commit.
 const WEB_BPP = 0.1476;      // PROTO-folder-probe H2, pooled over 6 masters x 3 dims, n=18 at q0.80
 const WEB_MAX_DIM = 2400;    // ibid
-const TILE_MIN_EDGE = 4096;  // publish-flows.svelte.ts:195
+const TILE_MIN_EDGE = 4096;  // TILE_MIN_EDGE in apps/studio/src/archive-probe.ts
 const TILE_SIZE = 254, OVERLAP = 1; // geometry/dzi.ts defaults, mirrored by the slicer
 
 const objects = library.exhibits.flatMap((e) => e.objects);
@@ -76,8 +76,8 @@ const measuredTiles = (publish.onDisk.archival.byExt[".jpg"]?.n ?? 0) + (publish
   - nObj /* masters */ - nObj /* thumbnails */;
 row("archival: DZI tile files", analyticTiles, measuredTiles,
   `${tiledObjects} of ${nObj} objects are above TILE_MIN_EDGE(${TILE_MIN_EDGE}); measured = every .jpg/.webp in the tree minus one master and one thumbnail per object`);
-row("archival: total file count", analyticTiles + modelFiles + tiledObjects /* one .dzi-ish descriptor per pyramid */,
-  publish.onDisk.archival.files, "tiles + the 7/3/3 model + one descriptor per pyramid");
+row("archival: total file count", analyticTiles + modelFiles,
+  publish.onDisk.archival.files, "tiles + the 7/3/3 model");
 
 // The map's own reference point, restated against what a 1,000-object library actually costs here.
 const mean = perObject.length > 0 ? analyticTiles / perObject.length : 0;

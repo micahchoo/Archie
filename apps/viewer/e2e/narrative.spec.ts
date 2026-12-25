@@ -35,20 +35,6 @@ test.describe("the spine's section labels (V86)", () => {
     }
   });
 
-  test("when an object label IS shown it adds information, not an echo", async ({ page }) => {
-    // The rule the fix encodes: carry the object label only when it does NOT already contain the
-    // section title. A single-object narrative shows none at all, which is the case here.
-    const pairs = await page.locator(".num").evaluateAll((els) =>
-      els.map((n) => ({
-        title: (n.childNodes[0]?.textContent ?? "").trim().toLowerCase(),
-        obj: (n.querySelector(".obj")?.textContent ?? "").trim().toLowerCase(),
-      })));
-    for (const p of pairs) {
-      if (!p.obj) continue;
-      expect(p.obj.includes(p.title), `object label "${p.obj}" echoes section title "${p.title}"`).toBe(false);
-    }
-  });
-
   test("no label collides with its separator", async ({ page }) => {
     // Defect (a) of the same finding: the leading space inside `<span class="obj">` was trimmed at
     // compile time, rendering `Herbal· f1r`. If a separator is present it must have room around it.

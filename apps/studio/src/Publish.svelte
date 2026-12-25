@@ -437,8 +437,7 @@
     destErrorMsg = "";
   }
   // The single-file export reuses the working/error phases the other destinations use — same shape,
-  // same recovery. `false` means the size guard declined, which already told the author why: return
-  // to the chooser rather than showing a second, emptier message.
+  // same recovery.
   async function exportSelfContained() {
     if (!onexportselfcontained) return;
     menuPhase = "working"; destErrorMsg = "";
@@ -454,19 +453,14 @@
   }
 
   // === the zip export fields (ZipExportFields): name the file, pick the exhibits =======================
-  // ONE state pair serves both zip surfaces (the working-copy panel and the local-publish fallback) —
-  // they're re-armed on entry and never shown at once.
   let exportBase = $state(""); // file name without the .archie.zip suffix (shown as a fixed adornment)
   let exportSel = $state<Record<string, boolean>>({});
   let exporting = $state(false);
   const canExportNow = $derived(canExport(exportSel, exhibits));
-  function armExportFields() {
+  function openZipOptions() {
     exportBase = baseNameOf(suggestedZipName);
     exportSel = allSelected(exhibits);
     destErrorMsg = "";
-  }
-  function openZipOptions() {
-    armExportFields();
     menuPhase = "zip-options";
   }
   /** Save via the OS picker. Stay on the panel when nothing was saved (guard declined / picker
@@ -879,7 +873,7 @@
         </div>
         <div class="actions">
           <button type="button" class="ghost" onclick={close}>Cancel</button>
-          <button class="primary" onclick={() => machine.publishUpdate()}>Publish update</button>
+          <button class="primary" onclick={() => machine.updateExisting()}>Publish update</button>
         </div>
 
       {:else if machine.state === "name-site"}
@@ -957,9 +951,6 @@
               <span class="step-label">{step.label}</span>
             </li>
           {/each}
-          {#if machine.buildingPages}
-            <li class="active"><Spinner size={13} /><span class="step-label">GitHub is building your site…</span></li>
-          {/if}
         </ul>
         <p class="note">This usually takes under a minute. You can leave this open.</p>
 

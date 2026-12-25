@@ -150,4 +150,3 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     },
   };
 }
-export type ExhibitSession = ReturnType<typeof createExhibitSession>;

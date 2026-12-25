@@ -1,6 +1,6 @@
 // The DOM-FREE subset of @render/core — the entry point a Web Worker should import.
 //
-// WHY THIS EXISTS. The main barrel (`src/index.ts:114`) does `export * from "./text/sanitize.js"`, and
+// WHY THIS EXISTS. The main barrel (`src/index.ts`) does `export * from "./text/sanitize.js"`, and
 // that module's import of `isomorphic-dompurify` explodes at MODULE INITIALISATION where there is no
 // `window`. The failing line is in the dependency, not in our code:
 //

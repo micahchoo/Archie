@@ -4,10 +4,6 @@
 // Both mounts call `openOsdViewer` and keep only their wiring: the editor adds the Annotorious
 // annotator after the open; the read-only path (ADR-0019) wires the DOM-SVG overlays instead. The
 // options policy, the a11y naming and the open-await live here, once.
-//
-// `resolveOsdTileSources` (the native-fetch escape hatch, Archie-fada) moved here too — it was
-// extracted from createMount and is the tile-source building this module needs; mount.ts re-exports
-// it so existing importers (index.ts, mount-fetch.test.ts) keep resolving from "./mount.js".
 
 import OpenSeadragon from "openseadragon";
 import { xyzTileSource } from "./xyz.js";

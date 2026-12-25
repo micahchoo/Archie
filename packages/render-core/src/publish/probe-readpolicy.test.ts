@@ -1,8 +1,7 @@
-// PROBE (Issues 23/24/25) — characterizes CURRENT behavior of the read-policy + staleness seams so the
-// ledger "actual" columns are evidence-backed, not asserted from a code read. These tests document the
-// bug; they are updated to the FIXED expectation as each row lands (retest column).
+// Read policy: an absent file and a failed (torn / 5xx) read are different outcomes (Issues 23, 25).
 import { describe, it, expect } from "vitest";
 import { MemoryFilesystem } from "../fs/memory.js";
+import { seedWritableFs } from "../fs/conformance.js";
 import { fsJsonSource, readExhibitTree, FailedReadError, type JsonSource } from "./read.js";
 import { buildImageIndex } from "../iiif/image-index.js";
 import { publishLibrary } from "./site.js";
@@ -10,24 +9,14 @@ import { appendNew } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import type { Library } from "../model/model.js";
 
-async function writeRaw(fs: MemoryFilesystem, path: string, text: string): Promise<void> {
-  const parts = path.split("/");
-  let dir = await fs.root();
-  for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!, { create: true });
-  const f = await dir.getFile(parts[parts.length - 1]!, { create: true });
-  const w = await f.writable();
-  await w.write(text);
-  await w.close();
-}
-
-describe("PROBE fsJsonSource.getOptional — absent vs corrupt (read.ts:44-48)", () => {
+describe("fsJsonSource.getOptional — absent vs corrupt", () => {
   it("absent file → null", async () => {
     const fs = new MemoryFilesystem();
     expect(await fsJsonSource(fs).getOptional("nope.json")).toBeNull();
   });
   it("CORRUPT (torn) file → throws FailedReadError (distinct from absent-null) [rp1]", async () => {
     const fs = new MemoryFilesystem();
-    await writeRaw(fs, "torn.json", "{not valid json");
+    await seedWritableFs(fs, { "torn.json": "{not valid json" });
     await expect(fsJsonSource(fs).getOptional("torn.json")).rejects.toBeInstanceOf(FailedReadError);
   });
 });
@@ -43,12 +32,12 @@ function libWith(slugs: string[]): Library {
   };
 }
 
-describe("PROBE buildImageIndex vs torn manifest (Issue 25a; image-index.ts:45 vs site.ts:582)", () => {
+describe("buildImageIndex vs torn manifest (Issue 25a)", () => {
   it("a TORN manifest.json → buildImageIndex PROPAGATES (loud), no silent omit [rp3]", async () => {
     const fs = new MemoryFilesystem();
     const lib = libWith(["a", "b"]);
     await publishLibrary(fs, lib, () => [], { baseUrl: base });
-    await writeRaw(fs, "b/manifest.json", "{ torn");
+    await seedWritableFs(fs, { "b/manifest.json": "{ torn" });
     // Reconciled with loadLibrary's hard-throw: a torn (failed) manifest no longer vanishes from the wall.
     await expect(buildImageIndex(fs, lib)).rejects.toBeInstanceOf(FailedReadError);
   });
@@ -64,7 +53,7 @@ describe("PROBE buildImageIndex vs torn manifest (Issue 25a; image-index.ts:45 v
   });
 });
 
-describe("PROBE readExhibitTree — optional layer failure policy (read.ts:64/82/90)", () => {
+describe("readExhibitTree — optional layer failure policy", () => {
   const author = asClientId("c");
   const canvas = `${base}rd/canvas/o1`;
   const rlib: Library = {

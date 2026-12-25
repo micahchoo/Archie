@@ -69,13 +69,16 @@ test.describe("FLOW-034/035 IIIF import journeys", () => {
     await expect(page.getByRole("button", { name: /Selected Member 1 media item/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: /Unselected Member/ })).toHaveCount(0);
     await page.goto("/studio/");
-    const before = await page.locator("body").innerText();
+    const cards = page.locator("button.card");
+    await expect(cards.filter({ hasText: /\bSelected Member/ })).toHaveCount(1);
+    const before = await cards.count();
     await page.getByRole("button", { name: /New exhibit/ }).first().click();
     await page.getByText("From a IIIF link", { exact: true }).click();
     await page.getByLabel("IIIF link").fill(collectionUrl);
     await expect(page.getByText("Fixture Collection", { exact: true })).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByText("Fixture Collection", { exact: true })).toHaveCount(0);
-    await expect(page.locator("body")).toContainText(before.includes("Selected Member") ? "Selected Member" : "Library");
+    await expect(cards).toHaveCount(before);
+    await expect(cards.filter({ hasText: "Unselected Member" })).toHaveCount(0);
   });
 });

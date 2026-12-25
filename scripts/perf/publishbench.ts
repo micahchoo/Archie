@@ -18,7 +18,6 @@
 import { publishLibrary } from "../../packages/render-core/src/publish/site.ts";
 import { MemoryFilesystem } from "../../packages/render-core/src/fs/memory.ts";
 import { ZipStreamFilesystem } from "../../packages/render-core/src/fs/zip-stream.ts";
-import { FsaFilesystem } from "../../packages/render-core/src/fs/fsa.ts";
 import type { Filesystem } from "../../packages/render-core/src/fs/seam.ts";
 import { appendNew } from "../../packages/render-core/src/spine/log.ts";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../../packages/render-core/src/wadm/brand.ts";
@@ -26,12 +25,14 @@ import type { AnnotationLog } from "../../packages/render-core/src/wadm/types.ts
 import { sliceToDziAuto } from "../../apps/studio/src/dzi-slice-pool.ts";
 import { sliceToDzi } from "../../apps/studio/src/dzi-slicer.ts";
 import { DZI_TILE_SIZE, DZI_OVERLAP } from "../../packages/render-core/src/geometry/dzi.ts";
+import { freshOpfs } from "../lib/fresh-opfs.ts";
 
 const out = document.querySelector("#out")!;
 const say = (s: string) => { out.textContent += s + "\n"; console.log(s); };
 
 const alice = asClientId("alice");
-const TILE_MIN_EDGE = 4096; // publish-flows.svelte.ts:134
+// Copy of TILE_MIN_EDGE in apps/studio/src/archive-probe.ts: that module needs barrel exports the shim omits.
+const TILE_MIN_EDGE = 4096;
 
 /** A real JPEG of the given size — noise + gradient, so encode does representative work. */
 async function makeJpeg(w: number, h: number): Promise<Blob> {
@@ -71,14 +72,6 @@ function makeLibrary(objectCount: number, exhibits: number) {
   return { library: { id: asLibraryId("lib"), title: "Bench", exhibits: exs } as never, getLog: (id: string): AnnotationLog => logs[id] ?? [] };
 }
 
-async function freshOpfs(): Promise<Filesystem> {
-  const root = await navigator.storage.getDirectory();
-  for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) {
-    await root.removeEntry(name, { recursive: true }).catch(() => {});
-  }
-  return new FsaFilesystem(root);
-}
-
 type Mode = "off" | "serial" | "inline" | "pooled";
 
 async function run(label: string, make: () => Promise<Filesystem>, objectCount: number, exhibits: number, mode: Mode, master: Blob, baselineOff: number | null = null, fixity = false) {
@@ -86,7 +79,7 @@ async function run(label: string, make: () => Promise<Filesystem>, objectCount: 
   const fs = await make();
   let tileCalls = 0;
 
-  // Transcribed from publish-flows.svelte.ts:135-175 — decode for dimensions, release, gate, slice.
+  // Transcribed from `tileObject` in publish-flows.svelte.ts — decode for dimensions, release, gate, slice.
   const tileObject = async (_slug: string, name: string, _bytes: ArrayBuffer | Blob) => {
     if (mode === "off") return null;
     tileCalls++;

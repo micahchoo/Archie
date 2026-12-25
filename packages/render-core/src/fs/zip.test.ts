@@ -7,7 +7,7 @@ import { appendNew, appendEdit } from "../spine/log.js";
 import { asClientId } from "../wadm/brand.js";
 import type { AnnotationLog } from "../wadm/types.js";
 
-// ZipFilesystem — the DownloadFilesystem core (UX-Q2: the zip IS the canonical file). Backs
+// ZipFilesystem (UX-Q2: the zip IS the canonical file). Backs
 // the Filesystem seam over an in-memory file tree, serializable to/from a .archie.zip (fflate).
 
 /** Rewrite every uncompressed-size field (central dir +0x18, local header +0x16) to `size`. */
@@ -292,7 +292,7 @@ describe("ZipFilesystem — hostile entry-name containment (assertSafeName gate)
 // Friendly DECODE failures + torn-body verification (read-path adversarial cases A3/A5). Two
 // distinct fromZip defects:
 //   • A corrupt/truncated/unsupported-method zip surfaced fflate's raw messages ("invalid zip data",
-//     "unknown compression type 99") verbatim through the open seam (openError rethrows any Error).
+//     "unknown compression type 99") verbatim through the open seam (which does not wrap errors).
 //     A dropped garbage zip deserves the friendly steer, with the raw detail kept for diagnosis.
 //   • A truncated STORED entry decoded silently to SHORT bytes: fflate's stored slice clamps at EOF
 //     (mixing in trailing bytes), so an EOCD-declared size was never verified against actual bytes —

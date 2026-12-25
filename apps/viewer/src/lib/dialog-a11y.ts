@@ -1,5 +1,5 @@
-// Dialog a11y action (Q-5): one source of truth for modal-dialog keyboard behaviour, shared by the
-// NoteLightbox and the SearchOverlay. Wires the three things a `role="dialog" aria-modal="true"` owes a
+// Dialog a11y action (Q-5): one source of truth for modal-dialog keyboard behaviour, shared by
+// every modal dialog in the viewer. Wires the three things a `role="dialog" aria-modal="true"` owes a
 // keyboard user: a focus TRAP (Tab/Shift-Tab cycle within the dialog, never escaping to the page behind
 // the scrim), initial focus moved INTO the dialog on open, and focus RETURNED to the trigger on close.
 // ESC is delegated back to the caller via `onclose` so each dialog keeps its own close semantics.

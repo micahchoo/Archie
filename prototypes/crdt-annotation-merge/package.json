@@ -2,7 +2,7 @@
   "name": "crdt-annotation-merge-probe",
   "private": true,
   "type": "module",
-  "description": "THROWAWAY probe for Archie-70e6 — delete or absorb per ledgers/PROBE-collab-crdt-mapping-2026-07-18.md",
+  "description": "THROWAWAY probe for Archie-70e6; verdict in that ticket's closeReason (.seeds/issues.jsonl)",
   "scripts": {
     "probe": "bun probe.ts"
   },

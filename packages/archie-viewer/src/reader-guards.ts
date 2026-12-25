@@ -19,13 +19,11 @@ import { ResourcePolicy } from "./resource-policy.js";
 import type { AObject, W3CAnnotation } from "@render/core";
 
 /** What the element hands the reader to open one object: the object (source/tileSource), its published
- *  head notes (rendered as overlay regions), the canvas IRI annotations target, and the offline flag. */
+ *  head notes (rendered as overlay regions), and the offline flag. */
 export interface OpenObjectOptions {
   object: AObject;
   /** Published head notes for this object — geometry-only overlay regions (read-overlay.ts). */
   annotations: W3CAnnotation[];
-  /** The canvas IRI the annotations target (defaults to the object source). */
-  canvasId?: string;
   /** When true, refuse to mount a REMOTE source (http/https) — offline embeds show only embedded
    *  (blob:/data:) media. Gates the remote tile/media fetch at the mount boundary (ADR-0019 offline). */
   offline?: boolean;

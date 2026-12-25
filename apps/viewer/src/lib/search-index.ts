@@ -7,14 +7,9 @@
 // words a reader sees, never the `[text](url)` / `#heading` / `*emphasis*` markup. We reuse
 // render-core's `stripMarkdown` (the one canonical strip — same helper Reader uses for list
 // snippets) so there's one source of truth, not a viewer-local reinvention.
-//
-// Phase 5: this module keeps the MiniSearch wrapping and the V106 locus projection only — the
-// note-tree WALK (flat list + owner search) lives in `note-tree.ts` now; `flattenExhibitNotes`
-// was that module's copy and is gone. Callers flatten via `noteTree.flattenNotes`.
 
 import MiniSearch from "minisearch";
 import {
-  ARCHIE_LOGICAL_ID,
   commentOfAnnotation,
   tagsOfAnnotation,
   stripMarkdown,
@@ -22,20 +17,12 @@ import {
 } from "@render/core";
 
 /** One indexed document per annotation. `body` is markdown-stripped prose; `id` is the
- *  annotation id; `logicalId` is the note's stable DAG identity (for deep-linking a hit). */
+ *  annotation id. */
 export type SearchDoc = {
   id: string;
   body: string;
   tags: string[];
-  logicalId: string;
 };
-
-/** Read the note's stable logical id off the published `archie:logicalId` JSON-LD key.
- *  Falls back to the annotation id when absent (a pure-WADM import without the extension). */
-function logicalIdOf(a: W3CAnnotation): string {
-  const v = (a as unknown as Record<string, unknown>)[ARCHIE_LOGICAL_ID];
-  return typeof v === "string" && v.length > 0 ? v : a.id;
-}
 
 /** Project one annotation into a search document. */
 function toSearchDoc(a: W3CAnnotation): SearchDoc {
@@ -43,31 +30,27 @@ function toSearchDoc(a: W3CAnnotation): SearchDoc {
     id: a.id,
     body: stripMarkdown(commentOfAnnotation(a)),
     tags: tagsOfAnnotation(a),
-    logicalId: logicalIdOf(a),
   };
 }
 
 /** Build a populated MiniSearch index over the given annotations. Search matches `body`
- *  (stripped prose) and `tags`; results carry `id`, `logicalId`, and `tags`. */
+ *  (stripped prose) and `tags`; results carry `id`, `tags`, and `body`. */
 export function buildSearchIndex(annotations: W3CAnnotation[]): MiniSearch<SearchDoc> {
   const index = new MiniSearch<SearchDoc>({
     fields: ["body", "tags"],
-    storeFields: ["id", "logicalId", "tags", "body"],
+    storeFields: ["id", "tags", "body"],
     searchOptions: { prefix: true, fuzzy: 0.2 },
   });
   index.addAll(annotations.map(toSearchDoc));
   return index;
 }
 
-/** Stored search result — the index's `storeFields`, narrowed for callers. */
-export type StoredDoc = Pick<SearchDoc, "id" | "logicalId" | "tags" | "body">;
-
 /**
  * WHERE a note lives, in the reader's own nouns (V106, Archie-9eeb).
  *
  * A result that says only what it found is half an answer: the reader can read the prose but has no
  * idea which of twenty-one folios it is on. This is the finder's half of the address ladder — the
- * NOUN half. It deliberately builds no hash: `ExhibitView.svelte:206` (`locus`) is the ONE address
+ * NOUN half. It deliberately builds no hash: `ExhibitView.svelte`'s `locus` is the ONE address
  * writer, and activating a result routes through `arriveAtNote` → `locusNote` → that derivation, so
  * the finder never needs (and must never grow) an address model of its own.
  */
@@ -89,7 +72,7 @@ export type NoteLocus = {
  *
  * Section attribution is deliberately conservative. A note is anchored to an OBJECT; a section
  * merely *activates* one, and a narrative spine may revisit the same object across several sections
- * (`Section.objectId`, model.ts:189). When two sections share an object, no section owns the note —
+ * (`Section.objectId`). When two sections share an object, no section owns the note —
  * naming one of them would be a confident lie about where the reader will land. So a section is
  * reported only when exactly one activates that object; otherwise the object name stands alone,
  * which is true either way.
@@ -144,19 +127,19 @@ export function filterResults(
   index: MiniSearch<SearchDoc>,
   query: string,
   activeTags: string[],
-): StoredDoc[] {
+): SearchDoc[] {
   const q = query.trim();
   // Tag union: a note is in scope if it carries ANY active tag (OR), with case-insensitive match
   // (tags are authored free-form). Empty tag set ⇒ no tag constraint (the whole index is in scope).
   const tagSet = new Set(activeTags.map((t) => t.toLowerCase()));
-  const inTagScope = (doc: StoredDoc): boolean =>
+  const inTagScope = (doc: SearchDoc): boolean =>
     tagSet.size === 0 || doc.tags.some((t) => tagSet.has(t.toLowerCase()));
 
   if (q === "") {
     // No query: return the tag union (or everything when no tags either). Drain the index via a
-    // match-all search so we get StoredDocs without holding a separate doc list.
-    return (index.search(MiniSearch.wildcard) as unknown as StoredDoc[]).filter(inTagScope);
+    // match-all search so we get SearchDocs without holding a separate doc list.
+    return (index.search(MiniSearch.wildcard) as unknown as SearchDoc[]).filter(inTagScope);
   }
   // Query present: AND it onto the tag union — search hits intersected with the tag scope.
-  return (index.search(q) as unknown as StoredDoc[]).filter(inTagScope);
+  return (index.search(q) as unknown as SearchDoc[]).filter(inTagScope);
 }

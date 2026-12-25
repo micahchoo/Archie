@@ -6,11 +6,11 @@
 //
 // previewManifest is the one function here that touches `fetch` (iiif-import.ts's own docstring
 // says that module stays "DOM-free + fetch-free: callers fetch, this module plans" — a validation
-// PREVIEW is a caller, so its fetch belongs here, not there). It mirrors ingest-flows.ts's
-// `newExhibitFromManifest` fetch/cap shape exactly (same IIIF_MANIFEST_MAX_BYTES cap, imported —
-// not redeclared) but never creates anything: a read-only check the user can back out of for free.
+// PREVIEW is a caller, so its fetch belongs here, not there). The fetch itself is ingest-flows.ts's
+// `fetchJsonCapped`, shared with the real import, but this never creates anything: a read-only check
+// the user can back out of for free.
 import { manifestToExhibit, ManifestImportError, type ManifestPlan } from "./iiif-import.js";
-import { IIIF_MANIFEST_MAX_BYTES, type CollectionPreview, type CollectionImportOutcome } from "./ingest-flows.js";
+import { fetchJsonCapped, IiifTooLargeError, type CollectionPreview, type CollectionImportOutcome } from "./ingest-flows.js";
 import { urlSegment, type DiscoveredManifest, type TraverseSkip, type SkipReason } from "./collection-import.js";
 import type { PickedFile } from "./folder-import.js";
 import type { FolderEntry } from "./folder-listing.js";
@@ -55,16 +55,7 @@ export function offersLink(scope: CreateSurfaceScope): boolean {
 /** Light validation for the "From a link" path (Archie-32e8): non-empty, http(s) scheme only. No
  *  fetch/sniff/dimension-probe preview here — that's what keeps this path cheap (addObject itself does
  *  the media-type sniff + best-effort image dimension probe once submitted; see ingest-flows.ts). */
-export function linkPathValid(url: string): boolean {
-  const trimmed = url.trim();
-  if (!trimmed) return false;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
+export { isHttpUrl as linkPathValid } from "./http-url.js";
 
 /** File → the {name, relativePath, type} shape the folder-import pure helpers read — the one place
  *  a real DOM File touches this module (a deterministic field read, not folder-walking; the actual
@@ -154,17 +145,9 @@ export async function previewManifest(url: string, signal?: AbortSignal): Promis
   const trimmed = url.trim();
   let json: unknown;
   try {
-    const resp = await fetch(trimmed, signal ? { signal } : undefined);
-    if (!resp.ok) return { status: "invalid", message: UNREACHABLE_MESSAGE };
-    // Cap enforced twice, mirroring ingest-flows.ts's newExhibitFromManifest: cheaply against a
-    // declared content-length before reading the body, then against the actual received size.
-    const declared = Number(resp.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > IIIF_MANIFEST_MAX_BYTES) return { status: "invalid", message: TOO_LARGE_MESSAGE };
-    const buf = await resp.arrayBuffer();
-    if (buf.byteLength > IIIF_MANIFEST_MAX_BYTES) return { status: "invalid", message: TOO_LARGE_MESSAGE };
-    json = JSON.parse(new TextDecoder().decode(buf));
-  } catch {
-    return { status: "invalid", message: UNREACHABLE_MESSAGE };
+    json = await fetchJsonCapped(trimmed, signal);
+  } catch (e) {
+    return { status: "invalid", message: e instanceof IiifTooLargeError ? TOO_LARGE_MESSAGE : UNREACHABLE_MESSAGE };
   }
   try {
     const plan = manifestToExhibit(json, trimmed);
@@ -378,7 +361,7 @@ export function routeCollectionPreview(preview: CollectionPreview): CollectionRo
       return { kind: "error", message: preview.message };
     case "collection":
       if (preview.result.status === "over-manifest-cap") {
-        return { kind: "over-cap", message: overCapRefusal(preview.result.manifestCount) };
+        return { kind: "over-cap", message: overCapRefusal(preview.result.manifests.length) };
       }
       return {
         kind: "collection",

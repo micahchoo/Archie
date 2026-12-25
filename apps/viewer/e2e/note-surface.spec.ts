@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { goOffline } from "./offline.js";
+import { goOffline, openFirstNote, openSheet } from "./offline.js";
 
 // Archie-dbbc (V60/V64) — one note surface.
 //
@@ -15,24 +15,6 @@ import { goOffline } from "./offline.js";
 // name catches it.
 //
 // Offline, like the rest of the suite: the sidebar note path renders from the local manifest.
-
-async function openFirstNote(page: Page) {
-  await goOffline(page);
-  await page.goto("./#/voynich");
-  await page.locator("button.object").first().click();
-  const note = page.locator("aside li button").first();
-  await expect(note).toBeVisible();
-  await note.click();
-  await expect(page.locator(".note-pop")).toBeVisible();
-  return note;
-}
-
-async function openSheet(page: Page) {
-  const expand = page.locator(".note-pop button.expand");
-  test.skip((await expand.count()) === 0, "this note has no expandable text");
-  await expand.click();
-  await expect(page.locator(".sheet")).toBeVisible();
-}
 
 test.describe("only ONE note-content element is on screen at a time (V60)", () => {
   test("with the sheet open, exactly one element renders the note's body", async ({ page }) => {
@@ -138,20 +120,9 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
   // Notes in the seed that are both expandable and media-bearing: sampler `si1` note 0 (image), the
   // sampler `sa1` / `t=240,270` cue (AV), and `voynichMediaNotes` on o5 (narrative).
   //
-  // THREE tests, because the guard is implemented THREE times, and one passing says nothing about the
-  // others. An earlier version of this comment said TWICE and named `Reader.svelte` and the AV reader.
-  // That count was wrong in the direction that hides a gap — `NarrativeReader.svelte` has the same
-  // handler, and reverting it left `note-surface.spec.ts` at 10 passed and the full suite at 137.
-  //
-  // The reason it was missed is the reason this slice exists. `grep -rn '!\[' apps/viewer/fixtures/*.ts`
-  // returned exactly two hits, both in `sampler.ts` — and the sampler is a GRID exhibit, so **no fixture
-  // anywhere could reach the narrative reader's sheet-media route.** A correct guard on a path nothing
-  // could touch, which is the category this whole slice was opened to close. The fixture that closes it
-  // is `voynichMediaNotes` (fixtures/voynich.ts), on section s2's object.
-  //
-  //   Reader.svelte          — the image reader          → "the image reader"
-  //   MediaPlayer.svelte     — the AV reader             → "the AV reader"
-  //   NarrativeReader.svelte — the narrative reader      → "the narrative reader"
+  // The guard lives once, in note-surface.svelte.ts `sheetMedia()`, but each reader wires `onmedia` to it
+  // separately (Reader, MediaPlayer, NarrativeReader), so each gets a test. `voynichMediaNotes`
+  // (fixtures/voynich.ts, on o5) exists so the narrative reader has a media note to open.
 
   /** Walk `notes` to the first that is both expandable and media-bearing, and open its sheet. */
   async function openSheetOnFirstMediaNote(page: Page, notes: Locator, where: string): Promise<void> {
@@ -206,17 +177,15 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
   });
 
   test("a media tile inside the sheet REPLACES it with the lightbox — the AV reader", async ({ page }) => {
-    // The same guard in the other implementation, reached through a TIME-RANGED note's card. Each
-    // reader clears `readingSheet` on `onmedia`; reverting any one alone leaves the others' tests
-    // green, which is why these are not parameterised away into one run.
+    // The same guard through another reader's wiring, reached through a TIME-RANGED note's card.
+    // Miswiring one reader leaves the others green, which is why these are not merged.
     await openSheetOnAMediaNote(page, "sampler", "listen with a transcript");
     expect(await openModals(page)).toEqual(["sheet"]);
     await assertLightboxReplacesSheet(page);
   });
 
   test("a media tile inside the sheet REPLACES it with the lightbox — the narrative reader", async ({ page }) => {
-    // The third implementation, and the one that was ungated until `voynichMediaNotes` existed —
-    // reverting its `readingSheet = false` left this file at 10 passed and the full suite at 137.
+    // The third wiring, ungated until `voynichMediaNotes` existed.
     //
     // The navigation is different because the narrative reader is: there is no object grid, so the way
     // to an object is to activate its BEAT. Section s2 (`voynichSections`) is o5's, which is where the

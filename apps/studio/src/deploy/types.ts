@@ -1,10 +1,8 @@
 /**
  * Contract types for the desktop "Publish to the web" flow.
  *
- * These shapes are the Wave-0 skeleton every later task consumes — the Rust
- * `#[tauri::command]`s (device flow, keyring, pack push), the JS orchestration
- * in `deploy-flows.svelte.ts`, and the `Publish.svelte` state machine all speak
- * in terms of the types declared here. They carry no runtime behavior.
+ * Shared by the Rust commands in `src-tauri/src/github`, `deploy-flows.svelte.ts`
+ * and `publish-machine.svelte.ts`; change both sides together.
  *
  * Two ratified decisions shape them (see `docs/decisions/archie.md`):
  *  - **Q-12** — the desktop GitHub session token persists in the OS keyring
@@ -27,13 +25,13 @@
  * for the token — it is not the human-visible `userCode`.
  */
 export type DeviceStart = {
-  /** The 6-digit code the scholar enters at `verificationUri`. */
+  /** The code the scholar enters at `verificationUri` (e.g. `WDJB-MJHT`). */
   userCode: string;
   /** Where the scholar enters `userCode` (e.g. `https://github.com/login/device`). */
   verificationUri: string;
   /** Opaque handle passed back to poll for the token; never shown to the user. */
   deviceCode: string;
-  /** Seconds to wait between polls (GitHub's floor; `slow-down` bumps it). */
+  /** Seconds to wait between polls (GitHub's floor; a `slow_down` response widens it in Rust). */
   interval: number;
   /** Seconds until `deviceCode` expires and polling must stop. */
   expiresIn: number;
@@ -48,20 +46,16 @@ export type DevicePollResult = { token: string };
 
 /**
  * A typed deploy failure the author (or caller) can act on. `kind` distinguishes
- * the recoverable poll states (`auth-pending`, `slow-down`) from terminal auth
- * outcomes (`expired`, `denied`, `device-flow-disabled`), transport problems
- * (`network`, `rate-limited`), and the two deploy-stage failures (`push` for the
- * git2 pack push, `gh` for a GitHub REST call). No token field — safe to log.
+ * terminal auth outcomes (`expired`, `denied`, `device-flow-disabled`), transport
+ * problems (`network`), a failed git2 pack push (`push`), and a GitHub response
+ * that refused the request (`gh`). No token field — safe to log.
  */
 export type DeployError = {
   kind:
-    | "auth-pending"
-    | "slow-down"
     | "expired"
     | "denied"
     | "device-flow-disabled"
     | "network"
-    | "rate-limited"
     | "push"
     | "gh";
   message: string;
@@ -84,7 +78,7 @@ export type DeploySession = {
 
 /**
  * Where a publish lands. `branch` is fixed to `gh-pages` to match the engine
- * default (`ghpages.ts:57-64` `GitHubTarget`). Deliberately the `GitHubTarget`
+ * default (`GitHubTarget` in render-core's `ghpages.ts`). Deliberately the `GitHubTarget`
  * shape **minus its token** — a `DeployTarget` is safe to persist as a
  * remembered target and to log; the token lives only in {@link DeploySession}.
  */
@@ -97,15 +91,12 @@ export type DeployTarget = {
 /**
  * Coarse deploy progress for the UI. `staging`/`pushing` are the git2 pack-push
  * phases (Q-13); `creating-repo`/`enabling-pages` are the token-agnostic REST
- * steps; `pages-building` is GitHub's own build after the push lands. `detail`
- * carries a short human label (e.g. a filename or count) — never a token.
+ * steps.
  */
 export type DeployProgress = {
   phase:
     | "creating-repo"
     | "staging"
     | "pushing"
-    | "enabling-pages"
-    | "pages-building";
-  detail?: string;
+    | "enabling-pages";
 };

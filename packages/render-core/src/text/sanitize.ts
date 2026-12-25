@@ -1,9 +1,10 @@
 // Body sanitization (CONTEXT named cut §151 — XSS). Note bodies may carry user-authored
 // HTML/markdown; render them THROUGH this. DOMPurify with the html profile strips scripts,
 // event-handler attributes, and javascript: URLs while keeping safe formatting. Donor:
-// field-studio sanitizeSvg/sanitizeIIIFResource. Uses the ambient window (browser, or happy-dom
-// in tests). Framework-agnostic (no Svelte dependency) — the publish static-pages path documents
-// this same pipeline, so it belongs in @render/core, not @render/svelte.
+// field-studio sanitizeSvg/sanitizeIIIFResource. In a browser it uses the ambient window;
+// under Node isomorphic-dompurify supplies its own jsdom window. Framework-agnostic (no Svelte
+// dependency) — the publish static-pages path documents this same pipeline, so it belongs in
+// @render/core, not @render/svelte.
 
 import DOMPurify from "isomorphic-dompurify";
 import snarkdown from "snarkdown";

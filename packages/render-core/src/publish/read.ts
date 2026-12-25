@@ -10,7 +10,7 @@ import type { W3CAnnotation } from "../wadm/types.js";
 import type { PortableExhibit } from "./portable.js";
 import { NotAnArchieLibraryError, classifyArchieMarker, type ArchieMarker } from "./marker.js";
 import { SCHEMA_VERSION } from "../migrate/migrate.js";
-import { TREE_MIGRATIONS, treeMigrationsSince, migrateTreeDoc, migrationGapMessage, type TreeMigrationGap } from "../migrate/tree.js";
+import { TREE_MIGRATIONS, treeMigrationsSince, migrateTreeDoc, migrationGapMessage } from "../migrate/tree.js";
 
 /** The narrow read-only byte seam both real sources satisfy — fs-walk over an opened Filesystem, or
  *  HTTP `fetch` over `${BASE}/published`. Tree-relative paths (`"voynich/manifest.json"`). NOT a
@@ -135,10 +135,9 @@ export async function migratedFsJsonSource(fs: Filesystem): Promise<JsonSource> 
   const from = typeof marker?.version === "number" && Number.isFinite(marker.version) ? marker.version : SCHEMA_VERSION;
   if (from >= SCHEMA_VERSION) return src;
   // An UNCOVERABLE gap here is a real library the reader cannot open, NOT a bypassed gate — because
-  // several readers on this seam legitimately run ungated: `loadPortableGallery` and
-  // `readPublishedExhibit` are called on a tree whose marker was checked elsewhere (openArchieLibrary)
-  // or, for Studio's own preview, never needed checking. So raise the SAME friendly error the gate
-  // would have raised, not `migratingJsonSource`'s internal invariant throw.
+  // the readers on this seam legitimately run ungated: `loadPortableGallery` and `loadPortableExhibit`
+  // are called on a tree whose marker was checked elsewhere (openArchieLibrary). So raise the SAME
+  // friendly error the gate would have raised, not `migratingJsonSource`'s internal invariant throw.
   const resolved = treeMigrationsSince(from, SCHEMA_VERSION);
   if (!resolved.ok) throw new NotAnArchieLibraryError(migrationGapMessage(from, resolved.gap));
   return migratingJsonSource(src, from);
@@ -230,10 +229,9 @@ export async function assertArchieTreeMarker(
       case "older-gap":
         // OLDER tree — accepted iff the registry can actually carry it forward (Archie-69f9); a GAP is
         // refused (tldraw's rule, `StoreSchema.mjs:108`, "Incompatible schema?") — coverage is total or
-        // it is a refusal, which is what makes accepting an old version safe at all. The classifier's
-        // `gap` is the planner's TreeMigrationGap; the caller wraps its source with
-        // `migratingJsonSource(src, marker.version)`.
-        throw new NotAnArchieLibraryError(migrationGapMessage(verdict.version, verdict.gap as TreeMigrationGap));
+        // it is a refusal, which is what makes accepting an old version safe at all. The caller wraps
+        // its source with `migratingJsonSource(src, marker.version)`.
+        throw new NotAnArchieLibraryError(migrationGapMessage(verdict.version, verdict.gap));
       case "older-migratable":
       case "current":
         break; // accepted — return the marker below
@@ -266,6 +264,14 @@ export async function readExhibitTree(src: JsonSource, slug: string, transform?:
     incomplete = true;
     console.warn(`readExhibitTree(${slug}): an authored layer failed to load — rendering partial (${path})`, e);
   };
+  const readPageItems = async (path: string): Promise<W3CAnnotation[]> => {
+    try {
+      return (await src.getOptional<{ items?: W3CAnnotation[] }>(path))?.items ?? [];
+    } catch (e) {
+      onOptionalFail(path, e);
+      return [];
+    }
+  };
 
   let readings: Reading[] = [];
   try {
@@ -292,32 +298,14 @@ export async function readExhibitTree(src: JsonSource, slug: string, transform?:
       objects0.map(async (obj) => {
         // Base sidecar fallback: was `src.get` (a 404 aborted the WHOLE exhibit — Issue 23). Now optional:
         // an absent sidecar → this object simply has no base notes; a FAILED read → partial flag, not abort.
-        let baseItems = inline.byObject[obj.id];
-        if (baseItems === undefined) {
-          const p = `${slug}/canvas/${obj.id}/annotations.json`;
-          try {
-            baseItems = (await src.getOptional<{ items?: W3CAnnotation[] }>(p))?.items ?? [];
-          } catch (e) {
-            onOptionalFail(p, e);
-            baseItems = [];
-          }
-        }
+        const baseItems = inline.byObject[obj.id] ?? (await readPageItems(`${slug}/canvas/${obj.id}/annotations.json`));
         annotationsByObject[obj.id] = transform ? await Promise.all(baseItems.map((n) => transform.note(n))) : baseItems;
         if (readings.length > 0) {
           const inlinePer = inline.readingByObject[obj.id] ?? {};
           const perReading: Record<string, W3CAnnotation[]> = {};
           await Promise.all(
             readings.map(async (r) => {
-              let items = inlinePer[r.id];
-              if (items === undefined) {
-                const p = `${slug}/canvas/${obj.id}/annotations-${r.id}.json`;
-                try {
-                  items = (await src.getOptional<{ items?: W3CAnnotation[] }>(p))?.items ?? [];
-                } catch (e) {
-                  onOptionalFail(p, e);
-                  items = [];
-                }
-              }
+              const items = inlinePer[r.id] ?? (await readPageItems(`${slug}/canvas/${obj.id}/annotations-${r.id}.json`));
               perReading[r.id] = transform ? await Promise.all(items.map((n) => transform.note(n))) : items;
             }),
           );

@@ -89,7 +89,7 @@ describe("fieldTargetValue / parseFieldTargetValue — the dropdown value encodi
   });
 });
 
-describe("dctermsFieldOptions — the Dublin Core run of the dropdown (was MetadataImport.DC_OPTIONS)", () => {
+describe("dctermsFieldOptions — the Dublin Core run of the dropdown", () => {
   it("offers every DCTERMS property EXCEPT the ones a native field already covers", () => {
     const offered = dctermsFieldOptions().map((p) => p.property);
     expect(offered).not.toContain("dcterms:title"); // "Title" means native:label

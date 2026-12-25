@@ -229,7 +229,7 @@ Author all copy in **curator voice** (name the action + what it produces; no med
 >   forest-green is the established normal, so the amber-rescue was NOT applied (a raw WCAG check would
 >   wrongly flip *every* frame to amber). A surface-aware amber rescue is a TODO in viewer `frameColour`.
 > - **7e1f AV frame:** image/OSD only (the frame is an OSD-container overlay; AV is MediaPlayer, not OSD).
->   AV coverage *detection* exists (`temporalCoverage`) but no AV frame render.
+>   There is no AV coverage detection and no AV frame render.
 > - **ea50 scope:** the visual MediaPicker cites THIS exhibit's notes by image (the resolvable +
 >   thumbnail-bearing set; `LinkTarget` resolves exhibits + notes only, not objects). ⌘K stays the
 >   cross-exhibit text path. The NarrativeEditor "from a note" `<select>` was left as-is (works), not

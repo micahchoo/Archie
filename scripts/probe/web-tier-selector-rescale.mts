@@ -29,20 +29,19 @@
 //
 // Run:  cd apps/viewer && pnpm exec vite-node ../../scripts/probe/web-tier-selector-rescale.mts --port 4488
 //       …            same, plus --no-rescale        (must FAIL)
-import { createServer } from "node:http";
-import { readFile, readdir, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import path from "node:path";
+import { NodeFilesystem } from "@render/core/node";
 import {
-  MemoryFilesystem, publishLibrary, collectFiles, appendNew, asClientId, asLibraryId, asExhibitId, asObjectId,
-  type AnnotationLog, type Library, type FsDirectory, type SelectorScale,
+  publishLibrary, appendNew, asClientId, asLibraryId, asExhibitId, asObjectId,
+  type AnnotationLog, type Library, type SelectorScale,
 } from "@render/core";
+import { createChecklist } from "../lib/checklist.mjs";
 import { launchBrowser } from "../lib/driver.mjs";
-
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const EMBED_DIST = path.join(REPO, "packages/archie-viewer/dist");
+import { serve, sr, q } from "../lib/published-tree.mjs";
+import { embedBundle } from "../lib/embed-bundle.js";
 
 const NO_RESCALE = process.argv.includes("--no-rescale");
 const portArg = process.argv.indexOf("--port");
@@ -66,11 +65,12 @@ const TOL = 0.015;
 const SLUG = "tier";
 const ASSET = "plate.png";
 
-const results: { ok: boolean; label: string; detail: string }[] = [];
-const record = (ok: boolean, label: string, detail: string): void => {
-  results.push({ ok, label, detail });
-  console.log(`${ok ? "PASS" : "FAIL"}  ${label} — ${detail}`);
-};
+const { check: record, finish } = createChecklist({
+  onExit: ({ failed, passed, total }) => {
+    console.log(`\nRESULT: ${failed.length === 0 ? "PASS" : "FAIL"}  (${passed}/${total})  [${NO_RESCALE ? "--no-rescale (MUST FAIL)" : "rescale ON"}]`);
+    process.exit(failed.length === 0 ? 0 : 1);
+  },
+});
 
 // ------------------------------------------------------------------ a real PNG, drawn in Node
 /**
@@ -152,54 +152,6 @@ function buildLog(): AnnotationLog {
   return log;
 }
 
-/** The embed bundle, exactly as `packages/archie-viewer/dist` holds it. */
-async function embedBundle(): Promise<Map<string, string | ArrayBuffer | Blob>> {
-  const out = new Map<string, string | ArrayBuffer | Blob>();
-  for (const name of await readdir(EMBED_DIST)) {
-    if (name.endsWith(".js")) out.set(name, await readFile(path.join(EMBED_DIST, name), "utf8"));
-  }
-  if (out.size === 0) throw new Error(`${EMBED_DIST} holds no .js — build the embed first`);
-  return out;
-}
-
-async function writeTreeToDisk(root: FsDirectory, dir: string): Promise<void> {
-  const files = await collectFiles(root);
-  for (const [rel, content] of Object.entries(files)) {
-    const file = path.join(dir, rel);
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, "text" in content ? content.text : Buffer.from(content.base64, "base64"));
-  }
-}
-
-// ------------------------------------------------------------------ a bare static server
-const MIME: Record<string, string> = {
-  ".html": "text/html", ".js": "text/javascript", ".json": "application/json",
-  ".png": "image/png", ".webp": "image/webp", ".txt": "text/plain", ".xml": "application/xml", ".css": "text/css",
-};
-function serve(rootDir: string, port: number): Promise<() => Promise<void>> {
-  const server = createServer(async (req, res) => {
-    let rel = decodeURIComponent((req.url ?? "/").split("?")[0]!);
-    if (rel.endsWith("/")) rel += "index.html";
-    const file = path.join(rootDir, rel);
-    if (!file.startsWith(rootDir)) { res.writeHead(403).end(); return; }
-    try {
-      // READ FIRST, then head. `res.writeHead(...).end(await readFile(f))` evaluates the head before
-      // the read, so a missing file sends 200 and then throws ERR_HTTP_HEADERS_SENT from the catch.
-      const buf = await readFile(file);
-      res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream" }).end(buf);
-    } catch {
-      res.writeHead(404, { "content-type": "text/plain" }).end("not found");
-    }
-  });
-  return new Promise((resolve, reject) => {
-    server.once("error", reject); // a taken port FAILS the run — never drive someone else's build
-    server.listen(port, "127.0.0.1", () => resolve(() => new Promise<void>((r) => server.close(() => r()))));
-  });
-}
-
-const sr = "document.querySelector('archie-viewer')?.shadowRoot";
-const q = (sel: string) => `${sr}?.querySelectorAll(${JSON.stringify(sel)}).length ?? 0`;
-
 async function main(): Promise<void> {
   const bytes = png(SERVED.width, SERVED.height, {
     // The marker as the SERVED image carries it — the master's square, downscaled by the tier. This is
@@ -208,7 +160,8 @@ async function main(): Promise<void> {
     w: Math.round(REGION.w * SCALE.sx), h: Math.round(REGION.h * SCALE.sy),
   });
   const log = buildLog();
-  const fs = new MemoryFilesystem();
+  const dir = await mkdtemp(path.join(tmpdir(), "archie-tier-drive-"));
+  const fs = new NodeFilesystem(dir);
   const bundle = await embedBundle();
   const result = await publishLibrary(fs, library, () => log, {
     baseUrl: BASE,
@@ -219,9 +172,6 @@ async function main(): Promise<void> {
   });
   record(result.unscaledSelectors.length === 0, "every selector in the tree was scalable",
     result.unscaledSelectors.length === 0 ? "0 unscaled" : JSON.stringify(result.unscaledSelectors));
-
-  const dir = await mkdtemp(path.join(tmpdir(), "archie-tier-drive-"));
-  await writeTreeToDisk(await fs.root(), dir);
 
   // Read the published coordinates off the ARTIFACT, before any browser is involved. A wrong number
   // here and a browser assertion would be measuring the same mistake twice.
@@ -309,9 +259,7 @@ async function main(): Promise<void> {
     else await rm(dir, { recursive: true, force: true });
   }
 
-  const failed = results.filter((r) => !r.ok);
-  console.log(`\nRESULT: ${failed.length === 0 ? "PASS" : "FAIL"}  (${results.length - failed.length}/${results.length})  [${NO_RESCALE ? "--no-rescale (MUST FAIL)" : "rescale ON"}]`);
-  process.exit(failed.length === 0 ? 0 : 1);
+  await finish();
 }
 
 await main();

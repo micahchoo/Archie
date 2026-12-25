@@ -7,7 +7,7 @@
 //              the repo and it is the probe's).
 //
 // Publish-time rather than ingest-time is the ticket's own decision, and it rests on a code fact it
-// verified: originals are retained at ingest (`ingest-flows.ts:522` saveOriginalFile →
+// verified: originals are retained at ingest (`saveOriginalFile` in `ingest-flows.ts` →
 // `assets-original/`), so a web tier is always re-derivable and never a one-way door.
 //
 // SHAPE — why this file is mostly pure. The DECISIONS (which transform applies to a MIME, what the
@@ -18,29 +18,14 @@
 // `bake-async.ts`: the dimension math lives in a headless core module, only the encode is in the DOM.
 //
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-// CLOSED 2026-07-27 — WAS A BLOCKER: ANNOTATION GEOMETRY IS IMAGE-PIXEL SPACE, AND THE WEB TIER
-// MOVES IT.
-//
-// The defect, for the record, because the shape recurs: notes are stored as absolute pixels against
-// the published master — `xywh=pixel:x,y,w,h` (`spine/serialize.test.ts:20`) or an SvgSelector
-// polygon in the same space — and the viewer maps them with OSD's `viewport.imageToViewportRectangle`
-// off the LOADED image's content size (`render-mount/src/read-overlay.ts:295`, `mount.ts:233`,
-// `mount.ts:405` `item.getContentSize()`). Nothing rescaled a selector between the canvas dimensions
-// in the manifest and the image actually served, so a 6000 px master published at 2400 px put every
-// region 2.5x out of place.
-//
-// THE FIX, and why it lands where it does. `projectLibraryForTier` already computed the served
-// dimensions purely (`fitWithin`, below) before any encode ran, so it already KNEW the factor — the
-// only missing piece was a seam to hand it to the writer. `publishLibrary` now takes
-// `scaleSelectors(slug, objectId)` (`render-core/src/publish/site.ts`) and moves the CONSUMER
-// PROJECTION with the image: the per-canvas heads pages and the manifest's Range `start`. The
-// authored log and the `annotations/history/` sidecar are untouched, exactly like `rebaseCanvasId`,
-// so a load→publish round trip rescales from canonical rather than compounding.
-//
-// This engine supplies the factor from `rescaled` (`publish-flows.svelte.ts` `tierRun`), so the
-// report that USED to be a warning about misplacement is now the input that prevents it. Note what
-// stays true: `rescaled` remains worth surfacing — an author is entitled to know their 6000 px plate
-// ships at 2400 px — it just no longer means "your notes are wrong".
+// ANNOTATION GEOMETRY IS IMAGE-PIXEL SPACE. Notes store absolute pixels against the authored master
+// (`xywh=pixel:x,y,w,h`, or an SvgSelector polygon in the same space), and the viewer maps them through
+// the LOADED image's content size (OSD `viewport.imageToViewportRectangle`, render-mount's
+// `overlay-core.ts` / `fitbounds.ts`). The web tier shrinks that image, so `rescaled` supplies the factor
+// (`publish-flows.svelte.ts` `tierRun`) and `publishLibrary`'s `scaleSelectors` moves the CONSUMER
+// PROJECTION with it: the per-canvas heads pages and the manifest's Range `start`. The authored log and
+// the `annotations/history/` sidecar are untouched, so a load→publish round trip rescales from canonical
+// rather than compounding.
 //
 // STILL FENCED (see `unscaledSelectors` in the publish result, surfaced by `warnTier`): a selector
 // the scaler cannot move EXACTLY — an `<path>`, or any SVG carrying a `transform` — ships in the
@@ -49,9 +34,9 @@
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 //
 // AUDIO — assessed against the browser-compat data on 2026-07-27, not from memory, and the ticket's
-// premise turned out to be out of date. See `audioEncodeAvailable` for the matrix and the one thing
-// still missing.
-import { fitWithin, type AObject, type Library, type SelectorScale } from "@render/core";
+// premise turned out to be out of date. See `TierEncoders.encodeAudio` for the matrix and the one
+// thing still missing.
+import { ASSET_PREFIX, THUMB_PREFIX, fitWithin, type AObject, type Library, type SelectorScale } from "@render/core";
 import { WEB_TIER, WEB_TIER_OPUS_KBPS, type QualityTier } from "./archive-probe.js";
 import { inferredMime } from "./folder-import.js";
 // The profile's TYPE comes from the neutral contract (`video-profiles.ts`, which imports nothing),
@@ -238,12 +223,9 @@ export function tierNameMap(assets: readonly { name: string; format?: string }[]
 // The library projection (pure)
 // ---------------------------------------------------------------------------------------------
 
-const ASSET_PREFIX = "/assets/";
-const THUMB_PREFIX = "/assets-thumb/";
-
 /** An object whose published pixel space is not the authored one.
  *
- *  TWO JOBS, and the second one is what closed this file's former blocker:
+ *  TWO JOBS:
  *  1. REPORTING — an author is entitled to know their 6000 px plate ships at 2400 px
  *     (`publish-flows` surfaces the count).
  *  2. The INPUT to `publishLibrary`'s `scaleSelectors`, which moves every annotation selector and
@@ -254,15 +236,13 @@ export interface TierRescale {
   objectId: string;
   from: { width: number; height: number };
   to: { width: number; height: number };
-  /** Linear factor, `to.width / from.width`. < 1 for every downscale. */
-  scale: number;
 }
 
 /** A rescale as the per-axis factor the selector rescaler takes.
  *
  *  Both axes, separately, deliberately: `fitWithin` rounds each dimension independently, so a
  *  "uniform" downscale is very nearly — but not exactly — uniform (6000x4001 → 2400x1600 gives
- *  sx 0.4000 and sy 0.39990). Collapsing to the single `scale` above would put a tall region a
+ *  sx 0.4000 and sy 0.39990). Collapsing to one factor would put a tall region a
  *  fraction of a pixel out on the long axis for no reason. */
 export const selectorScaleOf = (r: TierRescale): SelectorScale => ({
   sx: r.to.width / r.from.width,
@@ -282,11 +262,10 @@ export interface TierProjection {
 /**
  * Rewrite the library so the published tree is INTERNALLY CONSISTENT under `tier`.
  *
- * The naming chain this has to keep honest, read out of `publish/site.ts` rather than assumed:
- * site.ts takes `name = o.source.slice("/assets/".length)` (`:514`), calls `getAsset(slug, name)`
- * (`:515`), writes the bytes to `{slug}/assets/{name}` (`:523`), and points the manifest at
- * `{base}{slug}/assets/{name}` (`:527`). The baked thumbnail uses the SAME `name` in
- * `{slug}/assets-thumb/` (`:545`, `:549`). So the file name in the published tree is a pure function
+ * The naming chain this has to keep honest, read out of publishLibrary's asset pass in `publish/site.ts`:
+ * it takes `name = o.source.slice("/assets/".length)`, calls `getAsset(slug, name)`, writes the bytes
+ * to `{slug}/assets/{name}`, and points the manifest at `{base}{slug}/assets/{name}`. The baked
+ * thumbnail uses the SAME `name` in `{slug}/assets-thumb/`. So the file name in the published tree is a pure function
  * of the model's `source`, and the ONLY way to publish `folio.webp` without editing render-core is to
  * hand render-core a model that already says `folio.webp` — which is what this does. `getAsset` then
  * maps back through `stored`.
@@ -323,7 +302,7 @@ export function projectLibraryForTier(lib: Library, tier: QualityTier, caps: Tie
         if (to.width !== o.width || to.height !== o.height) {
           next.width = to.width;
           next.height = to.height;
-          rescaled.push({ slug: ex.slug, objectId: String(o.id), from: { width: o.width, height: o.height }, to, scale: to.width / o.width });
+          rescaled.push({ slug: ex.slug, objectId: String(o.id), from: { width: o.width, height: o.height }, to });
         }
       }
       return next;
@@ -334,49 +313,42 @@ export function projectLibraryForTier(lib: Library, tier: QualityTier, caps: Tie
 }
 
 // ---------------------------------------------------------------------------------------------
-// Capability probes + the injected encode
+// The injected encode
 // ---------------------------------------------------------------------------------------------
-
-/**
- * Can this platform encode Opus at all?
- *
- * THE MATRIX, read from `mdn/browser-compat-data` `api/AudioEncoder.json` on 2026-07-27 (fetched, not
- * recalled). Archie-4b0a's premise — "WebCodecs AudioEncoder is Chromium-only" — is OUT OF DATE:
- *
- *   | path                                  | Chrome | Firefox | Safari | faster than realtime? | container? |
- *   |---------------------------------------|--------|---------|--------|-----------------------|------------|
- *   | WebCodecs `AudioEncoder`              | 94     | 130     | 26     | YES                   | NO         |
- *   | `MediaRecorder` audio/webm;codecs=opus| yes    | yes     | no     | **NO**                | yes (WebM) |
- *
- * MediaRecorder is not a publish-time transcoder and the reason is structural, not a quirk:
- * `createMediaStreamDestination` is defined on `AudioContext`, NOT on `BaseAudioContext`
- * (webaudio spec `#dom-audiocontext-createmediastreamdestination`; BCD `api/AudioContext.json`), so an
- * `OfflineAudioContext` — the only thing that renders faster than realtime — cannot feed a
- * MediaRecorder. Transcoding a 90-minute oral history would take 90 minutes of wall clock during a
- * publish. That rules it out regardless of its better container story.
- *
- * WHAT IS STILL MISSING, and why no encoder is wired today: WebCodecs is codecs WITHOUT containers.
- * `AudioEncoder` hands back `EncodedAudioChunk`s — raw Opus packets — and something must mux them
- * into Ogg (RFC 7845 OpusHead/OpusTags + Ogg pages) or WebM before a browser will play the file.
- * This repo has no muxer and no dependency that provides one, and a muxer written blind is exactly
- * the artifact this repo's rules say not to trust: unit tests would prove it COMPILED, never that the
- * bytes decode. So the seam is here, the probe is honest, and until a muxer lands with a real-browser
- * decode check, every audio asset at the web tier takes the COUNTED archival passthrough below.
- *
- * The probe is the runtime authority — it is what covers the platform the table cannot speak for
- * (Tauri's WebKitGTK webview, which is not any of the three rows above).
- */
-export function audioEncodeAvailable(): boolean {
-  return typeof (globalThis as { AudioEncoder?: unknown }).AudioEncoder === "function";
-}
 
 /** The one impure step, injected. Absent member = "this platform cannot", which `applyTier` turns
  *  into a counted archival passthrough rather than a failed publish. */
 export interface TierEncoders {
   /** Re-encode to WebP, longer edge capped to `maxDim` (aspect-preserving, downscale-only). */
   encodeImage?: (src: Blob, maxDim: number, quality: number) => Promise<Blob>;
-  /** Re-encode to Opus at `kbps`, in a playable container. Nothing supplies this yet — see
-   *  `audioEncodeAvailable`. */
+  /**
+   * Re-encode to Opus at `kbps`, in a playable container.
+   *
+   * Why nothing supplies an Opus encoder yet.
+   *
+   * THE MATRIX, read from `mdn/browser-compat-data` `api/AudioEncoder.json` on 2026-07-27 (fetched, not
+   * recalled). Archie-4b0a's premise — "WebCodecs AudioEncoder is Chromium-only" — is OUT OF DATE:
+   *
+   *   | path                                  | Chrome | Firefox | Safari | faster than realtime? | container? |
+   *   |---------------------------------------|--------|---------|--------|-----------------------|------------|
+   *   | WebCodecs `AudioEncoder`              | 94     | 130     | 26     | YES                   | NO         |
+   *   | `MediaRecorder` audio/webm;codecs=opus| yes    | yes     | no     | **NO**                | yes (WebM) |
+   *
+   * MediaRecorder is not a publish-time transcoder and the reason is structural, not a quirk:
+   * `createMediaStreamDestination` is defined on `AudioContext`, NOT on `BaseAudioContext`
+   * (webaudio spec `#dom-audiocontext-createmediastreamdestination`; BCD `api/AudioContext.json`), so an
+   * `OfflineAudioContext` — the only thing that renders faster than realtime — cannot feed a
+   * MediaRecorder. Transcoding a 90-minute oral history would take 90 minutes of wall clock during a
+   * publish. That rules it out regardless of its better container story.
+   *
+   * WHAT IS STILL MISSING: WebCodecs is codecs WITHOUT containers. `AudioEncoder` hands back
+   * `EncodedAudioChunk`s — raw Opus packets — and something must mux them into Ogg (RFC 7845
+   * OpusHead/OpusTags + Ogg pages) or WebM before a browser will play the file. This repo has no muxer
+   * and no dependency that provides one, and a muxer written blind is exactly the artifact this repo's
+   * rules say not to trust: unit tests would prove it COMPILED, never that the bytes decode. Until a
+   * muxer lands with a real-browser decode check, every audio asset at the web tier takes the COUNTED
+   * archival passthrough below.
+   */
   encodeAudio?: (src: Blob, kbps: number) => Promise<Blob>;
   /** Re-encode one video to `target`. Supplied by `publish-flows` from whichever path the platform
    *  has: the ffmpeg sidecar on desktop, mediabunny/WebCodecs in Chromium, neither elsewhere.
@@ -428,14 +400,6 @@ export function resetTierFallbacks(): void {
   for (const k of Object.keys(counts) as TierFallbackReason[]) counts[k] = 0;
 }
 
-export interface TierBytes {
-  bytes: Blob;
-  /** The MIME actually shipped — the decision's when the encode ran, the SOURCE's when it fell back. */
-  mime: string;
-  /** True when the bytes are the untouched archival ones despite a re-encoding decision. */
-  fellBack: boolean;
-}
-
 /**
  * Apply a decision to one asset's bytes.
  *
@@ -453,8 +417,8 @@ export interface TierBytes {
  * lost to one bad file). The SYSTEMATIC case, a platform with no encoder at all, does not reach here
  * — `TierCaps` turns it into a clean archival passthrough, name and MIME included.
  */
-export async function applyTier(src: Blob, decision: TierDecision, enc: TierEncoders, srcMime: string): Promise<TierBytes> {
-  const fall = (reason: TierFallbackReason): TierBytes => {
+export async function applyTier(src: Blob, decision: TierDecision, enc: TierEncoders): Promise<Blob> {
+  const fall = (reason: TierFallbackReason): Blob => {
     counts[reason]++;
     // TWO counters for video, deliberately, because they answer to different readers — and it is done
     // HERE so both routes are covered by one line: the DECIDED degradation (no encoder on this
@@ -465,18 +429,18 @@ export async function applyTier(src: Blob, decision: TierDecision, enc: TierEnco
     // caller. Counting only locally would leave `videoSkipCount()` reading zero while gigabytes of
     // originals shipped, which is exactly the invisibility it exists to prevent.
     if (reason === "no-video-encoder" || reason === "video-encode-failed") noteVideoSkipped();
-    return { bytes: src, mime: srcMime, fellBack: true };
+    return src;
   };
   // A passthrough the tier CHOSE (archival, SVG/GIF) is not a fallback. A passthrough it was
   // FORCED into carries `degraded` and is counted here — that is the "never silent" half of the
   // contract, and counting it at the decision's edge keeps one counter for both routes.
   if (decision.action === "passthrough") {
-    return decision.degraded ? fall(decision.degraded) : { bytes: src, mime: decision.mime, fellBack: false };
+    return decision.degraded ? fall(decision.degraded) : src;
   }
   if (decision.action === "image-webp") {
     if (!enc.encodeImage) return fall("no-image-encoder");
     try {
-      return { bytes: await enc.encodeImage(src, WEB_TIER.maxDim, WEB_TIER.quality), mime: decision.mime, fellBack: false };
+      return await enc.encodeImage(src, WEB_TIER.maxDim, WEB_TIER.quality);
     } catch {
       return fall("image-encode-failed");
     }
@@ -484,14 +448,14 @@ export async function applyTier(src: Blob, decision: TierDecision, enc: TierEnco
   if (decision.action === "video-transcode") {
     if (!enc.encodeVideo || !enc.videoTarget) return fall("no-video-encoder");
     try {
-      return { bytes: await enc.encodeVideo(src, enc.videoTarget), mime: decision.mime, fellBack: false };
+      return await enc.encodeVideo(src, enc.videoTarget);
     } catch {
       return fall("video-encode-failed");
     }
   }
   if (!enc.encodeAudio) return fall("no-audio-encoder");
   try {
-    return { bytes: await enc.encodeAudio(src, WEB_TIER_OPUS_KBPS), mime: decision.mime, fellBack: false };
+    return await enc.encodeAudio(src, WEB_TIER_OPUS_KBPS);
   } catch {
     return fall("audio-encode-failed");
   }

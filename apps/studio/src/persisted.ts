@@ -1,13 +1,5 @@
-// The try{localStorage}catch{} idiom, extracted (Archie-3148). Before this module, the same shape —
-// read/write localStorage, swallow private-mode/quota-denied errors, degrade to a documented default —
-// was independently re-derived in canvas-first-use.ts, feature-flags.ts, import-freshness.ts,
-// view-prefs.svelte.ts, deploy/deploy-flows.svelte.ts, binding.ts, and writer-lock.svelte.ts, in three
-// recurring shapes: a bare boolean flag, an enum-like string with a fallback, and a JSON blob (often
-// keyed by an id). This module gives each shape ONE implementation.
-//
-// These are behavior-NEUTRAL extractions: every caller keeps its own default/denied semantics (what a
-// missing or unreadable key resolves to). App.svelte's own copies (FIRST_ADD_KEY, IDENTITY_KEY,
-// archie.lastPlace.v1, …) are OUT of scope here — Issue-18 territory, not this ticket.
+// Tolerant localStorage access: a private-mode, disabled or quota-denied store degrades to the caller's
+// default instead of throwing. Three shapes: boolean flag, closed-set string, JSON blob (Archie-3148).
 
 /** Read a key; `null` on absent OR any access failure (quota denied, private mode, disabled storage). */
 export function safeGet(key: string): string | null {
@@ -74,7 +66,7 @@ export function persistedString<T extends string>(
 /**
  * Tolerant JSON read: absent, storage-denied, malformed JSON, or (when `isValid` is supplied) a
  * wrong-shaped value all collapse to `null` — never throws. Omit `isValid` to get the "trust the parse"
- * behavior some existing call sites (deploy-flows' rememberedTarget) already had — they never validated
+ * behavior some existing call sites (remembered.ts' rememberedTarget) already had — they never validated
  * shape, only tolerated absence/corruption, and this preserves that exactly rather than tightening it.
  * This is app-local convenience state, not render-core's corrupt-vs-empty contract
  * (render-core-data-integrity.md) — "corrupt" and "never written" are deliberately NOT distinguished

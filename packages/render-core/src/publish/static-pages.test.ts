@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { publishLibrary } from "./site.js";
 import { exhibitPageHtml, libraryPageHtml, viewerShellHtml, treeViewerBase } from "./static-pages.js";
 import { MemoryFilesystem } from "../fs/memory.js";
+import { readText } from "../fs/test-read.js";
 import { appendNew, appendEdit, appendDelete } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import type { Library } from "../model/model.js";
@@ -53,13 +54,6 @@ function fixture() {
   return { library, getLog: (id: string) => logs[id] ?? [], l1, l2, l3 };
 }
 
-async function readText(fs: MemoryFilesystem, path: string[]): Promise<string> {
-  let dir = await fs.root();
-  for (const seg of path.slice(0, -1)) dir = await dir.getDirectory(seg);
-  const file = await dir.getFile(path[path.length - 1]!);
-  return new TextDecoder().decode(await file.readable());
-}
-
 async function publishToMem(opts: Record<string, unknown> = {}) {
   const { library, getLog, l1, l2, l3 } = fixture();
   const fs = new MemoryFilesystem();
@@ -68,12 +62,11 @@ async function publishToMem(opts: Record<string, unknown> = {}) {
 }
 
 describe("static pages — the self-describing artifact (ADR-0014, frozen contract)", () => {
-  it("emits index.html, {slug}/index.html for every exhibit, and sitemap.txt", async () => {
+  it("emits index.html and {slug}/index.html for every exhibit", async () => {
     const { fs } = await publishToMem();
     expect(await readText(fs, ["index.html"])).toContain("The Library");
     expect(await readText(fs, ["a", "index.html"])).toContain("Exhibit Alpha");
     expect(await readText(fs, ["b", "index.html"])).toContain("Exhibit Beta");
-    expect(await readText(fs, ["sitemap.txt"])).toBeTruthy();
   });
 
   it("anchors EVERY head note — base, reading-scoped, and non-canvas targets — as note-<logicalId>", async () => {

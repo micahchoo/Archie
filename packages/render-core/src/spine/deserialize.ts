@@ -11,7 +11,6 @@ import {
   ARCHIE_SECTION,
   ARCHIE_EMPHASIS,
   ARCHIE_WHOLE_OBJECT,
-  ARCHIE_GEO,
   ARCHIE_REV,
   ARCHIE_PARENT,
   ARCHIE_MERGE_PARENTS,
@@ -19,9 +18,10 @@ import {
   ARCHIE_LAST_EDITOR,
   ARCHIE_DELETED,
 } from "../wadm/types.js";
-import type { AnnotationLog, AnnotationRecord, GeoAnchor, W3CAnnotation, W3CAnnotationPage, W3CBody, W3CTarget } from "../wadm/types.js";
+import type { AnnotationLog, AnnotationRecord, W3CAnnotation, W3CAnnotationPage, W3CBody, W3CTarget } from "../wadm/types.js";
 import type { RevId } from "../wadm/brand.js";
 import { foldLayersIntoTags } from "../migrate/migrate.js";
+import { geoOf } from "../query/published.js";
 import type { CarryDisposition } from "../model/carry.js";
 
 // EXHAUSTIVENESS GUARD (Issue 21): the inverse of serialize's history path —
@@ -51,22 +51,6 @@ function asString(v: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
 
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-
-/** Validate a parsed `archie:geo` value into a GeoAnchor (geo-truth — ADR-0015); undefined if malformed
- *  (a foreign/garbled value is skipped, not an error — matches the emphasis/reading parse contract). */
-function asGeoAnchor(v: unknown): GeoAnchor | undefined {
-  if (typeof v !== "object" || v === null) return undefined;
-  const g = v as Record<string, unknown>;
-  if (g.type === "bbox" && isNum(g.west) && isNum(g.south) && isNum(g.east) && isNum(g.north)) {
-    return { type: "bbox", west: g.west, south: g.south, east: g.east, north: g.north };
-  }
-  if (g.type === "polygon" && Array.isArray(g.coordinates) && g.coordinates.every((c) => Array.isArray(c) && c.length === 2 && isNum(c[0]) && isNum(c[1]))) {
-    return { type: "polygon", coordinates: g.coordinates as Array<[number, number]> };
-  }
-  return undefined;
-}
-
 /**
  * Reconstruct an AnnotationRecord from a history-page annotation. Returns null if the
  * annotation lacks archie: DAG metadata (e.g. a foreign pure-WADM annotation) — such items
@@ -94,7 +78,7 @@ export function recordFromHistoryAnnotation(ann: W3CAnnotation): AnnotationRecor
   const emphRaw = a[ARCHIE_EMPHASIS];
   const emphasis = emphRaw === "muted" || emphRaw === "normal" || emphRaw === "strong" ? emphRaw : undefined;
   const wholeObject = a[ARCHIE_WHOLE_OBJECT] === true ? true : undefined;
-  const geo = asGeoAnchor(a[ARCHIE_GEO]);
+  const geo = geoOf(ann);
   const target = (Array.isArray(ann.target) ? ann.target[0] : ann.target) as W3CTarget;
   const record: AnnotationRecord = {
     logicalId: asLogicalId(logical),
@@ -134,7 +118,7 @@ export function fromHistoryPage(page: W3CAnnotationPage): AnnotationRecord[] {
 
 /**
  * Reconstruct the full append-only log from a set of history pages, DEDUPED by `rev` (first-seen
- * order), mirroring `serialize.ts`'s `dedupe`. Deserialize is the inverse of serialize, so it must
+ * order), mirroring `log.ts`'s `dedupeByRev`. Deserialize is the inverse of serialize, so it must
  * carry the same rev-uniqueness invariant: a duplicated page or a doubly-listed record (a torn /
  * doubled write) would otherwise put the same `rev` in the log twice, and `linearHead` reads two
  * identical records as PLURAL HEADS → a spurious "resolve the concurrent merge first" throw on the

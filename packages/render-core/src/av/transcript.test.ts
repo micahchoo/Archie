@@ -13,7 +13,7 @@ import { appendDelete, appendEdit } from "../spine/log.js";
 import { asClientId } from "../wadm/brand.js";
 import { projectHeads } from "../spine/heads.js";
 
-// AV transcript adapter (CONTEXT AV decision): author supplies WebVTT/SRT; each cue -> a Note
+// AV transcript adapter: author supplies WebVTT/SRT; each cue -> a Note
 // with motivation:supplementing targeting the AV object's time range (FragmentSelector t=s,e).
 // Export (Archie-bd0a) is the inverse: those notes back out as a WebVTT/SRT string.
 

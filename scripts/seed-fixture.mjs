@@ -26,10 +26,10 @@ import { mkdir, writeFile, rm, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { sleep, PLATE_SELECTOR, launchPersistentProfile, ensureStudioServer } from "./lib/driver.mjs";
+import { sleep, settle, PLATE_SELECTOR, launchPersistentProfile, ensureStudioServer } from "./lib/driver.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// The Studio dev server serves under base `/studio/` (apps/studio/vite.config.ts:30) and Vite
+// The Studio dev server serves under base `/studio/` (`base` in apps/studio/vite.config.ts) and Vite
 // auto-increments the port when 5173/5174 are taken — so DISCOVER the URL, never hardcode it.
 const STUDIO_CANDIDATES = [process.env.STUDIO_URL, "http://localhost:5174/studio/", "http://localhost:5173/studio/"].filter(Boolean);
 const PROFILE_DIR = process.env.SEED_PROFILE ?? path.join(REPO, ".scratch", "seed-profile");
@@ -109,12 +109,10 @@ async function cardCount(page, name) {
 /** Drive the WHOLE fixture in ONE folder ingest: uploading the wrapper (.scratch/seed-src, which holds
  *  the three exhibit subfolders) gives 3-segment webkitRelativePaths, so planFolderImportGroups
  *  (folder-import.ts:72) splits them into 3 exhibits ("per-subfolder" is the dialog's default
- *  grouping) and — being "several new exhibits" — lands back at the LIBRARY (App.svelte:544), where
- *  the cards are assertable. A single flat folder would instead open the new exhibit's editor and
- *  hide the library cards.
- *  ROUTE (updated 2026-07-20): the bare LibraryHome webkitdirectory input is retired — the folder
- *  path now lives inside CreateExhibitDialog ("New exhibit" tile → "From a media folder" path card
- *  → hidden input → primary submit → oncreatefromfolder, the same downstream handler as before). */
+ *  grouping) and — being "several new exhibits" — lands back at the LIBRARY
+ *  (newExhibitFromFolder in App.svelte), where the cards are assertable. A single flat folder
+ *  would instead open the new exhibit's editor and hide the library cards.
+ *  ROUTE: "New exhibit" tile → "From a media folder" path card → hidden input → primary submit. */
 async function ingestAll(page) {
   await page.getByText("New exhibit", { exact: true }).first().click();
   const folderCard = page.locator("button.path-card", { hasText: "From a media folder" }).first();
@@ -191,8 +189,7 @@ async function main() {
     const page = context.pages()[0] ?? await context.newPage();
     page.on("dialog", (d) => { void d.accept().catch(() => {}); }); // accept the "Added N files…" import summary
     await page.goto(STUDIO, { waitUntil: "domcontentloaded", timeout: 30000 });
-    try { await page.waitForLoadState("networkidle", { timeout: 8000 }); } catch {}
-    await sleep(1500); // first paint + any bundled-seed hydrate
+    await settle(page, 1500); // first paint + any bundled-seed hydrate
 
     const already = await Promise.all(EXHIBITS.map((ex) => hasExhibitCard(page, ex.name)));
     if (!FRESH && already.every(Boolean)) {

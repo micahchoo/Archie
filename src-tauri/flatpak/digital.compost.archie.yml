@@ -108,7 +108,7 @@ finish-args:
   - --share=ipc # required with X11
   - --share=network # remote-hosted templates (e.g. Bidar) + future sharing; local-first otherwise
   - --filesystem=home # user-picked Project folders + "Save .archie.zip" land in the real home dir
-  # "Stay signed in" (github.rs Q-12): keyring's sync-secret-service feature talks to the host
+  # "Stay signed in" (src/github/keyring.rs, Q-12): keyring's sync-secret-service feature talks to the host
   # keyring daemon at org.freedesktop.secrets on the session bus. Without this talk-name the
   # sandbox silently gets NO_REPLY/access-denied, save_token() returns false, and the session
   # token is dropped on every relaunch.

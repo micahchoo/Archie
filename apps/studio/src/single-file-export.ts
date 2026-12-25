@@ -9,11 +9,7 @@
 // The bundle is the IIFE build (packages/archie-viewer/dist-single), NOT the shipped ESM one, for the
 // same reason at the script level: browsers refuse ES **module** scripts from file://. See
 // packages/archie-viewer/build.mjs `buildSingleFile` for the red-green proof of both halves.
-
-/** HTML-escape a value destined for text content or an attribute. */
-function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
+import { escapeHtml, toBase64 } from "@render/core";
 
 /**
  * Neutralize `</script` inside inlined JS.
@@ -25,14 +21,6 @@ function esc(s: string): string {
  */
 function inlineSafe(js: string): string {
   return js.replace(/<\/script/gi, String.raw`<\/script`);
-}
-
-/** Base64-encode bytes in chunks — String.fromCharCode(...bytes) blows the call stack on a real library. */
-export function toBase64(bytes: Uint8Array): string {
-  let bin = "";
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  return btoa(bin);
 }
 
 export interface SingleFileExportInput {
@@ -53,7 +41,7 @@ export interface SingleFileExportInput {
  * only the bundle and the title do.
  */
 export function buildSingleFileHtml({ bundle, libraryBytes, title }: SingleFileExportInput): string {
-  const docTitle = esc(title?.trim() || "Archie library");
+  const docTitle = escapeHtml(title?.trim() || "Archie library");
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">

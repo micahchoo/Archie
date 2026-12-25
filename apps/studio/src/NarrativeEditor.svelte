@@ -20,8 +20,9 @@
   // line jumps the rail to that section's object and FOCUSES its framed region on the canvas — the editor
   // counterpart of the viewer's focus={activeSection.start} (NarrativeReader.svelte). A section is bound to
   // its object at creation (add() uses currentObjectId); the spine is WALKED between objects, never rebound.
-  import { parseTimeFragment } from "@render/core";
+  import { formatClock, parseTimeFragment } from "@render/core";
   import type { Section } from "@render/core";
+  import { matches } from "./shortcuts.js";
 
   let {
     sections,
@@ -69,7 +70,7 @@
 
   // Per-section prose <textarea> refs, so the ⌘K palette / ¶Cite button can splice a link at the caret of
   // the right card's prose (the spine→note bridge — a Section references a Note via a prose link, never a
-  // structural ref; ADR-0005 / CONTEXT §48).
+  // structural ref; ADR-0005).
   let proseEls = $state<Record<string, HTMLTextAreaElement | null>>({});
   // Per-section card refs (Archie-696d): when activeSectionId lands on THIS card — whether from the overview
   // spine deep link (App.openBeat) or the in-editor "Go to" control (onnavigate) — scroll it into view and
@@ -109,11 +110,10 @@
   const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? id;
   // AV-bound section → its camera is a MOMENT (`t=`), not a spatial region (`xywh=`).
   const avBound = (id: string) => { const m = objects.find((o) => o.id === id)?.mediaType; return m === "sound" || m === "video"; };
-  const fmtMMSS = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   // A human label for a section's framed camera. Empty string = not yet framed.
   function cameraLabel(s: Section): string {
     if (!s.start) return "";
-    if (avBound(s.objectId)) { const t = parseTimeFragment(s.start); return t ? `${fmtMMSS(t.start)}–${fmtMMSS(t.end ?? t.start)}` : "moment"; }
+    if (avBound(s.objectId)) { const t = parseTimeFragment(s.start); return t ? `${formatClock(t.start)}–${formatClock(t.end ?? t.start)}` : "moment"; }
     return "area set";
   }
 
@@ -226,7 +226,7 @@
           <div class="prose-wrap">
             <button type="button" class="cite" onclick={() => citeInto(i, s.id)} disabled={conflicted} title="Cite a note or exhibit (⌘K)"><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button>
             <textarea class="prose" rows="2" bind:this={proseEls[s.id]} value={s.prose ?? ""} placeholder="Write this section…" aria-label="Section prose" disabled={conflicted}
-              onkeydown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); citeInto(i, s.id); } }}
+              onkeydown={(e) => { if (matches(e, "⌘K")) { e.preventDefault(); citeInto(i, s.id); } }}
               onchange={(e) => update(i, { prose: (e.currentTarget as HTMLTextAreaElement).value })}></textarea>
           </div>
           <div class="camera">
@@ -285,9 +285,9 @@
      The lit state is a quiet signal: a subtle accent left-rule + full opacity, not a loud fill. */
   .card { display: flex; gap: var(--space-2); padding: var(--space-2); background: var(--surface-paper); border: none; border-left: 2px solid transparent; border-radius: var(--radius-md); opacity: 0.55; transition: opacity 160ms ease, border-color 160ms ease; }
   .card.here { opacity: 1; border-left-color: var(--accent); }
-  /* Active = the card whose frame is CURRENTLY shown on the canvas (App.focusSectionId). The connector-blue
+  /* Active = the card whose frame is CURRENTLY shown on the canvas (App.focusSectionId). The amber (--accent-2)
      rule (matching the nav glyph) marks the ONE navigated-to section apart from its object-siblings, which
-     also light via .here (orange). Source-ordered after .here so it wins the left-rule colour when both apply. */
+     also light via .here (emerald). Source-ordered after .here so it wins the left-rule colour when both apply. */
   .card.active { opacity: 1; border-left-color: var(--accent-2); }
   .card.framing { opacity: 1; border-left-color: var(--accent); }
   /* A one-shot arrival pulse (Archie-696d): an expanding-then-fading outline RING on top of the persistent
@@ -315,7 +315,7 @@
   .title { font-family: var(--font-display); font-size: 1.1rem; font-weight: 400; line-height: 1.3; padding: var(--space-1) var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-paper-primary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
   /* The "Go to / Showing [object]" line is the card's NAVIGATION control: click → jump the rail to that section's
      object and focus its framed region (onnavigate). A quiet full-width soft button — link-scent on hover
-     (connector-blue), never the rationed orange. The ◎/↗ glyph signals "show me this section's view / go there". */
+     (amber, --accent-2), never the rationed emerald. The ◎/↗ glyph signals "show me this section's view / go there". */
   .go-to { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0; margin: 0; padding: var(--space-1) var(--space-2); cursor: pointer; text-align: left; background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }
   .go-to:hover { border-color: var(--accent-2); background: var(--surface-paper-hover); }
   .go-to .go-glyph { font-size: 0.8rem; line-height: 1; color: var(--accent-2); opacity: 0.85; }
@@ -336,7 +336,7 @@
   .cam { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.06em; opacity: 0.62; color: var(--ink-paper-muted); }
   .cam.set { opacity: 1; color: var(--ink-paper-secondary); }
   .framing-now { font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-2); }
-  /* Frame / Cancel — both quiet secondary controls (the rationed orange is reserved for Add). */
+  /* Frame / Cancel — both quiet secondary controls (the rationed emerald is reserved for Add). */
   .set-cam, .cancel { cursor: pointer; font-family: var(--font-ui); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px var(--space-2); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease; }
   .set-cam { background: var(--surface-canvas-raised); color: var(--accent-2); border: 1px solid var(--border-canvas); }
   .set-cam:hover { border-color: var(--accent-2); color: var(--accent-2); }

@@ -21,7 +21,6 @@ function mockSurface() {
     setNavigatorDots: vi.fn(),
     setDrawingEnabled: vi.fn(),
     setDrawingTool: vi.fn(),
-    markerScreenRect: vi.fn(() => null),
     markerScreenRects: vi.fn(() => ({})),
     onViewportChange: noop,
     getZoomRatio: vi.fn(() => 1),

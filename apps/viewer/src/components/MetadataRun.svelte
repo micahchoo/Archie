@@ -31,8 +31,8 @@
 {/if}
 
 <style>
-  /* Found, not announced: the same tracked-uppercase key voice as the reader panel, on the dark
-     light-table ground (canvas ink tokens — this header sits on --surface-canvas). */
+  /* Found, not announced: the same tracked-uppercase key voice as the reader panel, in
+     canvas ink tokens, because this header sits on --surface-canvas. */
   .run { margin: var(--space-4) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); max-width: 42rem; }
   .pair { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
   dt {

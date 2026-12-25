@@ -12,8 +12,6 @@ import type { AnnotationLog } from "../wadm/types.js";
 
 /** A structured intra-Library link target (what ⌘K stores). */
 export interface LinkTarget {
-  /** Optional — present for cross-Library refs; intra-Library links omit or match the current. */
-  libraryId?: string;
   exhibitSlug: string;
   /** Target a specific Note... */
   noteLogicalId?: LogicalId;
@@ -97,30 +95,9 @@ export function resolveViewerLink(target: LinkTarget, opts: ViewerLinkOptions = 
   return page;
 }
 
-/**
- * For the Viewer's cite-CARD rendering: given a rendered cite href, return the cited exhibit's slug iff
- * it is an EXHIBIT cite (not a note cite, not external) and the slug is known. Handles both the live
- * viewer route `…#/<slug>` and the static-archival fallback `…/<slug>/index.html` (or `…/<slug>/`).
- * A note cite (`…#/<slug>/a/<id>`) and any href whose slug isn't in `knownSlugs` → null (so external
- * links and unknown targets never get promoted to a card). Pure; reuses parseRoute for the hash grammar.
- */
-export function citedExhibitSlug(href: string, knownSlugs: ReadonlySet<string>): string | null {
-  if (typeof href !== "string" || href.length === 0) return null;
-  const hashAt = href.indexOf("#");
-  if (hashAt !== -1) {
-    const route = parseRoute(href.slice(hashAt));
-    // An OBJECT cite (`#/<slug>/o/<id>`) is NOT a bare-exhibit cite — it gets its own card (Phase 4),
-    // so exclude objectId here too (else it would wrongly promote to an exhibit card).
-    return route.view === "exhibit" && route.noteId === undefined && route.objectId === undefined && knownSlugs.has(route.slug) ? route.slug : null;
-  }
-  // Static-archival fallback (no-viewer publishes): `…/<slug>/index.html` or `…/<slug>/`.
-  const m = href.match(/\/([a-z0-9_-]+)\/(?:index\.html)?$/i);
-  return m && knownSlugs.has(m[1]!) ? m[1]! : null;
-}
-
 // ---- Rich cite rendering: classify a resolved cite href into its ladder type (ADR-0018 / Phase 4) ----
 //
-// The render-mode mapping (CONTEXT §"Object-level Notes + rich citation rendering") is a function of
+// The render-mode mapping is a function of
 // the cite TYPE, so the viewer first needs the type. classifyCite reads a RESOLVED viewer href (the
 // publish-time rewrite output) — both the live SPA route (`#/<slug>[/a/<id>?xywh | /o/<id>]`) and the
 // static-archival fallback (`…/<slug>/index.html[#note-<id> | #object-<id>]`). A section cite folds to
@@ -184,7 +161,7 @@ export function validateLink(target: LinkTarget, index: Map<LogicalId, IndexEntr
 // append-only log, persisted verbatim in the history sidecar so it survives Open-zip round-trips).
 // It is NOT the resolved URL: it is a structured `archie:` ref encoding a LinkTarget, rewritten to a
 // real display URL only on the heads-page PROJECTION at publish (resolveLink), never in the source
-// history (CONTEXT §95 author-time-resolvable + publish-time-validatable + auto-updating; §85 the
+// history (author-time-resolvable + publish-time-validatable + auto-updating; the
 // log→projection spine). The grammar reuses resolveLink/parseNoteDeepLink with the `archie:` scheme
 // as the baseUrl, so encode/resolve stay symmetric.
 

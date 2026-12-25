@@ -5,8 +5,9 @@
 // publish exports an assetless zip that still references its images. Store primitives are mocked
 // onto capture arrays (same harness idiom as replace-structure.test.ts).
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { MemoryFilesystem, asClientId, asExhibitId, asLibraryId, asObjectId } from "@render/core";
-import { createIngestFlows, type IngestContext } from "./ingest-flows.js";
+import { MemoryFilesystem, asExhibitId, asLibraryId, asObjectId } from "@render/core";
+import { createIngestFlows } from "./ingest-flows.js";
+import { replaceCtx } from "./fake-ingest-context.js";
 
 const h = vi.hoisted(() => ({
   saved: [] as { kind: "asset" | "thumb" | "original"; slug: string; name: string; text: string }[],
@@ -40,16 +41,6 @@ function loadedLib() {
   };
 }
 
-function makeCtx(): IngestContext {
-  return {
-    baseUrl: "/",
-    lib: { meta: { exhibits: [] }, setMeta: () => {}, persist: async () => {} },
-    author: () => asClientId("alice"),
-    cancelPendingSave: () => {},
-    finishReplace: () => {},
-  } as unknown as IngestContext;
-}
-
 /** A published-tree-shaped source fs: per-exhibit byte dirs under the exhibit slug. */
 async function makeSrcFs(files: Record<string, string>): Promise<MemoryFilesystem> {
   const fs = new MemoryFilesystem();
@@ -72,7 +63,7 @@ beforeEach(() => {
 
 describe("replaceProjectFrom — carries incoming media bytes into the working store", () => {
   it("copies assets/, assets-thumb/, and assets-original/ per exhibit", async () => {
-    const flows = createIngestFlows(makeCtx());
+    const flows = createIngestFlows(replaceCtx());
     const src = await makeSrcFs({
       [`${EX}/assets/photo.png`]: "master-bytes",
       [`${EX}/assets-thumb/photo.png`]: "thumb-bytes",
@@ -87,7 +78,7 @@ describe("replaceProjectFrom — carries incoming media bytes into the working s
   });
 
   it("a source without byte dirs copies nothing and the replace still completes", async () => {
-    const flows = createIngestFlows(makeCtx());
+    const flows = createIngestFlows(replaceCtx());
     await flows.replaceProjectFrom(loadedLib(), await makeSrcFs({ [`${EX}/manifest.json`]: "{}" }));
     expect(h.saved).toHaveLength(0);
   });
@@ -96,7 +87,7 @@ describe("replaceProjectFrom — carries incoming media bytes into the working s
     h.failAssetName = "a.png";
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      const flows = createIngestFlows(makeCtx());
+      const flows = createIngestFlows(replaceCtx());
       const src = await makeSrcFs({
         [`${EX}/assets/a.png`]: "will-fail",
         [`${EX}/assets/b.png`]: "survives",

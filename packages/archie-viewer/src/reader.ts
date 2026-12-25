@@ -94,7 +94,6 @@ export async function openObject(
       source: opts.object.source,
       ...(opts.signal ? { signal: opts.signal } : {}),
       ...(opts.object.tileSource ? { tileSource: opts.object.tileSource } : {}),
-      ...(opts.canvasId ? { canvasId: opts.canvasId } : {}),
       // V56 canvas half, Phase 7: the mount's per-annotation style channel. Every drawn mark is
       // styled AT DRAW TIME by this resolver — reading colours from the caller (the element's
       // reading layer), base colour fallback, numbers from render-core's readingMarkerStyle.
@@ -114,9 +113,10 @@ export async function openObject(
       // Archie-6f25: the locator mini-map, matching the full viewer (Reader.svelte passes `locator`
       // unconditionally too — read-mount mounts it auto-fading, so it stays quiet on small images).
       locator: true,
-      // Overlay selection — a region shape click / the whole-object frame / a background click. The
-      // CARD is driven here (this surface owns it — see above); the element's onSelect hook only
-      // highlights the index row (V70's other direction). A null (background) click hides the card.
+      // Overlay selection — a region shape or the whole-object frame, by click or key. The CARD is
+      // driven here (this surface owns it — see above); the element's onSelect hook only highlights
+      // the index row (V70's other direction). The callback type allows null (no current source emits
+      // it); null hides the card.
       onSelect: (id) => {
         if (id === null) card.hide();
         else card.showNote(current, id);

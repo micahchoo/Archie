@@ -1,6 +1,5 @@
-// Portable read seam (ADR-0010) — promoted from spikes/portable-viewer-seam/approach-p. Proves, at
-// the data layer: (1) a published zip round-trips into the published.ts data shape; (2) an embedded
-// `{slug}/assets/{name}` image resolves to a usable blob: URL on object.source; (3) note-body
+// Portable read seam (ADR-0010). Proves, at the data layer: (1) a published zip round-trips into the
+// published.ts data shape; (2) an embedded `{slug}/assets/{name}` image resolves to a usable blob: URL on object.source; (3) note-body
 // `/assets/` media is rewritten too; (4) revoke() frees them; (5) the gallery index reads. Node v24 supplies Blob/createObjectURL and
 // node:buffer.resolveObjectURL reads bytes back — the <img>/<video> PAINT is BROWSER-VERIFY-OWED.
 
@@ -11,7 +10,7 @@ import { publishLibrary } from "./site.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import { splitNoteMedia } from "../note/media.js";
-import { bodiesOfAnnotation } from "../query/published.js";
+import { bodyList } from "../query/body.js";
 import type { Library } from "../model/model.js";
 import type { AnnotationLog } from "../wadm/types.js";
 import { loadPortableExhibit, loadPortableGallery } from "./portable.js";
@@ -22,14 +21,8 @@ const BASE = "https://u.gh.io/lib/";
 const SLUG = "voynich";
 const ASSET_NAME = "plate.png";
 const author = asClientId("curator");
-// A 1x1 PNG — the exact bytes don't matter, only that the SAME bytes survive the round-trip.
-const PNG_BYTES = new Uint8Array([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
-  0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x62, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
-  0x42, 0x60, 0x82,
-]);
+// PNG magic plus arbitrary bytes: only the round-trip matters.
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255]);
 const canvasId = `${BASE}${SLUG}/canvas/o1`;
 
 function buildLog(): AnnotationLog {
@@ -80,7 +73,7 @@ describe("portable read seam (ADR-0010) over a ZipFilesystem", () => {
     expect(exhibit.objects.map((o) => o.id)).toEqual(["o1"]);
     expect(exhibit.canvasIdByObject.o1).toBe(`${BASE}${SLUG}/canvas/o1`);
     expect(exhibit.annotationsByObject.o1?.length).toBe(2);
-    // The readings registry is present (empty here) — the field readPublishedExhibit OMITS.
+    // The readings registry is present (empty here).
     expect(Array.isArray(exhibit.readings)).toBe(true);
     expect(exhibit.readingAnnotationsByObject).toBeDefined();
     revoke();
@@ -110,11 +103,11 @@ describe("portable read seam (ADR-0010) over a ZipFilesystem", () => {
     const { exhibit, revoke } = await loadPortableExhibit(openArchive(await buildArchiveBytes()), SLUG);
     const notes = exhibit.annotationsByObject.o1!;
     const mediaNote = notes.find((n) => {
-      const v = bodiesOfAnnotation(n)[0] as { value?: string } | undefined;
+      const v = bodyList(n)[0] as { value?: string } | undefined;
       return typeof v?.value === "string" && v.value.includes("blob:");
     });
     expect(mediaNote, "the note carrying /assets/ media must have a rewritten body").toBeDefined();
-    const value = (bodiesOfAnnotation(mediaNote!)[0] as { value: string }).value;
+    const value = (bodyList(mediaNote!)[0] as { value: string }).value;
     expect(value.includes("/assets/")).toBe(false);
     expect(value.includes("blob:")).toBe(true);
     const parts = splitNoteMedia(value);
@@ -126,11 +119,13 @@ describe("portable read seam (ADR-0010) over a ZipFilesystem", () => {
     revoke();
   });
 
-  it("revoke() frees every minted blob URL (App.svelte:99 lifecycle)", async () => {
+  it("revoke() frees every minted blob URL", async () => {
     const { blobUrls, revoke } = await loadPortableExhibit(openArchive(await buildArchiveBytes()), SLUG);
     expect(blobUrls.length).toBeGreaterThan(0);
+    const urls = [...blobUrls];
     revoke();
     expect(blobUrls.length).toBe(0);
+    for (const u of urls) expect(resolveObjectURL(u)).toBeUndefined();
   });
 
   it("loadPortableGallery reads the exhibits.json index from the archive", async () => {

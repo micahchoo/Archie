@@ -83,7 +83,7 @@
 
 <style>
   /* A quiet warm-paper band, DOCKED in the exhibit's chrome bar — the survey-and-jump surface BESIDE
-     the read rather than over it. Recedes (canvas inks, connector-blue hover) so the reading stays the
+     the read rather than over it. Recedes (canvas inks, amber hover) so the reading stays the
      star. */
   .filmstrip {
     display: flex; flex-direction: column; align-items: center; gap: 0; min-width: 0;

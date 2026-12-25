@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { readExifCaptureDate, readExifOrientation } from "./read.js";
-import { orientationTransform, normalizeDimensions, isOrientationNoop } from "./orientation.js";
+import { orientationTransform, isOrientationNoop } from "./orientation.js";
 
-// EXIF orphan-gate consumer test (CONTEXT §89.1). The corpus spec lives in
+// EXIF orientation consumer test. The corpus spec lives in
 // test/fixtures/exif/manifest.json: the display-master projection must normalize ALL 8 orientations,
 // incl. 5 (transpose) and 7 (transverse) — "the ones nobody tests". This test wires the reader +
 // the transform mapping to that spec. Real pixel-bearing exif-N.jpg are owed for the browser bake
@@ -13,7 +13,7 @@ import { orientationTransform, normalizeDimensions, isOrientationNoop } from "./
 interface ManifestEntry { exif: number; name: string; noop: boolean; swapsAxes: boolean; }
 const manifest = JSON.parse(
   readFileSync(new URL("../../test/fixtures/exif/manifest.json", import.meta.url), "utf8"),
-) as { orientations: ManifestEntry[]; expectedNormalizedWxH: { w: number; h: number } };
+) as { orientations: ManifestEntry[] };
 
 const EXIF_SIG = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00]; // "Exif\0\0"
 
@@ -46,7 +46,7 @@ describe("EXIF orphan-gate: all 8 orientations (manifest is the spec) — reader
   });
 
   for (const entry of manifest.orientations) {
-    it(`orientation ${entry.exif} (${entry.name}): reads, transforms, and normalizes to the master dims`, () => {
+    it(`orientation ${entry.exif} (${entry.name}): reads and transforms`, () => {
       // Reader: parse the Orientation tag, both byte orders + with a leading APP0 (as phones emit).
       expect(readExifOrientation(buildExifJpeg(entry.exif))).toBe(entry.exif);
       expect(readExifOrientation(buildExifJpeg(entry.exif, { bigEndian: true }))).toBe(entry.exif);
@@ -55,10 +55,6 @@ describe("EXIF orphan-gate: all 8 orientations (manifest is the spec) — reader
       // Transform mapping matches the spec's structured fields (not the prose string).
       expect(isOrientationNoop(entry.exif)).toBe(entry.noop);
       expect(orientationTransform(entry.exif).swapsAxes).toBe(entry.swapsAxes);
-
-      // Display-master dimensions: axis-swapping sources are stored 2x4, all normalize to 4x2.
-      const src = entry.swapsAxes ? { w: 2, h: 4 } : { w: 4, h: 2 };
-      expect(normalizeDimensions(src.w, src.h, entry.exif)).toEqual({ width: manifest.expectedNormalizedWxH.w, height: manifest.expectedNormalizedWxH.h });
     });
   }
 });

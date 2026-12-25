@@ -42,9 +42,22 @@ export interface DagRecord<Id extends string = LogicalId> {
 const _annotationIsDagRecord = (r: AnnotationRecord): DagRecord => r;
 void _annotationIsDagRecord;
 
-function isoOf(modifiedAt: string | undefined, now: number | undefined): string {
+export function isoOf(modifiedAt: string | undefined, now: number | undefined): string {
   if (modifiedAt !== undefined) return modifiedAt;
   return new Date(now ?? Date.now()).toISOString();
+}
+
+/** Dedupe a log by rev, preserving first-seen order. */
+export function dedupeByRev<R extends DagRecord<string>>(log: readonly R[]): R[] {
+  const seen = new Set<RevId>();
+  const out: R[] = [];
+  for (const r of log) {
+    if (!seen.has(r.rev)) {
+      seen.add(r.rev);
+      out.push(r);
+    }
+  }
+  return out;
 }
 
 /**
@@ -269,8 +282,8 @@ export function editRecord(logicalId: LogicalId, input: EditInput, head: Annotat
 /** Append an edited version. See {@link editRecord} for the carry rules and {@link newRecord} for
  *  why the builder is separate. Throws if the note is absent, has plural heads (resolve the merge
  *  first), or is tombstoned. */
-export function appendEdit(log: AnnotationLog, logicalId: LogicalId, input: EditInput, head: AnnotationRecord = linearHead(log, logicalId)): AppendResult {
-  const record = editRecord(logicalId, input, head);
+export function appendEdit(log: AnnotationLog, logicalId: LogicalId, input: EditInput): AppendResult {
+  const record = editRecord(logicalId, input, linearHead(log, logicalId));
   return { log: append(log, record), record };
 }
 
@@ -322,7 +335,7 @@ export function deleteRecord(logicalId: LogicalId, input: DeleteInput, head: Ann
 }
 
 /** Append a tombstone version (a delete is append-only, never a removal). */
-export function appendDelete(log: AnnotationLog, logicalId: LogicalId, input: DeleteInput, head: AnnotationRecord = linearHead(log, logicalId)): AppendResult {
-  const record = deleteRecord(logicalId, input, head);
+export function appendDelete(log: AnnotationLog, logicalId: LogicalId, input: DeleteInput): AppendResult {
+  const record = deleteRecord(logicalId, input, linearHead(log, logicalId));
   return { log: append(log, record), record };
 }

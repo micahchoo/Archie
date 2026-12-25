@@ -32,15 +32,6 @@ const ROVE_KEYS: Record<string, number | undefined> = {
   ArrowLeft: -1, ArrowUp: -1,
 };
 
-// The pure selector → geometry descriptor now lives in overlay-shape.ts (selection-halo.ts draws
-// the same vocabulary and must not import a renderer to get it). Re-exported here so every existing
-// importer of "./read-overlay.js" — index.ts, read-overlay-geometry.test.ts — keeps resolving.
-export { overlayShapeFor, type OverlayShape } from "./overlay-shape.js";
-
-// The ONE shared OSD viewer duck type (overlay-core.ts) — re-exported so every existing importer of
-// "./read-overlay.js" (index.ts, the overlay tests) keeps resolving the same name.
-export type { OverlayViewerLike } from "./overlay-core.js";
-
 /** A label source for a shape's accessible name (P0-6) — id in, human label out. No DOM read. */
 export type LabelFor = (annotationId: string) => string;
 
@@ -69,7 +60,7 @@ export type StyleFor = (annotationId: string, annotation: W3CAnnotation) => Over
 export interface ReadOnlyOverlayController {
   /** Replace the rendered region shapes with those of `annotations` (degenerate → skipped LOUDLY). */
   setAnnotations(annotations: W3CAnnotation[]): void;
-  /** Subscribe to a user selection (shape click, or null on background click). Returns unsubscribe. */
+  /** Subscribe to user selection: a shape click, Enter or Space, always with that shape's id. Returns unsubscribe. */
   onSelect(cb: (id: string | null) => void): () => void;
   /** Remove all drawn shapes. */
   clear(): void;

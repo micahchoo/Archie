@@ -1,17 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-
-async function openOwnedOverview(page: Page) {
-  await page.goto("/studio/");
-  const card = page.locator("button.card").filter({ hasText: "The Rosettes" }).first();
-  await expect(card).toBeVisible();
-  await card.click();
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
-  await page.goto("/studio/#/voynich-rosettes/o/ex-voynich.o9");
-  await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
-  await page.getByRole("button", { name: "Keep a copy" }).click();
-  await expect(page).toHaveURL(/voynich-rosettes-copy/);
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
-}
+import { test, expect } from "@playwright/test";
+import { openOwnedOverview } from "./owned-overview.js";
 
 test("FLOW-051 adds a direct remote media link to the selected exhibit", async ({ page }) => {
   await page.route("https://example.test/media/flower.png", (route) => route.fulfill({

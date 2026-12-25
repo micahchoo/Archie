@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { parseRoute, routeToHash, type ViewerRoute } from "./route.js";
 
-// Slug-qualified hash routing for the single Viewer shell (CONTEXT §"Local view loop").
+// Slug-qualified hash routing for the single Viewer shell.
 // The deceptively-simple item flagged in LOCAL-VIEW-PHASE-A.md: the corpus, not the happy path.
 
 describe("parseRoute", () => {

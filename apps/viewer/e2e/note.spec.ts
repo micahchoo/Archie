@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { goOffline } from "./offline.js";
+import { openFirstNote, openSheet } from "./offline.js";
 
 // Archie-c831 (V61/V62/V63) — the note journey: opening a note, dismissing it, expanding it.
 //
@@ -23,17 +23,6 @@ const active = (page: import("@playwright/test").Page) =>
       text: (a.textContent || "").trim().slice(0, 40),
     };
   });
-
-async function openFirstNote(page: import("@playwright/test").Page) {
-  await goOffline(page);
-  await page.goto("./#/voynich");
-  await page.locator("button.object").first().click();
-  const note = page.locator("aside li button").first();
-  await expect(note).toBeVisible();
-  await note.click();
-  await expect(page.locator(".note-pop")).toBeVisible();
-  return note;
-}
 
 test.describe("opening a note (V61)", () => {
   test("the card that appears has a name and a role", async ({ page }) => {
@@ -112,18 +101,11 @@ test.describe("dismissing a note (V62)", () => {
 });
 
 test.describe("expanding a note into the reading sheet (V63)", () => {
-  async function openSheet(page: import("@playwright/test").Page) {
-    await openFirstNote(page);
-    const expand = page.locator(".note-pop button.expand");
-    test.skip(await expand.count() === 0, "this note has no expandable text");
-    await expand.click();
-    await expect(page.locator(".sheet")).toBeVisible();
-  }
-
   test("focus moves INTO the sheet on open", async ({ page }) => {
     // `aria-modal="true"` was declared while focus stayed on the ⤢ button behind the scrim. That is
     // worse than declaring nothing: the AT is told everything outside is hidden, and the keyboard
     // is still out there.
+    await openFirstNote(page);
     await openSheet(page);
     expect(await page.locator(".sheet").evaluate((el) => el.contains(document.activeElement))).toBe(true);
   });
@@ -131,6 +113,7 @@ test.describe("expanding a note into the reading sheet (V63)", () => {
   test("Tab is trapped inside it", async ({ page }) => {
     // Measured before the fix: ⤢ → × → sheet-close → the finder pill → BODY. Two presses and the
     // keyboard was loose in the page behind the scrim.
+    await openFirstNote(page);
     await openSheet(page);
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press("Tab");
@@ -139,6 +122,7 @@ test.describe("expanding a note into the reading sheet (V63)", () => {
   });
 
   test("Escape closes it and returns focus to the ⤢ that opened it", async ({ page }) => {
+    await openFirstNote(page);
     await openSheet(page);
     await page.keyboard.press("Escape");
     await expect(page.locator(".sheet")).toHaveCount(0);
@@ -147,6 +131,7 @@ test.describe("expanding a note into the reading sheet (V63)", () => {
   });
 
   test("it really is a dialog, and says so", async ({ page }) => {
+    await openFirstNote(page);
     await openSheet(page);
     const sheet = page.locator(".sheet");
     await expect(sheet).toHaveAttribute("role", "dialog");

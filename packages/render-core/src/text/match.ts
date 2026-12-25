@@ -5,13 +5,13 @@
 // are short, and substring is the right shape for them.
 
 /** NFKD-fold: decompose, strip combining marks, lowercase — so accent/case differences don't block a match. */
-function fold(s: string): string {
+export function foldForSearch(s: string): string {
   return s.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
 /** Does `title` contain `query`, ignoring case and diacritics? An empty / whitespace-only query matches all. */
 export function matchesTitle(title: string, query: string): boolean {
-  const q = fold(query.trim());
+  const q = foldForSearch(query.trim());
   if (q === "") return true;
-  return fold(title).includes(q);
+  return foldForSearch(title).includes(q);
 }

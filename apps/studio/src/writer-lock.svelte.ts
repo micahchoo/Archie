@@ -257,4 +257,3 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
     },
   };
 }
-export type WriterLock = ReturnType<typeof createWriterLock>;

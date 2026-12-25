@@ -91,35 +91,33 @@ export async function resetIdSchemeState(): Promise<void> {
 }
 
 /**
- * The OPFS annotations directory for one exhibit (creating if needed). The "sample" exhibit keeps
- * the LEGACY `{PROJECT}/annotations/` location so annotations authored before the multi-exhibit
- * refactor are not orphaned; every other exhibit lives under `exhibits/{slug}/annotations/`.
- * Null if OPFS is unsupported.
+ * The directory holding one exhibit's logs. The "sample" exhibit keeps the LEGACY project-root location
+ * so work authored before the multi-exhibit refactor is not orphaned; every other exhibit lives under
+ * `exhibits/{slug}/`. With `create` false a missing segment throws.
  */
+async function exhibitDir(project: FsDirectory, slug: string, create: boolean): Promise<FsDirectory> {
+  if (slug === SAMPLE_SLUG) return project;
+  return (await project.getDirectory("exhibits", { create })).getDirectory(slug, { create });
+}
+
+/** The OPFS annotations directory for one exhibit (creating if needed). Null if OPFS is unsupported. */
 export async function openExhibitAnnotationsDir(slug: string): Promise<FsDirectory | null> {
   const project = await residentProjectDir();
   if (!project) return null;
-  if (slug === SAMPLE_SLUG) return project.getDirectory("annotations", { create: true });
-  const exhibits = await project.getDirectory("exhibits", { create: true });
-  const ex = await exhibits.getDirectory(slug, { create: true });
-  return ex.getDirectory("annotations", { create: true });
+  return (await exhibitDir(project, slug, true)).getDirectory("annotations", { create: true });
 }
 
 /**
  * The OPFS STRUCTURE directory for one exhibit (creating if needed) — the section rev-log's home
  * (spine/structure-persist.ts writes `history/` inside it), a SIBLING of the annotations dir so the
- * two logs live side by side per exhibit. Same legacy-location rule as openExhibitAnnotationsDir:
- * "sample" keeps the project root, every other exhibit lives under `exhibits/{slug}/`. Only the
- * archie.structureRevlog flag's ON path calls this (structure-session.svelte.ts) — with the flag
- * off the directory is never created. Null if OPFS is unsupported.
+ * two logs live side by side per exhibit. Called by the structure session (archie.structureRevlog on)
+ * and, regardless of that flag, by the import merge when incoming structure pages exist
+ * (ingest-flows.ts). Null if OPFS is unsupported.
  */
 export async function openExhibitStructureDir(slug: string): Promise<FsDirectory | null> {
   const project = await residentProjectDir();
   if (!project) return null;
-  if (slug === SAMPLE_SLUG) return project.getDirectory("structure", { create: true });
-  const exhibits = await project.getDirectory("exhibits", { create: true });
-  const ex = await exhibits.getDirectory(slug, { create: true });
-  return ex.getDirectory("structure", { create: true });
+  return (await exhibitDir(project, slug, true)).getDirectory("structure", { create: true });
 }
 
 /**
@@ -133,10 +131,7 @@ export async function openExhibitStructureDirIfExists(slug: string): Promise<FsD
   const project = await residentProjectDir();
   if (!project) return null;
   try {
-    if (slug === SAMPLE_SLUG) return await project.getDirectory("structure");
-    const exhibits = await project.getDirectory("exhibits");
-    const ex = await exhibits.getDirectory(slug);
-    return await ex.getDirectory("structure");
+    return await (await exhibitDir(project, slug, false)).getDirectory("structure");
   } catch {
     return null; // some segment absent — this exhibit has no persisted structure log
   }
@@ -261,8 +256,7 @@ export async function savePendingNotes(map: Record<string, PendingNote[]>): Prom
   await w.close();
 }
 
-// --- imported-image assets (binary; raw OPFS handles, NOT the JSON-oriented Filesystem seam) ---
-// Extracted to asset-store.ts (Archie-cf93) — re-exported below so existing importers need no change.
+// Imported assets live in asset-store.ts; re-exported here for existing importers.
 export {
   ASSET_PREFIX,
   isAsset,
@@ -282,17 +276,14 @@ export {
 } from "./asset-store.js";
 
 /**
- * Remove an exhibit's `{sub}` dir through the resident seam (folder on desktop, OPFS on web). The
- * "sample" exhibit keeps its dir at the project root; every other under `exhibits/{slug}/`. No-op if
+ * Remove an exhibit's `{sub}` dir through the resident seam (folder on desktop, OPFS on web). No-op if
  * nothing is stored (absent dir chain / no store).
  */
 async function removeExhibitSubdir(slug: string, sub: string): Promise<void> {
   try {
     const project = await residentProjectDir(false);
     if (!project) return;
-    if (slug === SAMPLE_SLUG) { await project.remove(sub); return; }
-    const ex = await (await project.getDirectory("exhibits")).getDirectory(slug);
-    await ex.remove(sub);
+    await (await exhibitDir(project, slug, false)).remove(sub);
   } catch {
     // no store / absent dir chain — nothing to clear
   }
@@ -329,9 +320,7 @@ export async function exhibitHasAnnotations(slug: string): Promise<boolean> {
   try {
     const project = await residentProjectDir(false);
     if (!project) return false;
-    const ann = slug === SAMPLE_SLUG
-      ? await project.getDirectory("annotations")
-      : await (await (await project.getDirectory("exhibits")).getDirectory(slug)).getDirectory("annotations");
+    const ann = await (await exhibitDir(project, slug, false)).getDirectory("annotations");
     for await (const _ of ann.entries()) return true;
     return false;
   } catch {

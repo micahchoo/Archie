@@ -137,7 +137,7 @@
  /* Modal backdrop dim (reading sheet, lightbox): the Verdant moss dusk, matching --shadow-lift-* — was a
      pre-Verdant mauve rgba(59,49,56,…) that cast a cool-purple wash behind the warm-paper focus surfaces.
      Both surfaces use it — viewer: CitePanel/NoteLightbox/ReadingSheet/SearchOverlay; studio:
-     TutorialModal.svelte:37, which carried the literal as a var() fallback for as long as studio had its
+     TutorialModal.svelte, which carried the literal as a var() fallback for as long as studio had its
      own copy of this file and this token was not in it. */
  --scrim-dim: rgba(26, 60, 35, 0.82);
 
@@ -185,15 +185,6 @@
  --focal-bloom: radial-gradient(ellipse 38% 60% at 50% 38%, #3A8C5D 0%, rgba(58, 140, 93, 0.45) 30%, rgba(132, 184, 148, 0.18) 55%, transparent 75%);
  --signal-sheen: linear-gradient(155deg, #46A06E 0%, #3A8C5D 55%, #2D5F3A 100%);
  --vignette: radial-gradient(ellipse 90% 90% at 50% 46%, transparent 55%, rgba(26, 60, 35, 0.22) 100%);
-
- /* ── Legacy aliases: older palette token names → Verdant, so components still on the old
-       palette degrade to verdant styling until the component pass rewrites them. ── */
- --void: #2D5F3A;
- --deep-navy: #244C30;
- --neon-cyan: #3A8C5D;
- --neon-pink: #2D5F3A;
- --neon-yellow: #C9A96E;
- --soft-lavender: #C8D5C0;
 }
 
 * {

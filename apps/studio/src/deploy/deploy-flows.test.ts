@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryFilesystem } from "@render/core";
+import { stubLocalStorage } from "../stub-local-storage.js";
 import type { DeploySession, DeployTarget, DeployProgress } from "./types.js";
 
 // deployToPages orchestration (plan Task 8). The unit under test stitches four platform seams —
@@ -71,13 +72,6 @@ const pagesFresh: Route[] = [
 // Re-applied in beforeEach: afterEach's vi.unstubAllGlobals() (which also resets the fetch stub) would
 // otherwise wipe it for every test after the first.
 const store = new Map<string, string>();
-function stubLocalStorage() {
-  vi.stubGlobal("localStorage", {
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => void store.set(k, v),
-    removeItem: (k: string) => void store.delete(k),
-  });
-}
 
 // --- fixtures ---------------------------------------------------------------------------------------
 const session: DeploySession = { login: "alice", token: "gho_secret_xyz" };
@@ -102,14 +96,14 @@ async function sampleSite(): Promise<MemoryFilesystem> {
 async function makeFlows(overrides: { projectSite?: () => Promise<MemoryFilesystem> } = {}) {
   const { createDeployFlows } = await import("./deploy-flows.svelte.js");
   return createDeployFlows({
-    library: { id: "lib-1", title: "My Exhibit" },
+    library: { id: "lib-1" },
     projectSite: overrides.projectSite ?? sampleSite,
   });
 }
 
 beforeEach(() => {
   store.clear();
-  stubLocalStorage();
+  stubLocalStorage(store);
   invoke.mockClear();
   mkdir.mockClear();
   writeTextFile.mockClear();
@@ -168,7 +162,7 @@ describe("deployToPages — orchestration", () => {
     const result = await flows.deployToPages(session, target, () => {});
     expect(result).toEqual({ url: "https://alice.github.io/my-exhibit/", commitSha: "deadbeef", manualPagesNeeded: true });
     expect(invoke).toHaveBeenCalledOnce();
-    const { rememberedTarget } = await import("./deploy-flows.svelte.js");
+    const { rememberedTarget } = await import("./remembered.js");
     expect(rememberedTarget("lib-1")).toMatchObject({ target, url: "https://alice.github.io/my-exhibit/" });
   });
 
@@ -214,7 +208,7 @@ describe("deployToPages — desktop-only guard", () => {
     vi.resetModules();
     vi.doMock("../tauri-fs.js", () => ({ isTauri: () => false }));
     const { createDeployFlows } = await import("./deploy-flows.svelte.js");
-    const flows = createDeployFlows({ library: { id: "lib-1", title: "My Exhibit" }, projectSite: sampleSite });
+    const flows = createDeployFlows({ library: { id: "lib-1" }, projectSite: sampleSite });
     await expect(flows.deployToPages(session, target, () => {})).rejects.toMatchObject({ kind: "push" });
     // Restore isTauri → true (not doUnmock, which would drop the mock and let the real, node-false
     // isTauri leak into the session tests below that need the desktop guard to pass).

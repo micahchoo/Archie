@@ -1,6 +1,6 @@
 // Phase 2 — the load-bearing overview selection + multi-drag math (headless, no DOM).
 import { describe, it, expect } from "vitest";
-import { applyClick, selectAll, clearSelection, applyMarquee, marqueeHits, moveBlock, START, END, type SelectionState, type PlateRect } from "./overview-selection.js";
+import { applyClick, selectAll, marqueeHits, moveBlock, START, END, type SelectionState, type PlateRect } from "./overview-selection.js";
 
 const ORDER = ["a", "b", "c", "d", "e"];
 const st = (ids: string[], anchor: string | null = null): SelectionState => ({ selection: new Set(ids), anchor });
@@ -54,24 +54,12 @@ describe("applyClick — plain / toggle / range", () => {
   });
 });
 
-describe("selectAll / clearSelection / applyMarquee", () => {
-  it("selectAll selects every id, anchored on the last", () => {
+describe("selectAll", () => {
+  it("selectAll selects every id, anchored on the last; no ids clears", () => {
     const r = selectAll(ORDER);
     expect(arr(r)).toEqual(ORDER);
     expect(r.anchor).toBe("e");
-  });
-
-  it("clearSelection empties everything", () => {
-    const r = clearSelection();
-    expect(r.selection.size).toBe(0);
-    expect(r.anchor).toBeNull();
-  });
-
-  it("applyMarquee installs the hit set and anchors on the last hit; empty clears", () => {
-    const hit = applyMarquee(["b", "c"]);
-    expect(arr(hit)).toEqual(["b", "c"]);
-    expect(hit.anchor).toBe("c");
-    const none = applyMarquee([]);
+    const none = selectAll([]);
     expect(none.selection.size).toBe(0);
     expect(none.anchor).toBeNull();
   });
@@ -98,7 +86,7 @@ describe("marqueeHits — AABB intersection, direction-agnostic", () => {
 
 describe("moveBlock — single + multi drag, sentinels, guards", () => {
   it("moves a single id before a target (relative order intact around it)", () => {
-    expect(moveBlock(ORDER, ["d"], "b")).toEqual(["a", "d", "b", "c", "e"]);
+    expect(moveBlock(ORDER, new Set(["d"]), "b")).toEqual(["a", "d", "b", "c", "e"]);
   });
 
   it("moves a multi-id block, preserving its canonical relative order", () => {
@@ -106,16 +94,15 @@ describe("moveBlock — single + multi drag, sentinels, guards", () => {
     expect(moveBlock(ORDER, new Set(["d", "b"]), "c")).toEqual(["a", "b", "d", "c", "e"]);
   });
 
-  it("START prepends, END/null append", () => {
-    expect(moveBlock(ORDER, ["c"], START)).toEqual(["c", "a", "b", "d", "e"]);
-    expect(moveBlock(ORDER, ["c"], END)).toEqual(["a", "b", "d", "e", "c"]);
-    expect(moveBlock(ORDER, ["c"], null)).toEqual(["a", "b", "d", "e", "c"]);
+  it("START prepends, END appends", () => {
+    expect(moveBlock(ORDER, new Set(["c"]), START)).toEqual(["c", "a", "b", "d", "e"]);
+    expect(moveBlock(ORDER, new Set(["c"]), END)).toEqual(["a", "b", "d", "e", "c"]);
   });
 
   it("subsumes the first-position edge: dragging the FIRST item to a mid target appends correctly (no -1 bug)", () => {
     // old commitReorder(objects[0]) did indexOf(self)=-1 → wrong append; moveBlock filters self out of rest.
-    expect(moveBlock(ORDER, ["a"], "d")).toEqual(["b", "c", "a", "d", "e"]);
-    expect(moveBlock(ORDER, ["a"], START)).toEqual(["a", "b", "c", "d", "e"]); // first → start = no change
+    expect(moveBlock(ORDER, new Set(["a"]), "d")).toEqual(["b", "c", "a", "d", "e"]);
+    expect(moveBlock(ORDER, new Set(["a"]), START)).toEqual(["a", "b", "c", "d", "e"]); // first → start = no change
   });
 
   it("dropping the block onto one of its own members is a no-op", () => {

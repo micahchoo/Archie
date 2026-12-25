@@ -9,32 +9,27 @@
 // DONOR (the canonical codec, NOT re-implemented for validity): render-core url/deeplink.ts —
 //   decodeContentState(encoded): { annotationId, selector, source, id } | null
 //     — the Annotation/motivation:"highlighting" gate + base64url+atob+JSON.parse, null on garbage,
-//       now carrying the resource IRI (`source`) its return used to DROP. ADR-0022's codec-shape
-//       change is what removed the workaround this file used to perform: the old recovery pass
-//       re-decoded the SAME base64 payload by hand ("in lock-step" with the gate) to read
-//       `target.source`; that hand re-decode is gone — the codec's return carries it. Self-contained:
-//       no apps/viewer import (ADR-0019 bundle rule), render-core only.
+//       with the resource IRI as `source`. Self-contained: no apps/viewer import (ADR-0019 bundle
+//       rule), render-core only.
 //
-// CANVAS/MANIFEST IRI shape (render-core iiif/manifest.ts:65,361 — published trees):
+// CANVAS/MANIFEST IRI shape (render-core iiif/manifest.ts — published trees):
 //   Canvas IRI   = `{base}{slug}/canvas/{objectId}`
 //   Manifest IRI = `{base}{slug}/manifest.json`
-// The AUTHORITATIVE per-object Canvas IRI is `exhibit.canvasIdByObject[objectId]` (read.ts:62) — so we
-// match the Content State's Canvas IRI DIRECTLY against those values (no fragile string parsing). A
-// Content State that references only a Manifest (no Canvas) maps to a SLUG via the shared `{base}{slug}/`
-// prefix of that exhibit's canvas IRIs.
+// The AUTHORITATIVE per-object Canvas IRI is `exhibit.canvasIdByObject[objectId]` (render-core
+// `canvasIdMap`) — so we match the Content State's Canvas IRI DIRECTLY against those values (no
+// fragile string parsing). A Content State that references only a Manifest (no Canvas) maps to a
+// SLUG via the shared `{base}{slug}/` prefix of that exhibit's canvas IRIs.
 
 import { decodeContentState, parseMediaFragmentHead } from "@render/core";
-import type { ExhibitsJson, PortableExhibit, ViewerRoute } from "@render/core";
+import type { ExhibitsJson, MediaFragmentHead, PortableExhibit, ViewerRoute } from "@render/core";
 
 /** The bits of a Content State we resolve against the loaded library: the referenced resource IRI
- *  and any media fragment (`xywh=` spatial / `t=` temporal). The codec (decodeContentState) is the
- *  WHOLE recovery now — its return carries the resource IRI (ADR-0022 codec-shape change) — so this
- *  file only maps the codec's shape onto what the resolver needs. */
+ *  and any media fragment (`xywh=` spatial / `t=` temporal), mapped from the codec's return. */
 export interface ContentStateTarget {
   /** The referenced resource IRI — a Canvas IRI to match against `canvasIdByObject`, or a Manifest IRI. */
   resourceIri: string;
   /** A media fragment recovered from the selector or the `target.id#…` tail: `xywh=` / `t=` value, stripped of its key. */
-  fragment?: { kind: "xywh" | "t"; value: string };
+  fragment?: MediaFragmentHead;
 }
 
 /**
@@ -44,16 +39,15 @@ export interface ContentStateTarget {
  * gate is total).
  */
 export function parseContentStateTarget(encoded: string): ContentStateTarget | null {
-  // THE CODEC IS THE GATE AND THE RECOVERY. The hand re-decode ("in lock-step" with the gate's
-  // base64url normalisation) died with the codec-shape change: `source` is the resource IRI
-  // (`target.source`, else `target.id` fragment-stripped), and `id` keeps the authored `#…` tail.
+  // The codec is the gate and the recovery: `source` is the resource IRI (`target.source`, else
+  // `target.id` fragment-stripped), and `id` keeps the authored `#…` tail.
   const gated = decodeContentState(encoded);
   if (!gated) return null;
 
   // The fragment: the selector value first, else the `#…` tail of `target.id` (the codec's `source`
   // is fragment-stripped, so a tail only carried by the authored id lives on `gated.id`). ONE
-  // head-parser, shared with target-resolve (render-core parseMediaFragmentHead — the two used to
-  // carry identical copies). A `pixel:`/`percent:` xywh or a `t=` offset rides through unchanged.
+  // head-parser, shared with target-resolve (render-core parseMediaFragmentHead).
+  // A `pixel:`/`percent:` xywh or a `t=` offset rides through unchanged.
   const fromSelector = parseMediaFragmentHead(gated.selector.value);
   const rawId = gated.id;
   const fromHash = rawId && rawId.includes("#") ? parseMediaFragmentHead(rawId.slice(rawId.indexOf("#") + 1)) : undefined;
@@ -87,7 +81,7 @@ function manifestPrefixOf(canvasIri: string): string | null {
  */
 export function matchContentStateInExhibit(exhibit: PortableExhibit, resourceIri: string): ContentStateMatch | null {
   const byObj = exhibit.canvasIdByObject;
-  // 1. Exact Canvas-IRI hit — the authoritative per-object map (read.ts:62). Strongest signal.
+  // 1. Exact Canvas-IRI hit — the authoritative per-object map (render-core `canvasIdMap`). Strongest signal.
   for (const [objectId, canvasIri] of Object.entries(byObj)) {
     if (canvasIri === resourceIri) return { slug: exhibit.slug, objectId };
   }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveTileSource,thumbnailUrl } from "./resolve.js";
+import { iiifServiceBase, resolveTileSource, thumbnailUrl } from "./resolve.js";
 
 // IIIF resolution (spike-0001 core module; ADR-0004 / Q-4). v1: a plain image URL renders
 // via OSD type:'image' (single responsive JPEG); an external IIIF info.json is the escape
@@ -26,6 +26,16 @@ describe("resolveTileSource (ADR-0004 / Q-4)", () => {
   });
   it("classifies a data: URL as a direct image", () => {
     expect(resolveTileSource("data:image/png;base64,iVBORw0K")).toEqual({ kind: "image", url: "data:image/png;base64,iVBORw0K" });
+  });
+});
+
+describe("iiifServiceBase", () => {
+  const SVC = "https://stacks.example/iiif/2/abc";
+  it("strips /info.json, its query, and a trailing slash", () => {
+    expect(iiifServiceBase(`${SVC}/info.json`)).toBe(SVC);
+    expect(iiifServiceBase(`${SVC}/info.json?v=1`)).toBe(SVC);
+    expect(iiifServiceBase(`${SVC}/`)).toBe(SVC);
+    expect(iiifServiceBase(SVC)).toBe(SVC);
   });
 });
 

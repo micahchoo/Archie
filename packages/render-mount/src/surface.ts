@@ -23,7 +23,7 @@ export interface MarkerStyle {
 
 /** A canvas-wide coverage border (7e1f) — frames the WHOLE media (image/OSD only) when a single mark
  *  covers the object. Distinct from per-shape MarkerStyle: Annotorious styles individual shapes; this
- *  is a NEW overlay mechanism over the OSD container. `onActivate` fires when a corner hit-target is
+ *  is a NEW overlay mechanism over the OSD container. `onActivate` fires when the border is
  *  clicked (the centre stays unobstructed for normal pan/zoom). */
 export interface FrameOverlay {
   colour: string;
@@ -44,8 +44,8 @@ export interface MountSurface {
   fitRegion(fragment: string): void;
   /** Programmatically select a target, or clear selection with null. */
   setSelected(id: SelectionId | null): void;
-  /** Draw (or replace) a canvas-wide coverage border framing the WHOLE media, with 4 clickable corner
-   *  hit-targets (the centre stays unobstructed). Clicking any corner → `frame.onActivate()`. Pass null
+  /** Draw (or replace) a canvas-wide coverage border framing the WHOLE media. Its stroke is the hit
+   *  target (the centre stays unobstructed). Clicking the border → `frame.onActivate()`. Pass null
    *  to clear; re-calling replaces the current frame. Image/OSD only (AV deferred — 7e1f). */
   setFrame(frame: FrameOverlay | null): void;
   /** Plot tiny note-position dots INSIDE the OSD navigator (Archie-c1d9) — where each note lives on the
@@ -58,20 +58,15 @@ export interface MountSurface {
   setDrawingEnabled(enabled: boolean): void;
   /** Pick the active drawing tool (rect or polygon — the v1 vocab). */
   setDrawingTool(tool: DrawTool): void;
-  /** On-screen rect (in viewer-element pixels) of an annotation's marker, for anchoring an editing popover
-   *  to it (ADR-0006). Uses Annotorious geometry bounds → OSD `imageToViewerElementCoordinates` (donor:
-   *  annotorious-svelte OpenSeadragonPopup.svelte:53-68). Null if the marker/viewport isn't resolvable.
-   *  Recompute via onViewportChange — OSD re-anchors natively on pan/zoom, no positioning dep needed. */
-  markerScreenRect(id: SelectionId): { left: number; top: number; right: number; bottom: number } | null;
-  /** Batched form of markerScreenRect (MARGINALIA-PLAN cut A): ALL requested markers' on-screen
-   *  rects in ONE pass over the annotation list + ONE container-offset read — the per-frame input
-   *  to the marginalia layout (worklist 2.1). Unresolvable ids map to null. Recompute via
-   *  onViewportChange, throttled to rAF by the consumer. */
+  /** ALL requested markers' on-screen rects (viewport px: element coords + the container's page offset,
+   *  for position:fixed anchoring — ADR-0006) in ONE pass over the annotation list + ONE
+   *  container-offset read — the per-frame input to the marginalia layout (worklist 2.1).
+   *  Unresolvable ids map to null. Recompute via onViewportChange, throttled to rAF by the consumer. */
   markerScreenRects(ids: SelectionId[]): Record<string, { left: number; top: number; right: number; bottom: number } | null>;
-  /** Subscribe to OSD pan/zoom (`update-viewport`) — fires each frame the viewport moves, so a popover can
-   *  follow its marker (donor: OpenSeadragonPopup.svelte:70-81). Returns an unsubscribe fn. */
+  /** Subscribe to OSD pan/zoom (`update-viewport`) — fires each frame the viewport moves, so anything
+   *  positioned from it can follow (donor: OpenSeadragonPopup.svelte:70-81). Returns an unsubscribe fn. */
   onViewportChange(cb: () => void): () => void;
-  /** Current zoom / home zoom (Archie-93fd scale cue) — the SAME raw ratio zoom-band.ts bands, so 1
+  /** Current zoom / home zoom (Archie-93fd scale cue) — the SAME raw ratio @render/core's zoomBand bands, so 1
    *  means OSD's home zoom (fit-to-viewport), matching zoomBand's own baseline. Like the ratio fed to
    *  `zoomBand`, this can read NaN/Infinity on a degenerate first-paint race (before `getHomeZoom`
    *  resolves) — callers format it with `formatZoomRatio` (zoom-cue.ts), which owns the degrade-to-"1×"

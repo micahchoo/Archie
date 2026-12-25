@@ -28,7 +28,7 @@ const obj = (over: Partial<ImportObject> & { id: string }): ImportObject => ({
   ...over,
 });
 
-/** Three objects shaped the way Studio's importer actually leaves them (ingest-flows.ts:563): the label
+/** Three objects shaped the way Studio's importer actually leaves them (addObjectFromFile in ingest-flows.ts): the label
  *  is the user's filename minus its extension, the source is the `{id}-{safe}` storage path. */
 const OBJECTS: ImportObject[] = [
   obj({ id: "o1", source: "/assets/o1-plate-01.jpg", label: "plate-01" }),

@@ -31,7 +31,7 @@
 //
 // The autosave flow drives the SHIPPED `AnnotationSession.save()` (not a transcription): a debounced
 // autosave is one `editNote` coalesced into one `save()`, which writes heads.json + the ONE dirty
-// history page + history/index.json — three small files, `only`-gated at session.ts:312.
+// history page + history/index.json — three small files, `only`-gated in `AnnotationSession.save`.
 import { FsaFilesystem } from "../../packages/render-core/src/fs/fsa.ts";
 import { MemoryFilesystem } from "../../packages/render-core/src/fs/memory.ts";
 import { ZipStreamFilesystem } from "../../packages/render-core/src/fs/zip-stream.ts";
@@ -40,6 +40,7 @@ import { mapLimit } from "../../packages/render-core/src/concurrency.ts";
 import { AnnotationSession } from "../../packages/render-core/src/session/session.ts";
 import { asClientId, type LogicalId } from "../../packages/render-core/src/wadm/brand.ts";
 import type { W3CSpecificResource } from "../../packages/render-core/src/wadm/types.ts";
+import { freshOpfs } from "../lib/fresh-opfs.ts";
 
 const out = document.querySelector("#out")!;
 const say = (s: string) => { out.textContent += s + "\n"; console.log(s); };
@@ -70,7 +71,7 @@ async function makeTiles(count: number): Promise<Map<string, Blob>> {
   return tiles;
 }
 
-// ── the shipped implementation, transcribed verbatim (site.ts:250) ────────────────────────────────
+// ── the shipped implementation, transcribed verbatim (`writeTilePyramid`, publish/site.ts) ─────────
 async function writeSerial(filesDir: FsDirectory, tiles: Map<string, Blob>): Promise<void> {
   const levelDirs = new Map<string, FsDirectory>();
   for (const [path, blob] of tiles) {
@@ -127,14 +128,6 @@ async function verify(fs: Filesystem, tiles: Map<string, Blob>): Promise<string>
   return `ok (${checked} tiles read back)`;
 }
 
-async function freshOpfs(): Promise<Filesystem> {
-  const root = await navigator.storage.getDirectory();
-  for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) {
-    await root.removeEntry(name, { recursive: true }).catch(() => {});
-  }
-  return new FsaFilesystem(root);
-}
-
 function nullSink() {
   return { write: async () => {}, close: async () => {} };
 }
@@ -177,7 +170,7 @@ async function autosaveFlow(dir: FsDirectory, noteCount: number, saves: number):
   const { session, ids } = seedSession(noteCount);
   const opts = { baseUrl: "https://archie.bench/annotations/" };
   const t0 = performance.now();
-  await session.save(dir, opts); // full projection — every page (session.ts:304)
+  await session.save(dir, opts); // full projection — every page (first save)
   const firstFullSaveMs = performance.now() - t0;
 
   const samples: number[] = [];
@@ -187,7 +180,7 @@ async function autosaveFlow(dir: FsDirectory, noteCount: number, saves: number):
       body: { type: "TextualBody", purpose: "commenting", format: "text/plain", value: `revision ${r} — ${"reworded ".repeat(20)}` },
     });
     const t = performance.now();
-    await session.save(dir, opts); // incremental — heads.json + 1 page + index.json (session.ts:312)
+    await session.save(dir, opts); // incremental — heads.json + 1 page + index.json
     samples.push(performance.now() - t);
   }
   return { noteCount, firstFullSaveMs, samples };
@@ -281,7 +274,7 @@ async function main() {
       results[`${label}|serial`] = ms;
       say(`  serial (SHIPPED)   ${ms.toFixed(0)} ms`);
       if (label.startsWith("opfs")) say(`    verify: ${await verify(fs, tiles)}`);
-      var baseline = ms; // eslint-disable-line no-var
+      var baseline = ms;
     }
     for (const limit of [4, 8, 16, 32, 64]) {
       const fs = await make();

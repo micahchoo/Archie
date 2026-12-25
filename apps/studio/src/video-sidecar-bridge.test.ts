@@ -15,7 +15,7 @@ type FakeFs = SidecarFs & { files: Map<string, Uint8Array> };
 type FakeTranscode = (opts: TranscodeVideoOptions) => Promise<VideoTranscodeResult>;
 
 /** In-memory fake of the plugin-fs slice. `write` is POSIX-style (returns bytes written) so the
- *  bridge's `writeAllToTauriHandle` loop is exercised for real rather than assumed. */
+ *  bridge's `writeAllToHandle` loop is exercised for real rather than assumed. */
 function fakeFs(): FakeFs {
   const files = new Map<string, Uint8Array>();
   const merge = (path: string, data: Uint8Array): void => {

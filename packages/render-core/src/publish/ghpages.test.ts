@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { collectFiles, buildGitTree, publishToGitHub, pagesUrlFor, ensureRepo, enablePagesFor, GitHubPublishError, type FileContent } from "./ghpages.js";
+import { buildGitTree, publishToGitHub, pagesUrlFor, ensureRepo, enablePagesFor, GitHubPublishError } from "./ghpages.js";
+import { collectFiles, type FileContent } from "./snapshot.js";
 import { localBlobShas } from "./push-delta.js";
 import { publishLibrary } from "./site.js";
 import { MemoryFilesystem } from "../fs/memory.js";
+import { seedWritableFs } from "../fs/conformance.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import type { Library } from "../model/model.js";
@@ -52,6 +54,13 @@ describe("collectFiles — flatten the published tree from the seam", () => {
     expect("base64" in asset).toBe(true);
     if ("base64" in asset) expect(asset.base64).toBe(Buffer.from([0, 1, 254, 255]).toString("base64"));
     expect("text" in files["c/manifest.json"]!).toBe(true);
+  });
+
+  it.each(["mov", "m4v", "ogv", "oga", "opus", "flac", "aac", "heic"])("keeps the non-UTF-8 bytes of a .%s file", async (ext) => {
+    const fs = new MemoryFilesystem();
+    await seedWritableFs(fs, { [`clip.${ext}`]: new Uint8Array([0, 1, 254, 255]) });
+    const files = await collectFiles(await fs.root());
+    expect(files[`clip.${ext}`]).toEqual({ base64: Buffer.from([0, 1, 254, 255]).toString("base64") });
   });
 });
 

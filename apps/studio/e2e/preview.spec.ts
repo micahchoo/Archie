@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
+import { forkExample } from "./fork-example.js";
 
 // "Preview as reader" gate (archie-ux Q-6). This spec exists for a failure mode NO static gate here
-// can see, documented in .claude/rules/svelte-no-typecheck-net.md: a prop can be present in a
+// can see, documented in .claude/rules/two-typescript-compilers.md: a prop can be present in a
 // component's $props() TYPE annotation and absent from the destructuring pattern beside it, and then
 // `{#if thatProp}` silently renders nothing while svelte-check reports 0 errors / 0 warnings. That is
 // exactly the shape of this feature — an optional `previewtree` prop gating an optional control — so
@@ -14,8 +15,7 @@ import { test, expect } from "@playwright/test";
 // Fixture (apps/studio/src/seed-data.ts): "The Rosettes", slug `voynich-rosettes`, single object `o9`.
 // The Publish control lives in the OBJECT EDITOR header (App.svelte `.publish-signal`), not the
 // library or overview screens, so the walk lands on the editor route directly.
-const HASH_EDITOR = "#/voynich-rosettes/o/ex-voynich.o9";
-
+//
 // The walk FORKS the example first, and that is load-bearing rather than incidental setup. Every
 // seeded exhibit carries `seedVersion` (seed-data.ts:65-84), and `buildFullLibrary` excludes templates
 // — so a fresh profile has NOTHING publishable, and the chooser now refuses outright
@@ -35,15 +35,7 @@ test("preview renders the reader inside the Publish surface", async ({ page }) =
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   page.on("pageerror", (e) => consoleErrors.push(String(e)));
 
-  await page.goto(`/studio/${HASH_EDITOR}`);
-
-  // Fork the example so the library has something publishable (see the note above). keepCopy lands on
-  // the copy's exhibit; `.publish-signal` is in the object-editor header, so step back into an object.
-  // The copy carries its source's object ids verbatim (App.svelte:931), hence the same `ex-voynich.o9`.
-  await page.getByRole("button", { name: /^keep a copy$/i }).click();
-  await expect(page).toHaveURL(/voynich-rosettes-copy/);
-  await page.goto(`/studio/#/voynich-rosettes-copy/o/ex-voynich.o9`);
-
+  await forkExample(page);
   await page.locator(".publish-signal").click();
 
   // First open in a fresh profile asks for a display name before the publish surface (App.svelte
@@ -66,7 +58,7 @@ test("preview renders the reader inside the Publish surface", async ({ page }) =
   await expect(host.locator(".intro h1")).toBeVisible(); // pierces the open shadow root
 
   // ...and the gallery actually CARRIES the forked exhibit. `.intro h1` alone proves only that the
-  // shell painted: element.ts:816-828 renders the same header and an empty `.grid` for a library with
+  // shell painted: element.ts's gallery render paints the same header and an empty `.grid` for a library with
   // zero cards, so that assertion cannot distinguish "previewing the library" from "previewing
   // nothing". toHaveCount waits; a bare .count() here would read 0 against the un-upgraded element
   // (.claude/rules/playwright-count-does-not-wait.md).

@@ -64,14 +64,6 @@ export const ARCHIE_MERGE_PARENTS = "archie:mergeParents" as const;
 export const ARCHIE_VERSION = "archie:version" as const;
 export const ARCHIE_LAST_EDITOR = "archie:lastEditor" as const;
 export const ARCHIE_DELETED = "archie:deleted" as const;
-/** Role marker for a non-Note annotation — e.g. a Section serialized as a supplementing annotation
- *  (ADR-0017). Pure consumers ignore it; Archie recognises the annotation WITHOUT parsing IIIF Ranges.
- *  Distinct from the DAG fields: a section-annotation carries NO logicalId/rev/version/lastEditor, so the
- *  reload importer (`recordFromHistoryAnnotation`) skips it — no double-count with the `structures[]` Range. */
-export const ARCHIE_ROLE = "archie:role" as const;
-/** Spine position of a section-annotation (0-based). Ordering baked into the annotation, redundant with the
- *  AnnotationCollection item order for robustness (WADM has no per-annotation order). */
-export const ARCHIE_ORDER = "archie:order" as const;
 
 /** ISO-8601 datetime string (e.g. `2026-05-24T12:00:00.000Z`). */
 export type IsoDateTime = string;

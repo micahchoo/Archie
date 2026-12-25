@@ -17,8 +17,8 @@
 // into a COUNTED passthrough (`no-video-encoder` / `video-encode-failed`), so a staging failure is
 // visible rather than silent. Cleanup is best-effort in `finally`: a leftover staging file is a
 // hygiene issue, not a degradation, and must not fail the publish for nothing.
-import type { TauriFileHandleLike } from "./tauri-fs.js";
-import { tauriFsBridge, tauriAppDataDir, writeAllToTauriHandle } from "./tauri-fs.js";
+import { writeAllToHandle, type TauriWriteHandle } from "@render/core";
+import { tauriFsBridge, tauriAppDataDir } from "./tauri-fs.js";
 import { transcodeVideo, type TranscodeVideoOptions } from "./video-transcode.js";
 import { VideoTranscodeError, type VideoTargetParams, type VideoTranscodeResult } from "./video-profiles.js";
 
@@ -41,7 +41,7 @@ const EXT_FOR_MIME: Readonly<Record<string, string>> = {
 /** The slice of the Tauri fs bridge this seam touches — what the tests inject. */
 export interface SidecarFs {
   mkdir(path: string): Promise<void>;
-  open(path: string): Promise<TauriFileHandleLike>;
+  open(path: string): Promise<TauriWriteHandle>;
   readFile(path: string): Promise<Uint8Array>;
   remove(path: string): Promise<void>;
 }
@@ -95,7 +95,7 @@ export async function transcodeVideoViaTempFile(
     const bytes = new Uint8Array(await src.arrayBuffer());
     const fh = await fs.open(input);
     try {
-      await writeAllToTauriHandle(fh, bytes);
+      await writeAllToHandle(fh, bytes);
     } finally {
       await fh.close();
     }

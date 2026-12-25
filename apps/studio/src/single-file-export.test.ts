@@ -5,7 +5,8 @@
 // only checked "the bundle is in there" would pass a document that still tried to load its library
 // over the network and failed silently in the one environment this feature exists for.
 import { describe, it, expect } from "vitest";
-import { buildSingleFileHtml, toBase64 } from "./single-file-export.js";
+import { toBase64 } from "@render/core";
+import { buildSingleFileHtml } from "./single-file-export.js";
 
 const bundle = 'console.log("viewer bundle");';
 const libraryBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]); // "PK\x03\x04" + filler

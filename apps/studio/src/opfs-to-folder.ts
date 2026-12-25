@@ -1,6 +1,6 @@
-// One-time OPFS→folder migration (Archie-623e Phase 1 — the safety net, dormant here). When the
-// desktop app flips to a native-folder canonical store (Phase 2), an existing user already has a
-// real OPFS working library; this copies it into the folder ONCE, sentinel-guarded and idempotent,
+// One-time OPFS→folder migration (Archie-623e). resident-store.ts runs this on the first desktop
+// access: a user of an earlier build may have a real OPFS working library; this copies it into the
+// native folder ONCE, sentinel-guarded and idempotent,
 // modelled on store.ts `migrateResidentStoreIds` (snapshot-then-marker) and render-core-data-
 // integrity rule 1 (content first, marker LAST).
 //
@@ -11,7 +11,7 @@
 //     absent → next boot reads as not-migrated → re-runs, overwriting the partial files
 //     idempotently (copyTree overwrites in place). A torn folder never reads as "complete".
 //   - Backend-agnostic: takes Filesystems, so it is fully headless-testable over MemoryFilesystem
-//     (there is no OPFS/Tauri fs in vitest). Production wiring (Phase 2) hands it the OPFS-project
+//     (there is no OPFS/Tauri fs in vitest). resident-store.ts hands it the OPFS-project
 //     FsaFilesystem and the TauriFilesystem at defaultLibraryRoot().
 
 import { copyTree, type Filesystem } from "@render/core";

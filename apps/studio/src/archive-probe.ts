@@ -13,10 +13,11 @@
 //   - Bytes Archie passes through UNCHANGED (a within-cap image, any audio/video at archival) are
 //     EXACT: they are the file's own size.
 //   - Bytes Archie RE-ENCODES are modelled as pixels x bytes-per-pixel, with the bpp measured in
-//     `scripts/perf/webptierbench.ts` over six real digitization masters. See
-//     `ledgers/PROTO-folder-probe-2026-07-27.md` for the table and the spread.
+//     `scripts/perf/webptierbench.ts` over six real digitization masters. The table and the spread
+//     were removed from the tree: `git show 1680858a^:ledgers/PROTO-folder-probe-2026-07-27.md`.
 //   - File COUNTS are exact arithmetic over what `publish/site.ts` writes, cross-checked against the
-//     measured 31-file baseline in `ledgers/PROBE-tiling-threshold-2026-07-27.md`.
+//     measured 31-file baseline (also removed from the tree:
+//     `git show 1680858a^:ledgers/PROBE-tiling-threshold-2026-07-27.md`).
 // An estimate is never presented as a measurement; `ArchiveProbe.confidence` carries how much of the
 // image population was actually sampled.
 
@@ -100,8 +101,7 @@ export const ARCHIVAL_WEBP_BYTES_PER_PIXEL = 0.2971;
 /** Opus bitrate the web tier targets for audio (Archie-4b0a: "AUDIO: IN"). 32 kbps is the
  *  oral-history / spoken-word figure the map's own arithmetic uses — 100 hrs ≈ 60 GB WAV → ~1.4 GB
  *  Opus is 32 kbps, and that ~40x is the number the tier decision was made on (Archie-34a2 MEASURED
- *  FACTS). A music-heavy collection wants ~96 kbps and would land ~3x larger; pass `opusKbps` to say
- *  so rather than editing this. */
+ *  FACTS). A music-heavy collection wants ~96 kbps and would land ~3x larger. */
 export const WEB_TIER_OPUS_KBPS = 32;
 
 /** Source bitrates used ONLY when a caller could not sample `durationSec` — duration is then
@@ -126,13 +126,13 @@ export const AUDIO_SOURCE_KBPS_DEFAULT = 192;
  *  `PROBE-tiling-threshold-2026-07-27.md` swept. */
 export const DEFAULT_ASPECT = 4 / 3;
 
-/** Files `publish/site.ts` writes that do not scale with the library, per its own write calls:
- *  collection.json, exhibits.json, index.html, sitemap.txt, sitemap.xml, images.json, archie.json
- *  (`site.ts:320,324,654,664,665,670,678`). */
+/** Files `publishLibrary` (publish/site.ts) writes that do not scale with the library:
+ *  collection.json, exhibits.json, index.html, sitemap.txt, sitemap.xml, images.json, archie.json.
+ *  CITATION.cff (creator recorded), the opt-in fixity manifest and the viewer bundle are not counted. */
 export const PUBLISH_FIXED_FILES = 7;
-/** Per exhibit: manifest.json, index.html, history/index.json (`site.ts:632,651,534`). */
+/** Per exhibit: manifest.json, index.html, history/index.json. */
 export const PUBLISH_FILES_PER_EXHIBIT = 3;
-/** Per object: annotations.json, the master asset, the thumbnail (`site.ts:619,431,280`). */
+/** Per object: annotations.json, the master asset, the thumbnail. */
 export const PUBLISH_FILES_PER_OBJECT = 3;
 // Cross-check, and the reason these three are stated rather than fitted: 7 + 2x3 + 6x3 = 31, which
 // is EXACTLY the untiled file count `PROBE-tiling-threshold-2026-07-27.md` measured for its 2-exhibit
@@ -140,9 +140,9 @@ export const PUBLISH_FILES_PER_OBJECT = 3;
 
 /** THE single definition of the DZI tiling threshold — an object whose longer edge exceeds this is
  *  sliced into a DZI pyramid. `publish-flows` IMPORTS this rather than restating it, so the publish
- *  path and the probe cannot drift apart. `PROBE-tiling-threshold-2026-07-27.md` recommends raising
- *  the local path to `MAX_MASTER_DIM`, which would make tiling inert for bulk imports; that lands in
- *  Archie-53e3, so the probe models TODAY and takes the threshold as a parameter. */
+ *  path and the probe cannot drift apart. `PROBE-tiling-threshold-2026-07-27.md` recommended raising
+ *  this to `MAX_MASTER_DIM`, which would make tiling inert for bulk imports; that has not been done,
+ *  so the threshold is a parameter. */
 export const TILE_MIN_EDGE = 4096;
 
 /** GitHub's published limits, read from the docs on 2026-07-27 (not recalled):
@@ -154,18 +154,17 @@ export const TILE_MIN_EDGE = 4096;
  *  .../managing-large-files/about-large-files-on-github */
 export interface GithubPagesLimits {
   readonly maxSiteBytes: number;
-  readonly maxFileBytes: number;
-  /** Content writes per minute before GitHub's secondary rate limit bites. `ghpages.ts:202` uses no
-   *  `base_tree`, so EVERY republish re-uploads every blob — this is what makes file count, not
-   *  bytes, the binding constraint on this destination (Archie-34a2 MEASURED FACTS: four 6000x8000
-   *  scans = 4,132 uploads ≈ a 52-minute floor). */
+  /** Content writes per minute before GitHub's secondary rate limit bites. This is the limit of the
+   *  one-blob-per-request REST route (`publishToGitHub`, now deprecated and incremental), where it
+   *  makes file count, not bytes, the binding constraint (Archie-34a2 MEASURED FACTS: four 6000x8000
+   *  scans = 4,132 uploads ≈ a 52-minute floor). Desktop deploys with one git pack push
+   *  (`gh_push_tree`), which re-sends all the bytes but has no such limit. */
   readonly contentWritesPerMinute: number;
   /** Above this many files the upload time stops being reasonable — derived, not a GitHub limit. */
   readonly practicalFileCeiling: number;
 }
 export const GITHUB_PAGES_LIMITS: GithubPagesLimits = {
   maxSiteBytes: 1024 * 1024 * 1024,
-  maxFileBytes: 100 * 1024 * 1024,
   contentWritesPerMinute: 80,
   // 80 writes/min x 60 min = 4,800 files is one hour of uploading. Past that the publish is an
   // afternoon, which is a refusal in practice even though GitHub never says no.
@@ -192,23 +191,18 @@ export const OBJECT_STORAGE_PRICING: StoragePricing = {
 // ---------------------------------------------------------------------------------------------
 
 export interface ProbeOptions {
-  webTier?: WebTierParams;
-  /** Override the Opus target (see `WEB_TIER_OPUS_KBPS`). */
-  opusKbps?: number;
-  /** Ingest's longer-edge cap. Defaults to `MAX_MASTER_DIM`. */
-  maxMasterDim?: number;
   /** Longer edge above which the archival tier slices a DZI pyramid. `Infinity` = never tile.
-   *  Defaults to today's `TILE_MIN_EDGE`; pass `MAX_MASTER_DIM` to model Archie-53e3's recommendation. */
+   *  Defaults to today's `TILE_MIN_EDGE`; pass `MAX_MASTER_DIM` to model the recommendation there. */
   tileThresholdPx?: number;
-  /** Zip writer ceilings. Defaults to `ZIP_FORMAT_LIMITS` (fflate, classic zip). Archie-1cf0 swaps in
-   *  a Zip64 writer, which is exactly why this is a parameter and not a hard-coded literal. */
+  /** Zip ceilings the verdict applies. Defaults to `ZIP_FORMAT_LIMITS`: the eager writer still refuses
+   *  past `maxEntries`, and fflate cannot reopen an archive past `maxBytes`. The streaming writer
+   *  itself emits Zip64 past both. */
   zipLimits?: ZipFormatLimits;
   /** What this platform can actually do. `folderSink` mirrors `folderSinkSupported()` —
    *  `isTauri() || supportsFolderPicker()`, i.e. desktop or Chromium (Archie-c85f / decision 11).
    *  Firefox and Safari get `false`, and that is what makes "no route at all" reachable. */
   capabilities?: { folderSink: boolean };
   storagePricing?: StoragePricing;
-  githubLimits?: GithubPagesLimits;
   /** How many exhibits the import will produce — `folderGroupCount(files)`. Defaults to 1. */
   exhibitCount?: number;
   /** The web-tier video profile THIS MACHINE resolved (Archie-7e6f) — `pickTarget` over the
@@ -227,35 +221,22 @@ export interface ProbeOptions {
 
 export interface FolderShape {
   name: string;
-  /** Every entry handed in, including ones Archie will skip. */
-  totalFiles: number;
   /** Importable, non-hidden media — what actually becomes objects. */
   mediaFiles: number;
-  /** Handed in but not importable (hidden paths, sidecars, .txt, unknown types). */
-  skippedFiles: number;
   images: number;
   audio: number;
   video: number;
   /** Sum of `bytes` over the media files only. */
   mediaBytes: number;
-  /** Sum of `bytes` over everything handed in. */
-  totalBytes: number;
 }
 
-/** What the probe learned from the files whose dimensions/durations it could read — the material for
- *  the "mostly 6000x8000 TIFF" line in the c367 mock. */
+/** What the probe learned from the files whose dimensions/durations it could read. */
 export interface FolderSample {
   imagesSampled: number;
-  /** Median longer edge across sampled images, or null when none were sampled. */
-  medianLongEdge: number | null;
   /** Median long:short aspect across sampled images; falls back to `DEFAULT_ASPECT`. */
   medianAspect: number;
-  /** Most common image MIME, by file count. */
-  dominantImageMime: string | null;
   /** Pixels per source byte, from the sampled images — how unsampled images get a pixel count. */
   pixelsPerSourceByte: number | null;
-  audioSampled: number;
-  videoSampled: number;
   /** Total audio seconds, sampled where possible and inferred from bitrate elsewhere. */
   audioSeconds: number;
   /** Total video seconds; null when nothing was sampled. Sampled durations are what the web tier's
@@ -372,11 +353,10 @@ function longEdgeOf(pixels: number, aspect: number): number {
 
 /** Tile files a DZI pyramid of these dimensions contains. Delegates to render-core's `dziPyramid`,
  *  whose counts `PROBE-tiling-threshold-2026-07-27.md` verified match the real slicer EXACTLY at
- *  every dimension it swept — so this is arithmetic over a checked model, not a guess. +1 for the
- *  `.dzi` descriptor written beside the tile directory. */
+ *  every dimension it swept — so this is arithmetic over a checked model, not a guess. */
 export function tileFileCount(width: number, height: number): number {
   if (width <= 0 || height <= 0) return 0;
-  return dziPyramid(width, height).totalTiles + 1;
+  return dziPyramid(width, height).totalTiles;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -412,6 +392,13 @@ interface ImageFacts {
   reencodedAtIngest: boolean;
 }
 
+/** Audio seconds: sampled where possible, inferred from the source bitrate otherwise. */
+function audioSecondsOf(f: ProbedFile): number {
+  if (typeof f.durationSec === "number" && f.durationSec > 0) return f.durationSec;
+  const kbps = AUDIO_SOURCE_KBPS[inferredMime(f)] ?? AUDIO_SOURCE_KBPS_DEFAULT;
+  return f.bytes / ((kbps * 1000) / 8);
+}
+
 function analyseSample(files: ProbedFile[]): { sample: FolderSample; kinds: Map<ProbedFile, MediaKind> } {
   const kinds = new Map<ProbedFile, MediaKind>();
   for (const f of files) {
@@ -423,7 +410,6 @@ function analyseSample(files: ProbedFile[]): { sample: FolderSample; kinds: Map<
   const video = [...kinds].filter(([, k]) => k === "video").map(([f]) => f);
 
   const sampledImages = images.filter((f) => typeof f.width === "number" && typeof f.height === "number" && f.width > 0 && f.height > 0);
-  const longEdges = sampledImages.map((f) => Math.max(f.width!, f.height!));
   const aspects = sampledImages.map((f) => Math.max(f.width!, f.height!) / Math.max(1, Math.min(f.width!, f.height!)));
 
   // Pixels per source byte from the sample, applied to each UNSAMPLED image's own byte count. This
@@ -433,38 +419,22 @@ function analyseSample(files: ProbedFile[]): { sample: FolderSample; kinds: Map<
   const sampledBytes = sampledImages.reduce((n, f) => n + f.bytes, 0);
   const pixelsPerSourceByte = sampledBytes > 0 ? sampledPixels / sampledBytes : null;
 
-  const mimeCounts = new Map<string, number>();
-  for (const f of images) {
-    const m = inferredMime(f);
-    mimeCounts.set(m, (mimeCounts.get(m) ?? 0) + 1);
-  }
-  const dominantImageMime = [...mimeCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
-
-  const secondsOf = (f: ProbedFile): number => {
-    if (typeof f.durationSec === "number" && f.durationSec > 0) return f.durationSec;
-    const kbps = AUDIO_SOURCE_KBPS[inferredMime(f)] ?? AUDIO_SOURCE_KBPS_DEFAULT;
-    return f.bytes / ((kbps * 1000) / 8);
-  };
-  const audioSeconds = audio.reduce((n, f) => n + secondsOf(f), 0);
+  const audioSeconds = audio.reduce((n, f) => n + audioSecondsOf(f), 0);
   const sampledVideo = video.filter((f) => typeof f.durationSec === "number" && f.durationSec > 0);
 
   return {
     kinds,
     sample: {
       imagesSampled: sampledImages.length,
-      medianLongEdge: median(longEdges),
       medianAspect: median(aspects) ?? DEFAULT_ASPECT,
-      dominantImageMime,
       pixelsPerSourceByte,
-      audioSampled: audio.filter((f) => typeof f.durationSec === "number").length,
-      videoSampled: sampledVideo.length,
       audioSeconds,
       videoSeconds: sampledVideo.length > 0 ? sampledVideo.reduce((n, f) => n + f.durationSec!, 0) : null,
     },
   };
 }
 
-function imageFacts(f: ProbedFile, sample: FolderSample, maxMasterDim: number): ImageFacts {
+function imageFacts(f: ProbedFile, sample: FolderSample): ImageFacts {
   const sampled = typeof f.width === "number" && typeof f.height === "number" && f.width > 0 && f.height > 0;
   const aspect = sampled ? Math.max(f.width!, f.height!) / Math.max(1, Math.min(f.width!, f.height!)) : sample.medianAspect;
   // An unsampled image gets pixels from its OWN byte count times the sample's pixels-per-byte. With
@@ -475,21 +445,21 @@ function imageFacts(f: ProbedFile, sample: FolderSample, maxMasterDim: number): 
     ? f.width! * f.height!
     : sample.pixelsPerSourceByte !== null
       ? f.bytes * sample.pixelsPerSourceByte
-      : cappedPixels(maxMasterDim * maxMasterDim, aspect, maxMasterDim);
+      : cappedPixels(MAX_MASTER_DIM * MAX_MASTER_DIM, aspect, MAX_MASTER_DIM);
   const mime = inferredMime(f);
   const isTiff = mime === "image/tiff" || mime === "image/x-tiff";
   return {
     pixels,
     aspect,
     sourceBytes: f.bytes,
-    reencodedAtIngest: isTiff || longEdgeOf(pixels, aspect) > maxMasterDim,
+    reencodedAtIngest: isTiff || longEdgeOf(pixels, aspect) > MAX_MASTER_DIM,
   };
 }
 
 /** Web-tier size of ONE video when a transcode is actually reachable: the target's own bitrate
  *  (video + audio, in kbit/s) × sampled duration. This is the same stated-bitrate model
  *  `estimateWebTierVideoBytes` uses — for the H.264 default the two figures are THE SAME NUMBER
- *  (`WEB_TIER_VIDEO_KBPS` = 2000 + 128), and for VP9 the profile's own lower one. A duration that
+ *  (`WEB_TIER_VIDEO_KBPS`, read off the same profile), and for VP9 the profile's own lower one. A duration that
  *  was never sampled keeps the full-size count: the estimate stays in the SAFE (over-estimate)
  *  direction, exactly like the no-target path. */
 function videoWebBytes(f: ProbedFile, target: VideoTargetParams): number {
@@ -504,7 +474,7 @@ function estimateTier(
   files: ProbedFile[],
   kinds: Map<ProbedFile, MediaKind>,
   sample: FolderSample,
-  o: Required<Pick<ProbeOptions, "webTier" | "opusKbps" | "maxMasterDim" | "tileThresholdPx" | "exhibitCount" | "videoTarget">>,
+  o: Required<Pick<ProbeOptions, "tileThresholdPx" | "exhibitCount" | "videoTarget">>,
 ): TierEstimate {
   const bytesByMedia: Record<MediaKind, number> = { image: 0, audio: 0, video: 0 };
   let objects = 0;
@@ -518,17 +488,18 @@ function estimateTier(
     originalBytes += f.bytes;
 
     if (kind === "image") {
-      const facts = imageFacts(f, sample, o.maxMasterDim);
+      const facts = imageFacts(f, sample);
       if (tier === "web") {
         // Every image is re-encoded to WebP at the pinned cap — measured bpp x capped pixels.
-        bytesByMedia.image += cappedPixels(facts.pixels, facts.aspect, o.webTier.maxDim) * o.webTier.bytesPerPixel;
+        bytesByMedia.image += cappedPixels(facts.pixels, facts.aspect, WEB_TIER.maxDim) * WEB_TIER.bytesPerPixel;
         // The web cap sits below every tiling threshold under consideration, so the web tier never
         // tiles. That is `PROBE-tiling-threshold-2026-07-27.md`'s "CONFIRMED" section, and it is
         // ENFORCED here rather than assumed: the threshold test below runs on the archival branch only.
       } else {
-        const px = cappedPixels(facts.pixels, facts.aspect, o.maxMasterDim);
+        const px = cappedPixels(facts.pixels, facts.aspect, MAX_MASTER_DIM);
         // Pass-through where ingest passes through; modelled only where it re-encodes.
-        bytesByMedia.image += facts.reencodedAtIngest ? px * ARCHIVAL_WEBP_BYTES_PER_PIXEL : facts.sourceBytes;
+        const masterBytes = facts.reencodedAtIngest ? px * ARCHIVAL_WEBP_BYTES_PER_PIXEL : facts.sourceBytes;
+        bytesByMedia.image += masterBytes;
         const longEdge = longEdgeOf(px, facts.aspect);
         if (longEdge > o.tileThresholdPx) {
           const w = Math.round(longEdge);
@@ -537,16 +508,14 @@ function estimateTier(
           tileFiles += tiles;
           // A DZI pyramid costs ~2.7-3.0x the master's bytes across the whole size range, measured
           // (PROBE-tiling-threshold-2026-07-27.md, "Byte overhead of tiling is a stable ~2.7-3.0x").
-          bytesByMedia.image += (facts.reencodedAtIngest ? px * ARCHIVAL_WEBP_BYTES_PER_PIXEL : facts.sourceBytes) * 2.9;
+          bytesByMedia.image += masterBytes * 2.9;
         }
       }
     } else if (kind === "audio") {
       if (tier === "web") {
-        const kbps = AUDIO_SOURCE_KBPS[inferredMime(f)] ?? AUDIO_SOURCE_KBPS_DEFAULT;
-        const seconds = typeof f.durationSec === "number" && f.durationSec > 0 ? f.durationSec : f.bytes / ((kbps * 1000) / 8);
         // Never make a file BIGGER by transcoding it: a 64 kbps ogg re-encoded at 32 kbps Opus is a
         // real shrink, but a file already below the target is left alone (as ingest would).
-        bytesByMedia.audio += Math.min(f.bytes, (seconds * o.opusKbps * 1000) / 8);
+        bytesByMedia.audio += Math.min(f.bytes, (audioSecondsOf(f) * WEB_TIER_OPUS_KBPS * 1000) / 8);
       } else {
         bytesByMedia.audio += f.bytes;
       }
@@ -604,8 +573,8 @@ const DESTINATION_ORDER: readonly DestinationId[] = ["github-pages", "object-sto
  *  different publishing problem, not a better version of the same one.
  *
  *  10x is the boundary between "somewhat more files" and "a different order of magnitude". Note this
- *  becomes inert once Archie-53e3 raises the local tiling threshold to `MAX_MASTER_DIM`: archival then
- *  costs ~30,000 files against web's ~40,000, the ratio drops below 1, and archival is preferred again
+ *  would become inert if the tiling threshold were raised to `MAX_MASTER_DIM`: archival would then
+ *  cost ~30,000 files against web's ~40,000, the ratio drops below 1, and archival is preferred again
  *  — which is the correct outcome and is asserted in the suite. */
 export const ARCHIVAL_FILE_RATIO_CEILING = 10;
 
@@ -720,16 +689,12 @@ function zipVerdict(t: TierEstimate, limits: ZipFormatLimits): DestinationVerdic
  */
 export function probeArchive(files: ProbedFile[], opts: ProbeOptions = {}): ArchiveProbe {
   const o = {
-    webTier: opts.webTier ?? WEB_TIER,
-    opusKbps: opts.opusKbps ?? WEB_TIER_OPUS_KBPS,
-    maxMasterDim: opts.maxMasterDim ?? MAX_MASTER_DIM,
     tileThresholdPx: opts.tileThresholdPx ?? TILE_MIN_EDGE,
     exhibitCount: opts.exhibitCount ?? 1,
     videoTarget: opts.videoTarget ?? null,
   };
   const zipLimits = opts.zipLimits ?? ZIP_FORMAT_LIMITS;
   const pricing = opts.storagePricing ?? OBJECT_STORAGE_PRICING;
-  const githubLimits = opts.githubLimits ?? GITHUB_PAGES_LIMITS;
   const folderSink = opts.capabilities?.folderSink ?? true;
 
   const { sample, kinds } = analyseSample(files);
@@ -737,14 +702,11 @@ export function probeArchive(files: ProbedFile[], opts: ProbeOptions = {}): Arch
 
   const folder: FolderShape = {
     name: folderNameFrom(files),
-    totalFiles: files.length,
     mediaFiles: media.length,
-    skippedFiles: files.length - media.length,
     images: media.filter((f) => kinds.get(f) === "image").length,
     audio: media.filter((f) => kinds.get(f) === "audio").length,
     video: media.filter((f) => kinds.get(f) === "video").length,
     mediaBytes: media.reduce((n, f) => n + f.bytes, 0),
-    totalBytes: files.reduce((n, f) => n + f.bytes, 0),
   };
 
   const tiers: Record<QualityTier, TierEstimate> = {
@@ -757,7 +719,7 @@ export function probeArchive(files: ProbedFile[], opts: ProbeOptions = {}): Arch
     for (const tier of ["archival", "web"] as const) {
       const t = tiers[tier];
       destinations.push(
-        d === "github-pages" ? githubVerdict(t, githubLimits)
+        d === "github-pages" ? githubVerdict(t, GITHUB_PAGES_LIMITS)
         : d === "folder" ? folderVerdict(t, folderSink)
         : d === "object-storage" ? objectStorageVerdict(t, pricing, folderSink)
         : zipVerdict(t, zipLimits),

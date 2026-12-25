@@ -7,17 +7,15 @@
 // the Viewer's voynich.ts / atlas.ts / geo.ts (single source of truth, §A) — both apps read it.
 import {
   AnnotationSession, WORKING_IRI_BASE,
-  type Section, type W3CBody, type ClientId,
+  type W3CBody, type ClientId,
   type AObject, type WorkingExhibitMeta,
   timeFragmentValue, mediaFragmentValue, fragmentSelector, canvasIdFor,
 } from "@render/core";
 import { atlasTitle, atlasSummary, atlasRights, atlasReadings, atlasObjects, atlasNotes } from "../../viewer/fixtures/atlas.js";
 import { voynichObjects, voynichNotes, voynichReadings, voynichReadingNotes, voynichAvNotes, voynichWholeObjectNotes, voynichPolygonNotes, voynichMediaNotes, polygonSelectorValue, voynichSections } from "../../viewer/fixtures/voynich.js";
 // The geo-annotation prototype's content lives in the SHARED fixture (single source of truth, §A) — the
-// SAME module the Viewer's published bake reads. Re-export GEO_TEMPLATE/geoBasemap so existing Studio
-// consumers (geo-notes.test.ts) keep importing them from here while the definitions live in one place.
+// SAME module the Viewer's published bake reads.
 import { geoRights, geoTitle, geoSummary, geoObjects, geoNotes } from "../../viewer/fixtures/geo.js";
-export { GEO_TEMPLATE, geoBasemap } from "../../viewer/fixtures/geo.js";
 // The Showroom Sampler — a NEW shared fixture (video + audio + a media-bearing note) consumed by both
 // Studio (here) and the Viewer (sample-data.ts). Additive: it does NOT touch the voynich object set.
 import { samplerTitle, samplerSummary, samplerObjects, samplerVideoNotes, samplerAudioNotes, samplerMediaNotes } from "../../viewer/fixtures/sampler.js";
@@ -56,10 +54,10 @@ const voynichObjMeta = voynichObjects.map(objMeta);
 // VIDEO (frame-draw) mode.
 const samplerObjMeta = samplerObjects.map(objMeta);
 
-// The default exhibits on first run: the imported Voynich manuscript (../../viewer/src/voynich.ts),
-// one shared seed rendered three ways (rosettes / grid / narrative), the atlas, and the geo-map.
+// The default exhibits on first run: the imported Voynich manuscript (../../viewer/fixtures/voynich.ts),
+// one shared seed rendered three ways (rosettes / grid / narrative), the atlas, the geo-map, and the sampler.
 export const DEFAULT_EXHIBITS: WorkingExhibitMeta[] = [
-  // THE THREE-LAYOUT EXERCISE — one shared seed (../../viewer/src/voynich.ts), three exhibits, each a
+  // THE THREE-LAYOUT EXERCISE — one shared seed (../../viewer/fixtures/voynich.ts), three exhibits, each a
   // different Archie layout. The authored readings/sections come from the SHARED voynich.ts (§G / ADR-0007).
   // seedVersion forces the onMount reconcile to treat a pre-exercise persisted copy as STALE and reseed
   // (the old single `voynich` was narrative @seedVersion 1 → bumped to 2 now it's the GRID main).
@@ -70,7 +68,7 @@ export const DEFAULT_EXHIBITS: WorkingExhibitMeta[] = [
   // GRID — all 11 folios + the sounded page; NO sections, >1 object → grid (the main voynich slug).
   { id: "ex-voynich", slug: "voynich", title: "The Whole Manuscript", seedVersion: 2, readings: voynichReadings, objects: voynichObjMeta },
   // NARRATIVE — all + the sounded page, the 6-beat spine; sections present → narrative.
-  { id: "ex-voynich-reading", slug: "voynich-reading", title: "Reading the Unreadable", seedVersion: 1, readings: voynichReadings, sections: voynichSections as Section[], objects: voynichObjMeta },
+  { id: "ex-voynich-reading", slug: "voynich-reading", title: "Reading the Unreadable", seedVersion: 1, readings: voynichReadings, sections: voynichSections, objects: voynichObjMeta },
   // MAP/CLASSROOM — the segment-diverse template (③+⑬, Archie-eaae; user-decided in the grill):
   // UNESCO's endangered-languages atlas via the Internet Archive (CC BY-SA 4.0 — template-content
   // rule: third-party rights-clean, never the author's personal work). Two Readings demonstrate
@@ -89,12 +87,13 @@ export const DEFAULT_EXHIBITS: WorkingExhibitMeta[] = [
 ];
 
 // Seed a default exhibit's notes so it isn't empty on first run (pre-OPFS). Per-slug because the
-// three default exhibits share one seed (the Voynich folios) rendered three ways.
-// Seed the Voynich from the SHARED authored content (../../viewer/src/voynich.ts) — the SAME source the
+// three Voynich exhibits share one seed (the Voynich folios) rendered three ways.
+// Seed the Voynich from the SHARED authored content (../../viewer/fixtures/voynich.ts) — the SAME source the
 // Viewer publishes from, so the Studio boots with the full Readings exhibit. Order mirrors sample-data:
-// base notes → the reading notes (xywh + reading + tag bodies) → the AV notes on the o12 sound canvas.
-function seededVoynich(author: ClientId, slug: string, opts: { objectIds?: Set<string>; includeAv: boolean }): AnnotationSession {
-  const keep = (objectId: string) => !opts.objectIds || opts.objectIds.has(objectId);
+// base notes → the reading notes (xywh + reading + tag bodies) → the AV notes on the o12 sound canvas
+// → whole-object notes → polygons → media notes.
+function seededVoynich(author: ClientId, slug: string, objectIds?: Set<string>): AnnotationSession {
+  const keep = (objectId: string) => !objectIds || objectIds.has(objectId);
   const s = new AnnotationSession(author);
   for (const n of voynichNotes) {
     if (!keep(n.objectId)) continue;
@@ -110,7 +109,7 @@ function seededVoynich(author: ClientId, slug: string, opts: { objectIds?: Set<s
     ];
     s.createNote({ target: rectSel(canvasIdFor(BASE, slug, n.objectId), x, y, w, h), body, ...(n.reading ? { reading: n.reading } : {}) });
   }
-  if (opts.includeAv && keep("ex-voynich.o12")) {
+  if (keep("ex-voynich.o12")) {
     for (const a of voynichAvNotes) {
       const [start, end] = a.t.split(",").map(Number) as [number, number];
       const body: W3CBody[] = [
@@ -130,13 +129,12 @@ function seededVoynich(author: ClientId, slug: string, opts: { objectIds?: Set<s
   // whole-object notes, matching sample-data.ts's append order, so the Studio session and the
   // published bake carry the same notes in the same order. THE CARRY CONTRACT:
   // `VoynichPolygonNote` is read HERE and in `apps/viewer/fixtures/sample-data.ts` — a field only one
-  // of them carries is a silent seed divergence, which is why `reading` is spread on both sides.
+  // of them carries is a silent seed divergence.
   for (const n of voynichPolygonNotes) {
     if (!keep(n.objectId)) continue;
     s.createNote({
       target: polySel(canvasIdFor(BASE, slug, n.objectId), n.points),
       body: [{ type: "TextualBody", value: n.comment, purpose: "commenting" }],
-      ...(n.reading ? { reading: n.reading } : {}),
     });
   }
   // Media-bearing whole-object notes (Archie-0cc6 review) — LAST, matching sample-data.ts's append order.
@@ -207,9 +205,9 @@ function seededSampler(author: ClientId): AnnotationSession {
 /** The per-slug seed factory: returns a thunk that builds the seed session for a default slug, or null
  *  for a user-created exhibit (no seed). The `author` is threaded so seeded notes stamp the live identity. */
 export const seededFor = (author: ClientId, slug: string): (() => AnnotationSession) | null =>
-  slug === "voynich-rosettes" ? () => seededVoynich(author, "voynich-rosettes", { objectIds: new Set(["ex-voynich.o9"]), includeAv: false })
-  : slug === "voynich" ? () => seededVoynich(author, "voynich", { includeAv: true })
-  : slug === "voynich-reading" ? () => seededVoynich(author, "voynich-reading", { includeAv: true })
+  slug === "voynich-rosettes" ? () => seededVoynich(author, "voynich-rosettes", new Set(["ex-voynich.o9"]))
+  : slug === "voynich" ? () => seededVoynich(author, "voynich")
+  : slug === "voynich-reading" ? () => seededVoynich(author, "voynich-reading")
   : slug === "language-atlas" ? () => seededAtlas(author)
   : slug === "geo-map" ? () => seededGeo(author)
   : slug === "sampler" ? () => seededSampler(author)

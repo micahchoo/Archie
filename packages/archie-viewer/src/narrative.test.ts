@@ -4,7 +4,7 @@
 // (and by build.mjs's eagerGzKB, which would see it if the import went static).
 import { describe, it, expect } from "vitest";
 import type { PortableExhibit, Section } from "@render/core";
-import { mountNarrative, sectionsOf } from "./narrative.js";
+import { mountNarrative } from "./narrative.js";
 
 const section = (i: number, over: Partial<Section> = {}): Section => ({
   id: `s${i}`,
@@ -101,7 +101,7 @@ describe("prose goes through the sanitized pipeline", () => {
 
   it("a section with no prose renders an empty pane, not 'undefined'", () => {
     // Built by OMISSION, not `prose: undefined` — `exactOptionalPropertyTypes` (the studio/embed .ts
-    // gate, .claude/rules/studio-ts-typecheck-gate.md) treats those as different types, and the real
+    // gate, .claude/rules/two-typescript-compilers.md) treats those as different types, and the real
     // absent-prose section is the omitted one.
     const bare: Section = { id: "s1", title: "Section 1", objectId: "o1" };
     const { aside } = mount([bare]);
@@ -109,12 +109,7 @@ describe("prose goes through the sanitized pipeline", () => {
   });
 });
 
-describe("sectionsOf / teardown", () => {
-  it("reads the published spine, tolerating an exhibit with none", () => {
-    expect(sectionsOf(exhibit([section(1)])).length).toBe(1);
-    expect(sectionsOf({} as PortableExhibit)).toEqual([]);
-  });
-
+describe("teardown", () => {
   it("destroy removes the pane and its stylesheet", () => {
     const { aside, nr } = mount([section(1)]);
     const root = aside.getRootNode() as Document;

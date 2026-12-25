@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A note's media as sized-down clickable tiles (CONTEXT §"Local view loop"): image thumbnail,
+  // A note's media as sized-down clickable tiles: image thumbnail,
   // video poster, audio waveform — all open the lightbox.
   import type { NoteMediaItem } from "@render/core";
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The single client-routed shell — "one smart hall" (CONTEXT §"Local view loop"). Reads the hash,
+  // The single client-routed shell — "one smart hall". Reads the hash,
   // routes to the Gallery / an ExhibitView / the empty hall, listens for hashchange. Two data sources
   // behind one shell (ADR-0008): HOSTED (baked tree, fetched) auto-detected by presence; PORTABLE (an
   // opened `.archie.zip`). Mode is detected at boot: try to load a library; on "no baked tree" (404)
@@ -49,7 +49,7 @@
   // Object-nav carousel snapshot lifted up from ExhibitView (dba2): the center zone of the persistent top
   // bar. `selectedObjectId` stays owned by ExhibitView; this only reflects it + calls back to navigate.
   // null whenever the carousel shouldn't show (gallery, grid overview, AV, narrative, single object).
-  // `toOverview` (R2): the Exhibit breadcrumb's "natural start" (CONTEXT §142) is the OVERVIEW for a
+  // `toOverview` (R2): the Exhibit breadcrumb's "natural start" is the OVERVIEW for a
   // multi-object exhibit. Object selection is component-local (un-routed by design), so the exhibit
   // crumb can't navigate by hash (it'd point at the current hash → no hashchange → no-op). ExhibitView
   // hands up a reset callback instead; present only while an object is open within a multi-object exhibit.
@@ -81,7 +81,7 @@
       // ADR-0023 wall source — fire-and-forget so the landing (esp. the single-exhibit collapse below)
       // never waits on images.json; the wall populates reactively when it resolves, null → cards-only.
       void loadImageIndex().then((i) => (imageIndex = i));
-      // Single-exhibit collapse (CONTEXT §Gallery): a lone exhibit → land straight in it.
+      // Single-exhibit collapse: a lone exhibit → land straight in it.
       if (route.view === "gallery" && !shouldRenderGalleryFromJson(g) && g.exhibits[0]) {
         route = { view: "exhibit", slug: g.exhibits[0].slug };
       }
@@ -199,7 +199,7 @@
   }
 
   /**
-   * Offer the chooser (portable swap-to-change, CONTEXT §223) WITHOUT discarding what's being read.
+   * Offer the chooser (portable swap-to-change) WITHOUT discarding what's being read.
    *
    * This used to tear down first — `closePortableLibrary()`, `gallery = null`, `phase = "empty"` — which
    * is what made it a one-way door (audit V1): after the teardown there was nothing to return to, so no
@@ -441,8 +441,8 @@
   .topbar .center { justify-self: center; }
   .topbar .right { justify-self: end; }
 
-  /* Breadcrumb — understated; the way back up (CONTEXT §125). Connector-blue hover (the secondary
-     signal for links/up-nav) keeps the rationed orange free for the one focal action. */
+  /* Breadcrumb — understated; the way back up. Amber (--accent-2) hover (the secondary
+     signal for links/up-nav) keeps the rationed emerald free for the one focal action. */
   .crumbs { display: flex; align-items: center; gap: var(--space-2); }
   .crumbs .sep { color: var(--ink-canvas-muted); }
   /* The Exhibit crumb in a multi-object object view is a button (resets selection → overview); it and the

@@ -100,24 +100,8 @@ export const samplerAudioNotes: SamplerTimeNote[] = [
   { objectId: "ex-sampler.sa1", t: "0,30", comment: "The recording opens: the page is read aloud, letter by letter." },
   { objectId: "ex-sampler.sa1", t: "45,80", comment: "A repeated cadence surfaces — a rhythm under the spoken marks." },
   { objectId: "ex-sampler.sa1", t: "120,160", comment: "Here the sounds cluster like labels, as if naming the drawings." },
-  // Two NEW notes (2026-07-26, Archie-7b86 / V53), appended rather than folded into the three above —
-  // `.claude/rules/test-fixtures.md`: never edit a shared fixture to serve one test. Each exists to make
-  // one AV note-surface path REACHABLE for the first time. Until now every AV note in every fixture was
-  // comment-only, so the tag chips and the media tiles on an AV note could not be exercised in either
-  // direction, and an unexercised path recorded as covered is how Archie-0cc6 got filed.
-  //
-  // The tagged one. It shipped with its chips honestly ABSENT — MediaPlayer gates tags on
-  // `onopenfinder` being wired rather than rendering inert chips — and deliberately carried NO
-  // assertion, because one would have been vacuous until `ExhibitView` threaded the prop.
-  // BOTH have now landed: `ExhibitView.svelte` :580 and :593 pass `onopenfinder`, and
-  // `av-surface.spec.ts` "a tag chip on a time-ranged note opens the finder ALREADY SCOPED to that tag"
-  // drives it. That test is what makes these two tag strings load-bearing — it asserts the chips read
-  // exactly `#cadence` and `#transcript` and that clicking one arrives with THAT facet active and the
-  // other off, so renaming either tag here without updating the spec reddens it rather than passing
-  // silently. It also found `Archie-d37d` on its first run: the cite trigger occluded the FIRST chip.
-  // That closed OBVIATED on 2026-07-27 — the chrome dock made the note card and the trigger flow
-  // siblings, so the card ends at y 592 and the bar begins there — and the test now hit-tests every
-  // chip and drives both, with the before/after geometry recorded at the call site.
+  // Tagged: av-surface.spec.ts asserts these chips by exact name (#cadence, #transcript),
+  // so change the spec with the tags.
   {
     objectId: "ex-sampler.sa1",
     t: "180,220",

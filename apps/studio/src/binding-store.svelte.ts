@@ -1,12 +1,11 @@
-// The Library-binding store (worklist 0.3 cut 1 out of App.svelte — the POLISH-Q10 series).
+// The Library-binding store.
 // Owns invention #3's STATE MACHINE (CONTEXT three-configs persistence): where this Library's
 // canonical bytes live (unbound OPFS / Chromium FSA folder / .archie.zip file), the dirty/busy/
 // error chrome state, recents, handle re-acquisition, and the Save/Open/Close/autosave flows.
-// The disk PRIMITIVES stay injected (writeToFolder / downloadProjectZip / replaceProjectFrom are
-// publish-side concerns — cut 2 moves them to a publish module; the binding store won't change).
+// The disk primitives are injected (publish-flows.svelte.ts, ingest-flows.ts).
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts): the $state container is never
 // reassigned, so getters stay live across the module boundary.
-import { loadLibrary, recentFromBinding, addRecent, removeRecent, bindingLabel, type Filesystem, type Binding, type RecentProject } from "@render/core";
+import { loadLibrary, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
 import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding } from "./folder-backend.js";
 import { enqueueSave } from "./save-queue.svelte.js";
@@ -212,7 +211,6 @@ export function createBindingStore(deps: BindingDeps) {
     get dirty(): boolean { return s.dirty; },
     get busy(): boolean { return s.busy; },
     get error(): string | null { return s.error; },
-    get place(): string { return bindingLabel(s.binding); },
     get canFolder(): boolean { return canFolder; },
     /** The bound folder was written by something other than Archie since the last save (Issue 25 row c);
      *  folder autosave is paused until the user Saves (mine wins) or reopens (theirs wins). */
@@ -365,4 +363,3 @@ export function createBindingStore(deps: BindingDeps) {
     markLibraryDirty() { dLibrary = true; },
   };
 }
-export type BindingStore = ReturnType<typeof createBindingStore>;

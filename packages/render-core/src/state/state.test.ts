@@ -4,11 +4,10 @@
 //
 // The whole file runs under plain vitest with no DOM and no framework. That is not incidental:
 // the reason this layer lives in render-core rather than render-svelte is that `heads.get()` has
-// to be assertable in Node (`ledgers/LEARN-tldraw-merged-2026-07-22.md` §1a, "Testable without
-// Svelte").
+// to be assertable in Node, without Svelte.
 
 import { describe, it, expect } from "vitest";
-import { atom, computed, transact, transaction, onEpochChange, isInTransaction, UNINITIALIZED } from "./index.js";
+import { atom, computed, onEpochChange, UNINITIALIZED } from "./index.js";
 
 describe("atom", () => {
   it("holds and updates a value", () => {
@@ -206,14 +205,8 @@ describe("computed", () => {
   });
 });
 
-describe("transact", () => {
-  it("(b) batches N writes into ONE subscriber tick — and laziness, not transact, is what collapses the RECOMPUTES", () => {
-    // The distinction this test exists to pin, because the ledger's summary
-    // ("Batched edits (transact) — multiple appends -> one recomputation") attributes the win to
-    // the wrong primitive. Measured separately below:
-    //   ticks     — how many times a subscriber is PROMPTED. transact collapses these: 3 -> 1.
-    //   recomputes — how many times derive RUNS. Already 1 either way, because a computed is
-    //                lazy and nobody read it in between.
+describe("laziness", () => {
+  it("N writes tick a subscriber N times but cost ONE recompute on the next read", () => {
     let ticks = 0;
     let recomputes = 0;
     const log = atom<number[]>("log", []);
@@ -232,26 +225,12 @@ describe("transact", () => {
       expect(ticks).toBe(3);
       expect(size.get()).toBe(3);
       expect(recomputes).toBe(1);
-
-      ticks = 0;
-      recomputes = 0;
-      transact(() => {
-        log.update((l) => [...l, 4]);
-        log.update((l) => [...l, 5]);
-        log.update((l) => [...l, 6]);
-      });
-      expect(ticks).toBe(1); // <- the batching transact actually provides
-      expect(size.get()).toBe(6);
-      expect(recomputes).toBe(1);
     } finally {
       unsubscribe();
     }
   });
 
-  it("a subscriber that re-reads inside the batch sees ONE recompute, not N", () => {
-    // The realistic version of the claim above: with someone actually watching, un-batched
-    // writes DO cost N recomputes. This is the case a bulk import hits.
-    // Injection that fails it: make transact a passthrough (`return fn()`).
+  it("a subscriber that re-reads on every tick costs one recompute per write", () => {
     let recomputes = 0;
     const log = atom<number[]>("log", []);
     const size = computed("size", () => {
@@ -267,118 +246,9 @@ describe("transact", () => {
       recomputes = 0;
       for (let i = 0; i < 5; i++) log.update((l) => [...l, i]);
       expect(recomputes).toBe(5);
-
-      recomputes = 0;
-      transact(() => {
-        for (let i = 0; i < 5; i++) log.update((l) => [...l, i]);
-      });
-      expect(recomputes).toBe(1);
     } finally {
       unsubscribe();
     }
-  });
-
-  it("an empty transact does not tick", () => {
-    let ticks = 0;
-    const unsubscribe = onEpochChange(() => {
-      ticks += 1;
-    });
-    try {
-      transact(() => {});
-      expect(ticks).toBe(0);
-    } finally {
-      unsubscribe();
-    }
-  });
-
-  it("rolls every atom back when the body throws, and re-throws", () => {
-    const a = atom("a", "a0");
-    const b = atom("b", "b0");
-    expect(() =>
-      transact(() => {
-        a.set("a1");
-        b.set("b1");
-        throw new Error("abort me");
-      }),
-    ).toThrow("abort me");
-    expect(a.get()).toBe("a0");
-    expect(b.get()).toBe("b0");
-  });
-
-  it("restores the value from BEFORE the transaction, not the previous write in it", () => {
-    // Injection that fails it: drop the `if (!has(atom))` guard in atomDidChange — the snapshot
-    // then records the last mid-transaction value and rollback lands on "a1".
-    const a = atom("a", "a0");
-    expect(() =>
-      transact(() => {
-        a.set("a1");
-        a.set("a2");
-        throw new Error("x");
-      }),
-    ).toThrow();
-    expect(a.get()).toBe("a0");
-  });
-
-  it("an explicit rollback() reverts without throwing", () => {
-    const a = atom("a", 1);
-    const result = transaction((rollback) => {
-      a.set(2);
-      rollback();
-      return "returned anyway";
-    });
-    expect(result).toBe("returned anyway");
-    expect(a.get()).toBe(1);
-  });
-
-  it("nests: transact joins an open transaction, transaction opens an inner one", () => {
-    const a = atom("a", 0);
-    let ticks = 0;
-    const unsubscribe = onEpochChange(() => {
-      ticks += 1;
-    });
-    try {
-      transact(() => {
-        expect(isInTransaction()).toBe(true);
-        a.set(1);
-        transact(() => {
-          a.set(2);
-        });
-        expect(ticks).toBe(0); // nothing has committed to the root yet
-      });
-      expect(ticks).toBe(1);
-      expect(a.get()).toBe(2);
-    } finally {
-      unsubscribe();
-    }
-  });
-
-  it("an inner transaction's rollback does not abort the outer one", () => {
-    const a = atom("a", "a0");
-    const b = atom("b", "b0");
-    transact(() => {
-      a.set("a1");
-      transaction((rollback) => {
-        b.set("b1");
-        rollback();
-      });
-    });
-    expect(a.get()).toBe("a1");
-    expect(b.get()).toBe("b0");
-  });
-
-  it("an OUTER rollback undoes writes made in a committed inner transaction", () => {
-    // What `commit()`'s parent-merge branch buys. Injection that fails it: drop the
-    // non-root branch of Transaction.commit.
-    const a = atom("a", "a0");
-    expect(() =>
-      transact(() => {
-        transaction(() => {
-          a.set("a1");
-        });
-        throw new Error("outer boom");
-      }),
-    ).toThrow("outer boom");
-    expect(a.get()).toBe("a0");
   });
 });
 

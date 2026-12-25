@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The exhibit's object overview (Phase-2 Grid layout). Objects glow on the dark light table
-  // (system.md signature) — the visitor scans the works and chooses one to read (object-led
-  // reading, strategy §27). Deliberately a PLAIN thumbnail grid, NOT the Phase-3 "overview-as-canvas"
-  // invention (a zoomable canvas-of-objects) — that stays gated. Selecting a card opens its Reader.
+  // The exhibit's object overview (Phase-2 Grid layout). The visitor scans the works and
+  // chooses one to read (object-led reading, strategy §27). Deliberately a PLAIN thumbnail grid, NOT
+  // the Phase-3 "overview-as-canvas" invention (a zoomable canvas-of-objects) — that stays gated.
+  // Selecting a card opens its Reader.
   import { onMount } from "svelte";
   import { metadataRows, type AObject, type RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
@@ -59,7 +59,7 @@
   </header>
 
   {#if objects.length === 0}
-    <!-- empty state (orphan gate §39) — an exhibit with no objects yet -->
+    <!-- empty state — an exhibit with no objects yet -->
     <p class="empty">Nothing in this exhibit yet.</p>
   {:else}
     <ul class="grid" style:--grid-min={metrics.minCol} style:--grid-intrinsic={metrics.intrinsic}>
@@ -81,8 +81,7 @@
 </main>
 
 <style>
-  /* The light table: objects laid out on warm near-black, each plate glowing under lamplight.
-     Cards elevate by warming (surface-shift, no shadows) per system.md depth strategy. */
+  /* Cards elevate by warming (surface-shift, no shadows) per system.md depth strategy. */
   .overview { height: 100%; overflow-y: auto; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); padding: var(--space-6) var(--space-8) var(--space-12); }
   header { max-width: 60rem; margin: 0 auto var(--space-10); }
   h1 { font-family: var(--font-display); font-weight: 300; font-size: 3rem; line-height: 1.1; margin: var(--space-2) 0 var(--space-3); color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
@@ -136,6 +135,6 @@
   .label { font-family: var(--font-display); font-size: 1.6rem; font-weight: 400; line-height: 1.15; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .count { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-canvas-muted); }
 
-  /* Empty state on warm paper (orphan gate §39) */
+  /* Empty state on warm paper */
   .empty { max-width: 60rem; margin: 0 auto; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); padding: var(--space-6); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-inset-fog); }
 </style>

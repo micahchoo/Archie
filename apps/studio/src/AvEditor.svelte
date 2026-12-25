@@ -5,19 +5,17 @@
  * @variants audio, video
  * @constraint canvas surface: dark tokens (--surface-canvas, --ink-canvas-*); Wavesurfer waveform for audio, <video> + frame-draw overlay for video
  */
-  // Studio AV authoring surface (CONTEXT §81 + archie-av Q-1; ADR-0006). Annotate audio/video BY HAND — the
+  // Studio AV authoring surface (archie-av Q-1; ADR-0006). Annotate audio/video BY HAND — the
   // temporal analogue of the OSD draw tool. AUDIO: a WaveSurfer WAVEFORM (drag = a `t=` cue; donor field-studio).
   // VIDEO: a plain <video> + a frame-draw OVERLAY — draw a box on a frame (the `xywh`, in PERCENT, donor
   // osd-audio-video/video-canvas.html) combined with the markbar's time window into a SPATIOTEMPORAL selector
   // `t=…&xywh=percent:…` via core `mediaFragmentValue`. Notes edit in the marker popover (App); browser-only.
-  import { mediaFragmentOfAnnotation, activeNoteIndex, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { mediaFragmentOfAnnotation, activeNoteIndex, formatClock, transcriptTextOf, type Box, type W3CAnnotation, type TimeRange } from "@render/core";
   import { matches, typingInField } from "./shortcuts.js";
   import { modality } from "./modality.svelte";
   import { isTauri, fetchRemoteAsBlobUrl } from "./tauri-fs.js";
   import { readPeaks, savePeaks } from "./store.js";
   import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./ingest-flows.js";
-
-  type Box = { x: number; y: number; w: number; h: number };
 
   let {
     source,
@@ -66,7 +64,6 @@
   let wsError = $state<string | null>(null); // decode/CORS failure (external URLs may block; local files don't)
 
   const isVideo = $derived(mediaType === "video");
-  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
   // Resolve the media URL ONCE for both the waveform and the <video>. The webview's own media loader
   // (wavesurfer's fetch AND the <video> element) fails "Load failed" on remote hosts that cross-origin-
@@ -101,14 +98,12 @@
   const activeIdx = $derived(activeNoteIndex(cues, currentTime));
   const activeText = $derived.by(() => {
     const a = annotations[activeIdx];
-    if (!a) return "";
-    const b = Array.isArray(a.body) ? a.body[0] : a.body;
-    return (b as { value?: string } | undefined)?.value ?? "";
+    return a ? noteLead(a) : "";
   });
   // Plain-language label for the create button — states exactly what the note will cover, no "playhead"/"5s"/"in"
   // jargon. "0:12 → 0:42" (a span you marked) or "at 0:42" (a moment here); "box · " prefix when a video region is set.
   const addLabel = $derived.by(() => {
-    const span = markedIn !== null ? `${fmt(markedIn)} → ${fmt(currentTime)}` : `at ${fmt(currentTime)}`;
+    const span = markedIn !== null ? `${formatClock(markedIn)} → ${formatClock(currentTime)}` : `at ${formatClock(currentTime)}`;
     return `Add note (${isVideo && draftBox ? "box · " : ""}${span})`;
   });
 
@@ -134,10 +129,7 @@
   // under the video — click to seek+select, the active one (currentTime ∈ range) lit, a playhead shows
   // position, hover shows the note text. Gives video the temporal map audio gets from its waveform.
   let duration = $state(0);
-  const noteLead = (a: W3CAnnotation): string => {
-    const b = Array.isArray(a.body) ? a.body[0] : a.body;
-    return ((b as { value?: string } | undefined)?.value ?? "").trim();
-  };
+  const noteLead = (a: W3CAnnotation): string => transcriptTextOf(a).trim();
   const videoMarkers = $derived.by(() => {
     const out: { id: string; start: number; end: number; lead: string; sel: boolean; active: boolean }[] = [];
     for (const a of annotations) {
@@ -187,7 +179,7 @@
   }
 
   // --- WaveSurfer (audio only): the waveform IS the temporal draw surface. Regions = the `t=` cues. ---
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamically-imported browser lib (glue, not core)
+  // `any`: dynamically-imported browser lib (glue, not core)
   let ws: any = null;
   let wsRegions: any = null;
   let addingRegions = false; // guard: ignore `region-created` while we add EXISTING cues programmatically
@@ -402,7 +394,7 @@
         {#each videoMarkers as m (m.id)}
           <button type="button" class="vt-bar" class:sel={m.sel} class:active={m.active}
             style={`left:${(m.start / (duration || 1)) * 100}%; width:${Math.max(0.8, ((m.end - m.start) / (duration || 1)) * 100)}%`}
-            title={`${fmt(m.start)}–${fmt(m.end)} · ${m.lead}`}
+            title={`${formatClock(m.start)}–${formatClock(m.end)} · ${m.lead}`}
             onclick={(e) => { e.stopPropagation(); selectMarker(m.id, m.start); }}>{m.lead}</button>
         {/each}
         {#if duration}<div class="vt-playhead" style={`left:${(currentTime / duration) * 100}%`} aria-hidden="true"></div>{/if}
@@ -424,9 +416,9 @@
   <!-- Annotate bar: where you are in the recording, optionally a start mark + (video) a box, then Add note.
        Copy is plain-language for a curator — no "in-point / playhead / frame" jargon. -->
   <div class="markbar">
-    <span class="now-lbl">Now at</span><span class="clock" title="Where you are in the recording">{fmt(currentTime)}</span>
+    <span class="now-lbl">Now at</span><span class="clock" title="Where you are in the recording">{formatClock(currentTime)}</span>
     {#if markedIn !== null}
-      <span class="chip" title="The note will run from here to the current time">from {fmt(markedIn)}<button class="x" title="Clear the start mark" aria-label="Clear the start mark" onclick={() => (markedIn = null)}>✕</button></span>
+      <span class="chip" title="The note will run from here to the current time">from {formatClock(markedIn)}<button class="x" title="Clear the start mark" aria-label="Clear the start mark" onclick={() => (markedIn = null)}>✕</button></span>
     {/if}
     {#if isVideo && draftBox}
       <span class="chip" title="The note will cover this spot on the frame. Drag again to redraw."><span aria-hidden="true">▭</span> box set<button class="x" title="Clear the frame box" aria-label="Clear the frame box" onclick={() => (draftBox = null)}>✕</button></span>

@@ -4,7 +4,7 @@ import { test, expect, type Page } from "@playwright/test";
 //
 // Why this needs a driven browser and not svelte-check: the control is behind `{#if sortMode !== …}`
 // and its handler writes through `onreorder`, and BOTH of those are invisible to every static gate.
-// `[[svelte-no-typecheck-net]]` is the file on this exact class — a prop typed but not destructured
+// `[[two-typescript-compilers]]` is the file on this exact class — a prop typed but not destructured
 // rendered a dead Cancel button at 0 errors / 0 warnings. The claim here is "clicking it reorders the
 // exhibit", and only a real click can make that claim.
 //

@@ -5,7 +5,19 @@
 // one reading's fill. Pure: colour + emphasis + display state in, style numbers out.
 
 import { emphasisModifiers } from "./published.js";
-import type { Emphasis } from "../wadm/types.js";
+import type { Reading } from "../model/model.js";
+import type { Emphasis, W3CAnnotation } from "../wadm/types.js";
+
+/** Annotation id → its Reading's colour, for ONE object's notes grouped by reading id. A note on no
+ *  reading (or on a colourless one) is absent, which keeps the base layer base-coloured. */
+export function colourByAnnotationId(readings: readonly Reading[], byReading: Record<string, W3CAnnotation[]>): Record<string, string> {
+  const m: Record<string, string> = {};
+  for (const r of readings) {
+    if (!r.colour) continue;
+    for (const a of byReading[r.id] ?? []) if (a.id) m[a.id] = r.colour;
+  }
+  return m;
+}
 
 /** Structurally compatible with @render/mount's MarkerStyle (core cannot import mount). */
 export interface MarkerStyleSpec {

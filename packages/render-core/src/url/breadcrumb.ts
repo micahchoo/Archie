@@ -1,4 +1,4 @@
-// Exhibit↔Library up-navigation model (CONTEXT deep-link decision §125): a clickable
+// Exhibit↔Library up-navigation model: a clickable
 // `Library›Exhibit` breadcrumb, where the Library crumb is the Gallery, doubling as the
 // "what else is here" affordance. Pure: takes resolved labels, emits crumbs whose
 // hashes come from routeToHash so the shell just renders <a href={crumb.hash}>. The render is the
@@ -8,10 +8,10 @@ import { routeToHash, type ViewerRoute } from "./route.js";
 
 export interface Crumb {
   label: string;
-  /** Target hash for this level (always navigable, per CONTEXT §125). */
+  /** Target hash for this level (always navigable). */
   hash: string;
   /** Which trail level this crumb is. Lets the render special-case the Exhibit level — whose
-   *  "natural start" (CONTEXT §142) is the OVERVIEW for a multi-object exhibit but the lone item for a
+   *  "natural start" is the OVERVIEW for a multi-object exhibit but the lone item for a
    *  single-object one, and whose object selection is component-local (un-routed), so the shell resets
    *  that state on click instead of relying on a hash change that wouldn't fire. */
   level: "library" | "exhibit";

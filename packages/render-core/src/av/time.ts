@@ -1,4 +1,4 @@
-// Temporal selector helpers (CONTEXT §81: AV notes target a media-fragments `t=` range). The
+// Temporal selector helpers (AV notes target a media-fragments `t=` range). The
 // transcript adapter (transcript.ts) WRITES `t=start,end`; these READ it back for the player —
 // seek-to-cue + highlight-active-cue. Pure + headless-testable; the player UI consumes them.
 
@@ -13,6 +13,11 @@ export interface TimeRange {
  *  in the Studio + transcript import both go through this). */
 export function timeFragmentValue(start: number, end?: number): string {
   return end === undefined ? `t=${start}` : `t=${start},${end}`;
+}
+
+/** Seconds as `m:ss`, floored so it never renders "1:60". */
+export function formatClock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
 
 /**
@@ -47,6 +52,22 @@ export function parseTimeFragment(value: string): TimeRange | null {
   const end = num(endRaw);
   if (end === null || end < start) return null;
   return { start, end };
+}
+
+/**
+ * Resolve a route's `t=` fragment to a clamped start offset in seconds for an initial, PAUSED seek.
+ * Landing on a deep link must seek to the offset but not auto-play, so a caller assigns the result to
+ * `currentTime` and does not reuse the in-read seek that also plays.
+ *
+ *  - `t` undefined / null / unparsable → 0 (land at the head; a garbage offset is not an error).
+ *  - a valid `t=start[,end]` → `start`, no later than `dur`.
+ *  - `dur` ≤ 0 / non-finite (metadata not yet known, or a zero-length stream) → `start` unclamped.
+ *
+ * Never NaN or negative: parseTimeFragment accepts only a finite start ≥ 0.
+ */
+export function clampSeekStart(t: string | null | undefined, dur: number): number {
+  const start = t ? (parseTimeFragment(t)?.start ?? 0) : 0;
+  return Number.isFinite(dur) && dur > 0 ? Math.min(dur, start) : start;
 }
 
 /**

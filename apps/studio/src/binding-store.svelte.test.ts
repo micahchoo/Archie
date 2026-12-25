@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { makeStampFs } from "./fake-stamp-fs.js";
 
 // Guard the incremental folder-mirror dirty-set (spike-0002): the scope/removals a mirror drains, that a
 // FAILED write retains for retry, and that the first mirror of a session resyncs BUT still prunes removals.
@@ -23,36 +24,10 @@ vi.mock("./folder-backend.js", () => ({
 
 const { createBindingStore } = await import("./binding-store.svelte.js");
 const { resetSaveQueueForTests } = await import("./save-queue.svelte.js");
-const { MIRROR_STAMP_FILE } = await import("./mirror-stamp.js");
 type FolderWritePlan = import("./publish-flows.svelte.js").FolderWritePlan;
 
 const fakeFs = { root: async () => ({}) } as never; // never actually written — writeToFolder is a spy
 
-/** A minimal in-memory Filesystem that actually STORES root files, so the mirror generation stamp
- *  (.archie-mirror.json) round-trips and a test can simulate an EXTERNAL writer changing the token. */
-function makeStampFs() {
-  const files = new Map<string, string>();
-  const root = {
-    async getFile(name: string, opts?: { create?: boolean }) {
-      if (!files.has(name) && !opts?.create) throw new Error("ENOENT");
-      return {
-        async readable() { return new TextEncoder().encode(files.get(name) ?? "").buffer; },
-        async writable() { let buf = ""; return { async write(d: string) { buf += d; }, async close() { files.set(name, buf); } }; },
-        async getFile() { return new File([files.get(name) ?? ""], name); },
-      };
-    },
-    async getDirectory() { return root; },
-    async remove() {},
-    async *entries() {},
-  };
-  const fs = { root: async () => root } as never;
-  return {
-    fs,
-    /** Simulate a second Archie window / sync tool writing a DIFFERENT token into the folder. */
-    externalWrite(token = "external-writer-token") { files.set(MIRROR_STAMP_FILE, JSON.stringify({ v: 1, token })); },
-    currentToken() { const raw = files.get(MIRROR_STAMP_FILE); return raw ? (JSON.parse(raw) as { token: string }).token : null; },
-  };
-}
 const flush = () => new Promise<void>((r) => setTimeout(r, 0)); // drain the save-queue microtasks
 
 function makeStore(over: { flushExhibit?: () => Promise<void> } = {}) {

@@ -1,18 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { resolve } from 'node:path';
-
-async function localArticle(page: import('@playwright/test').Page) {
-  await page.goto('/studio/'); await page.getByRole('button', { name: /New exhibit/ }).first().click();
-  await page.getByText('From a media folder', { exact: true }).click();
-  await page.getByLabel('Choose a folder of media').setInputFiles(resolve(process.cwd(), 'public/voynich'));
-  await expect(page.getByText(/image/).first()).toBeVisible(); await page.getByRole('button', { name: /Create exhibit/ }).click();
-  await expect(page.getByRole('group', { name: 'Media items — reading order' })).toBeVisible({ timeout: 15000 });
-  await page.getByRole('button', { name: /^1 article$/ }).click(); await expect(page.getByRole('navigation', { name: 'Exhibit objects' })).toBeVisible();
-  await expect(page.locator('.canvas-plate').first()).toBeVisible({ timeout: 15000 });
-}
+import { openLocalArticle } from './local-article.js';
 
 test('STU-ANN-005A/B and STU-ANN-012A-F reading management', async ({ page }) => {
-  await localArticle(page);
+  await openLocalArticle(page);
   await page.getByRole('button', { name: /Whole image/ }).click();
   const editor = page.locator('.note-editor-region'); await expect(editor).toBeVisible();
   await editor.getByRole('combobox', { name: 'Reading' }).selectOption('');
@@ -57,5 +47,4 @@ test('STU-ANN-005A/B and STU-ANN-012A-F reading management', async ({ page }) =>
   const manage = page.getByRole('dialog'); await manage.getByRole('button', { name: /Remove Preservation/ }).click(); await manage.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText(beforeRemove.split('\n')[0] ?? '');
   await expect(note.getByRole('combobox', { name: 'Reading' })).toHaveValue('');
-  await page.screenshot({ path: '/tmp/archie-readings-management.png', fullPage: true });
 });

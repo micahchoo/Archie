@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { fitWithin, exceedsCap } from "./downscale.js";
 
-// fitWithin / exceedsCap — the pure dimension math for import downscale (LARGE-MEDIA-MEMORY-CEILING #4 /
-// CONTEXT §80: a bundled display master is a single responsive image ~6000–8000px; giant images go to
+// fitWithin / exceedsCap — the pure dimension math for import downscale (LARGE-MEDIA-MEMORY-CEILING #4:
+// a bundled display master is a single responsive image ~6000–8000px; giant images go to
 // external IIIF). Downscale-only, aspect-preserving, integer px. The canvas re-encode that consumes this
 // is browser-side (apps/studio/src/bake.ts) — these tests pin the math headlessly.
 

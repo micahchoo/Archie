@@ -2,7 +2,7 @@
 // decides whether a source is pulled through the desktop native fetcher or the plain webview loader, and
 // reports any blob: URL it minted so createMount can revoke it on destroy.
 import { describe, it, expect, vi } from "vitest";
-import { resolveOsdTileSources, type NativeFetch } from "./mount.js";
+import { resolveOsdTileSources, type NativeFetch } from "./osd-open.js";
 import type { TileSource, XyzTileSource, DziTileSource } from "@render/core";
 
 const xyz: XyzTileSource = { kind: "xyz", template: "https://t/{z}/{x}/{y}.png", maxZoom: 3 };

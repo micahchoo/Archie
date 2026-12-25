@@ -6,6 +6,7 @@
 // accessors earn their keep on the reading-key read + commentOf, not by re-typing the body list.
 
 import { ARCHIE_READING, ARCHIE_EMPHASIS, ARCHIE_WHOLE_OBJECT, ARCHIE_GEO, type Emphasis, type GeoAnchor, type W3CAnnotation, type W3CBody } from "../wadm/types.js";
+import { mediaFragmentOfAnnotation } from "../geometry/mediafragment.js";
 import { bodyList } from "./body.js";
 
 const purposeOf = (b: W3CBody): string | undefined => (b as { purpose?: string }).purpose;
@@ -14,20 +15,22 @@ const valueOf = (b: W3CBody): string | undefined => {
   return typeof v === "string" ? v : undefined;
 };
 
-/** Bodies of a published annotation as a list (single | array | absent). */
-export function bodiesOfAnnotation(a: W3CAnnotation): W3CBody[] {
-  return bodyList(a);
+/** The comment text — first body with purpose `commenting` or none — `undefined` when absent. Takes
+ *  anything with a W3C body, so internal records and published annotations share it; each caller
+ *  picks its own fallback. */
+export function commentTextOf(x: { body?: W3CBody | W3CBody[] }): string | undefined {
+  const b = bodyList(x).find((y) => { const p = purposeOf(y); return p === undefined || p === "commenting"; });
+  return b !== undefined ? valueOf(b) : undefined;
 }
 
-/** The comment text — first body with purpose `commenting` or none — `"(untitled)"` when absent. */
+/** The comment text of a published annotation, `"(untitled)"` when absent. */
 export function commentOfAnnotation(a: W3CAnnotation): string {
-  const b = bodiesOfAnnotation(a).find((x) => { const p = purposeOf(x); return p === undefined || p === "commenting"; });
-  return (b !== undefined ? valueOf(b) : undefined) ?? "(untitled)";
+  return commentTextOf(a) ?? "(untitled)";
 }
 
 /** Tag values (bodies with purpose `tagging`). KEEPS empty values for viewer parity (filter.ts drops them). */
 export function tagsOfAnnotation(a: W3CAnnotation): string[] {
-  return bodiesOfAnnotation(a).filter((x) => purposeOf(x) === "tagging").map((x) => valueOf(x) ?? "");
+  return bodyList(a).filter((x) => purposeOf(x) === "tagging").map((x) => valueOf(x) ?? "");
 }
 
 /** The Reading id a published annotation belongs to (the `archie:reading` JSON-LD key). */
@@ -40,15 +43,33 @@ export function readingIdOf(a: W3CAnnotation): string | undefined {
  *  cue carrying a `supplementing` body (the AV cue purpose) plus a comment surfaces both; tags never
  *  fold into transcript text. */
 export function transcriptTextOf(a: W3CAnnotation): string {
-  return bodiesOfAnnotation(a)
+  return bodyList(a)
     .filter((x) => purposeOf(x) !== "tagging")
     .map(valueOf)
     .filter((v): v is string => v !== undefined)
     .join(" ");
 }
 
-/** Base notes are always visible (Q16); an active Reading's notes overlay on top (ADR-0007). One home
- *  for ExhibitView.annotationsOf + NarrativeReader.activeNotes. Returns `base` unchanged when no reading. */
+/** A whole-track note (no `t=`): about the WHOLE recording — the AV analogue of the image frame-border. */
+export interface WholeTrackNote {
+  id: string;
+  text: string;
+}
+
+/** The notes on a recording that carry no time fragment (ADR-0018), in input order. Empty-text notes
+ *  are dropped. */
+export function wholeTrackNotesOf(annotations: readonly W3CAnnotation[]): WholeTrackNote[] {
+  const out: WholeTrackNote[] = [];
+  for (const a of annotations) {
+    if (!a.id || mediaFragmentOfAnnotation(a).time) continue;
+    const text = transcriptTextOf(a);
+    if (text) out.push({ id: a.id, text });
+  }
+  return out;
+}
+
+/** Base notes are always visible (Q16); an active Reading's notes overlay on top (ADR-0007). Returns
+ *  `base` unchanged when no reading. */
 export function overlay(base: W3CAnnotation[], readingNotes: W3CAnnotation[] | undefined): W3CAnnotation[] {
   return readingNotes && readingNotes.length ? [...base, ...readingNotes] : base;
 }

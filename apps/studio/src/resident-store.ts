@@ -16,7 +16,7 @@
 // rather than author onto a half-migrated tree (see the a09d plan note).
 //
 // Web is byte-identical: nothing here runs off the `isTauri()` false branch that the pre-flip store.ts
-// didn't already do, and no `@tauri-apps/*` import escapes tauri-fs.ts.
+// didn't already do, and the store's Tauri fs access stays in tauri-fs.ts.
 
 import { FsaFilesystem, type Filesystem, type FsDirectory } from "@render/core";
 import { isTauri, defaultLibraryRoot, makeTauriFilesystem } from "./tauri-fs.js";

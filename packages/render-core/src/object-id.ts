@@ -5,8 +5,8 @@
 // len+1 probe in ingest-flows.ts — a scheme that could REUSE a deleted object's id (remove o3 from
 // [o1,o2,o3], re-add → o3 again) and only ever guaranteed uniqueness within one exhibit. Archie-8a45
 // settled the replacement: mint library-global ULIDs (the SAME family as the annotation spine's
-// logical ids), and give the future migration (Archie-8c10 / Archie-8439, NOT this ticket) a
-// deterministic composed grammar for turning a legacy `<exhibitId>` + local id into a global one.
+// logical ids), and give the migration (migrate/object-ids.ts, ADR-0026) a deterministic composed
+// grammar for turning a legacy `<exhibitId>` + local id into a global one.
 //
 // This module owns ALL of that. No other file may regex or hand-parse an object-id shape — a caller
 // that needs to know "is this a pre-migration exhibit-local id?" asks isLegacyObjectId here.
@@ -27,7 +27,7 @@ export function mintObjectId(now?: number, rng?: () => number): ObjectId {
 }
 
 /**
- * Compose the deterministic, library-global id the FUTURE migration assigns to a legacy exhibit-local
+ * Compose the deterministic, library-global id the migration assigns to a legacy exhibit-local
  * object: `<exhibitId>.<ordinal>` (e.g. composeLegacyObjectId("ex-voynich", "o9") === "ex-voynich.o9").
  * Deterministic — the same inputs always produce the same id — so a migration is idempotent and the
  * seed fixtures can carry stable, post-migration-shaped ids. `ordinal` is the object's legacy local id.

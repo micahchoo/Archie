@@ -1,5 +1,5 @@
 // A minimal PULL-BASED signals layer: `atom` (settable), `computed` (lazy + memoized),
-// `transact` (batch + rollback), `onEpochChange` (the single push edge a UI framework binds to).
+// `onEpochChange` (the single push edge a UI framework binds to).
 //
 // Ported from tldraw's `@tldraw/state` — clone at
 // `Annotators/Image/canvases-annotations-sharing/tldraw`, commit a91c1d1, `packages/state/src/lib/`.
@@ -28,11 +28,8 @@ export {
   type Computed,
 } from "./computed.js";
 export {
-  transact,
-  transaction,
   onEpochChange,
   getGlobalEpoch,
-  isInTransaction,
   type EpochListener,
 } from "./epoch.js";
 export type { Signal } from "./types.js";

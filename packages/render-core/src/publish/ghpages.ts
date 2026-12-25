@@ -1,16 +1,12 @@
 // GH-Pages publish adapter (CONTEXT: "Publish = zip-primitive + per-host adapters"; the GH
 // adapter uses the GitHub git-trees API — "replace this tree" matches our regenerated site).
-// The published-tree snapshot (FileContent / collectFiles) lives in ./snapshot.ts — the PURE
-// home the planners import, re-exported here so the barrel and existing importers keep working.
+// The published-tree snapshot (FileContent / collectFiles) lives in ./snapshot.ts.
 // What remains below is the createBlob/tree/commit/ref fetch sequence: a thin browser/network
 // layer (sketched in publishToGitHub, browser-verified — not headless).
 
 import { planPush, localBlobShas, EMPTY_REMOTE_TREE, UNKNOWN_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
 import type { FileContent } from "./snapshot.js";
-
-// Compatibility re-export of the pure snapshot — the barrel star-exports this module, so the
-// names stay public exactly where they were (deep importers of ghpages.ts too).
-export { collectFiles, type FileContent } from "./snapshot.js";
+import { mapLimit } from "../concurrency.js";
 
 /** A git-trees entry: inline `content` for text, or `base64` for binary (uploaded as a blob first). */
 export type GitTreeEntry =
@@ -46,11 +42,9 @@ export interface GitHubTarget {
  *  "uploading 300 changed files" rather than "uploading 4,132" — the ticket's stated requirement for
  *  a progress model that can tell an incremental republish from a full one. */
 export type PublishProgress =
-  | { phase: "creating-repo" }
   | { phase: "comparing" }
   | { phase: "uploading"; done: number; total: number; unchanged: number }
   | { phase: "committing" }
-  | { phase: "pushing" }
   | { phase: "enabling-pages" };
 
 /** The outcome of a publish, used to render an honest success screen (commit landed; Pages may not be live). */
@@ -99,21 +93,6 @@ async function ghJson<T>(url: string, init: RequestInit, what: string): Promise<
   return res.json() as Promise<T>;
 }
 
-/** Run `fn` over `items` with at most `limit` in flight, preserving order. Bounded because an unbounded
- *  Promise.all over every asset trips GitHub's secondary rate limit on media-heavy libraries. */
-async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]!);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
-
 /** Visitor-facing Pages URL: a `{owner}.github.io` repo is a user/org site (root); any other repo is a
  *  project site at `/{repo}/`. */
 export function pagesUrlFor(owner: string, repo: string): string {
@@ -137,7 +116,8 @@ export async function ensureRepo(owner: string, repo: string, token: string): Pr
   throw await ghError(res, "repo creation");
 }
 
-/** In-flight blob uploads — bounded to stay under GitHub's secondary rate limit. */
+/** In-flight blob uploads — bounded because an unbounded Promise.all over every asset trips GitHub's
+ *  secondary rate limit on media-heavy libraries. */
 const BLOB_CONCURRENCY = 6;
 
 /**
@@ -169,21 +149,10 @@ async function readRemoteTree(api: string, headers: Record<string, string>, comm
 
 /**
  * LEGACY browser-PAT path — do NOT extend. The one-motion desktop deploy uploads via a single git pack
- * push in Rust (`gh_push_tree`), not this per-blob JS engine; see docs/decisions/archie.md Q-13. This
- * function has no current application caller and remains a deprecated compatibility export; its `ghJson`/`ghError` REST helpers,
- * `pagesUrlFor`, `enablePages`, and `ensureRepo` are reused by the desktop path, but the upload sequence
- * below is not.
- *
- * DESKTOP PARITY GAP (Archie-53e3, stated rather than fixed). The incremental push below does NOT
- * reach the desktop deploy, and the desktop deploy has a different-shaped version of the same problem.
- * `src-tauri/src/github.rs:339-341` stages the projected tree into a **throwaway** `Repository::init`
- * and writes **one root commit** (`:392`, no parents) before force-pushing. A fresh repo holds none of
- * the remote's objects, so push negotiation can mark nothing as already-present and the pack carries
- * every blob on every deploy — O(tiles) in BYTES. What it is not is O(tiles) in REQUESTS, and requests
- * are what this ticket is about: one pack push meets no ~80-content-writes/min secondary limit, so the
- * ~52-minute floor that motivated this change simply does not exist there. Closing the desktop half
- * means fetching the remote branch into the staging repo and committing on top of it, so negotiation
- * has a base — a separate change in Rust, not reachable from here.
+ * push in Rust (`gh_push_tree`), not this per-blob JS engine; see docs/decisions/archie.md Q-13. It
+ * survives only for the browser paste-a-PAT flow (apps/studio/src/publish-flows.svelte.ts `publish`);
+ * its `ghJson`/`ghError` REST helpers, `pagesUrlFor`, `enablePages`, and `ensureRepo` are reused by the
+ * desktop path, but the upload sequence below is not.
  *
  * Push a published file tree to a GitHub Pages branch via the git-trees API: read what the branch
  * already holds, upload only the files GitHub cannot already name (bounded concurrency → sha),
@@ -197,7 +166,7 @@ async function readRemoteTree(api: string, headers: Record<string, string>, comm
  * a path absent from `files` is absent from the tree. See `push-delta.ts` for why the failure
  * directions are all "re-upload" and never "skip".
  *
- * @deprecated No current app upload route uses this adapter. It requires an initialized repository
+ * @deprecated Legacy browser-PAT path; do not extend. It requires an initialized repository
  * (GitHub cannot create a reference in an empty repository). Desktop uses git push instead.
  *
  * BROWSER/NETWORK — verified in the browser, not headless. The pure tree-building and the pure delta
@@ -233,7 +202,7 @@ export async function publishToGitHub(
   const unchanged = plan.toReference.length;
   let done = 0;
   if (total > 0) onProgress?.({ phase: "uploading", done, total, unchanged });
-  const tree = await mapWithConcurrency(entries, BLOB_CONCURRENCY, async (e) => {
+  const tree = await mapLimit(entries, BLOB_CONCURRENCY, async (e) => {
     const known = localShas[e.path];
     if (known && reference.has(e.path)) return { path: e.path, mode: e.mode, type: e.type, sha: known };
     if ("content" in e) return { path: e.path, mode: e.mode, type: e.type, content: e.content };

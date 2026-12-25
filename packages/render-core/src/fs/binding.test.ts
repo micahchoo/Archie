@@ -13,7 +13,7 @@ import {
 const r = (id: string, lastOpened: number, kind: "folder" | "file" = "folder"): RecentProject =>
   ({ id, name: id, kind, lastOpened, reopenable: kind === "folder" });
 
-describe("bindingLabel — capability stays hidden; only the place shows (CONTEXT principle #5)", () => {
+describe("bindingLabel — capability stays hidden; only the place shows", () => {
   it("an unbound library reads as this-browser-only", () => {
     expect(bindingLabel({ kind: "unbound" })).toBe("This browser only");
     expect(bindingLabel({ kind: "folder" })).toBe("This browser only"); // no name yet

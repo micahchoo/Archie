@@ -1,4 +1,4 @@
-// Display-master bake (CONTEXT §89.1): on import of a phone photo with EXIF orientation, generate an
+// Display-master bake: on import of a phone photo with EXIF orientation, generate an
 // UPRIGHT derivative so everything downstream — OSD, Annotorious coords, publish — is orientation-blind
 // (the decision's whole point: "ZERO orientation-awareness in the coord layer"). The original is
 // preserved separately (store.saveOriginalFile); this produces the master the object's `source` points at.
@@ -16,7 +16,7 @@ export interface BakedMaster {
 }
 
 export interface BakeOptions {
-  /** Cap the longer edge to this many px (downscale-only, LARGE-MEDIA-MEMORY-CEILING #4 / §80). Omit or 0
+  /** Cap the longer edge to this many px (downscale-only, LARGE-MEDIA-MEMORY-CEILING #4). Omit or 0
    *  = keep full dimensions. */
   maxDim?: number;
   /** Output mime. Default "image/png" (the upright EXIF master). Pass the SOURCE mime to preserve format

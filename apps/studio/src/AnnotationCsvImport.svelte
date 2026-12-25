@@ -39,8 +39,8 @@
   } = $props();
 
   // The grid opens prefilled from whatever the header DOES say by name (suggestRoleGrid), then it is
-  // the author's to correct — a guessed mapping beats empty dropdowns. Re-seeded on each open, like
-  // MetadataImport's targets, so a previous file's mapping never carries into the next one.
+  // the author's to correct — a guessed mapping beats empty dropdowns. Re-seeded on each open,
+  // so a previous file's mapping never carries into the next one.
   let grid = $state<string[]>([]);
   $effect(() => {
     if (!open) return;
@@ -194,35 +194,5 @@
     justify-content: flex-end;
     gap: var(--space-3);
     margin-top: var(--space-2);
-  }
-  .btn {
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-sm);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    padding: var(--space-2) var(--space-5);
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
-    transition: background 160ms ease, opacity 160ms ease;
-  }
-  .btn-primary {
-    background: var(--accent);
-    color: var(--ink-on-accent);
-  }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-  }
-  .btn-primary:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .btn-ghost {
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border-color: var(--border-canvas-emphasis);
-  }
-  .btn-ghost:hover {
-    background: var(--surface-canvas-overlay);
   }
 </style>

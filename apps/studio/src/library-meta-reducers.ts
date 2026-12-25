@@ -1,7 +1,6 @@
-// Pure reducers over LibraryMeta — the immutable patch logic App.svelte hand-rolled ~14 times. Kept
-// plain (no runes) so they're unit-testable headless; the rune store (library-meta.svelte.ts) calls
-// these and owns reactivity + persistence. Each returns a NEW object graph (unmatched refs preserved),
-// so Svelte `$derived`/props invalidate exactly as the inline `{...exhibits.map(...)}` did before.
+// Pure reducers over LibraryMeta. Plain (no runes) so they're unit-testable headless; the rune store
+// (library-meta.svelte.ts) calls these and owns reactivity + persistence. Each returns a NEW object
+// graph (unmatched refs preserved) so Svelte `$derived`/props invalidate correctly.
 import type { LibraryMeta, ExhibitMeta, ObjectMeta } from "./store.js";
 
 /** The keys of `T` that are OPTIONAL (`?`) — i.e. the only fields safe to CLEAR. `{} extends Pick<T, K>`

@@ -81,11 +81,7 @@
   let arrivedSection = $state<number | null>(null);
   let sectionMissing = $state(false);
 
-  // THE READING SESSION (reading-session.svelte.ts, Phase 5) — ONE Reading concept. This view used
-  // to hold ~15 scattered locals: activeReading, notesHidden, the wall-text threshold machine
-  // (wallSeen/openReading/dismissWallText/reopenWallText/wallStats), the per-object note counts,
-  // and the style minting (readingColourById/readingStyleOf/frameFor/annotationById). All of it
-  // lives in the session now; the address/locus coupling (canvasIdOf, the `locus` derivation) and
+  // The reading session (reading-session.svelte.ts) owns all Reading state; the address/locus coupling and
   // the navigation state stay here. `data` is read through a closure so the session's derivations
   // track the exhibit filling in on mount. The wall-text threshold machine is the session's own:
   // raised on first entry per visit via the legend radios; NEVER by the A0 note-arrival seam (the
@@ -433,7 +429,7 @@
           : "You followed a link to this note",
   );
 
-  // The Exhibit breadcrumb's "natural start" (CONTEXT §142) for a multi-object exhibit = the overview;
+  // The Exhibit breadcrumb's "natural start" for a multi-object exhibit = the overview;
   // lifted to the top bar so the un-routed object selection resets on a crumb click (ViewerShell wiring).
   // Narrative's overview is the leading read (close any index-opened object); grid's is the object grid.
   function toOverview() {
@@ -572,6 +568,8 @@
           canvasIdOf={canvasIdOf}
           annotationsByObject={data.annotationsByObject}
           readingAnnotationsByObject={data.readingAnnotationsByObject}
+          annotationsOf={reading.annotationsOf}
+          readingCountOf={reading.readingCountOf}
           sections={layout.sections}
           title={data.title}
           rights={exhibitRights}
@@ -747,14 +745,14 @@
     opacity: 0.92; pointer-events: none;
   }
   .partial-note .warn { font-size: 1rem; }
-  /* Soft signal dot — the one rationed orange mark, gently breathing (no hard pixel steps). */
+  /* Soft signal dot — the one rationed emerald mark, gently breathing (no hard pixel steps). */
   .dot { width: 8px; height: 8px; border-radius: var(--radius-sm); background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
 
   /* Escape-out from the narrative index (§137 precision-in/escape-out, §223 anti-trap) — a quiet step
      back to the leading read, floating over the dark index grid. Mirrors the breadcrumb up-nav idiom:
-     transparent chrome, canvas inks, connector-blue (--accent-2) hover (the secondary up/nav signal,
-     and the green-on-dark contrast rescue) — the rationed orange stays free for the one focal action. */
+     transparent chrome, canvas inks, amber (--accent-2) hover (the secondary up/nav signal,
+     and the green-on-dark contrast rescue) — the rationed emerald stays free for the one focal action. */
   .to-read {
     /* The top bar is DOCKED now, so there is no band to clear and no `--topbar-h` to clear it by; this
        sits at the top-left of the index grid it belongs to. The grid is a scrolling paper column, not a
@@ -782,7 +780,7 @@
     letter-spacing: 0; text-transform: none;
   }
   /* Finder trigger — a quiet warm-paper pill, the discoverable home for the ⌘K / `/` accelerators.
-     Recedes (canvas inks, connector-blue hover) so the read stays the star. */
+     Recedes (canvas inks, amber hover) so the read stays the star. */
   .cite-trigger, .finder-trigger {
     flex: none; align-self: center;
     display: inline-flex; align-items: center; gap: var(--space-2);

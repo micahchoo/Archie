@@ -38,17 +38,6 @@ export function spatialCoverage(selector: W3CSelector, canvasWidth: number, canv
 }
 
 /**
- * Fraction of the media duration an AV mark covers, clamped [0,1]. `(end−start) ÷ duration`.
- * A point marker (`end` undefined) has no duration ⇒ 0. `end > duration` clamps to 1. 0 if
- * duration ≤ 0.
- */
-export function temporalCoverage(start: number, end: number | undefined, duration: number): number {
-  if (end === undefined) return 0;
-  if (duration <= 0) return 0;
-  return clamp01((end - start) / duration);
-}
-
-/**
  * Does this mark "frame the whole object"? `override === true` forces ON (authored
  * `archie:wholeObject`); there is NO force-OFF — a false/absent override falls back to the coverage
  * threshold (≥ WHOLE_OBJECT_THRESHOLD).

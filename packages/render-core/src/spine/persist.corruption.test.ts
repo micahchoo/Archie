@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { appendNew } from "./log.js";
 import { writeAnnotations, readAnnotations, readAnnotationsReport, AnnotationsCorruptError } from "./persist.js";
 import { MemoryFilesystem } from "../fs/memory.js";
-import type { FsDirectory, FsFile, FsWritable } from "../fs/seam.js";
+import { RecordingDir } from "../fs/recording-dir.js";
 import { asClientId } from "../wadm/brand.js";
 import type { AnnotationLog } from "../wadm/types.js";
 
@@ -19,36 +19,16 @@ function twoNoteLog(): { log: AnnotationLog; ids: string[] } {
   return { log: l2, ids: [a.logicalId, b.logicalId] };
 }
 
-/** A directory wrapper that records the order in which files are OPENED for writing. */
-class RecordingDir implements FsDirectory {
-  constructor(private readonly inner: FsDirectory, private readonly log: string[]) { }
-  async getDirectory(name: string, opts?: { create?: boolean }): Promise<FsDirectory> {
-    return new RecordingDir(await this.inner.getDirectory(name, opts), this.log);
-  }
-  async getFile(name: string, opts?: { create?: boolean }): Promise<FsFile> {
-    const f = await this.inner.getFile(name, opts);
-    const log = this.log;
-    return {
-      readable: () => f.readable(),
-      getFile: () => f.getFile(),
-      size: () => f.size(),
-      writable: async (): Promise<FsWritable> => { log.push(name); return f.writable(); },
-    };
-  }
-  remove(name: string): Promise<void> { return this.inner.remove(name); }
-  entries(): AsyncIterable<{ name: string; kind: "file" | "directory" }> { return this.inner.entries(); }
-}
-
 describe("Issue 19 — write order: index is the commit point", () => {
   it("writes every history page BEFORE index.json", async () => {
     const { log } = twoNoteLog();
     const fs = new MemoryFilesystem();
     const order: string[] = [];
     await writeAnnotations(new RecordingDir(await fs.root(), order), log);
-    const idxPos = order.indexOf("index.json");
+    const idxPos = order.indexOf("history/index.json");
     const pagePositions = order
       .map((n, i) => ({ n, i }))
-      .filter(({ n }) => n.endsWith(".json") && n !== "index.json" && n !== "heads.json")
+      .filter(({ n }) => n.startsWith("history/") && n !== "history/index.json")
       .map(({ i }) => i);
     expect(idxPos).toBeGreaterThanOrEqual(0);
     expect(pagePositions.length).toBeGreaterThan(0);

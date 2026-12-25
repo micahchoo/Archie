@@ -62,7 +62,7 @@ function libraryMetaEdited(meta: LibraryMetaLike): boolean {
 }
 
 /** Real, user-authored content exists when either (a) some exhibit is no longer a template/seed slug —
- *  the per-exhibit playground gate (§115) — OR (b) library-level meta has been edited (Archie-c76d
+ *  the per-exhibit playground gate — OR (b) library-level meta has been edited (Archie-c76d
  *  decision (d): title/summary/rights count as work for the unbound Action-needed gate). */
 export function hasRealWorkIn(
   exhibits: readonly { slug: string }[],

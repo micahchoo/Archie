@@ -1,8 +1,8 @@
 // DZI descriptor + pyramid math (Q-9). The pyramid cases are PROMOTED from the verified feasibility
-// spike (docs/spikes/dzi-math.test.ts); the descriptor/URL/tileRect cases are new for the production
+// spike (docs/spikes/2026-06-tiling-feasibility.md); the tile-source/path/tileRect cases are new for the production
 // builders. All headless — pure geometry/string assembly, no browser.
 import { describe, it, expect } from "vitest";
-import { dziPyramid, dziDescriptorXml, dziTileSource, tilePath, tileUrl, tileRect, tileExt } from "./dzi.js";
+import { dziPyramid, dziTileSource, tilePath, tileRect, tileExt } from "./dzi.js";
 
 describe("dziPyramid — promoted from the verified spike", () => {
   it("8000x6000 @ tileSize 254 — level count and tile geometry", () => {
@@ -52,14 +52,10 @@ describe("tileExt — MIME -> tile file extension", () => {
   });
 });
 
-describe("tilePath / tileUrl — the `{level}/{col}_{row}.{ext}` pyramid scheme", () => {
+describe("tilePath — the `{level}/{col}_{row}.{ext}` pyramid scheme", () => {
   it("builds the relative tile path", () => {
     expect(tilePath(13, 31, 23, "image/jpeg")).toBe("13/31_23.jpg");
     expect(tilePath(0, 0, 0, "image/png")).toBe("0/0_0.png");
-  });
-  it("joins a base path and strips a trailing slash", () => {
-    expect(tileUrl("assets-tiles/o1_files", 13, 5, 2, "image/jpeg")).toBe("assets-tiles/o1_files/13/5_2.jpg");
-    expect(tileUrl("assets-tiles/o1_files/", 0, 0, 0, "image/png")).toBe("assets-tiles/o1_files/0/0_0.png");
   });
 });
 
@@ -89,17 +85,19 @@ describe("tileRect — slice box with Deep Zoom overlap", () => {
     expect(r.sx + r.sw).toBe(top.scaledW); // never exceeds the surface
     expect(r.sy + r.sh).toBe(top.scaledH);
   });
-});
 
-describe("dziDescriptorXml — the `.dzi` descriptor OSD reads", () => {
-  it("emits the Deep Zoom XML with TileSize/Overlap/Format and Size", () => {
-    const p = dziPyramid(8000, 6000, 254, 1);
-    const xml = dziDescriptorXml(p, "image/jpeg");
-    expect(xml).toContain('TileSize="254"');
-    expect(xml).toContain('Overlap="1"');
-    expect(xml).toContain('Format="jpg"');
-    expect(xml).toContain('<Size Width="8000" Height="6000"/>');
-    expect(xml).toContain("http://schemas.microsoft.com/deepzoom/2008");
+  it("every tile of every level is non-empty and inside its level", () => {
+    for (const lvl of dziPyramid(3000, 2000).levels) {
+      for (let col = 0; col < lvl.cols; col++) {
+        for (let row = 0; row < lvl.rows; row++) {
+          const r = tileRect(lvl, col, row, 254, 1);
+          expect(r.sw).toBeGreaterThan(0);
+          expect(r.sh).toBeGreaterThan(0);
+          expect(r.sx + r.sw).toBeLessThanOrEqual(lvl.scaledW);
+          expect(r.sy + r.sh).toBeLessThanOrEqual(lvl.scaledH);
+        }
+      }
+    }
   });
 });
 

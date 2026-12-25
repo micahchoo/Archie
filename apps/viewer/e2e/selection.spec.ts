@@ -3,17 +3,8 @@ import { FRAME, HALO, aHaloNote, aWholeObjectNote, boxOf, goOffline, openPainted
 
 // Archie-52a0 (V43/V46/V47) — what the canvas says about the note you opened.
 //
-// THIS FILE USED TO SAY THESE ASSERTIONS COULD NOT LIVE HERE. Its old header read: "every annotated
-// seed exhibit is REMOTELY sourced ... The one locally-sourced exhibit (`screenshots`) paints fine
-// but carries no listed notes. So the canvas-overlay assertions CANNOT live here without either
-// making CI depend on a third party's uptime or shipping a fixture tile server." The second clause is
-// no longer true: `screenshots` now publishes 87 notes across its 21 local canvases — 68 with region
-// geometry, 19 whole-object. Measured, with the network cut, on a real note address: halo present,
-// 3 rings, `aria-hidden="true"`, wrapper `pointer-events: none`, extent 291x24px, and the object
-// frame `tabindex="0"` / `aria-label="View whole object"` still there after Hide-all.
-//
-// That is the whole hand-drive of 2026-07-25, and it is now this file. `canvas-offline.spec.ts`
-// asserts the premise so it cannot rot back into a comment.
+// These run on `screenshots`, whose images are local (see offline.ts);
+// `canvas-offline.spec.ts` asserts that premise.
 //
 // The embed's OTHER renderer (the DOM-overlay `read-mount`, not the viewer's Annotorious/WebGL
 // `createMount`) is still covered by `recipes/smoke.mjs` against the built bundle. Both are needed:
@@ -112,8 +103,8 @@ test.describe("the selection ring means something (V43)", () => {
     //    offset is therefore not a sound correction: applied to this mark it lands 31.9px off in x,
     //    and survives only because the halo happens to be 747.8px wide. A narrower mark fails it.
     //    So the correction is now a FRACTION of the frame box, not a delta. Both the halo
-    //    (`selection-halo.ts:176`, imageToViewportRectangle) and the frame (`frame-overlay.ts:165`,
-    //    item.getBounds()) are OSD overlays positioned by the SAME viewport transform every frame,
+    //    (`selection-halo.ts`, placed by `overlay-core.ts`) and the frame (`frame-overlay.ts`) are
+    //    OSD overlays positioned by the SAME viewport transform every frame,
     //    so the mark's position expressed as a fraction of the frame is invariant under pan, zoom,
     //    resize and re-centre alike — exactly right at every instant, rather than right for one
     //    modelled kind of movement.

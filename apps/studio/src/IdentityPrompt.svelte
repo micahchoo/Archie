@@ -33,7 +33,7 @@
 {#if open}
   <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Your display name" tabindex="-1"
-    use:scrimmed={{ onClose: onskip }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
+    use:scrimmed={{ onClose: onskip }} onkeydown={trapFocus}>
     <header>
       <p class="eyebrow">Before you sync</p>
       <h2>What name should collaborators see?</h2>
@@ -78,7 +78,7 @@
   /* Secondary/ghost — quiet warm paper button, soft border, ink text */
   .ghost { background: var(--surface-paper-card); color: var(--ink-paper-secondary); border: 1px solid var(--border-canvas-emphasis); font-family: var(--font-ui); letter-spacing: 0.02em; }
   .ghost:hover { background: var(--surface-paper-hover); color: var(--ink-paper-primary); border-color: var(--border-canvas-emphasis); }
-  /* Primary CTA — the single rationed signal: warm orange, soft glow, no hard edge */
+  /* Primary CTA — the single rationed signal: emerald, soft glow, no hard edge */
   .primary { background: var(--accent); color: var(--ink-on-accent); border: 1px solid var(--accent); font-family: var(--font-ui); font-weight: 600; letter-spacing: 0.02em; box-shadow: var(--shadow-signal-glow); }
   .primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
   .primary:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); border-color: transparent; cursor: default; box-shadow: none; }

@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { HttpFilesystem, ReadOnlyFilesystemError } from "./http.js";
+import { readText } from "./test-read.js";
 import { fsJsonSource, FailedReadError } from "../publish/read.js";
 
 const BASE = "https://host/published";
@@ -26,18 +27,11 @@ function stub(routes: Record<string, () => Response | Promise<Response>>): {
   return { fetchImpl, requested };
 }
 
-async function readText(fs: HttpFilesystem, ...segments: string[]): Promise<string> {
-  let dir = await fs.root();
-  for (const s of segments.slice(0, -1)) dir = await dir.getDirectory(s);
-  const file = await dir.getFile(segments[segments.length - 1]!);
-  return new TextDecoder().decode(await file.readable());
-}
-
 describe("HttpFilesystem reads", () => {
   it("reads a nested file via lazy directory handles (one GET total)", async () => {
     const { fetchImpl, requested } = stub({ [`${BASE}/voynich/manifest.json`]: () => new Response("m") });
     const fs = new HttpFilesystem(BASE, { fetch: fetchImpl });
-    expect(await readText(fs, "voynich", "manifest.json")).toBe("m");
+    expect(await readText(fs, "voynich/manifest.json")).toBe("m");
     expect(requested).toEqual([`${BASE}/voynich/manifest.json`]); // no probe requests, exactly one GET
   });
 
@@ -242,7 +236,7 @@ describe("HttpFilesystem name containment (URL-join trust boundary)", () => {
     const fs = new HttpFilesystem(BASE, { fetch: fetchImpl });
     // "..%2Fup.json" is a hostile LITERAL name (not "..") — it must reach the wire double-encoded,
     // never as a path-affecting "../" once the server decodes it.
-    expect(await readText(fs, "sub dir", "..%2Fup.json")).toBe("contained");
+    expect(await readText(fs, ["sub dir", "..%2Fup.json"])).toBe("contained");
     expect(requested).toEqual([`${BASE}/sub%20dir/..%252Fup.json`]);
   });
 });

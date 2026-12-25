@@ -32,7 +32,7 @@ export function lazyComponent<T extends Component<never>>(load: () => Promise<{ 
     preload(): void {
       if (started) return;
       started = true;
-      void load().then((m) => { mod = m.default; });
+      void load().then((m) => { mod = m.default; }).catch(() => { started = false; });
     },
     /** The component once loaded, else null. Reading it also starts the load. */
     get current(): T | null {

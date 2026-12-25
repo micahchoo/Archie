@@ -12,14 +12,14 @@
   // "storage" refusal already stopped the import; this names the state and the way out).
   import { storageQuota, formatBytes, refreshQuota } from "./storage-quota.svelte.js";
 
-  let { pollMs = 60_000 }: { pollMs?: number } = $props();
+  const POLL_MS = 60_000;
 
   // Poll gently. The estimate moves only when bytes are written, and App re-reads on every save-queue
   // drain — the interval just catches drift (another tab writing, external clearing). `refreshQuota`
   // never throws, so this can't wedge the app.
   $effect(() => {
     void refreshQuota();
-    const t = setInterval(() => void refreshQuota(), pollMs);
+    const t = setInterval(() => void refreshQuota(), POLL_MS);
     return () => clearInterval(t);
   });
 

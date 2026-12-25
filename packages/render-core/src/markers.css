@@ -2,9 +2,8 @@
    Annotorious's default inner stroke is BLACK with the outer halo hidden — too hard for the soft
    warm ground. We pair a soft PAPER halo (the "light") with a warm clay INNER stroke (the resting
    mark), so a marker reads gently on any region — pale parchment or photo — without a hard edge.
-   On select, the mark becomes the one signal: saturated signal-orange. Per-Reading colors still
+   On select, the mark becomes the one signal: the accent colour. Per-Reading colors still
    come from the data via the styleOf callback; this is the base + selected.
-   NOTE: duplicated in apps/viewer/src/markers.css — keep the two in sync.
    MUST load AFTER the Annotorious CSS (same specificity → source order wins). */
 .a9s-annotationlayer .a9s-outer {
  display: block;
@@ -12,7 +11,6 @@
  /* warm paper halo — the soft "light" */
  stroke-width: 3px;
  stroke-opacity: 0.55;
- /* Drop-shadow filter removed — elevation is built from blur + light per system.md Depth */
 }
 
 .a9s-annotationlayer .a9s-inner {
@@ -23,7 +21,7 @@
  stroke-opacity: 0.85;
 }
 
-/* Full styling on selection — the marker becomes the one signal (saturated orange). */
+/* Full styling on selection — the marker becomes the one signal (the accent). */
 .a9s-annotationlayer .a9s-inner.selected,
 .a9s-annotationlayer .selected .a9s-inner {
  stroke: var(--annotation-selected-stroke);
