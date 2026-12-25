@@ -20,7 +20,8 @@ import type { Component } from "svelte";
  * Memoized dynamic import of a component module.
  *
  * Returns a getter whose value is `null` until the chunk lands, then the component. The import is
- * started ONCE per loader regardless of how many times the getter is read — a bare
+ * started once per loader regardless of how many times the getter is read; only after a failed
+ * load does the next read start it again. A bare
  * `{#await import(…)}` in markup re-invokes on every re-render, which turns a lazy chunk into a
  * per-keystroke promise churn (the module cache makes it cheap, but the re-render thrash is real).
  */
@@ -32,7 +33,10 @@ export function lazyComponent<T extends Component<never>>(load: () => Promise<{ 
     preload(): void {
       if (started) return;
       started = true;
-      void load().then((m) => { mod = m.default; }).catch(() => { started = false; });
+      void load().then((m) => { mod = m.default; }).catch((e) => {
+        started = false; // a later read tries again
+        console.error("Archie: a viewer component could not be loaded", e);
+      });
     },
     /** The component once loaded, else null. Reading it also starts the load. */
     get current(): T | null {

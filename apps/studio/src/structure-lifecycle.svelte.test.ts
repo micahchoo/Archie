@@ -1,6 +1,6 @@
 // Structure-store lifecycle on exhibit delete (Archie-2a9a deliverable 2): the deleted exhibit's
 // structure/ dir is removed (clearExhibitStructure — FLAG-INDEPENDENT, the sibling of
-// clearExhibitAnnotations in App.svelte's removeExhibitById), and the structure session forgets its
+// clearExhibitAnnotations in App.svelte's removeExhibitsById), and the structure session forgets its
 // cached log so a recreated same-slug exhibit (ids are deterministic `ex-${slug}`) seeds clean —
 // including when the delete lands while the slug's log is still loading (the generation guard).
 import { describe, it, expect, vi, afterEach } from "vitest";

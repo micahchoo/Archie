@@ -474,7 +474,7 @@
     {/if}
 
     <!-- Per-card exhibit pencil drawer (Archie-79be): the shared DetailsEditor targeted at the picked card by
-         slug. onremove threads removeExhibitById up to App; closing before removing avoids a stale-field flash. -->
+         slug. onremove threads up to App's removeExhibitsById; closing before removing avoids a stale-field flash. -->
     {#if editingExhibit && PropsDrawerLazy.current && DetailsEditorLazy.current}
     <PropsDrawerLazy.current open={true} title="Exhibit details" onclose={() => (editingSlug = null)}>
         <DetailsEditorLazy.current

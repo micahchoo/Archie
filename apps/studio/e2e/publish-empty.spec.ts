@@ -21,8 +21,7 @@ test("a library of only examples refuses to publish, and says why", async ({ pag
   await page.goto(`/studio/${HASH_EDITOR}`);
   await page.locator(".publish-signal").click();
 
-  const skip = page.getByRole("button", { name: /skip for now/i });
-  if (await skip.isVisible().catch(() => false)) await skip.click();
+  await page.getByRole("button", { name: /skip for now/i }).click(); // a fresh profile always asks for a name first
 
   const dialog = page.getByRole("dialog", { name: "Publish" });
   await expect(dialog.getByRole("heading", { name: /nothing to publish yet/i })).toBeVisible();
@@ -46,8 +45,7 @@ test("forking an example clears the refusal — the destinations come back", asy
   // be indistinguishable from "publish is broken".
   await forkExample(page);
   await page.locator(".publish-signal").click();
-  const skip = page.getByRole("button", { name: /skip for now/i });
-  if (await skip.isVisible().catch(() => false)) await skip.click();
+  await page.getByRole("button", { name: /skip for now/i }).click(); // a fresh profile always asks for a name first
 
   const dialog = page.getByRole("dialog", { name: "Publish" });
   await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();

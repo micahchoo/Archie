@@ -313,10 +313,10 @@ wall.
 
 ## 7 — Portable `.archie.zip` leaves an unresolvable thumbnail URL offline
 
-**Now.** When a portable bundle is built, `rewriteThumbUrl` rewrites an embedded
+**Now.** When a portable bundle is built, `rewriteAssetUrl` rewrites an embedded
 `…/assets-thumb/{name}` reference to a `blob:` URL only if the thumb file exists in
-the zip; if `mintThumbBlob` finds no `assets-thumb/` dir or file it returns `null`
-and the URL is **left as-is** (`publish/portable.ts:98-124`). Left as-is means the
+the zip; if `mintAssetBlob` finds no `assets-thumb/` dir or file it returns `null`
+and the URL is **left as-is** (`publish/portable.ts`, `rewriteAssetUrl`). Left as-is means the
 absolute published `https://…/assets-thumb/…` URL — which cannot resolve when the
 `.archie.zip` is opened offline.
 

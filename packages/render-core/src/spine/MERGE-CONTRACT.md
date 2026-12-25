@@ -69,7 +69,7 @@ with a resolution in its history; fixed — see the resolved-questions note belo
 ## B. Deriving current state (the read projections)
 
 ### C5 — Heads are the unreferenced tips, mergeParents-aware
-`headsOf` (`merge.ts:104-109`) returns the note's versions that no version of the same note
+`headsOf` (`merge.ts`) returns the note's versions that no version of the same note
 references via `parent` OR `mergeParents` (`parentsOf`, `log.ts:44-46` — the same helper
 `linearHead` uses, C4, so a resolved note has exactly one head by BOTH counts). Plural heads = an
 unresolved concurrent branch. An absent note yields `[]` (no throw). Tombstone heads are included
@@ -84,7 +84,7 @@ the same set.
 ## C. Merging logs (the async-zip path)
 
 ### C7 — mergeLogs is a set union by rev; on collision, local wins
-`mergeLogs` (`merge.ts:112-126`) unions two logs deduping by `rev`: every local record in local
+`mergeLogs` (`merge.ts`) unions two logs deduping by `rev`: every local record in local
 order, then each incoming record whose `rev` was not seen. Shared history appears once. A `rev`
 collision with DIFFERENT content keeps the LOCAL record and silently drops the incoming one — revs
 are unique by construction (ADR-0003) so a content-differing collision is corrupt/forged input
@@ -92,7 +92,7 @@ are unique by construction (ADR-0003) so a content-differing collision is corrup
 
 ### C8 — mergeLogs algebra: set-commutative, idempotent, associative — NOT sequence-commutative
 `mergeLogs(a, b)` and `mergeLogs(b, a)` contain the same SET of records but in different array
-order (`merge.ts:115-124`: local order first). All downstream semantics are order-independent —
+order (`merge.ts`: local order first). All downstream semantics are order-independent —
 `headsOf` (C5), `classifyMerge` (C10), and `projectHeads` (C6, which sorts) give identical answers
 either way — so the union is commutative where it matters, and only there. `mergeLogs(a, a)`
 returns exactly `a`'s records (idempotent); merging the same log again adds nothing.
@@ -104,13 +104,13 @@ heads (`ancestorDepths`, also multi-parent), or `null` for unrelated histories. 
 only through a `mergeParents` edge IS an ancestor and CAN be the merge-base.
 
 ### C10 — Classification is ancestry-only: identical / fast-forward / conflict
-`classifyMerge` (`merge.ts:138-145`): same rev → `identical`; one head an ancestor of the other →
+`classifyMerge` (`merge.ts`): same rev → `identical`; one head an ancestor of the other →
 `fast-forward` with `ahead` = the descendant (no conflict card); otherwise `conflict` with
 `base` = `commonAncestor` (C9), which is `null` when the heads share no history (e.g. two roots,
 C18). `modifiedAt` plays no part (C16).
 
 ### C11 — classifyLogical is the per-note zip entry point over individually-resolved inputs
-`classifyLogical` (`merge.ts:158-167`): a note present in only one log is `only-local` /
+`classifyLogical` (`merge.ts`): a note present in only one log is `only-local` /
 `only-incoming` (the common disjoint case); present in neither throws; present in both classifies
 the two heads (C10) against the union (C7). Both inputs are REQUIRED to be individually resolved —
 it reads each side's head via `linearHead`, so a side with an OPEN branch (plural heads) throws
@@ -121,10 +121,9 @@ conflicts a diverged one, exactly like any other head.
 ## D. Resolving a branch (the merge node)
 
 ### C12 — Resolution appends one multi-parent merge node with a deterministic primary
-`resolveConflict` (`merge.ts:227-263`) requires ≥ 2 heads (else throws, `merge.ts:229-231`). It
-sorts the heads by `rev` (plain lexicographic, `merge.ts:232`); the FIRST is the **primary**:
-`parent = primary.rev`, `mergeParents` = the remaining heads' revs in sorted order
-(`merge.ts:249-250`). `version = max(head versions) + 1` (`merge.ts:234,248`), `deleted: false`
+`resolveConflict` (`merge.ts`) requires ≥ 2 heads (else throws). It
+sorts the heads by `rev` (plain lexicographic); the FIRST is the **primary**:
+`parent = primary.rev`, `mergeParents` = the remaining heads' revs in sorted order. `version = max(head versions) + 1`, `deleted: false`
 always, fresh `rev`, `modifiedAt` = resolution time. Works for any head count (three-way and up).
 After it, `headsOf` returns exactly the merge node (C5), and the node behaves as a normal parent
 for FURTHER branching: a later sibling of a pre-resolution head conflicts against the merge node
@@ -134,18 +133,17 @@ practice means "minted earliest" — see OQ-4 on the tension this carries.
 
 ### C13 — Omitted resolution content defaults to the primary head's
 `body`, `target`, and `motivation` on the merge node come from `resolution.*` when supplied, else
-from the PRIMARY head (`merge.ts:235-236,254-256`). This is a deterministic default, not a merge:
+from the PRIMARY head. This is a deterministic default, not a merge:
 the non-primary heads' content is retained only in history. The conflict-card UI is expected to
 pass the user's chosen/merged content; the default exists so a headless resolution is still
 deterministic. **⚠ If the primary head is a tombstone, the default body is `undefined` — see OQ-3.**
 
 ### C14 — reading/emphasis/wholeObject/geo carry through resolution, compiler-guarded
 The four interpretive fields come from `resolution.*` when supplied, else are INHERITED from the
-first head in sorted order that carries the field — ANY head, not just the primary
-(`merge.ts:239-244`), so "has a reading" vs "no reading" keeps the reading instead of dropping it
+first head in sorted order that carries the field — ANY head, not just the primary, so "has a reading" vs "no reading" keeps the reading instead of dropping it
 on rev ordering. When two heads carry DIFFERENT values, the lexicographically-first carrier wins
 (same sorted order as C12). The full field inventory is compiler-guarded by the `_mergeCarry`
-sentinel (`merge.ts:198-214`) — `satisfies Record<keyof AnnotationRecord, CarryDisposition>`
+sentinel (`merge.ts`) — `satisfies Record<keyof AnnotationRecord, CarryDisposition>`
 (`../model/carry.ts:18`), per `.claude/rules/render-core-data-integrity.md` #3. Dispositions: every
 field is `"carry"` (identity/DAG fields re-minted or computed; content fields resolved-or-defaulted
 as above); the sentinels with named `{drop}`s are the edit (`mergeParents`, `log.ts:150`) and the
@@ -155,7 +153,7 @@ tombstone (the seven content fields — incl. `section` since Archie-6b8e, `log.
 A concurrent edit and delete of the same note are sibling heads: `headsOf` reports both (C5) while
 `projectHeads` shows only the live edit (C6) — the viewer renders one note, but writes are blocked
 by C4 until resolved. `resolveConflict` over a branch containing a tombstone produces a LIVE node
-(`deleted: false` unconditionally, `merge.ts:253`); there is no way to resolve a branch TO deleted
+(`deleted: false` unconditionally); there is no way to resolve a branch TO deleted
 in one step — the sanctioned path is resolve-live-then-`appendDelete`, which works (C4's
 resolve-then-delete test). The tombstone contributes nothing to field inheritance (it has no
 content fields, C3).
@@ -171,7 +169,7 @@ card may show it as a hint, but must surface both sides regardless.
 `version` is NOT unique under concurrency (sibling heads share it) and is never renumbered — that
 would break citation integrity (`log.ts:1-9`, Q-6; `../wadm/types.ts:217-218`). Everything that
 must dedupe or address records does so by `rev`: `mergeLogs` (C7), `indexByRev`
-(`merge.ts:18-22`), and `fromHistory` (`../spine/deserialize.ts:140-151`), which reconstructs the
+(`merge.ts`), and `fromHistory` (`../spine/deserialize.ts:140-151`), which reconstructs the
 log from history pages deduping by `rev` in first-seen order, independent of page iteration order —
 a doubled page collapses, while distinct revs sharing `(logicalId, version)` (a genuine unresolved
 branch) are preserved.

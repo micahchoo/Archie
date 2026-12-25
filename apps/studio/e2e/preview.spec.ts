@@ -40,8 +40,7 @@ test("preview renders the reader inside the Publish surface", async ({ page }) =
 
   // First open in a fresh profile asks for a display name before the publish surface (App.svelte
   // `maybePromptIdentity`). Skipping is a first-class path, not a workaround.
-  const skip = page.getByRole("button", { name: /skip for now/i });
-  if (await skip.isVisible().catch(() => false)) await skip.click();
+  await page.getByRole("button", { name: /skip for now/i }).click(); // a fresh profile always asks for a name first
 
   // THE assertion this spec exists for: the control renders at all. An unbound prop makes this fail
   // while every static gate stays green.

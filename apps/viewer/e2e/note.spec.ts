@@ -9,7 +9,8 @@ import { openFirstNote, openSheet } from "./offline.js";
 //
 // Offline, like the rest of the suite. The SIDEBAR note path works with the network cut — the note
 // list is rendered from the local manifest — which is what makes this journey testable at all. The
-// canvas/marker path is not (see selection.spec.ts's header for why).
+// canvas/marker path is not testable on `voynich`, the exhibit openFirstNote opens, because its images
+// are remote (see offline.ts's header).
 
 /** The active element, described well enough to tell two controls apart. */
 const active = (page: import("@playwright/test").Page) =>

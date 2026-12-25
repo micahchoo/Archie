@@ -77,7 +77,7 @@ export { readExhibitTree, fsJsonSource, httpJsonSource, migratingJsonSource, mig
 // whose refusal keeps ADR-0020s clean-refusal guarantee intact when the gate accepts an older tree.
 export { TREE_MIGRATIONS, treeMigrationsSince, migrateTreeDoc, migrationGapMessage, type TreeMigration, type TreeMigrationScope, type TreeMigrationGap } from "./migrate/tree.js";
 
-// Schema migration runner + version stamping.
+// Schema version constants, the write stamp, and the legacy layers-to-tags fold (tree migrations: migrate/tree.ts).
 export * from "./migrate/migrate.js";
 
 // Object-id migration engine (Archie-8c10): the five-class in-place legacy→composed id rewrite, behind

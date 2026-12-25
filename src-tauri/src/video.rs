@@ -58,8 +58,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 /// Progress events ride one global event name; each payload carries its `jobId` so a listener can
-/// filter. (Tauri 2's `ipc::Channel` would scope this structurally, but a named event keeps the JS
-/// seam testable with a plain injected listener — see apps/studio/src/video-transcode.ts.)
+/// filter. No JS code subscribes at present: apps/studio/src/video-transcode.ts awaits only the
+/// `video_transcode` result.
 pub const PROGRESS_EVENT: &str = "archie://video-transcode-progress";
 
 /// The encoder binary. Absolute-path lookup is deliberately NOT done here: on Flatpak `/usr/bin`

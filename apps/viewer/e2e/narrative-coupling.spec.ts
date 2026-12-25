@@ -4,8 +4,8 @@ import { boxOf, goOffline } from "./offline.js";
 // Archie-0d6c + Archie-c5cb — the narrative's scroll coupling, and the spine's collapse.
 //
 // Offline throughout: the spine, its beats, their prose and every control asserted here render from
-// the LOCAL manifest, so none of this needs a tile to arrive (see selection.spec.ts's header for the
-// distinction). `voynich-reading` has 6 sections over 6 objects; `screenshots` has 21 over 21.
+// the LOCAL manifest, so none of this needs a tile to arrive (see offline.ts's header for which
+// exhibits have local images). `voynich-reading` has 6 sections over 6 objects; `screenshots` has 21 over 21.
 //
 // The assertions are geometric wherever they can be, because the thing under test is a relationship
 // between a scroll position and a highlighted card — and "the highlight moved" is exactly the kind of

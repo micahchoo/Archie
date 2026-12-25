@@ -204,7 +204,7 @@ test.describe("focused user-story baseline", () => {
 
   test("VIEW-065: an embed opens a saved archive and reports an invalid archive", async ({ page }) => {
     const viewer = await mountEmbed(page);
-    const bytes = Array.from(readFileSync("apps/viewer/libraries/archie-library.archie.zip"));
+    const bytes = Array.from(readFileSync(new URL("../libraries/archie-library.archie.zip", import.meta.url)));
     await viewer.evaluate(async (el, data) => {
       await (el as HTMLElement & { openFile(file: File): Promise<void> }).openFile(new File([new Uint8Array(data as number[])], "saved.archie.zip"));
     }, bytes);
@@ -442,7 +442,7 @@ test.describe("focused user-story baseline", () => {
     const remote: string[] = [];
     await page.on("request", request => { if (/^https?:\/\/(?!localhost)/.test(request.url())) remote.push(request.url()); });
     const viewer = await mountEmbed(page);
-    const bytes = Array.from(readFileSync("apps/viewer/libraries/archie-library.archie.zip"));
+    const bytes = Array.from(readFileSync(new URL("../libraries/archie-library.archie.zip", import.meta.url)));
     await viewer.evaluate(async (el, data) => {
       await (el as HTMLElement & { openFile(file: File): Promise<void> }).openFile(new File([new Uint8Array(data as number[])], "saved.archie.zip"));
     }, bytes);

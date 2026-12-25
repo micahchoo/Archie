@@ -227,7 +227,7 @@ Author all copy in **curator voice** (name the action + what it produces; no med
 > **Carried-forward TODOs (not regressions — scoped deferrals):**
 > - **7e1f contrast (0045):** the whole-object frame draws over the near-black canvas `#181714` where
 >   forest-green is the established normal, so the amber-rescue was NOT applied (a raw WCAG check would
->   wrongly flip *every* frame to amber). A surface-aware amber rescue is a TODO in viewer `frameColour`.
+>   wrongly flip *every* frame to amber). A surface-aware amber rescue is a TODO (0045) at `frameFor` in viewer `reading-session.svelte.ts`.
 > - **7e1f AV frame:** image/OSD only (the frame is an OSD-container overlay; AV is MediaPlayer, not OSD).
 >   There is no AV coverage detection and no AV frame render.
 > - **ea50 scope:** the visual MediaPicker cites THIS exhibit's notes by image (the resolvable +

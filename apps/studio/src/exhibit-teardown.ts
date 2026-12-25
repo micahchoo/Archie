@@ -1,9 +1,9 @@
 // The ONE exhibit-teardown definition (Archie-ddaa). Removing an exhibit is NOT meta-only: before the
 // library.json entry goes, each exhibit's session + on-disk logs must be torn down, or a recreated same-slug
 // exhibit (ids are deterministic `ex-${slug}`) RESURRECTS the orphaned annotation/structure logs. The singular
-// per-exhibit delete (App.svelte's removeExhibitById) always did this; bulk delete and undo-import went
+// per-exhibit delete (in App.svelte) always did this; bulk delete and undo-import went
 // straight to the meta-only `lib.removeExhibits` and skipped it. This helper is the single place the teardown
-// sequence lives — App wires the real session/store deps in; removeExhibitById delegates here with one slug.
+// sequence lives — App wires the real session/store deps in; removeExhibitsById delegates here; a single delete passes one slug.
 //
 // Ordering is deliberate and matches the singular path exactly (render-core "content first, marker LAST"):
 // per slug we forget the session (only when it's the loaded exhibit — Archie-79be), drop the structure
