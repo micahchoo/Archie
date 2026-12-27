@@ -153,7 +153,7 @@
     flex: none; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;
     padding: 0; cursor: pointer; background: none;
     border: 1px solid var(--border-canvas-emphasis); border-radius: 999px;
-    font-family: var(--font-display-2, serif); font-style: italic; font-weight: 600; font-size: 0.72rem;
+    font-family: var(--font-ui), sans-serif; font-weight: 600; font-size: 0.72rem;
     color: var(--ink-canvas-secondary);
     transition: color 160ms ease, border-color 160ms ease;
   }
