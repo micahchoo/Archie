@@ -315,7 +315,8 @@
     author: () => author,
     isTemplate,
     seedFor: (slug) => seededFor(author, slug),
-    autosaveToFolder: (slug) => { bnd.markExhibitDirty(slug); void bnd.autosaveToFolder(); },
+    markExhibitDirty: (slug) => bnd.markExhibitDirty(slug),
+    autosaveToFolder: () => void bnd.autosaveToFolder(),
     touchBinding: () => bnd.touch(),
     // Torn/corrupt annotation store on open (Issue 19): surface it (the readable notes still load and
     // nothing is overwritten — the session refuses to seed-fresh-over a torn store). Same window.alert

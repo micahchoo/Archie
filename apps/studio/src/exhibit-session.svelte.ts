@@ -28,9 +28,10 @@ export interface ExhibitSessionDeps {
   isTemplate: (slug: string) => boolean;
   /** The notes that a bundled example comes with, by slug (seededFor). Asked for examples only. */
   seedFor: (slug: string) => (() => AnnotationSession) | null;
-  /** Mirror a folder-bound Project to disk after an OPFS save (no-op when unbound). `slug` is the
-   *  exhibit whose notes just changed — the incremental mirror rewrites only its JSON (spike-0002). */
-  autosaveToFolder: (slug: string) => void;
+  /** The notes of this exhibit were stored and differ from what the bound copy holds. */
+  markExhibitDirty: (slug: string) => void;
+  /** Mirror the library to a bound folder, if that folder is behind. */
+  autosaveToFolder: () => void;
   /** Mark the bound location behind (binding chip) on every edit. */
   touchBinding: () => void;
   /** A torn/corrupt annotation store was detected on open (Issue 19): some history pages the index
@@ -65,11 +66,16 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   let running = 0; // saves started and not finished
   let storedRevs = new Set<string>(); // the revisions known to be in annDir
 
+  const unstored = () => s.session.entries.filter((r) => !storedRevs.has(r.rev));
+
   /** Persist the current exhibit's log to OPFS (queued; serialized per-exhibit). Gated on a bound,
-   *  non-template exhibit with notes. Clears `dirty` and mirrors to a bound folder on success. */
+   *  non-template exhibit. Every way out of an exhibit comes through here, so with nothing new it writes
+   *  nothing and does not call the bound copy behind. It asks the revisions, not `dirty`: a save that ends
+   *  just after a new edit clears `dirty` with that edit unwritten. The folder is offered a write in any
+   *  case, because an earlier one can have failed. Clears `dirty` on success. */
   async function save(currentSlug: string): Promise<void> {
     if (!annDir || deps.isTemplate(currentSlug)) return; // examples are playgrounds — notes aren't saved
-    if (s.session.entries.length > 0) {
+    if (unstored().length > 0) {
       const dir = annDir, sess = s.session, log = sess.entries;
       running += 1;
       const ok = await enqueueSave(`ann:${currentSlug}`, "Notes", () => sess.save(dir, { baseUrl: deps.baseUrl }));
@@ -78,9 +84,10 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       const nowStored = new Set<string>(log.map((r) => r.rev));
       if (sess === s.session) storedRevs = nowStored;
       unparkNotes(currentSlug, nowStored);
+      deps.markExhibitDirty(currentSlug);
     }
     s.dirty = false;
-    deps.autosaveToFolder(currentSlug);
+    deps.autosaveToFolder();
   }
   /** Debounced autosave (800ms). Touches the binding regardless; only schedules a write when bound to OPFS. */
   function scheduleSave(currentSlug: string) {
@@ -94,9 +101,8 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   /** Park what is not stored yet, at once, because the page may be closing (parked-notes.ts says why).
    *  It writes nothing to the store: a write from a dying page can stop half-way, or replace something
    *  newer. If the page lives, the autosave runs as planned and lets the parked notes go. Asks the timer
-   *  and the running saves, not `dirty`: a save that ends just after a new edit clears `dirty` with that
-   *  edit unwritten. Takes no slug: App's current exhibit can already be the next one while this session
-   *  still holds the last. */
+   *  and the running saves, not `dirty`, for the reason given at `save`. Takes no slug: App's current
+   *  exhibit can already be the next one while this session still holds the last. */
   function parkPending(): void {
     if (saveTimer === undefined && running === 0) return;
     if (!mayPersist()) return; // a read-only tab's edits are refused on purpose; this would bring them back
@@ -106,7 +112,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
    *  role moves. A tab that lost the role parks what it had not saved. A read-only tab parks its notes before
    *  it reloads to take the role, because taking over means that they are wanted. */
   function parkUnstored(): void {
-    if (annDir && openSlug) parkNotes(openSlug, s.session.entries.filter((r) => !storedRevs.has(r.rev)));
+    if (annDir && openSlug) parkNotes(openSlug, unstored());
   }
 
   function forgetCurrent() { cancelPendingSave(); annDir = null; openSlug = null; s.storeReady = false; }
