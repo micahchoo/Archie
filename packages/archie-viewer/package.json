@@ -24,6 +24,6 @@
   },
   "devDependencies": {
     "esbuild": "^0.27.3",
-    "happy-dom": "^20.9.0"
+    "happy-dom": "^21.0.4"
   }
 }
