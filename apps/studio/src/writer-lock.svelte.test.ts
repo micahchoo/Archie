@@ -118,6 +118,20 @@ describe("writer-lock — BroadcastChannel fallback (no Web Locks)", () => {
   });
 });
 
+it("without Web Locks, a writer that answers too late still wins, and only the tab that asked steps back", async () => {
+  const sent: { t: string; from: string }[] = [];
+  const channel = { onmessage: null as ((e: { data: unknown }) => void) | null, postMessage: (m: unknown) => { sent.push(m as { t: string; from: string }); }, close: () => {} };
+  const tab = createWriterLock("x", { locks: null, makeChannel: () => channel, fallbackIntervalMs: 5 });
+  try {
+    await tab.claim(); // nobody answered in time
+    expect(tab.canWrite).toBe(true);
+    channel.onmessage!({ data: { t: "held", from: "other", to: "a third tab" } });
+    expect(tab.canWrite).toBe(true);
+    channel.onmessage!({ data: { t: "held", from: "other", to: sent[0]!.from } });
+    expect([tab.canWrite, tab.otherTabActive]).toEqual([false, true]);
+  } finally { tab.release(); }
+});
+
 describe("writer-lock — display name in the payload (Archie-198c)", () => {
   it("Web Locks path: a reader learns the writer's name via the presence channel", async () => {
     const id = `lib-${Math.random()}`;

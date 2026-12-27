@@ -83,6 +83,8 @@ export interface MigrateIdsOptions {
    * the project (Archie-623e Phase 2); OPFS/web keeps the `{PROJECT}` subdir (default false).
    */
   projectAtRoot?: boolean;
+  /** Refuse a store that a newer Archie wrote, and change nothing. For a tab that may not write. */
+  checkOnly?: boolean;
 }
 
 /** Resolve the project directory per the rooting mode — the folder root itself (projectAtRoot), else the
@@ -174,6 +176,8 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
       "A newer version of Archie saved this library, so this version did not open it. Nothing was changed. Update Archie, or reload the page.",
     );
   }
+
+  if (opts.checkOnly) return passThrough(fromScheme);
 
   // library.json is the source of truth for slug → exhibitId; an absent OR corrupt one means we cannot
   // build the exhibit-id map (and must not clobber), so we treat the store as nothing-to-migrate. (A

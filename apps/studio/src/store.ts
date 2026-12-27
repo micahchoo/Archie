@@ -54,10 +54,10 @@ export const WORKING_STORE_ID = PROJECT;
  * the engine descends NO `{PROJECT}` subdir (`projectAtRoot`); web/OPFS keeps the subdir. An INJECTED fs
  * (tests) is always project-subdir-shaped, so it takes the default rooting.
  */
-export async function migrateResidentStoreIds(fs?: Filesystem): Promise<MigrateIdsResult | null> {
+export async function migrateResidentStoreIds(fs?: Filesystem, checkOnly = false): Promise<MigrateIdsResult | null> {
   const rootFs = fs ?? (await residentRootFs());
   if (!rootFs) return null;
-  const result = await migrateLibraryObjectIds(rootFs, !fs && residentProjectAtRoot() ? { projectAtRoot: true } : {});
+  const result = await migrateLibraryObjectIds(rootFs, { checkOnly, projectAtRoot: !fs && residentProjectAtRoot() });
   if (result.migrated) {
     const r = result.rewrites;
     console.info(

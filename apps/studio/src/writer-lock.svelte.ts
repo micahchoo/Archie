@@ -35,7 +35,7 @@ export interface WriterLockOptions {
   locks?: LocksLike | null;
   /** BroadcastChannel factory (fallback path). Defaults to the global `BroadcastChannel`. */
   makeChannel?: (name: string) => BroadcastChannelLike | null;
-  /** Heartbeat / claim-wait interval for the fallback, ms. Small in tests. */
+  /** Heartbeat interval for the fallback, ms. Small in tests. */
   fallbackIntervalMs?: number;
 }
 
@@ -47,6 +47,10 @@ export interface BroadcastChannelLike {
 }
 
 const LOCK_PREFIX = "archie.writer.";
+/** How long a newcomer without Web Locks waits for a writer to answer. Studio reads nothing until then, so
+ *  this delays its start. A writer answers from a message event, not from its heartbeat, so the wait can be
+ *  short; one that was too busy to answer in time still wins when its answer comes (see "held"). */
+const CLAIM_WAIT_MS = 300;
 
 // Same key App.svelte's identity code reads/writes (Archie-198c). Read lazily at message-send time
 // (never captured once at module init) so a rename in Library Details reaches the next heartbeat
@@ -139,19 +143,23 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
   let claimTimer: ReturnType<typeof setTimeout> | null = null;
   let lastHolderBeat = 0;
 
-  function fallbackClaim() {
+  function fallbackClaim(steal: boolean, settled: () => void) {
     s.usingFallback = true;
     ch = makeChannel(name);
-    if (!ch) { becomeWriter(); return; } // no channel either → optimistic solo writer (single-tab floor)
+    if (!ch) { becomeWriter(); settled(); return; } // no channel either → optimistic solo writer (single-tab floor)
     ch.onmessage = (ev) => {
-      const m = ev.data as { t?: string; from?: string; name?: string | null };
+      const m = ev.data as { t?: string; from?: string; to?: string; name?: string | null };
       if (!m || m.from === tabId) return;
-      if (m.t === "who") { if (s.canWrite) ch!.postMessage({ t: "held", from: tabId, name: readDisplayName() }); return; }
+      if (m.t === "who") { if (s.canWrite) ch!.postMessage({ t: "held", from: tabId, to: m.from, name: readDisplayName() }); return; }
       if (m.t === "held" || m.t === "beat") {
         lastHolderBeat = Date.now();
-        if (s.canWrite) return;
+        if (s.canWrite) {
+          if (m.t !== "held" || m.to !== tabId) return;
+          stopHeartbeat(); // the answer to our own question came late: that tab was here first
+        }
         becomeReader();
         s.otherName = m.name ?? null;
+        settled();
         return;
       }
       if (m.t === "takeover") { if (s.canWrite) { stopHeartbeat(); becomeReader(); s.otherName = m.name ?? null; } return; }
@@ -159,12 +167,14 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
       // takeOver() or a reload does.
       if (m.t === "bye") { lastHolderBeat = 0; s.otherName = null; }
     };
+    if (steal) { ch.postMessage({ t: "takeover", from: tabId, name: readDisplayName() }); startWritingFallback(); settled(); return; }
     // Ask who holds it; if nobody answers within a claim window, we become the writer.
     lastHolderBeat = 0;
     ch.postMessage({ t: "who", from: tabId });
     claimTimer = setTimeout(() => {
       if (lastHolderBeat === 0) startWritingFallback(); // otherwise the held/beat handler already made us a reader
-    }, beat);
+      settled();
+    }, Math.min(CLAIM_WAIT_MS, beat));
   }
   function startWritingFallback() {
     if (claimTimer) { clearTimeout(claimTimer); claimTimer = null; } // a resolved writer must not be demoted by a stale claim timer
@@ -218,14 +228,13 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
     get otherName(): string | null { return s.otherName; },
 
     /** Acquire the writer role if free, else become a read-only reader (with Web Locks, auto-promoting
-     *  if the writer later closes). Idempotent-ish: call once at library open. */
-    claim(): void {
-      if (!locks) { fallbackClaim(); return; }
+     *  if the writer later closes). With `steal`, take it from the tab that has it. Resolves when the role
+     *  is settled; read nothing from the store before that. Call once at library open. */
+    async claim({ steal = false }: { steal?: boolean } = {}): Promise<void> {
+      if (!locks) return new Promise((settled) => fallbackClaim(steal, settled));
       // ifAvailable: got it → writer; not got → reader, then queue for the writer's release. Awaiting the
       // resolved boolean makes the writer/reader decision deterministic (no microtask race).
-      void requestHold({ ifAvailable: true }, becomeWriter, demoteToReader).then((got) => {
-        if (!got) demoteToReader();
-      });
+      if (!(await requestHold(steal ? { steal } : { ifAvailable: true }, becomeWriter, demoteToReader))) demoteToReader();
     },
 
     /** Take over editing from the current writer: steal the lock (Web Locks) or broadcast a takeover
