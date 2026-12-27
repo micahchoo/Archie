@@ -946,9 +946,9 @@
     const secs = vs.currentExhibit?.sections ?? [];
     setSections([...secs, { id: newSectionId(), title: `Section ${secs.length + 1}`, objectId: vs.currentObjectId }]);
   }
-  function addSectionFromNote(n: { objectId: string; start?: string; lead: string }) {
+  function addSectionFromNote(n: { objectId: string; start?: string; prose?: string }) {
     const secs = vs.currentExhibit?.sections ?? [];
-    setSections([...secs, { id: newSectionId(), title: `Section ${secs.length + 1}`, objectId: n.objectId, ...(n.start ? { start: n.start } : {}), prose: n.lead }]);
+    setSections([...secs, { id: newSectionId(), title: `Section ${secs.length + 1}`, objectId: n.objectId, ...(n.start ? { start: n.start } : {}), ...(n.prose ? { prose: n.prose } : {}) }]);
   }
 
   // --- Inspector panel (Archie-d48e navigator/inspector split; supersedes the Archie-b671 dock): the RIGHT
@@ -1408,13 +1408,16 @@
   // it from THIS id order (the same order the panel/legend iterate) — no model/persist change.
   const readingIds = $derived(currentReadings.map((r) => r.id));
   // The current exhibit's notes, shaped for the NarrativeEditor's "add section from a Note" shortcut
-  // (ADR-0005 mitigation): objectId from the target canvas, start = the selector fragment, lead = the prose.
+  // (ADR-0005 mitigation): objectId from the target canvas, start = the selector fragment.
+  // `lead` is the plain preview in the list. `prose` is the comment as written, because a section's prose is
+  // markdown too; an empty note has none.
   const narrativeNotes = $derived.by(() => {
     void epochTick; // re-derive when the log changes (the epoch tick bridges the signals atom)
     return undoWire.notes().filter((r) => !r.deleted).map((r) => {
       const objectId = (srcOf(r.target) ?? "").split("/canvas/")[1] ?? "";
       const start = selectorValue(r);
-      return { id: r.logicalId, objectId, ...(start ? { start } : {}), lead: stripMarkdown(commentOf(r)).slice(0, 80) || "(untitled)" };
+      const prose = commentOf(r);
+      return { id: r.logicalId, objectId, ...(start ? { start } : {}), ...(prose.trim() ? { prose } : {}), lead: stripMarkdown(prose) || "(untitled)" };
     });
   });
   // --- Readings (ADR-0007): the exhibit's curated interpretive passes. Persisted on ExhibitMeta,
