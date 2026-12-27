@@ -6,10 +6,11 @@
 // Both constraints put this code in Rust. The JS side (apps/studio/src/deploy/) invokes these
 // commands; every payload serializes to the camelCase contract in apps/studio/src/deploy/types.ts.
 //
-// Three subsystems, one error contract:
+// Four subsystems, one error contract:
 //   - device_flow: the OAuth device-flow handshake + the poll loop (pure timing over injected I/O)
 //   - keyring:     OS-keyring token custody (Q-12)
 //   - pack_push:   single-pack force-push of the staged site tree (Q-13)
+//   - last_publish: what the last push left on the server, so the next one need not download it
 // The tauri commands are re-exported here so lib.rs registers the `github::gh_*` surface unchanged.
 //
 // TOKEN SAFETY: the access token crosses to JS in memory (`DevicePollResult`, `gh_token_load`, and back
@@ -22,6 +23,7 @@ mod device_flow;
 #[cfg(test)]
 mod git_http_server;
 mod keyring;
+mod last_publish;
 mod pack_push;
 
 // Tauri 2's `#[tauri::command]` macro generates `__cmd__<name>` / `__tauri_command_name_<name>`

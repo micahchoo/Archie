@@ -31,6 +31,7 @@ The native **View** menu switches between them in the packaged app.
 | `src/github/device_flow.rs` | GitHub device-code authorization |
 | `src/github/keyring.rs` | Token persistence in the OS keyring |
 | `src/github/pack_push.rs` | Site deployment through a `git2` pack push |
+| `src/github/last_publish.rs` | The last publish, remembered so that a republish does not download the site |
 | `src/video.rs` | Native encoder probe and video conversion |
 | `../apps/studio/src/tauri-fs.ts` | Tauri bridge for the shared filesystem interface |
 | `../apps/studio/src/resident-store.ts` | Desktop working library location |
