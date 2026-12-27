@@ -60,12 +60,18 @@ import { embedHeightMessage, heightToPost, isFramed } from "./embed-autogrow.js"
 import { encodeContentState } from "@render/core";
 
 type View =
-  | { kind: "empty"; error?: string }
+  /** `unavailable` = the page's own `src` failed: a visitor has no file to give, so there is no drop zone. */
+  | { kind: "empty"; error?: string; unavailable?: boolean }
   | { kind: "loading" }
   | { kind: "gallery"; cold?: boolean }
   | { kind: "exhibit"; exhibit: PortableExhibit; error?: string }
   /** `section` present ⇒ the NARRATIVE reading of the exhibit (V88): same canvas, spine in the pane. */
   | { kind: "reader"; exhibit: PortableExhibit; object: AObject; section?: number };
+
+const OFFLINE_SRC = "This viewer is offline and can't fetch a library from a URL.";
+/** The Viewer's sentence for the same fault (apps/viewer ExhibitView.svelte). */
+const partialHtml = (exhibit: PortableExhibit): string =>
+  exhibit.incomplete ? `<p class="partial" role="status">Some notes couldn’t load — showing what’s available.</p>` : "";
 
 // Component CSS, written AGAINST the shared token layer (TOKENS_CSS, tokens.ts) — never against
 // literals. Every colour, radius, shadow, step of the type scale and unit of space below resolves to
@@ -126,6 +132,8 @@ const TEMPLATE_STYLES = `
   .reader-aside { flex: 0 0 clamp(240px, 26%, 360px); overflow-y: auto; background: var(--surface-paper); border-left: 1px solid var(--border-paper); }
   @media (max-width: 720px) { .reader { flex-direction: column; height: auto; } .reader-stage { height: 60vh; } .reader-aside { flex: none; max-height: 40vh; border-left: none; border-top: 1px solid var(--border-paper); } }
   .notice { padding: var(--space-8); text-align: center; color: var(--ink-canvas-secondary); }
+  .reader-surface .notice { color: var(--ink-on-accent); }
+  .partial { margin: 0; padding: var(--space-2) var(--space-8); font-size: .85rem; color: var(--ink-canvas-secondary); }
   .err { padding: 0 var(--space-8); color: var(--semantic-error); }
   /* Credit line (V105) — apps/viewer Credit.svelte's idiom in plain DOM: one quiet mono line, plus an
      ⓘ disclosure carrying the licence and the descriptive metadata. IIIF makes requiredStatement a
@@ -303,7 +311,7 @@ export class ArchieViewerElement extends HTMLElement {
   // --- LOAD: src → fetch/open; no src → drop zone. State on the instance. ----------------------
   async #load(): Promise<void> {
     const src = this.src;
-    if (src) return this.#adopt(() => this.#openSrc(src));
+    if (src) return this.#adopt(() => this.#openSrc(src), src);
 
     ++this.#loadSeq; // supersede any load still in flight for the src that was removed
     this.#loadAbort.abort();
@@ -317,12 +325,12 @@ export class ArchieViewerElement extends HTMLElement {
   /** Open the `src` — offline blocks a remote fetch entirely. */
   async #openSrc(src: string): Promise<LoadedLibrary> {
     if (!this.#resources().allows(src)) {
-      throw new Error("This viewer is offline and can't fetch a library from a URL.");
+      throw new Error(OFFLINE_SRC);
     }
     const signal = this.#loadAbort.signal;
     const fetchImpl: typeof fetch = (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (!this.#resources().allows(url)) return Promise.reject(new Error("This viewer is offline and can't fetch a library from a URL."));
+      if (!this.#resources().allows(url)) return Promise.reject(new Error(OFFLINE_SRC));
       return globalThis.fetch(input, { ...init, signal });
     };
     return openLibraryFromSrc(src, SRC_MAX_BYTES, fetchImpl);
@@ -330,8 +338,9 @@ export class ArchieViewerElement extends HTMLElement {
 
   /** The load body, shared by `src` loads and every public opener (`openFile`, `openLibraryFs`).
    *  Sequenced by `#loadSeq` so a superseding open discards the loser's library instead of
-   *  clobbering the winner's. */
-  async #adopt(open: () => Promise<LoadedLibrary>): Promise<void> {
+   *  clobbering the winner's. `src` is given when the page, not the visitor, chose the library: then a
+   *  failure is the page author's to repair, so the reason goes to the console and the visitor gets a notice. */
+  async #adopt(open: () => Promise<LoadedLibrary>, src?: string): Promise<void> {
     const seq = ++this.#loadSeq;
     this.#loadAbort.abort();
     this.#loadAbort = new AbortController();
@@ -347,7 +356,10 @@ export class ArchieViewerElement extends HTMLElement {
       this.#applyAddress();
     } catch (e) {
       if (seq !== this.#loadSeq) return;
-      this.#setView({ kind: "empty", error: e instanceof Error ? e.message : "Couldn't open the library." });
+      const reason = e instanceof Error ? e.message : "Couldn't open the library.";
+      if (src === undefined) { this.#setView({ kind: "empty", error: reason }); return; }
+      console.error(`archie-viewer: couldn't open the library at ${src} —`, e);
+      this.#setView({ kind: "empty", unavailable: true, error: reason === OFFLINE_SRC ? reason : "This library can’t be shown right now." });
     }
   }
 
@@ -486,10 +498,9 @@ export class ArchieViewerElement extends HTMLElement {
     } catch (e) {
       if (signal.aborted) return;
       // Previously logged-and-lost (SILENCE row, tend Issue 4): console.error only, the visitor saw a
-      // bare empty grid with no indication anything failed. Carry the message into the view itself,
-      // same as the top-level open failure (kind:"empty").
-      const message = e instanceof Error ? e.message : "Couldn't open this exhibit.";
-      this.#setView({ kind: "exhibit", exhibit: { slug, title: slug, objects: [] } as unknown as PortableExhibit, error: message });
+      // bare empty grid with no indication anything failed. The view says so; the reason, which can be
+      // the browser's own ("Failed to fetch"), is for the page's author.
+      this.#setView({ kind: "exhibit", exhibit: { slug, title: slug, objects: [] } as unknown as PortableExhibit, error: "This exhibit can’t be shown right now." });
       console.error("archie-viewer: couldn't open exhibit", slug, e);
     }
   }
@@ -539,8 +550,8 @@ export class ArchieViewerElement extends HTMLElement {
     if (object.mediaType === "sound" || object.mediaType === "video") {
       try {
         await this.#openAvObject(host, exhibit, object, resolved, signal);
-      } catch {
-        if (!signal.aborted) host.innerHTML = `<p class="notice">Couldn't load this media item.</p>`;
+      } catch (e) {
+        if (!signal.aborted) this.#showMediaFailure(host, object, e);
       }
       if (signal.aborted) return;
       // The AV player owns the canvas half only; navigation and the note list are the reader's, and an
@@ -584,10 +595,8 @@ export class ArchieViewerElement extends HTMLElement {
       if (signal.aborted) return;
       // The mount failed (offline-blocked / load error): the surface never mounted, so its card was
       // never created — the error notice replaces the host content.
-      const msg = e instanceof OfflineRemoteBlockedError
-        ? e.message
-        : "Couldn't load this media item.";
-      host.innerHTML = `<p class="notice">${escapeHtml(msg)}</p>`;
+      if (e instanceof OfflineRemoteBlockedError) host.innerHTML = `<p class="notice">${escapeHtml(e.message)}</p>`;
+      else this.#showMediaFailure(host, object, e);
     }
     // The reading pane mounts AFTER the canvas so a mount failure still leaves the way out visible.
     await this.#mountAside(exhibit, object, section);
@@ -609,13 +618,32 @@ export class ArchieViewerElement extends HTMLElement {
     if (!signal.aborted && resolved?.selectId) this.#chrome?.setSelected(resolved.selectId);
   }
 
+  #showMediaFailure(host: HTMLElement, object: AObject, reason: unknown): void {
+    console.error(`archie-viewer: couldn't show "${object.label}" —`, reason);
+    host.innerHTML = `<p class="notice">Couldn't load this media item.</p>`;
+  }
+
+  /** The reading pane, or a notice in its place. Every caller lets this promise go, so a script part that did
+   *  not arrive would otherwise be an empty pane and an unhandled rejection on the host page. */
+  async #mountAside(exhibit: PortableExhibit, object: AObject, section?: number): Promise<void> {
+    const signal = this.#navigation.signal;
+    try {
+      await this.#fillAside(exhibit, object, section);
+    } catch (e) {
+      if (signal.aborted) return;
+      console.error("archie-viewer: couldn't show the notes —", e);
+      const aside = this.#root.querySelector(".reader-aside");
+      if (aside) aside.innerHTML = `<p class="notice" role="status">The notes couldn’t load.</p>`;
+    }
+  }
+
   /**
    * Mount the reading pane: the NARRATIVE spine when a section index is in play (V88), otherwise the
    * reader chrome — note list (V70), object nav (V30) and the reading legend (V56). Both modules are
    * dynamic imports, so neither is in the entry's static closure; the narrative one is fetched ONLY
    * for an exhibit that actually has sections.
    */
-  async #mountAside(
+  async #fillAside(
     exhibit: PortableExhibit,
     object: AObject,
     section?: number,
@@ -762,8 +790,8 @@ export class ArchieViewerElement extends HTMLElement {
         offline: this.offline,
       });
     } catch (e) {
-      const msg = e instanceof OfflineAvBlockedError ? e.message : "Couldn't load this media item.";
-      host.innerHTML = `<p class="notice">${escapeHtml(msg)}</p>`;
+      if (!(e instanceof OfflineAvBlockedError)) throw e; // the caller shows and logs it
+      host.innerHTML = `<p class="notice">${escapeHtml(e.message)}</p>`;
     }
   }
 
@@ -845,14 +873,18 @@ export class ArchieViewerElement extends HTMLElement {
     // custom properties the shell defines, out of the same file (tokens.ts). A host page's own styles
     // cannot reach in (shadow DOM), so the embed must carry the vocabulary itself.
     const style = `<style>${TOKENS_CSS}${TEMPLATE_STYLES}</style>`;
-    if (v.kind === "empty") { this.#renderEmpty(style, v.error); return; }
+    if (v.kind === "empty") { this.#renderEmpty(style, v.error, v.unavailable); return; }
     if (v.kind === "loading") { this.#root.innerHTML = `${style}<div class="wrap"><p class="notice">Opening…</p></div>`; return; }
     if (v.kind === "gallery") { this.#renderGallery(style, v.cold); return; }
     if (v.kind === "exhibit") { this.#renderExhibit(style, v.exhibit, v.error); return; }
     if (v.kind === "reader") { this.#renderReader(style, v.exhibit, v.object); return; }
   }
 
-  #renderEmpty(style: string, error?: string): void {
+  #renderEmpty(style: string, error?: string, unavailable?: boolean): void {
+    if (unavailable) {
+      this.#root.innerHTML = `${style}<div class="wrap empty"><p class="err" role="alert">${escapeHtml(error ?? "")}</p></div>`;
+      return;
+    }
     this.#root.innerHTML = `${style}
       <div class="wrap empty">
         <div class="frame">
@@ -952,6 +984,7 @@ export class ArchieViewerElement extends HTMLElement {
         }</div>
         <header class="intro"><h1>${escapeHtml(exhibit.title)}</h1>${creditHtml(exhibit)}</header>
         ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
+        ${partialHtml(exhibit)}
         <ul class="grid">
           ${objects.map((o) => `
             <li><button type="button" data-obj="${escapeAttr(o.id)}">
@@ -981,6 +1014,7 @@ export class ArchieViewerElement extends HTMLElement {
           ${/* the OBJECT's own credit — no display-time inheritance, matching ExhibitView.svelte's Q5 rule */ ""}
           ${creditHtml(object)}
         </div>
+        ${partialHtml(exhibit)}
         ${/* The canvas and the reading pane. The pane is filled by the LAZY chrome/narrative modules
              (#mountAside) — it stays empty, at its reserved width, if they never load, so a failed
              lazy import costs the pane, never the image. */ ""}

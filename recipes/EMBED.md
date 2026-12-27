@@ -103,7 +103,7 @@ Missing objects, notes, and sections open the exhibit grid.
 A missing exhibit opens the gallery.
 An unsupported image region can leave the object view unchanged.
 These fallbacks concern unresolved addresses.
-A library download failure or unreadable media can still show an error or notice.
+When a library, an exhibit, or media does not load, a visitor sees a short notice in its place. The reason is in the browser console.
 
 ## Offline
 

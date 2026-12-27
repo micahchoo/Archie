@@ -145,6 +145,23 @@ export async function runReaderContracts() {
       });
     }
 
+    // A script part can be gone after a new release, or stopped by the reader's own blocker. `cases` also
+    // asserts that nothing reached the host page as an uncaught error.
+    await cases("a reader part that does not arrive leaves a notice, and the host page as it was", async page => {
+      await page.route(/\/dist\/reader-chrome-[^/]+\.js$/, route => route.abort());
+      const reasons = [];
+      page.on("console", m => { if (m.type() === "error") reasons.push(m.text()); });
+      await page.evaluate(() => { document.body.insertAdjacentHTML("afterbegin", '<p id="host" class="notice err partial">The host page</p>'); });
+      const hostStyle = () => page.locator("#host").evaluate(n => { const { color, padding, textAlign, fontSize } = getComputedStyle(n); return { color, padding, textAlign, fontSize }; });
+      const before = await hostStyle();
+      await mount(page);
+      await target(page, "#/contracts/o/audio");
+      await page.locator("archie-viewer .reader-aside .notice").waitFor();
+      assert.equal(await page.locator("archie-viewer .reader-aside").innerText(), "The notes couldn’t load.");
+      assert.ok(reasons.some(text => text.includes("couldn't show the notes")), "the console gives the reason");
+      assert.deepEqual(await hostStyle(), before);
+    });
+
     await cases("offline cancels a pending OSD mount without reviving it after the source arrives", async page => {
       const held = defer();
       const started = defer();
@@ -158,6 +175,16 @@ export async function runReaderContracts() {
       await bounded(started.promise, "OSD source request");
       await page.evaluate(() => { el.offline = true; });
       await page.locator("archie-viewer .reader-surface .notice").waitFor();
+      // The notice stands on the dark canvas ground: text in the page's own ink cannot be read there.
+      const contrast = await page.locator("archie-viewer .reader-surface .notice").evaluate(notice => {
+        const light = css => {
+          const [r, g, b] = css.match(/[\d.]+/g).map(Number).map(v => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+        };
+        const text = light(getComputedStyle(notice).color), ground = light(getComputedStyle(notice.parentElement).backgroundColor);
+        return Math.max(text, ground) / Math.min(text, ground);
+      });
+      assert.ok(contrast >= 4.5, `the notice reads against the canvas (contrast ${contrast.toFixed(1)}:1)`);
       held.resolve();
       // A subsequent public navigation proves the cancelled opener cannot own the new surface.
       await target(page, "#/contracts/o/audio");
@@ -165,7 +192,7 @@ export async function runReaderContracts() {
       assert.equal(await page.locator("archie-viewer .openseadragon-container").count(), 0);
       assert.equal(await page.locator("archie-viewer .topbar .title").innerText(), "Audio");
     });
-    console.log(`reader contracts: ${passed}/6 passed`);
+    console.log(`reader contracts: ${passed}/7 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
