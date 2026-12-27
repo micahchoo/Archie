@@ -153,7 +153,12 @@ export async function migratedFsJsonSource(fs: Filesystem): Promise<JsonSource> 
   const src = fsJsonSource(fs);
   const marker = await src.getOptional<Partial<ArchieMarker>>("archie.json").catch(() => null);
   const from = typeof marker?.version === "number" && Number.isFinite(marker.version) ? marker.version : SCHEMA_VERSION;
-  if (from >= SCHEMA_VERSION) return src;
+  if (from > SCHEMA_VERSION) {
+    throw new NotAnArchieLibraryError(
+      "A newer version of Archie saved this library, so this version cannot open it. Update Archie, or reload the page, then open it again.",
+    );
+  }
+  if (from === SCHEMA_VERSION) return src;
   // An UNCOVERABLE gap here is a real library the reader cannot open, NOT a bypassed gate — because
   // the readers on this seam legitimately run ungated: `loadPortableGallery` and `loadPortableExhibit`
   // are called on a tree whose marker was checked elsewhere (openArchieLibrary). So raise the SAME

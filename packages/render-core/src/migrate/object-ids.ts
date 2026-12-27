@@ -39,6 +39,7 @@ import { isLegacyObjectId, composeLegacyObjectId } from "../object-id.js";
 import { remapArchieRefs, type LinkTarget } from "../link/link.js";
 import { objIdFromCanvasId } from "../iiif/manifest.js";
 import { WORKING_PROJECT } from "../publish/working.js";
+import { NotAnArchieLibraryError } from "../publish/marker.js";
 import { writeJson } from "../spine/page-store.js";
 import { copyDir } from "../fs/copy-tree.js";
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
@@ -151,7 +152,8 @@ async function readSchemeFrom(projectDir: FsDirectory): Promise<number> {
  * IN PLACE across all five id-bearing classes, behind the snapshot-then-marker safety protocol. Idempotent:
  * a store already on `CURRENT_ID_SCHEME` is a pass-through (no snapshot, no rewrites); a torn prior run
  * re-completes without clobbering its snapshot. Returns a report of what changed. Never throws for a corrupt
- * page — it is skipped, reported, and left byte-identical.
+ * page — it is skipped, reported, and left byte-identical. Throws, with a message for the author, for a
+ * store that a newer Archie wrote.
  */
 export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOptions = {}): Promise<MigrateIdsResult> {
   const passThrough = (fromScheme: number): MigrateIdsResult => ({
@@ -165,6 +167,14 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
     return passThrough(LEGACY_ID_SCHEME); // no working store here — nothing to migrate
   }
 
+  // Before library.json: a newer Archie may store it in a form that this version cannot read.
+  const fromScheme = await readSchemeFrom(projectDir);
+  if (fromScheme > CURRENT_ID_SCHEME) {
+    throw new NotAnArchieLibraryError(
+      "A newer version of Archie saved this library, so this version did not open it. Nothing was changed. Update Archie, or reload the page.",
+    );
+  }
+
   // library.json is the source of truth for slug → exhibitId; an absent OR corrupt one means we cannot
   // build the exhibit-id map (and must not clobber), so we treat the store as nothing-to-migrate. (A
   // corrupt library.json would already read as an empty library everywhere else — the studio keeps a
@@ -173,11 +183,10 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   try {
     libraryRaw = JSON.parse(decode(await (await projectDir.getFile(LIBRARY_FILE)).readable())) as LibraryShape;
   } catch {
-    return passThrough(await readSchemeFrom(projectDir));
+    return passThrough(fromScheme);
   }
 
-  const fromScheme = await readSchemeFrom(projectDir);
-  if (fromScheme >= CURRENT_ID_SCHEME) return passThrough(fromScheme);
+  if (fromScheme === CURRENT_ID_SCHEME) return passThrough(fromScheme);
 
   const exhibits = Array.isArray(libraryRaw.exhibits) ? libraryRaw.exhibits : [];
   const exhibitIdBySlug = new Map<string, string>();

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { MemoryFilesystem, asExhibitId, asLibraryId, collectFiles, publishLibrary, type Filesystem, type Library } from "@render/core";
 import { makeStampFs } from "./fake-stamp-fs.js";
 
 // Guard the incremental folder-mirror dirty-set (spike-0002): the scope/removals a mirror drains, that a
@@ -199,5 +200,43 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     const plan = writeToFolder.mock.calls[0]![1]!;
     expect(plan.reuse).toBeUndefined(); // FULL write
     expect(plan.removedExhibits).toEqual(["gone"]); // …but the removal still prunes
+  });
+
+  it("a linked folder saved by a newer Archie: every door says so, and the folder keeps its bytes", async () => {
+    const fs = new MemoryFilesystem();
+    const library: Library = { id: asLibraryId("lib"), title: "Lib", exhibits: [{ id: asExhibitId("ex"), slug: "a", title: "A", objects: [] }] };
+    await publishLibrary(fs, library, () => []);
+    const w = await (await (await fs.root()).getFile("archie.json")).writable();
+    await w.write(JSON.stringify({ format: "archie-library", version: 2 }));
+    await w.close();
+    const before = await collectFiles(await fs.root());
+    const replaceProjectFrom = vi.fn(async () => {});
+    const alert = vi.fn();
+    vi.stubGlobal("window", { alert, confirm: () => true });
+    const store = createBindingStore({
+      flushExhibit: async () => {},
+      writeToFolder: async (sink: Filesystem) => { await publishLibrary(sink, library, () => []); return { receipt: null }; },
+      downloadProjectZip: async () => true, replaceProjectFrom, zipName: () => "lib.archie.zip",
+    });
+    loadLastBinding.mockReturnValue({ kind: "folder", name: "Docs", handleKey: "k" });
+    reopenFolderBinding.mockResolvedValue({ fs, name: "Docs", key: "k" });
+    pickFolderBinding.mockResolvedValue({ fs, name: "Docs", key: "k" });
+    store.boot();
+    const newer = /newer version of Archie.*Update Archie, or reload the page/;
+
+    await store.autosaveToFolder();
+    expect(store.error).toMatch(newer);
+    store.dismissError();
+    await store.saveProject();
+    expect(store.error).toMatch(newer);
+    store.dismissError();
+    await store.openRecent({ id: "k", kind: "folder", name: "Docs", reopenable: true, lastOpened: 0 }, () => {});
+    expect(store.error).toMatch(newer);
+    await store.openProjectFolder();
+    expect(alert).toHaveBeenCalledWith(expect.stringMatching(newer));
+
+    expect(replaceProjectFrom).not.toHaveBeenCalled();
+    expect(await collectFiles(await fs.root())).toEqual(before);
+    vi.unstubAllGlobals();
   });
 });

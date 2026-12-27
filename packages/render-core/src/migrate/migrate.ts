@@ -2,7 +2,13 @@
 // published trees lives in `tree.ts`.
 import type { AnnotationRecord, W3CBody, W3CTextualBody } from "../wadm/types.js";
 
-/** Current on-disk schema version. v1 docs are stamped so a later version can migrate them. */
+/**
+ * Current on-disk schema version. v1 docs are stamped so a later version can migrate them.
+ *
+ * THE RULE: `version` names the OLDEST reader that works. An older Archie refuses a higher number, to
+ * read and to write. So an added field never raises it. Raise it only when an older reader would show
+ * the library wrongly.
+ */
 export const SCHEMA_VERSION = 1;
 
 /**

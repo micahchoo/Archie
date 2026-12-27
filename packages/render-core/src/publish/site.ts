@@ -37,7 +37,7 @@ import { toHistory } from "../spine/serialize.js";
 import { projectHeads } from "../spine/heads.js";
 import { headsPageFromRecords, headsPagesByReading, citationIdMap, targetSource, recordsByLogicalId } from "../spine/serialize.js";
 import { stamp } from "../migrate/migrate.js";
-import { ARCHIE_LIBRARY_MARKER } from "./marker.js";
+import { ARCHIE_LIBRARY_MARKER, classifyArchieMarker, NotAnArchieLibraryError, type ArchieMarker } from "./marker.js";
 import { ASSET_PREFIX, THUMB_PREFIX } from "./asset-prefix.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { HashingFilesystem, type FixityRecord } from "../fs/hashing.js";
@@ -532,6 +532,14 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const fs: Filesystem = hashing ?? sink;
   const src = fsJsonSource(fs); // for the incremental recover-from-existing-manifest path
   const root = await fs.root();
+  // Before the first write or removal: this version would drop what a newer one stored. ONLY a newer marker
+  // refuses. A torn one must pass, or one interrupted write would block every later save.
+  const existing = await src.getOptional<Partial<ArchieMarker>>("archie.json").catch(() => null);
+  if (classifyArchieMarker(existing).kind === "newer") {
+    throw new NotAnArchieLibraryError(
+      "A newer version of Archie saved the library in this folder, so nothing was written to it. Update Archie, or reload the page, then save again.",
+    );
+  }
   // Read the PRIOR manifest before the write pass overwrites it — the carry-forward source for an
   // incremental publish (mergeFixity). Absent (a first publish, a fresh zip sink) reads as no prior
   // entries; a torn/unreadable one degrades to the same, which is safe in the only direction that

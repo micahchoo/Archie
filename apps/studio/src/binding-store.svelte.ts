@@ -5,7 +5,7 @@
 // The disk primitives are injected (publish-flows.svelte.ts, ingest-flows.ts).
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts): the $state container is never
 // reassigned, so getters stay live across the module boundary.
-import { loadLibrary, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
+import { loadLibrary, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
 import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding } from "./folder-backend.js";
 import { enqueueSave } from "./save-queue.svelte.js";
@@ -61,14 +61,21 @@ export function createBindingStore(deps: BindingDeps) {
   // never trusted incrementally — see the baseline decision in generation-guard.ts).
   const guard = createGenerationGuard();
 
+  /** What to show when Archie REFUSED the folder's library (a newer version saved it), or null. */
+  const refusalIn = (e: unknown): string | null => (e instanceof NotAnArchieLibraryError ? e.message : null);
+  let mirrorFailure: unknown = null; // the save queue reports only true/false, so the mirror keeps its error here
+  const keepFailure = (e: unknown): never => { mirrorFailure = e; throw e; };
+
   /** Issue 25 row (d): a WRITE failure means the cached handle may be dead (folder moved/deleted/perm
    *  revoked). Drop the cache so the next attempt RE-ACQUIRES instead of hitting the same dead handle,
    *  and surface the one recovery that works — reopen the folder. (A permission-not-yet-granted miss is
    *  handled separately/quietly; this fires only after an actual write rejection.) */
   function invalidateFolderOnWriteFailure(): void {
     folderFs = null;
+    const refusal = refusalIn(mirrorFailure);
+    mirrorFailure = null;
     if (s.binding.kind === "folder") {
-      s.error = `Couldn't store to "${s.binding.name ?? "the folder"}". If you moved, renamed, or lost access to it, reopen the folder (Open → choose it again) to reconnect — your work is safe in this browser.`;
+      s.error = refusal ?? `Couldn't store to "${s.binding.name ?? "the folder"}". If you moved, renamed, or lost access to it, reopen the folder (Open → choose it again) to reconnect — your work is safe in this browser.`;
     }
   }
 
@@ -167,7 +174,7 @@ export function createBindingStore(deps: BindingDeps) {
         // must PRUNE pending removals (a full republish overwrites but never deletes) — pass them along.
         const snap = takeDirt();
         let current = false;
-        if (await enqueueSave("folder-mirror", "Folder autosave", async () => { current = await writeFolder(fs, { removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects }); })) {
+        if (await enqueueSave("folder-mirror", "Folder autosave", async () => { current = await writeFolder(fs, { removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects }).catch(keepFailure); })) {
           if (!current) return;
           folderResynced = true; s.dirty = false; progressed = true;
           await stampMirror(fs); // establish the generation baseline for later incremental checks
@@ -188,7 +195,7 @@ export function createBindingStore(deps: BindingDeps) {
       const snap = takeDirt();
       const plan: FolderWritePlan = { ...(receipt ? { reuse: { receipt, reassets: snap.reassets } } : {}), removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects };
       let current = false;
-      if (await enqueueSave("folder-mirror", "Folder autosave", async () => { current = await writeFolder(fs, plan); })) {
+      if (await enqueueSave("folder-mirror", "Folder autosave", async () => { current = await writeFolder(fs, plan).catch(keepFailure); })) {
         if (!current) return;
         s.dirty = false; progressed = true;
         await stampMirror(fs); // re-stamp: this write is now the latest generation
@@ -294,7 +301,7 @@ export function createBindingStore(deps: BindingDeps) {
       } catch (err) {
         // Worklist 0.1: a failed ⌘S/Save must be loud — the recovery card renders this.
         console.error("Save failed:", err);
-        s.error = "Couldn't save your library. Try again, or save it as a new copy to be safe.";
+        s.error = refusalIn(err) ?? "Couldn't save your library. Try again, or save it as a new copy to be safe.";
       } finally { s.busy = false; }
     },
 
@@ -307,7 +314,7 @@ export function createBindingStore(deps: BindingDeps) {
       try {
         let loaded: LoadedLibrary;
         try { loaded = await loadLibrary(fb.fs); }
-        catch { window.alert("That folder isn't an Archie library."); return; }
+        catch (e) { window.alert(refusalIn(e) ?? "That folder isn't an Archie library."); return; }
         if (loaded.library.exhibits.length === 0) { window.alert("That folder has no exhibits."); return; }
         if (!window.confirm("Open this folder as your library? Your current library will be replaced.")) return;
         await deps.replaceProjectFrom(loaded, fb.fs);
@@ -328,7 +335,7 @@ export function createBindingStore(deps: BindingDeps) {
         if (!reb) { s.error = `Couldn't reopen "${r.name}" — grant access again to reconnect it.`; return; }
         let loaded: LoadedLibrary;
         try { loaded = await loadLibrary(reb.fs); }
-        catch { s.error = `"${r.name}" is no longer an Archie library.`; return; }
+        catch (e) { s.error = refusalIn(e) ?? `"${r.name}" is no longer an Archie library.`; return; }
         if (!window.confirm(`Open "${r.name}"? Your current library will be replaced.`)) return;
         await deps.replaceProjectFrom(loaded, reb.fs);
         resetMirror(reb.fs);
