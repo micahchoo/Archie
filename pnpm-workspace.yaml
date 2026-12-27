@@ -3,30 +3,18 @@ packages:
   - 'apps/*'
 # Preserve the project-local virtual store across pnpm default changes.
 enableGlobalVirtualStore: false
-# Security overrides (Dependabot) — force vulnerable dev/build-only transitive deps up to patched
-# versions. Patched versions already coexist in the tree, so this is a safe bump.
+# Security overrides (Dependabot): only where the parent's own range cannot reach the patched
+# version. A patched version inside the parent's range is a lockfile update, not an override. Bound
+# each entry to its major: an open '>=' took undici to 8 and broke jsdom 29.
 overrides:
-  yaml@<2.8.3: '>=2.8.3'
-  esbuild@<0.25.0: '>=0.25.0'
-  # dompurify: only runtime/shipped dep; advisories unreachable (USE_PROFILES-only, no IN_PLACE), bump anyway. 3.4.8 in isomorphic-dompurify's ^3.3.1.
-  dompurify@<3.4.8: '3.4.8'
-  # vite 8 (via vite-node): GHSA-p4f5-76q4-ffq7 (critical, dev server exposed with --host), patched 8.1.7. Scoped to 8.x; blanket vite override violates vitest ^5 / svelte-plugin ^6 / astro ^7.3.2 and breaks build.
-  vite@>=8.0.0 <8.1.7: '8.1.7'
-  # undici: force the jsdom→undici transitive past the <7.28.0 advisory cluster (7 CVEs: TLS bypass / SSRF / cache poisoning). dev/build-only — jsdom exists only in the Node publish + test paths, never the browser bundle. BOUND to major 7 (undici 8 breaks jsdom 29's fetch).
-  undici@<7.28.0: '>=7.28.0 <8'
-  # js-yaml: astro 6.4.8 + @astrojs/internal-helpers 0.10.0 both declare ^4.1.1 — the top of
-  # GHSA-h67p-54hq-rp68's range (<=4.1.1). 4.2.0 is INSIDE ^4.1.1, so no declared range is violated.
-  # Build-time only: nothing in app source parses YAML, and untrusted ingest (.archie.zip, IIIF) is
-  # JSON. BOUND to major 4 — js-yaml 5.x is a TS rewrite (flat exports, load drops !!merge by
-  # default); same unbounded-'>=' trap as undici 8 / jsdom 29.
-  js-yaml@<4.2.0: '>=4.2.0 <5'
-  # vite 7.x (astro/viewer dev server): fs.deny bypass (HIGH #37) + launch-editor NTLMv2 (MOD #39),
-  # and GHSA-p4f5-76q4-ffq7 (critical, dev server exposed with --host), all patched by 7.3.8. Dev-only:
-  # scripts/dev-proxy.mjs binds loopback and forwards every non-/studio path (incl. /@fs) to astro
-  # dev on :4321. BOUND to major 7 — astro 6.4.8 and
-  # @astrojs/svelte 8.1.2 both declare vite ^7.3.2, the ranges this file's vite comment warns about.
-  # Studio's own vite 6 is a direct dependency (^6.4.6). Disjoint from the vite@>=8.0.0 key above; pnpm 11 accepts multiple range-scoped keys per package.
-  vite@>=7.0.0 <7.3.8: '>=7.3.8 <8'
+  # yaml-language-server (@astrojs/check) pins yaml 2.7.1 exactly.
+  yaml@<2.8.3: '>=2.8.3 <3'
+  # svgo 4.1.0, the newest, asks for css-select ^6 and css-what ^7. Only css-select 7 takes the
+  # patched domutils 4. Build-time only, through astro.
+  svgo>css-select: '^7.0.0'
+  svgo>css-what: '^8.1.0'
+  # astro 6 asks for sharp ^0.34.0. The viewer's own sharp is 0.35; keep one copy of libvips.
+  astro>sharp: '^0.35.6'
 allowBuilds:
   esbuild: true
   sharp: true

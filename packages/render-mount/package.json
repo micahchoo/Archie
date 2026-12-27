@@ -21,6 +21,6 @@
   },
   "devDependencies": {
     "@types/openseadragon": "^5.0.2",
-    "happy-dom": "^20.9.0"
+    "happy-dom": "^21.0.4"
   }
 }
