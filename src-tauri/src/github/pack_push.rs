@@ -104,7 +104,14 @@ fn fetch_base(
     });
     let mut opts = git2::FetchOptions::new();
     opts.remote_callbacks(callbacks);
-    remote.fetch(&[refspec.as_str()], Some(&mut opts), None)?;
+    // The last publish is all the push needs, so leave the older ones on the remote. A server may refuse
+    // a shallow fetch (libgit2's local-path transport always does), so a failure is tried once more in
+    // full before it counts.
+    opts.depth(1);
+    if remote.fetch(&[refspec.as_str()], Some(&mut opts), None).is_err() {
+        opts.depth(0); // 0 is git2's value for the full history
+        remote.fetch(&[refspec.as_str()], Some(&mut opts), None)?;
+    }
     // Not `Remote::list`: in git2 0.20.4 it builds a slice from a null pointer when the repo is empty.
     match repo.find_reference(local_ref.as_str()) {
         Ok(tip) => Ok(Some(tip.peel_to_commit()?.id())),
@@ -381,6 +388,65 @@ mod tests {
 
             assert_eq!(tip_and_commits(root.path()), (Some(pushed.commit_sha), 1));
         }
+    }
+
+    /// What one publish downloads must not grow with the number of earlier publishes, and the result must
+    /// be the same as with a full fetch: one parent, one more commit, only new objects sent.
+    #[test]
+    fn a_publish_downloads_only_the_last_publish() {
+        let objects_fetched = [2, 10].map(|earlier_publishes| {
+            let root = remote_with_publishes(earlier_publishes);
+            let (old_tip, _) = tip_and_commits(root.path());
+            let objects_before = count_objects(&bare_path(root.path()));
+            let server = serve(root.path(), |_, _| None);
+            let staging = site(99);
+
+            let pushed = push_tree_to_url(
+                staging.path().to_str().unwrap(),
+                &server.url("site.git"),
+                "gh-pages",
+                TOKEN,
+            )
+            .expect("publish succeeds");
+
+            assert_eq!(
+                tip_and_commits(root.path()),
+                (Some(pushed.commit_sha.clone()), earlier_publishes + 1)
+            );
+            let bare = git2::Repository::open(bare_path(root.path())).expect("open bare remote");
+            let tip = bare.revparse_single(&pushed.commit_sha).unwrap().peel_to_commit().unwrap();
+            assert_eq!(tip.parent_count(), 1);
+            assert_eq!(Some(tip.parent_id(0).unwrap().to_string()), old_tip);
+            assert!(!bare.is_shallow(), "the remote keeps its full history");
+            let new_objects = 3; // changed.bin + tree + commit
+            assert_eq!(count_objects(&bare_path(root.path())), objects_before + new_objects);
+
+            let staged = git2::Repository::open(staging.path()).expect("staging repo");
+            assert!(staged.is_shallow(), "only the last publish was fetched");
+            count_objects(staging.path()) - new_objects
+        });
+        // The last publish is index.html + changed.bin + tree + commit.
+        assert_eq!(objects_fetched, [4, 4]);
+    }
+
+    /// A server may refuse a shallow fetch. The full fetch is then used, not a commit without a parent.
+    #[test]
+    fn a_refused_shallow_fetch_still_keeps_the_history() {
+        let root = remote_with_publishes(3);
+        let refused = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = refused.clone();
+        let server = serve(root.path(), move |_, body| {
+            let shallow = body.windows(6).any(|word| word == b"deepen");
+            if shallow {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            shallow.then_some(500)
+        });
+
+        let pushed = publish(&server.url("site.git"), 99).expect("the full fetch works");
+
+        assert!(refused.load(std::sync::atomic::Ordering::SeqCst) > 0, "a shallow fetch was tried");
+        assert_eq!(tip_and_commits(root.path()), (Some(pushed.commit_sha), 4));
     }
 
     const TOKEN: &str = "secret-test-token";
