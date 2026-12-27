@@ -104,3 +104,42 @@ test("a library opened from a file is asked where it should live, not offered th
   await expect(dialog.locator("[data-home-url]")).toHaveCount(0);
   await expect.poll(() => homesStored(page)).toEqual([]);
 });
+
+test("the token form comes back with the repository of the last publish, and never with the token", async ({ page }) => {
+  // GitHub, answered here: an empty branch that accepts everything.
+  const pushed: string[] = [];
+  await page.route("https://api.github.com/**", async (route) => {
+    const request = route.request(), sha = "c".repeat(40);
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (request.method() === "GET") return route.fulfill({ status: 404, headers, json: {} });
+    if (request.url().endsWith("/git/trees")) pushed.push(request.postData()!);
+    return route.fulfill({ status: 201, headers, json: { sha, html_url: "https://github.com/e2e-tester/rosettes/commit/1" } });
+  });
+  await page.addInitScript((key) => localStorage.setItem(key, "E2E Tester"), IDENTITY_KEY);
+  await forkExample(page);
+  await expectStored(page, "voynich-rosettes-copy");
+
+  const openForm = async () => {
+    const dialog = await openPublish(page);
+    await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(1);
+    await dialog.getByRole("button", { name: /^Publish/ }).click();
+    await dialog.getByRole("button", { name: /I already use GitHub/ }).click();
+    return dialog;
+  };
+  let dialog = await openForm();
+  await expect(dialog.getByLabel("Repository")).toHaveValue("");
+  await dialog.getByLabel("Owner").fill("e2e-tester");
+  await dialog.getByLabel("Repository").fill("rosettes");
+  await dialog.getByLabel(/Access token/).fill("not-a-real-token");
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog.getByText("Published to GitHub Pages.")).toBeVisible({ timeout: 60_000 });
+  expect(pushed.join()).toContain(`${HOME_URL}voynich-rosettes-copy/manifest.json`);
+
+  await page.reload();
+  dialog = await openForm();
+  await expect(dialog.getByLabel("Owner")).toHaveValue("e2e-tester");
+  await expect(dialog.getByLabel("Repository")).toHaveValue("rosettes");
+  await expect(dialog.getByLabel(/Access token/)).toHaveValue("");
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("not-a-real-token");
+});

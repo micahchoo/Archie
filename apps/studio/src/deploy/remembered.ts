@@ -14,6 +14,7 @@ import { readJson, writeJson, safeGet, safeKeys, safeRemove, safeSet } from "../
 import type { DeployTarget } from "./types.js";
 
 const HOMES = "archie:deploy:";
+const TOKEN_REPOS = "archie:tokenRepo:";
 const rememberKey = (libraryId: string) => HOMES + libraryId;
 /** Until 2026-12 this one record was for every library. */
 const OLD_KEY = rememberKey("archie-studio-library");
@@ -32,8 +33,19 @@ export function adoptOldHome(libraryId: string): void {
 
 /** Forget the site of every library but `keep`. The others are gone from the store. */
 export function forgetOtherSites(keep?: string): void {
-  for (const key of safeKeys(HOMES)) if (keep === undefined || key !== rememberKey(keep)) safeRemove(key);
+  for (const kind of [HOMES, TOKEN_REPOS])
+    for (const key of safeKeys(kind)) if (keep === undefined || key !== kind + keep) safeRemove(key);
 }
+
+/** The repository that a library was last published to with a pasted token. It fills the form at the next
+ *  visit. It is not the library's home: `publishBaseFor` must not read it, or folder saves and zips would
+ *  change their ids. The token is never here. */
+export interface TokenRepo { owner: string; repo: string }
+export function rememberTokenRepo(libraryId: string, { owner, repo }: TokenRepo): void {
+  writeJson(TOKEN_REPOS + libraryId, { owner, repo } satisfies TokenRepo);
+}
+export const tokenRepo = (libraryId: string): TokenRepo | null =>
+  readJson(TOKEN_REPOS + libraryId, (v): v is TokenRepo => typeof (v as TokenRepo | null)?.owner === "string" && typeof (v as TokenRepo).repo === "string");
 
 /** Where a library lives — its HOME (Q-15), not merely where it last deployed.
  *
