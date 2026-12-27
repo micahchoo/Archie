@@ -1,23 +1,23 @@
 // What a start reads from the working store, and what it may change there. App.svelte settles the tab's
 // role first (writer-lock.svelte.ts). Only the writing tab migrates, replaces stale examples or stores
 // the defaults: another tab may be writing, and a second writer would undo its work.
-import { NotAnArchieLibraryError } from "@render/core";
+import { isBundledExample, NotAnArchieLibraryError } from "@render/core";
 import { mayPersist } from "./save-queue.svelte.js";
 import { clearExhibitAnnotations, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
 
 export interface BootLibraryDeps {
   /** The bundled example exhibits. */
   defaults: readonly ExhibitMeta[];
-  /** Show this library. `userOwned` holds the example slugs that now belong to the author. */
-  install: (meta: LibraryMeta, userOwned: ReadonlySet<string>) => void;
+  /** Show this library. */
+  install: (meta: LibraryMeta) => void;
   /** Store the library on screen. */
   persist: () => Promise<unknown>;
 }
 
-/** A bundled example is stale when it is missing, or when its media or its seed content changed. */
-const isStale = (d: ExhibitMeta, p: ExhibitMeta | undefined): boolean =>
-  !p || p.objects.length !== d.objects.length || p.objects[0]?.source !== d.objects[0]?.source
-  || (p.seedVersion ?? 0) !== (d.seedVersion ?? 0);
+/** A bundled example is stale when its media or its seed content changed. */
+const isStale = (d: ExhibitMeta, p: ExhibitMeta): boolean =>
+  p.objects.length !== d.objects.length || p.objects[0]?.source !== d.objects[0]?.source
+  || p.seedVersion !== d.seedVersion;
 
 /** Load the stored library and bring it up to date. Resolves to null, or to what to tell the author when it
  *  could not be opened. Then nothing was installed, and the session must not start: it would write over a
@@ -48,30 +48,28 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null>
     return null;
   }
 
+  // Whose an exhibit is comes from its stored seedVersion, never from its slug: an author may choose the
+  // name of an example, or have worked in one that Archie no longer bundles.
   const stale: string[] = [];
-  const userOwned = new Set<string>();
   const examples: ExhibitMeta[] = [];
   for (const d of deps.defaults) {
     const p = meta.exhibits.find((e) => e.slug === d.slug);
+    if (p && !isBundledExample(p)) continue; // the author's exhibit holds this slug, so the example gives way
     if (p && !isStale(d, p)) { examples.push(p); continue; }
-    // A stale copy with STORED annotations is a user's work, not a stale seed: templates never
-    // save (the isTemplate gate), so notes can only exist if this slug spent time as a user
-    // exhibit (e.g. `bidar` during its sunset). Reclaiming it would silently destroy those
-    // notes — instead the user keeps the slug and the bundled template yields this boot.
-    if (p && (await exhibitHasAnnotations(d.slug))) {
-      userOwned.add(d.slug);
-      examples.push(p);
-      continue;
-    }
+    // Notes in an example are never stored, so a stale copy with STORED notes was the author's for a time
+    // (e.g. `bidar` during its sunset). It is theirs now, and the bundled one gives way.
+    if (p && (await exhibitHasAnnotations(d.slug))) continue;
     stale.push(d.slug);
     examples.push(d);
   }
-  const defaultSlugs = new Set(deps.defaults.map((d) => d.slug));
+  const shown = new Set(examples.map((e) => e.slug));
+  const rest = meta.exhibits.filter((e) => !shown.has(e.slug));
+  const released = rest.some(isBundledExample);
   // Reconcile only the exhibit collection. The loaded record is authoritative for library-level
   // title/summary/rights/metadata; spreading the startup defaults here erased those fields on every boot,
   // including a saved library with zero exhibits.
-  deps.install({ ...meta, exhibits: [...examples, ...meta.exhibits.filter((e) => !defaultSlugs.has(e.slug))] }, userOwned);
-  if (stale.length === 0 || !mayPersist()) return null;
+  deps.install({ ...meta, exhibits: [...examples, ...rest.map(({ seedVersion: _, ...own }) => own)] });
+  if ((stale.length === 0 && !released) || !mayPersist()) return null;
   for (const slug of stale) {
     // Discard stale seed notes → reseed. There are none to lose (above), so a failure does not stop the start.
     await clearExhibitAnnotations(slug).catch((e: unknown) => console.warn(`[store] could not clear the example "${slug}"`, e));

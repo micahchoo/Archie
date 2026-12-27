@@ -25,7 +25,7 @@ export interface ExhibitSessionDeps {
   author: () => ClientId;
   /** Is this slug a bundled EXAMPLE (a playground — annotations never persist)? */
   isTemplate: (slug: string) => boolean;
-  /** The per-slug seed factory (seededFor(author, slug)) — null for a user-created exhibit. */
+  /** The notes that a bundled example comes with, by slug (seededFor). Asked for examples only. */
   seedFor: (slug: string) => (() => AnnotationSession) | null;
   /** Mirror a folder-bound Project to disk after an OPFS save (no-op when unbound). `slug` is the
    *  exhibit whose notes just changed — the incremental mirror rewrites only its JSON (spike-0002). */
@@ -173,43 +173,27 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       //    paints resolved plates — the current object's master is minted on-demand, separately).
       await req.resolveAssets();
       // 3) Compute the incoming session + dir into LOCALS — all awaits happen here, BEFORE any state write.
-      const seed = deps.seedFor(req.slug);
-      // deps.author threads through as a thunk (Archie-7e5b S4) — see the boot session above.
-      const freshSeed = () => (seed ? seed() : new AnnotationSession(deps.author));
       let nextDir: FsDirectory | null = null;
       let nextSession: AnnotationSession;
-      let persistFreshSeed = false;
       if (deps.isTemplate(req.slug)) {
         // Example = playground: in-memory only — never touch OPFS, always seed fresh (no leak from a
         // prior session's persisted notes).
-        nextSession = freshSeed();
+        nextSession = deps.seedFor(req.slug)?.() ?? new AnnotationSession(deps.author);
       } else {
         nextDir = await openExhibitAnnotationsDir(req.slug);
-        if (nextDir) {
-          const loaded = await AnnotationSession.load(nextDir, deps.author);
-          if (loaded.loadCorruption.length > 0) {
-            // Torn store (Issue 19): keep whatever pages survived and NEVER seed-fresh-over it — a seed
-            // save would rewrite the index without the unreadable pages, orphaning them for good. Surface
-            // so the user knows their exhibit is partially unreadable rather than silently "empty".
-            deps.onLoadCorruption?.(req.slug, loaded.loadCorruption);
-            nextSession = loaded;
-          } else if (loaded.notes().length > 0) nextSession = loaded;
-          else { nextSession = freshSeed(); persistFreshSeed = true; }
-        } else {
-          nextSession = freshSeed();
-        }
+        nextSession = nextDir ? await AnnotationSession.load(nextDir, deps.author) : new AnnotationSession(deps.author);
+        // Torn store (Issue 19): keep whatever pages survived, and say so. Otherwise the exhibit would only
+        // look as if it had fewer notes.
+        if (nextSession.loadCorruption.length > 0) deps.onLoadCorruption?.(req.slug, nextSession.loadCorruption);
       }
       // 4) THE SWAP — one synchronous batch, no await between writes. annDir (non-reactive) + the
       //    reactive session/storeReady flip together; a render in between is impossible.
       annDir = nextDir;
       openSlug = req.slug;
       s.session = nextSession;
-      storedRevs = new Set(persistFreshSeed ? [] : nextSession.entries.map((r) => r.rev));
+      storedRevs = new Set(nextSession.entries.map((r) => r.rev));
       s.storeReady = nextDir !== null;
       s.dirty = false;
-      // 5) A freshly-seeded NON-template exhibit persists its seed (now that annDir is set) — post-swap,
-      //    so the very first save writes against the just-installed dir.
-      if (persistFreshSeed) await save(req.slug);
     },
   };
 }

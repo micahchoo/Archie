@@ -7,11 +7,11 @@ import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubOpfs } from "./stub-opfs.js";
 
 const LIBRARY = "archie-demo-project/library.json";
-const exhibit = (slug: string, seedVersion: number, objectId: string) =>
-  ({ id: `ex-${slug}`, slug, title: slug, seedVersion, objects: [{ id: objectId, source: "/m.png", label: "m", width: 4, height: 4 }] }) as unknown as ExhibitMeta;
+const exhibit = (slug: string, seedVersion: number | null, objectId: string) =>
+  ({ id: `ex-${slug}`, slug, title: slug, ...(seedVersion === null ? {} : { seedVersion }), objects: [{ id: objectId, source: "/m.png", label: "m", width: 4, height: 4 }] }) as unknown as ExhibitMeta;
 const EXAMPLE = exhibit("example", 2, "ex-example.o1");
 /** Written before object ids named their exhibit, and with an older version of the bundled example. */
-const OLD: LibraryMeta = { exhibits: [exhibit("example", 1, "o1"), exhibit("mine", 0, "o1")] };
+const OLD: LibraryMeta = { exhibits: [exhibit("example", 1, "o1"), exhibit("mine", null, "o1")] };
 
 let opfs: ReturnType<typeof stubOpfs>;
 let shown: LibraryMeta | undefined;
@@ -49,7 +49,7 @@ it("the writing tab brings the same library up to date", async () => {
   opfs.put(LIBRARY, JSON.stringify(OLD));
   expect(await boot()).toBeNull();
   const stored = JSON.parse(opfs.text(LIBRARY)!) as LibraryMeta;
-  expect(stored.exhibits.map((e) => [e.slug, e.objects[0]!.id, e.seedVersion])).toEqual([["example", "ex-example.o1", 2], ["mine", "ex-mine.o1", 0]]);
+  expect(stored.exhibits.map((e) => [e.slug, e.objects[0]!.id, e.seedVersion])).toEqual([["example", "ex-example.o1", 2], ["mine", "ex-mine.o1", undefined]]);
 });
 
 it("a tab that loses the role while it migrates starts read-only and reports no failure", async () => {
@@ -62,4 +62,57 @@ it("a tab that loses the role while it migrates starts read-only and reports no 
   vi.stubGlobal("navigator", { storage: { getDirectory: async () => { if (++reads === 1) { writer = false; throw new Error("refused"); } return getDirectory(); } } });
   expect(await boot()).toBeNull();
   expect(shown!.exhibits).toHaveLength(2);
+});
+
+/** The library after a first start, so that what a later start changes is its own doing. */
+async function storedAfterStart(exhibits: ExhibitMeta[]): Promise<LibraryMeta> {
+  opfs.put(LIBRARY, JSON.stringify({ title: "L", exhibits }));
+  expect(await boot()).toBeNull();
+  return JSON.parse(opfs.text(LIBRARY)!) as LibraryMeta;
+}
+const NOTE = "archie-demo-project/exhibits/example/annotations/history/N.json";
+
+it("an author's exhibit with an example's slug stays the author's, with or without notes", async () => {
+  const mine = exhibit("example", null, "ex-example.mine");
+  expect((await storedAfterStart([mine])).exhibits).toEqual([mine]);
+  expect(shown!.exhibits).toEqual([mine]); // the bundled example gives way
+  opfs.put(NOTE, "{}");
+  const before = opfs.dump();
+  expect(await boot()).toBeNull();
+  expect(opfs.dump()).toBe(before);
+});
+
+it("an old example that holds notes becomes the author's exhibit and keeps them", async () => {
+  opfs.put(NOTE, "{}");
+  const { seedVersion: _, ...own } = exhibit("example", 1, "ex-example.o1");
+  expect((await storedAfterStart([exhibit("example", 1, "ex-example.o1")])).exhibits).toEqual([own]);
+  expect(shown!.exhibits).toEqual([own]);
+  expect(opfs.text(NOTE)).toBe("{}");
+});
+
+it("an example that Archie no longer bundles becomes the author's exhibit", async () => {
+  const { seedVersion: _, ...own } = exhibit("retired", 3, "ex-retired.o1");
+  expect((await storedAfterStart([EXAMPLE, exhibit("retired", 3, "ex-retired.o1")])).exhibits).toEqual([EXAMPLE, own]);
+});
+
+it("an old example without notes is replaced by the bundled one, and a missing one comes back", async () => {
+  expect((await storedAfterStart([exhibit("example", 1, "ex-example.o1")])).exhibits).toEqual([EXAMPLE]);
+  expect((await storedAfterStart([])).exhibits).toEqual([EXAMPLE]);
+});
+
+it("a start with nothing to bring up to date writes nothing", async () => {
+  await storedAfterStart([EXAMPLE, exhibit("mine", null, "ex-mine.o1")]);
+  const before = opfs.dump();
+  expect(await boot()).toBeNull();
+  expect(opfs.dump()).toBe(before);
+});
+
+it("a read-only tab shows the same owners and stores nothing", async () => {
+  await storedAfterStart([EXAMPLE]);
+  opfs.put(LIBRARY, JSON.stringify({ exhibits: [exhibit("retired", 3, "ex-retired.o1")] }));
+  const before = opfs.dump();
+  setWriterGate(() => false);
+  expect(await boot()).toBeNull();
+  expect(opfs.dump()).toBe(before);
+  expect(shown!.exhibits.map((e) => [e.slug, e.seedVersion])).toEqual([["example", 2], ["retired", undefined]]);
 });
