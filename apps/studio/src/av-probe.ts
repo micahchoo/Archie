@@ -75,6 +75,19 @@ const domDeps: AvProbeDeps = {
 
 const METADATA_TIMEOUT_MS = 10_000;
 const SEEK_TIMEOUT_MS = 10_000;
+const FRAME_TIMEOUT_MS = 10_000;
+
+/** Bounded wait for the browser to SHOW a frame. Only this says that drawImage has a picture to copy.
+ *  Before it the canvas stays black, although `readyState` is 4 and `loadeddata` and even `seeked` have fired:
+ *  in Chromium a 1080p clip gave a black poster every time. Null when nothing would report it: the browser
+ *  lacks the call, or the tab is hidden and shows no frames. */
+function nextFrame(video: HTMLVideoElement): Promise<void> | null {
+  if (typeof video.requestVideoFrameCallback !== "function" || document.hidden) return null;
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, FRAME_TIMEOUT_MS);
+    video.requestVideoFrameCallback(() => { clearTimeout(timer); resolve(); });
+  });
+}
 
 /**
  * Probe a local audio/video file. Resolves to `{}` when nothing could be learned — never throws.
@@ -120,13 +133,13 @@ export async function probeAvFile(
     // full timeout and come back with no poster. That is not hypothetical: a MediaRecorder-produced
     // webm carries no container duration, `video.duration` reads Infinity, posterSeekTime therefore
     // returns 0 — and the element is already at 0. Measured in the browser drive
-    // (e2e/av-poster.spec.ts). Frame 0 is already decoded once `loadedmetadata` has fired, so there
-    // is nothing to wait for in that case.
+    // (e2e/av-poster.spec.ts).
     const target = posterSeekTime(video.duration);
-    if (Math.abs(video.currentTime - target) > 0.01) {
-      video.currentTime = target;
-      if (!(await once(video, "seeked", SEEK_TIMEOUT_MS))) return out;
-    }
+    const mustSeek = Math.abs(video.currentTime - target) > 0.01;
+    if (mustSeek) video.currentTime = target;
+    const frame = nextFrame(video); // asked for before the wait below: a paused video shows each frame once
+    if (mustSeek && !(await once(video, "seeked", SEEK_TIMEOUT_MS))) return out;
+    await frame;
 
     const canvas = deps.createCanvas();
     canvas.width = out.width;
