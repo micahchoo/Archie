@@ -170,7 +170,7 @@
       // (the hash is slug-qualified now, so ExhibitView no longer reads location.hash itself). Same
       // path the search overlay (Q-4) and keyboard index activation (Q-5) take — see arriveAtNote.
       // The xywh sub-region (4.2) rides along so the camera fits the cited region, not the note's bounds.
-      if (noteId) { arrivedRegion = xywh ?? null; arriveAtNote(noteId); }
+      if (noteId) arriveAtNote(noteId, xywh);
     } catch (e) {
       // Slug-level degrade-upward (4.3): a load failure (most commonly a slug absent from the library →
       // readExhibitTree 404) hands UP to the shell, which falls back to the Gallery / single exhibit —
@@ -316,8 +316,11 @@
   // (active reading · selected object · arrived note · arrival chrome). Called from onMount for a deep
   // link AND exposed for imperative use — the search overlay (Q-4) and keyboard index (Q-5) jump to a
   // note by calling this, so every "go to this note" path lands identically. No-ops before load (no data).
-  function arriveAtNote(targetNote: string) {
+  // `region` belongs to the link that carried it, so every other jump clears it: a region left from an
+  // earlier link would frame, and be cited as part of, a note it does not describe.
+  function arriveAtNote(targetNote: string, region: string | null = null) {
     if (!data || !layout) return;
+    arrivedRegion = region;
     const arrival = locate(targetNote, data, layout.objects);
     if (arrival) {
       if (arrival.reading) reading.activeReading = arrival.reading; // a jump into a reading opens that reading
@@ -525,7 +528,7 @@
     {#key activeData.id}
       {#if MediaPlayerLazy.current}
         <MediaPlayerLazy.current
-          onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; }}
+          onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }}
           object={activeData}
           annotations={reading.annotationsOf(activeData.id)}
           rights={objectRightsOf(activeData.id)}
@@ -553,7 +556,7 @@
         <!-- Keyed like the grid-AV player: stepping the carousel between AV index objects must remount. -->
         {#key indexData.id}
           {#if MediaPlayerLazy.current}
-            <MediaPlayerLazy.current object={indexData} annotations={reading.annotationsOf(indexData.id)} rights={objectRightsOf(indexData.id)} {exhibitRights} initialSeek={t} onback={() => (indexObjectId = null)} onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; }} onopenfinder={(tag) => openFinder(tag)} readings={data.readings} activeReading={reading.activeReading} onreading={reading.openReading} readingCount={reading.readingCountOf(indexData.id)} />
+            <MediaPlayerLazy.current object={indexData} annotations={reading.annotationsOf(indexData.id)} rights={objectRightsOf(indexData.id)} {exhibitRights} initialSeek={t} onback={() => (indexObjectId = null)} onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }} onopenfinder={(tag) => openFinder(tag)} readings={data.readings} activeReading={reading.activeReading} onreading={reading.openReading} readingCount={reading.readingCountOf(indexData.id)} />
           {:else if MediaPlayerLazy.failed}{@render cannotRead()}
           {/if}
         {/key}
@@ -618,7 +621,7 @@
           initialSelected={arrivedNote}
           initialRegion={arrivedRegion}
           initialSection={arrivedSection}
-          onlocus={(l) => { locusSection = l.sectionId; locusNote = l.noteId; }}
+          onlocus={(l) => { locusSection = l.sectionId; locusNote = l.noteId; locusRegion = l.xywh; }}
           notesHidden={reading.notesHidden}
           onhiddenchange={(v) => (reading.notesHidden = v)}
           onindex={() => (narrativeIndex = true)}
