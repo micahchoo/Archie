@@ -13,9 +13,15 @@ export interface BakedMaster {
   blob: Blob;
   width: number;
   height: number;
+  /** The thumbnail, when the caller asked for one. `null`: the master is small enough to be its own
+   *  thumbnail. `undefined`: not asked for, or it failed — the master is still good, so bake it with
+   *  {@link bakeThumbnail}. */
+  thumb?: Blob | null | undefined;
 }
 
 export interface BakeOptions {
+  /** Also return a thumbnail with this longer edge, from the same decode. Omit = master only. */
+  thumbDim?: number | undefined;
   /** Cap the longer edge to this many px (downscale-only, LARGE-MEDIA-MEMORY-CEILING #4). Omit or 0
    *  = keep full dimensions. */
   maxDim?: number;
@@ -26,18 +32,38 @@ export interface BakeOptions {
   quality?: number;
 }
 
-/** Shared encode tail: draw `bmp` into a target-sized canvas and encode. `what` names the output in errors. */
-async function encode(bmp: ImageBitmap, width: number, height: number, mime: string, quality: number, what: string): Promise<Blob> {
+/** A thumbnail tolerates more compression than the master. Same value in bake-worker.ts. */
+const THUMB_QUALITY = 0.8;
+
+/** Shared encode tail: draw `source` into a target-sized canvas and encode. `what` names the output in
+ *  errors. Returns the canvas too, so a thumbnail can be drawn from the master's pixels. */
+async function encode(source: ImageBitmap | HTMLCanvasElement, width: number, height: number, mime: string, quality: number, what: string): Promise<{ blob: Blob; canvas: HTMLCanvasElement }> {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error(`2D canvas context unavailable for ${what}`);
-  ctx.drawImage(bmp, 0, 0, width, height); // dest dims = the downscale
+  ctx.drawImage(source, 0, 0, width, height); // dest dims = the downscale
   const lossy = mime === "image/jpeg" || mime === "image/webp";
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, lossy ? quality : undefined));
   if (!blob) throw new Error(`canvas.toBlob produced no ${what}`);
-  return blob;
+  return { blob, canvas };
+}
+
+/** The thumbnail for a master whose pixels are `source`. Same result as {@link bakeThumbnail} on the
+ *  stored master, without the second decode. So `source` must be what the master holds: its own canvas
+ *  when it was re-encoded. Shrinking the larger original instead gives a visibly different thumbnail.
+ *  Never throws: a thumbnail failure must not cost the caller a good master. */
+async function thumbFrom(source: ImageBitmap | HTMLCanvasElement, dim: number | undefined, mime: string): Promise<Blob | null | undefined> {
+  if (dim === undefined) return undefined;
+  if (!exceedsCap(source.width, source.height, dim)) return null;
+  try {
+    const target = fitWithin(source.width, source.height, dim);
+    return (await encode(source, target.width, target.height, mime, THUMB_QUALITY, "thumbnail")).blob;
+  } catch (e) {
+    console.warn("bake: no thumbnail with the master", e);
+    return undefined;
+  }
 }
 
 /** Re-encode `file` to a display master via the browser canvas. Dimensions come from the decoded
@@ -45,12 +71,12 @@ async function encode(bmp: ImageBitmap, width: number, height: number, mime: str
  *  deterministic, and exactly what the stored master measures. Default output is upright PNG (the EXIF
  *  bake); pass `mime` to preserve a non-rotated import's format while downscaling. */
 export async function bakeDisplayMaster(file: Blob, opts: BakeOptions = {}): Promise<BakedMaster> {
-  const { maxDim = 0, mime = "image/png", quality = 0.92 } = opts;
+  const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim } = opts;
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
     const target = maxDim > 0 ? fitWithin(bmp.width, bmp.height, maxDim) : { width: bmp.width, height: bmp.height };
-    const blob = await encode(bmp, target.width, target.height, mime, quality, "display master");
-    return { blob, width: target.width, height: target.height };
+    const { blob, canvas } = await encode(bmp, target.width, target.height, mime, quality, "display master");
+    return { blob, width: target.width, height: target.height, thumb: await thumbFrom(canvas, thumbDim, mime) };
   } finally {
     bmp.close();
   }
@@ -62,12 +88,12 @@ export async function bakeDisplayMaster(file: Blob, opts: BakeOptions = {}): Pro
  *  truthful). Returns null when the master is already within `dim` — then there's nothing to gain and the
  *  caller leaves the object thumbnail-less (the grid uses the master). Lossy mimes use `quality` (default
  *  0.8 — a thumbnail tolerates more compression than the master). */
-export async function bakeThumbnail(master: Blob, dim: number, mime: string, quality = 0.8): Promise<Blob | null> {
+export async function bakeThumbnail(master: Blob, dim: number, mime: string, quality = THUMB_QUALITY): Promise<Blob | null> {
   const bmp = await createImageBitmap(master);
   try {
     if (!exceedsCap(bmp.width, bmp.height, dim)) return null; // master already small — use it directly
     const target = fitWithin(bmp.width, bmp.height, dim);
-    return await encode(bmp, target.width, target.height, mime, quality, "thumbnail"); // awaited so bmp closes after the encode
+    return (await encode(bmp, target.width, target.height, mime, quality, "thumbnail")).blob; // awaited so bmp closes after the encode
   } finally {
     bmp.close();
   }
@@ -76,16 +102,17 @@ export async function bakeThumbnail(master: Blob, dim: number, mime: string, qua
 /** Decode `file` ONCE to read its dimensions; if it exceeds `maxDim` on the longer edge, re-encode a
  *  downscaled master (preserving `mime`, quality 0.92 for lossy); otherwise return the file untouched
  *  with its real dimensions. Used by the non-rotated import path to avoid the double-decode of probing
- *  dims with a separate `<img>` and then re-decoding to bake (POLISH P6). */
-export async function downscaleIfNeeded(file: Blob, maxDim: number, mime: string): Promise<BakedMaster> {
+ *  dims with a separate `<img>` and then re-decoding to bake (POLISH P6). `thumbDim` as in
+ *  {@link BakeOptions}. */
+export async function downscaleIfNeeded(file: Blob, maxDim: number, mime: string, thumbDim?: number): Promise<BakedMaster> {
   const bmp = await createImageBitmap(file);
   try {
     if (!exceedsCap(bmp.width, bmp.height, maxDim)) {
-      return { blob: file, width: bmp.width, height: bmp.height }; // under cap → keep the raw bytes
+      return { blob: file, width: bmp.width, height: bmp.height, thumb: await thumbFrom(bmp, thumbDim, mime) }; // under cap → keep the raw bytes
     }
     const target = fitWithin(bmp.width, bmp.height, maxDim);
-    const blob = await encode(bmp, target.width, target.height, mime, 0.92, "downscaled master");
-    return { blob, width: target.width, height: target.height };
+    const { blob, canvas } = await encode(bmp, target.width, target.height, mime, 0.92, "downscaled master");
+    return { blob, width: target.width, height: target.height, thumb: await thumbFrom(canvas, thumbDim, mime) };
   } finally {
     bmp.close();
   }

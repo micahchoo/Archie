@@ -7,9 +7,9 @@
 //
 // CONTRACT: these are drop-in async equivalents of bake.ts's functions and MUST stay behaviourally
 // identical — same dimension seam (fitWithin/exceedsCap, imported by the worker from the same core
-// module), same "thumbnail returns null when the master is already small" rule, same "downscale returns
-// the untouched bytes when under the cap" rule. If a rule changes in bake.ts, change it in
-// bake-worker.ts too; the two are a pair.
+// module), same "thumbnail returns null when the master is already small" rule, same "a failed
+// thumbnail is undefined, never an error" rule, same "downscale returns the untouched bytes when under
+// the cap" rule. If a rule changes in bake.ts, change it in bake-worker.ts too; the two are a pair.
 //
 // FALLBACK: where Worker/OffscreenCanvas are unavailable (jsdom test runs, exotic webviews) every
 // function delegates to the DOM implementation in bake.ts, so callers need no capability checks.
@@ -95,12 +95,12 @@ function call<T>(msg: Record<string, unknown>): Promise<T> {
 
 /** Worker-backed {@link bakeDisplayMaster}. Falls back to the DOM implementation off-browser. */
 export async function bakeDisplayMasterAsync(file: Blob, opts: BakeOptions = {}): Promise<BakedMaster> {
-  const { maxDim = 0, mime = "image/png", quality = 0.92 } = opts;
+  const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim } = opts;
   if (!ensurePool()) { fallbacks++; return bakeDisplayMaster(file, opts); }
   try {
-    const r = await call<{ blob: Blob; width: number; height: number }>({ kind: "master", file, maxDim, mime, quality });
+    const r = await call<BakedMaster>({ kind: "master", file, maxDim, mime, quality, thumbDim });
     if (!r.blob) throw new Error("bake-worker produced no display master");
-    return { blob: r.blob, width: r.width, height: r.height };
+    return { blob: r.blob, width: r.width, height: r.height, thumb: r.thumb };
   } catch {
     fallbacks++;
     return bakeDisplayMaster(file, opts); // a worker failure must never fail an import
@@ -120,14 +120,14 @@ export async function bakeThumbnailAsync(master: Blob, dim: number, mime: string
 }
 
 /** Worker-backed {@link downscaleIfNeeded}. Returns the untouched bytes when already under the cap. */
-export async function downscaleIfNeededAsync(file: Blob, maxDim: number, mime: string): Promise<BakedMaster> {
-  if (!ensurePool()) { fallbacks++; return downscaleIfNeeded(file, maxDim, mime); }
+export async function downscaleIfNeededAsync(file: Blob, maxDim: number, mime: string, thumbDim?: number): Promise<BakedMaster> {
+  if (!ensurePool()) { fallbacks++; return downscaleIfNeeded(file, maxDim, mime, thumbDim); }
   try {
-    const r = await call<{ blob: Blob; width: number; height: number }>({ kind: "downscale", file, maxDim, mime });
+    const r = await call<BakedMaster>({ kind: "downscale", file, maxDim, mime, thumbDim });
     if (!r.blob) throw new Error("bake-worker produced no downscaled master");
-    return { blob: r.blob, width: r.width, height: r.height };
+    return { blob: r.blob, width: r.width, height: r.height, thumb: r.thumb };
   } catch {
     fallbacks++;
-    return downscaleIfNeeded(file, maxDim, mime);
+    return downscaleIfNeeded(file, maxDim, mime, thumbDim);
   }
 }

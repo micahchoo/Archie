@@ -5,13 +5,13 @@
 // file), and it is serial on purpose — a terminal storage-refusal `break` assumes every later write
 // is doomed, and `run.tick({index, total})` reports sequential progress. So this measures the shape
 // the caller has, and the shape it COULD have, side by side.
-import { bakeDisplayMasterAsync, bakeThumbnailAsync, bakeFallbackCount } from "../../apps/studio/src/bake-async.ts";
+import { bakeDisplayMasterAsync, bakeThumbnailAsync, downscaleIfNeededAsync, bakeFallbackCount } from "../../apps/studio/src/bake-async.ts";
 import { bakeDisplayMaster, bakeThumbnail } from "../../apps/studio/src/bake.ts";
 import { mapLimit } from "../../packages/render-core/src/concurrency.ts";
 
 const out = document.querySelector("#out")!;
 const say = (s: string) => { out.textContent += s + "\n"; console.log(s); };
-const MAX_MASTER_DIM = 6000, THUMB_DIM = 480;
+const MAX_MASTER_DIM = 6000, THUMB_DIM = 640;
 
 async function makeFile(i: number): Promise<File> {
   const c = new OffscreenCanvas(6000, 4000);
@@ -41,12 +41,26 @@ async function main() {
     for (const f of files) { const m = await bakeDisplayMaster(f, { maxDim: MAX_MASTER_DIM }); await bakeThumbnail(m.blob, THUMB_DIM, "image/png"); }
   });
   await time("SERIAL, worker pool (ships now)", async () => {
-    for (const f of files) { const m = await bakeDisplayMasterAsync(f, { maxDim: MAX_MASTER_DIM }); await bakeThumbnailAsync(m.blob, THUMB_DIM, "image/png"); }
+    for (const f of files) await bakeDisplayMasterAsync(f, { maxDim: MAX_MASTER_DIM, thumbDim: THUMB_DIM });
   });
+  // The thumbnail from the master's own decode against the former second decode of the stored master.
+  // Interleaved (two, one, one, two) so that a change in machine load falls on both.
+  const paired = files.slice(0, 20);
+  const arms = {
+    "upright JPEG, two decodes": async (f: File) => { const m = await downscaleIfNeededAsync(f, MAX_MASTER_DIM, f.type); await bakeThumbnailAsync(m.blob, THUMB_DIM, f.type); },
+    "upright JPEG, one decode": async (f: File) => { await downscaleIfNeededAsync(f, MAX_MASTER_DIM, f.type, THUMB_DIM); },
+    "re-encoded to PNG, two decodes": async (f: File) => { const m = await bakeDisplayMasterAsync(f, { maxDim: MAX_MASTER_DIM }); await bakeThumbnailAsync(m.blob, THUMB_DIM, "image/png"); },
+    "re-encoded to PNG, one decode": async (f: File) => { await bakeDisplayMasterAsync(f, { maxDim: MAX_MASTER_DIM, thumbDim: THUMB_DIM }); },
+  };
+  for (const kind of ["upright JPEG", "re-encoded to PNG"] as const) {
+    for (const [i, n] of (["two decodes", "one decode", "one decode", "two decodes", "two decodes", "one decode", "one decode", "two decodes"] as const).entries()) {
+      await time(`${kind}, ${n} (x${paired.length}, pass ${i + 1})`, async () => { for (const f of paired) await arms[`${kind}, ${n}`](f); });
+    }
+  }
   // What a bounded-concurrency addFiles would get, using the SAME shipped worker pool.
   for (const limit of [2, 4, 6]) {
     await time(`CONCURRENT x${limit}, worker pool (not shipped)`, async () => {
-      await mapLimit(files, limit, async (f) => { const m = await bakeDisplayMasterAsync(f, { maxDim: MAX_MASTER_DIM }); await bakeThumbnailAsync(m.blob, THUMB_DIM, "image/png"); });
+      await mapLimit(files, limit, async (f) => { await bakeDisplayMasterAsync(f, { maxDim: MAX_MASTER_DIM, thumbDim: THUMB_DIM }); });
     });
   }
   say(`\n  worker fallbacks: ${bakeFallbackCount()} (non-zero ⇒ the pool silently did not run)`);
