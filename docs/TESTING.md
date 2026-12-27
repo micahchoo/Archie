@@ -17,3 +17,9 @@ Run `pnpm typecheck`, `pnpm test` and `pnpm build` for every change. Then pick t
 | Scale (about 70 objects) | `.github/workflows/scale-check.yml`, run by hand. |
 
 A timing-sensitive check that passes once proves little. Run it several times.
+
+## When CI runs
+
+Checks run on each open pull request, whatever its base, and on pushes to `main` and `integrate/**`. For a branch without a pull request, open a draft or start Checks by hand from the Actions tab. A pushed tag starts neither Checks nor Desktop. A pull request that conflicts with its base starts no run either.
+
+Land a stack by fast-forward, bottom first. Each head commit is then exactly what its pull request tested, so the changed base needs no new run, and GitHub starts none. If the parent changed or was squashed, rebase the child and push. A whole green stack can land in one fast-forward to its top commit: `main` then runs once, not once per pull request.
