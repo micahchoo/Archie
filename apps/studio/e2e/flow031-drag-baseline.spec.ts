@@ -1,9 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
+import { serveRosettes } from "./local-rosettes.js";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 
 test("FLOW-031 drops a supported image onto the selected owned exhibit", async ({ page }) => {
+  await serveRosettes(page);
   await page.goto("/studio/#/voynich-rosettes/o/ex-voynich.o9");
   await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
   await page.getByRole("button", { name: "Keep a copy" }).click();

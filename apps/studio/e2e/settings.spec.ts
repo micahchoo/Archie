@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { serveRosettes } from "./local-rosettes.js";
 
 // The Settings panel, phase 1 (spec: docs/superpowers/specs/2026-07-26-studio-settings-panel-design.md).
 //
@@ -27,6 +28,7 @@ test("Settings opens from the Help menu and reports real diagnostics", async ({ 
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   page.on("pageerror", (e) => consoleErrors.push(String(e)));
 
+  await serveRosettes(page);
   await page.goto(`/studio/${HASH_EDITOR}`);
 
   await page.getByRole("button", { name: "Help" }).click();

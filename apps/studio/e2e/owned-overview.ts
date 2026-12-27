@@ -1,7 +1,9 @@
 import { expect, type Page } from "@playwright/test";
+import { serveRosettes } from "./local-rosettes.js";
 
 /** Fork the seeded Rosettes example and stay on the copy's overview, where media can be added. */
 export async function openOwnedOverview(page: Page): Promise<void> {
+  await serveRosettes(page);
   await page.goto("/studio/#/voynich-rosettes/o/ex-voynich.o9");
   await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
   await page.getByRole("button", { name: "Keep a copy" }).click();
