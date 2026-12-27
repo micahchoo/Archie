@@ -206,7 +206,10 @@ export function applyFitBounds(viewport: ViewportLike, selector: W3CSelector, op
   const rect = opts.region
     ? (() => {
         const r = vrect as { x: number; y: number; width: number; height: number };
-        return clampedFitRect({ x: r.x, y: r.y, w: r.width, h: r.height }, viewport.getAspectRatio?.() ?? 1, opts.region);
+        const c = clampedFitRect({ x: r.x, y: r.y, w: r.width, h: r.height }, viewport.getAspectRatio?.() ?? 1, opts.region);
+        // Write the result back INTO OSD's Rect: fitBounds calls its methods (`getCenter`), so a plain
+        // box throws, and this pure module must not import OSD to build a new one.
+        return Object.assign(r, { x: c.x, y: c.y, width: c.w, height: c.h });
       })()
     : vrect;
   viewport.fitBounds(rect, false);
