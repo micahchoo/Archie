@@ -284,7 +284,8 @@ export function createIngestFlows(ctx: IngestContext) {
   // a native fetcher is injected (ctx.fetchRemoteAsBlobUrl — Tauri only) pull the bytes through native http
   // to a same-origin blob: URL and probe THAT. Local / blob: / data: sources and the web build (no fetcher)
   // take the plain <img> path unchanged; a native-fetch throw also falls back to it, so it's never worse.
-  async function imageDims(src: string): Promise<{ w: number; h: number } | null> {
+  // `shownNext`: the page is about to show this picture, so its download goes on, and the page joins it.
+  async function imageDims(src: string, shownNext = false): Promise<{ w: number; h: number } | null> {
     let probeSrc = src;
     let blobUrl: string | null = null;
     if (ctx.fetchRemoteAsBlobUrl && /^https?:\/\//i.test(src)) {
@@ -298,8 +299,20 @@ export function createIngestFlows(ctx: IngestContext) {
     try {
       return await new Promise<{ w: number; h: number } | null>((resolve) => {
         const img = new Image();
-        img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-        img.onerror = () => resolve(null);
+        const size = () => ({ w: img.naturalWidth, h: img.naturalHeight });
+        const settle = (dims: { w: number; h: number } | null) => {
+          clearInterval(watch);
+          img.onload = img.onerror = null;
+          resolve(dims);
+        };
+        // The browser knows the size after the first bytes, turned as EXIF says. No event tells it, so look.
+        const watch = setInterval(() => {
+          if (!img.naturalWidth || !img.naturalHeight) return;
+          settle(size());
+          if (!shownNext) img.src = ""; // stops the download
+        }, 25);
+        img.onload = () => settle(size());
+        img.onerror = () => settle(null);
         img.src = probeSrc;
       });
     } finally {
@@ -419,14 +432,14 @@ export function createIngestFlows(ctx: IngestContext) {
     if (!ex) return;
     const id = mintObjectId(); // library-global ULID — unique regardless of live meta, so no cross-flow collision (Archie-9ea8)
     const mt = mediaTypeFromSource(src); // .mp3/.mp4/… → sound/video; else image (OSD)
-    const dims = mt === "image" ? await imageDims(src) : null; // dimension-probe only makes sense for images
+    const dims = mt === "image" ? await imageDims(src, true) : null; // dimension-probe only makes sense for images
     const name = label.trim() || "Untitled object";
     await appendObject({ id, source: src, label: name, ...(dims ? { width: dims.w, height: dims.h } : {}), ...(mt !== "image" ? { mediaType: mt } : {}) }, undefined, ex.slug);
     if (ctx.itemOpen()) ctx.setImportNote(`Added “${name}” to “${ex.title}”.`); // it is not on screen, so say so
   }
   // Add MANY remote-URL objects in one run — the folder-by-URL confirm (CreateExhibitDialog's folder
   // picker → selectedLinks). Each entry lands exactly as addObject would store it (a zero-copy remote
-  // reference; nothing is downloaded beyond the same best-effort dimension probe). This exists apart
+  // reference; nothing is kept beyond the same best-effort dimension probe). This exists apart
   // from a per-entry addObject loop for the two reasons addFiles does: the target exhibit is PINNED
   // up front (mid-flow exhibit-switch protection, tend Issue 7 / docs/state/NEGSPACE.md) and the
   // library.json appends are batched (one persist per IMPORT_PERSIST_CHUNK, not per object). No quota
@@ -450,12 +463,13 @@ export function createIngestFlows(ctx: IngestContext) {
       const limit = ctx.fetchRemoteAsBlobUrl ? 1 : LINK_PROBE_CONCURRENCY;
       // One window per persist chunk: probing the whole list first would leave nothing saved until the end.
       for (let at = 0; at < wanted.length; at += IMPORT_PERSIST_CHUNK) {
+        // The first window is what the overview shows first: stopping those downloads would only repeat them.
         // Every step that must follow list order (mint, add, persist) waits for the window to finish.
         const probed = await mapLimit(wanted.slice(at, at + IMPORT_PERSIST_CHUNK), limit, async ({ source, label }, k) => {
           run.tick({ name: label, index: at + k + 1, total: wanted.length });
           const src = source.trim();
           const mt = mediaTypeFromSource(src);
-          return { src, label, mt, dims: mt === "image" ? await imageDims(src) : null }; // best-effort, same as addObject
+          return { src, label, mt, dims: mt === "image" ? await imageDims(src, at === 0) : null }; // best-effort, same as addObject
         });
         for (const { src, label, mt, dims } of probed) {
           batch.add({
