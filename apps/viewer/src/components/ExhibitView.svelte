@@ -430,13 +430,26 @@
   );
   const showFilmstrip = $derived((layout?.objects.length ?? 0) > 1 && !showingGrid);
 
+  // On a slow line the strip's thumbnails would download ahead of the image that a link opens. So they
+  // wait until that image opens or fails, for 5 s at most. They do not wait when this exhibit's
+  // thumbnails were drawn before (the browser has them), in a story, or for a recording. Once they stop
+  // waiting they never wait again in this view, so a strip that has drawn does not go empty.
+  // svelte-ignore state_referenced_locally -- `slug` is fixed for a mounted exhibit
+  let stripWaits = $state(!stripWidths.has(slug));
+  const drawStrip = () => { stripWaits = false; };
+  $effect.pre(() => { if (showingGrid || isAV || layout?.type === "narrative") drawStrip(); });
+  onMount(() => {
+    const limit = setTimeout(drawStrip, 5000);
+    return () => clearTimeout(limit);
+  });
+
   // The strip's plate is 84 px, so 240 px is enough. But a reader who came through the grid already has
   // its 480 px set, and a second size would be a second download. A collapsed strip draws nothing, so it
   // decides nothing. `$effect.pre`: the width must be settled before the strip's first <img> exists.
   let stripWidth = $state(240);
   $effect.pre(() => {
     if (showingGrid) stripWidth = stripWidthFor(slug, 480);
-    else if (showFilmstrip && !filmstripCollapsed) stripWidth = stripWidthFor(slug, 240);
+    else if (showFilmstrip && !filmstripCollapsed && !stripWaits) stripWidth = stripWidthFor(slug, 240);
   });
 
   // The one honest arrival line — note/object/section misses each say what wasn't found and where we
@@ -633,6 +646,7 @@
   {:else if activeObject}
     {#if ReaderLazy.current}
       <ReaderLazy.current
+        onsettled={stripWaits ? drawStrip : undefined}
         object={{ source: activeObject.source, canvasId: canvasIdOf(activeObject.id), label: activeObject.label, summary: activeData?.summary, ...(activeObject.tileSource ? { tileSource: activeObject.tileSource } : {}) }}
         annotations={reading.annotationsOf(activeObject.id)}
         readings={data.readings}
@@ -692,6 +706,7 @@
         currentId={reader.obj?.id ?? null}
         collapsed={filmstripCollapsed}
         thumbWidth={stripWidth}
+        waiting={stripWaits}
         onjump={(id) => reader.set(id)}
         ontoggle={() => (filmstripCollapsed = !filmstripCollapsed)}
       />

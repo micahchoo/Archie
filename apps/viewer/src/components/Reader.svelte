@@ -46,6 +46,7 @@
     initialRegion = null,
     onnotehover,
     onlocus,
+    onsettled,
     notesHidden = false,
     onhiddenchange,
     onopenfinder,
@@ -88,6 +89,8 @@
      *  Reports the note's raw published id — this island stays ignorant of the address grammar; the
      *  caller converts to a logical id. Null = no note selected (the object itself is the rung). */
     onlocus?: (l: { noteId: string | null; xywh: string | null }) => void;
+    /** The image has opened, or has failed: what waits for it can go on. Can be called more than once. */
+    onsettled?: () => void;
     /** Hide-all (ReadingLegend declutter): when true the canvas draws no markers — only the SELECTED
      *  note's mark stays, so picking from the list still shows what you chose. The note list is intact. */
     notesHidden?: boolean;
@@ -247,6 +250,7 @@
   // fires once the surface is ready and marks are drawn — DISARMS it and starts the sweep.
   let armArrival = false;
   function onCanvasZoom(r: number) {
+    onsettled?.();
     zoomRatio = r;
     if (armArrival) { armArrival = false; pulseMarks(); }
   }
@@ -367,6 +371,16 @@
   // Escape's landing place (V25) — the canvas frame itself, so a keyboard reader leaving OSD does not
   // blur to <body>.
   let mainEl = $state<HTMLElement | undefined>(undefined);
+
+  // Canvas reports an image that opens (`onzoom`), but shows a failed one only in its own overlay. So
+  // look for that overlay, and only while the host waits.
+  $effect(() => {
+    const el = mainEl, settled = onsettled;
+    if (!el || !settled) return;
+    const failure = new MutationObserver(() => { if (el.querySelector(".archie-canvas-wrap > .overlay.error")) settled(); });
+    failure.observe(el, { subtree: true, childList: true, attributeFilter: ["class"] });
+    return () => failure.disconnect();
+  });
 </script>
 
 <svelte:window onkeydown={onkey} />
