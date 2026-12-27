@@ -32,6 +32,7 @@ async function openFirstExhibit(page: Page): Promise<void> {
   // So: pick by the property the test actually needs — an exhibit with 2+ objects — rather than by
   // name. If NO exhibit qualifies that is a fixture failure and must be loud, not a silent skip.
   const cards = page.locator("button.card");
+  await expect(cards.first()).toBeVisible(); // count() does not wait for the start
   const n = await cards.count();
   for (let i = 0; i < n; i++) {
     await cards.nth(i).click();

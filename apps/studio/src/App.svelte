@@ -447,8 +447,11 @@
   let zipInputEl = $state<HTMLInputElement | null>(null); // hidden picker for "Open" on non-Chromium
   let csvEl = $state<HTMLInputElement | null>(null); // hidden picker for the notes-CSV import (⑥)
   let wadmEl = $state<HTMLInputElement | null>(null); // hidden picker for the WADM/JSON import (⑦)
-  // Why the library was not opened. It replaces the whole app: the defaults stay in memory behind an aborted
-  // boot, so a "New exhibit" pressed there would store them over the library that was refused.
+  // Until the start is done, the startup screen stays in place of the app. The library in memory is still the
+  // built-in one, and the start chooses the first screen last, so whatever a person did before then would be lost.
+  let started = $state(false);
+  // Why the library was not opened. The start then ends here, and the startup screen says so: a "New exhibit"
+  // pressed in the app would store the built-in library over the one that was refused.
   let startupFailure = $state<string | null>(null);
   let typedIn: EventTarget | null = null; // a field that was typed in and has not given its text to the library yet
   /** The page may be closing: park what is not stored. Section and note fields give their text only when they
@@ -466,6 +469,9 @@
       defaults: DEFAULT_EXHIBITS,
       install: (meta) => lib.setMeta(meta), // set-only: persist stays conditional
       persist: () => lib.persist(),
+    }).catch((e: unknown) => {
+      console.error("[store] the library could not be opened", e);
+      return "Archie couldn't open your library. Reload to try again.";
     });
     if (startupFailure !== null) {
       writerLock.release(); // no session, and no role: nothing writes over a store that could not be read
@@ -509,7 +515,8 @@
     window.addEventListener("popstate", onLocationChange);
     window.addEventListener("hashchange", onLocationChange);
     navReady = true;
-    await applyPlace(isTauri() ? savedLastPlace : parsePlace(location.hash), "replace");
+    try { await applyPlace(isTauri() ? savedLastPlace : parsePlace(location.hash), "replace"); }
+    finally { started = true; }
     if (takeOver === "promoted" && writerLock.canWrite) fallbackNotice ??= PROMOTED_NOTICE;
     void bnd.autosaveToFolder(); // edits that the last page stored and did not mirror
   });
@@ -1741,6 +1748,7 @@
   }
   // Global + image-editor keyboard shortcuts (registry-driven; AV shortcuts live in AvEditor, palette in CmdK).
   function onGlobalKey(e: KeyboardEvent) {
+    if (!started) return;
     // ? opens the shortcuts cheat-sheet when NOTHING is scrimmed (not while typing). When ShortcutsHelp IS
     // the open scrim, ? also closes it (the sheet's own toggle, handled in the gate); while any OTHER scrim
     // is open, ? is swallowed by the gate below like every shortcut — it never silently replaces that surface.
@@ -1969,16 +1977,20 @@
 </script>
 
 <svelte:window onkeydown={onGlobalKey} />
-{#if startupFailure}
+{#if !started}
   <!-- Same look as the static startup screen; its styles are in index.html. Not a <main>: the editor's
        styles for that tag would apply. -->
   <div class="archie-boot-shell" role="main">
     <div>
       <h1 class="archie-boot-wordmark">Archie</h1>
-      <div role="alert">
-        <p class="archie-boot-failure">{startupFailure}</p>
-        <button type="button" class="archie-boot-reload" onclick={() => location.reload()}>Reload</button>
-      </div>
+      {#if startupFailure}
+        <div role="alert">
+          <p class="archie-boot-failure">{startupFailure}</p>
+          <button type="button" class="archie-boot-reload" onclick={() => location.reload()}>Reload</button>
+        </div>
+      {:else}
+        <p class="archie-boot-status">Opening the library…</p>
+      {/if}
     </div>
   </div>
 {:else}
