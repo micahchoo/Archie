@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // The startup screen is static HTML, so only the app's own code can remove it. When a startup file is
 // lost, that code never runs: something outside it has to tell the author.
-test("a startup file that fails to load says so and offers a reload", async ({ page }) => {
+test("a startup file that keeps failing to load says so and offers a reload", async ({ page }) => {
   let blocked = 0;
   await page.route(/\/(src\/App\.svelte|assets\/index-[^/]+\.js)(\?.*)?$/, (route) => { blocked += 1; return route.abort(); });
   await page.goto("/studio/");
@@ -14,6 +14,16 @@ test("a startup file that fails to load says so and offers a reload", async ({ p
   await page.unrouteAll();
   await message.getByRole("button", { name: "Reload" }).click();
   await expect(page.locator("[data-archie-boot-shell]")).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("a startup file lost once, as when the network changes, does not stop the start", async ({ page }) => {
+  let lost = 0;
+  await page.route(/\/(src\/App\.svelte|assets\/index-[^/]+\.js)(\?.*)?$/, (route) => (lost++ === 0 ? route.abort() : route.continue()));
+  await page.goto("/studio/");
+  await expect(page.getByRole("button", { name: /New exhibit/ })).toBeVisible({ timeout: 30_000 });
+  expect(lost).toBeGreaterThan(1);
+  // A later loss gets its own second start: the mark that stops a loop is gone.
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 });
 
 test("a library saved by a newer Archie is not opened or changed, and the author is told why", async ({ page }) => {
