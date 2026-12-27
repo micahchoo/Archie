@@ -67,7 +67,7 @@ function makeCtx(over: Partial<IngestContext> = {}): { ctx: IngestContext; meta:
       },
     },
     author: () => alice,
-    cancelPendingSave: () => {},
+    releaseExhibit: async () => async () => {},
     finishReplace: () => {},
     ...over,
   } as unknown as IngestContext;

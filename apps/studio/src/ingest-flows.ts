@@ -253,8 +253,9 @@ export interface IngestContext {
   openExhibit: (slug: string) => Promise<void>;
   /** rev++ / dirty / scheduleSave — fired after a bulk note import. */
   bump: () => void;
-  /** Cancel the pending debounced autosave before a destructive replace (Archie-788e). */
-  cancelPendingSave: () => void;
+  /** Store and let go of the open exhibit before a destructive replace, so that its session cannot write
+   *  into the incoming library. Resolves to the way back, for a replace that fails. */
+  releaseExhibit: () => Promise<() => Promise<void>>;
   /** Land on the freshly-replaced project: select its first exhibit + return to the Library scale.
    *  Runs at the END of replaceProjectFrom so BOTH callers (open-zip + the binding store's open-folder /
    *  open-recent) get the same atomic finish — the original inline version set currentSlug + view here. */
@@ -1219,9 +1220,6 @@ export function createIngestFlows(ctx: IngestContext) {
   // structure merge below re-reads them from the source tree. Absent (or flag OFF) the structure
   // stores are never touched — byte-identical to the pre-2a9a replace.
   async function replaceProjectFrom(loaded: Awaited<ReturnType<typeof loadLibrary>>, srcFs?: Filesystem) {
-    // Archie-788e: cancel a pending debounced save — the user confirmed replacement, and a timer
-    // firing mid-replace would write the OUTGOING session into the incoming project's dirs.
-    ctx.cancelPendingSave();
     // ADR-0026 trigger 2 (adoption), STEP 1 — clear the OUTGOING library's id-scheme marker + pre-migration
     // snapshot BEFORE any incoming byte lands. This ordering is a crash-window fix (review of f344114): the
     // marker is the migration engine's commit point, so it must be absent for the whole window in which the
@@ -1233,6 +1231,21 @@ export function createIngestFlows(ctx: IngestContext) {
     // snapshot early is safe: the replace is destructive + confirm-gated, so that library is being discarded
     // wholesale, and a markerless composed-content store just re-marks as a no-op rewrite with a fresh snapshot.
     await resetIdSchemeState();
+    // The last step before the old notes go. Later, the outgoing session's autosave (Archie-788e) or its
+    // next flush would write over an imported exhibit of the same slug; earlier, a failure above would
+    // leave the exhibit on screen with nowhere to save.
+    const takeBack = await ctx.releaseExhibit();
+    try {
+      await writeIncoming(loaded, srcFs);
+    } catch (e) {
+      // The library on screen is still the old one, and the open exhibit's notes are still in memory.
+      await takeBack().catch((err: unknown) => console.error("[open] the open exhibit's notes could not be stored again", err));
+      throw e;
+    }
+    await adoptIncoming(loaded);
+  }
+  // The first half of a replace: the outgoing notes go; the incoming notes, media and section history land.
+  async function writeIncoming(loaded: Awaited<ReturnType<typeof loadLibrary>>, srcFs?: Filesystem) {
     const author = ctx.author();
     for (const e of ctx.lib.meta.exhibits) await clearExhibitAnnotations(e.slug);
     for (const e of loaded.library.exhibits) {
@@ -1308,6 +1321,9 @@ export function createIngestFlows(ctx: IngestContext) {
         }
       }
     }
+  }
+  // The point of no return: the library on screen and in library.json becomes the incoming one.
+  async function adoptIncoming(loaded: Awaited<ReturnType<typeof loadLibrary>>) {
     // core's libraryToWorking is the faithful inverse of workingToLibrary (Q-3: one mapper pair, no
     // drift) — it replaces the ~8-field hand-spread this did inline AND carries `tileSource` (the inline
     // version DROPPED it, losing Map basemaps on zip-open). NB provenance doesn't round-trip (a Library

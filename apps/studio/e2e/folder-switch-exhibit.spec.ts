@@ -4,6 +4,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { expectStored } from "./stored-text.js";
+import { CORE_URL } from "./persisted-targets.js";
 
 const FOLDER = "picked-folder";
 const NOTE_A = "Note of the first exhibit";
@@ -167,4 +168,40 @@ test("a library opened over the open exhibit keeps its own notes", async ({ page
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderToken(page, OTHER), { timeout: 30_000 }).not.toBe(before);
   expect(await notesInFolder(page, [a], OTHER)).toEqual([{ page: [NOTE_A], data: [NOTE_A] }]);
+});
+
+test("a Save before any exhibit was opened keeps the notes of the one Studio starts on", async ({ page }) => {
+  test.setTimeout(120_000);
+  const libraryReady = async () => {
+    await expect(page.getByRole("button", { name: "Open a library…" })).toBeVisible({ timeout: 20_000 });
+    // Studio takes the writer lock last. Until then it refuses to save.
+    await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).held?.some((l) => l.name?.startsWith("archie.writer.")))).toBe(true);
+  };
+  await page.goto("/studio/");
+  await libraryReady();
+  // An example's address that holds a user's own exhibit: Studio keeps it, and starts on that address.
+  const slug = await page.evaluate(async ({ coreUrl, note }) => {
+    const store = await import("/studio/src/store.ts" as string);
+    const core = await import(/* @vite-ignore */ coreUrl);
+    const { DEFAULT_EXHIBITS } = await import("/studio/src/seed-data.ts" as string);
+    const { slug, id } = DEFAULT_EXHIBITS[0];
+    const canvas = new OffscreenCanvas(40, 30);
+    canvas.getContext("2d");
+    await store.saveAssetFile(slug, "m.png", await canvas.convertToBlob());
+    const object = { id: `${id}.o0`, source: "/assets/m.png", label: "m", width: 40, height: 30, mediaType: "image" };
+    const meta = await store.loadLibraryMeta();
+    await store.saveLibraryMeta({ ...meta, exhibits: meta.exhibits.map((e: any) => (e.slug === slug ? { id, slug, title: "Mine", objects: [object] } : e)) });
+    const session = new core.AnnotationSession("tester");
+    session.createNote({
+      target: { type: "SpecificResource", source: `https://archie.demo/${slug}/canvas/${object.id}`, selector: { type: "FragmentSelector", value: "xywh=pixel:1,1,9,9" } },
+      body: { type: "TextualBody", value: note, purpose: "commenting" },
+    });
+    await session.save(await store.openExhibitAnnotationsDir(slug), { baseUrl: "https://archie.demo/" });
+    return slug as string;
+  }, { coreUrl: CORE_URL, note: NOTE_A });
+  await page.reload();
+  await libraryReady();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => folderToken(page), { timeout: 30_000 }).not.toBe("");
+  expect(await notesInFolder(page, [slug])).toEqual([{ page: [NOTE_A], data: [NOTE_A] }]);
 });
