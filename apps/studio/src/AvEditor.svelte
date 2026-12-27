@@ -22,6 +22,7 @@
     label,
     mediaType,
     slug,
+    objectId,
     assetName,
     annotations = [],
     selected = $bindable(null),
@@ -35,9 +36,11 @@
     source: string;
     label: string;
     mediaType?: "image" | "sound" | "video";
-    /** Cache coordinates for the waveform peak sidecar — the exhibit slug and the OPFS asset name.
-     *  Present only for imported (/assets) audio; absent (remote URL / no OPFS) ⇒ no caching. */
+    /** Where the waveform is kept: the exhibit, and in it the name of the imported file, or the object's id
+     *  for a recording that is only linked. Without them it is decoded on every open. */
     slug?: string;
+    objectId?: string;
+    /** Null when the recording is linked. */
     assetName?: string | null;
     annotations?: W3CAnnotation[];
     selected?: string | null;
@@ -236,8 +239,9 @@
     let disableDrag: (() => void) | null = null;
     const loadUrl = resolved; // already native-resolved (blob: on desktop for remote media)
     const cacheSlug = slug;
-    const cacheName = assetName ?? null;
-    const canCache = !!cacheSlug && !!cacheName; // imported /assets audio → peaks are worth banking
+    const linked = !assetName;
+    const cacheName = assetName ?? objectId;
+    const canCache = !!cacheSlug && !!cacheName;
     (async () => {
       const [{ default: WaveSurfer }, { default: RegionsPlugin }] = await Promise.all([
         import("wavesurfer.js"),
@@ -247,7 +251,7 @@
       // Cached peaks → render the waveform INSTANTLY: WaveSurfer draws from `peaks` + `duration` and
       // never fetches or decodes the audio (the <audio> element still streams it for playback). On a
       // miss, WaveSurfer decodes once as before and we bank the peaks on `ready` so the NEXT open skips
-      // the decode. Remote/URL sources (no slug+name) keep the decode-every-open path unchanged.
+      // the decode.
       const cached = canCache ? await readPeaks(cacheSlug!, cacheName!).catch(() => null) : null;
       if (disposed || !waveformEl) return;
       const regions = RegionsPlugin.create();
@@ -268,17 +272,28 @@
       });
       ws = instance;
       wsRegions = regions;
+      let decoded = !cached;
+      // The owner of a linked file can replace it. Another length shows that; the media element reads the
+      // length by itself. In the same player: destroying it would revoke the desktop's blob: URL.
+      if (cached && linked) {
+        instance.getMediaElement().addEventListener("loadedmetadata", () => {
+          if (disposed || Math.abs(instance.getDuration() - cached.duration) <= 1) return;
+          decoded = true;
+          void instance.load(loadUrl).catch(() => {}); // the "error" handler below tells the author
+        }, { once: true });
+      }
       instance.on("ready", () => {
         wsReady = true;
-        // First decode of an uncached asset → bank its peaks (1024 pts/channel is ample: the ~768px
+        // Just decoded → bank its peaks (1024 pts/channel is ample: the ~768px
         // waveform only paints ~256 bars). Fire-and-forget: a cache-write failure never blocks editing.
-        if (canCache && !cached) {
+        if (canCache && decoded) {
           try {
             void savePeaks(cacheSlug!, cacheName!, { v: 1, duration: instance.getDuration(), peaks: instance.exportPeaks({ maxLength: 1024 }) })
               .catch((e) => console.warn("AV peak-cache write failed:", e));
           } catch (e) { console.warn("AV peak export failed:", e); }
         }
         renderRegions();
+        disableDrag?.(); // a second "ready" follows a second decode
         disableDrag = regions.enableDragSelection({ color: "rgba(240,99,28,0.20)" });
         emitRegionRect();
       });
