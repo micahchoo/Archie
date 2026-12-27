@@ -170,8 +170,14 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   // degenerate gesture; the log stays the one writer of annotation state.
   const guard = new GestureGuard();
 
+  // The host selected a note that has no mark here (a note on the whole image). The annotator then drops the
+  // mark it had, and reports an empty selection a moment later. That report is about the old mark; passed on,
+  // it would close the note that the host has just opened.
+  let selectedHasNoMark = false;
   annotator.on("selectionChanged", (selected: W3CImageAnnotation[]) => {
     const id = (selected[0] as { id?: string } | undefined)?.id ?? null;
+    if (id === null && selectedHasNoMark) return;
+    selectedHasNoMark = false;
     selectedHaloId = id;
     paintHalo(id); // Archie-52a0 — the ring follows the USER's selection, not just setSelected's
     for (const l of selectL) l(id);
@@ -364,7 +370,8 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       applyFitBounds(viewer.viewport as unknown as ViewportLike, selector, ...fitArgs());
     },
     setSelected(id: SelectionId | null) {
-      if (id === null) annotator.cancelSelected();
+      selectedHasNoMark = id !== null && !annotator.getAnnotationById(id);
+      if (id === null || selectedHasNoMark) annotator.cancelSelected();
       else annotator.setSelected(id);
       // Painted HERE as well as in selectionChanged, deliberately: a programmatic selection is not
       // guaranteed to echo back through the annotator's event, and paintHalo is idempotent (show

@@ -1,5 +1,5 @@
-import { test, expect } from "@playwright/test";
-import { CANVAS, FRAME, HALO, aHaloNote, aWholeObjectNote, boxOf, goOffline, openPaintedNote } from "./offline.js";
+import { test, expect, type Page } from "@playwright/test";
+import { CANVAS, FRAME, HALO, aHaloNote, aWholeObjectNote, boxOf, canvasInk, goOffline, openPaintedNarrative, openPaintedNote } from "./offline.js";
 
 // Archie-52a0 (V43/V46/V47) — what the canvas says about the note you opened.
 //
@@ -165,5 +165,53 @@ test.describe("the whole-object frame is a mark too (V46)", () => {
     await hideAll.click();
     await expect(hideAll).toHaveAttribute("aria-pressed", "true");
     await isNamedStop();
+  });
+});
+
+test.describe("one click in the note list opens the note", () => {
+  // The first section of `screenshots` shows an image with both kinds of note, in the reading "Studio".
+  const REGION = "Your library is every exhibit";
+  const OTHER_REGION = "Save status, always visible";
+  const WHOLE = "Start an exhibit by bringing in media";
+
+  /** Click the entry of `text`, and look at the card only when the canvas has had its say. The annotator
+   *  reports a selection from a timer of 1 ms, so a look straight after the click could be too early. */
+  async function choose(page: Page, text: string, ringed: boolean): Promise<void> {
+    await page.locator(".notes-list button", { hasText: text }).click();
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+    await expect(page.locator(".note-pop")).toContainText(text);
+    await expect(page.locator(HALO)).toHaveCount(ringed ? 1 : 0);
+  }
+
+  async function chooseEachKind(page: Page): Promise<void> {
+    await choose(page, REGION, true);
+    await choose(page, WHOLE, false); // no mark on the canvas, so the canvas had nothing to select
+    await choose(page, OTHER_REGION, true);
+    await page.locator(".hide-toggle").first().click();
+    await choose(page, REGION, true); // now the canvas holds only the chosen note
+    await choose(page, WHOLE, false);
+  }
+
+  async function openReading(page: Page): Promise<void> {
+    await goOffline(page);
+    await openPaintedNarrative(page);
+    await page.getByRole("radio", { name: /Studio/ }).click();
+    await expect(page.locator(".wall-scrim")).toBeVisible(); // a reading introduces itself the first time
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".wall-scrim")).toHaveCount(0);
+  }
+
+  test("in the narrative", async ({ page }) => {
+    await openReading(page);
+    await page.getByRole("button", { name: /^Notes ·/ }).click();
+    await chooseEachKind(page);
+  });
+
+  test("in the grid reader", async ({ page }) => {
+    await openReading(page);
+    await page.getByRole("button", { name: "All items" }).click();
+    await page.locator("button.object").nth(1).click();
+    await expect.poll(() => canvasInk(page)).toBeGreaterThan(50);
+    await chooseEachKind(page);
   });
 });
