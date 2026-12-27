@@ -947,6 +947,31 @@ describe("import steers the view once, not per chunk (Archie-4855)", () => {
   });
 });
 
+describe("an import leaves an author who has an item open on that item", () => {
+  // A new note goes on the current item, so an import that moved it put the note on another picture.
+  const add = {
+    "a folder": (f: ReturnType<typeof createIngestFlows>) => f.addFiles(Array.from({ length: 30 }, (_, i) => new File([new Uint8Array([0])], `f${i}.mp3`, { type: "audio/mpeg" }))),
+    "a list of links": (f: ReturnType<typeof createIngestFlows>) => f.addUrlObjects([{ source: "https://x.org/a.mp3", label: "a" }, { source: "https://x.org/b.mp3", label: "b" }]),
+    "one link": (f: ReturnType<typeof createIngestFlows>) => f.addObject("https://x.org/a.mp3", "a"),
+  };
+  for (const [what, run] of Object.entries(add)) it(`when it adds ${what}, also if the item was opened while it ran`, async () => {
+    let open = false;
+    const { ctx, exhibits, switchTo, notes } = makeCtx({ itemOpen: () => open });
+    exhibits.push({ id: "ex-a", slug: "a", title: "A", objects: [] } as unknown as ExhibitMeta);
+    switchTo("a");
+    for (const name of ["appendObject", "appendObjects"] as const) {
+      const store = ctx.lib[name] as (...args: unknown[]) => Promise<void>;
+      (ctx.lib as any)[name] = async (...args: unknown[]) => { await store(...args); open = true; }; // the plates are on screen, and the author opens one
+    }
+    const steerSpy = vi.spyOn(ctx, "setCurrentObjectId"), seedSpy = vi.spyOn(ctx, "seedMaster");
+    await run(createIngestFlows(ctx));
+    expect(exhibits[0]!.objects.length).toBeGreaterThan(0);
+    expect(steerSpy).not.toHaveBeenCalled();
+    expect(seedSpy).not.toHaveBeenCalled(); // the slot holds the picture on screen
+    expect(notes.at(-1)).toMatch(/^Added .*“A”/); // the author does not see the new item, so is told of it
+  });
+});
+
 // ── The master slot is seeded ONCE per import, at the steer — never per file (channel 212399b4) ──
 // The bug: `beginBatch.add` called seedMaster per ingested file. The slot is SINGULAR, so each seed
 // evicted the object on SCREEN (revoking its blob URL under live OSD); sourceReadyFor(current) went

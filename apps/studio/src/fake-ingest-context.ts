@@ -48,6 +48,7 @@ export function makeCtx(overrides: Partial<IngestContext> = {}) {
     storeReady: () => true,
     objects: () => (exhibits.find((e) => e.slug === currentSlug)?.objects ?? []) as any,
     currentObjectId: () => currentObjectId,
+    itemOpen: () => false,
     currentReadings: () => [],
     session: () => ({}) as any,
     seedMaster: () => {},
