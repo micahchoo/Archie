@@ -35,6 +35,16 @@ fn push_err(err: git2::Error) -> DeployError {
     DeployError::new("push", message)
 }
 
+/// A failure from before the push began, when the remote is certainly unchanged. The kind stays `push`
+/// even when the network is at fault: Studio shows a `push` message as it is, but replaces a `network`
+/// one with its own copy, which does not say that nothing was published.
+fn not_published(reason: &str) -> DeployError {
+    DeployError::new(
+        "push",
+        format!("Nothing was published. It's safe to try again. ({reason})"),
+    )
+}
+
 /// Stage every file under `dir` into the repo and record a commit on the local `gh-pages` ref,
 /// parented on `base` when the remote branch already had one (see `fetch_base`). Returns the new
 /// commit's oid. The `.git` directory libgit2 creates inside `dir` is never itself added to the
@@ -59,11 +69,9 @@ fn stage_and_commit(
     // hidden oid it can't find in the local odb is silently skipped (push.c queue_objects), so a
     // parentless commit re-ships every blob on every deploy while a parented one ships only the
     // changed objects.
-    let parents: Vec<git2::Commit> = base
-        .iter()
-        .filter_map(|oid| repo.find_commit(*oid).ok())
-        .collect();
-    let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
+    // It also keeps the branch's history, so a `base` we can't read is an error, never "no parent".
+    let parent = base.map(|oid| repo.find_commit(oid)).transpose().map_err(push_err)?;
+    let parent_refs: Vec<&git2::Commit> = parent.iter().collect();
     repo.commit(
         Some(LOCAL_PUSH_REF),
         &sig,
@@ -77,16 +85,17 @@ fn stage_and_commit(
 
 /// Fetch `branch`'s current tip into the staging repo and return it, so `stage_and_commit` can
 /// parent the new commit on it and the push's pack negotiation can exclude everything the remote
-/// already has. Any fetch failure — first publish (the branch doesn't exist yet), offline, auth
-/// trouble — returns `None`, which degrades to the old parentless-root-commit full-pack behavior;
-/// the push itself still reports real errors. (Local-transport subtlety: the temp ref under
-/// `refs/remotes/` persists in the staging dir's `.git`, which libgit2 never stages.)
+/// already has. `Ok(None)` means a first publish: the fetch succeeded, so the remote did list its refs,
+/// and that list has no such branch. Every other failure is an `Err` and must stop the publish: the push
+/// is forced, so a commit without a parent would replace the branch's whole history. (Local-transport
+/// subtlety: the temp ref under `refs/remotes/` persists in the staging dir's `.git`, which libgit2
+/// never stages.)
 fn fetch_base(
     repo: &git2::Repository,
     remote: &mut git2::Remote<'_>,
     branch: &str,
     token: &str,
-) -> Option<git2::Oid> {
+) -> Result<Option<git2::Oid>, git2::Error> {
     let local_ref = format!("refs/remotes/publish/{branch}");
     let refspec = format!("+refs/heads/{branch}:{local_ref}");
     let mut callbacks = git2::RemoteCallbacks::new();
@@ -95,12 +104,13 @@ fn fetch_base(
     });
     let mut opts = git2::FetchOptions::new();
     opts.remote_callbacks(callbacks);
-    remote.fetch(&[refspec.as_str()], Some(&mut opts), None).ok()?;
-    repo.find_reference(local_ref.as_str())
-        .ok()?
-        .peel_to_commit()
-        .ok()
-        .map(|commit| commit.id())
+    remote.fetch(&[refspec.as_str()], Some(&mut opts), None)?;
+    // Not `Remote::list`: in git2 0.20.4 it builds a slice from a null pointer when the repo is empty.
+    match repo.find_reference(local_ref.as_str()) {
+        Ok(tip) => Ok(Some(tip.peel_to_commit()?.id())),
+        Err(err) if err.code() == git2::ErrorCode::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
 }
 
 /// Stage, commit, and force-push `dir` to `owner/repo`'s `branch`. Blocking (libgit2 C + network),
@@ -130,7 +140,8 @@ fn push_tree_to_url(
 
     let mut remote = git_repo.remote_anonymous(url).map_err(push_err)?;
 
-    let base = fetch_base(&git_repo, &mut remote, branch, token);
+    let base = fetch_base(&git_repo, &mut remote, branch, token)
+        .map_err(|err| not_published(&push_err(err).message))?;
     let commit_oid = stage_and_commit(&git_repo, base)?;
 
     let mut callbacks = git2::RemoteCallbacks::new();
@@ -146,6 +157,17 @@ fn push_tree_to_url(
             *sink.borrow_mut() = Some(format!("{refname}: {msg}"));
         }
         Ok(())
+    });
+    // Someone may have published since the fetch, and a forced push would drop their commit. libgit2 runs
+    // this before it sends anything, with the tip the remote just listed (all zeros: no such branch). git
+    // itself refuses the update if the branch moves after that list.
+    let expected_tip = base.unwrap_or_else(git2::Oid::zero);
+    callbacks.push_negotiation(move |updates| {
+        if updates.iter().all(|update| update.src() == expected_tip) {
+            return Ok(());
+        }
+        let stopped = not_published("The site was published from somewhere else at the same moment.");
+        Err(git2::Error::from_str(&stopped.message))
     });
 
     let mut opts = git2::PushOptions::new();
@@ -180,6 +202,7 @@ pub async fn gh_push_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::github::git_http_server::GitHttpServer;
 
     #[test]
     fn stage_and_commit_tree_mirrors_the_dir_exactly() {
@@ -280,6 +303,147 @@ mod tests {
         assert_eq!(tip.id().to_string(), push2.commit_sha);
         assert_eq!(tip.parent_count(), 1, "deploy commit is parented on the previous tip");
         assert_eq!(tip.parent_id(0).expect("parent").to_string(), push1.commit_sha);
+    }
+
+    /// A failed fetch must stop the publish. The listing and the push both work here, so a publish that
+    /// went on without a parent would reach the remote and replace its history.
+    #[test]
+    fn a_refused_fetch_publishes_nothing() {
+        let root = remote_with_publishes(3);
+        let before = tip_and_commits(root.path());
+        let server = serve(root.path(), |target, _| target.ends_with("/git-upload-pack").then_some(500));
+
+        let result = publish(&server.url("site.git"), 99);
+
+        assert_eq!(tip_and_commits(root.path()), before, "the remote is untouched");
+        assert_says_nothing_was_published(result);
+    }
+
+    #[test]
+    fn a_refused_sign_in_publishes_nothing_and_never_shows_the_token() {
+        let root = remote_with_publishes(3);
+        let before = tip_and_commits(root.path());
+        let server = serve(root.path(), |_, _| Some(401));
+
+        let result = publish(&server.url("site.git"), 99);
+
+        assert_eq!(tip_and_commits(root.path()), before, "the remote is untouched");
+        assert_says_nothing_was_published(result);
+    }
+
+    #[test]
+    fn an_unreachable_remote_says_nothing_was_published() {
+        // Port 1 refuses the connection; nothing leaves this computer.
+        assert_says_nothing_was_published(publish("http://127.0.0.1:1/site.git", 1));
+    }
+
+    /// Someone else publishes after our fetch and before our push: their publish must survive.
+    #[test]
+    fn a_remote_that_moves_after_the_fetch_is_not_overwritten() {
+        for earlier_publishes in [0, 3] {
+            let root = remote_with_publishes(earlier_publishes);
+            let path = root.path().to_path_buf();
+            let moved = std::sync::Once::new();
+            let server = serve(root.path(), move |target, _| {
+                if target.ends_with("service=git-receive-pack") {
+                    moved.call_once(|| {
+                        publish(bare_path(&path).to_str().unwrap(), 50).expect("the other publish lands");
+                    });
+                }
+                None
+            });
+
+            let result = publish(&server.url("site.git"), 99);
+
+            let (_, commits) = tip_and_commits(root.path());
+            assert_eq!(commits, earlier_publishes + 1, "every earlier commit, and the other publish");
+            assert_says_nothing_was_published(result);
+        }
+    }
+
+    #[test]
+    fn a_first_publish_works_when_the_repo_is_empty_or_lacks_the_branch() {
+        for has_another_branch in [false, true] {
+            let root = remote_with_publishes(0);
+            if has_another_branch {
+                let staging = site(1);
+                push_tree_to_url(
+                    staging.path().to_str().unwrap(),
+                    bare_path(root.path()).to_str().unwrap(),
+                    "main",
+                    TOKEN,
+                )
+                .expect("the other branch exists");
+            }
+            let server = serve(root.path(), |_, _| None);
+
+            let pushed = publish(&server.url("site.git"), 2).expect("a first publish needs no parent");
+
+            assert_eq!(tip_and_commits(root.path()), (Some(pushed.commit_sha), 1));
+        }
+    }
+
+    const TOKEN: &str = "secret-test-token";
+
+    /// A staged site whose one large file differs in every `version` and does not compress.
+    fn site(version: u32) -> tempfile::TempDir {
+        let mut x = 0x9e37_79b9u32.wrapping_mul(version + 1);
+        let changed: Vec<u8> = (0..32_768)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                x as u8
+            })
+            .collect();
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("index.html"), b"<h1>same every time</h1>").unwrap();
+        std::fs::write(dir.path().join("changed.bin"), changed).unwrap();
+        dir
+    }
+
+    fn publish(url: &str, version: u32) -> Result<PushResult, DeployError> {
+        push_tree_to_url(site(version).path().to_str().unwrap(), url, "gh-pages", TOKEN)
+    }
+
+    fn bare_path(root: &Path) -> std::path::PathBuf {
+        root.join("site.git")
+    }
+
+    /// A folder holding the bare repo `site.git`, already published to `publishes` times.
+    fn remote_with_publishes(publishes: usize) -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("tempdir");
+        let bare = bare_path(root.path());
+        git2::Repository::init_bare(&bare).expect("bare remote");
+        for version in 0..publishes {
+            publish(bare.to_str().unwrap(), version as u32).expect("earlier publish");
+        }
+        root
+    }
+
+    fn serve(
+        root: &Path,
+        intercept: impl Fn(&str, &[u8]) -> Option<u16> + Send + Sync + 'static,
+    ) -> GitHttpServer {
+        GitHttpServer::start(root, Box::new(intercept))
+    }
+
+    /// The remote's `gh-pages` tip and the number of commits reachable from it.
+    fn tip_and_commits(root: &Path) -> (Option<String>, usize) {
+        let bare = git2::Repository::open(bare_path(root)).expect("open bare remote");
+        let Ok(tip) = bare.refname_to_id("refs/heads/gh-pages") else { return (None, 0) };
+        let mut walk = bare.revwalk().expect("revwalk");
+        walk.push(tip).expect("walk from the tip");
+        (Some(tip.to_string()), walk.count())
+    }
+
+    fn assert_says_nothing_was_published(result: Result<PushResult, DeployError>) {
+        let err = result.err().expect("the publish stops");
+        // Studio shows a `push` message as it is, and replaces a `network` one with its own copy.
+        assert_eq!(err.kind, "push");
+        assert!(err.message.contains("Nothing was published"), "{}", err.message);
+        assert!(err.message.contains("safe to try again"), "{}", err.message);
+        assert!(!err.message.contains(TOKEN), "the token is never shown");
     }
 
     /// `(path, byte size)` of every `.pack` in the bare remote's objects/pack dir, sorted by path.
