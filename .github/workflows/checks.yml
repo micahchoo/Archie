@@ -13,6 +13,11 @@ concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The Studio browser specs that e2e-viewer runs, by file name. e2e-studio leaves out exactly these, so
+  # every spec runs once. See END-TO-END SUITES below.
+  STUDIO_SPECS_IN_VIEWER_JOB: 'loop\.spec|user-stories-[a-m]'
+
 jobs:
   # FOUR JOBS, NOT ONE PER CHECK. The account runs 20 jobs at a time, shared with other repositories. With
   # 12 jobs a run often waited longer for its last runner than its longest job took, and each small job
@@ -260,9 +265,12 @@ jobs:
   # `pnpm dev`.
   #
   # ONE TEST CROSSES THE SPLIT. FLOW-014 (apps/viewer/e2e/flow014-exported.spec.ts) opens the zip that
-  # Studio's loop.spec.ts saved to /tmp, and jobs do not share a /tmp. So e2e-viewer runs that one
-  # Studio spec before its own suite. The other way round, e2e-studio, the longer job, would have to
-  # build the whole Viewer for one test.
+  # Studio's loop.spec.ts saved to /tmp, and jobs do not share a /tmp. So e2e-viewer runs that Studio
+  # spec before its own suite. The other way round, e2e-studio would build the whole Viewer for one test.
+  #
+  # THE VIEWER JOB ALSO TAKES SOME OF STUDIO'S SPECS. The Studio suite is the longer one, and every PR
+  # waits for the longer job. This makes the two about equal without one more job, which could wait for a
+  # machine. When one job grows, move file names in or out of STUDIO_SPECS_IN_VIEWER_JOB.
   #
   #  - Studio (Archie-d80f): back/forward navigation over a REAL history — the popstate/hashchange
   #    re-entrancy class is invisible to the repo's pure-module vitest posture. Vite dev on :5198.
@@ -288,7 +296,7 @@ jobs:
         run: bash scripts/install-ci-chromium.sh
 
       - name: Studio navigation e2e
-        run: pnpm --filter @archie/studio run e2e
+        run: pnpm --filter @archie/studio run e2e --grep-invert "$STUDIO_SPECS_IN_VIEWER_JOB"
 
       - name: Upload Playwright report on failure
         if: failure()
@@ -329,11 +337,11 @@ jobs:
         id: browser
         run: bash scripts/install-ci-chromium.sh
 
-      # FLOW-014 below opens the zip that this saves. Playwright exits 1 when no file matches.
-      - name: Studio exports a zip for the Viewer suite
-        run: pnpm --filter @archie/studio run e2e loop.spec.ts
+      # Playwright exits 1 when nothing matches. FLOW-014 below opens the zip that loop.spec.ts saves here.
+      - name: Studio e2e, the part this job takes
+        run: pnpm --filter @archie/studio run e2e --grep "$STUDIO_SPECS_IN_VIEWER_JOB"
 
-      # Runs even when the export failed: then only FLOW-014 is red, for want of its zip.
+      # Runs even when a Studio spec failed, so that one red does not hide the rest.
       - name: Viewer e2e
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: pnpm --filter @archie/viewer run e2e
