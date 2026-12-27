@@ -14,6 +14,7 @@
   import { viewerAddress } from "../viewer-address.js";
   import { VIEWER_ADDRESS } from "../viewer-address-context.js";
   import Gallery from "./Gallery.svelte";
+  import { galleryStart } from "../gallery-view.js";
   // ExhibitView is imported LAZILY in the exhibit-route block below — its subtree (Reader/NarrativeReader →
   // @render/svelte → @render/mount) pulls OpenSeadragon + Annotorious (~1 MB), none of which the gallery
   // landing needs. Static-importing it here forced that chunk onto the highest-traffic page.
@@ -56,11 +57,19 @@
   type CarouselNav = { siblings: { id: string; label: string }[]; currentId: string; navigate: (id: string) => void; toOverview?: () => void };
   let carousel = $state<CarouselNav | null>(null);
 
+  let galleryPlace = $state(galleryStart());
+  let routeElement = $state<HTMLElement>();
+  /** Call before anything takes the gallery off the page: after that, its scroll position is gone. */
+  function keepGalleryScroll() {
+    if (phase === "ready" && route.view === "gallery" && !choosing && routeElement) galleryPlace.scrollTop = routeElement.scrollTop;
+  }
+
   function sync() {
     const next = parseRoute(location.hash);
     // A source change replaces the entire library session. Reload also cancels all old readers
     // and makes browser Back use exactly the same path as a copied address.
     if (next.src !== activeSource) { location.reload(); return; }
+    keepGalleryScroll();
     route = next;
     // V2: any navigation — including browser Back — dismisses the chooser. Without this the hash changed
     // underneath a hall that stayed mounted, so the address said "#/{slug}" while the pixels said "no
@@ -135,6 +144,7 @@
         if (route.view === "exhibit" && openExhibitWasReplaced()) {
           const here = parseRoute(location.hash); // the place inside the exhibit, which `route` does not follow
           route = here.view === "exhibit" ? here : { ...route };
+          galleryPlace = galleryStart();
           degradeNotice = "Another library was opened in Studio, so this exhibit was opened again";
         }
       } else if (phase === "empty") {
@@ -194,6 +204,7 @@
       return;
     }
     activeSource = undefined;
+    galleryPlace = galleryStart();
     route = { view: "gallery" };
     history.replaceState(null, "", address(route));
     if (!(await loadAndShow())) {
@@ -221,6 +232,8 @@
    */
   function openAnother() {
     openError = "";
+    keepGalleryScroll();
+    galleryPlace.opened = null; // whoever keeps this library comes back from the chooser, not from an exhibit
     choosing = true;
   }
 
@@ -363,7 +376,7 @@
   </div>
 {/if}
 
-<div class="route">
+<div class="route" bind:this={routeElement}>
 {#if phase === "probing"}
   <div class="state"><span class="dot"></span><span>Opening the library…</span></div>
 {:else if phase === "empty" || choosing}
@@ -404,7 +417,7 @@
     <div class="state error"><span class="warn" aria-hidden="true">⚠</span><span>Couldn’t load the viewer. Reload to try again.</span></div>
   {/await}
 {:else if gallery}
-  <Gallery {gallery} {imageIndex} />
+  <Gallery {gallery} {imageIndex} bind:place={galleryPlace} scroller={routeElement} />
 {/if}
 </div>
 </div>

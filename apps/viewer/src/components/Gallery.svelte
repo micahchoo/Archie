@@ -6,14 +6,21 @@
   // cards / all-images wall), one search box that filters BOTH corpora by title. Cards link via the hash
   // router (#/<slug>); wall images link to the object in its exhibit (#/<slug>/o/<id>) — the shell handles
   // navigation, no page reload. The wall only appears when the image index loaded (older trees: cards only).
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { ExhibitsJson, ImageIndex } from "@render/core";
   import { isLiveSlug, publishedAssetUrl } from "../published.js";
-  import { hasWall, filterByTitle, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, type GalleryView } from "../gallery-view.js";
+  import { hasWall, filterByTitle, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, type GalleryPlace } from "../gallery-view.js";
   import { type Density, loadGridDensity, saveGridDensity, densityMetrics } from "../grid-density.js";
   import Credit from "./Credit.svelte";
 
-  let { gallery, imageIndex = null }: { gallery: ExhibitsJson; imageIndex?: ImageIndex | null } = $props();
+  let { gallery, imageIndex = null, place = $bindable(galleryStart()), scroller }: {
+    gallery: ExhibitsJson;
+    imageIndex?: ImageIndex | null;
+    /** Kept by the shell, so that a visitor who comes back from an exhibit is where they left. */
+    place?: GalleryPlace;
+    /** The shell's element that scrolls this gallery. */
+    scroller?: HTMLElement | undefined;
+  } = $props();
 
   // The public hall lists only LISTED exhibits (Archie-77b2) — an unlisted card is reachable by direct
   // URL but absent here. `hidden` also drops unlisted exhibits' tiles from the all-images wall below.
@@ -22,9 +29,6 @@
   const title = $derived(gallery.library.title ?? "Gallery");
   const wall = $derived(hasWall(imageIndex));
 
-  let view = $state<GalleryView>("exhibits");
-  let query = $state("");
-  let summaryExpanded = $state(false);
   let summaryElement: HTMLParagraphElement | undefined = $state();
   let summaryOverflows = $state(false);
   $effect(() => {
@@ -40,21 +44,29 @@
     return () => observer.disconnect();
   });
   // The wall can vanish on a live refresh (index goes null) — never leave the view stranded there.
-  $effect(() => { if (!wall && view === "wall") view = "exhibits"; });
+  $effect(() => { if (!wall && place.view === "wall") place.view = "exhibits"; });
 
   // V6 — the lens browses, the search finds everything (Studio's Archie-2308 rule, ported). While a query
   // is live BOTH corpora are filtered and BOTH result groups render, whatever the lens says; the lens hides,
   // because there is nothing left for it to govern. Before this the lens silently scoped the search and only
   // the placeholder said so, so typing before noticing searched the wrong corpus and an empty result read as
   // "this library doesn't have it".
-  const searching = $derived(searchActive(query));
-  const shownCards = $derived(filterByTitle(cards, query));
-  const shownImages = $derived(imageIndex ? filterByTitle(imageIndex.images.filter((e) => !hidden.has(e.exhibitSlug)), query) : []);
+  const searching = $derived(searchActive(place.query));
+  const shownCards = $derived(filterByTitle(cards, place.query));
+  const shownImages = $derived(imageIndex ? filterByTitle(imageIndex.images.filter((e) => !hidden.has(e.exhibitSlug)), place.query) : []);
 
   // Wall density (Phase 4, reused): a 2-step per-device preference; metrics drive the min column width AND
   // the contain-intrinsic-size estimate together, so the content-visibility virtualization can't jank.
   let density = $state<Density>("comfortable");
-  onMount(() => { density = loadGridDensity(); });
+  let main: HTMLElement;
+  onMount(async () => {
+    density = loadGridDensity();
+    await tick(); // the density sets the height of the wall, and with it what a scroll position means
+    if (!scroller) return;
+    scroller.scrollTop = place.scrollTop;
+    if (place.opened) main.querySelector<HTMLElement>(`a[href="${CSS.escape(place.opened)}"]`)?.focus({ preventScroll: true });
+  });
+  const remember = (e: MouseEvent & { currentTarget: HTMLAnchorElement }) => { place.opened = e.currentTarget.getAttribute("href"); };
   const metrics = $derived(densityMetrics(density));
   function setDensity(d: Density) { density = d; saveGridDensity(d); }
 
@@ -80,16 +92,16 @@
   const aspectOf = (w?: number, h?: number) => (w && h ? `${w} / ${h}` : "3 / 2");
 </script>
 
-<main class="gallery">
+<main class="gallery" bind:this={main}>
   <header class="intro">
     <p class="eyebrow">Gallery · {cards.length} {cards.length === 1 ? "exhibit" : "exhibits"}</p>
     <h1>{title}</h1>
     {#if gallery.library.summary}
-      <p bind:this={summaryElement} id="gallery-summary" class="blurb" class:expanded={summaryExpanded}>{gallery.library.summary}</p>
+      <p bind:this={summaryElement} id="gallery-summary" class="blurb" class:expanded={place.summaryExpanded}>{gallery.library.summary}</p>
       {#if summaryOverflows}
-        <button class="summary-toggle text-link" type="button" aria-expanded={summaryExpanded}
-          aria-controls="gallery-summary" onclick={() => (summaryExpanded = !summaryExpanded)}>
-          {summaryExpanded ? "Show less" : "Read more"}
+        <button class="summary-toggle text-link" type="button" aria-expanded={place.summaryExpanded}
+          aria-controls="gallery-summary" onclick={() => (place.summaryExpanded = !place.summaryExpanded)}>
+          {place.summaryExpanded ? "Show less" : "Read more"}
         </button>
       {/if}
     {/if}
@@ -101,16 +113,16 @@
       <!-- The lens governs BROWSING only, so it hides while a search is live (V6). -->
       {#if wall && !searching}
         <div class="views" role="group" aria-label="Gallery view">
-          <button type="button" class:on={view === "exhibits"} aria-pressed={view === "exhibits"} onclick={() => (view = "exhibits")}>Exhibits</button>
-          <button type="button" class:on={view === "wall"} aria-pressed={view === "wall"} onclick={() => (view = "wall")}>All images</button>
+          <button type="button" class:on={place.view === "exhibits"} aria-pressed={place.view === "exhibits"} onclick={() => (place.view = "exhibits")}>Exhibits</button>
+          <button type="button" class:on={place.view === "wall"} aria-pressed={place.view === "wall"} onclick={() => (place.view = "wall")}>All images</button>
         </div>
       {/if}
       <!-- One name for one corpus: the box searches the whole library, so it says so and never swaps
            meaning underneath the reader. -->
-      <input class="search" type="search" bind:value={query}
+      <input class="search" type="search" bind:value={place.query}
         placeholder={wall ? "Search this library…" : "Search exhibits…"}
         aria-label={wall ? "Search this library by title" : "Search exhibits by title"} />
-      {#if view === "wall" && !searching}
+      {#if place.view === "wall" && !searching}
         <div class="density" role="group" aria-label="Wall density">
           <button type="button" class:on={density === "comfortable"} aria-pressed={density === "comfortable"} onclick={() => setDensity("comfortable")}>Comfortable</button>
           <button type="button" class:on={density === "compact"} aria-pressed={density === "compact"} onclick={() => setDensity("compact")}>Compact</button>
@@ -127,20 +139,20 @@
     <div class="results">
       <h2 class="group-head">Exhibits ({shownCards.length})</h2>
       {#if shownCards.length === 0}
-        <p class="empty">No exhibits match “{query}”.</p>
+        <p class="empty">No exhibits match “{place.query}”.</p>
       {:else}
         {@render cardGrid(shownCards)}
       {/if}
       {#if wall}
         <h2 class="group-head">Images ({shownImages.length})</h2>
         {#if shownImages.length === 0}
-          <p class="empty">No images match “{query}”.</p>
+          <p class="empty">No images match “{place.query}”.</p>
         {:else}
           {@render wallGrid(shownImages)}
         {/if}
       {/if}
     </div>
-  {:else if view === "exhibits"}
+  {:else if place.view === "exhibits"}
     {@render cardGrid(shownCards)}
   {:else}
     <!-- All-images wall: one entry per Object from the baked index; a click opens the Object in its
@@ -156,7 +168,7 @@
     {#each items as ex (ex.slug)}
       {@const c = coverSrcOf(ex)}
       <li>
-        <a class="card" href={address({ view: "exhibit", slug: ex.slug })}>
+        <a class="card" href={address({ view: "exhibit", slug: ex.slug })} onclick={remember}>
           {#if c}
             <img class="cover" src={c.src} alt="" loading="lazy" decoding="async" onerror={() => markFailed(c.key)} />
           {:else}
@@ -176,7 +188,7 @@
   <ul class="grid wallgrid" style:--grid-min={metrics.minCol} style:--grid-intrinsic={metrics.intrinsic}>
     {#each items as img (`${img.exhibitSlug}/${img.objectId}`)}
       <li style:aspect-ratio={aspectOf(img.width, img.height)}>
-        <a class="tile" href={address({ view: "exhibit", slug: img.exhibitSlug, objectId: img.objectId })} title={img.title}>
+        <a class="tile" href={address({ view: "exhibit", slug: img.exhibitSlug, objectId: img.objectId })} title={img.title} onclick={remember}>
           {#if img.thumbnail && !failed.has(`${img.exhibitSlug}/${img.objectId}`)}
             <img src={publishedAssetUrl(img.thumbnail)} alt={img.title} loading="lazy" decoding="async" onerror={() => markFailed(`${img.exhibitSlug}/${img.objectId}`)} />
           {:else}
