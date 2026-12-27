@@ -122,6 +122,7 @@
   const ExhibitOverviewLazy = lazyComponent(() => import("./ExhibitOverview.svelte"));
   const PropsDrawerLazy = lazyComponent(() => import("./PropsDrawer.svelte"));
   const DetailsEditorLazy = lazyComponent(() => import("./DetailsEditor.svelte"));
+  $effect(() => { if (editingObjectId) { PropsDrawerLazy.preload(); DetailsEditorLazy.preload(); } }); // both at once, not one after the other
   const MetadataImportLazy = lazyComponent(() => import("./MetadataImport.svelte"));
   const AnnotationCsvImportLazy = lazyComponent(() => import("./AnnotationCsvImport.svelte"));
   const ReadingsModalLazy = lazyComponent(() => import("./ReadingsModal.svelte"));
@@ -513,6 +514,9 @@
     void bnd.autosaveToFolder(); // edits that the last page stored and did not mirror
   });
 
+  // The exhibit that will replace the library screen when its files are read. Until then the library can still
+  // be seen, but not used: a dialog opened there would vanish, half filled in, when the exhibit arrives.
+  let opening = $state<{ slug: string; title: string } | null>(null);
   // Open an exhibit: load its per-exhibit annotation log (seed the sample if empty) and land on its
   // Overview. Wrapped in suspend/resume so this multi-step async transition pushes ONE history entry — the
   // settled landing place — not the intermediate cursor mutations (see syncUrl).
@@ -521,6 +525,7 @@
     try {
     const prevSlug = vs.currentSlug;
     const ex = lib.meta.exhibits.find((e) => e.slug === slug);
+    if (vs.view === "library") opening = { slug, title: ex?.title ?? slug };
     // The editor CURSOR + reading display are App-owned VIEW state — reset them synchronously up front
     // (cheap, no await), matching the original ordering where currentSlug moves before the async load.
     vs.currentSlug = slug;
@@ -561,6 +566,7 @@
     // the overview's narrative strip, details, and add-media surface — the skip stranded those.
     enterOverview(slug);
     } finally {
+      if (opening?.slug === slug) opening = null;
       resumeSync();
       syncUrl(); // push the settled landing place (no-op if a caller/history replay is still suspending)
     }
@@ -2031,6 +2037,7 @@
   {/if}
   <header>
     <span class="wordmark">Archie</span><span class="sub">Studio</span>
+    <span class="opening" role="status">{#if opening}<span><Spinner size={12} /> Opening “{opening.title}”…</span>{/if}</span>
   </header>
   <LibraryHome
     exhibits={lib.meta.exhibits}
@@ -2056,6 +2063,7 @@
     bindingBusy={bnd.busy}
     bindingError={bnd.error}
     bindingStopped={bnd.stopped}
+    opening={opening !== null}
     recents={bnd.recents}
     onsave={requestSave}
     onopenproject={openProject}
@@ -2822,6 +2830,10 @@
   }
   /* Wordmark / title → Fraunces, low weight, sentence case (no uppercase, no text-shadow) */
   .wordmark { font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--ink-canvas-primary); letter-spacing: 0; margin: 0; }
+  /* Fixed: the author may have scrolled far down to the card that opens. */
+  .opening { position: fixed; left: 50%; bottom: var(--space-4); translate: -50% 0; z-index: 5; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
+  .opening > span { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); animation: opening-late 0.2s 0.3s both; } /* most exhibits open sooner, with no flash of this */
+  @keyframes opening-late { from { opacity: 0; } }
   h1.wordmark { font-weight: 300; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
   .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
   .spacer { flex: 1; }

@@ -411,7 +411,7 @@
       <h1>{label}</h1>
       <div class="wave" bind:this={waveformEl}></div>
       <div class="transport">
-        <button class="play" onclick={() => ws?.playPause?.()} aria-label={isPlaying ? "Pause" : "Play"}>{isPlaying ? "⏸ Pause" : "▶ Play"}</button>
+        <button class="play" disabled={!wsReady && !wsError} onclick={() => ws?.playPause?.()} aria-label={isPlaying ? "Pause" : "Play"}>{isPlaying ? "⏸ Pause" : "▶ Play"}</button>
         <span class="wave-hint">{(wsError || mediaError) ? `Couldn't load this audio. A file hosted elsewhere may block playback — try adding a local copy. [${mediaError ? "fetch:" + mediaError + " " : ""}${wsError ?? ""}]` : wsReady ? "The waveform is the audio timeline · drag to mark a moment for a note · click a marked stretch to edit it" : "Loading waveform…"}</span>
       </div>
     </div>
@@ -480,7 +480,8 @@
   .wave { width: min(48rem, 92%); margin-top: var(--space-2); min-height: 96px; padding: var(--space-2); background: var(--surface-canvas-raised); border-radius: var(--radius-md); }
   .transport { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; justify-content: center; }
   .transport .play { cursor: pointer; font-family: var(--font-ui); font-weight: 500; font-size: var(--text-ui-sm); letter-spacing: 0.02em; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: background 0.18s ease, border-color 0.18s ease; }
-  .transport .play:hover { background: var(--surface-canvas-overlay); border-color: var(--border-canvas-emphasis); }
+  .transport .play:disabled { cursor: default; opacity: 0.55; }
+  .transport .play:hover:not(:disabled) { background: var(--surface-canvas-overlay); border-color: var(--border-canvas-emphasis); }
   .transport .wave-hint { font-family: var(--font-ui); font-size: var(--text-ui-xs); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
 
   .markbar {
