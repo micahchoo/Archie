@@ -27,7 +27,8 @@ test("FLOW-014 opens the exact ZIP exported by Studio and shows its authored not
     );
   }, Array.from(readFileSync(zipPath)));
   await expect(viewer.locator(".intro h1")).toBeVisible({ timeout: 30_000 });
-  await viewer.getByText("The Rosettes (copy)", { exact: true }).click();
+  // The card, not its title: a cover that does not load shows the title as well.
+  await viewer.getByRole("button", { name: "The Rosettes (copy)" }).click();
   await expect(viewer.getByRole("button", { name: /Cosmological/ })).toBeVisible({ timeout: 30_000 });
   await viewer.getByRole("button", { name: /Cosmological/ }).click();
   await expect(viewer).toContainText(note, { timeout: 30_000 });

@@ -203,6 +203,7 @@ test.describe("focused user-story baseline", () => {
 
   test("VIEW-051: a host iframe receives embed height messages", async ({ page, baseURL }) => {
     const bundle = readFileSync(SINGLE_BUNDLE, "utf8");
+    await goOffline(page);
     await page.route("/test-archie-viewer.js", route => route.fulfill({ contentType: "text/javascript", body: bundle }));
     await page.goto("./");
     const viewerBase = new URL("/viewer/", baseURL).toString();

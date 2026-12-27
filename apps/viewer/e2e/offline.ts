@@ -176,8 +176,9 @@ export async function openSheet(page: Page): Promise<void> {
 /** The committed single-file embed, resolved from here so it loads whatever directory Playwright runs in. */
 export const SINGLE_BUNDLE = fileURLToPath(new URL("../../../packages/archie-viewer/dist-single/archie-viewer.single.js", import.meta.url));
 
-/** Replace the app with a bare embed running the single-file bundle. Install routes and listeners first. */
+/** Replace the app with a bare embed running the single-file bundle, and no server but ours. Install listeners first. */
 export async function mountEmbed(page: Page): Promise<Locator> {
+  await goOffline(page);
   await page.goto("./");
   await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
   await page.addScriptTag({ path: SINGLE_BUNDLE });

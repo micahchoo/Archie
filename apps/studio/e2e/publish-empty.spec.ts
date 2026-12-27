@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { serveRosettes } from "./local-rosettes.js";
 
 // A library with nothing publishable in it must REFUSE and explain, not build an empty site.
 //
@@ -18,6 +19,7 @@ const HASH_EDITOR = "#/voynich-rosettes/o/ex-voynich.o9";
 test.setTimeout(60_000);
 
 test("a library of only examples refuses to publish, and says why", async ({ page }) => {
+  await serveRosettes(page);
   await page.goto(`/studio/${HASH_EDITOR}`);
   await page.locator(".publish-signal").click();
 
