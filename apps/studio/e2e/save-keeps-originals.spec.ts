@@ -7,7 +7,10 @@ import { expect, test, type Download, type Page, type TestInfo } from "@playwrig
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
 
-/** A JPEG that says "turn me 90° clockwise", as phones write them. */
+/** EXIF, low byte first, that says "turn me 90° clockwise", and its GPS part: a latitude of 52° 30' 58". */
+const TURN = "120103000100000006000000";
+const GPS_ENTRY = "258804000100000026000000", GPS = "01000200050003000000380000000000000034000000010000001e000000010000003a00000001000000";
+/** A JPEG that says it, and where it was taken, as phones write them. */
 async function phonePhoto(page: Page, info: TestInfo): Promise<{ dir: string; bytes: Buffer }> {
   const base64 = await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(300, 200);
@@ -16,8 +19,8 @@ async function phonePhoto(page: Page, info: TestInfo): Promise<{ dir: string; by
     return btoa(String.fromCharCode(...new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg" })).arrayBuffer())));
   });
   const jpeg = Buffer.from(base64, "base64");
-  const orientation6 = Buffer.from("ffe1002245786966000049492a0008000000010012010300010000000600000000000000", "hex");
-  const bytes = Buffer.concat([jpeg.subarray(0, 2), orientation6, jpeg.subarray(2)]);
+  const exif = Buffer.from(`45786966000049492a00080000000200${TURN}${GPS_ENTRY}00000000${GPS}`, "hex");
+  const bytes = Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, exif.length + 2]), exif, jpeg.subarray(2)]);
   const dir = info.outputPath("photos");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "turned.jpg"), bytes);
@@ -47,7 +50,7 @@ const originals = (page: Page, top: string) => page.evaluate(async (top) => {
 }, top);
 const read = async (download: Download) => readFileSync(await download.path());
 
-test("a saved file brings the photo back in another browser, and a shared copy has it only when asked", async ({ page, browser }, info) => {
+test("a saved file brings the photo back in another browser, and a shared copy has it only when asked, without its place", async ({ page, browser }, info) => {
   const noPickers = () => {
     localStorage.setItem("archie.displayName.v1", "Tester");
     delete (window as any).showDirectoryPicker; delete (window as any).showSaveFilePicker;
@@ -79,13 +82,20 @@ test("a saved file brings the photo back in another browser, and a shared copy h
     await expect(box).not.toBeChecked();
     if (withOriginals) await box.check();
     const [copy] = await Promise.all([other.waitForEvent("download"), dialog.getByRole("button", { name: "Save copy" }).click()]);
-    await expect(dialog.getByText(/which this copy leaves out/)).toHaveCount(withOriginals ? 0 : 1);
-    return (await read(copy)).includes(photo);
+    await expect(dialog.getByText(/and the places where they were taken, which this copy/)).toHaveCount(withOriginals ? 0 : 1);
+    return read(copy);
   };
-  expect(await share(false)).toBe(false);
+  /** The original in a shared copy: no place, and otherwise the photo as it was. */
+  const place = Buffer.from(GPS.slice(-48), "hex");
+  const picture = photo.subarray(photo.indexOf(Buffer.from([0xff, 0xda])));
+  expect(photo.includes(place)).toBe(true);
+  expect((await share(false)).includes(picture)).toBe(false);
   await dialog.getByRole("button", { name: "Done" }).click();
   await other.locator('[data-action="export-a-copy"]').click();
-  expect(await share(true)).toBe(true);
+  const copy = await share(true);
+  expect(copy.includes(picture)).toBe(true);
+  expect(copy.includes(Buffer.from(TURN, "hex"))).toBe(true);
+  expect(copy.includes(place)).toBe(false);
   await other.context().close();
 });
 

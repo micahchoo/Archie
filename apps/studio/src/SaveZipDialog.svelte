@@ -46,7 +46,7 @@
   <header>
     <p class="eyebrow">Save</p>
     <h2>Save your library</h2>
-    <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file. It also holds your original photos, which can show where they were taken. To send a copy to someone, use “Export a copy…” instead.</p>
+    <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file. It holds your photos exactly as you added them, so they can show where they were taken. To send a copy to someone, use “Export a copy…” instead: it leaves that out.</p>
   </header>
   <ZipExportFields {exhibits} bind:name bind:selected
     subsetWarning="This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use Publish → Share a working copy instead." />

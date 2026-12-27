@@ -28,8 +28,8 @@ The save indicator shows whether work is saved, in progress, or needs attention.
 **Save to disk** chooses a destination. Folder access depends on the browser or
 desktop app. A linked file needs an explicit **Save** after further edits.
 
-For a separate portable copy, use **Publish** → **Export a copy** → **A working copy**.
-The `.archie.zip` contains the library and its local original files. It does not
-automatically include media from remote sources. If you clear site data, browser storage can disappear.
+A save holds your photos exactly as you added them, so it is also your backup. To send a copy to
+someone else, use **Publish** → **Export a copy** → **A working copy**. That `.archie.zip` leaves out
+the places where your photos were taken. Neither one includes media from remote sources. If you clear site data, browser storage can disappear.
 
 → Next: [Inside an exhibit](02-inside-an-exhibit.md)

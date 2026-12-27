@@ -64,7 +64,7 @@
   // The artifact half of the surface (Q-15): "give me a file of this shape", kept off the destination
   // rows so two verbs never share one column.
   import ExportMenu from "./ExportMenu.svelte";
-  import { missingOriginalsText } from "./missing-originals.js";
+  import { fileName, missingOriginalsText, type PlaceDoubt } from "./missing-originals.js";
   import SetupFlow from "./SetupFlow.svelte";
   import PublishSheet from "./PublishSheet.svelte";
   // The LIGHT home store — deliberately not read through `deployProps`, which is null until the lazy
@@ -110,6 +110,7 @@
     corruptLogs = [],
     missingAssets = [],
     missingOriginals = [],
+    placeDoubts = [],
     tierFallbackReasons = {},
     preflight = [],
   }: {
@@ -191,6 +192,8 @@
     missingAssets?: MissingAsset[];
     /** Original photos that the last working copy was asked to carry, and that could not be read. */
     missingOriginals?: MissingAsset[];
+    /** Files of the last publish or export that may still say where they were taken. */
+    placeDoubts?: PlaceDoubt[];
     /** Files the last publish could not shrink, by cause. Each result screen states them. */
     tierFallbackReasons?: TierFallbacks;
   } = $props();
@@ -464,7 +467,7 @@
   // === the zip export fields (ZipExportFields): name the file, pick the exhibits =======================
   let exportBase = $state(""); // file name without the .archie.zip suffix (shown as a fixed adornment)
   let exportSel = $state<Record<string, boolean>>({});
-  let exportOriginals = $state(false); // off at every opening: a photo can hold the place where it was taken
+  let exportOriginals = $state(false); // off at every opening: most people need only the pictures that are shown
   let exporting = $state(false);
   const canExportNow = $derived(canExport(exportSel, exhibits));
   function openZipOptions() {
@@ -588,12 +591,23 @@
     </div>
   {/if}
 {/snippet}
-<!-- One text for both places that offer the originals. The second sentence is there because "off" must not read
-     as "no copy says where my photos were taken". -->
+<!-- What Archie could not take the place out of. The token form shows it before the publish and the result
+     screens show it after, so the words must be true at either time. -->
+{#snippet placeNotice()}
+  {#if placeDoubts.length > 0}
+    <div class="broken" role="status">
+      <p class="b-head">{placeDoubts.length} {placeDoubts.length === 1 ? "file" : "files"} may show where {placeDoubts.length === 1 ? "it was" : "they were"} taken</p>
+      <p class="b-sub">Archie takes that out of a photo or video before it leaves your library, but couldn't be sure here. If it matters, clear the location in another app and add the {placeDoubts.length === 1 ? "file" : "files"} again.</p>
+      {@render cappedList(placeDoubts, placeDoubtRow)}
+    </div>
+  {/if}
+{/snippet}
+<!-- One text for both places that offer the originals. -->
 {#snippet originalsText()}
-  <span class="cb-text">Include your original photos <span class="cb-sub">— the files as you added them, before Archie turned them upright. They can show where a photo was taken. At full quality, photos that Archie did not turn or shrink always go in exactly as you added them, so they can show it too.</span></span>
+  <span class="cb-text">Include your original photos <span class="cb-sub">— the files from before Archie turned them upright. Archie takes out the place where a photo was taken, here and in every copy that you publish or export.</span></span>
 {/snippet}
 {#snippet brokenLinkRow(b: BrokenLink)}in <code>/{b.exhibitSlug}</code> → <code>/{b.target.exhibitSlug}</code>{#if citedPart(b)} · {citedPart(b)}{/if}{/snippet}
+{#snippet placeDoubtRow(d: PlaceDoubt)}<code>/{d.exhibitSlug}</code> · {fileName(d.name)}{/snippet}
 {#snippet missingAssetRow(m: MissingAsset)}<code>/{m.exhibitSlug}</code> · {m.name}{/snippet}
 {#snippet incompleteCanvasRow(c: IncompleteCanvas)}{c.label}{/snippet}
 {#snippet lostLogRow(c: CorruptLogFinding)}<code>/{c.slug}</code> · {familyWord(c.family)}{/snippet}
@@ -627,6 +641,7 @@
 <!-- What a published site lacks. The token form shows this before the publish, and the result screens of
      both ways to publish show it after, so the words must be true at either time. -->
 {#snippet publishFindings()}
+  {@render placeNotice()}
   {@render linksNotice()}
   {#if missingAssets.length > 0}
     <div class="broken" role="status">
@@ -791,14 +806,15 @@
       <div class="result">
         <p class="ok">Downloaded your <code>.archie.zip</code>.</p>
         {@render keptNotice()}
+        {@render placeNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.")}
         {@render linksNotice()}
         <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, annotate their pass, and send it back. Open their copy here and Archie shows who added what.</p>
         {#if missingOriginals.length > 0}<div class="broken" role="status"><p class="b-sub">{missingOriginalsText(missingOriginals)}</p></div>{/if}
         {#if exportOriginals}
-          <p class="line">Keep it yourself too, as a backup or to re-open here any time.</p>
+          <p class="line">For your own backup, use Save. It keeps the places where your photos were taken, which this copy leaves out.</p>
         {:else}
-          <p class="line">For your own backup, use Save. It also holds your original photos, which this copy leaves out.</p>
+          <p class="line">For your own backup, use Save. It also holds your original photos and the places where they were taken, which this copy leaves out.</p>
         {/if}
         <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL:</p>
         <input class="share-url" type="url" placeholder="https://…/my-library.archie.zip" bind:value={zipUrl} aria-label="Public URL of the uploaded .archie.zip" />
@@ -832,9 +848,10 @@
       <div class="result">
         <p class="ok">Downloaded your library as one <code>.html</code> file.</p>
         {@render keptNotice()}
+        {@render placeNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the file will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then export again.")}
         {@render linksNotice()}
-        <p class="line">It is for reading only. To let someone add notes and send them back, or to keep a backup, export a working copy instead.</p>
+        <p class="line">It is for reading only. To let someone add notes and send them back, export a working copy instead. For a backup, use Save.</p>
         <div class="actions"><button class="primary" onclick={close}>Done</button></div>
       </div>
 
@@ -849,6 +866,7 @@
         {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
         {@render linksNotice()}
         {@render keptNotice()}
+        {@render placeNotice()}
         <p class="line">Upload the whole folder to any web host and it works as it is. Re-publish here any time — Archie rewrites the site in place. One caveat: an exhibit you deleted stays in the folder until you remove it yourself (publishing to GitHub Pages does clear deleted ones out).</p>
         <p class="line">To look at it first, serve the folder with any static file server — it carries its own reader, so nothing else is needed. For example, from inside the folder:</p>
         <pre class="cmd"><code>python3 -m http.server 8000</code></pre>
@@ -870,6 +888,7 @@
         {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
         {@render linksNotice()}
         {@render keptNotice()}
+        {@render placeNotice()}
         <label>Your bucket
           <input class="filter" bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
             autocomplete="off" spellcheck="false" aria-label="Your rclone remote and bucket" />
@@ -904,6 +923,7 @@
         {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}
         {@render linksNotice()}
         {@render keptNotice()}
+        {@render placeNotice()}
         {#if depositFiles > 0}<p class="line">{depositFiles.toLocaleString()} files, each with its own SHA-256.</p>{/if}
         <p class="line">It's a <strong>BagIt bag</strong> — the layout most repositories ask for. Whoever receives it can check every file against its checksum and prove nothing changed on the way, years later.</p>
         <p class="line muted">Your files are under <code>data/</code>. <code>manifest-sha256.txt</code> holds the checksums and <code>bag-info.txt</code> says where it came from.</p>
