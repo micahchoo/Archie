@@ -23,8 +23,12 @@
 #   DOES     — a tagged release cannot ship an artifact that differs from its own source.
 #   DOES NOT — keep main's HEAD fresh. main may drift between releases, by design.
 #
-# Consumers pinning a tag on jsDelivr (`/gh/micahchoo/Archie@v1.1/dist/archie-viewer.js`) get what
+# Consumers pinning a tag on jsDelivr (`/gh/micahchoo/Archie@v1.2/dist/archie-viewer.js`) get what
 # this gate protects. Consumers pinning a branch get main's drift, which is the accepted trade.
+#
+# AFTER A TAG, open every file of dist/ on jsDelivr before a page or a recipe points at it. The repository is
+# larger than jsDelivr's limit of 50 MB, so a first request can get a 403. For v1.2 one chunk did, and it came
+# about a minute later. jsDelivr then keeps the file.
 #
 # The build is deterministic — two consecutive builds of identical source produce byte-identical
 # output, verified by md5sum of dist/archie-viewer.js plus the sorted file listing — so this cannot
