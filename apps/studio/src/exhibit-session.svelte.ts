@@ -62,8 +62,6 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   let openSlug: string | null | undefined; // the exhibit `session` belongs to; see the getter
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let running = 0; // saves started and not finished
-  let editedSlug = ""; // the exhibit of the latest scheduled or running save
-  let parked: { slug: string; ticket: string; revs: string[] } | null = null; // what parkPending left
   let storedRevs = new Set<string>(); // the revisions known to be in annDir
 
   /** Persist the current exhibit's log to OPFS (queued; serialized per-exhibit). Gated on a bound,
@@ -79,16 +77,12 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     if (s.session.entries.length > 0) {
       const dir = annDir, sess = s.session, log = sess.entries;
       running += 1;
-      editedSlug = currentSlug;
       const ok = await enqueueSave(`ann:${currentSlug}`, "Notes", () => sess.save(dir, { baseUrl: deps.baseUrl }));
       running -= 1;
       if (!ok) return false;
       const nowStored = new Set<string>(log.map((r) => r.rev));
       if (sess === s.session) storedRevs = nowStored;
-      if (parked?.slug === currentSlug && parked.revs.every((rev) => nowStored.has(rev))) {
-        unparkNotes(currentSlug, parked.ticket);
-        parked = null;
-      }
+      unparkNotes(currentSlug, nowStored);
     }
     return true;
   }
@@ -96,7 +90,6 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   function scheduleSave(currentSlug: string) {
     deps.touchBinding();
     if (!annDir) return;
-    editedSlug = currentSlug;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { saveTimer = undefined; void save(currentSlug); }, 800);
   }
@@ -109,14 +102,9 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
    *  edit unwritten. Takes no slug: App's current exhibit can already be the next one while this session
    *  still holds the last. */
   function parkPending(): void {
-    if (!annDir || (saveTimer === undefined && running === 0)) return;
+    if (!annDir || !openSlug || (saveTimer === undefined && running === 0)) return;
     if (!mayPersist()) return; // a read-only tab's edits are refused on purpose; this would bring them back
-    const log = s.session.entries;
-    const revs = log.filter((r) => !storedRevs.has(r.rev));
-    if (revs.length === 0) return;
-    const touched = new Set(revs.map((r) => r.logicalId));
-    const ticket = parkNotes(editedSlug, log.filter((r) => touched.has(r.logicalId)));
-    parked = { slug: editedSlug, ticket, revs: revs.map((r) => r.rev) };
+    parkNotes(openSlug, s.session.entries.filter((r) => !storedRevs.has(r.rev)));
   }
 
   function forgetCurrent() { cancelPendingSave(); annDir = null; openSlug = null; s.storeReady = false; }

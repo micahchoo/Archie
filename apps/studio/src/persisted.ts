@@ -10,6 +10,15 @@ export function safeGet(key: string): string | null {
   }
 }
 
+/** Every stored key that starts with `prefix`; none on any access failure. */
+export function safeKeys(prefix: string): string[] {
+  try {
+    return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k): k is string => !!k?.startsWith(prefix));
+  } catch {
+    return [];
+  }
+}
+
 /** Write a key; a no-op on any access failure. None of the current call sites need to know whether the
  *  write landed — every one is "best effort, resets to default next load" persistence. */
 export function safeSet(key: string, value: string): void {

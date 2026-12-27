@@ -32,6 +32,7 @@ import {
 import { createExhibitSession, type ExhibitSessionDeps } from "./exhibit-session.svelte.js";
 import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
 import { hasParkedNotes, parkNotes, restoreParkedNotes } from "./parked-notes.js";
+import { safeKeys } from "./persisted.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 
 const h = vi.hoisted(() => ({
@@ -285,7 +286,7 @@ describe("exhibit-session — open() failing midway leaves the OLD coherent trip
 });
 
 describe("parkPending — the page may be closing", () => {
-  const parkedText = (slug = "A") => localStorage.getItem(`archie.parkedNotes.${slug}`) ?? "";
+  const parkedText = (slug = "A") => safeKeys(`archie.parkedNotes.${slug}.`).map((key) => localStorage.getItem(key)).join();
 
   async function opened() {
     const dir = await makeDir();
