@@ -12,37 +12,8 @@
 // lazy blob: URL over a native path, so one code path materializes on both. Images are display-once and
 // revoked after (Phase-4: "tens of MB materialized once is fine"); the publish/size/original readers stay
 // lazy (getFile()/size()) so a multi-GB asset is never pulled into heap.
-import { ASSET_PREFIX, BAKE_SCHEMA_VERSION, canRead, isNotFound, mimeFromName, type FsDirectory, type FsFile } from "@render/core";
+import { ASSET_PREFIX, canRead, isNotFound, mimeFromName, type FsDirectory, type FsFile } from "@render/core";
 import { residentProjectDir, residentPeaksDir } from "./resident-store.js";
-
-/** Marker naming the bake format an asset directory was written in. A BAKE_SCHEMA_VERSION bump makes every
- *  directory with an older marker read as not stored. Nothing re-bakes them, so a bump needs a migration. */
-const SCHEMA_MARKER = ".bake-schema";
-
-/** Write the current bake-schema version into `dir`. No-op if dir is null. */
-async function writeBakeSchema(dir: FsDirectory | null): Promise<void> {
- await writeInto(dir, SCHEMA_MARKER, new Blob([JSON.stringify({ version: BAKE_SCHEMA_VERSION })], { type: "application/json" }));
-}
-
-/** False ONLY when `dir`'s marker names a DIFFERENT bake version. No marker (assets saved before it existed,
- *  and all originals) and a torn marker (a crash between its create and its write) both count as current:
- *  neither says anything about the assets beside it. A marker that cannot be READ throws — answering
- *  "different" would report a stored asset as absent, and a publish would drop it without a word. */
-async function bakeSchemaMatches(dir: FsDirectory): Promise<boolean> {
- let raw: string;
- try {
-  raw = new TextDecoder().decode(await (await dir.getFile(SCHEMA_MARKER)).readable());
- } catch (e) {
-  if (isNotFound(e)) return true;
-  throw e;
- }
- try {
-  const version = (JSON.parse(raw) as { version?: unknown } | null)?.version;
-  return version === undefined || version === BAKE_SCHEMA_VERSION;
- } catch {
-  return true;
- }
-}
 
 export { ASSET_PREFIX };
 /** Is this object source an imported asset? (One definition — App + publish flows share it.) */
@@ -76,14 +47,11 @@ async function writeInto(dir: FsDirectory | null, name: string, file: Blob): Pro
 
 /** Store an imported image (the DISPLAY MASTER) in the exhibit's assets dir. No-op if unsupported. */
 export async function saveAssetFile(slug: string, name: string, file: Blob): Promise<void> {
- const dir = await assetsDir(slug, true);
- await writeInto(dir, name, file);
- await writeBakeSchema(dir); // stamp after the asset lands
+ await writeInto(await assetsDir(slug, true), name, file);
 }
 
 /** Preserve the UNTOUCHED original beside the master, in `assets-original/`.
- *  Every save carries it. A published or shared copy has it only if the author asks. No-op if unsupported.
- *  Does NOT stamp a bake-schema marker — originals are NOT regenerable. */
+ *  Every save carries it. A published or shared copy has it only if the author asks. No-op if unsupported. */
 export async function saveOriginalFile(slug: string, name: string, file: Blob): Promise<void> {
  await writeInto(await assetsDir(slug, true, "assets-original"), name, file);
 }
@@ -92,9 +60,7 @@ export async function saveOriginalFile(slug: string, name: string, file: Blob): 
  *  the viewer's grid loads a shrunk plate, not the full-resolution master (the multi-object load win).
  *  Same name as the master. Published via publishLibrary's getThumbnail. No-op if unsupported. */
 export async function saveThumbFile(slug: string, name: string, file: Blob): Promise<void> {
- const dir = await assetsDir(slug, true, "assets-thumb");
- await writeInto(dir, name, file);
- await writeBakeSchema(dir);
+ await writeInto(await assetsDir(slug, true, "assets-thumb"), name, file);
 }
 
 /**
@@ -132,7 +98,6 @@ export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, s
    missing.push(`${slug}/${sub}/${name}`);
    await (await source.getFile("exhibits.json")).readable(); // rejects when the whole source has gone, not one file
   }
-  if (sub !== "assets-original") await writeBakeSchema(to);
  }
  return missing;
 }
@@ -193,7 +158,6 @@ async function openAssetFile(slug: string, name: string, sub: MediaDir): Promise
  try {
   const dir = await assetsDir(slug, false, sub);
   if (!dir) return null;
-  if (!(await bakeSchemaMatches(dir))) return null; // written in another bake format
   const handle = await dir.getFile(name); // seam handle — throws the canonical `no such file:` if absent
   // The browser makes the file before it fills it, so a first write that failed leaves it empty. As an image
   // it would go into the next saved copy, and nothing would say that it is missing.

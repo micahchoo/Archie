@@ -12,14 +12,6 @@ import type { AnnotationRecord, W3CBody, W3CTextualBody } from "../wadm/types.js
 export const SCHEMA_VERSION = 1;
 
 /**
- * Version of the baked-image format (display masters and thumbnails). Studio stamps it as a
- * `.bake-schema` marker in each asset directory, and reads a directory stamped with a DIFFERENT version
- * as "not stored". Nothing re-bakes a master, so a bump must ship with a migration: without one, every
- * imported image disappears from the libraries people already have.
- */
-export const BAKE_SCHEMA_VERSION = 1;
-
-/**
  * Per-record fold, applied at load to any record that still carries legacy `archie:layers`.
  * ADR-0007: fold a legacy multi-valued `layers` value into Tags (purpose:tagging
  * bodies), losslessly, and drop `layers`. A Reading is single/exclusive so it CANNOT absorb a

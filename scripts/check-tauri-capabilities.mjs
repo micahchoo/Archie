@@ -6,7 +6,7 @@
 //   1. PERMISSIONS (Archie-91e7) — is the command granted at all?  `fs:allow-rename` was not, and
 //      every durable write failed at its temp-then-rename commit point.
 //   2. SCOPE (Archie-7b48) — may the granted command touch that PATH?  `fs:allow-exists` was granted
-//      and `.bake-schema` was still refused, because Tauri's scope globs do not match a component
+//      and a hidden file beside the images was still refused, because Tauri's scope globs do not match a component
 //      starting with a dot. Audit 1 is structurally blind to this; it only reads identifiers.
 //   3. DEPLOY — are the commands and the staging root that apps/studio/src/deploy uses allowed?
 //
@@ -21,7 +21,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const BRIDGE = `${root}packages/render-core/src/fs/tauri.ts`;
 const MANIFEST = `${root}src-tauri/capabilities/default.json`;
 // Where getFile/getDirectory call sites live. Both trees, because the hidden paths are split across
-// them: apps/studio owns `.bake-schema`, and render-core owns the fs backends they run through.
+// them: apps/studio owns `.archie-cache`, and render-core owns the fs backends they run through.
 const SOURCE_DIRS = [`${root}apps/studio/src`, `${root}packages/render-core/src`];
 
 const DEPLOY_DIR = `${root}apps/studio/src/deploy`;

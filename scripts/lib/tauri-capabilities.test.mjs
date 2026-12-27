@@ -111,8 +111,8 @@ test("the REAL sources and the REAL manifest agree on scope", () => {
 
 test("the derivation actually finds the known hidden paths (never a vacuous zero)", () => {
   const segs = dotPathSegments(realSources()).map((s) => s.segment);
-  // Both are real: asset-store.ts writes .bake-schema, resident-store.ts creates .archie-cache/.
-  assert.ok(segs.includes(".bake-schema"), `expected .bake-schema, got ${segs.join(", ")}`);
+  // Both are real: mirror-stamp.ts writes .archie-mirror.json, resident-store.ts creates .archie-cache/.
+  assert.ok(segs.includes(".archie-mirror.json"), `expected .archie-mirror.json, got ${segs.join(", ")}`);
   assert.ok(segs.includes(".archie-cache"), `expected .archie-cache, got ${segs.join(", ")}`);
 });
 
@@ -133,9 +133,9 @@ test("THE ACTUAL SHIPPED DEFECT: dropping the dot-globs fails, naming each root"
 
 test("a const-bound marker is followed, not just a bare literal", () => {
   const segs = dotPathSegments([
-    { path: "x.ts", text: 'const MARKER = ".bake-schema";\nawait dir.getFile(MARKER, { create: true });' },
+    { path: "x.ts", text: 'const MARKER = ".hidden";\nawait dir.getFile(MARKER, { create: true });' },
   ]);
-  assert.deepEqual(segs.map((s) => s.segment), [".bake-schema"]);
+  assert.deepEqual(segs.map((s) => s.segment), [".hidden"]);
 });
 
 test("file EXTENSIONS and the .tmp- suffix are NOT treated as hidden segments", () => {

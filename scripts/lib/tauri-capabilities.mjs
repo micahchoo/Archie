@@ -116,11 +116,12 @@ export function auditCapabilities(bridgeSource, manifest) {
 // Granting `fs:allow-exists` says the COMMAND may run. It says nothing about WHICH PATHS it may run
 // on. Tauri matches scope globs with a leading-dot rule: `**` does NOT match a path component that
 // begins with a dot. `$APPDATA/**` therefore covers `library/library.json` but NOT
-// `library/exhibits/<slug>/assets/.bake-schema` — note it covers the dots in `.local` only because
+// `library/.archie-cache/peaks/…` — note it covers the dots in `.local` only because
 // `$APPDATA` expands to a LITERAL path, so no wildcard has to match them. Measured on a packaged
-// build: `fs.exists()` on that marker was refused as `forbidden path`, the asset save job rejected
-// AFTER its bytes had already landed, and the ingest reported "couldn't store on this device — free
-// some space" on a disk with ~1 TB free. Every permission the audit above checks was granted.
+// build, on a hidden file that Archie then kept beside its images: `fs.exists()` on it was refused as
+// `forbidden path`, the asset save job rejected AFTER its bytes had already landed, and the ingest
+// reported "couldn't store on this device — free some space" on a disk with ~1 TB free. Every
+// permission the audit above checks was granted.
 //
 // DERIVED, not hand-listed, for the same reason the method list is: the dot-segments come from the
 // app's own `getFile(…)` / `getDirectory(…)` call sites. Writing a new hidden file or dotdir with no
@@ -133,7 +134,7 @@ const DOT_SEGMENT = /^\.[A-Za-z0-9][\w.-]*$/;
  * Dot-prefixed path segments the app hands to `getFile` / `getDirectory`.
  *
  * Two forms are recognised, because both occur: a bare literal (`getDirectory(".archie-cache", …)`)
- * and a module const (`const SCHEMA_MARKER = ".bake-schema"` → `getFile(SCHEMA_MARKER, …)`). The
+ * and a module const (`const MIRROR_STAMP_FILE = ".archie-mirror.json"` → `getFile(MIRROR_STAMP_FILE, …)`). The
  * const indirection is followed ONE level, per file — enough for the real call sites and short of
  * pretending this is a type checker.
  *
