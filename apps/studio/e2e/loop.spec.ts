@@ -189,6 +189,9 @@ test.describe("Studio core loop: create → autosave → publish (Archie-c9ac)",
     // copied exhibit and verify the authored note is visible in the reopened library.
     const zipPath = await download.path();
     expect(zipPath).toBeTruthy();
+    // HANDOFF: apps/viewer/e2e/flow014-exported.spec.ts (FLOW-014) opens this exact file. CI therefore
+    // runs that Viewer test in the e2e-studio job, after this suite (.github/workflows/checks.yml).
+    // Change the path in both specs, and keep the two in one job.
     await download.saveAs("/tmp/archie-flow014-exported.archie.zip");
     await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zipPath!);
     await expect(page.getByRole("button", { name: /Rosettes/ }).first()).toBeVisible({ timeout: 15_000 });

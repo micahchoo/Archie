@@ -3,6 +3,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { mountEmbed } from "./offline.js";
 
+// HANDOFF: this test reads the zip that apps/studio/e2e/loop.spec.ts saves, so the Studio suite must
+// run first on the same machine. CI runs it in the e2e-studio job and leaves it out of e2e-viewer,
+// both by the "FLOW-014" in its title (.github/workflows/checks.yml). A copy left in /tmp by an
+// earlier local run also makes it pass.
 test("FLOW-014 opens the exact ZIP exported by Studio and shows its authored note", async ({ page }) => {
   const zipPath = "/tmp/archie-flow014-exported.archie.zip";
   const entries = execFileSync("unzip", ["-Z1", zipPath], { encoding: "utf8" }).trim().split("\n");
