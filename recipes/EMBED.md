@@ -107,6 +107,12 @@ When a library, an exhibit, or media does not load, a visitor sees a short notic
 The notes and the story do not wait for the image or the recording. A visitor can read them while it loads, and also when it does not load.
 The viewer scrolls only its own list of notes. It never scrolls your page, also when a link or a search opens a note.
 
+## Look
+
+The viewer has its own light ground, colours and text style on every page, also on a dark one.
+To change the ground, set `background` on the element. Its ink stays dark.
+The sizes of its text and spaces use `rem`, so they follow the `font-size` of your page's `html` element.
+
 ## Offline
 
 In the current build, `offline` permits only `blob:` and `data:` resources.
