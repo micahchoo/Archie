@@ -13,6 +13,7 @@ import {
   resolveTileSource, iiifServiceBase, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
 import { probeArchive, TILE_MIN_EDGE, type ArchiveProbe } from "./archive-probe.js";
+import { headerEdge } from "./image-size.js";
 import { libraryInventory } from "./archive-inventory.js";
 import { folderSinkSupported, pickFolderBinding } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
@@ -144,7 +145,8 @@ export type PublishIntent = "publish" | "export";
 /** What the single-file export reports back. `too-large` carries the size so the UI can say the number. */
 export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large"; mb: number };
 
-/** `failedSteps` counts the tile decodes that threw. The publish still succeeds, without tiles, so nothing
+/** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
+ *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
  *  else tells that tree from a finished one. */
 type SinkResult = PublishResult & { tierFallbackReasons: TierFallbacks; failedSteps: number };
 
@@ -274,11 +276,16 @@ export function createPublishFlows(deps: PublishDeps) {
       // live behind an OVERRIDDEN arrayBuffer() — createImageBitmap (like URL.createObjectURL /
       // createWritable().write) reads the Blob's INTERNAL byte sequence, which is EMPTY on that File, NOT
       // the override. So copy into a real in-memory Blob first (`src.arrayBuffer()` hits the override →
-      // real bytes on every backend). A tile candidate is decoded whole here anyway (materialize-once,
+      // real bytes on every backend). A tile candidate is decoded whole below anyway (materialize-once,
       // seam.ts). A read/decode failure degrades to null (untiled) — never a failed publish, since the
       // master already shipped via getAsset (site.ts writes it before calling this).
       const src = bytes instanceof Blob ? bytes : new Blob([bytes]);
-      blob = new Blob([await src.arrayBuffer()], src.type ? { type: src.type } : {});
+      const held = await src.arrayBuffer();
+      // Most images are too small to tile, and the header says so without a decode. It may only say "small":
+      // an unknown or larger size is decoded, and the tiles are cut at the decoded size.
+      const edge = headerEdge(held);
+      if (edge !== null && edge <= TILE_MIN_EDGE) return null;
+      blob = new Blob([held], src.type ? { type: src.type } : {});
       if (blob.type) mime = blob.type;
       bmp = await createImageBitmap(blob);
     } catch {
