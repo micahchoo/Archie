@@ -127,6 +127,53 @@ describe("offline resources", () => {
   });
 });
 
+describe("the text does not need the picture or the recording", () => {
+  // happy-dom has no canvas, so every picture FAILS here. A picture that is slow, or that never answers,
+  // is held in a real browser by recipes/reader-contracts.mjs.
+  const current = (root: ShadowRoot) => root.querySelector('.rc-notes [aria-current="true"]')?.textContent;
+
+  it("lists the notes, opens the one that is clicked, and steps on, when the picture fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { root } = await open("#/slow/o/plate");
+    await wait(() => expect(root.querySelector(".reader-surface .notice")).not.toBeNull());
+    const rows = () => [...root.querySelectorAll<HTMLButtonElement>(".rc-notes button")];
+    await wait(() => expect(rows()).toHaveLength(2));
+    rows().find((row) => row.textContent === "Far corner note")!.click();
+    await wait(() => expect(card(root)?.textContent).toContain("Far corner note"));
+    expect(card(root).hidden).toBe(false);
+    expect(current(root)).toBe("Far corner note");
+    root.querySelector<HTMLButtonElement>('[data-act="next"]')!.click();
+    await wait(() => expect(root.querySelector(".topbar .title")?.textContent).toBe("Tape"));
+  });
+
+  it("opens the note that an address points to when the picture fails", async () => {
+    const { el, root, farId } = await open();
+    el.target = `#/slow/a/${farId}`;
+    await wait(() => expect(current(root)).toBe("Far corner note"));
+    await wait(() => expect(card(root)?.textContent).toContain("Far corner note"));
+  });
+
+  it("opens the note that an address points to before the recording has answered", async () => {
+    const { el, root, lateId } = await open();
+    el.target = `#/slow/a/${lateId}`;
+    await wait(() => expect(media(root)).not.toBeNull());
+    expect(card(root).hidden).toBe(false);
+    expect(card(root).textContent).toContain("Late moment");
+  });
+
+  it.each(["plate", "tape"])("offline, the notes of a remote %s can still be read", async (objectId) => {
+    const { root } = await open(`#/slow/o/${objectId}`, true);
+    await wait(() => expect(root.querySelector(".reader-surface .notice")).not.toBeNull());
+    await wait(() => expect(root.querySelector(".rc-notes button")).not.toBeNull());
+    const row = root.querySelector<HTMLButtonElement>(".rc-notes button")!;
+    row.click();
+    await wait(() => expect(card(root)?.hidden).toBe(false));
+    expect(card(root).textContent).toContain(row.textContent);
+    expect(current(root)).toBe(row.textContent);
+    expect(root.querySelector(".reader-surface .notice")).not.toBeNull();
+  });
+});
+
 /** Hold the real manifest read at the Filesystem interface, leaving publication and parsing intact. */
 function delayedManifest(fs: Filesystem) {
   let resume!: () => void;

@@ -34,6 +34,18 @@ export interface EmbedReaderSurface extends ReadOnlyMountSurface {
   openNote(id: string): boolean;
 }
 
+/**
+ * The same reader, handed over BEFORE its picture is there. The note card needs no picture, so
+ * `openNote` shows the text at once. What only the picture can do (the ring, the camera) is kept, and
+ * the last request is carried out when the picture opens.
+ */
+export interface EmbedReader extends Pick<EmbedReaderSurface, "showAnnotations" | "openNote" | "fitRegion" | "destroy"> {
+  /** Settles with the picture. A rejection leaves the note card in use: the text outlives the picture. */
+  opened: Promise<ReadOnlyMountSurface>;
+  /** True after `opened` rejected. */
+  readonly failed: boolean;
+}
+
 // Re-exported so this module stays the one-stop reader surface for its own importers (reader.test.ts,
 // the lazy `import("./reader.js")` site). The DEFINITIONS live in reader-guards.ts precisely so the
 // EAGER graph — index.ts's barrel, element.ts's `instanceof` — can reach them without pulling OSD in.
@@ -64,33 +76,33 @@ export function labelFromAnnotations(annotations: W3CAnnotation[]): (id: string)
 }
 
 /**
- * Mount the read-only deep-zoom surface for ONE object into `container`. Resolves once OSD opens.
- * Offline + a remote source → throws OfflineRemoteBlockedError BEFORE constructing OSD (no network
- * touch). The returned surface is the element's handle to setAnnotations / fitBounds / destroy —
- * and now to its own note card (openNote) and the mount's draw-time style channel (styleFor).
+ * Start the read-only deep-zoom surface for ONE object in `container`, and return its handle now.
+ * Offline + a remote source → `opened` rejects with OfflineRemoteBlockedError and OSD is never
+ * constructed (no network touch).
  */
-export async function openObject(
-  container: HTMLElement,
-  opts: OpenObjectOptions,
-): Promise<EmbedReaderSurface> {
-  if (opts.offline && isRemoteSource(opts.object)) {
-    throw new OfflineRemoteBlockedError();
-  }
-
+export function mountReader(container: HTMLElement, opts: OpenObjectOptions): EmbedReader {
   // The surface OWNS the note card (Phase 7 — the openNote contract; the element no longer does).
   // Mounts into the element's `.reader-note` row (handed over as noteCardHost), defaulting to the
   // mount container for programmatic hosts; the sheet layer rides the shadow root (createNoteCard).
-  // Declared BEFORE the mount so the mount's own onSelect closure can drive it; if the mount fails
-  // (offline-blocked / load error), the catch destroys the card so nothing is orphaned in the
-  // element's note row.
   const card = createNoteCard(opts.noteCardHost ?? container, new ResourcePolicy(opts.offline));
   // The card resolves ids against the CURRENT projection — re-armed on every showAnnotations, so a
   // legend switch (the reading layer's setReading → showAnnotations) re-targets the card too.
   let current: W3CAnnotation[] = opts.annotations;
+  let surface: ReadOnlyMountSurface | undefined;
+  let failed = false;
+  let destroyed = false;
+  // Asked for before the picture was there: which note is ringed, and the LAST camera move. Donor:
+  // render-svelte Canvas.svelte's "mount-gap catch-up" for `selected` and `focus`.
+  let selected: string | null = null;
+  let camera: ((s: ReadOnlyMountSurface) => void) | undefined;
+  const move = (to: (s: ReadOnlyMountSurface) => void): void => {
+    if (surface) to(surface);
+    else camera = to;
+  };
 
-  let surface: ReadOnlyMountSurface;
-  try {
-    surface = await createReadOnlyMount(container, {
+  const start = async (): Promise<ReadOnlyMountSurface> => {
+    if (opts.offline && isRemoteSource(opts.object)) throw new OfflineRemoteBlockedError();
+    const mounted = await createReadOnlyMount(container, {
       source: opts.object.source,
       ...(opts.signal ? { signal: opts.signal } : {}),
       ...(opts.object.tileSource ? { tileSource: opts.object.tileSource } : {}),
@@ -123,40 +135,67 @@ export async function openObject(
         opts.onSelect?.(id);
       },
     });
-  } catch (e) {
-    card.destroy(); // the mount failed — don't leave the card behind in the element's note row
-    throw e;
-  }
-
-  // ONE path sets the drawn set: the initial load below and every legend switch go through the same
-  // function, so the colour pass can never be forgotten by a future caller — the mount's style
-  // channel makes recolouring intrinsic to redrawing.
-  const showAnnotations = (annotations: W3CAnnotation[]): void => {
-    current = annotations;
-    surface.setAnnotations(annotations);
+    if (destroyed) {
+      mounted.destroy();
+      throw new DOMException("Reader closed", "AbortError");
+    }
+    surface = mounted;
+    // `current`, not `opts.annotations`: a Reading can be chosen while the picture is on its way.
+    mounted.setAnnotations(current);
+    if (selected !== null) mounted.setSelected(selected);
+    camera?.(mounted);
+    return mounted;
   };
 
-  // The image half of the openNote contract: select (visual state) + fit (camera) + show the body
-  // (the surface's own card) — the ADR-0006 nav pair the element used to call by hand, plus the
-  // card it used to own. False = no such note on this object (nothing opened — the caller keeps the
-  // row un-styled, the S1 rule the AV path already enforced).
-  const openNote = (id: string): boolean => {
-    if (!current.some((a) => String((a as AnnotationLike).id ?? "") === id)) return false;
-    surface.setSelected(id);
-    surface.fitBounds(id);
-    card.showNote(current, id);
-    return true;
-  };
-
-  showAnnotations(opts.annotations);
-
-  const destroy = surface.destroy;
-  return Object.assign(surface, {
-    showAnnotations,
-    openNote,
+  return {
+    opened: start().catch((e: unknown) => {
+      failed = true;
+      throw e;
+    }),
+    get failed() { return failed; },
+    // ONE path sets the drawn set: the first load above and every legend switch give the mount a
+    // list, and the mount's style channel makes recolouring intrinsic to redrawing.
+    showAnnotations(annotations): void {
+      current = annotations;
+      surface?.setAnnotations(annotations);
+    },
+    // The image half of the openNote contract: select (visual state) + fit (camera) + show the body
+    // (the surface's own card) — the ADR-0006 nav pair the element used to call by hand, plus the
+    // card it used to own. False = no such note on this object (nothing opened — the caller keeps the
+    // row un-styled, the S1 rule the AV path already enforced).
+    openNote(id): boolean {
+      if (!current.some((a) => String((a as AnnotationLike).id ?? "") === id)) return false;
+      selected = id;
+      surface?.setSelected(id);
+      move((s) => s.fitBounds(id));
+      card.showNote(current, id);
+      return true;
+    },
+    fitRegion(fragment): void {
+      move((s) => s.fitRegion(fragment));
+    },
     destroy(): void {
-      destroy();
+      destroyed = true;
+      surface?.destroy();
       card.destroy();
     },
-  });
+  };
+}
+
+/**
+ * Mount the read-only deep-zoom surface for ONE object into `container`. Resolves once OSD opens, or
+ * rejects and leaves nothing behind. The surface for a programmatic host (index.ts); the element
+ * takes `mountReader`, so that a slow picture does not hold its text.
+ */
+export async function openObject(
+  container: HTMLElement,
+  opts: OpenObjectOptions,
+): Promise<EmbedReaderSurface> {
+  const { opened, showAnnotations, openNote, destroy } = mountReader(container, opts);
+  try {
+    return { ...(await opened), showAnnotations, openNote, destroy };
+  } catch (e) {
+    destroy();
+    throw e;
+  }
 }

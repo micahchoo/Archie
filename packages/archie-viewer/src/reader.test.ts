@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { createReadOnlyMount } from "@render/mount";
 import { readingMarkerStyle } from "@render/core";
-import { isRemoteSource, openObject, labelFromAnnotations, OfflineRemoteBlockedError } from "./reader.js";
+import { isRemoteSource, mountReader, openObject, labelFromAnnotations, OfflineRemoteBlockedError } from "./reader.js";
 import { BASE_MARK_COLOUR } from "./reader-chrome.js";
 import type { AObject, W3CAnnotation } from "@render/core";
 
@@ -195,5 +195,80 @@ describe("openObject — the surface owns its note card (Phase 7 openNote contra
     expect(container.querySelector(".archie-note-card")).not.toBeNull();
     surface.destroy();
     expect(container.querySelector(".archie-note-card")).toBeNull();
+  });
+});
+
+describe("mountReader — the text is in use before the picture is", () => {
+  /** A picture that the test delivers, or fails, when it wants to. */
+  function held() {
+    const surface = { setAnnotations: vi.fn(), setSelected: vi.fn(), fitBounds: vi.fn(), fitRegion: vi.fn(), onSelect: vi.fn(() => () => {}), destroy: vi.fn() };
+    let arrive!: () => void;
+    let fail!: (e: Error) => void;
+    vi.mocked(createReadOnlyMount).mockImplementationOnce(() => new Promise((resolve, reject) => { arrive = () => resolve(surface); fail = reject; }));
+    const container = document.createElement("div");
+    const reader = mountReader(container, { object: obj({}), annotations: [noteAnn("a1", "First"), noteAnn("a2", "Second")] });
+    const card = () => container.querySelector<HTMLElement>(".archie-note-card");
+    return { surface, reader, card, arrive: () => arrive(), fail: (e: Error) => fail(e) };
+  }
+
+  it("shows a note at once, and rings and frames the LAST one asked for when the picture opens", async () => {
+    const { surface, reader, card, arrive } = held();
+    expect(reader.openNote("a1")).toBe(true);
+    expect(card()!.textContent).toContain("First");
+    reader.openNote("a2");
+    expect(card()!.textContent).toContain("Second");
+    arrive();
+    await reader.opened;
+    expect(surface.setSelected.mock.calls).toEqual([["a2"]]);
+    expect(surface.fitBounds.mock.calls).toEqual([["a2"]]);
+  });
+
+  it("keeps only the last camera move: a region after a note, or a note after a region", async () => {
+    const region = held();
+    region.reader.openNote("a1");
+    region.reader.fitRegion("xywh=1,2,3,4");
+    region.arrive();
+    await region.reader.opened;
+    expect(region.surface.setSelected).toHaveBeenCalledWith("a1");
+    expect(region.surface.fitBounds).not.toHaveBeenCalled();
+    expect(region.surface.fitRegion.mock.calls).toEqual([["xywh=1,2,3,4"]]);
+
+    const note = held();
+    note.reader.fitRegion("xywh=1,2,3,4");
+    note.reader.openNote("a1");
+    note.arrive();
+    await note.reader.opened;
+    expect(note.surface.fitRegion).not.toHaveBeenCalled();
+    expect(note.surface.fitBounds.mock.calls).toEqual([["a1"]]);
+  });
+
+  it("draws the notes of the Reading that was chosen while the picture was on its way", async () => {
+    const { surface, reader, arrive } = held();
+    const chosen = [noteAnn("r1", "On the layer")];
+    reader.showAnnotations(chosen);
+    arrive();
+    await reader.opened;
+    expect(surface.setAnnotations.mock.calls).toEqual([[chosen]]);
+  });
+
+  it("keeps the note readable when the picture fails", async () => {
+    const { reader, card, fail } = held();
+    reader.openNote("a1");
+    fail(new Error("no picture"));
+    await expect(reader.opened).rejects.toThrow("no picture");
+    expect(reader.failed).toBe(true);
+    expect(card()!.hidden).toBe(false);
+    expect(reader.openNote("a2")).toBe(true);
+    expect(card()!.textContent).toContain("Second");
+  });
+
+  it("a picture that arrives after the reader was closed is closed too", async () => {
+    const { surface, reader, card, arrive } = held();
+    reader.destroy();
+    expect(card()).toBeNull();
+    arrive();
+    await expect(reader.opened).rejects.toThrow();
+    expect(surface.destroy).toHaveBeenCalledTimes(1);
+    expect(surface.setAnnotations).not.toHaveBeenCalled();
   });
 });

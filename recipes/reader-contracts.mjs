@@ -72,7 +72,7 @@ export async function runReaderContracts() {
     await el.openLibraryFs(fixture.fs);
   }, offline);
   const target = (page, address) => page.evaluate(value => { el.target = value; }, address);
-  const noteTarget = (page, id) => page.evaluate(key => { el.target = `#/contracts/a/${fixture[key]}`; }, id);
+  const noteTarget = (page, id, slug = "contracts") => page.evaluate(([key, slug]) => { el.target = `#/${slug}/a/${fixture[key]}`; }, [id, slug]);
 
   try {
     await cases("offline covers, thumbnails, note bodies, media sheets and narrative emit no remote requests", async (page, remote) => {
@@ -199,7 +199,121 @@ export async function runReaderContracts() {
       assert.equal(await page.locator("archie-viewer .openseadragon-container").count(), 0);
       assert.equal(await page.locator("archie-viewer .topbar .title").innerText(), "Audio");
     });
-    console.log(`reader contracts: ${passed}/7 passed`);
+    // THE TEXT DOES NOT WAIT FOR THE PICTURE. The server takes the request and gives no answer until `answer`.
+    const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800"><rect width="1000" height="800" fill="#ccd"/></svg>';
+    const slowPlate = async page => {
+      const held = defer();
+      const asked = [];
+      await page.route("https://tracker.test/plate.svg", async route => {
+        asked.push(route.request().url());
+        await held.promise;
+        await route.fulfill({ contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" }, body: picture }).catch(() => {});
+      });
+      return { asked, answer: held.resolve };
+    };
+    const row = (page, text) => page.locator("archie-viewer .rc-notes button", { hasText: text });
+    const openCard = (page, text) => page.locator("archie-viewer .archie-note-card:visible", { hasText: text });
+    /** Wait until the camera has brought this note's mark, whole and enlarged, into the middle of the canvas. */
+    const framed = (page, label) => page.waitForFunction(label => {
+      const root = el.shadowRoot;
+      const mark = root.querySelector(`.reader-surface [aria-label="${label}"]`)?.getBoundingClientRect();
+      const stage = root.querySelector(".reader-surface").getBoundingClientRect();
+      if (!mark) return false;
+      const off = (a, b, size) => Math.abs(a - b) / size;
+      return mark.left >= stage.left && mark.right <= stage.right && mark.top >= stage.top && mark.bottom <= stage.bottom
+        && mark.width > stage.width / 4
+        && off((mark.left + mark.right) / 2, (stage.left + stage.right) / 2, stage.width) < 0.1
+        && off((mark.top + mark.bottom) / 2, (stage.top + stage.bottom) / 2, stage.height) < 0.1;
+    }, label);
+
+    await cases("with no answer for the image, the notes are listed, open on a click, and the way out works", async page => {
+      const { asked } = await slowPlate(page);
+      await mount(page);
+      await target(page, "#/slow/o/plate");
+      await row(page, "Near corner note").click();
+      await openCard(page, "Near corner note").waitFor();
+      assert.equal(await row(page, "Near corner note").getAttribute("aria-current"), "true");
+      assert.ok(asked.length > 0, "the image was asked for, and is still on its way");
+      assert.equal(await page.locator("archie-viewer .reader-surface .notice").count(), 0);
+      await page.locator('archie-viewer [data-act="next"]').click();
+      await page.locator("archie-viewer .topbar .title", { hasText: "Tape" }).waitFor();
+      assert.equal(await page.locator("archie-viewer .openseadragon-container, archie-viewer .archie-note-card:visible").count(), 0);
+      await page.locator('archie-viewer [data-act="overview"]').click();
+      await page.locator('archie-viewer [data-obj="plate"]').waitFor();
+    });
+
+    await cases("the last note chosen before the image is the one framed when it arrives, and the focus stays", async page => {
+      const { answer } = await slowPlate(page);
+      await mount(page);
+      await target(page, "#/slow/o/plate");
+      await row(page, "Near corner note").click();
+      await row(page, "Far corner note").click();
+      await openCard(page, "Far corner note").waitFor();
+      const seat = () => page.evaluate(() => {
+        const { x, y } = el.shadowRoot.querySelector(".reader-aside").getBoundingClientRect();
+        return { x, y, focus: el.shadowRoot.activeElement?.textContent };
+      });
+      const before = await seat();
+      answer();
+      await framed(page, "Far corner note");
+      assert.deepEqual(await seat(), before);
+      assert.match(before.focus, /Far corner note/);
+      // The other direction still works: the mark on the picture moves the list.
+      await row(page, "Near corner note").click();
+      await framed(page, "Near corner note");
+    });
+
+    await cases("an address to a note opens its text before the image, and frames it after", async page => {
+      const { answer } = await slowPlate(page);
+      await mount(page);
+      await noteTarget(page, "farId", "slow");
+      await openCard(page, "Far corner note").waitFor();
+      await page.locator('archie-viewer .rc-notes [aria-current="true"]', { hasText: "Far corner note" }).waitFor();
+      answer();
+      await framed(page, "Far corner note");
+    });
+
+    await cases("a Reading chosen before the image is the one drawn when it arrives", async page => {
+      const { answer } = await slowPlate(page);
+      await mount(page);
+      await target(page, "#/slow/o/plate");
+      await page.locator('archie-viewer [data-reading="layer"]').click();
+      await row(page, "Note of the layer").waitFor();
+      answer();
+      await page.waitForFunction(() => el.shadowRoot.querySelectorAll('.reader-surface svg[id^="archie-region-"]').length === 3);
+    });
+
+    await cases("the story can be read before the image, and a step keeps the image that is on its way", async page => {
+      const { answer } = await slowPlate(page);
+      await mount(page);
+      await target(page, "#/slow/s/near");
+      await page.locator('archie-viewer [data-section="0"][aria-current="true"]').waitFor();
+      await page.locator("archie-viewer .reader-surface > .openseadragon-container").evaluate(n => { window.pending = n; });
+      await page.locator('archie-viewer [data-act="next-section"]').click();
+      await page.locator('archie-viewer [data-section="1"][aria-current="true"]').waitFor();
+      answer();
+      await framed(page, "Far corner note");
+      assert.equal(await page.evaluate(() => pending.isConnected), true);
+    });
+
+    await cases("a recording that does not answer holds back neither its notes nor the cited one", async page => {
+      await page.route("https://tracker.test/tape.wav", () => {});
+      await mount(page);
+      await noteTarget(page, "lateId", "slow");
+      await openCard(page, "Late moment").waitFor();
+      await row(page, "Early moment").click();
+      await openCard(page, "Early moment").waitFor();
+    });
+
+    await cases("without the script of the canvas, a note still opens", async page => {
+      await page.route(/\/dist\/reader-[A-Z0-9]+\.js$/, route => route.abort());
+      await mount(page);
+      await target(page, "#/slow/o/plate");
+      await page.locator("archie-viewer .reader-surface .notice").waitFor();
+      await row(page, "Near corner note").click();
+      await openCard(page, "Near corner note").waitFor();
+    });
+    console.log(`reader contracts: ${passed}/14 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

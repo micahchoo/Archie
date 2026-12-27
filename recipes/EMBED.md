@@ -104,6 +104,7 @@ A missing exhibit opens the gallery.
 An unsupported image region can leave the object view unchanged.
 These fallbacks concern unresolved addresses.
 When a library, an exhibit, or media does not load, a visitor sees a short notice in its place. The reason is in the browser console.
+The notes and the story do not wait for the image or the recording. A visitor can read them while it loads, and also when it does not load.
 
 ## Offline
 

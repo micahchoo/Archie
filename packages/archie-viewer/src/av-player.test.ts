@@ -316,6 +316,32 @@ describe("mountAvPlayer — an /a/<noteId> cite to a TIMED note lands on the mom
   });
 });
 
+describe("mountAvPlayer — the text does not wait for the recording", () => {
+  const cited = () => {
+    const h = host();
+    const surface = mountAvPlayer(h, {
+      object: soundObj(), initialSelect: "a",
+      annotations: [timeNote("a", 12, 20, "the chant begins"), timeNote("b", 30, 40, "later")],
+    });
+    const media = h.querySelector("audio") as HTMLMediaElement;
+    return { surface, media, m: shim(media, 100), card: h.querySelector(".archie-note-card") as HTMLElement };
+  };
+
+  it("a cited note is open before the metadata arrives", () => {
+    const { card } = cited();
+    expect(card.hidden).toBe(false);
+    expect(card.textContent).toContain("the chant begins");
+  });
+
+  it("a note chosen before the metadata arrives is not undone by the arrival", () => {
+    const { surface, media, m, card } = cited();
+    surface.openNote("b");
+    media.dispatchEvent(new Event("loadedmetadata"));
+    expect(m.ct()).toBe(30);
+    expect(card.textContent).toContain("later");
+  });
+});
+
 describe("mountAvPlayer — the STYLE block speaks the token layer (V9/V31/V69 rule, Phase 7)", () => {
   it("the injected stylesheet contains NO hex colour literals — every colour is a var(--…)", () => {
     const h = host();
