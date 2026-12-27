@@ -106,7 +106,7 @@
     oncreatefromfolder: (files: File[], title?: string) => void;
     /** A pasted IIIF manifest URL becomes a new exhibit (contributor-broadening ② — Archie-bc01).
      *  `title` (Archie-46bf) is the create dialog's optional editable-title override, passed through unchanged. */
-    oncreatefrommanifest: (url: string, title?: string) => void;
+    oncreatefrommanifest: (url: string, title?: string, plan?: ManifestPlan) => void;
     /** Collection import (Archie-a9e2 / Archie-cbf6, PLAN §5–8) — threaded straight to the new-exhibit dialog.
      *  `previewcollection` = ingest-flows' fetchCollectionPreview (the ONE fetch head); `hydratemanifest` =
      *  its fetchManifestPlan (background label hydration); `oncreatefromcollection` runs the batch (App →
