@@ -192,7 +192,6 @@ const CHROME_STYLES = `
     padding: var(--space-3); border: 1px solid var(--border-paper); border-left: 3px solid transparent;
     border-radius: var(--radius-sm); background: var(--surface-paper-card); color: inherit;
     font-size: .9rem; line-height: 1.45;
-    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
   }
   .rc-find {
     width: 100%; box-sizing: border-box; margin: 0 0 var(--space-3);
@@ -202,7 +201,9 @@ const CHROME_STYLES = `
   }
   .rc-find:focus { outline: 2px solid var(--accent-2); outline-offset: 1px; }
   .rc-list { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-  .rc-note-text { display: block; }
+  /* The clamp is on the words, not on the button: there, half of a fourth line showed in the button's own
+     padding, and a hit's place (.rc-where) was one of the lines that the clamp took away. */
+  .rc-note-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   /* The locus. Quiet, but always present on a hit — see rowFor()'s note on Archie-9eeb. */
   .rc-where {
     display: block; margin-top: var(--space-1); font-family: var(--font-ui);
