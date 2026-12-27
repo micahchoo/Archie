@@ -570,6 +570,18 @@
     </div>
   {/if}
 {/snippet}
+<!-- The round-trip-loss advisory (2026-07-19): a folder or file that refers to images it doesn't contain
+     must say so on the screen that reports it written. The console alone let an incomplete copy pass for a
+     complete one. -->
+{#snippet missingNotice(where: string, effect: string)}
+  {#if missingAssets.length > 0}
+    <div class="broken" role="status">
+      <p class="b-head">{missingAssets.length} {missingAssets.length === 1 ? "image isn't" : "images aren't"} in {where}</p>
+      <p class="b-sub">{effect}</p>
+      {@render cappedList(missingAssets, missingAssetRow)}
+    </div>
+  {/if}
+{/snippet}
 {#snippet brokenLinkRow(b: BrokenLink)}in <code>/{b.exhibitSlug}</code>{#if tgt(b).exhibitSlug} → <code>/{tgt(b).exhibitSlug}</code>{/if}{#if tgt(b).noteLogicalId} · a cited note{/if}{/snippet}
 {#snippet missingAssetRow(m: MissingAsset)}<code>/{m.exhibitSlug}</code> · {m.name}{/snippet}
 {#snippet incompleteCanvasRow(c: IncompleteCanvas)}{c.label}{/snippet}
@@ -764,16 +776,7 @@
       <div class="result">
         <p class="ok">Downloaded your <code>.archie.zip</code>.</p>
         {@render keptNotice()}
-        {#if missingAssets.length > 0}
-          <!-- The round-trip-loss advisory (2026-07-19): a saved zip that references images it
-               doesn't contain must say so HERE, on the flow that produced it — the console warn
-               alone let an assetless export pass for a complete one. -->
-          <div class="broken" role="status">
-            <p class="b-head">{missingAssets.length} {missingAssets.length === 1 ? "image isn't" : "images aren't"} in the saved file</p>
-            <p class="b-sub">Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.</p>
-            {@render cappedList(missingAssets, missingAssetRow)}
-          </div>
-        {/if}
+        {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.")}
         <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, annotate their pass, and send it back. Open their copy here and Archie shows who added what.</p>
         <p class="line">Keep it yourself too, as a backup or to re-open here any time.</p>
         <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL:</p>
@@ -803,21 +806,16 @@
       <header>
         <p class="eyebrow">Publish</p>
         <h2>Your site is in <code>{folderName}</code>.</h2>
-        <p class="lede">A finished website — every page, image and note, no server needed to build it.</p>
+        <p class="lede">A finished website, with no server needed to build it.</p>
       </header>
       <div class="result">
         <p class="ok">Written.</p>
+        {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
         {@render keptNotice()}
         <p class="line">Upload the whole folder to any web host and it works as it is. Re-publish here any time — Archie rewrites the site in place. One caveat: an exhibit you deleted stays in the folder until you remove it yourself (publishing to GitHub Pages does clear deleted ones out).</p>
         <p class="line">To look at it first, serve the folder with any static file server — it carries its own reader, so nothing else is needed. For example, from inside the folder:</p>
         <pre class="cmd"><code>python3 -m http.server 8000</code></pre>
         <p class="line muted">Then open <code>http://localhost:8000</code>.</p>
-        {#if missingAssets.length > 0}
-          <div class="broken" role="status">
-            <p class="b-head">{missingAssets.length} {missingAssets.length === 1 ? "image isn't" : "images aren't"} in the folder</p>
-            <p class="b-sub">Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.</p>
-          </div>
-        {/if}
         <div class="actions"><button class="primary" onclick={close}>Done</button></div>
       </div>
 
@@ -832,6 +830,7 @@
         <p class="lede">Archie wrote it into <code>{folderName}</code>. Two commands send it to your bucket — Archie never sees your keys.</p>
       </header>
       <div class="result">
+        {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
         {@render keptNotice()}
         <label>Your bucket
           <input class="filter" bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
@@ -860,10 +859,11 @@
       <header>
         <p class="eyebrow">Publish</p>
         <h2>Your deposit copy is saved.</h2>
-        <p class="lede">The whole library, with a checksum recorded for every file in it.</p>
+        <p class="lede">Your library, with a checksum recorded for every file in the copy.</p>
       </header>
       <div class="result">
         <p class="ok">Saved {depositName || "the deposit copy"}.</p>
+        {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}
         {@render keptNotice()}
         {#if depositFiles > 0}<p class="line">{depositFiles.toLocaleString()} files, each with its own SHA-256.</p>{/if}
         <p class="line">It's a <strong>BagIt bag</strong> — the layout most repositories ask for. Whoever receives it can check every file against its checksum and prove nothing changed on the way, years later.</p>
