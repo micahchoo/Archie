@@ -54,8 +54,9 @@ export interface TauriFsBridge {
    * (Archie-623e capability 2) and the stat-sized lazy `getFile()`, so metadata never pulls a multi-GB
    * asset into heap. node:fs `stat` is the conformance double. Adding this method moves BOTH
    * implementers in lockstep (real plugin-fs adapter + node bridge) — tsc is the gate (tauri-fs-seam).
+   * `mtimeMs` = when the content last changed, where the system says it.
    */
-  stat(path: string): Promise<{ size: number }>;
+  stat(path: string): Promise<{ size: number; mtimeMs?: number | undefined }>;
   /**
    * Turn an absolute path into a URL a webview element can load DIRECTLY — plugin `convertFileSrc`
    * (an `asset://…` / `http://asset.localhost/…` URL the webview streams from disk with native
@@ -92,8 +93,8 @@ class TauriFile implements FsFile {
   async getFile(): Promise<File> {
     // LAZY (Archie-623e seam contract): stat for the size, defer the byte read. NEVER readFile() here —
     // the no-materialize proof (tauri.test.ts) spies that getFile() triggers zero content reads.
-    const { size } = await this.bridge.stat(this.path);
-    return lazyFile(this.name, size, async () => (await this.bridge.readFile(this.path)).slice());
+    const { size, mtimeMs } = await this.bridge.stat(this.path);
+    return lazyFile(this.name, size, async () => (await this.bridge.readFile(this.path)).slice(), mtimeMs);
   }
 
   async size(): Promise<number> {

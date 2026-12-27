@@ -12,6 +12,6 @@ export const diskBridge = (reads: string[] = []): TauriFsBridge => ({
   readDir: async (p) => (await fsp.readdir(p, { withFileTypes: true })).map((e) => ({ name: e.name, isDirectory: e.isDirectory() })),
   remove: (p) => fsp.rm(p, { recursive: true }),
   exists: (p) => fsp.access(p).then(() => true, () => false),
-  stat: async (p) => ({ size: (await fsp.stat(p)).size }),
+  stat: async (p) => { const { size, mtimeMs } = await fsp.stat(p); return { size, mtimeMs }; },
   resolveUrl: (p) => `asset://${p}`,
 });

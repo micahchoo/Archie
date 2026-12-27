@@ -8,7 +8,7 @@
   // Studio editor (Phase-2 UI, browser-verified later). Real annotate loop over the headless-
   // tested @render/core AnnotationSession: draw on the canvas → create note → edit body/tags/
   // layers in the WADM form → publish to .archie.zip. Logic lives in core; this is the thin shell.
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { lazyComponent } from "./lazy.svelte.js";
   import { missingPart, reloadSafely, whyNoReload } from "./missing-part.svelte.js";
   import SafetyState from "./SafetyState.svelte";
@@ -1897,6 +1897,8 @@
     listRepos: df.listRepos,
     recheckPages: df.recheckPages,
   } : null);
+  // A removed item, a removed exhibit and another library all arrive here.
+  $effect(() => { const { meta } = lib; if (pub) untrack(() => pub!.libraryChanged(meta)); });
   async function ensurePub() {
     if (pub) return pub;
     const { createPublishFlows } = await import("./publish-flows.svelte.js");
