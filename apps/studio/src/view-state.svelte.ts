@@ -20,6 +20,7 @@
 // view-state atom — they are pure projections of `notes` + `currentReadings` — so folding them in would
 // only drag the whole notes-derivation chain into this store for zero coupling gain. What the marginalia
 // rail actually couples to is `selected` / `hoverNote` (it DRIVES them), and those live here.
+import { untrack } from "svelte";
 import { canvasIdFor } from "@render/core";
 import type { ExhibitMeta } from "./store.js";
 import type { DrawTool } from "@render/mount";
@@ -38,6 +39,9 @@ export interface ViewStateDeps {
    *  card's frame focus). Called ONLY on a real switch — a same-object switchObject is a no-op, INCLUDING
    *  skipping this reset (the Archie-696d deep-link contract navigateToSection relies on). */
   onObjectSwitch: () => void;
+  /** The cursor is about to leave a view, exhibit, item or note, and still names it. The fields on screen write
+   *  through the cursor, so this is the last moment at which their text reaches its owner (typed-text.ts). */
+  onLeave?: () => void;
 }
 
 export function createViewState(deps: ViewStateDeps) {
@@ -74,11 +78,18 @@ export function createViewState(deps: ViewStateDeps) {
     : { kind: "editor", slug: s.currentSlug, objectId: s.currentObjectId },
   );
 
+  /** Move one part of the cursor. Every move comes through here, so that none can skip `onLeave`. */
+  function move<K extends "view" | "currentSlug" | "currentObjectId" | "selected" | "editing">(part: K, to: (typeof s)[K]) {
+    // Untracked: an effect that moves the cursor must not run again for what the fields read.
+    untrack(() => { if (to !== s[part]) deps.onLeave?.(); });
+    s[part] = to;
+  }
+
   // Which object of the exhibit the editor shows. Switching resets the selection cursor + the armed gesture;
   // early-returns (no-op, INCLUDING skipping the onObjectSwitch reset) when already on that object.
   function switchObject(id: string) {
     if (id === s.currentObjectId) return;
-    s.currentObjectId = id;
+    move("currentObjectId", id);
     s.selected = null;
     s.editing = null;
     s.creating = null; // cancel any armed new-note gesture when changing objects
@@ -88,16 +99,16 @@ export function createViewState(deps: ViewStateDeps) {
   return {
     // — view triple (get/set: App assigns them across the nav transitions; currentObjectId is `bind:`-adjacent) —
     get view(): StudioView { return s.view; },
-    set view(v: StudioView) { s.view = v; },
+    set view(v: StudioView) { move("view", v); },
     get currentSlug(): string { return s.currentSlug; },
-    set currentSlug(v: string) { s.currentSlug = v; },
+    set currentSlug(v: string) { move("currentSlug", v); },
     get currentObjectId(): string { return s.currentObjectId; },
-    set currentObjectId(v: string) { s.currentObjectId = v; },
+    set currentObjectId(v: string) { move("currentObjectId", v); },
     // — selection cursor (selected + hoverNote are `bind:`/handler-driven from Canvas, AvEditor, Marginalia) —
     get selected(): string | null { return s.selected; },
-    set selected(v: string | null) { s.selected = v; },
+    set selected(v: string | null) { move("selected", v); },
     get editing(): string | null { return s.editing; },
-    set editing(v: string | null) { s.editing = v; },
+    set editing(v: string | null) { move("editing", v); },
     get creating(): DrawTool | null { return s.creating; },
     set creating(v: DrawTool | null) { s.creating = v; },
     get hoverNote(): string | null { return s.hoverNote; },
