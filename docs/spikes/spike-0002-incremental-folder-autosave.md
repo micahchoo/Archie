@@ -131,6 +131,14 @@ to `reassets`/removals), calls the incremental write, clears the set on success 
 > DZI re-tiling + master byte-copy were the real costs, and those are fully cut. `writeTree` keeps the
 > whole-library `loadAllLogs`.
 
+> **Deviation — the binding store does not choose `exhibits` (2026-12-27; do not "fix" this back).** An
+> exhibit can be stale for a reason its own edits do not show: a cite into an exhibit that was deleted. So
+> `writeTree` (`publish-flows.svelte.ts`) passes ALL slugs in `exhibits`, and the binding store names only
+> `reassets`. All JSON and HTML is rewritten on every autosave; images are copied and tiled only where they
+> changed. The write is full when the publish address or the quality tier differs from the last good write,
+> when another write may have touched the folder, or when the last write left something to repair (no bytes,
+> a missing file, a failed encode or tile decode). A damaged image file waits for the next Save or session.
+
 **Size:** ~1 new param + ~40 LOC of branching in `site.ts` (guard the two byte passes, add a
 recover-objects branch, add removal handling); ~30 LOC dirty-set in `binding-store.svelte.ts`; wire
 the reducers in `library-meta.svelte.ts`/`App.svelte` (~20 LOC). ~4 files, ~90 LOC.

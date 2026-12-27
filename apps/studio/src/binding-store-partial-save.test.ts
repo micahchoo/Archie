@@ -27,7 +27,7 @@ function makeStore() {
   const downloadProjectZip = vi.fn(async (_opts?: { name?: string; slugs?: string[] }) => true);
   const store = createBindingStore({
     flushExhibit: async () => {},
-    writeToFolder: async () => {},
+    writeToFolder: async () => ({ receipt: null }),
     downloadProjectZip,
     replaceProjectFrom: async () => {},
     zipName: () => "lib.archie.zip",

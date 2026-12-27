@@ -1914,10 +1914,10 @@
   // autosave flows live in binding-store.svelte.ts; its disk sinks lazy-load the publish flows on first use.
   const bnd = createBindingStore({
     flushExhibit: flushAuthoring,
-    // Deletions pass through; the incremental scope does not. A scoped write skips exhibits that are stale
-    // for a reason the dirty-set never records (publish address, quality tier, a cite into a deleted note).
-    writeToFolder: async (fs, { removedExhibits = [], removedObjects = [] } = {}) =>
-      (await ensurePub()).writeToFolder(fs, { removedExhibits, removedObjects }),
+    // The whole plan goes in and the whole result comes back. The plan never says which exhibits to write,
+    // because some are stale for a reason the dirty-set never records (publish address, quality tier, a cite
+    // into a deleted exhibit). It says only which images are unchanged, and the writer checks that claim.
+    writeToFolder: async (fs, plan) => (await ensurePub()).writeToFolder(fs, plan),
     downloadProjectZip: async (opts) => (await ensurePub()).downloadProjectZip(opts),
     replaceProjectFrom: (loaded, srcFs) => flows.replaceProjectFrom(loaded, srcFs),
     zipName: () => zipNameFor(lib.meta.title || PROJECT_TITLE),
