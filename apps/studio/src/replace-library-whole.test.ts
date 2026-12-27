@@ -385,8 +385,8 @@ it("the Viewer's live source follows the change", async () => {
   const live = (await loadWorkingLibrary(disk))!;
   expect(live.meta.title).toBe("New library");
   expect(live.getLog("shared").map((r) => (r.body as { value: string }).value)).toEqual(["new note in shared"]);
-  expect(new TextDecoder().decode((await live.getAsset("shared", "m.png"))!)).toBe("new shared");
-  expect(new TextDecoder().decode((await live.getThumbnail("shared", "m.png"))!)).toBe("new shared");
+  expect(await (await live.getAsset("shared", "m.png"))!.text()).toBe("new shared");
+  expect(await (await live.getThumbnail("shared", "m.png"))!.text()).toBe("new shared");
 });
 
 it("a tab that still shows the old library reads nothing of the new one", async () => {

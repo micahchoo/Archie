@@ -152,9 +152,9 @@ describe("loadWorkingLibrary", () => {
     expect(w!.getLog("ex-user")).toEqual(log); // the round-trip: written log === read log
     expect(w!.getLog("ex-tpl")).toEqual([]); // template logs aren't read (excluded from projection)
     expect(w!.getLog("nope")).toEqual([]);
-    const bytes = await w!.getAsset(SLUG, ASSET_NAME);
-    expect(bytes).not.toBeNull();
-    expect(new Uint8Array(bytes!)).toEqual(PNG_BYTES);
+    const file = await w!.getAsset(SLUG, ASSET_NAME);
+    expect(file).not.toBeNull();
+    expect(new Uint8Array(await file!.arrayBuffer())).toEqual(PNG_BYTES);
     expect(await w!.getAsset(SLUG, "missing.png")).toBeNull();
   });
 

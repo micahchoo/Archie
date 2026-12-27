@@ -5,6 +5,7 @@ import { ZipFilesystem } from "./zip.js";
 // The two node-testable backends must satisfy the seam identically. (FsaFilesystem is
 // browser-only — typechecked against the DOM FSA API, verified in the browser.)
 runConformance("MemoryFilesystem", () => new MemoryFilesystem());
+runConformance("MemoryFilesystem that keeps Blobs", () => new MemoryFilesystem({ keepBlobs: true }));
 runConformance("ZipFilesystem", () => new ZipFilesystem());
 
 // The read-only subset (what HttpFilesystem runs — http.conformance.test.ts) must ALSO hold for

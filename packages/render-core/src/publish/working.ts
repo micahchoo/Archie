@@ -271,11 +271,12 @@ export interface WorkingLibrary {
   /** Per-exhibit annotation logs keyed by EXHIBIT ID — the `publishLibrary` LogLookup key. */
   logs: Record<string, AnnotationLog>;
   getLog: (id: string) => AnnotationLog;
-  /** Imported-asset bytes at `{project}/exhibits/{slug}/assets/{name}` — the publish getAsset. */
-  getAsset: (slug: string, name: string) => Promise<ArrayBuffer | null>;
-  /** Baked-thumbnail bytes at `{project}/exhibits/{slug}/assets-thumb/{name}` — the publish getThumbnail.
+  /** The imported asset at `{project}/exhibits/{slug}/assets/{name}` — the publish getAsset. The File is
+   *  not read here; whoever takes it decides when (as Studio's `readAssetBlob` does). */
+  getAsset: (slug: string, name: string) => Promise<File | null>;
+  /** The baked thumbnail at `{project}/exhibits/{slug}/assets-thumb/{name}` — the publish getThumbnail.
    *  Null when this object has no baked thumbnail (publishLibrary then drops the ref). */
-  getThumbnail: (slug: string, name: string) => Promise<ArrayBuffer | null>;
+  getThumbnail: (slug: string, name: string) => Promise<File | null>;
 }
 
 async function readExhibitLog(projectDir: FsDirectory, slug: string): Promise<AnnotationLog> {
@@ -332,15 +333,15 @@ export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryO
   );
   for (const [id, log] of loaded) logs[id] = log;
   const exhibits = [WORKING_PROJECT, ...(store === null ? [] : [store]), "exhibits"];
-  const getAsset = async (slug: string, name: string): Promise<ArrayBuffer | null> => {
+  const getAsset = async (slug: string, name: string): Promise<File | null> => {
     const file = await tryResolveFile(fs, [...exhibits, slug, "assets", name]);
     if (file === null) return null; // not an imported asset (external URL) — publishLibrary leaves the source as-is
-    return file.readable();
+    return file.getFile();
   };
-  const getThumbnail = async (slug: string, name: string): Promise<ArrayBuffer | null> => {
+  const getThumbnail = async (slug: string, name: string): Promise<File | null> => {
     const file = await tryResolveFile(fs, [...exhibits, slug, "assets-thumb", name]);
     if (file === null) return null; // no baked thumbnail for this asset — publishLibrary drops the ref
-    return file.readable();
+    return file.getFile();
   };
   return { meta, library, logs, getLog: (id) => logs[id] ?? [], getAsset, getThumbnail };
 }

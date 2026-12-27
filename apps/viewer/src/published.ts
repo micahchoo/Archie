@@ -16,7 +16,7 @@ import {
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
   assetUrlAgainst, mapObjectAssets,
-  type ExhibitsJson, type Filesystem, type JsonSource, type PortableExhibit, type ImageIndex, type NoteTransform,
+  type ExhibitsJson, type Filesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { BASE } from "./published-base.js";
 import { mergeImageIndex } from "./gallery-view.js";
@@ -135,6 +135,10 @@ export function isPortable(): boolean {
 // live mode is "portable mode over an in-memory projection of the working store". A cross-origin
 // deployment simply never finds the store — the probe quietly returns false and the Viewer behaves
 // exactly as before. Live is additive, never load-bearing.
+//
+// The tree holds the text of the library, and for each image only the File that names it on disk. The
+// images are read when an exhibit opens. So Studio can change or remove one in between, and the browser
+// then refuses to read it: `loadLiveExhibit` looks at the store again when that happens.
 let liveFs: MemoryFilesystem | null = null;
 
 // Archie-f34b: a LIVE (OPFS-fronted) exhibit's gallery cover and wall thumbnails are TREE-RELATIVE
@@ -144,10 +148,9 @@ let liveFs: MemoryFilesystem | null = null;
 // rendered the broken-cover fallback. `publishedAssetUrl`'s own doc asserted the opposite ("a
 // live/OPFS-fronted exhibit already hands us a usable URL"); measured, it does not.
 //
-// Bytes are already in memory, so minting is cheap: `URL.createObjectURL` over a Blob the tree
-// already holds costs a URL-table entry, not a copy and not a decode — the decode happens only when
-// an <img> actually loads one. That is why this is a plain cache rather than the observer-bounded
-// pattern Studio's GalleryThumb needs (which mints from OPFS, where the read itself is the cost).
+// Minting reads the small baked thumbnail and nothing else; the decode happens only when an <img>
+// actually loads one. That is why this is a plain cache rather than the observer-bounded pattern
+// Studio's GalleryThumb needs.
 const liveAssetUrls = new Map<string, string>();
 function revokeLiveAssetUrls(): void {
   for (const u of liveAssetUrls.values()) URL.revokeObjectURL(u);
@@ -202,6 +205,29 @@ function clearLiveSource(): void {
   liveSlugs = new Set();
 }
 
+type LiveTree = { fs: MemoryFilesystem; slugs: ReadonlySet<string> };
+
+/** The working library as an in-memory published tree. Null when this browser has none; throws when it
+ *  cannot be read. */
+async function readLiveTree(): Promise<LiveTree | null> {
+  const storage = (navigator as Navigator & { storage?: { getDirectory?: () => Promise<FileSystemDirectoryHandle> } }).storage;
+  if (!storage?.getDirectory) return null; // no OPFS on this browser — published sources only
+  const working = await loadWorkingLibrary(new FsaFilesystem(await storage.getDirectory()));
+  if (!working || working.library.exhibits.length === 0) {
+    console.info("Archie: no local working library here — showing published exhibits only");
+    return null;
+  }
+  const fs = new MemoryFilesystem({ keepBlobs: true });
+  // baseUrl = WORKING_IRI_BASE — the SAME namespace Studio mints its annotation targets against (NOT the
+  // published base / real deploy origin): publishLibrary groups annotations by `targetSource(h) ===
+  // ${baseUrl}{slug}/canvas/{id}` (site.ts), so a mismatched base silently drops EVERY live-source
+  // annotation (exposed by maps — only the live source carries them). This base sets IRIs/identifiers
+  // only; the in-memory tree is read by relative path. (Decoupling these two bases fixed live notes —
+  // they were equal-by-coincidence until the published base moved to the real origin.)
+  await publishLibrary(fs, working.library, working.getLog, { baseUrl: WORKING_IRI_BASE, getAsset: working.getAsset, getThumbnail: working.getThumbnail });
+  return { fs, slugs: new Set(working.library.exhibits.map((e) => e.slug)) };
+}
+
 /**
  * Probe the same-origin Studio working store (OPFS) and project it into an in-memory published
  * tree. True = live exhibits joined the hall. Quiet no on every miss — no OPFS, no store, nothing
@@ -210,25 +236,11 @@ function clearLiveSource(): void {
  */
 export async function initLiveSource(): Promise<boolean> {
   try {
-    const storage = (navigator as Navigator & { storage?: { getDirectory?: () => Promise<FileSystemDirectoryHandle> } }).storage;
-    if (!storage?.getDirectory) { clearLiveSource(); return false; } // no OPFS on this browser — published sources only
-    const working = await loadWorkingLibrary(new FsaFilesystem(await storage.getDirectory()));
-    if (!working || working.library.exhibits.length === 0) {
-      clearLiveSource();
-      console.info("Archie: no local working library here — showing published exhibits only");
-      return false;
-    }
+    const tree = await readLiveTree();
+    if (!tree) { clearLiveSource(); return false; }
     revokeLiveAssetUrls(); // a re-probe replaces the tree; the old tree's blob URLs are now dead
-    const mem = new MemoryFilesystem();
-    // baseUrl = WORKING_IRI_BASE — the SAME namespace Studio mints its annotation targets against (NOT the
-    // published base / real deploy origin): publishLibrary groups annotations by `targetSource(h) ===
-    // ${baseUrl}{slug}/canvas/{id}` (site.ts), so a mismatched base silently drops EVERY live-source
-    // annotation (exposed by maps — only the live source carries them). This base sets IRIs/identifiers
-    // only; the in-memory tree is read by relative path. (Decoupling these two bases fixed live notes —
-    // they were equal-by-coincidence until the published base moved to the real origin.)
-    await publishLibrary(mem, working.library, working.getLog, { baseUrl: WORKING_IRI_BASE, getAsset: working.getAsset, getThumbnail: working.getThumbnail });
-    liveFs = mem;
-    liveSlugs = new Set(working.library.exhibits.map((e) => e.slug));
+    liveFs = tree.fs;
+    liveSlugs = tree.slugs;
     console.info(`Archie: live source on — ${liveSlugs.size} local exhibit(s) read from this browser's Studio working store`);
     return true;
   } catch (e) {
@@ -567,6 +579,36 @@ function rememberHostedSchema(marker: { version?: number } | null): void {
   hostedSchemaFrom = typeof marker?.version === "number" && Number.isFinite(marker.version) ? marker.version : null;
 }
 
+/** Read a live exhibit. If an image changed since the probe, look at the store once more and read again. */
+async function loadLiveExhibit(fs: MemoryFilesystem, slug: string): Promise<PortableLoad> {
+  try {
+    return await loadPortableExhibit(fs, slug);
+  } catch (e) {
+    console.warn(`Archie: "${slug}" changed in this browser's Studio library — reading it again`, e);
+  }
+  const fresh = await readLiveTree().catch(() => null);
+  // An exhibit that left the store is still on the reader's screen, so it opens from the tree we have.
+  if (!fresh?.slugs.has(slug)) return loadPortableExhibit(await withoutUnreadable(fs, slug), slug);
+  // Keep the cover URLs: the gallery behind this exhibit still shows them.
+  if (liveFs === fs) { liveFs = fresh.fs; liveSlugs = fresh.slugs; }
+  return loadPortableExhibit(await withoutUnreadable(fresh.fs, slug), slug);
+}
+
+/** Take the images that cannot be read out of the tree, so that each counts as absent and the rest open. */
+async function withoutUnreadable(fs: MemoryFilesystem, slug: string): Promise<MemoryFilesystem> {
+  const exhibit = await (await fs.root()).getDirectory(slug);
+  for (const name of ["assets", "assets-thumb"]) {
+    const dir = await exhibit.getDirectory(name, { create: true });
+    const files: string[] = [];
+    for await (const entry of dir.entries()) files.push(entry.name);
+    await Promise.all(files.map(async (file) => {
+      const start = (await (await dir.getFile(file)).getFile()).slice(0, 1);
+      await start.arrayBuffer().catch(() => dir.remove(file));
+    }));
+  }
+  return fs;
+}
+
 export async function loadPublishedExhibit(slug: string): Promise<PublishedExhibit> {
   // Portable: read the opened zip via the core seam; free the previous exhibit's blob URLs before
   // minting the next (the revoke lifecycle — browser-verify owed for RAM peak, ADR-0010).
@@ -587,7 +629,7 @@ export async function loadPublishedExhibit(slug: string): Promise<PublishedExhib
     liveRevoke?.();
     liveRevoke = null;
     const seq = ++liveSeq;
-    const { exhibit, revoke } = await loadPortableExhibit(liveFs, slug);
+    const { exhibit, revoke } = await loadLiveExhibit(liveFs, slug);
     if (seq !== liveSeq) { revoke(); return exhibit; }
     liveRevoke = revoke;
     return exhibit;
