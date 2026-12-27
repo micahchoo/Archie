@@ -135,7 +135,10 @@ export function createAssetUrls(deps: AssetUrlDeps) {
       if (!obj || !name) { revokeMaster(); s.masterReady = true; return; }
       // Already in the slot for THIS exhibit — no re-mint. Bump the token so any older in-flight mint
       // (from a switch this call cancels) drops its result instead of clobbering the settled slot.
-      if (slotMatches(slug, obj) && s.masterUrl) { ++mintSeq; s.masterReady = true; return; }
+      // A slot with a null URL is settled too: the file is missing. The caller's $effect runs again when
+      // the slot changes, so a retry here would repeat without end. Opening another object, or the
+      // exhibit again, clears the slot and so tries again.
+      if (slotMatches(slug, obj)) { ++mintSeq; s.masterReady = true; return; }
       const seq = ++mintSeq;
       s.masterReady = false;
       let url: string | null = null;
@@ -184,6 +187,7 @@ export function createAssetUrls(deps: AssetUrlDeps) {
 
     /** Free every blob: URL and reset — leaving an exhibit (backToLibrary) or deleting the loaded one. */
     revokeAll(): void {
+      ++mintSeq; // a read still running is released when it lands, not kept
       revokeThumbs();
       revokeMaster();
     },

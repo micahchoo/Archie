@@ -145,6 +145,29 @@ describe("asset-urls — an in-flight mint never clobbers a settled slot", () =>
     expect(a.sourceReadyFor("s", o2)).toBe(true);
   });
 
+  it("a read that lands after revokeAll is released, not kept", async () => {
+    const { deps, live, pending, mk } = deferredDeps();
+    const a = createAssetUrls(deps);
+    const o = asset("o1", "a");
+    const p = a.ensureMaster("s", o);
+    a.revokeAll(); // back to the library while the read is still running
+    const late = mk();
+    pending[0]!(late); await p;
+    expect(live.size).toBe(0);
+    expect(a.sourceReadyFor("s", o)).toBe(false);
+  });
+
+  it("a read that lands after resolveThumbs still commits — opening an exhibit runs both at once", async () => {
+    const { deps, pending, mk } = deferredDeps();
+    const a = createAssetUrls(deps);
+    const o = asset("o1", "a");
+    const p = a.ensureMaster("s", o);
+    await a.resolveThumbs("s", []); // nothing re-runs ensureMaster, so dropping the read would stick on "Loading…"
+    const u = mk();
+    pending[0]!(u); await p;
+    expect(a.canvasSource("s", o)).toBe(u);
+  });
+
   it("seedMaster (an import mid-mint) invalidates the in-flight mint — the seed survives", async () => {
     const { deps, live, pending, mk } = deferredDeps();
     const a = createAssetUrls(deps);
@@ -184,6 +207,51 @@ describe("asset-urls — AV native URL (Phase 4, Archie-623e)", () => {
     const a = createAssetUrls({ ...deps, resolveNativeAv: async () => null }); // web: no native URL
     await a.ensureMaster("s", asset("v1", "clip.mp4", "video"));
     expect(a.canvasSource("s", asset("v1", "clip.mp4", "video"))).toMatch(/^m:s\/clip\.mp4/); // blob fallback
+  });
+});
+
+describe("asset-urls — a master whose file is missing", () => {
+  /** A store whose masters can be absent. `asked` lists every read; `present` holds the readable names. */
+  function missingDeps() {
+    const { deps } = makeDeps(new Set(["s/a", "s/b"]));
+    const present = new Set<string>(["b"]);
+    const asked: string[] = [];
+    const readMaster: AssetUrlDeps["readMaster"] = async (slug, name) => {
+      asked.push(name);
+      return present.has(name) ? deps.readMaster(slug, name) : null;
+    };
+    return { a: createAssetUrls({ ...deps, readMaster }), present, asked };
+  }
+  const o1 = asset("o1", "a"), o2 = asset("o2", "b");
+
+  it("is asked for once, however often the same object is ensured", async () => {
+    const { a, asked } = missingDeps();
+    await a.ensureMaster("s", o1);
+    await a.ensureMaster("s", o1);
+    expect(asked).toEqual(["a"]);
+    expect(a.sourceReadyFor("s", o1)).toBe(true); // the canvas mounts and shows the failure, not "Loading…"
+    expect(a.canvasSource("s", o1)).toBe("/assets/a");
+  });
+
+  it.each([
+    ["another object was opened", async (a: ReturnType<typeof createAssetUrls>) => { await a.ensureMaster("s", o2); }],
+    ["the exhibit was opened again", async (a: ReturnType<typeof createAssetUrls>) => { await a.resolveThumbs("s", [o1, o2]); }],
+    ["the library was opened", async (a: ReturnType<typeof createAssetUrls>) => { a.revokeAll(); }],
+  ])("is read again when its file is back and %s", async (_when, leave) => {
+    const { a, present } = missingDeps();
+    await a.ensureMaster("s", o1);
+    present.add("a");
+    await leave(a);
+    await a.ensureMaster("s", o1);
+    expect(a.canvasSource("s", o1)).toMatch(/^m:s\/a#/);
+  });
+
+  it("shows a master that an import seeds for the same object", async () => {
+    const { a } = missingDeps();
+    await a.ensureMaster("s", o1);
+    a.seedMaster("s", "o1", "blob:imported");
+    await a.ensureMaster("s", o1);
+    expect(a.canvasSource("s", o1)).toBe("blob:imported");
   });
 });
 
