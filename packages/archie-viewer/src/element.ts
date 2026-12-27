@@ -70,6 +70,8 @@ type View =
   | { kind: "reader"; exhibit: PortableExhibit; object: AObject; section?: number };
 
 const MEDIA_FAILURE = "Couldn't load this media item.";
+/** The controls that a view builds again when they are used. */
+const REBUILT = ["data-act", "data-section", "data-reading", "data-note"];
 const OFFLINE_SRC = "This viewer is offline and can't fetch a library from a URL.";
 /** The Viewer's sentence for the same fault (apps/viewer ExhibitView.svelte). */
 const partialHtml = (exhibit: PortableExhibit): string =>
@@ -208,9 +210,12 @@ export class ArchieViewerElement extends HTMLElement {
   #loadAbort = new AbortController();
   #navigation = new AbortController();
   #asideSeq = 0;
+  /** Selector of the control that had the keyboard when its pane was taken down. */
+  #held: string | null = null;
 
   /** Every destination owns cancellation and teardown, including gallery and failed addresses. */
   #beginNavigation(): AbortSignal {
+    this.#holdFocus();
     this.#navigation.abort();
     this.#navigation = new AbortController();
     this.#teardownSurface();
@@ -503,6 +508,7 @@ export class ArchieViewerElement extends HTMLElement {
         onRebuild: () => {
           const v = this.#view;
           if (v.kind !== "reader") return;
+          this.#holdFocus();
           this.#chrome?.destroy();
           this.#chrome = null;
           void this.#mountAside(v.exhibit, v.object, v.section);
@@ -692,6 +698,7 @@ export class ArchieViewerElement extends HTMLElement {
         onactivate: (i) => void this.#openNarrativeSection(exhibit, i),
         onindex: () => { this.#leaveReader({ kind: "exhibit", exhibit }); },
       });
+      this.#returnFocus();
       return;
     }
 
@@ -734,6 +741,7 @@ export class ArchieViewerElement extends HTMLElement {
       onoverview: () => { this.#leaveReader({ kind: "exhibit", exhibit }); },
     });
     if (this.#selected !== null) this.#chrome.setSelected(this.#selected);
+    this.#returnFocus();
   }
 
   /** Go to a found note that is on the open object, with the surface as it is. False = it has to be opened:
@@ -746,6 +754,25 @@ export class ArchieViewerElement extends HTMLElement {
     }
     this.#openNote(found.selectId);
     return true;
+  }
+
+  /** A step or a Reading builds its own control again, and the browser then drops the keyboard to the page. */
+  #holdFocus(): void {
+    if (this.#view.kind !== "reader") return;
+    const focused = this.#root.activeElement;
+    const key = REBUILT.find((name) => focused?.hasAttribute(name));
+    if (key) this.#held = `[${key}="${CSS.escape(focused!.getAttribute(key)!)}"]`;
+  }
+
+  #returnFocus(): void {
+    const held = this.#held;
+    this.#held = null;
+    const active = (this.getRootNode() as Document | ShadowRoot).activeElement;
+    if (!held || (active && active !== document.body)) return; // the visitor went elsewhere meanwhile
+    const control = this.#root.querySelector<HTMLButtonElement>(held);
+    // At the last one, Next is disabled: the way back is beside it.
+    const next = control?.disabled ? control.parentElement!.querySelector<HTMLElement>("button:enabled") : control;
+    next?.focus({ preventScroll: true });
   }
 
   /** Switch the visible Reading layer without tearing down the canvas (the legend is a radio). The
@@ -792,6 +819,7 @@ export class ArchieViewerElement extends HTMLElement {
     if (object && !isAv && v.kind === "reader" && v.object.id === object.id && this.#surface && !this.#surface.failed) {
       this.#view = { kind: "reader", exhibit, object, section: index };
       if (s.start) this.#surface.fitRegion(withXywhHead(s.start));
+      this.#holdFocus();
       this.#narrative?.destroy();
       this.#narrative = null;
       await this.#mountAside(exhibit, object, index);
@@ -912,6 +940,7 @@ export class ArchieViewerElement extends HTMLElement {
 
   // --- RENDER: plain DOM into the shadow root (donor markup, no Svelte) -------------------------
   #setView(view: View): void {
+    if (view.kind !== "reader") this.#held = null;
     this.#view = view;
     this.#render();
   }

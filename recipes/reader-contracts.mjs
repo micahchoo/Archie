@@ -512,6 +512,51 @@ export async function runReaderContracts() {
       });
       assert.deepEqual(await look(), plain);
     });
+    await cases("a step or a change of Reading by keyboard leaves the keyboard on that control", async page => {
+      const { answer } = await slowPlate(page);
+      answer();
+      await mount(page);
+      await page.evaluate(() => { document.body.style.paddingTop = "1500px"; });
+      /** Press Enter on `from`, and wait until the keyboard is on `to`. The page must not move for it. */
+      const press = async (from, to, landed) => {
+        const at = await page.evaluate(from => {
+          el.shadowRoot.querySelector(from).focus({ preventScroll: true });
+          return scrollY;
+        }, from);
+        await page.keyboard.press("Enter");
+        await page.locator(`archie-viewer ${landed}`).waitFor();
+        await page.waitForFunction(to => el.shadowRoot.activeElement?.matches(to), to, { timeout: 3000 })
+          .catch(() => assert.fail(`${from} to ${landed}: the keyboard is not on ${to}`));
+        assert.equal(await page.evaluate(() => scrollY), at, "the page stays where it is");
+      };
+      const section = n => `[data-section="${n}"][aria-current="true"]`;
+      const next = '[data-act="next-section"]', prev = '[data-act="prev-section"]';
+      await target(page, "#/slow/s/near");
+      await page.locator(`archie-viewer ${section(0)}`).waitFor();
+      await press(next, next, section(1)); // on the same item
+      await press(next, prev, section(2)); // on another item, and the last: Next is disabled
+      await press(prev, prev, section(1));
+      await press(prev, next, section(0));
+      await press('[data-section="2"]', section(2), section(2));
+
+      const object = n => `.rc-pos:text("Object ${n} of 3")`;
+      await target(page, "#/long/o/page");
+      await page.locator(`archie-viewer ${object(1)}`).waitFor();
+      await press('[data-act="next"]', '[data-act="next"]', object(2));
+      await press('[data-act="next"]', '[data-act="prev"]', object(3));
+      await press('[data-act="prev"]', '[data-act="prev"]', object(2));
+
+      for (const [slug, item, reading] of [["slow", "plate", "layer"], ["contracts", "audio", "cipher"]]) { // a recording is opened again with its Reading
+        await target(page, `#/${slug}/o/${item}`);
+        await page.locator(`archie-viewer .topbar .title`, { hasText: new RegExp(item, "i") }).waitFor();
+        await page.locator('archie-viewer [data-reading="' + reading + '"]').waitFor();
+        for (const id of [reading, ""]) {
+          const radio = `[data-reading="${id}"]`;
+          await press(radio, radio, `${radio}[aria-checked="true"]`);
+        }
+      }
+    });
+
     await cases("the section and the Reading that are open can be seen in their own lists", async page => {
       const { answer } = await slowPlate(page);
       answer();
@@ -611,7 +656,7 @@ export async function runReaderContracts() {
       await notice.waitFor({ state: "detached" });
       assert.equal(await loading.count(), 0);
     });
-    console.log(`reader contracts: ${passed}/24 passed`);
+    console.log(`reader contracts: ${passed}/25 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
