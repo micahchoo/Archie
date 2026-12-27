@@ -227,7 +227,14 @@ export function createPublishFlows(deps: PublishDeps) {
   // IIIF). Browser-only (OffscreenCanvas) — injected into publishLibrary so render-core stays platform-free.
   // Returns null (→ single image, unchanged) for small images or an undecodable blob.
   // `TILE_MIN_EDGE` is imported from the probe — ONE definition in the repo (archive-probe.ts).
-  const tileObject = async (_slug: string, name: string, bytes: ArrayBuffer | Blob) => {
+  // Sound and video return before the read: `createImageBitmap` rejects them, but only after the whole
+  // file is in memory. Without a `mediaType`, the file name must agree with the declared `format`: an
+  // imported library can call a large image "video/mp4", and the Viewer refuses that image untiled.
+  // For the same reason, never decide from the stored width/height.
+  const isAv = (name: string, o: AObject): boolean => o.mediaType === "sound" || o.mediaType === "video"
+    || [assetMime(name, o.format), assetMime(name)].every((mime) => /^(audio|video)\//.test(mime));
+  const tileObject = async (_slug: string, name: string, bytes: ArrayBuffer | Blob, o: AObject) => {
+    if (isAv(name, o)) return null;
     let bmp: ImageBitmap;
     let blob: Blob;
     let mime = "image/jpeg";
@@ -480,6 +487,10 @@ export function createPublishFlows(deps: PublishDeps) {
     // What the author is told, one entry per FILE. The module counters cannot say it: they count reads, so
     // an image and its thumbnail are two, and a second projection running at once resets them.
     const kept = new Map<string, TierFallbackReason>();
+    // Published files this run re-encoded to WebP: at most WEB_TIER.maxDim, so never large enough to tile.
+    // False = an encode of that file failed and its original shipped; it stays false when two objects share
+    // the file. It lives in the run because the same name can carry the original in the next one.
+    const reencoded = new Map<string, boolean>();
     const read = (source: (slug: string, name: string) => Promise<Blob | null>, report: boolean) => async (slug: string, published: string): Promise<Blob | null> => {
       const stored = proj.stored.get(slug)?.get(published) ?? published;
       const src = await source(slug, stored);
@@ -490,8 +501,15 @@ export function createPublishFlows(deps: PublishDeps) {
       // Always through `applyTier`, including for a passthrough: a passthrough the tier was FORCED
       // into (no encoder for a type it owns) is a counted degradation, and short-circuiting here
       // would be exactly the silent fallback this engine is not allowed to have.
-      return applyTier(src, tierDecision(srcMime, tier, caps), enc, report ? (reason) => kept.set(`${slug}/${stored}`, reason) : undefined);
+      const decision = tierDecision(srcMime, tier, caps);
+      let fell = false;
+      const out = await applyTier(src, decision, enc, (reason) => { fell = true; if (report) kept.set(`${slug}/${stored}`, reason); });
+      const key = `${slug}/${published}`;
+      if (report && decision.action === "image-webp") reencoded.set(key, !fell && reencoded.get(key) !== false);
+      return out;
     };
+    const tileUnlessReencoded: typeof tileObject = async (slug, name, bytes, o) =>
+      reencoded.get(`${slug}/${name}`) ? null : tileObject(slug, name, bytes, o);
     // SELECTOR RESCALE (Archie-4b0a). The projection already knows, per object, how far the pixel
     // space moved — that report was the ticket's evidence that the web tier misplaced every note.
     // Handing it to `publishLibrary` as `scaleSelectors` is what turns the report into the fix: the
@@ -505,7 +523,7 @@ export function createPublishFlows(deps: PublishDeps) {
     const scales = new Map<string, SelectorScale>();
     for (const r of proj.rescaled) scales.set(`${r.slug} ${r.objectId}`, selectorScaleOf(r));
     const scaleSelectors = (slug: string, objectId: string): SelectorScale | null => scales.get(`${slug} ${objectId}`) ?? null;
-    return { library: proj.library, rescaled: proj.rescaled, scaleSelectors, getAsset: read(readAssetBlob, true), getThumbnail: read(readThumbBytes, false), tierFallbackReasons: () => tally(kept.values()) };
+    return { library: proj.library, rescaled: proj.rescaled, scaleSelectors, getAsset: read(readAssetBlob, true), getThumbnail: read(readThumbBytes, false), tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()) };
   }
 
   // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
@@ -519,7 +537,7 @@ export function createPublishFlows(deps: PublishDeps) {
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     const fs = new MemoryFilesystem();
     const run = await tierRun(tierFor(tierOverride), deps.buildFullLibrary());
-    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(withViewer ? viewerBundleOpt : {}), ...(withOriginals ? { getOriginal: (slug: string, name: string) => readOriginalBytes(slug, name) } : {}) });
+    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(withViewer ? viewerBundleOpt : {}), ...(withOriginals ? { getOriginal: (slug: string, name: string) => readOriginalBytes(slug, name) } : {}) });
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
     if (incompleteCanvases.length > 0) console.warn(`Publish: ${incompleteCanvases.length} image object(s) publishing with no width/height (IIIF Pres 3 §5.3)`, incompleteCanvases);
     if (missingAssets.length > 0) console.warn(`Publish: ${missingAssets.length} imported image(s) have no stored bytes — they publish as broken references`, missingAssets);
@@ -586,7 +604,7 @@ export function createPublishFlows(deps: PublishDeps) {
   // two byte callbacks come from the caller's `tierRun` so the opts and the library it publishes are
   // built from ONE projection — a `getAsset` from a different run would be handed published names it
   // has no map for and would read straight through, silently un-tiering the bytes.
-  const publishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject, tileRemote, getStructure, ...STATIC_PAGE_OPTS });
+  const publishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure, ...STATIC_PAGE_OPTS });
   // The library a zip export ships: the full build, optionally narrowed to the chosen exhibits (the
   // Publish dialog's working-copy chooser). Filtering AFTER buildFullLibrary keeps the template
   // exclusion and every mapper in one place; a cite into an omitted exhibit degrades to plain text
