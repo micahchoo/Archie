@@ -101,6 +101,8 @@ export interface PublishMachineDeps {
    *  form is the fallback when the device flow can't run — a fork with no publish engine offers nothing
    *  to press). `| undefined` explicit for the same live-getter reason as `checkRepoExists` above. */
   onpublish?: ((target: GitHubTarget, opts: { includeOriginals: boolean }, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>) | undefined;
+  /** The repository that this library was last published to with a token, to fill the token form. */
+  tokenRepo?: { owner: string; repo: string } | null;
   /** Live gate wired by the view: true when a `block` preflight finding refuses the publish (render-core's
    *  blocksPublish is the single definition — this is its wiring, not a second predicate written here).
    *  Optional: unwired, no preflight gate. `| undefined` explicit for the same live-getter reason. */
@@ -220,6 +222,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     // error, AND close (the token-secret lifecycle). It is distinct from the device-flow session token
     // above and never read into any copy, preview, or persisted target (Q-12).
     advanced: {
+      library: string | null; // the library that the names are for; null = the form was never filled
       owner: string; // the author's GitHub login (bare name)
       repo: string; // the repository name (bare name)
       branch: string; // which branch to publish onto ("gh-pages" default)
@@ -254,6 +257,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     recheckSaysOff: false,
     openUrlFailed: false,
     advanced: {
+      library: null,
       owner: "",
       repo: "",
       branch: "gh-pages",
@@ -305,6 +309,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
    *  state that itself transitions, to the plain start-again sentinel. A result stays only for the library
    *  that it is of. */
   function open(): void {
+    fillTokenForm();
     s.openUrlFailed = false; // click-scoped feedback — a reopen never shows a stale "couldn't open" note
     const isResult = s.state === "success" || s.state === "manual-pages" || s.state === "error";
     if (isResumableState(s.state) && !(isResult && isOtherLibrary())) {
@@ -319,6 +324,12 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     s.recheckSaysOff = false;
     if (deps.initialSession) s.session = deps.initialSession;
     startAgain();
+  }
+  /** The names that a person typed stay between visits, but only for the library that they typed them for. */
+  function fillTokenForm(): void {
+    if (s.advanced.library === deps.library.id) return;
+    const { owner = "", repo = "" } = deps.tokenRepo ?? {};
+    Object.assign(s.advanced, { library: deps.library.id, owner, repo, branch: "gh-pages", includeOriginals: false });
   }
   function startAgain(): void {
     s.library = deps.library.id;

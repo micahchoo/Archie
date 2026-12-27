@@ -70,7 +70,7 @@
   // The LIGHT home store — deliberately not read through `deployProps`, which is null until the lazy
   // deploy bundle loads. Routing on that would show an author who HAS a home the first-run setup for
   // as long as the import takes. `deploy/remembered.ts` exists to be readable without that bundle.
-  import { rememberedTarget, forgetTarget } from "./deploy/remembered.js";
+  import { rememberedTarget, forgetTarget, tokenRepo } from "./deploy/remembered.js";
   import { folderSinkSupported } from "./folder-backend.js";
 
   let {
@@ -231,6 +231,7 @@
     get deviceFlowAvailable() { return deviceFlowAvailable; },
     get library() { return library; },
     get remembered() { return library.id ? rememberedTarget(library.id) : null; },
+    get tokenRepo() { return library.id ? tokenRepo(library.id) : null; },
     get initialSession() { return initialSession; },
     get signIn() { return signIn ?? (async () => { throw { kind: "device-flow-disabled", message: "GitHub sign-in isn't available in this build." }; }); },
     get persistSession() { return persistSession ?? (async () => false); },

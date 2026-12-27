@@ -18,6 +18,7 @@ import { folderSinkSupported, pickFolderBinding } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
+import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import { openLibraryId } from "./open-library.js";
 import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists } from "./store.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
@@ -192,12 +193,13 @@ export function createPublishFlows(deps: PublishDeps) {
     // cost instead of letting the author discover it at publish time.
     videoTell: "",
   });
-  // The no-originals projection from openPublish, reused by the push. It is only sound for a push at the
-  // same base AND tier (Archie-19c5 / Archie-3504 / Archie-4b0a): `openPublish` runs before the author has
-  // typed a repo name, so its tree is projected at whatever `publishBase()` knew then (relative, for a
-  // first-ever publish), and the author can still change the quality after it. Reusing it at another base
-  // ships every id on the wrong origin; at another tier, 2400px WebP under an "archival" publish.
-  let cachedSite: { base: string; tier: QualityTier; projected: Awaited<ReturnType<typeof projectSite>> } | null = null;
+  // The no-originals projection from openPublish, reused by the push, which waits for it if it is still being
+  // built. It is only sound for a push at the same base AND tier (Archie-19c5 / Archie-3504 / Archie-4b0a):
+  // the author can still type another repo or change the quality after it. Reusing it at another base ships
+  // every id on the wrong origin; at another tier, 2400px WebP under an "archival" publish. An import that is
+  // still running can add images while the form is open, so the tree must be of the library as it is now, too.
+  let cachedSite: { base: string; tier: QualityTier; library: string; projected: ReturnType<typeof projectSite> } | null = null;
+  const libraryNow = () => JSON.stringify(deps.buildFullLibrary());
   // Counts the runs that report to the author. `openPublish` leaves one in the background, and it may report
   // only while it is the latest: otherwise it would put an older library, or another run's findings, back.
   let reportingRuns = 0;
@@ -587,6 +589,10 @@ export function createPublishFlows(deps: PublishDeps) {
     return { library: proj.library, rescaled: proj.rescaled, scaleSelectors, getAsset: read(readAssetBlob, true), getThumbnail: read(readThumbBytes, false), tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), failedSteps: () => failedSteps };
   }
 
+  /** A publish aims at the site of the library that was open when it began. The tree can hold the one opened since. */
+  function assertStillOpen(library: string | null): void {
+    if (openLibraryId() !== library) throw new Error("Nothing was published, because you opened another library before this one was ready.");
+  }
   // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
   // uses — different sink. withOriginals (opt-in) re-projects with preserved source files included.
   async function projectSite(withOriginals: boolean, tier: QualityTier, baseOverride?: string, asSite = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks }> {
@@ -601,8 +607,7 @@ export function createPublishFlows(deps: PublishDeps) {
     const run = await tierRun(tier, deps.buildFullLibrary());
     const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: async (slug: string, name: string) => (await readOriginalBlob(slug, name))?.arrayBuffer() ?? null } : {}) });
     await assertLibraryStays(); // before anything is sent
-    // The address is of the library that was open at the start. The tree can hold the one opened since.
-    if (openLibraryId() !== library) throw new Error("Nothing was published, because you opened another library before this one was ready.");
+    assertStillOpen(library);
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
     if (incompleteCanvases.length > 0) console.warn(`Publish: ${incompleteCanvases.length} image object(s) publishing with no width/height (IIIF Pres 3 §5.3)`, incompleteCanvases);
     if (missingAssets.length > 0) console.warn(`Publish: ${missingAssets.length} imported image(s) have no stored bytes — they publish as broken references`, missingAssets);
@@ -635,28 +640,29 @@ export function createPublishFlows(deps: PublishDeps) {
   }
   // Flatten the projected tree to the path→FileContent map the git-trees push consumes.
   //
-  // The cache is keyed on the BASE it was projected at, not merely on existence (Archie-19c5). The
-  // ordering is the whole point: `openPublish` bakes a tree the moment the author enters the GitHub
-  // step — before any owner/repo is typed — so on a first-ever publish that tree is relative. The push
-  // then knows its destination (`pagesUrlFor(owner, repo)`, a pure function of owner+repo) and passes
-  // it here; a base that disagrees with the cached one re-projects rather than shipping stale ids.
-  // Same-base pushes (a repeat publish, or a library that had already deployed) still reuse the warm
-  // tree, so the cache keeps doing the job it was added for.
+  // The cache is keyed on the BASE it was projected at, not merely on existence (Archie-19c5). `openPublish`
+  // starts a tree the moment the author enters the GitHub step, at the repo that this library was last
+  // published to with a token. A first publish has none, so that tree is relative. The push knows its
+  // destination (`pagesUrlFor(owner, repo)`) and passes it here; a base that disagrees with the cached one
+  // re-projects rather than shipping stale ids.
   async function collectSiteFiles(withOriginals = false, baseOverride?: string) {
     const base = baseFor(baseOverride);
     const tier = chosenTier();
+    const opened = openLibraryId();
+    const library = libraryNow();
     reportingRuns++;
-    let projected = !withOriginals && cachedSite?.base === base && cachedSite.tier === tier ? cachedSite.projected : null;
+    const early = !withOriginals && cachedSite?.base === base && cachedSite.tier === tier && cachedSite.library === library ? cachedSite.projected : null;
+    let projected = await early?.catch(() => null); // logged where it began; this build then shows its own failure
+    assertStillOpen(opened);
     if (!projected) {
       projected = await projectSite(withOriginals, tier, base, true);
       // Only the no-originals tree is the shareable one openPublish caches; an originals projection is
       // a one-off (opt-in, rare) and must not become the tree a later plain push reuses.
       //
       // Caching the push's own projection matters because a retry is the common case (a bad token, a
-      // taken repo name) and re-projecting re-tiles every large image. It is safe for the same reason
-      // openPublish's cache is: the Publish surface is a modal, scrimmed dialog, so the library cannot
-      // be edited between the projection and the push.
-      if (!withOriginals) cachedSite = { base, tier, projected };
+      // taken repo name) and re-projecting re-tiles every large image. Notes cannot change in between: the
+      // Publish surface is a modal, scrimmed dialog.
+      if (!withOriginals) cachedSite = { base, tier, library, projected: Promise.resolve(projected) };
     }
     return collectFiles(await (await assertPublishable(projected)).root());
   }
@@ -1000,8 +1006,12 @@ export function createPublishFlows(deps: PublishDeps) {
      *  deploy already does (`deploy-flows.svelte.ts` computes the same URL before it stages). Without
      *  this the push shipped whatever `openPublish` had cached before the author typed a repo name.
      *  (Archie-19c5 / Archie-3504.) */
-    publish: async (target: GitHubTarget, opts?: { includeOriginals?: boolean }, onProgress?: (p: PublishProgress) => void) =>
-      publishToGitHub(await collectSiteFiles(opts?.includeOriginals ?? false, pagesUrlFor(target.owner, target.repo)), target, onProgress),
+    async publish(target: GitHubTarget, opts?: { includeOriginals?: boolean }, onProgress?: (p: PublishProgress) => void) {
+      const library = openLibrarySiteId(); // another library can be opened before the push ends
+      const result = await publishToGitHub(await collectSiteFiles(opts?.includeOriginals ?? false, pagesUrlFor(target.owner, target.repo)), target, onProgress);
+      rememberTokenRepo(library, target);
+      return result;
+    },
     /** The projected static-site tree for the desktop one-motion deploy (Task 13). The SAME projection
      *  (media tiling / baked thumbnails) every other sink uses — deploy-flows flattens it into one git
      *  pack, so it never has to duplicate the browser-only tiling closures. Flushes the current exhibit
@@ -1032,26 +1042,24 @@ export function createPublishFlows(deps: PublishDeps) {
       s.tierFallbacks = 0;
       s.tierFallbackReasons = {};
       s.preflight = [];
-      cachedSite = null;
       const run = ++reportingRuns;
-      // The base the destination is NOT yet known at — see `collectSiteFiles`. Captured here so the
-      // cache carries what it was projected at, rather than being reused for any base at all. The
-      // tier is captured for the same reason and at the same moment: the author may change it on the
-      // surface after this warm projection has already run.
-      const warmBase = baseFor();
-      const warmTier = chosenTier();
-      void projectSite(false, warmTier, warmBase, true).then((projected) => {
+      // The repo that the form is filled with, so that the push finds this tree ready. The author can still
+      // type another one, or change the tier: see `collectSiteFiles`.
+      const repo = tokenRepo(openLibrarySiteId());
+      const base = repo ? pagesUrlFor(repo.owner, repo.repo) : baseFor();
+      const tier = chosenTier();
+      const early = projectSite(false, tier, base, true);
+      cachedSite = { base, tier, library: libraryNow(), projected: early };
+      void early.then((projected) => {
         if (run !== reportingRuns) return;
-        cachedSite = { base: warmBase, tier: warmTier, projected };
         const { fs, ...advisories } = projected;
         Object.assign(s, advisories);
         // Preflight walks the BUILT tree, so it can only run once the projection lands — same
         // reactive fill-in as the advisories above (the wizard is already on screen by then).
         void runPreflight(fs).then((p) => { if (run === reportingRuns) s.preflight = p; });
       }).catch((e) => {
-        // A projection failure here degrades to "no cached tree yet" — collectSiteFiles() re-projects on
-        // demand at actual publish time, so this is a lost warm cache, not a lost publish. Log rather
-        // than swallow silently (this is now a fire-and-forget promise with no caller to report to).
+        // collectSiteFiles() re-projects at actual publish time, so this is a lost early tree, not a lost
+        // publish. Log rather than swallow silently (no caller waits for this promise).
         console.error("Publish: background site projection failed", e);
       });
       return true;

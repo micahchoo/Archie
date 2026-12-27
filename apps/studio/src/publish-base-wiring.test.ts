@@ -28,6 +28,8 @@ const h = vi.hoisted(() => ({
   bases: [] as (string | undefined)[],
   /** The flattened file map the GitHub push was handed. */
   pushed: null as Record<string, FileContent> | null,
+  /** The next build stops here until it is released. */
+  heldBuild: null as Promise<void> | null,
   /** The eagerly-built zip filesystem, captured from the (mocked) disk save. */
   zipFs: null as ZipFilesystem | null,
 }));
@@ -36,8 +38,9 @@ vi.mock("@render/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@render/core")>();
   return {
     ...actual,
-    publishLibrary: (...args: Parameters<typeof actual.publishLibrary>) => {
+    publishLibrary: async (...args: Parameters<typeof actual.publishLibrary>) => {
       h.bases.push(args[3]?.baseUrl);
+      await h.heldBuild;
       return actual.publishLibrary(...args);
     },
     publishToGitHub: async (files: Record<string, FileContent>) => {
@@ -63,7 +66,10 @@ vi.mock("./binding.js", async (importOriginal) => ({
 }));
 
 import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
+import { openLibrarySiteId, publishBaseFor } from "./deploy/remembered.js";
 import { publishDeps } from "./fake-publish-deps.js";
+import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
 
 const SLUG = "voynich";
 const library: Library = {
@@ -80,7 +86,7 @@ const library: Library = {
 /** A library that has NEVER deployed — `publishBaseFor` returns `""`, i.e. relative ids. */
 const deps = (over: Partial<PublishDeps> = {}) => publishDeps(() => library, over);
 
-const TARGET: GitHubTarget = { owner: "micahchoo", repo: "test", branch: "gh-pages", token: "tok" };
+const TARGET: GitHubTarget = { owner: "micahchoo", repo: "test", branch: "gh-pages", token: "ghp_secret" };
 const PAGES = "https://micahchoo.github.io/test/";
 
 /** Every text file in a built tree, as one string per path — what a `grep` of the artifact sees. */
@@ -96,7 +102,11 @@ async function treeText(root: FsDirectory): Promise<Record<string, string>> {
   return textOf(await collectFiles(root));
 }
 
+let stored: Map<string, string>;
 beforeEach(() => {
+  stored = stubLocalStorage();
+  forgetLibraryForTests();
+  h.heldBuild = null;
   h.bases = [];
   h.pushed = null;
   h.zipFs = null;
@@ -144,6 +154,96 @@ describe("the publish base is the DESTINATION's, resolved before the tree is pro
     await flows.publish(TARGET);
 
     expect(h.bases).toEqual(["", PAGES]); // the second push re-used the tree the first one built
+  });
+});
+
+describe("a republish with a token builds the site once", () => {
+  const OTHER = "https://micahchoo.github.io/other/";
+  /** Studio after a reload, with this library published to TARGET before. */
+  async function publishedBefore() {
+    const studio = () => createPublishFlows(deps({ publishBase: () => publishBaseFor(openLibrarySiteId()) })); // as App.svelte
+    await studio().publish(TARGET);
+    h.bases = [];
+    h.pushed = null;
+    return studio();
+  }
+  const manifestId = async () => JSON.parse((await textOf(h.pushed!))[`${SLUG}/manifest.json`]!).id;
+
+  it("the build that opening the form starts is the one that is pushed, also when the click comes before it ends", async () => {
+    const flows = await publishedBefore();
+    let release!: () => void;
+    h.heldBuild = new Promise<void>((r) => { release = r; });
+    await flows.openPublish();
+    await vi.waitFor(() => expect(h.bases).toEqual([PAGES]));
+    const push = flows.publish(TARGET);
+    await new Promise((r) => setTimeout(r, 20));
+    release();
+    await push;
+    expect(h.bases).toEqual([PAGES]);
+    expect(await manifestId()).toBe(`${PAGES}${SLUG}/manifest.json`);
+  });
+
+  it("another repo builds again, at its own address", async () => {
+    const flows = await publishedBefore();
+    await flows.openPublish();
+    await flows.publish({ ...TARGET, repo: "other" });
+    expect(h.bases).toEqual([PAGES, OTHER]);
+    expect(await manifestId()).toBe(`${OTHER}${SLUG}/manifest.json`);
+  });
+
+  it("an image that an import added while the form was open is published too", async () => {
+    await publishedBefore();
+    let now = library;
+    const flows = createPublishFlows(publishDeps(() => now));
+    await flows.openPublish();
+    await vi.waitFor(() => expect(h.bases).toEqual([PAGES]));
+    now = { ...library, exhibits: [{ ...library.exhibits[0]!, objects: [...library.exhibits[0]!.objects, { id: asObjectId("o2"), source: "https://img.example/late.jpg", label: "late", width: 9, height: 9 }] }] };
+    await flows.publish(TARGET);
+    expect((await textOf(h.pushed!))[`${SLUG}/manifest.json`]).toContain("late.jpg");
+  });
+
+  it("an early build that failed is built again at the click", async () => {
+    const flows = await publishedBefore();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.heldBuild = Promise.reject(new Error("a read failed"));
+    h.heldBuild.catch(() => {});
+    await flows.openPublish();
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
+    h.heldBuild = null;
+    await flows.publish(TARGET);
+    expect(h.bases).toEqual([PAGES, PAGES]);
+    vi.restoreAllMocks();
+  });
+
+  it("a folder save after it still has relative ids", async () => {
+    const flows = await publishedBefore();
+    const fs = new MemoryFilesystem();
+    await flows.writeToFolder(fs);
+    expect(h.bases).toEqual([""]);
+    expect(JSON.parse((await treeText(await fs.root()))[`${SLUG}/manifest.json`]!).id).toBe(`${SLUG}/manifest.json`);
+  });
+
+  it("another library does not start at that repo, and the token is not stored", async () => {
+    const flows = await publishedBefore();
+    expect([...stored.values()].join()).not.toContain(TARGET.token);
+    openedLibrary("lib-b");
+    await flows.openPublish();
+    await vi.waitFor(() => expect(h.bases).toEqual([""]));
+  });
+
+  it("a library opened during the early build is not pushed to the repo of the one before", async () => {
+    const flows = await publishedBefore();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let release!: () => void;
+    h.heldBuild = new Promise<void>((r) => { release = r; });
+    await flows.openPublish();
+    const push = flows.publish(TARGET);
+    await vi.waitFor(() => expect(h.bases).toEqual([PAGES]));
+    openedLibrary("lib-b");
+    release();
+    await expect(push).rejects.toThrow("you opened another library");
+    expect(h.pushed).toBeNull();
+    vi.restoreAllMocks();
   });
 });
 

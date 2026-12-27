@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/path", () => ({ appDataDir: async () => "/data", sep: (
 vi.mock("@tauri-apps/plugin-fs", () => ({ mkdir: async () => {}, remove: async () => {}, readDir: async () => [], writeFile: async () => {} }));
 
 import { createDeployFlows } from "./deploy/deploy-flows.svelte.js";
-import { openLibrarySiteId, publishBaseFor, rememberedTarget } from "./deploy/remembered.js";
+import { openLibrarySiteId, publishBaseFor, rememberedTarget, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import { replaceCtx } from "./fake-ingest-context.js";
 import { publishDeps } from "./fake-publish-deps.js";
 import { createIngestFlows } from "./ingest-flows.js";
@@ -62,6 +62,7 @@ function publishSurface() {
   return createPublishMachine({
     isTauriEnv: true, deviceFlowAvailable: true, library, initialSession: session,
     get remembered() { return home(); },
+    get tokenRepo() { return tokenRepo(openLibrarySiteId()); },
     signIn: async () => session, persistSession: async () => true, signOut: async () => {}, deploy: deployToPages,
     openUrl: async () => {}, copy: async () => {},
   });
@@ -159,4 +160,20 @@ it("a library opened while the last one is being built is not published in its p
   }));
   await expect(flows.projectSiteFs(SITE_A)).rejects.toThrow("you opened another library");
   await flows.projectSiteFs(SITE_A);
+});
+
+it("the token form is filled with the repo of the open library, and with nothing for another one", async () => {
+  await start();
+  rememberTokenRepo(openLibrarySiteId(), { owner: "alice", repo: "site-a" });
+  const m = publishSurface();
+  const names = () => { m.open(); return [m.advOwner, m.advRepo]; };
+  expect(names()).toEqual(["alice", "site-a"]);
+  m.advRepo = "site-c";
+  expect(names(), "what was typed was lost at the next visit").toEqual(["alice", "site-c"]);
+
+  await openAnother();
+  expect(names()).toEqual(["", ""]);
+  await start();
+  await removeOldLibraries();
+  expect([...store.values()].join()).not.toContain("site-a");
 });
