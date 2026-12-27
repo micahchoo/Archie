@@ -114,6 +114,12 @@ jobs:
       - name: Build the packaged desktop binary
         run: pnpm exec tauri build --debug --no-bundle
 
+      # The publish code can overwrite a live site, and only these tests drive it. After the build, so that
+      # the compiled dependencies are there already.
+      - name: Run the Rust tests
+        run: cargo test --locked --lib
+        working-directory: src-tauri
+
       - name: Boot it and assert the library it wrote
         run: ./scripts/desktop-boot.sh
 

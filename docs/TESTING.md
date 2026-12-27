@@ -15,6 +15,7 @@ Run `pnpm typecheck`, `pnpm test` and `pnpm build` for every change. Then pick t
 | A Studio file that is gone after a deploy | `scripts/missing-part-drive.mjs` on built output. The dev server never raises `vite:preloadError`. |
 | Worker startup | `scripts/perf/worker-smoke.mjs`. Both worker pools fall back to serial work without an error. |
 | Desktop filesystem | `fs/conformance.ts` and `tauri.test.ts`. See also [desktop development](../src-tauri/README.md). |
+| Desktop shell in Rust (publish, sign-in, video) | `cargo test --lib` in `src-tauri`. The Desktop workflow runs it when desktop files change. |
 | Scale (about 70 objects) | `.github/workflows/scale-check.yml`, run by hand. |
 
 A timing-sensitive check that passes once proves little. Run it several times.
