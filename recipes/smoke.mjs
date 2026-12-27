@@ -136,6 +136,53 @@ function auditOwnSource() {
   };
 }
 
+/** A silent WAV of this many seconds: 8,000 samples a second, one byte each. */
+function silence(seconds) {
+  const rate = 8000, wav = Buffer.alloc(44 + rate * seconds, 128);
+  wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34);
+  wav.write("data", 36); wav.writeUInt32LE(rate * seconds, 40);
+  return wav;
+}
+
+/** Answer for every server but ours. The sample exhibits point at live IIIF services, and Yale's sometimes
+ *  never answers: no picture, so no marks, and a red gate for a fault that is not in this repo. Each image
+ *  gets its real size from the manifests and one flat picture, a recording is silence, and anything else
+ *  outside is refused. */
+async function serveRemoteImages(page, base) {
+  const published = `${base}/apps/viewer/public/published`;
+  const sizes = new Map();
+  for (const { slug } of (await (await fetch(`${published}/exhibits.json`)).json()).exhibits) {
+    for (const canvas of (await (await fetch(`${published}/${slug}/manifest.json`)).json()).items) {
+      sizes.set(canvas.items[0].items[0].body.id, { width: canvas.width, height: canvas.height });
+    }
+  }
+  const headers = { "access-control-allow-origin": "*" };
+  const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#8a7a5c"/></svg>';
+  const recording = silence(180);
+  await page.route((url) => url.origin !== base && url.protocol.startsWith("http"), (route) => {
+    const url = route.request().url();
+    if (url.endsWith("/info.json")) {
+      const id = url.slice(0, -"/info.json".length);
+      const size = sizes.get(id);
+      return size ? route.fulfill({ headers, json: {
+        "@context": "http://iiif.io/api/image/2/context.json", "@id": id, protocol: "http://iiif.io/api/image",
+        profile: ["http://iiif.io/api/image/2/level2.json"], tiles: [{ width: 512, scaleFactors: [1, 2, 4, 8, 16] }], ...size,
+      } }) : route.abort();
+    }
+    if (route.request().resourceType() === "media") {
+      const from = Number(/bytes=(\d+)/.exec(route.request().headers().range ?? "")?.[1] ?? 0); // a seek asks for a part
+      return route.fulfill({ status: 206, contentType: "audio/wav", body: recording.subarray(from), headers: {
+        ...headers, "accept-ranges": "bytes", "content-range": `bytes ${from}-${recording.length - 1}/${recording.length}`,
+      } });
+    }
+    return route.request().resourceType() === "image" || /\/default\.(jpg|png|webp)$/.test(url)
+      ? route.fulfill({ headers, contentType: "image/svg+xml", body: picture })
+      : route.abort();
+  });
+}
+
 async function main() {
   await runReaderContracts();
   // FIRST, before any browser cost: the gate's own bookkeeping. A suite whose coverage list has
@@ -156,6 +203,7 @@ async function main() {
   const browser = await chromium.launch({ headless: true, args });
 
   const page = await browser.newPage();
+  await serveRemoteImages(page, base);
   const pageErrors = [];
   const consoleErrors = [];
   page.on("pageerror", (err) => pageErrors.push(err.message || String(err)));
@@ -170,8 +218,7 @@ async function main() {
   // /recipes/screenshots/assets/o1-e1-embed.png` — and nothing was watching for it, because a
   // missing image degrades to a blank box rather than an error.
   //
-  // Same-origin only, and only under the served root: the seed exhibits load folios from remote IIIF
-  // services this drive has no control over, and a Yale outage must not read as an Archie regression.
+  // Same-origin only: serveRemoteImages answers for every other server.
   const notFound = [];
   page.on("response", (res) => {
     if (res.status() !== 404) return;
@@ -675,24 +722,30 @@ async function main() {
       // base), so "every mark is the reading's colour" would be the WRONG assertion: it would demand a
       // regression. The claim that matters is a transition — the reading's hue is absent from the
       // canvas before, present after, and every other mark is the base colour, not a third thing.
-      const readMarks = (colour, baseColour) => page.evaluate(([c, bc]) => {
-        const s = document.querySelector("archie-viewer").shadowRoot;
-        const resolve = (hex) => {
-          const probe = document.createElement("span");
-          probe.style.color = hex;
-          document.body.appendChild(probe);
-          const v = getComputedStyle(probe).color;
-          probe.remove();
-          return v;
-        };
-        const svgs = [...s.querySelectorAll('svg[id^="archie-region-"]')];
-        return {
-          want: resolve(c),
-          wantBase: resolve(bc),
-          colours: svgs.map((v) => v.style.color).filter(Boolean),
-          widths: svgs.map((v) => v.firstElementChild?.getAttribute("stroke-width")).filter(Boolean),
-        };
-      }, [colour, baseColour]);
+      // The marks come with the picture, and the pane does not wait for the picture. So wait for a mark: no
+      // marks yet would read as "wrong colour" after a step, and as "colour absent" before a pick.
+      const readMarks = async (colour, baseColour) => {
+        await page.waitForFunction(() => !!document.querySelector("archie-viewer").shadowRoot
+          .querySelector('svg[id^="archie-region-"]'), { timeout: 20000, polling: 100 }).catch(() => {});
+        return page.evaluate(([c, bc]) => {
+          const s = document.querySelector("archie-viewer").shadowRoot;
+          const resolve = (hex) => {
+            const probe = document.createElement("span");
+            probe.style.color = hex;
+            document.body.appendChild(probe);
+            const v = getComputedStyle(probe).color;
+            probe.remove();
+            return v;
+          };
+          const svgs = [...s.querySelectorAll('svg[id^="archie-region-"]')];
+          return {
+            want: resolve(c),
+            wantBase: resolve(bc),
+            colours: svgs.map((v) => v.style.color).filter(Boolean),
+            widths: svgs.map((v) => v.firstElementChild?.getAttribute("stroke-width")).filter(Boolean),
+          };
+        }, [colour, baseColour]);
+      };
 
       const firstReading = truth.readingsHere[0];
       // reader-chrome.ts BASE_MARK_COLOUR — the one constant the legend's General swatch and the canvas
