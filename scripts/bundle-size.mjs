@@ -73,7 +73,7 @@ function distGzKB(dir) {
 // packages/archie-viewer/build.mjs walks esbuild's metafile for `kind === "import-statement"`.
 // Returns null when a dist has no manifest; the check treats null-where-a-baseline-exists as a
 // FAILURE, because dropping `build.manifest` would otherwise silently retire this gate. The walk
-// lives in scripts/lib/eager-closure.mjs so `node --test scripts/lib/*.test.mjs` (CI's unit-scripts
+// lives in scripts/lib/eager-closure.mjs so `node --test scripts/lib/*.test.mjs` (CI's unit
 // job) can assert the lazy boundary directly, without a real dist.
 
 const appBundles = [];

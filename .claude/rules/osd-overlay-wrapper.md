@@ -89,7 +89,7 @@ This bug class is **pure hit-testing**, and every cheap way of testing it report
 | real driven `page.mouse.click()` at the same point | **fails** |
 
 jsdom has no layout, so it cannot hit-test at all. Only a driven pointer sequence against the BUILT
-bundle in a real browser can catch it — which is what `embed-smoke` now asserts (three checks:
-wrappers are `none`, `elementFromPoint` returns the geometry rather than a `div`, and a real click
+bundle in a real browser can catch it — which is what `recipes/smoke.mjs` asserts in the
+`browser-gates` CI job (three checks: wrappers are `none`, `elementFromPoint` returns the geometry rather than a `div`, and a real click
 opens the note). Proven red-green. Don't replace those with a synthetic-click test; it would pass
 against the broken code.

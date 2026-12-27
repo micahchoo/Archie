@@ -9,7 +9,7 @@ Run `pnpm typecheck`, `pnpm test` and `pnpm build` for every change. Then pick t
 | Clicks in the embed | `recipes/smoke.mjs` in real Chromium. A synthetic `.click()` passes even when the viewer overlay swallows a real click. |
 | Embed bundle size | `packages/archie-viewer/build.mjs --check`. Read `eagerGzKB`, not only the totals. |
 | Navigation and hit-testing | `apps/studio/e2e` and `apps/viewer/e2e` (CI jobs `e2e-studio` and `e2e-viewer`). |
-| Publish output | `node scripts/export-fidelity.mjs` (CI job `export-fidelity`). |
+| Publish output | `node scripts/export-fidelity.mjs` (CI job `browser-gates`). |
 | Publish speed | `scripts/perf/publishrun.mjs`, end to end. A benchmark of one step can mislead by 10x. |
 | Reader payload | `scripts/perf/readerrun.mjs --check` against `reader-budget.json`. |
 | Worker startup | `scripts/perf/worker-smoke.mjs`. Both worker pools fall back to serial work without an error. |

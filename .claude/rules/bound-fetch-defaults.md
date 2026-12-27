@@ -43,6 +43,6 @@ and any injectable-fetch seam is one refactor away from it.
   bind-by-convention only — its call site is a bare variable call (receiver `undefined`, which
   browsers permit), so a brand-check test stays green even unbound; it goes red only if a refactor
   object-stores it, which is exactly when the bind matters.
-- CI's `embed-smoke` job (checks.yml) is the end-to-end enforcement: it builds the bundle from
-  current source and drives it in real Chromium. Don't remove it because "the unit suites cover it" —
+- The embed smoke step in CI's `browser-gates` job (checks.yml) is the end-to-end enforcement: it
+  builds the bundle from current source and drives it in real Chromium. Don't remove it because "the unit suites cover it" —
   they can't.
