@@ -459,13 +459,13 @@ async function writeTilePyramid(filesDir: FsDirectory, tiles: Map<string, Blob>)
 async function removeIfExists(dir: FsDirectory, name: string): Promise<void> {
   try { await dir.remove(name); } catch (e) { if (!isNotFound(e)) throw e; }
 }
-/** `{slug}/section-prose.json`: section id → authored prose, for the sections whose published prose had its
- *  `archie:` cites rewritten. Absent when there are none, and in trees published before it existed. */
-const SECTION_PROSE_FILE = "section-prose.json";
+/** `{slug}/section-prose.json`: section id → authored prose. Written from 25 to 27 December 2026 only; the
+ *  Range's `archie:prose` replaced it. It is still read, and the next write of the exhibit removes it. */
+const OLD_SECTION_PROSE_FILE = "section-prose.json";
 /** Everything publishLibrary writes directly inside `{slug}/`, besides the `{name}_files` pyramids. */
 const EXHIBIT_ENTRIES = new Set([
   "annotations", "assets", "assets-original", "assets-thumb", "canvas", "index.html", "readings.json",
-  SECTION_PROSE_FILE, "structure",
+  OLD_SECTION_PROSE_FILE, "structure",
 ]);
 /** Delete a published exhibit, and only that. The tree can sit in a folder the user picked, where a
  *  directory of their own may share the slug, and this delete cannot be undone. So a directory with no
@@ -879,9 +879,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     }) };
     // Resolve in-body `archie:` cites in SECTION prose, on a COPY for the manifest: the in-memory working
     // model keeps its raw refs. The Range summary carries the REWRITTEN prose, so the authored text goes
-    // to a sidecar that loadLibrary reads back; notes get the same from their history pages. Broken refs
-    // degrade to plain text and report under the section id (no logicalId).
-    const authoredProse: Record<string, string> = {};
+    // beside it as `archie:prose`, which loadLibrary reads back; notes get the same from their history pages.
+    // Broken refs degrade to plain text and report under the section id (no logicalId).
+    const authoredProse = new Map<string, string>();
     if (manifestExhibit.sections?.some((s) => s.prose?.includes("archie:"))) {
       manifestExhibit = {
         ...manifestExhibit,
@@ -890,7 +890,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           const { md, broken } = rewriteArchieLinks(s.prose, rw);
           for (const t of broken) brokenLinks.push({ exhibitSlug: exhibit.slug, logicalId: s.id, target: t });
           if (md === s.prose) return s;
-          authoredProse[s.id] = s.prose;
+          authoredProse.set(s.id, s.prose);
           return { ...s, prose: md };
         }),
       };
@@ -923,7 +923,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // off a placeholder or blob: origin. The per-canvas loop COLLECTS the inline content keyed by page id
     // into `embeds`; `embedHeadsIntoManifest` folds them in afterward as a pure transform (no in-place
     // mutation of the manifest — the byte contract is pinned by publish/voynich-readings.test.ts).
-    const bareManifest = toManifest(manifestExhibit, { baseUrl });
+    const bareManifest = toManifest(manifestExhibit, { baseUrl, authoredProse });
     for (const ic of findCanvasesMissingDimensions(bareManifest)) {
       incompleteCanvases.push({ exhibitSlug: exhibit.slug, canvasId: ic.canvasId, label: ic.label });
     }
@@ -991,8 +991,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       // registry behind makes readExhibitTree treat deleted readings as current.
       await removeIfExists(exDir, "readings.json");
     }
-    if (Object.keys(authoredProse).length > 0) await writeJson(exDir, SECTION_PROSE_FILE, authoredProse);
-    else await removeIfExists(exDir, SECTION_PROSE_FILE);
     // Narrative spine as a WADM AnnotationCollection (ADR-0017): each Section ALSO serialized as a
     // `supplementing` annotation, so pure-WADM/IIIF annotation tools (which read AnnotationPages, NOT IIIF
     // Ranges) can consume the narrative. The Range in structures[] stays canonical — Archie reads that — and
@@ -1057,6 +1055,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // Fold the collected inline content into the manifest (pure transform), then write it.
     const manifest = embedHeadsIntoManifest(bareManifest, embeds);
     await writeJson(exDir, "manifest.json", manifest);
+    // After the manifest: until that has landed, this file may be the only copy of the authored text.
+    await removeIfExists(exDir, OLD_SECTION_PROSE_FILE);
 
     // CLOSING INVARIANT (Archie-19d7): no asset ref in the manifest we just wrote may point at a file
     // that is not in the tree. Runs at the END of the exhibit write, over the finished projection, which
@@ -1280,6 +1280,25 @@ async function linkedOriginals(objects: AObject[], exDir: FsDirectory): Promise<
   }));
 }
 
+/** Prose without the targets of its links. Publishing changes nothing else in it. */
+const withoutLinkTargets = (md: string): string => md.replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1");
+
+/** The sections with their prose as the author wrote it. */
+async function authoredSections(src: JsonSource, slug: string, manifest: IIIFManifest): Promise<Section[]> {
+  const sections = sectionsFromManifest(manifest);
+  const authored = (manifest.structures ?? []).map((r): unknown => r["archie:prose"]); // in the order of `sections`
+  const old = sections.some((s, i) => s.prose !== undefined && authored[i] === undefined)
+    ? await src.getOptional<Record<string, unknown>>(`${slug}/${OLD_SECTION_PROSE_FILE}`)
+    : null;
+  return sections.map((s, i) => {
+    const inManifest = authored[i], inOldFile = old?.[s.id];
+    if (typeof inManifest === "string") return { ...s, prose: inManifest };
+    // An Archie older than that file changed the manifest only, so the file can hold text that was replaced.
+    if (typeof inOldFile !== "string" || s.prose === undefined) return s;
+    return withoutLinkTargets(inOldFile) === withoutLinkTargets(s.prose) ? { ...s, prose: inOldFile } : s;
+  });
+}
+
 /**
  * Inverse of publishLibrary: reconstruct the Library + per-exhibit logs from a published site
  * tree (exhibits.json + per-exhibit manifest + the history sidecar). Exhibit ids are recovered
@@ -1303,11 +1322,7 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
     // can use the reporting reader on the original filesystem without modifying its bytes.
     if (annotations.corrupt.length > 0) throw new AnnotationsCorruptError(annotations.corrupt, `exhibit "${card.slug}"`);
     logs[card.slug] = annotations.log;
-    const authoredProse = (await src.getOptional<Record<string, string>>(`${card.slug}/${SECTION_PROSE_FILE}`)) ?? {};
-    const sections = sectionsFromManifest(manifest).map((s) => {
-      const prose = authoredProse[s.id];
-      return prose === undefined ? s : { ...s, prose };
-    });
+    const sections = await authoredSections(src, card.slug, manifest);
     const readings = (await src.getOptional<Reading[]>(`${card.slug}/readings.json`)) ?? [];
     exhibits.push({
       id: asExhibitId(card.slug),

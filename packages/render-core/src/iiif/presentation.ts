@@ -99,8 +99,10 @@ export interface IIIFRange {
   id: string;
   type: "Range";
   label: LangMap;
-  /** The Section's narrative prose (carried so the published tree round-trips back to authored Sections). */
+  /** The Section's narrative prose, with its `archie:` cites resolved: what any IIIF viewer shows. */
   summary?: LangMap;
+  /** The prose as the author wrote it. Present only where it differs from `summary`. */
+  "archie:prose"?: string;
   items: Array<{ id: string; type: "Canvas" }>;
   start?: { id: string; type: "Canvas" };
   /** Link to the AnnotationCollection of supplementing annotations for this Range (IIIF Pres 3 §5.4) —

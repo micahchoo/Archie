@@ -65,6 +65,8 @@ import { asObjectId } from "../wadm/brand.js";
 export interface ManifestOptions {
   /** Absolute base for ids, e.g. `https://user.github.io/lib/`. Default "" (relative). */
   baseUrl?: string;
+  /** Section id → the prose as the author wrote it, for the sections whose published prose differs from it. */
+  authoredProse?: ReadonlyMap<string, string>;
 }
 
 function bodyType(media: MediaType | undefined): IIIFContentResource["type"] {
@@ -285,11 +287,13 @@ export function toRanges(exhibit: Exhibit, opts: ManifestOptions = {}): IIIFRang
   return (exhibit.sections ?? []).map((section: Section) => {
     const canvasId = `${manifestBase}/canvas/${section.objectId}`;
     const startId = section.start !== undefined ? `${canvasId}#${section.start}` : canvasId;
+    const authored = opts.authoredProse?.get(section.id);
     return {
       id: `${manifestBase}/range/${section.id}`,
       type: "Range",
       label: langMap(section.title),
       ...(section.prose !== undefined ? { summary: langMap(section.prose) } : {}),
+      ...(authored !== undefined ? { "archie:prose": authored } : {}),
       items: [{ id: canvasId, type: "Canvas" }],
       start: { id: startId, type: "Canvas" },
       supplementary,
@@ -361,7 +365,8 @@ export function sectionsToAnnotationCollection(exhibit: Exhibit, opts: ManifestO
  * Reconstruct narrative Sections from a published manifest's Ranges — the inverse of `toRanges`, so the
  * Viewer reads the narrative spine from the published tree (not from hand-maintained sample-data).
  * Recovers id (from the range IRI), title (label), objectId (canvas IRI), region (`start` #xywh), and
- * prose (`summary`). Round-trip-exact for the fields `toRanges` emits.
+ * prose (`summary`, the published text; `loadLibrary` puts `archie:prose` back for an author).
+ * Round-trip-exact for the fields `toRanges` emits.
  */
 export function sectionsFromManifest(manifest: IIIFManifest): Section[] {
   return (manifest.structures ?? []).map((r) => {
