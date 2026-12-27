@@ -12,7 +12,8 @@ async function folderTimes(page: Page): Promise<Record<string, number>> {
     const out: Record<string, number> = {};
     const walk = async (dir: any, prefix: string) => {
       for await (const [child, handle] of dir.entries()) {
-        if (handle.kind === "directory") await walk(handle, `${prefix}${child}/`);
+        // An autosave can delete a directory while this lists it. It then holds no files.
+        if (handle.kind === "directory") await walk(handle, `${prefix}${child}/`).catch((e) => { if (e.name !== "NotFoundError") throw e; });
         else out[`${prefix}${child}`] = await handle.getFile().then((f: File) => f.lastModified, () => 0); // 0: replaced as we looked
       }
     };
