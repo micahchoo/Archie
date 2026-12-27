@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { buildGitTree, publishToGitHub, pagesUrlFor, ensureRepo, enablePagesFor, GitHubPublishError } from "./ghpages.js";
+import { buildGitTree, publishToGitHub, pagesUrlFor, ensureRepo, enablePagesFor, GitHubPublishError, SiteChangedError } from "./ghpages.js";
 import { collectFiles, type FileContent } from "./snapshot.js";
 import { localBlobShas } from "./push-delta.js";
 import { publishLibrary } from "./site.js";
@@ -318,6 +318,85 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
     // No GET of a commit or tree was attempted — there is no base commit to read one from. (The stub
     // would have thrown "unmocked GET", so this also proves the sequence, not just the count.)
     expect(calls().some(([u]) => String(u).includes("/git/commits/"))).toBe(false);
+  });
+});
+
+describe("publishToGitHub — another publish to the same branch at the same time", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const target = { owner: "alice", repo: "exhibit", token: "github_pat_x" };
+  const publish = (text: string) => publishToGitHub({ "index.json": { text } }, target);
+
+  /** A GitHub that keeps commits and one branch, and refuses what GitHub refuses. Like a browser, it
+   *  answers a repeated GET from its cache unless the request opts out (GitHub sends max-age=60). */
+  function fakeGitHub(tip?: string, opts: { refuseEveryUpdate?: boolean } = {}) {
+    const parents = new Map<string, string[]>(tip ? [[tip, []]] : []);
+    const cached = new Map<string, () => Response>();
+    const state = { tip };
+    const history = (): string[] => {
+      const seen: string[] = [];
+      for (let c = state.tip; c; c = parents.get(c)?.[0]) seen.push(c);
+      return seen;
+    };
+    const respond = (status: number, json: unknown) => () => new Response(JSON.stringify(json), { status });
+    const answer = (path: string, method: string, body: { sha: string; force?: boolean; parents?: string[] }): (() => Response) => {
+      if (method === "GET" && path.startsWith("/git/ref/")) return state.tip ? respond(200, { object: { sha: state.tip } }) : respond(404, {});
+      if (method === "GET" && path.startsWith("/git/commits/")) return respond(200, { tree: { sha: "tree" } });
+      if (method === "GET" && path.startsWith("/git/trees/")) return respond(200, { tree: [], truncated: false });
+      if (method === "GET" && path === "/pages") return respond(200, { source: { branch: "gh-pages" } });
+      if (method === "POST" && path === "/git/trees") return respond(201, { sha: "tree" });
+      if (method === "POST" && path === "/git/commits") {
+        const sha = `commit-${parents.size}`;
+        parents.set(sha, body.parents ?? []);
+        return respond(201, { sha, html_url: sha });
+      }
+      const allowed = method === "POST" ? !state.tip : body.force || parents.get(body.sha)?.includes(state.tip!);
+      if (opts.refuseEveryUpdate || !allowed) return respond(422, { message: "Refused" });
+      state.tip = body.sha;
+      return respond(200, {});
+    };
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      const path = url.split("/repos/alice/exhibit")[1]!;
+      const method = init.method ?? "GET";
+      if (method !== "GET") return answer(path, method, JSON.parse(String(init.body)))();
+      const hit = init.cache === "no-store" ? undefined : cached.get(path);
+      const res = hit ?? answer(path, method, { sha: "" });
+      cached.set(path, res);
+      return res();
+    });
+    return { state, history };
+  }
+
+  it.each([["an existing site", "old-publish"], ["a first publish", undefined]])(
+    "%s: one lands, the other is told, and publishing again keeps both in the history",
+    async (_case, tip) => {
+      const github = fakeGitHub(tip);
+      const results = await Promise.allSettled([publish("one"), publish("two")]);
+      const landed = results.flatMap((r) => (r.status === "fulfilled" ? [r.value.commitUrl] : []));
+      const refused = results.flatMap((r) => (r.status === "rejected" ? [r.reason as unknown] : []));
+      expect(landed).toHaveLength(1);
+      expect(refused).toEqual([expect.any(SiteChangedError)]);
+      expect((refused[0] as Error).message).toBe("The site changed while you were publishing. Publishing again will replace that version.");
+      expect(github.state.tip).toBe(landed[0]);
+
+      const again = await publish("two");
+      expect(github.history()).toEqual([again.commitUrl, landed[0], ...(tip ? [tip] : [])]);
+    },
+  );
+
+  it("a refusal while the branch has not moved keeps the general message", async () => {
+    fakeGitHub("old-publish", { refuseEveryUpdate: true });
+    const error = await publish("one").catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(SiteChangedError);
+    expect((error as Error).message).toMatch(/^Couldn't publish while updating the published branch\./);
+  });
+
+  it("publishes onto a branch that was rewritten by hand since the last publish", async () => {
+    const github = fakeGitHub("old-publish");
+    await publish("one");
+    github.state.tip = "rewritten-by-hand";
+    const res = await publish("two");
+    expect(github.history()).toEqual([res.commitUrl, "rewritten-by-hand"]);
   });
 });
 
