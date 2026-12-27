@@ -23,7 +23,9 @@ vi.mock("./video-transcode.js", async (original) => ({ ...(await original<typeof
 vi.mock("./video-sidecar-bridge.js", () => ({ transcodeVideoViaTempFile: async (file: Blob) => { const text = await file.text(); h.converted.push(text); return h.convert(text); } }));
 vi.mock("./folder-backend.js", async (original) => ({ ...(await original<typeof import("./folder-backend.js")>()), pickFolderBinding: async () => { const fs = new MemoryFilesystem(); h.outs.push(fs); return { fs, name: "site" }; } }));
 
+import { createConvertedVideos } from "./converted-videos.js";
 import { publishDeps } from "./fake-publish-deps.js";
+import { WEB_TIER_H264 } from "./video-profiles.js";
 import { createPublishFlows } from "./publish-flows.svelte.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { saveAssetFile, saveLibraryMeta, type LibraryMeta } from "./store.js";
@@ -108,16 +110,24 @@ it.each<[string, () => Promise<Blob>]>([
   expect(flows.tierFallbackReasons).toEqual({});
 });
 
+// One after the other: a publish converts its videos at the same time, so there the oldest is a matter of luck.
 it("keeps no more than its limit, and lets the oldest go first", async () => {
+  const kept = createConvertedVideos(2);
+  const converted: string[] = [];
+  const ask = (name: string) => kept.once({ library: "one", slug: "a", name, file: new File(["film"], name, { lastModified: 1 }), target: WEB_TIER_H264 }, async () => {
+    converted.push(name);
+    return { video: new Blob(["W"]), unsure: false };
+  });
+  for (const name of ["o1", "o2", "o3", "o3", "o2", "o1"]) await ask(name);
+  expect(converted).toEqual(["o1", "o2", "o3", "o1"]);
+});
+
+it("publishes every video of a library that is over the limit", async () => {
   await put("o2", "FILM"); await put("o3", "Film");
-  const one = "WEB(film)".length;
-  const { flows } = await studio(meta("o1"), one * 2);
-  await publish(flows);
-  const all = await studio(meta("o1", "o2", "o3"), one * 2);
-  await publish(all.flows);
-  h.converted = [];
-  expect(await publish(all.flows)).toEqual({ "o1.mp4": "WEB(film)", "o2.mp4": "WEB(FILM)", "o3.mp4": "WEB(Film)" });
-  expect(h.converted).toEqual(["film"]);
+  const { flows } = await studio(meta("o1", "o2", "o3"), "WEB(film)".length * 2);
+  const whole = { "o1.mp4": "WEB(film)", "o2.mp4": "WEB(FILM)", "o3.mp4": "WEB(Film)" };
+  expect(await publish(flows)).toEqual(whole);
+  expect(await publish(flows)).toEqual(whole);
 });
 
 it("a video over the limit is not kept, and does not push out the others", async () => {
