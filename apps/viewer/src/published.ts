@@ -136,10 +136,14 @@ export function isPortable(): boolean {
 // deployment simply never finds the store — the probe quietly returns false and the Viewer behaves
 // exactly as before. Live is additive, never load-bearing.
 //
-// The tree holds the text of the library, and for each image only the File that names it on disk. The
-// images are read when an exhibit opens. So Studio can change or remove one in between, and the browser
-// then refuses to read it: `loadLiveExhibit` looks at the store again when that happens.
+// The tree holds the text of the library, and for each image only the File that names it on disk. A
+// full-size image or a video is read when it is shown. So Studio can change or remove one before that, and
+// the browser then refuses to read it: `loadLiveExhibit` looks at the store again when that happens while
+// an exhibit opens. Later it happens only when Studio opens another library, because that removes all the
+// files of the old one: `openExhibitWasReplaced` then says so, and the shell opens the exhibit again.
 let liveFs: MemoryFilesystem | null = null;
+let liveStore: string | null = null; // the directory of the library in `liveFs`
+let openStore: string | null | undefined; // the one of the live exhibit on the screen; undefined = none is
 
 // Archie-f34b: a LIVE (OPFS-fronted) exhibit's gallery cover and wall thumbnails are TREE-RELATIVE
 // refs (`{slug}/assets-thumb/{name}`) into `liveFs`, an in-memory tree that no server hosts. The
@@ -205,7 +209,10 @@ function clearLiveSource(): void {
   liveSlugs = new Set();
 }
 
-type LiveTree = { fs: MemoryFilesystem; slugs: ReadonlySet<string> };
+/** Is the exhibit on the screen from a library that is no longer the stored one? As of the last look at the store. */
+export const openExhibitWasReplaced = (): boolean => liveFs !== null && openStore !== undefined && openStore !== liveStore;
+
+type LiveTree = { fs: MemoryFilesystem; slugs: ReadonlySet<string>; store: string | null };
 
 /** The working library as an in-memory published tree. Null when this browser has none; throws when it
  *  cannot be read. */
@@ -225,7 +232,7 @@ async function readLiveTree(): Promise<LiveTree | null> {
   // only; the in-memory tree is read by relative path. (Decoupling these two bases fixed live notes —
   // they were equal-by-coincidence until the published base moved to the real origin.)
   await publishLibrary(fs, working.library, working.getLog, { baseUrl: WORKING_IRI_BASE, getAsset: working.getAsset, getThumbnail: working.getThumbnail });
-  return { fs, slugs: new Set(working.library.exhibits.map((e) => e.slug)) };
+  return { fs, slugs: new Set(working.library.exhibits.map((e) => e.slug)), store: working.store };
 }
 
 /**
@@ -241,6 +248,7 @@ export async function initLiveSource(): Promise<boolean> {
     revokeLiveAssetUrls(); // a re-probe replaces the tree; the old tree's blob URLs are now dead
     liveFs = tree.fs;
     liveSlugs = tree.slugs;
+    liveStore = tree.store;
     console.info(`Archie: live source on — ${liveSlugs.size} local exhibit(s) read from this browser's Studio working store`);
     return true;
   } catch (e) {
@@ -581,6 +589,7 @@ function rememberHostedSchema(marker: { version?: number } | null): void {
 
 /** Read a live exhibit. If an image changed since the probe, look at the store once more and read again. */
 async function loadLiveExhibit(fs: MemoryFilesystem, slug: string): Promise<PortableLoad> {
+  openStore = liveStore;
   try {
     return await loadPortableExhibit(fs, slug);
   } catch (e) {
@@ -590,7 +599,8 @@ async function loadLiveExhibit(fs: MemoryFilesystem, slug: string): Promise<Port
   // An exhibit that left the store is still on the reader's screen, so it opens from the tree we have.
   if (!fresh?.slugs.has(slug)) return loadPortableExhibit(await withoutUnreadable(fs, slug), slug);
   // Keep the cover URLs: the gallery behind this exhibit still shows them.
-  if (liveFs === fs) { liveFs = fresh.fs; liveSlugs = fresh.slugs; }
+  if (liveFs === fs) { liveFs = fresh.fs; liveSlugs = fresh.slugs; liveStore = fresh.store; }
+  openStore = fresh.store;
   return loadPortableExhibit(await withoutUnreadable(fresh.fs, slug), slug);
 }
 
@@ -610,6 +620,7 @@ async function withoutUnreadable(fs: MemoryFilesystem, slug: string): Promise<Me
 }
 
 export async function loadPublishedExhibit(slug: string): Promise<PublishedExhibit> {
+  openStore = undefined;
   // Portable: read the opened zip via the core seam; free the previous exhibit's blob URLs before
   // minting the next (the revoke lifecycle — browser-verify owed for RAM peak, ADR-0010).
   if (portableFs) {

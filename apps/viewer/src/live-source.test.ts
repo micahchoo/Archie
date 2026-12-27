@@ -11,7 +11,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { WORKING_PROJECT, WORKING_IRI_BASE } from "@render/core";
 import { fakeOpfs, fakeOpfsRoot } from "./fake-opfs.js";
-import { initLiveSource, loadGallery, loadPublishedExhibit, isLiveSlug } from "./published.js";
+import { initLiveSource, loadGallery, loadPublishedExhibit, isLiveSlug, openExhibitWasReplaced } from "./published.js";
 
 // Real-looking JPEG magic bytes — a non-zero byte length the blob-URL stub records, so the
 // assertion proves the cover mints over the actual thumbnail bytes, not an empty Blob.
@@ -148,6 +148,17 @@ describe("the images of a live library stay on disk until an exhibit is opened",
     expect(masters(disk.reads).sort()).toEqual([1, 2, 3].map((n) => `${LIB_OLD}/exhibits/mine/assets/${n}.jpg`));
   });
 
+  it("an exhibit reads at most one byte of a full-size image, and all of a thumbnail", async () => {
+    const { disk } = await galleryShown();
+    disk.bytes.clear();
+    await loadPublishedExhibit("mine");
+    for (const n of [1, 2, 3]) {
+      expect(disk.bytes.get(`${LIB_OLD}/exhibits/mine/assets/${n}.jpg`), `image ${n}`).toBeLessThanOrEqual(1);
+      // A copy, so that the grid stays whole when Studio removes the files.
+      expect(disk.bytes.get(`${LIB_OLD}/exhibits/mine/assets-thumb/${n}.jpg`), `thumbnail ${n}`).toBe(`old thumb ${n}`.length);
+    }
+  });
+
   it("an image that was written again after the probe is shown", async () => {
     const { disk } = await galleryShown();
     await disk.write(`${LIB_OLD}/exhibits/mine/assets/2.jpg`, bytes("new 2"));
@@ -192,5 +203,46 @@ describe("the images of a live library stay on disk until an exhibit is opened",
     for (const n of [1, 2]) await disk.remove(`${LIB_OLD}/exhibits/mine/assets/${n}.jpg`);
     expect(await images("mine")).toEqual([dead(1), dead(2), "old 3"]);
     expect(isLiveSlug("mine")).toBe(true); // the gallery on the screen still shows it
+  });
+
+  describe("the open exhibit, after Studio opened another library", () => {
+    async function openedThenReplaced(slug: string) {
+      const { disk } = await galleryShown();
+      await loadPublishedExhibit("mine");
+      for (const [path, body] of Object.entries(library(`${WORKING_PROJECT}/lib-new`, slug, "new"))) await disk.write(path, body);
+      await disk.write(`${WORKING_PROJECT}/id-scheme.json`, pointTo("lib-new"));
+      expect(openExhibitWasReplaced()).toBe(false); // nothing has looked yet
+      expect(await initLiveSource()).toBe(true);
+    }
+
+    it("is known to be of the old library, until it is opened again", async () => {
+      await openedThenReplaced("mine");
+      expect(openExhibitWasReplaced()).toBe(true);
+      expect(await images("mine")).toEqual(["new 1", "new 2", "new 3"]);
+      expect(openExhibitWasReplaced()).toBe(false);
+    });
+
+    it("is known to be of the old library when the new one does not have it", async () => {
+      await openedThenReplaced("other");
+      expect(openExhibitWasReplaced()).toBe(true);
+    });
+
+    it("an edit in the same library does not count", async () => {
+      const { disk } = await galleryShown();
+      await loadPublishedExhibit("mine");
+      await disk.write(`${LIB_OLD}/library.json`, library(LIB_OLD, "mine", "edited")[`${LIB_OLD}/library.json`]!);
+      expect(await initLiveSource()).toBe(true);
+      expect(openExhibitWasReplaced()).toBe(false);
+    });
+
+    it("an exhibit that found the new library while it opened is of the new one", async () => {
+      const { disk } = await galleryShown();
+      for (const [path, body] of Object.entries(library(`${WORKING_PROJECT}/lib-new`, "mine", "new"))) await disk.write(path, body);
+      await disk.write(`${WORKING_PROJECT}/id-scheme.json`, pointTo("lib-new"));
+      for (const n of [1, 2, 3]) await disk.remove(`${LIB_OLD}/exhibits/mine/assets/${n}.jpg`);
+      await loadPublishedExhibit("mine");
+      expect(await initLiveSource()).toBe(true);
+      expect(openExhibitWasReplaced()).toBe(false);
+    });
   });
 });

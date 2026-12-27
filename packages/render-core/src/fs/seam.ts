@@ -51,8 +51,11 @@ export interface FsFile {
    * — a lazy backend's File has no materialized byte storage, so they see NOTHING (silently: an empty
    * blob: URL, a rejected decode, a truncated write — only `slice()` throws loud). To feed such a
    * consumer, MATERIALIZE first: `new Blob([await file.arrayBuffer()])` (the override yields real bytes on
-   * every backend — see publish-flows.svelte.ts `tileObject`). For a blob: URL, read `readable()` and
-   * build a real Blob (asset-store.ts `readAssetUrl`); for native AV playback use `resolveUrl?.()`.
+   * every backend — see publish-flows.svelte.ts `tileObject`). For native AV playback use `resolveUrl?.()`.
+   *
+   * The exception: code that knows its backend is not a lazy one may make a blob: URL from `slice()`, and
+   * then nothing is read into memory. asset-store.ts `blobUrlFrom` (OPFS) and portable.ts `mintAssetBlob`
+   * do that. The price is that the URL is dead once the file under it is changed or removed.
    */
   getFile(): Promise<File>;
   /**
@@ -67,7 +70,7 @@ export interface FsFile {
    * Archie-623e capability (3): ONLY the Tauri backend implements it (`convertFileSrc` → an
    * `asset://…` URL the webview streams from disk with native byte-range seeking, so multi-GB AV
    * plays without reading into heap). Every other backend leaves it undefined; callers MUST fall back
-   * to a blob: URL (`readable()`) when `file.resolveUrl` is absent or resolves to `undefined`.
+   * to a blob: URL when `file.resolveUrl` is absent or resolves to `undefined`.
    */
   resolveUrl?(): Promise<string | undefined>;
 }

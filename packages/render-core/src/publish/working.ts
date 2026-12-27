@@ -264,6 +264,8 @@ export function libraryToWorking(library: Library): WorkingLibraryMeta {
 
 /** A cold-read working library: everything `publishLibrary` needs to project it. */
 export interface WorkingLibrary {
+  /** The directory that holds it (library-dir.ts). Another name later means that another library was opened. */
+  store: string | null;
   /** The persisted structure as written (templates included). */
   meta: WorkingLibraryMeta;
   /** The publishable projection (templates excluded unless `includeTemplates`). */
@@ -343,5 +345,5 @@ export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryO
     if (file === null) return null; // no baked thumbnail for this asset — publishLibrary drops the ref
     return file.getFile();
   };
-  return { meta, library, logs, getLog: (id) => logs[id] ?? [], getAsset, getThumbnail };
+  return { store, meta, library, logs, getLog: (id) => logs[id] ?? [], getAsset, getThumbnail };
 }

@@ -45,6 +45,8 @@ async function dirAt(mem: MemoryFilesystem, parts: string[]): Promise<FsDirector
 /** The files behind the fake handles. A test can change them, and can see which ones were read. */
 class FakeDisk {
   readonly reads: string[] = [];
+  /** How many bytes of each file went into memory. */
+  readonly bytes = new Map<string, number>();
   private readonly versions = new Map<string, number>();
   constructor(readonly mem: MemoryFilesystem) {}
 
@@ -67,15 +69,16 @@ class SnapshotFile extends File {
     super([bytes], name);
     this.version = disk.version(path);
   }
-  private check(): void {
+  private read(size: number): void {
     if (this.disk.version(this.path) !== this.version) throw new DOMException("The file changed after it was opened", "NotReadableError");
     this.disk.reads.push(this.path);
+    this.disk.bytes.set(this.path, (this.disk.bytes.get(this.path) ?? 0) + size);
   }
-  override async arrayBuffer(): Promise<ArrayBuffer> { this.check(); return super.arrayBuffer(); }
-  override slice(start?: number, end?: number): Blob {
-    const part = super.slice(start, end);
+  override async arrayBuffer(): Promise<ArrayBuffer> { this.read(this.size); return super.arrayBuffer(); }
+  override slice(start?: number, end?: number, type?: string): Blob {
+    const part = super.slice(start, end, type);
     const read = part.arrayBuffer.bind(part);
-    part.arrayBuffer = async () => { this.check(); return read(); };
+    part.arrayBuffer = async () => { this.read(part.size); return read(); };
     return part;
   }
 }
