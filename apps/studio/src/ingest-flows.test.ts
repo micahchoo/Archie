@@ -195,6 +195,18 @@ describe("importing a manifest the dialog already previewed", () => {
       expect(fetch).not.toHaveBeenCalled();
     });
 
+    it(`${name} ends by saying what the manifest holds and the exhibit does not`, async () => {
+      const { ctx } = makeCtx();
+      const said = vi.spyOn(ctx, "setImportNote");
+      if (name === "addManifestToExhibit") await ctx.newExhibit("Mine");
+      stubSingleFetch({ ...served, items: [...served.items, { type: "Canvas", items: [] }] });
+      await run(createIngestFlows(ctx));
+      expect(said).toHaveBeenCalledWith("Added 1 media item. Left out: 1 canvas with nothing Archie can show.", "problem");
+      said.mockClear();
+      await run(createIngestFlows(ctx), structuredClone(previewed));
+      expect(said).not.toHaveBeenCalled();
+    });
+
     it(`${name} fetches when no plan is given`, async () => {
       expect(await importWith()).toEqual(["Served page"]);
       expect(fetch).toHaveBeenCalledTimes(1);
@@ -395,13 +407,15 @@ describe("newExhibitsFromCollection — plan cache (PLAN §5)", () => {
     const { ctx, exhibits } = makeCtx();
     const flows = createIngestFlows(ctx);
     const spy = stubManifestPool({ "https://x/m2": { label: "M2", delay: 5 } }); // ONLY m2 is fetchable
+    const leftOut = { canvases: 2, extras: 0, unadjusted: 0, notes: 0, noteLists: 0 };
     const planCache = new Map<string, ManifestPlan>([
-      ["https://x/m1", { title: "Cached M1", objects: [{ source: "https://x/c.jpg", label: "C" }] }],
+      ["https://x/m1", { title: "Cached M1", objects: [{ source: "https://x/c.jpg", label: "C" }], leftOut }],
     ]);
     const selected = [ref("https://x/m1", ["Root"]), ref("https://x/m2", ["Root"])];
     const res = await flows.newExhibitsFromCollection(selected, { planCache });
     expect(exhibits.map((e) => e.title)).toEqual(["Cached M1", "M2"]);
     expect(res.createdSlugs).toEqual(["cached-m1", "m2"]);
+    expect(res.incomplete).toEqual([{ title: "Cached M1", leftOut }]);
     expect(spy.mock.calls.map((c) => c[0])).toEqual(["https://x/m2"]); // m1 never hit the network
   });
 });

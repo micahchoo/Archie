@@ -6,7 +6,8 @@ const manifest = (title: string, image: string) => ({
   type: "Manifest",
   label: { none: [title] },
   items: [{ type: "Canvas", label: { none: ["Page 1"] }, width: 800, height: 600,
-    items: [{ type: "AnnotationPage", items: [{ type: "Annotation", motivation: "painting", body: { type: "Image", id: image } }] }] }],
+    items: [{ type: "AnnotationPage", items: [{ type: "Annotation", motivation: "painting", body: { type: "Image", id: image } }] }] },
+    { type: "Canvas", label: { none: ["Blank page"] }, width: 800, height: 600, items: [] }],
 });
 
 async function openIiif(page: import("@playwright/test").Page) {
@@ -44,6 +45,7 @@ test.describe("FLOW-035 IIIF Collection import", () => {
     await rows.nth(1).getByRole("checkbox").uncheck();
     await expect(page.getByRole("button", { name: "Create 1 exhibit", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "Create 1 exhibit", exact: true }).click();
+    await expect(page.getByText("1 exhibit came in without everything. Left out: 1 canvas with nothing Archie can show.")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: /Selected Member 1 media item/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: /Unselected Member/ })).toHaveCount(0);
   });

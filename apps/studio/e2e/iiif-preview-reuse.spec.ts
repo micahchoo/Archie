@@ -18,7 +18,8 @@ const manifest = (name: string) => ({
   type: "Manifest",
   label: { none: [`Manifest ${name}`] },
   items: [{ id: `${origin}/${name}/c1`, type: "Canvas", label: { none: [`Page of ${name}`] }, width: 800, height: 600,
-    items: [{ type: "AnnotationPage", items: [{ type: "Annotation", motivation: "painting", body: { type: "Image", id: `${origin}/${name}.jpg` } }] }] }],
+    items: [{ type: "AnnotationPage", items: [{ type: "Annotation", motivation: "painting", body: { type: "Image", id: `${origin}/${name}.jpg` } }] }] },
+    ...(name === "gaps" ? [{ id: `${origin}/${name}/c2`, type: "Canvas", width: 800, height: 600, items: [], annotations: [{ type: "AnnotationPage", items: [{ type: "Annotation" }] }] }] : [])],
 });
 
 test.beforeEach(async () => {
@@ -26,7 +27,7 @@ test.beforeEach(async () => {
   server = http.createServer((req, res) => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "cache-control": "no-cache" };
     const name = req.url!.slice(1);
-    if (req.method !== "GET" || !["one", "two"].includes(name)) { res.writeHead(404, headers).end(); return; }
+    if (req.method !== "GET" || !["one", "two", "gaps"].includes(name)) { res.writeHead(404, headers).end(); return; }
     gets[name] = (gets[name] ?? 0) + 1;
     res.writeHead(200, { ...headers, "content-type": "application/json" }).end(JSON.stringify(manifest(name)));
   });
@@ -85,3 +86,15 @@ test("new exhibit: a link edited after its preview imports the new manifest", as
   await expect(mediaItems(page)).not.toContainText("Page of one");
   expect(gets).toEqual({ one: 1, two: 1 });
 });
+
+for (const scope of SCOPES) {
+  test(`${scope}: says what it leaves out, before the import and after it`, async ({ page }) => {
+    const leftOut = "Left out: 1 canvas with nothing Archie can show · 1 note.";
+    await openIiifPath(page, scope);
+    await preview(page, "gaps");
+    await expect(page.getByRole("dialog").getByText(leftOut, { exact: true })).toBeVisible();
+    await create(page);
+    await expect(mediaItems(page)).toContainText("Page of gaps", { timeout: 20_000 });
+    await expect(page.getByText(`Added 1 media item. ${leftOut}`)).toBeVisible();
+  });
+}

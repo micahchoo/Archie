@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyIiifDocument, labelToString, manifestToExhibit, metadataEntriesFromPairs, ManifestImportError } from "./iiif-import.js";
+import { classifyIiifDocument, labelToString, leftOutNote, manifestToExhibit, metadataEntriesFromPairs, ManifestImportError } from "./iiif-import.js";
 
 const P3 = {
   "@context": "https://iiif.io/api/presentation/3/context.json",
@@ -56,8 +56,9 @@ describe("manifestToExhibit — Presentation 3", () => {
   it("imports AV canvases with a mediaType and no dims", () => {
     expect(plan.objects[1]).toEqual({ source: "https://archive.org/download/k/04.mp3", label: "Kryptogramm (sonified)", mediaType: "sound" });
   });
-  it("skips empty canvases", () => {
+  it("skips empty canvases, and counts them", () => {
     expect(plan.objects).toHaveLength(2);
+    expect(plan.leftOut).toEqual({ canvases: 1, extras: 0, unadjusted: 0, notes: 0, noteLists: 0 });
   });
 });
 
@@ -230,5 +231,100 @@ describe("manifestToExhibit — manifest-level descriptive data lands on the pla
     expect(plan2.summary).toBe("A legacy description.");
     expect(plan2.rights).toBe("http://rightsstatements.org/vocab/InC/1.0/");
     expect(plan2.requiredStatement).toEqual({ label: "Attribution", value: "Y University" });
+  });
+});
+
+// Shapes from the IIIF cookbook (https://iiif.io/api/cookbook/recipe/<number>-…/) and Presentation 2.1 §6.
+describe("manifestToExhibit — Choice and SpecificResource bodies", () => {
+  const NONE = { canvases: 0, extras: 0, unadjusted: 0, notes: 0, noteLists: 0 };
+  const service = (name: string, profile = "level1") => [{ id: `https://i.org/${name}`, type: "ImageService3", profile }];
+  const image = (name: string, more = {}) => ({ id: `https://i.org/${name}/full/max/0/default.jpg`, type: "Image", width: 3536, height: 4999, service: service(name), ...more });
+  const canvas = (body: unknown, more = {}) => ({ type: "Canvas", width: 1768, height: 2080, items: [{ type: "AnnotationPage", items: [{ type: "Annotation", motivation: "painting", body }] }], ...more });
+  const plan3 = (...items: unknown[]) => manifestToExhibit({ type: "Manifest", items }, "u");
+  const v2service = { "@context": "http://iiif.io/api/image/2/context.json", "@id": "https://i.org/page1", profile: "http://iiif.io/api/image/2/level2.json" };
+  const plan2 = (resource: unknown, more = {}) => manifestToExhibit({ "@type": "sc:Manifest", sequences: [{ canvases: [{ "@type": "sc:Canvas", width: 1200, height: 1800, images: [{ resource }], ...more }] }] }, "u");
+
+  it("Choice of images: takes the first and counts the rest (recipe 0033)", () => {
+    const plan = plan3(canvas({ type: "Choice", items: [image("natural"), image("xray")] }));
+    expect(plan.objects).toEqual([{ source: "https://i.org/natural", label: "Canvas 1", width: 1768, height: 2080 }]);
+    expect(plan.leftOut).toEqual({ ...NONE, extras: 1 });
+  });
+  it("Choice of audio formats stays a sound (recipe 0434)", () => {
+    const sound = (ext: string) => ({ type: "Sound", id: `https://a.org/x.${ext}` });
+    const plan = plan3({ ...canvas({ type: "Choice", items: [sound("mp3"), sound("flac"), sound("wav")] }), duration: 16 });
+    expect(plan.objects[0]).toMatchObject({ source: "https://a.org/x.mp3", mediaType: "sound", duration: 16 });
+    expect(plan.leftOut).toEqual({ ...NONE, extras: 2 });
+  });
+  it("Choice skips an option it cannot show, and is left out when it has none", () => {
+    const text = { type: "Text", id: "https://a.org/x.pdf" };
+    const plan = plan3(canvas({ type: "Choice", items: [text, image("natural")] }), canvas({ type: "Choice", items: [text] }));
+    expect(plan.objects.map((o) => o.source)).toEqual(["https://i.org/natural"]);
+    expect(plan.leftOut).toEqual({ ...NONE, canvases: 1, extras: 1 });
+  });
+  it("version 2 oa:Choice: takes `default`, not the first `item`; rdf:nil is not an option (P2.1 §6.3)", () => {
+    const img = (n: string) => ({ "@id": `https://i.org/${n}.jpg`, "@type": "dctypes:Image" });
+    const plan = plan2({ "@type": "oa:Choice", item: [img("bw"), "rdf:nil"], default: img("color") });
+    expect(plan.objects[0]!.source).toBe("https://i.org/color.jpg");
+    expect(plan.leftOut).toEqual({ ...NONE, extras: 1 });
+    expect(plan2({ "@type": "oa:Choice", default: "rdf:nil", item: img("fold") }).objects[0]!.source).toBe("https://i.org/fold.jpg");
+  });
+
+  const specific = (more: object, source: unknown = image("news")) => ({ id: "https://i.org/body/b1", type: "SpecificResource", source, ...more });
+  it("SpecificResource region: imports the cropped image, never the body's own id (recipe 0299)", () => {
+    const plan = plan3(canvas(specific({ selector: { type: "ImageApiSelector", region: "1768,2423,1768,2080" } })));
+    expect(plan.objects).toEqual([{ source: "https://i.org/news/1768,2423,1768,2080/max/0/default.jpg", label: "Canvas 1", width: 1768, height: 2080 }]);
+    expect(plan.leftOut).toBeUndefined();
+  });
+  it("SpecificResource rotation (recipe 0040)", () => {
+    expect(plan3(canvas(specific({ selector: { type: "ImageApiSelector", rotation: "90" } }))).objects[0]!.source).toBe("https://i.org/news/full/max/90/default.jpg");
+  });
+  it("SpecificResource without a selector is its source", () => {
+    expect(plan3(canvas(specific({}))).objects[0]!.source).toBe("https://i.org/news");
+    expect(plan3(canvas(specific({}, "https://i.org/plain.jpg"))).objects[0]!.source).toBe("https://i.org/plain.jpg");
+  });
+  it("version 2 SpecificResource: `full` cropped through its service (P2.1 §6.1)", () => {
+    const plan = plan2({ "@id": "https://i.org/page1/50,50,1250,1850/full/0/default.jpg", "@type": "oa:SpecificResource",
+      full: { "@id": "https://i.org/page1/full/full/0/default.jpg", "@type": "dctypes:Image", service: v2service },
+      selector: { "@type": "iiif:ImageApiSelector", region: "50,50,1250,1850" } });
+    expect(plan.objects[0]!.source).toBe("https://i.org/page1/50,50,1250,1850/full/0/default.jpg");
+    expect(plan.leftOut).toBeUndefined();
+  });
+  for (const [why, body] of Object.entries({
+    "a CSS rotation (recipe 0040, css)": specific({ styleClass: "rotated" }),
+    "a selector Archie does not read": specific({ selector: { type: "SvgSelector", value: "<svg/>" } }),
+    "a level 0 service": specific({ selector: { type: "ImageApiSelector", region: "0,0,9,9" } }, image("news", { service: service("news", "level0") })),
+    "a region that is not one": specific({ selector: { type: "ImageApiSelector", region: "../../x" } }),
+    "a #xywh= crop (P2.1 §6.1)": image("news", { id: "https://i.org/n.jpg#xywh=40,50,1200,1800" }),
+  })) {
+    it(`imports the whole image, with its own dimensions, and says so for ${why}`, () => {
+      const plan = plan3(canvas(body));
+      expect(plan.objects[0]).toMatchObject({ source: "https://i.org/news", width: 3536, height: 4999 });
+      expect(plan.leftOut).toEqual({ ...NONE, unadjusted: 1 });
+    });
+  }
+
+  it("counts further layers on a canvas, in one page or several (recipe 0036)", () => {
+    const layered = canvas(image("base"));
+    layered.items[0]!.items.push({ type: "Annotation", motivation: "painting", body: image("miniature") });
+    layered.items.push({ type: "AnnotationPage", items: [{ type: "Annotation", motivation: "painting", body: { type: "TextualBody", value: "Hi" } }] } as never);
+    const plan = plan3(layered);
+    expect(plan.objects.map((o) => o.source)).toEqual(["https://i.org/base"]);
+    expect(plan.leftOut).toEqual({ ...NONE, extras: 2 });
+  });
+  it("counts notes: embedded, linked, on the manifest, and on one option of a Choice (recipes 0266, 0269, 0326)", () => {
+    const page = (n: number) => ({ type: "AnnotationPage", items: Array.from({ length: n }, () => ({ type: "Annotation" })) });
+    const linked = { type: "AnnotationPage", id: "https://i.org/notes.json" };
+    const plan = manifestToExhibit({ type: "Manifest", annotations: [page(1)], items: [
+      canvas(image("a"), { annotations: [page(2), linked] }),
+      canvas({ type: "Choice", items: [image("b"), image("c", { annotations: [page(4)] })] }),
+    ] }, "u");
+    expect(plan.leftOut).toEqual({ ...NONE, extras: 1, notes: 7, noteLists: 1 });
+    expect(plan2({ "@id": "https://i.org/a.jpg", "@type": "dctypes:Image" }, { otherContent: [{ "@id": "https://i.org/list.json", "@type": "sc:AnnotationList" }] }).leftOut).toEqual({ ...NONE, noteLists: 1 });
+  });
+
+  it("leftOutNote names each count, singular and plural, and only what is there", () => {
+    expect(leftOutNote({ ...NONE, canvases: 1, extras: 2, notes: 1, noteLists: 3 }))
+      .toBe("Left out: 1 canvas with nothing Archie can show · 2 other versions or layers of a canvas · 1 note · 3 linked lists of notes or page text.");
+    expect(leftOutNote({ ...NONE, unadjusted: 1 })).toBe("1 item is added whole, without its crop, rotation or time range.");
   });
 });

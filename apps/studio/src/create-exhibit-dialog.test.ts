@@ -398,7 +398,7 @@ describe("skipDetail — the branch the picker uses to show a disclosure vs. not
 
 describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, PLAN §6/§8)", () => {
   const outcome = (o: Partial<CollectionImportOutcome> = {}): CollectionImportOutcome =>
-    ({ createdSlugs: [], skipped: [], cancelled: false, fatal: null, ...o });
+    ({ createdSlugs: [], skipped: [], incomplete: [], cancelled: false, fatal: null, ...o });
 
   it("full success names the count and shows no failures", () => {
     const s = summarizeImport(outcome({ createdSlugs: ["a", "b", "c"] }), 3);
@@ -440,6 +440,18 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
     expect(s.tone).toBe("cancelled");
     expect(s.headline).toBe("Imported 2 of 10 exhibits before cancelling.");
     expect(s.createdCount).toBe(2);
+  });
+
+  it("totals what the created exhibits lack and names them, under the same cap", () => {
+    const one = { canvases: 1, extras: 0, unadjusted: 0, notes: 2, noteLists: 0 };
+    const incomplete = Array.from({ length: 11 }, (_, i) => ({ title: `Book ${i}`, leftOut: one }));
+    const s = summarizeImport(outcome({ createdSlugs: ["a"], incomplete }), 11);
+    expect(s.tone).toBe("success");
+    expect(s.leftOut!.total).toBe("11 exhibits came in without everything. Left out: 11 canvases with nothing Archie can show · 22 notes.");
+    expect(s.leftOut!.lines).toHaveLength(IMPORT_FAILURE_LIST_CAP);
+    expect(s.leftOut!.lines[0]).toBe("Book 0 — Left out: 1 canvas with nothing Archie can show · 2 notes.");
+    expect(s.leftOut!.overflow).toBe(1);
+    expect(summarizeImport(outcome({ createdSlugs: ["a"] }), 1).leftOut).toBeNull();
   });
 
   it("fatal wins over other tones, names what was kept, and still lists the failure", () => {
