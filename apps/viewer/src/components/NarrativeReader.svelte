@@ -100,7 +100,7 @@
     /** V101/V84 (Archie-99b1): report the deepest rung — the active SECTION, plus a selected note if
      *  one is open. V84 is exactly this: the spine had no address, so stepping out and back lost
      *  your place. Raw published note id; the caller owns the address grammar. */
-    onlocus?: (l: { sectionId: string | null; noteId: string | null }) => void;
+    onlocus?: (l: { sectionId: string | null; noteId: string | null; xywh: string | null }) => void;
     /** Section-cite arrival (#/<slug>/s/<id>, ADR-0021 / 4.6): the resolved (in-range) section index to
      *  land the spine on. Takes precedence over a note's owning-section when both are present (an explicit
      *  section cite wins). null = no section cite. */
@@ -312,7 +312,9 @@
   // The section is the narrative's own unit of navigation, so it is the rung here — an object id
   // would be the wrong grain (the spine may revisit one object across several sections).
   $effect(() => {
-    onlocus?.({ sectionId: activeSection?.id ?? null, noteId: surface.selected });
+    // The region rides along only while its own note is the open one (same rule as Reader.svelte).
+    const onRegion = arrivalRegionActive && surface.selected === initialSelected;
+    onlocus?.({ sectionId: activeSection?.id ?? null, noteId: surface.selected, xywh: onRegion ? initialRegion : null });
   });
   const activeObject = $derived.by(() => {
     // A section whose objectId no longer resolves (its object was deleted in Studio without the section

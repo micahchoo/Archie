@@ -374,9 +374,12 @@
   {:then { default: ExhibitView }}
     <!-- Thread the URL-level sub-region/time/section precision (route.ts parses xywh + t + sectionId) so it
          reaches the canvas / MediaPlayer — was dropped here, stranding deep-links at the object's default
-         camera/playhead (Phase 3 / 4.2). The {#key} now folds them in so a same-slug hashchange that only
-         changes the sub-target still remounts ExhibitView onto the new landing. -->
-    {#key `${route.slug}/${route.noteId ?? ""}/${route.objectId ?? ""}/${route.sectionId ?? ""}/${route.xywh ?? ""}/${route.t ?? ""}`}
+         camera/playhead (Phase 3 / 4.2).
+         The key is the arrival, not the address: `sync` assigns a new route for every link followed, and
+         each one must land. Moving inside an exhibit rewrites the address with replaceState and leaves
+         `route` alone, so a key made of the route's parts reads "no change" when the reader follows the
+         same link again from somewhere else. -->
+    {#key route}
       <ExhibitView
         slug={route.slug}
         noteId={route.noteId}
