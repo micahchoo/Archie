@@ -64,6 +64,14 @@ export class GitHubPublishError extends Error {
   }
 }
 
+/** Another publish, or a hand edit, moved the branch after this publish read it. Nothing was replaced. */
+export class SiteChangedError extends GitHubPublishError {
+  constructor(status?: number) {
+    super("The site changed while you were publishing. Publishing again will replace that version.", status);
+    this.name = "SiteChangedError";
+  }
+}
+
 /** GitHub refuses any file over 100 MiB (docs.github.com, "About large files on GitHub"). */
 export const GITHUB_MAX_FILE_BYTES = 100 * 1024 * 1024;
 
@@ -173,6 +181,28 @@ async function readRemoteTree(api: string, headers: Record<string, string>, comm
   }
 }
 
+/** Read the branch's current commit. GitHub lets a browser reuse this answer for a minute, and a stale
+ *  tip would make the next publish build on the wrong parent, so the read always goes to GitHub. */
+const readBranch = (api: string, headers: Record<string, string>, branch: string): Promise<Response> =>
+  fetch(`${api}/git/ref/heads/${branch}`, { headers, cache: "no-store" });
+
+const tipOf = async (res: Response): Promise<string> => (await res.json() as { object: { sha: string } }).object.sha;
+
+/** Point the branch at `commitSha`, only if it still holds `baseSha` (undefined: the branch is new).
+ *  GitHub answers 409 or 422 for a moved branch and for other refusals alike, so read the branch again
+ *  to tell them apart. */
+async function moveBranch(api: string, headers: Record<string, string>, branch: string, baseSha: string | undefined, commitSha: string): Promise<void> {
+  const res = baseSha
+    ? await fetch(`${api}/git/refs/heads/${branch}`, { method: "PATCH", headers, body: JSON.stringify({ sha: commitSha, force: false }) })
+    : await fetch(`${api}/git/refs`, { method: "POST", headers, body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commitSha }) });
+  if (res.ok) return;
+  if (res.status === 409 || res.status === 422) {
+    const now = await readBranch(api, headers, branch).then((r) => (r.ok ? tipOf(r) : baseSha)).catch(() => baseSha);
+    if (now !== baseSha) throw new SiteChangedError(res.status);
+  }
+  throw await ghError(res, "branch update");
+}
+
 /**
  * LEGACY browser-PAT path — do NOT extend. The one-motion desktop deploy uploads via a single git pack
  * push in Rust (`gh_push_tree`), not this per-blob JS engine; see docs/decisions/archie.md Q-13. It
@@ -210,9 +240,9 @@ export async function publishToGitHub(
 
   // 1. base ref -> base commit. A missing branch (404) is fine (fresh branch); other failures are real.
   //    This runs BEFORE the upload now: the base commit's tree is what makes the push incremental.
-  const refRes = await fetch(`${api}/git/ref/heads/${branch}`, { headers });
+  const refRes = await readBranch(api, headers, branch);
   if (!refRes.ok && refRes.status !== 404) throw await ghError(refRes, "branch lookup");
-  const baseCommitSha = refRes.ok ? (await refRes.json() as { object: { sha: string } }).object.sha : undefined;
+  const baseCommitSha = refRes.ok ? await tipOf(refRes) : undefined;
 
   // 2. what does GitHub already have? A fresh branch holds nothing, which is a TRUSTWORTHY empty
   //    index (EMPTY_REMOTE_TREE) — not the same as a listing we failed to read (UNKNOWN_REMOTE_TREE).
@@ -246,11 +276,8 @@ export async function publishToGitHub(
     method: "POST", headers,
     body: JSON.stringify({ message: "Publish via Archie", tree: treeSha, ...(baseCommitSha ? { parents: [baseCommitSha] } : {}) }),
   }, "commit");
-  // 6. point the branch at the new commit (create the ref if the branch is new).
-  await ghJson(baseCommitSha ? `${api}/git/refs/heads/${branch}` : `${api}/git/refs`, {
-    method: baseCommitSha ? "PATCH" : "POST", headers,
-    body: JSON.stringify(baseCommitSha ? { sha: commit.sha, force: true } : { ref: `refs/heads/${branch}`, sha: commit.sha }),
-  }, "branch update");
+  // 6. point the branch at the new commit (create the ref if the branch is new), unless it moved.
+  await moveBranch(api, headers, branch, baseCommitSha, commit.sha);
   // 7. best-effort: enable Pages (deploy-from-branch). The commit ALREADY landed, so a Pages failure
   //    (missing Pages scope, org policy, private-repo entitlement) must NOT fail the publish — report it.
   onProgress?.({ phase: "enabling-pages" });
