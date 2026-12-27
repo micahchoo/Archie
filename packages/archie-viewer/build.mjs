@@ -210,6 +210,15 @@ if (CHECK) rmSync(dirname(singleOut), { recursive: true, force: true });
 
 if (CHECK) {
   let failed = false;
+  // Studio puts the COMMITTED single file into every "One .html file" export, on the web and in the desktop
+  // app, and no release step stands between a merge and that export. So this file must be fresh on main too,
+  // not only at a tag (release-artifact.yml). The build above is the price, and it was already paid.
+  const committed = join(SINGLE_OUTDIR, basename(singleOut));
+  const fresh = existsSync(committed) && readFileSync(committed).equals(singleBytes);
+  failed ||= !fresh;
+  console.log(fresh
+    ? "ok   single-file is what this source builds"
+    : "FAIL single-file is not what this source builds — run `pnpm --filter @render/archie-viewer build && pnpm sync-dist` and commit dist/, packages/archie-viewer/dist/ and packages/archie-viewer/dist-single/");
   for (const [label, { metafile }] of [["embed", result], ["single-file", singleResult]]) {
     const found = drawingInputs(metafile);
     failed ||= found.length > 0;

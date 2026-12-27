@@ -79,10 +79,11 @@ jobs:
 
       # THE COMMITTED EMBED. Before any step that could build it: `sync-dist` would make the two copies
       # equal. These two gates were written, documented (ADR-0019 + README's maintainer TIP) and then run
-      # by NOTHING for a while. They are deliberately scoped to what they prove, and neither asserts dist
-      # is rebuilt from current source: this repo's cadence is periodic batch catch-up (only 2 of 11
-      # archie-viewer src commits ever carried dist), so a rebuild-and-diff gate would have failed 9 of 11
-      # historical commits. Freshness belongs at the release boundary (release-artifact.yml), not here.
+      # by NOTHING for a while. They are deliberately scoped to what they prove, and neither asserts dist/
+      # is rebuilt from current source (dist-single/ is another matter, see the size ratchet): this repo's
+      # cadence is periodic batch catch-up (only 2 of 11 archie-viewer src commits ever carried dist), so a
+      # rebuild-and-diff gate would have failed 9 of 11 historical commits. Freshness belongs at the release
+      # boundary (release-artifact.yml), not here.
       #
       # Root dist/ is a mirror of packages/archie-viewer/dist/ that exists only so jsDelivr's /gh/
       # serving resolves at the repo root. ADR-0019's amendment warns it "can silently diverge".
@@ -93,7 +94,8 @@ jobs:
         run: pnpm sync-dist:check
 
       # Size ratchet on the embeddable bundle. Builds to a temp dir, so it does not touch the
-      # committed artifact.
+      # committed artifact. It also fails when the committed dist-single/ is not what the source builds:
+      # Studio's single-file export ships those bytes from main, with no release in between.
       - name: Embed bundle size ratchet
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm --filter @render/archie-viewer bundle:check
