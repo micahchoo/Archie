@@ -37,6 +37,8 @@ export interface CorruptStructurePage {
  url: string;
  /** The underlying read/parse failure message. */
  reason: string;
+ /** The read itself failed, so the page may be good. Absent = its bytes are damaged, or it is missing. */
+ unread?: true;
 }
 
 /** The outcome of a tolerant structure read: the log reconstructed from every page that DID read,
@@ -76,5 +78,5 @@ export async function readStructureReport(structDir: FsDirectory, store: History
   (page) => sectionRecordsFromPage(page, exhibitId),
   ({ id, url, reason }) => new StructureCorruptError([{ localId: id, url, reason }], "structure index.json"),
  );
- return { log, corrupt: corrupt.map(({ id, url, reason }) => ({ localId: id, url, reason })) };
+ return { log, corrupt: corrupt.map(({ id, ...page }) => ({ localId: id, ...page })) };
 }
