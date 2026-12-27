@@ -36,7 +36,8 @@ import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
 import { escapeHtml, parseRoute, thumbnailCandidates, licenseLabel, metadataRows, validateArchieMarker, withXywhHead, type Filesystem, type ViewerRoute, type ExhibitsJson, type AObject, type PortableExhibit, type RightsFields, type W3CAnnotation } from "@render/core";
 // Type-only (erased): naming the reader's surface costs the eager graph nothing. A VALUE import from
 // either module is the leak — .claude/rules/archie-viewer-eager-closure.md.
-import type { EmbedReaderSurface } from "./reader.js";
+import type { EmbedReader } from "./reader.js";
+import type { NoteCard } from "./note-card.js";
 import type { ReadingLayer } from "./reading-layer.js";
 import type { ReaderChrome } from "./reader-chrome.js";
 import type { NarrativeAside } from "./narrative.js";
@@ -167,7 +168,8 @@ export class ArchieViewerElement extends HTMLElement {
   #root: ShadowRoot;
   #library: LoadedLibrary | null = null;
   #view: View = { kind: "empty" };
-  #surface: EmbedReaderSurface | null = null;
+  /** The image reader, held from before its picture is there (reader.ts EmbedReader). */
+  #surface: EmbedReader | null = null;
   /** The reader's lazy chrome — note list + object nav + reading legend (reader-chrome.ts). */
   #chrome: ReaderChrome | null = null;
   /** The narrative spine's pane, mounted instead of the chrome on a narrative reading (narrative.ts). */
@@ -185,6 +187,10 @@ export class ArchieViewerElement extends HTMLElement {
   #reading: ReadingLayer | null = null;
   /** The AV player surface for a sound/video object — mounted instead of OSD, torn down like #surface. */
   #avSurface: AvPlayerSurface | null = null;
+  /** The note card alone, when neither half above could be mounted (offline, or its script did not arrive). */
+  #textOnly: NoteCard | null = null;
+  /** The open note. The list, the surface and the text arrive in any order: each reads this when it lands. */
+  #selected: string | null = null;
   /** Monotonic load token — a newer load() invalidates an in-flight older one (rapid src changes). */
   #loadSeq = 0;
   #loadAbort = new AbortController();
@@ -544,78 +550,79 @@ export class ArchieViewerElement extends HTMLElement {
     const reading = this.#reading;
     reading?.setObject(object.id, resolved?.readingId);
 
+    // THE TEXT DOES NOT WAIT FOR THE PICTURE, NOR THE PICTURE FOR THE TEXT. The pane needs only what the
+    // exhibit already gave us; an image server can take a minute to answer, or never answer. Both halves
+    // start here, and #mountAside never rejects, so neither can stop the other: when the picture fails,
+    // the pane is still the way out. apps/viewer does the same (render-svelte Canvas.svelte mounts itself,
+    // beside a sidebar that is already there).
+    const isAv = object.mediaType === "sound" || object.mediaType === "video";
+    // An image's cited note is opened by id below. A recording's arrival is the player's (initialSelect).
+    this.#selected = isAv ? null : (resolved?.selectId ?? null);
+    const aside = this.#mountAside(exhibit, object, section);
+
     // MEDIUM BRANCH (ADR-0019 AV): a sound/video object mounts the plain-DOM AV player (native
-    // <audio>/<video> + cue band + note-card), NOT OSD. image (and unknown) → the OSD reader below.
+    // <audio>/<video> + cue band + note-card), NOT OSD. image (and unknown) → the OSD reader.
     // Both paths are LAZY-imported so the gallery bundle ships neither until an object opens.
-    if (object.mediaType === "sound" || object.mediaType === "video") {
-      try {
-        await this.#openAvObject(host, exhibit, object, resolved, signal);
-      } catch (e) {
-        if (!signal.aborted) this.#showMediaFailure(host, object, e);
-      }
-      if (signal.aborted) return;
-      // The AV player owns the canvas half only; navigation and the note list are the reader's, and an
-      // AV object in a 12-object exhibit needs the way out just as much as an image does.
-      await this.#mountAside(exhibit, object, section);
-      return;
-    }
-
-    const annotations = reading?.notes() ?? [];
-
-    // The reader surface owns the note card: reader.ts mounts it into `.reader-note` (handed over as
-    // noteCardHost) and drives it from overlay selection AND openNote. The element's overlay hook is
-    // only the INDEX half (V70's
-    // other direction): a mark clicked on the canvas highlights its row in the list.
-    const onSelect = (id: string | null): void => {
-      this.#chrome?.setSelected(id);
-    };
-
     try {
-      const { openObject } = await import("./reader.js"); // LAZY: OSD weight deferred
-      if (signal.aborted) return;
-      const surface = await openObject(host, {
-        object,
-        annotations,
-        offline: this.offline,
-        signal,
-        onSelect,
-        // V56 canvas half, Phase 7: the reading layer's colour map feeds the mount's style channel —
-        // the STYLE numbers come from render-core's readingMarkerStyle inside reader.ts (the
-        // reading-marks post-pass this replaces drew the same numbers in a second pass). The map is
-        // the layer's, re-bound to this object by setObject above — never the previous object's.
-        markColourOf: (id) => reading?.colourOf(id),
-        // The surface's own note card lives in the reader's note ROW (below the canvas — ADR-0019's
-        // layout row); fall back to the surface host only if the row is somehow absent.
-        noteCardHost: this.#root.querySelector<HTMLElement>(".reader-note") ?? host,
-      });
-      if (signal.aborted) { surface.destroy(); return; }
-      this.#surface = surface;
-      if (resolved) this.#applyFragment(surface, resolved);
+      if (isAv) await this.#openAvObject(host, exhibit, object, resolved, signal);
+      else await this.#openImageObject(host, object, resolved, signal);
     } catch (e) {
       if (signal.aborted) return;
-      // The mount failed (offline-blocked / load error): the surface never mounted, so its card was
-      // never created — the error notice replaces the host content.
       if (e instanceof OfflineRemoteBlockedError) host.innerHTML = `<p class="notice">${escapeHtml(e.message)}</p>`;
       else this.#showMediaFailure(host, object, e);
     }
-    // The reading pane mounts AFTER the canvas so a mount failure still leaves the way out visible.
-    await this.#mountAside(exhibit, object, section);
+    if (!signal.aborted && !this.#surface && !this.#avSurface) await this.#openTextOnly(resolved?.selectId, signal);
+    await aside;
+  }
 
-    // ARRIVING AT A CITED NOTE MUST OPEN IT, not merely frame it.
-    //
-    // `#applyFragment` routes the selectId through `surface.openNote` (select + fit + the surface's
-    // own card), so the body opens with the frame. `setSelected` on its own is a PROGRAMMATIC state
-    // set that deliberately does not re-enter the overlay's `onSelect` (a feedback loop) — that is
-    // why the open is explicit, and why the old pair arrived with an empty note pane.
-    //
-    // Found by the Archie-1820 finder's own smoke assertion, which travels to a hit on another
-    // object: the reader title changed correctly and the card stayed shut. It is NOT a finder bug —
-    // every `selectId` landing had it, so `<archie-viewer target="#/<slug>/a/<id>">`, the whole
-    // cite-ladder note rung, arrived silent too. One fix covers both because both arrive here.
-    //
-    // Placed after #mountAside so the chrome exists to take the row highlight in the same beat; the
-    // card itself is already open (openNote ran inside #applyFragment, before the chrome mounted).
-    if (!signal.aborted && resolved?.selectId) this.#chrome?.setSelected(resolved.selectId);
+  /** The canvas half for an image. Resolves when the picture is open, rejects when it cannot be. */
+  async #openImageObject(host: HTMLElement, object: AObject, resolved: ResolvedTarget | undefined, signal: AbortSignal): Promise<void> {
+    const { mountReader } = await import("./reader.js"); // LAZY: OSD weight deferred
+    if (signal.aborted) return;
+    const reading = this.#reading;
+    const surface = (this.#surface = mountReader(host, {
+      object,
+      // Read AFTER the import: the legend can change the Reading while the script is on its way.
+      annotations: reading?.notes() ?? [],
+      offline: this.offline,
+      signal,
+      // The reader surface owns the note card: reader.ts mounts it into `.reader-note` (handed over as
+      // noteCardHost) and drives it from overlay selection AND openNote. The element's overlay hook is
+      // only the INDEX half (V70's other direction): a mark clicked on the canvas highlights its row.
+      onSelect: (id) => this.#select(id),
+      // V56 canvas half, Phase 7: the reading layer's colour map feeds the mount's style channel —
+      // the STYLE numbers come from render-core's readingMarkerStyle inside reader.ts (the
+      // reading-marks post-pass this replaces drew the same numbers in a second pass). The map is
+      // the layer's, re-bound to this object by setObject above — never the previous object's.
+      markColourOf: (id) => reading?.colourOf(id),
+      // The surface's own note card lives in the reader's note ROW (below the canvas — ADR-0019's
+      // layout row); fall back to the surface host only if the row is somehow absent.
+      noteCardHost: this.#root.querySelector<HTMLElement>(".reader-note") ?? host,
+    }));
+    // ARRIVING AT A CITED NOTE MUST OPEN IT, not merely frame it: `openNote` is select + fit + the
+    // surface's own card. `setSelected` on its own is a programmatic state set that does not re-enter
+    // onSelect, and it once landed every cited note with an empty card. A row clicked while the script
+    // was on its way comes through the same line, and it is newer than the address, so it wins the camera.
+    const cited = resolved?.selectId ?? null;
+    if (this.#selected !== null) surface.openNote(this.#selected);
+    if (this.#selected === cited) this.#applyFragment(surface, resolved);
+    await surface.opened;
+  }
+
+  /** No canvas and no player: the notes can still be read. */
+  async #openTextOnly(cited: string | undefined, signal: AbortSignal): Promise<void> {
+    try {
+      const { createNoteCard } = await import("./note-card.js");
+      const row = this.#root.querySelector<HTMLElement>(".reader-note");
+      if (signal.aborted || !row) return;
+      this.#textOnly = createNoteCard(row, this.#resources());
+      const wanted = this.#selected ?? cited;
+      if (wanted) this.#openNote(wanted);
+    } catch (e) {
+      if (signal.aborted) return;
+      console.error("archie-viewer: couldn't show the note —", e);
+      this.#select(null); // nothing opened, so no row may look open
+    }
   }
 
   #showMediaFailure(host: HTMLElement, object: AObject, reason: unknown): void {
@@ -685,8 +692,8 @@ export class ArchieViewerElement extends HTMLElement {
         // The row only takes the CURRENT styling when something did — the S1 dead-row rule: an
         // uncued whole-recording row must not look current while showing the previous row's body,
         // and a row on an AV object was exactly that before openNote existed.
-        const opened = this.#openNote(id);
-        if (opened) this.#chrome?.setSelected(id);
+        // Before a surface is there the row does take it: the note opens when the surface lands.
+        this.#openNote(id);
       },
       onreading: (id) => this.#setReading(id),
       onstep: (objectId) => {
@@ -704,6 +711,7 @@ export class ArchieViewerElement extends HTMLElement {
       },
       onoverview: () => { this.#leaveReader({ kind: "exhibit", exhibit }); },
     });
+    if (this.#selected !== null) this.#chrome.setSelected(this.#selected);
   }
 
   /** Switch the visible Reading layer without tearing down the canvas (the legend is a radio). The
@@ -718,11 +726,18 @@ export class ArchieViewerElement extends HTMLElement {
 
   /** The ONE door to a note from the chrome list: whichever surface is mounted opens it. Each
    *  surface owns its card + its medium's travel (the reader selects + fits + shows; the AV player
-   *  seeks to the cue + shows) and reports whether the note actually opened — the caller styles the
-   *  row only when something did (the S1 rule). */
-  #openNote(id: string): boolean {
+   *  seeks to the cue + shows) and reports whether the note actually opened — the row is styled
+   *  only when something did (the S1 rule). With no surface yet, #selected keeps the request. */
+  #openNote(id: string): void {
     const s = this.#avSurface ?? this.#surface;
-    return s ? s.openNote(id) : false;
+    if (s && !s.openNote(id)) return;
+    this.#textOnly?.showNote(this.#reading?.notes() ?? [], id);
+    this.#select(id);
+  }
+
+  #select(id: string | null): void {
+    this.#selected = id;
+    this.#chrome?.setSelected(id);
   }
 
   /**
@@ -740,7 +755,7 @@ export class ArchieViewerElement extends HTMLElement {
     // remount the native player so its new `t=` start reaches mountAvPlayer as initialSeek; otherwise
     // moving between two sections of one recording leaves the old playhead in place.
     const isAv = object?.mediaType === "sound" || object?.mediaType === "video";
-    if (object && !isAv && v.kind === "reader" && v.object.id === object.id && this.#surface) {
+    if (object && !isAv && v.kind === "reader" && v.object.id === object.id && this.#surface && !this.#surface.failed) {
       this.#view = { kind: "reader", exhibit, object, section: index };
       if (s.start) this.#surface.fitRegion(withXywhHead(s.start));
       this.#narrative?.destroy();
@@ -781,12 +796,14 @@ export class ArchieViewerElement extends HTMLElement {
     const annotations = this.#reading?.notes() ?? _exhibit.annotationsByObject?.[object.id] ?? [];
     // The resolved cite-ladder fragment carries a `t=` offset for an AV landing → seek-paused on load.
     const initialSeek = resolved?.fragment?.kind === "t" ? resolved.fragment.value : undefined;
+    const initialSelect = this.#selected ?? resolved?.selectId;
     try {
       this.#avSurface = mountAvPlayer(host, {
         object,
         annotations,
-        ...(initialSeek ? { initialSeek } : {}),
-        ...(resolved?.selectId ? { initialSelect: resolved.selectId } : {}),
+        // A row clicked while the script was on its way is newer than the address.
+        ...(initialSeek && !this.#selected ? { initialSeek } : {}),
+        ...(initialSelect ? { initialSelect } : {}),
         offline: this.offline,
       });
     } catch (e) {
@@ -796,13 +813,11 @@ export class ArchieViewerElement extends HTMLElement {
   }
 
   /**
-   * Apply a resolved cite-ladder fragment to the freshly-mounted surface.
+   * Apply a resolved cite-ladder fragment to the surface; before its picture is there, reader.ts keeps it.
    *
-   * REAL (wired): a note `selectId` → `openNote` — select + fit + the surface's own card, so the
-   * landed note OPENS (see the note at #openObject's tail); AND a spatial `xywh` fragment (a
-   * Section's camera target / an explicit `?xywh` cite) → `fitRegion` (Archie-69a7), the raw-region
-   * path through the SAME applyFitBounds oracle. When both are present the explicit fragment runs
-   * LAST, so it wins the camera (mirrors the resolver's explicit-wins rule). An off-image region
+   * A spatial `xywh` fragment (a Section's camera target / an explicit `?xywh` cite) → `fitRegion`
+   * (Archie-69a7), the raw-region path through the SAME applyFitBounds oracle. A cited note is opened
+   * by the caller first, so with both present the explicit fragment wins the camera (mirrors the resolver's explicit-wins rule). An off-image region
    * degrades safely inside the shared oracle (fitbounds.ts — an unparseable value no-ops;
    * clampToContentBounds guards the fit where content size is known).
    *
@@ -810,11 +825,8 @@ export class ArchieViewerElement extends HTMLElement {
    * contract) — a resolved AV landing never reaches here: #openAvObject routes it to the native player,
    * which seeks-paused on loadedmetadata (Section-142).
    */
-  #applyFragment(surface: EmbedReaderSurface, resolved: ResolvedTarget): void {
-    if (resolved.selectId) {
-      surface.openNote(resolved.selectId);
-    }
-    if (resolved.fragment?.kind === "xywh") {
+  #applyFragment(surface: EmbedReader, resolved: ResolvedTarget | undefined): void {
+    if (resolved?.fragment?.kind === "xywh") {
       // The resolver hands the VALUE with the `xywh=` head stripped (route/`Section.start` parsing);
       // fitRegion's parser needs the prefixed FragmentSelector form — add it when absent (mirrors
       // apps/viewer Reader.svelte focusRegion). A `percent:` value parses to null → a safe no-op, so
@@ -839,6 +851,9 @@ export class ArchieViewerElement extends HTMLElement {
     this.#surface = null;
     this.#avSurface?.destroy();
     this.#avSurface = null;
+    this.#textOnly?.destroy();
+    this.#textOnly = null;
+    this.#selected = null;
   }
 
   // --- REVERSE interop: a IIIF Content State for the CURRENTLY-open object (ADR-0022 codec) -----------

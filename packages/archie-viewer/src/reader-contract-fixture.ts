@@ -20,9 +20,9 @@ export async function readerContractFixture() {
   const baseUrl = "https://library.test/";
   const canvas = `${baseUrl}contracts/canvas/audio`;
   let log: AnnotationLog = [];
-  const add = (value: string, reading?: string) => {
+  const add = (value: string, reading?: string, target: unknown = canvas) => {
     const result = appendNew(log, {
-      target: canvas, body: { type: "TextualBody", purpose: "commenting", value },
+      target: target as string, body: { type: "TextualBody", purpose: "commenting", value },
       lastEditor: asClientId("author"), modifiedAt: "2026-09-05", now: log.length + 1,
       ...(reading ? { reading } : {}),
     });
@@ -32,6 +32,16 @@ export async function readerContractFixture() {
   const wholeId = add("Whole recording context");
   const readingId = add("Exclusive cipher zebra interpretation", "cipher");
   const mediaId = add('Remote media ![Photo](https://tracker.test/note.png)\n\n<video src="https://tracker.test/note.mp4" poster="https://tracker.test/poster.png"></video>\n\n<audio src="https://tracker.test/note.wav"></audio>\n\n<img src="https://tracker.test/raw.png" srcset="https://tracker.test/large.png 2x">');
+  // The second exhibit is about remote items whose server is slow, or never answers.
+  const at = (object: string, value: string) => ({
+    type: "SpecificResource", source: `${baseUrl}slow/canvas/${object}`,
+    selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value },
+  });
+  const nearId = add("Near corner note", undefined, at("plate", "xywh=100,100,100,80"));
+  const farId = add("Far corner note", undefined, at("plate", "xywh=800,620,100,80"));
+  const layerId = add("Note of the layer", "layer", at("plate", "xywh=450,360,100,80"));
+  const earlyId = add("Early moment", undefined, at("tape", "t=10,12"));
+  const lateId = add("Late moment", undefined, at("tape", "t=40,42"));
   const library: Library = {
     id: asLibraryId("contracts"), title: "Reader contracts",
     exhibits: [{
@@ -43,6 +53,17 @@ export async function readerContractFixture() {
       ],
       readings: [{ id: "cipher", name: "Cipher", colour: "#336633" }],
       sections: [{ id: "opening", objectId: asObjectId("audio"), title: "Opening", prose: "Narrative ![Remote](https://tracker.test/prose.png)" }],
+    }, {
+      id: asExhibitId("slow"), slug: "slow", title: "Slow exhibit",
+      objects: [
+        { id: asObjectId("plate"), label: "Plate", source: "https://tracker.test/plate.svg" },
+        { id: asObjectId("tape"), label: "Tape", mediaType: "sound", source: "https://tracker.test/tape.wav", duration: 60 },
+      ],
+      readings: [{ id: "layer", name: "Layer", colour: "#336633" }],
+      sections: [
+        { id: "near", objectId: asObjectId("plate"), title: "Near", prose: "The near corner.", start: "xywh=100,100,100,80" },
+        { id: "far", objectId: asObjectId("plate"), title: "Far", prose: "The far corner.", start: "xywh=800,620,100,80" },
+      ],
     }],
   };
   const fs = new MemoryFilesystem();
@@ -54,5 +75,5 @@ export async function readerContractFixture() {
   const writer = await galleryFile.writable();
   await writer.write(JSON.stringify(gallery));
   await writer.close();
-  return { fs, wholeId, readingId, mediaId };
+  return { fs, wholeId, readingId, mediaId, nearId, farId, layerId, earlyId, lateId };
 }

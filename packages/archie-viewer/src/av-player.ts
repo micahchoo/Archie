@@ -213,6 +213,7 @@ export function mountAvPlayer(host: HTMLElement, opts: AvPlayerOptions): AvPlaye
   const selectCue = (id: string): boolean => {
     const c = cues.find((x) => x.id === id);
     if (!c) return false;
+    didLandSeek = true; // the visitor chose a moment: an arrival still waiting for metadata must not undo it
     media.currentTime = c.range.start;
     card.showNote(annotations, c.id);
     return true;
@@ -225,6 +226,11 @@ export function mountAvPlayer(host: HTMLElement, opts: AvPlayerOptions): AvPlaye
     card.showNote(annotations, id);
     return true;
   };
+
+  // The cited note's TEXT opens now; only its moment waits for the metadata (onMeta below). A recording
+  // that is slow, or that never answers, must not hold the words back.
+  let didLandSeek = false;
+  if (opts.initialSelect) card.showNote(annotations, opts.initialSelect);
 
   const cueButtons: HTMLButtonElement[] = [];
   if (cues.length === 0) {
@@ -279,18 +285,14 @@ export function mountAvPlayer(host: HTMLElement, opts: AvPlayerOptions): AvPlaye
 
   // ---- t= / timed-note landing: clamped PAUSED seek on loadedmetadata (section-142 — seek, do NOT
   // auto-play). An /a/<noteId> cite to a TIMED note (Archie-a9f4) lands the way a cue CLICK does —
-  // seek to the cue's start + show its note card — plus a deterministic highlight sync (paused media
+  // seek to the cue's start, its card already open — plus a deterministic highlight sync (paused media
   // has fired no timeupdate yet). An explicit `initialSeek` (route ?t) WINS the seek position; the
   // cited cue's card still opens, and the highlight follows the playhead truthfully (activeNoteIndex).
-  let didLandSeek = false;
   const onMeta = (): void => {
     if (didLandSeek) return;
     didLandSeek = true;
     const landCue = opts.initialSelect ? cues.find((c) => c.id === opts.initialSelect) : undefined;
     const target = opts.initialSeek ?? (landCue ? String(landCue.range.start) : undefined);
-    if (opts.initialSelect && annotations.some((a) => a.id === opts.initialSelect)) {
-      card.showNote(annotations, opts.initialSelect);
-    }
     if (target === undefined) return; // whole-recording notes open without moving playback
     const at = clampSeekStart(target, media.duration);
     if (at > 0) media.currentTime = at; // paused: no play() (the AV-landing rule)
