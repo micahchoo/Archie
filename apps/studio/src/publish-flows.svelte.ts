@@ -21,7 +21,7 @@ import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import { openLibraryId } from "./open-library.js";
-import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists } from "./store.js";
+import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type LibraryMeta } from "./store.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
 import {
   DEFAULT_TIER, applyTier, assetMime, capsFor, projectLibraryForTier, resetTierFallbacks, selectorScaleOf, tierDecision, tierFallbackCount,
@@ -37,8 +37,9 @@ import { isTauri } from "./tauri-fs.js";
 import { probeVideoEncoders, videoTierTell, type VideoInventory } from "./video-transcode.js";
 import { transcodeVideoViaTempFile } from "./video-sidecar-bridge.js";
 import { probeBrowserVideoCaps, transcodeVideoInBrowser } from "./video-transcode-web.js";
+import { KEPT_VIDEO_BYTES, createConvertedVideos } from "./converted-videos.js";
 // The ONE shared decision (video-profiles.ts imports nothing — the neutral contract both seams use).
-import { pickTarget, unavailableReason, type VideoCapabilities } from "./video-profiles.js";
+import { pickTarget, unavailableReason, type VideoCapabilities, type VideoTargetParams } from "./video-profiles.js";
 import archieConfig from "../../../archie.config.json";
 
 const CANONICAL_VIEWER = `${archieConfig.canonicalOrigin}${archieConfig.viewerPath}`;
@@ -158,7 +159,7 @@ const readMarker = async (fs: Filesystem): Promise<string | null> => {
   try { return new TextDecoder().decode(await (await (await fs.root()).getFile("archie.json")).readable()); } catch { return null; }
 };
 
-export function createPublishFlows(deps: PublishDeps) {
+export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES } = {}) {
   const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; placeDoubts: PlaceDoubt[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
@@ -549,6 +550,7 @@ export function createPublishFlows(deps: PublishDeps) {
     for (const r of reasons) out[r] = (out[r] ?? 0) + 1;
     return out;
   }
+  const convertedVideos = createConvertedVideos(keptVideoBytes);
   async function tierRun({ tier, forOthers }: CopyKind, lib: Library) {
     resetTierFallbacks();
     const doubts = new Map<string, PlaceDoubt>(); // one entry per file, however often it is read
@@ -591,7 +593,16 @@ export function createPublishFlows(deps: PublishDeps) {
       let fell = false;
       // A new WebP is made from pixels, so it has no place. A video encoder copies the place into its output.
       const toWebp = decision.action === "image-webp";
-      const out = await applyTier(toWebp ? src : await outgoing(src, slug, stored), decision, enc, (reason) => { fell = true; if (report) kept.set(`${slug}/${stored}`, reason); });
+      const encodeVideo = enc.encodeVideo && (async (file: Blob, target: VideoTargetParams): Promise<Blob> => {
+        const id = `${slug}/${stored}`;
+        const { video, unsure } = await convertedVideos.once({ library: openLibraryId(), slug, name: stored, file: src, target }, async () => {
+          const video = await enc.encodeVideo!(file, target);
+          return { video, unsure: doubts.has(id) }; // only now: a desktop file is looked into while it is read
+        });
+        if (unsure) doubts.set(id, { exhibitSlug: slug, name: stored });
+        return video;
+      });
+      const out = await applyTier(toWebp ? src : await outgoing(src, slug, stored), decision, encodeVideo ? { ...enc, encodeVideo } : enc, (reason) => { fell = true; if (report) kept.set(`${slug}/${stored}`, reason); });
       const key = `${slug}/${published}`;
       if (report && toWebp) reencoded.set(key, !fell && reencoded.get(key) !== false);
       return toWebp && fell ? outgoing(out, slug, stored) : out;
@@ -869,6 +880,8 @@ export function createPublishFlows(deps: PublishDeps) {
      *  one call re-tiers the folder, zip, deposit and GitHub paths alike; the projection cache is keyed on
      *  the tier, so the next publish re-projects rather than shipping the old bytes. A save never reads it. */
     setTier(t: QualityTier) { s.tier = t; },
+    /** The library on the screen changed: let go of the converted videos that are no longer in it. */
+    libraryChanged(meta: LibraryMeta): void { convertedVideos.keepOnly(openLibraryId(), meta.exhibits); },
     /** The last archive probe, or null before one has run. */
     get probe(): ArchiveProbe | null { return s.probe; },
     /** The honest measure-and-tell for THIS platform (H4): non-empty exactly when the library has

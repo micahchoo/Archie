@@ -76,7 +76,7 @@ export async function tauriFsBridge(): Promise<TauriFsBridge> {
     remove: (path) => fs.remove(path, { recursive: true }),
     exists: (path) => fs.exists(path),
     // stat WITHOUT reading — backs FsFile.size() + the stat-sized lazy getFile() (Archie-623e cap 2).
-    stat: async (path) => ({ size: (await fs.stat(path)).size }),
+    stat: async (path) => { const { size, mtime } = await fs.stat(path); return { size, mtimeMs: mtime?.getTime() }; },
     // convertFileSrc → an asset:// URL the webview streams from disk with native byte-range seeking
     // (Archie-623e cap 3 — Phase-4 AV). Sync, per convertFileSrc; the assetProtocol scope + CSP already
     // permit it (.claude/rules/tauri-csp.md), so this spends the unused capability with no CSP change.

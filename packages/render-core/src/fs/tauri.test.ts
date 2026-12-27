@@ -61,7 +61,8 @@ const nodeBridge: TauriFsBridge = {
     }
   },
   async stat(path) {
-    return { size: (await fsp.stat(path)).size };
+    const { size, mtimeMs } = await fsp.stat(path);
+    return { size, mtimeMs };
   },
   resolveUrl(path) {
     // Stand-in for plugin `convertFileSrc` — the real adapter (apps/studio/src/tauri-fs.ts) returns the
@@ -156,6 +157,8 @@ describe("TauriFilesystem hardening", () => {
     expect(f).toBeInstanceOf(File);
     expect(f.name).toBe("big.bin");
     expect(f.size).toBe(50_000); // size came from stat, not a read
+    await fsp.utimes(nodeJoin(root, "big.bin"), 1, 1);
+    expect((await (await rootDir.getFile("big.bin")).getFile()).lastModified).toBe(1000); // of the file, not of this look
     expect(readFiles).toBe(0);   // NEVER pre-materialized
     expect(stats).toBeGreaterThan(0);
 

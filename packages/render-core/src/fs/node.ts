@@ -63,8 +63,8 @@ class NodeFile implements FsFile {
 
   async getFile(): Promise<File> {
     // LAZY (Archie-623e seam contract): stat for the size, defer the byte read. NEVER readFile() here.
-    const { size } = await fsp.stat(this.path);
-    return lazyFile(this.name, size, async () => new Uint8Array(await fsp.readFile(this.path)));
+    const { size, mtimeMs } = await fsp.stat(this.path);
+    return lazyFile(this.name, size, async () => new Uint8Array(await fsp.readFile(this.path)), mtimeMs);
   }
 
   async size(): Promise<number> {

@@ -75,3 +75,47 @@ test("Save keeps the full-size images after Publish moved itself to Web quality"
   await expect.poll(() => writtenImages(page), { timeout: 20_000 }).not.toEqual([]);
   expect((await writtenImages(page)).filter((p) => p.endsWith(".webp"))).toEqual([]);
 });
+
+test("a preview converts a video once for the publish after it, and its poster goes out as a picture", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any, encode = VideoEncoder.prototype.encode;
+    w.__frames = 0;
+    VideoEncoder.prototype.encode = function (...a) { w.__frames++; return encode.apply(this, a); };
+  });
+  const dir = mkdtempSync(`${tmpdir()}/archie-once-`);
+  // It says how long it is, which Archie needs before it can offer Web quality for a video. Made with ffmpeg 8.0.1:
+  //   ffmpeg -f lavfi -i testsrc2=s=320x240:r=10:d=1 -c:v libvpx -b:v 60k pattern-1s.webm
+  copyFileSync("e2e/media/pattern-1s.webm", `${dir}/talk.webm`);
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("From a media folder", { exact: true }).click();
+  await page.getByLabel("Choose a folder of media").setInputFiles(dir);
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.getByRole("button", { name: /^1 talk$/ }).click();
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+
+  const framesSince = () => page.evaluate(() => { const n = (window as any).__frames as number; (window as any).__frames = 0; return n; });
+
+  const dialog = await openPublishAtWebQuality(page);
+  await dialog.getByRole("button", { name: "Preview as reader" }).click();
+  await expect(dialog.locator("archie-viewer")).toBeVisible();
+  expect(await framesSince()).toBeGreaterThanOrEqual(10); // every frame of the clip: the reader opens a finished copy
+  await dialog.getByRole("button", { name: /Back/ }).click();
+  await publishToFolder(dialog);
+  expect(await framesSince()).toBe(0);
+
+  const written = await page.evaluate(async () => {
+    const out: Record<string, number[]> = {};
+    const walk = async (dir: any, at: string): Promise<void> => {
+      for await (const [name, h] of dir.entries()) {
+        if (h.kind === "directory") await walk(h, `${at}${name}/`);
+        else if (/assets(-thumb)?\/$/.test(at)) out[`${at.split("/").at(-2)}/${name.replace(/^.*-talk/, "talk")}`] = [...new Uint8Array(await (await h.getFile()).slice(0, 4).arrayBuffer())];
+      }
+    };
+    await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("site-out"), "");
+    return out;
+  });
+  const video = Object.keys(written).find((name) => name.startsWith("assets/"))!;
+  expect(Object.keys(written).sort()).toEqual([`assets-thumb/${video.slice("assets/".length)}.jpg`, video]);
+  expect(written[`assets-thumb/${video.slice("assets/".length)}.jpg`]!.slice(0, 3)).toEqual([0xff, 0xd8, 0xff]); // a JPEG
+});
