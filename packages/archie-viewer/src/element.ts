@@ -707,18 +707,31 @@ export class ArchieViewerElement extends HTMLElement {
         const next = exhibit.objects.find((o) => o.id === objectId);
         if (next) void this.#openObject(exhibit, next);
       },
-      // A search hit on ANOTHER object (Archie-1820). Reuses the cite-ladder landing wholesale rather
-      // than inventing a second way to arrive: a `selectId` on a resolved object target is exactly
-      // what #applyFragment already applies post-mount (openNote — select + fit + the surface's own
+      // A search hit (Archie-1820). On the open object it is only a move to the note. On ANOTHER one it
+      // reuses the cite-ladder landing wholesale rather than inventing a second way to arrive: a `selectId`
+      // on a resolved object target is what every cited note opens by (select + fit + the surface's own
       // card), so a hit lands on the note's own region, card open — not on the object's top.
       // Archie-9eeb's second half, for free, because target-resolve.ts is the embed's ONE address
       // resolver and this adds no other.
       onfind: (_objectId, noteId) => {
-        this.#applyResolved(exhibit, resolveExhibitTarget(exhibit, { view: "exhibit", slug: exhibit.slug, noteId }));
+        const found = resolveExhibitTarget(exhibit, { view: "exhibit", slug: exhibit.slug, noteId });
+        if (!this.#findHere(object, found)) this.#applyResolved(exhibit, found);
       },
       onoverview: () => { this.#leaveReader({ kind: "exhibit", exhibit }); },
     });
     if (this.#selected !== null) this.#chrome.setSelected(this.#selected);
+  }
+
+  /** Go to a found note that is on the open object, with the surface as it is. False = it has to be opened:
+   *  it is on another object, or in another Reading of a recording, whose player is made for one Reading. */
+  #findHere(object: AObject, found: ResolvedTarget): boolean {
+    if (found.objectId !== object.id || !found.selectId) return false;
+    if (found.readingId !== undefined && found.readingId !== this.#reading?.readingId()) {
+      if (object.mediaType === "sound" || object.mediaType === "video") return false;
+      this.#reading?.setReading(found.readingId);
+    }
+    this.#openNote(found.selectId);
+    return true;
   }
 
   /** Switch the visible Reading layer without tearing down the canvas (the legend is a radio). The

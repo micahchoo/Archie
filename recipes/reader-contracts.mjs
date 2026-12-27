@@ -102,6 +102,12 @@ export async function runReaderContracts() {
       await page.locator('archie-viewer [aria-label="Search results"] button').click();
       await page.locator("archie-viewer .archie-note-card:visible").waitFor();
       assert.equal(await page.locator('archie-viewer [data-reading="cipher"]').getAttribute("aria-checked"), "true");
+      // A hit in the Reading that is shown is only a move: the recording plays on.
+      await page.evaluate(() => { window.kept = el.shadowRoot.querySelector(".av audio"); });
+      await page.locator("archie-viewer .rc-find").fill("context");
+      await page.locator('archie-viewer [aria-label="Search results"] button').click();
+      await page.locator("archie-viewer .archie-note-card:visible", { hasText: "Whole recording context" }).waitFor();
+      assert.equal(await page.evaluate(() => kept.isConnected), true, "the recording was not opened again");
     });
 
     await cases("switching offline tears down live media and blocks subsequent note requests", async (page, remote) => {
@@ -355,6 +361,32 @@ export async function runReaderContracts() {
     const regions = page => page.locator('archie-viewer .reader-surface svg[id^="archie-region-"]');
     const regionNames = page => regions(page).evaluateAll(marks => marks.map(m => m.getAttribute("aria-label")).sort());
 
+    await cases("a search hit on the open object goes to the note, and keeps the image and the search", async page => {
+      const { answer } = await slowPlate(page);
+      answer();
+      await mount(page);
+      await target(page, "#/slow/o/plate");
+      await regions(page).nth(1).waitFor({ state: "attached" });
+      await page.evaluate(() => { window.kept = el.shadowRoot.querySelector(".openseadragon-container"); });
+      await find(page, "corner");
+      await row(page, "Far corner note").click();
+      await openCard(page, "Far corner note").waitFor();
+      await framed(page, "Far corner note");
+      assert.equal(await page.evaluate(() => kept.isConnected), true, "the image was not opened again");
+      assert.equal(await page.locator("archie-viewer .rc-find").inputValue(), "corner");
+      assert.equal(await row(page, "Far corner note").getAttribute("aria-current"), "true");
+      await find(page, "");
+      assert.equal(await row(page, "Far corner note").getAttribute("aria-current"), "true", "the whole list also shows the open note");
+      // A hit in a Reading that is not shown: the Reading comes on, over the same image.
+      await find(page, "layer");
+      await row(page, "Note of the layer").click();
+      await openCard(page, "Note of the layer").waitFor();
+      await framed(page, "Note of the layer");
+      assert.equal(await page.evaluate(() => kept.isConnected), true);
+      await page.locator('archie-viewer [data-reading="layer"][aria-checked="true"]').waitFor();
+      await page.locator('archie-viewer .rc-notes [aria-current="true"]', { hasText: "Note of the layer" }).waitFor();
+    });
+
     await cases("the marks keep the words of their notes when the Reading changes", async page => {
       const { answer } = await slowPlate(page);
       answer();
@@ -436,7 +468,7 @@ export async function runReaderContracts() {
         await still("the next section", partly, () => press('[data-act="next-section"]'), () => page.locator('archie-viewer [data-section="1"][aria-current="true"]').waitFor());
       });
     }
-    console.log(`reader contracts: ${passed}/18 passed`);
+    console.log(`reader contracts: ${passed}/19 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
