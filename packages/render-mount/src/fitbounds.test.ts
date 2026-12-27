@@ -1,3 +1,4 @@
+import OpenSeadragon from "openseadragon";
 import { describe, it, expect } from "vitest";
 import {
   fitBoundsRect,
@@ -298,7 +299,20 @@ describe("applyFitBounds + region (the one-motion bounded-map fit)", () => {
     // xywh=pixel:0,40,10,20 → viewport Rect {x:0, y:40, width:10, height:20}; aspect-grown to 20×20,
     // centre pushed to x=10 so the box sits exactly on region.x=0 (the same math clampedFitRect pins).
     expect(applyFitBounds(vp, { type: "FragmentSelector", value: "xywh=pixel:0,40,10,20" }, { region, margin: 0 })).toBe(true);
-    expect(calls[0]!.rect).toEqual({ x: 0, y: 40, w: 20, h: 20 });
+    expect(calls[0]!.rect).toEqual({ x: 0, y: 40, width: 20, height: 20 });
+  });
+
+  it("moves OpenSeadragon's own viewport onto the note", () => {
+    // The real Viewport, not a mock: it calls methods on the rect it is given, so a plain object throws.
+    const size = new OpenSeadragon.Point(1000, 1000);
+    const viewport = new OpenSeadragon.Viewport({ containerSize: size, contentSize: size, degrees: 0, animationTime: 0, margins: {} } as OpenSeadragon.ViewportOptions);
+    viewport.resetContentSize(size);
+    // The picture is 1 viewport unit wide, and the map's extent is its left half.
+    const extent = { x: 0, y: 0, w: 0.5, h: 1 };
+    applyFitBounds(viewport as unknown as ViewportLike, { type: "FragmentSelector", value: "xywh=pixel:200,300,100,100" }, { region: extent, margin: 0 });
+    viewport.update(); // one frame: with no animation time, the camera arrives
+    const { x, y, width } = viewport.getBounds();
+    expect([x, y, width].map((n) => Number(n.toFixed(6)))).toEqual([0.2, 0.3, 0.1]);
   });
 
   it("without region behaves exactly as the historical dispatch (no regression)", () => {
