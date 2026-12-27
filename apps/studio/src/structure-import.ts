@@ -67,8 +67,7 @@ export interface StructureImportResult {
    *    index, or every page corrupt) — the local store is untouched (seed-from-array stays).
    *  - `no-store`: incoming pages exist but there is nowhere to persist locally (no OPFS).
    *  - `local-torn`: the LOCAL store has unreadable pages — the merge write is REFUSED (rule #2:
-   *    a full writeStructure would rewrite the index without the unreadable pages, orphaning them
-   *    for good; same posture as structure-session's corrupt-store write pause). */
+   *    an incoming page of the same section would replace the unreadable one; same posture as structure-session's corrupt-store write pause). */
   action: "merged" | "none" | "no-store" | "local-torn";
   /** Incoming pages that failed to read — skipped and reported, never fatal (rule #2). */
   corruptIncoming: readonly CorruptStructurePage[];
@@ -102,17 +101,17 @@ export async function mergeImportedStructure(
     return { action: "none", corruptIncoming: [] }; // no structure/ in the incoming library — today's path
   }
   // Tolerant read (rule #2): a corrupt incoming page is skipped-and-reported; what survived merges.
-  const incoming = await readStructureReport(incDir, asExhibitId(exhibitId));
+  const incoming = await readStructureReport(incDir, "published", asExhibitId(exhibitId));
   if (incoming.log.length === 0) {
     // Nothing readable to merge (empty/uncommitted store, or every page corrupt). Local log intact.
     return { action: "none", corruptIncoming: incoming.corrupt };
   }
   const localDir = await openLocalStructDir();
   if (!localDir) return { action: "no-store", corruptIncoming: incoming.corrupt };
-  const local = await readStructureReport(localDir, asExhibitId(exhibitId));
+  const local = await readStructureReport(localDir, "working", asExhibitId(exhibitId));
   if (local.corrupt.length > 0) {
-    // Corrupt ≠ empty: never clobber a torn local store — writing the merged log would rewrite the
-    // index without the unreadable pages. structure-session will surface the torn store on open.
+    // Corrupt ≠ empty: never clobber a torn local store — an incoming page of the same section would
+    // replace the unreadable one. structure-session will surface the torn store on open.
     return { action: "local-torn", corruptIncoming: incoming.corrupt };
   }
   // ADR-0026 trigger 3: bring the incoming log into the local store's (composed) id scheme before the
@@ -121,6 +120,6 @@ export async function mergeImportedStructure(
   // The ONE merge contract (spine/merge.ts) — the same call AnnotationSession.importChanges makes.
   // Plural heads are fine: they gate editing via the projection's `conflicted` set (42f3).
   const merged = mergeLogs<SectionRecord>(local.log, incomingLog);
-  await writeStructure(localDir, merged); // pages first, index LAST (rule #1) lives inside
+  await writeStructure(localDir, "working", merged);
   return { action: "merged", corruptIncoming: incoming.corrupt };
 }

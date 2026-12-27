@@ -69,7 +69,7 @@ async function buildLegacyStore(fs: Filesystem, project = "proj"): Promise<{ sam
   const s2 = appendNew(sLog, { target: sTarget2, body: { type: "TextualBody", value: "on o2" }, lastEditor: alice, modifiedAt: "t2", now: 2 });
   sLog = appendDelete(s2.log, s2.record.logicalId, { lastEditor: alice, modifiedAt: "t3", now: 3 }).log; // tombstone
   const sampleAnn = await proj.getDirectory("annotations", { create: true });
-  await writeAnnotations(sampleAnn, sLog);
+  await writeAnnotations(sampleAnn, "working", sLog);
 
   // 2 + 3. voynich exhibit: a target on o1, a body with a CROSS-exhibit archie: object link, and an edit (v2)
   const vTarget = canvasIdFor(BASE, "voynich", "o1");
@@ -77,7 +77,7 @@ async function buildLegacyStore(fs: Filesystem, project = "proj"): Promise<{ sam
   const v1 = appendNew([], { target: vTarget, body: crossBody, lastEditor: alice, modifiedAt: "t4", now: 4 });
   const vLog = appendEdit(v1.log, v1.record.logicalId, { body: { type: "TextualBody", value: "compare [the sample](archie:sample/#/o/o2) again" }, lastEditor: alice, modifiedAt: "t5", now: 5 }).log;
   const voyExDir = await (await proj.getDirectory("exhibits", { create: true })).getDirectory("voynich", { create: true });
-  await writeAnnotations(await voyExDir.getDirectory("annotations", { create: true }), vLog);
+  await writeAnnotations(await voyExDir.getDirectory("annotations", { create: true }), "working", vLog);
 
   // 4. structure log (voynich) — sections referencing legacy objectId `o1`, incl. a tombstoned section
   const k1 = sectionKey(VOYNICH, "s1");
@@ -87,7 +87,7 @@ async function buildLegacyStore(fs: Filesystem, project = "proj"): Promise<{ sam
   let structLog = appendNewSection([], { key: k1, order: ord1, objectId: "o1", title: "Intro", lastEditor: alice, modifiedAt: "t6", now: 6 }).log;
   structLog = appendNewSection(structLog, { key: k2, order: ord2, objectId: "o1", title: "Gone", lastEditor: alice, modifiedAt: "t7", now: 7 }).log;
   structLog = appendDeleteSection(structLog, k2, { lastEditor: alice, modifiedAt: "t8", now: 8 }).log; // tombstone
-  await writeStructure(await voyExDir.getDirectory("structure", { create: true }), structLog);
+  await writeStructure(await voyExDir.getDirectory("structure", { create: true }), "working", structLog);
 
   // 5. pending-notes sidecar
   await writeJson(proj, "pending-notes.json", {
@@ -219,7 +219,7 @@ describe("migrateLibraryObjectIds — exhaustiveness across all five id classes"
     expect(bodies.some((s) => s.includes("archie:sample/#/o/o2"))).toBe(false);
 
     // DAG shape unchanged: reload the voynich log and compare identity/DAG fields (only targets/bodies moved)
-    const reloaded = await readAnnotations(await (await (await proj.getDirectory("exhibits")).getDirectory("voynich")).getDirectory("annotations"));
+    const reloaded = await readAnnotations(await (await (await proj.getDirectory("exhibits")).getDirectory("voynich")).getDirectory("annotations"), "working");
     expect(dagShape(reloaded)).toEqual(dagShape(voynichLog));
     // target now composed
     expect(reloaded.every((r) => (typeof r.target === "string" ? r.target : r.target.source).endsWith("/canvas/ex-voynich.o1"))).toBe(true);

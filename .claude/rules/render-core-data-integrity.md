@@ -13,8 +13,11 @@ close a real silent-data-loss bug; don't regress them.
 
 ## 1. Multi-file writes: content first, marker/index LAST
 
-A multi-file store is a transaction whether you designed one or not. `spine/persist.ts` writes
-history pages BEFORE `history/index.json`; `publish/site.ts` writes `archie.json` (marker +
+A multi-file store is a transaction whether you designed one or not. A published tree gets its
+history pages BEFORE `history/index.json`, because HTTP cannot list a directory. Studio's working
+store lists its pages and has no index (`HistoryStore` in `spine/page-store.ts`): every page there is
+live, so whatever removes notes must remove the files. A 0-byte page there is a first write that never
+ended, not damage. `publish/site.ts` writes `archie.json` (marker +
 `generation`) as the LAST file. The index/marker is the commit point — a torn write must leave a
 tree that reads as *stale or refused*, never as *complete*. Any new multi-file write path follows
 the same ordering.

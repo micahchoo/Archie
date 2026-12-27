@@ -70,7 +70,7 @@ describe("publishLibrary — structure rev-log emission (Archie-aef4)", () => {
     expect(index).toEqual({ s1: "structure/history/s1.json", s2: "structure/history/s2.json" });
     // Full round trip through the SAME reader the import merge uses.
     const structDir = await (await (await fs.root()).getDirectory("a")).getDirectory("structure");
-    const reloaded = await readStructureReport(structDir, exA.id);
+    const reloaded = await readStructureReport(structDir, "published", exA.id);
     expect(reloaded.corrupt).toEqual([]);
     expect(reloaded.log.map((r) => r.rev).sort()).toEqual(log.map((r) => r.rev).sort());
   });
@@ -80,7 +80,7 @@ describe("publishLibrary — structure rev-log emission (Archie-aef4)", () => {
     const { zip } = await libraryToZip(library, getLog, { ...OPTS, getStructure: () => log });
     const back = ZipFilesystem.fromZip(zip);
     const structDir = await (await (await back.root()).getDirectory("a")).getDirectory("structure");
-    const { log: reloaded } = await readStructureReport(structDir, exA.id);
+    const { log: reloaded } = await readStructureReport(structDir, "published", exA.id);
     expect(reloaded.map((r) => r.rev).sort()).toEqual(log.map((r) => r.rev).sort());
   });
 

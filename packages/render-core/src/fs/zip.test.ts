@@ -70,10 +70,10 @@ describe("ZipFilesystem — seam + zip serialization round-trip", () => {
     const { log }: { log: AnnotationLog } = appendEdit(l1, v1.logicalId, { body: { type: "TextualBody", value: "v2" }, lastEditor: alice, modifiedAt: "t2", now: 2 });
 
     const fs = new ZipFilesystem();
-    await writeAnnotations(await fs.root(), log, { baseUrl: "b/" });
+    await writeAnnotations(await fs.root(), "published", log, { baseUrl: "b/" });
     // Save → reopen (the "Open a .archie.zip" flow): serialize and reload from the bytes.
     const reopened = ZipFilesystem.fromZip(fs.toZip());
-    const reloaded = await readAnnotations(await reopened.root());
+    const reloaded = await readAnnotations(await reopened.root(), "published");
 
     const sort = (l: AnnotationLog) => [...l].sort((a, b) => (a.rev < b.rev ? -1 : 1));
     expect(sort(reloaded)).toEqual(sort(log));

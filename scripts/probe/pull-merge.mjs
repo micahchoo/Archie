@@ -111,8 +111,8 @@ async function main() {
     const httpFs = new HttpFilesystem(BASE);
     const exhibitDir = await (await httpFs.root()).getDirectory(SLUG);
     const annDir = await exhibitDir.getDirectory("annotations");
-    const remoteLog = await readAnnotations(annDir);
-    say(`HttpFilesystem(${BASE}) -> readAnnotations(${SLUG}/annotations): ${remoteLog.length} record(s)`);
+    const remoteLog = await readAnnotations(annDir, "published");
+    say(`HttpFilesystem(${BASE}) -> readAnnotations(${SLUG}/annotations, "published"): ${remoteLog.length} record(s)`);
 
     // Print the subject, not only the verdict (post-review-fixes-are-unreviewed.md, habit 1a): show
     // one raw response's headers so "no CORS header" is a measurement, not an assertion.

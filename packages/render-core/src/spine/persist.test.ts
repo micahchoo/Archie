@@ -26,8 +26,8 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
     const { log } = buildLog();
     const fs = new MemoryFilesystem();
     const root = await fs.root();
-    await writeAnnotations(root, log, { baseUrl: "https://u.gh.io/lib/ex/" });
-    const reloaded = await readAnnotations(root);
+    await writeAnnotations(root, "published", log, { baseUrl: "https://u.gh.io/lib/ex/" });
+    const reloaded = await readAnnotations(root, "published");
     expect(sortByRev(reloaded)).toEqual(sortByRev(log));
   });
 
@@ -35,7 +35,7 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
     const { log } = buildLog();
     const fs = new MemoryFilesystem();
     const root = await fs.root();
-    await writeAnnotations(root, log);
+    await writeAnnotations(root, "published", log);
     const top: string[] = [];
     for await (const e of root.entries()) top.push(`${e.kind}:${e.name}`);
     expect(top).toContain("file:heads.json");
@@ -51,7 +51,7 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
     const { log } = buildLog(); // note2 was deleted
     const fs = new MemoryFilesystem();
     const root = await fs.root();
-    await writeAnnotations(root, log, { baseUrl: "b/" });
+    await writeAnnotations(root, "published", log, { baseUrl: "b/" });
     const headsFile = await root.getFile("heads.json");
     const heads = JSON.parse(new TextDecoder().decode(await headsFile.readable())) as { items: Array<{ id: string }> };
     expect(heads.items).toHaveLength(1); // only the (edited, live) first note
@@ -62,9 +62,9 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
     const { log } = buildLog();
     const fs = new MemoryFilesystem();
     const root = await fs.root();
-    await writeAnnotations(root, log);
-    await writeAnnotations(root, log);
-    const reloaded = await readAnnotations(root);
+    await writeAnnotations(root, "published", log);
+    await writeAnnotations(root, "published", log);
+    const reloaded = await readAnnotations(root, "published");
     expect(sortByRev(reloaded)).toEqual(sortByRev(log));
   });
 });
@@ -75,10 +75,10 @@ describe("incremental writeAnnotations (only) — the write-amplification fix", 
     const { log: l2 } = appendNew(l1, { target, body: { type: "TextualBody", value: "b1" }, lastEditor: alice, modifiedAt: "t2", now: 2 });
     const fs = new MemoryFilesystem();
     const root = await fs.root();
-    await writeAnnotations(root, l2); // full write of both notes
+    await writeAnnotations(root, "published", l2); // full write of both notes
     const { log: l3 } = appendEdit(l2, a.logicalId, { body: { type: "TextualBody", value: "a2" }, lastEditor: bob, modifiedAt: "t3", now: 3 });
-    await writeAnnotations(root, l3, {}, new Set([a.logicalId])); // INCREMENTAL: only note A's page
-    expect(sortByRev(await readAnnotations(root))).toEqual(sortByRev(l3)); // A edited, B intact, both present
+    await writeAnnotations(root, "published", l3, {}, new Set([a.logicalId])); // INCREMENTAL: only note A's page
+    expect(sortByRev(await readAnnotations(root, "published"))).toEqual(sortByRev(l3)); // A edited, B intact, both present
   });
 
   it("does NOT rewrite un-named pages — a stale `only` leaves them at their on-disk version (incrementality proof)", async () => {
@@ -86,11 +86,11 @@ describe("incremental writeAnnotations (only) — the write-amplification fix", 
     const { log: l2, record: b } = appendNew(l1, { target, body: { type: "TextualBody", value: "b1" }, lastEditor: alice, modifiedAt: "t2", now: 2 });
     const fs = new MemoryFilesystem();
     const root = await fs.root();
-    await writeAnnotations(root, l2); // disk: A=a1, B=b1
+    await writeAnnotations(root, "published", l2); // disk: A=a1, B=b1
     const { log: l3 } = appendEdit(l2, a.logicalId, { body: { type: "TextualBody", value: "a2" }, lastEditor: bob, modifiedAt: "t3", now: 3 });
     const { log: l4 } = appendEdit(l3, b.logicalId, { body: { type: "TextualBody", value: "b2" }, lastEditor: bob, modifiedAt: "t4", now: 4 });
-    await writeAnnotations(root, l4, {}, new Set([a.logicalId])); // only A — B's new version (b2) must NOT hit disk
+    await writeAnnotations(root, "published", l4, {}, new Set([a.logicalId])); // only A — B's new version (b2) must NOT hit disk
     // Reload reflects A's edited chain but B's page is untouched (still b1) → equals l3, NOT l4.
-    expect(sortByRev(await readAnnotations(root))).toEqual(sortByRev(l3));
+    expect(sortByRev(await readAnnotations(root, "published"))).toEqual(sortByRev(l3));
   });
 });

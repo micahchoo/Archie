@@ -15,6 +15,7 @@
 import {
   asExhibitId,
   hiddenNoteIds,
+  localSectionId,
   readStructureReport,
   writeStructure,
   type AnnotationLog,
@@ -57,8 +58,8 @@ export function createStructureSession(deps: StructureSessionDeps) {
   // generation check in the job also prevents a delete from resurrecting a removed directory.
   const pendingWrites = new Map<string, Promise<boolean>>();
   // Slugs whose on-disk store is TORN (readStructureReport reported unreadable pages). Writes are
-  // refused for them — a full writeStructure would rewrite the index without the unreadable pages,
-  // orphaning them for good (corrupt ≠ empty, rule #2 / the annotation session's Issue 19 posture).
+  // refused for them — an unreadable section would be missing from the log, and the next edit would
+  // write it again as a new one over the damaged page (corrupt ≠ empty, rule #2 / the annotation session's Issue 19 posture).
   const corrupt = new Set<string>();
   // Per-slug forget generation (Archie-2a9a). ensureLoaded's job captures the generation at start
   // and abandons its commit if forget() bumped it mid-flight — otherwise deleting an exhibit while
@@ -103,7 +104,7 @@ export function createStructureSession(deps: StructureSessionDeps) {
     const write = deps.enqueue(`structure:${slug}`, "Narrative structure", async () => {
       if ((gens.get(slug) ?? 0) !== gen) return;
       const log = s.logs[slug];
-      if (log !== undefined) await writeStructure(dir, log);
+      if (log !== undefined) await writeStructure(dir, "working", log);
     });
     pendingWrites.set(slug, write);
     void write.then(() => {
@@ -116,8 +117,8 @@ export function createStructureSession(deps: StructureSessionDeps) {
   return {
     /**
      * Load (once per slug) the exhibit's structure log — called on exhibit open when the flag is on.
-     * An EMPTY log under a non-empty working array is the first flag-on run over an exhibit authored
-     * pre-revlog: seed the log FROM the array (every section becomes a v1 root) and persist, so the
+     * A log without some of the array's sections is the first flag-on run over an exhibit authored
+     * pre-revlog, or a seed that was cut short: bring the log up FROM the array (every section becomes a v1 root) and persist, so the
      * projection round-trips the authored structure from the start.
      */
     async ensureLoaded(slug: string, exhibitId: string, seed: readonly Section[]): Promise<void> {
@@ -132,7 +133,7 @@ export function createStructureSession(deps: StructureSessionDeps) {
         if (!deps.isTemplate(slug)) {
           dir = await deps.openStructDir(slug);
           if (dir) {
-            const report = await readStructureReport(dir, asExhibitId(exhibitId));
+            const report = await readStructureReport(dir, "working", asExhibitId(exhibitId));
             log = report.log;
             torn = report.corrupt.length;
           }
@@ -142,7 +143,10 @@ export function createStructureSession(deps: StructureSessionDeps) {
           corrupt.add(slug);
           console.warn(`[structure] ${slug}: structure store is torn (${torn} unreadable page(s)) — keeping what survived; structure writes are paused for this exhibit.`);
         }
-        const seeding = log.length === 0 && seed.length > 0 && !corrupt.has(slug);
+        // A page can close during the first write, and then only some sections have a page. The array still
+        // has them all, so a section the log never held (a deleted one it did hold) is written now.
+        const known = new Set(log.map((r) => localSectionId(r.logicalId)));
+        const seeding = seed.some((section) => !known.has(section.id)) && !corrupt.has(slug);
         if (seeding) {
           log = reconcileSections(log, asExhibitId(exhibitId), seed, { lastEditor: deps.author() }).log;
         }

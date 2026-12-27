@@ -31,7 +31,7 @@
 //
 // The autosave flow drives the SHIPPED `AnnotationSession.save()` (not a transcription): a debounced
 // autosave is one `editNote` coalesced into one `save()`, which writes heads.json + the ONE dirty
-// history page + history/index.json — three small files, `only`-gated in `AnnotationSession.save`.
+// history page — two small files, `only`-gated in `AnnotationSession.save`.
 import { FsaFilesystem } from "../../packages/render-core/src/fs/fsa.ts";
 import { MemoryFilesystem } from "../../packages/render-core/src/fs/memory.ts";
 import { ZipStreamFilesystem } from "../../packages/render-core/src/fs/zip-stream.ts";
@@ -180,7 +180,7 @@ async function autosaveFlow(dir: FsDirectory, noteCount: number, saves: number):
       body: { type: "TextualBody", purpose: "commenting", format: "text/plain", value: `revision ${r} — ${"reworded ".repeat(20)}` },
     });
     const t = performance.now();
-    await session.save(dir, opts); // incremental — heads.json + 1 page + index.json
+    await session.save(dir, opts); // incremental — heads.json + 1 page
     samples.push(performance.now() - t);
   }
   return { noteCount, firstFullSaveMs, samples };
@@ -237,7 +237,7 @@ async function runAutosave(results: Record<string, unknown>): Promise<void> {
       const med = median(r.samples), lo = Math.min(...r.samples), hi = Math.max(...r.samples);
       results[`${label}|notes${n}`] = { median: med, p90: pct(r.samples, 0.9), min: lo, max: hi, n: r.samples.length, firstFullSaveMs: r.firstFullSaveMs, samples: r.samples };
       say(`  ${String(n).padStart(3)} notes  median ${med.toFixed(2)} ms   p90 ${pct(r.samples, 0.9).toFixed(2)}   range ${lo.toFixed(2)}–${hi.toFixed(2)}   (n=${r.samples.length})`);
-      say(`             first full save ${r.firstFullSaveMs.toFixed(1)} ms  (${n} pages + heads + index)`);
+      say(`             first full save ${r.firstFullSaveMs.toFixed(1)} ms  (${n} pages + heads)`);
     }
     say("");
   }

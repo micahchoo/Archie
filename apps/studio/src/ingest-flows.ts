@@ -1249,6 +1249,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const author = ctx.author();
     for (const e of ctx.lib.meta.exhibits) await clearExhibitAnnotations(e.slug);
     for (const e of loaded.library.exhibits) {
+      await clearExhibitAnnotations(e.slug); // pages of an exhibit that left the library without its directory
       const dir = await openExhibitAnnotationsDir(e.slug);
       if (dir) await new AnnotationSession(author, loaded.logs[e.slug] ?? []).save(dir, { baseUrl: ctx.baseUrl });
     }

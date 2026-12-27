@@ -85,7 +85,7 @@ describe("two-author round trip: publish → .archie.zip → import merge (Archi
     // — Author B: local store already holds the SAME exhibit with a concurrent edit.
     const localFs = new MemoryFilesystem();
     const localDir = await (await localFs.root()).getDirectory("structure", { create: true });
-    await writeStructure(localDir, authorB);
+    await writeStructure(localDir, "working", authorB);
     h.openStruct = async () => localDir;
 
     // — B imports A's zip: the canonical untrusted-open seam, then the replace path that 2a9a
@@ -98,7 +98,7 @@ describe("two-author round trip: publish → .archie.zip → import merge (Archi
     await flows.replaceProjectFrom(loaded, srcFs);
 
     // — The merge landed: shared base deduped by rev, both concurrent edits kept as PLURAL heads.
-    const merged = await readStructureReport(localDir, exId);
+    const merged = await readStructureReport(localDir, "working", exId);
     expect(merged.corrupt).toEqual([]);
     expect(merged.log.length).toBe(3); // base + A's edit + B's edit (base deduped)
     const heads = headsOf(merged.log, k1);
@@ -124,7 +124,7 @@ describe("two-author round trip: publish → .archie.zip → import merge (Archi
     const flows = createIngestFlows(replaceCtx({ author: () => bob })); // ungated — no flag set (Archie-b0b1)
     await flows.replaceProjectFrom(await loadLibrary(srcFs), srcFs);
 
-    const landed = await readStructureReport(dir!, exId);
+    const landed = await readStructureReport(dir!, "working", exId);
     expect(new Set(landed.log.map((r) => r.rev))).toEqual(new Set(authorA.map((r) => r.rev)));
     expect(headsOf(landed.log, k1).length).toBe(1); // linear history — nothing conflicted to gate
   });
@@ -154,7 +154,7 @@ describe("publish with a torn structure store — parity with the annotation shi
     let log = appendNewSection([], { key: k1, order: "i", objectId: "o1", title: "Intro", lastEditor: alice, now: 1 }).log;
     log = appendNewSection(log, { key: k2, order: "m", objectId: "o1", title: "Map", lastEditor: alice, now: 2 }).log;
     const dir = await (await new MemoryFilesystem().root()).getDirectory("structure", { create: true });
-    await writeStructure(dir, log);
+    await writeStructure(dir, "working", log);
     const hist = await dir.getDirectory("history");
     for (const id of corruptIds) {
       const w = await (await hist.getFile(`${id}.json`)).writable();

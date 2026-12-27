@@ -50,7 +50,7 @@ describe("publishLibrary — write the full site data tree via the seam", () => 
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, library, getLog, { baseUrl: "https://u.gh.io/lib/" });
     const annDir = await (await (await fs.root()).getDirectory("a")).getDirectory("annotations");
-    const reloaded = await readAnnotations(annDir);
+    const reloaded = await readAnnotations(annDir, "published");
     expect(reloaded.map((r) => r.rev)).toEqual(logA.map((r) => r.rev));
   });
 
@@ -947,7 +947,7 @@ describe("publishLibrary — annotations survive a change of base", () => {
     // history, a round trip would compound rewrites instead of re-deriving from canonical.
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, libW, () => workingLog, { baseUrl: DEPLOY });
-    const reloaded = await readAnnotations(await (await (await fs.root()).getDirectory("w")).getDirectory("annotations"));
+    const reloaded = await readAnnotations(await (await (await fs.root()).getDirectory("w")).getDirectory("annotations"), "published");
     const t = reloaded[0]!.target;
     expect(typeof t === "string" ? t : t.source).toBe(`${WORKING}w/canvas/o1`);
   });

@@ -291,11 +291,11 @@ async function readExhibitLog(projectDir: FsDirectory, slug: string): Promise<An
     if (!isNotFound(error)) throw error;
     return []; // no annotations dir for this exhibit — genuinely nothing authored yet
   }
-  // corrupt ≠ empty (Issue 19): a torn/unparseable page under a committed index must NOT be swallowed
+  // corrupt ≠ empty (Issue 19): an unparseable page must NOT be swallowed
   // to [] ("nothing authored") — that was how a torn write silently emptied an exhibit. Surface it: the
   // viewer's live-source probe (initLiveSource) wraps loadWorkingLibrary in try/catch, so this throw
   // becomes a console.warn + fall-back-to-published instead of a silently-empty exhibit.
-  const { log, corrupt } = await readAnnotationsReport(annDir);
+  const { log, corrupt } = await readAnnotationsReport(annDir, "working");
   if (corrupt.length > 0) throw new AnnotationsCorruptError(corrupt, `exhibit "${slug}"`);
   return log;
 }
