@@ -125,6 +125,7 @@ export function mountReader(container: HTMLElement, opts: OpenObjectOptions): Em
       // Archie-6f25: the locator mini-map, matching the full viewer (Reader.svelte passes `locator`
       // unconditionally too — read-mount mounts it auto-fading, so it stays quiet on small images).
       locator: true,
+      ...(opts.onFirstTile ? { onFirstTile: opts.onFirstTile } : {}),
       // Overlay selection — a region shape or the whole-object frame, by click or key. The CARD is
       // driven here (this surface owns it — see above); the element's onSelect hook only highlights
       // the index row (V70's other direction). The callback type allows null (no current source emits

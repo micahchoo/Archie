@@ -313,6 +313,44 @@ export async function runReaderContracts() {
       await row(page, "Near corner note").click();
       await openCard(page, "Near corner note").waitFor();
     });
+    await cases("while the image is on its way the canvas says so, and stops when it arrives or fails", async page => {
+      const loading = page.locator("archie-viewer .reader-surface .loading");
+      const { answer } = await slowPlate(page);
+      await mount(page);
+      await target(page, "#/slow/o/plate");
+      await loading.waitFor();
+      assert.equal(await loading.innerText(), "Loading…");
+      assert.equal(await loading.getAttribute("role"), "status");
+      answer();
+      await loading.waitFor({ state: "detached" });
+      assert.equal(await page.locator("archie-viewer .reader-surface .notice").count(), 0);
+
+      // A tiled image answers in two steps, and the canvas is empty until the second.
+      const tile = defer(), asked = defer();
+      await page.route("https://tracker.test/tiled/**", async route => {
+        const headers = { "access-control-allow-origin": "*" };
+        if (route.request().url().endsWith("/info.json")) {
+          return route.fulfill({ headers, json: {
+            "@context": "http://iiif.io/api/image/2/context.json", "@id": "https://tracker.test/tiled", protocol: "http://iiif.io/api/image",
+            profile: ["http://iiif.io/api/image/2/level2.json"], tiles: [{ width: 512, scaleFactors: [1, 2] }], width: 1000, height: 800,
+          } });
+        }
+        asked.resolve();
+        await tile.promise;
+        await route.fulfill({ headers, contentType: "image/svg+xml", body: picture }).catch(() => {});
+      });
+      await target(page, "#/long/o/tiled");
+      await bounded(asked.promise, "the first tile request");
+      assert.equal(await loading.count(), 1, "no part of the image is drawn yet");
+      tile.resolve();
+      await loading.waitFor({ state: "detached" });
+
+      await page.route("https://tracker.test/image.jpg", route => route.abort());
+      await target(page, "#/contracts/o/image");
+      await page.locator("archie-viewer .reader-surface .notice").waitFor();
+      assert.equal(await loading.count(), 0);
+    });
+
     const find = (page, words) => page.locator("archie-viewer .rc-find").fill(words);
     const regions = page => page.locator('archie-viewer .reader-surface svg[id^="archie-region-"]');
 
@@ -383,7 +421,7 @@ export async function runReaderContracts() {
         await still("the next section", partly, () => press('[data-act="next-section"]'), () => page.locator('archie-viewer [data-section="1"][aria-current="true"]').waitFor());
       });
     }
-    console.log(`reader contracts: ${passed}/16 passed`);
+    console.log(`reader contracts: ${passed}/17 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

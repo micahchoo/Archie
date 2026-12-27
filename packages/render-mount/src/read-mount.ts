@@ -62,6 +62,9 @@ labelFor?: LabelFor;
 styleFor?: StyleFor;
 /** Show the OSD locator mini-map (worklist 1.1). */
 locator?: boolean;
+/** Once: the first part of the picture arrived, or failed to. The open comes earlier: a tiled source opens
+ *  on its description alone, with nothing yet to draw. */
+onFirstTile?: () => void;
 }
 
 /** The read subset of the overlay this surface drives — kept minimal so the seam is test-injectable. */
@@ -245,6 +248,11 @@ export async function createReadOnlyMount(
  if (opts.signal?.aborted) {
   viewer.destroy();
   opts.signal.throwIfAborted();
+ }
+
+ if (opts.onFirstTile) {
+  viewer.addOnceHandler("tile-loaded", opts.onFirstTile);
+  viewer.addOnceHandler("tile-load-failed", opts.onFirstTile);
  }
 
  // The DOM-SVG overlay replaces the Annotorious annotator (no @annotorious/* / pixi here). Both the
