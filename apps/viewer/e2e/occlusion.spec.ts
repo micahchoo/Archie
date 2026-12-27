@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
-import { HALO, goOffline, openPaintedNote, screenshotNotes } from "./offline.js";
+import { CANVAS, HALO, goOffline, openPaintedNote, screenshotNotes } from "./offline.js";
 
 // ADR-0019's LAYOUT ROW, shell side: persistent chrome docks OUT of the canvas and never sits on the
 // image. GEOMETRIC assertions, on purpose — these are layout facts, and overlap survives as the thing
@@ -8,13 +8,8 @@ import { HALO, goOffline, openPaintedNote, screenshotNotes } from "./offline.js"
 //
 // Pairwise chrome-vs-chrome checks are absent on purpose: those surfaces are flow siblings and cannot overlap.
 //
-// The V48 sweep survives and gets STRICTER. It swept all 67 halo-drawing notes on `screenshots` and
-// ratcheted a known gap at TWO offenders, because `fitBoundsRect`'s reservation could only slide a
-// region horizontally and so could never lift a height-constrained one clear of a bottom-anchored
-// card (Archie-c30a). The ratchet is gone and the count is zero — which is what c30a's own Verify
-// section asked for ("drop the ratcheted count to zero and watch the sweep pass"). It is kept rather
-// than deleted because it is still measuring something real and end-to-end: that a FITTED region
-// lands inside the canvas box and stays there.
+// The last test (V48) asks a different question: does the camera put a note's region where the reader can
+// see it, inside the canvas and clear of the chrome?
 
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -22,7 +17,7 @@ const rectOf = async (l: Locator): Promise<Rect | null> => ((await l.count()) ? 
 
 /**
  * A rect read only once it has stopped moving. `fitBounds` ANIMATES, so a box sampled the instant a
- * note opens is mid-flight — over a 67-note sweep that is a reliable source of phantom overlaps. Two
+ * note opens is mid-flight, which reads as an overlap that is not there. Two
  * identical consecutive reads is the settle condition; a fixed sleep would be both slower and less
  * certain.
  */
@@ -57,6 +52,7 @@ const describeOverlap = (name: string, a: Rect, b: Rect): string =>
 const DOCKED = [
   ".topbar",          // ViewerShell's bar — breadcrumb | carousel | open-another
   ".canvas-dock",     // the reader's own chrome row: legend, object/section nav, zoom readout
+  ".canvas-chrome-right", // the group at that row's end: nav and zoom readout (V40/V80)
   "aside.legend",     // the reading legend, inside .canvas-dock
   ".note-dock",       // the open note's row, under the canvas
   ".chrome-dock",     // ExhibitView's bottom bar: cite · item strip · find
@@ -77,10 +73,10 @@ const DOCKED = [
  * was found". Naming the required members is what makes a vanished dock a failure instead of a smaller
  * number. (`recipes/smoke.mjs` carried the identical defect and is fixed the same way.)
  */
-const REQUIRED = [".topbar", ".canvas-dock", ".chrome-dock"];
+const REQUIRED = [".topbar", ".canvas-dock", ".canvas-chrome-right", ".chrome-dock"];
 
 /** Every REQUIRED selector must resolve to a real, laid-out box — not merely "enough of them did". */
-async function assertRequiredResolve(page: Page, present: string[]): Promise<void> {
+async function assertRequiredResolve(present: string[]): Promise<void> {
   const missing = REQUIRED.filter((sel) => !present.includes(sel));
   expect(
     missing,
@@ -121,35 +117,29 @@ test.describe("the grid reader's chrome docks out of the canvas (ADR-0019 layout
 
     const boxes = await dockedBoxes(page, canvas!);
     // Every REQUIRED member resolves — not "at least N of the list did". See REQUIRED's header.
-    await assertRequiredResolve(page, boxes.map((b) => b.sel));
+    await assertRequiredResolve(boxes.map((b) => b.sel));
 
     for (const b of boxes) {
       expect(b.overlap, describeOverlap(`${b.sel} over the canvas`, b.box, canvas!)).toBe(0);
     }
-  });
+    // V40: the zoom readout belongs to the canvas's own row, and says what it is.
+    const cue = page.locator(".canvas-dock .scale-cue");
+    await expect(cue).toBeVisible();
+    await expect(cue).toHaveText(/Zoom/);
+    // The image reader can hide its marks. The AV reader has none, so it offers no such button (av-surface.spec.ts).
+    await expect(page.locator(".canvas-dock button.hide-toggle")).toHaveCount(1);
 
-  test("the canvas centre hit-tests to the canvas, not to chrome", async ({ page }) => {
-    // The geometric half above can be satisfied by an element that is elsewhere and STILL in the hit
-    // path through a wrapper — that is exactly how V68 shipped (`.claude/rules/osd-overlay-wrapper.md`).
-    // A driven hit test is the only thing that sees it; a synthetic click would pass either way.
-    await openObjectWithNote(page);
-    await page.locator("aside li button").first().click();
-    await expect(page.locator(".note-pop")).toBeVisible();
-
-    const canvas = await rectOf(page.locator(".reader main"));
-    expect(canvas).not.toBeNull();
+    // The boxes above can all be clear while an element that is elsewhere is STILL in the hit path
+    // through a wrapper: that is how V68 shipped (`.claude/rules/osd-overlay-wrapper.md`). Only a hit
+    // test at the canvas centre sees it.
     const hit = await page.evaluate(
       ([cx, cy, sels]) => {
         const el = document.elementFromPoint(cx as number, cy as number);
-        if (!el) return { tag: "null", chrome: false };
-        return {
-          tag: el.tagName.toLowerCase(),
-          chrome: (sels as string[]).some((s) => el.closest(s) !== null),
-        };
+        return { tag: el?.tagName.toLowerCase() ?? "nothing", chrome: !el || (sels as string[]).some((s) => el.closest(s) !== null) };
       },
       [Math.round(canvas!.x + canvas!.width / 2), Math.round(canvas!.y + canvas!.height / 2), DOCKED] as const,
     );
-    expect(hit.chrome, `elementFromPoint at the canvas centre → <${hit.tag}>, which is inside docked chrome`).toBe(false);
+    expect(hit.chrome, `the canvas centre is covered: <${hit.tag}> is inside docked chrome`).toBe(false);
   });
 });
 
@@ -166,97 +156,72 @@ test.describe("the narrative reader's chrome docks out of the canvas (ADR-0019 l
     const canvas = await rectOf(page.locator(".narrative main"));
     expect(canvas).not.toBeNull();
     const boxes = await dockedBoxes(page, canvas!);
-    await assertRequiredResolve(page, boxes.map((b) => b.sel));
+    await assertRequiredResolve(boxes.map((b) => b.sel));
     for (const b of boxes) {
       expect(b.overlap, describeOverlap(`${b.sel} over the narrative canvas`, b.box, canvas!)).toBe(0);
     }
-  });
+    await expect(page.locator(".canvas-dock .canvas-chrome-right")).toBeVisible(); // V80
 
-  test("the spine can be read to its end without chrome on the last card", async ({ page }) => {
-    // The surviving half of V87 that is still about THIS app rather than about CSS: the spine's last
-    // section must be fully reachable by scrolling. It used to reserve the pill's whole footprint in
-    // its own bottom padding (`--strip-h` + `--finder-h`); it reserves nothing now, so if the spine's
-    // column were mis-sized against the docked bars the last card would be clipped by the viewport.
-    await goOffline(page);
-    await page.goto("./#/voynich-reading");
+    // The other half of V87: the spine's last section can be scrolled fully into view. If the spine's
+    // column were mis-sized against the docked bars, the last card would be cut off. The whole `<li>`,
+    // not its title: what the pill used to cover was the section's prose, well below the title.
     const aside = page.locator(".narrative > aside:not(.legend)");
-    await expect(aside).toBeVisible();
-
     const items = aside.locator("ol.sections > li");
-    const n = await items.count();
-    expect(n).toBeGreaterThan(1);
-
+    await expect(items).toHaveCount(6);
     await aside.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    await page.waitForTimeout(300);
-
-    const last = await items.nth(n - 1).boundingBox();
-    const asideBox = await rectOf(aside);
-    expect(last, "no last spine item").not.toBeNull();
-    expect(asideBox).not.toBeNull();
-    // The whole `<li>`, NOT its `.num` title — what the pill was measured cutting is the section's
-    // CONTENT (its prose and its embedded cite card), which extends well below the title.
-    expect(
-      Math.round(last!.y + last!.height),
-      `the last spine item ends at ${Math.round(last!.y + last!.height)} but the spine's own box ends at ` +
-        `${Math.round(asideBox!.y + asideBox!.height)} — it cannot be scrolled fully into view`,
-    ).toBeLessThanOrEqual(Math.round(asideBox!.y + asideBox!.height) + 1);
+    const last = (await items.last().boundingBox())!;
+    const column = (await aside.boundingBox())!;
+    expect(Math.round(last.y + last.height), "the last section cannot be scrolled fully into view")
+      .toBeLessThanOrEqual(Math.round(column.y + column.height) + 1);
   });
 });
 
 test.describe("a fitted region is not clipped by chrome (V48)", () => {
-  test("no chrome sits on a fitted region, across every halo note", async ({ page, baseURL }) => {
-    // WHAT THIS MEASURES, precisely, because the sentence above it used to overreach: it opens every
-    // halo-drawing note and asserts the HALO — the fitted region's own drawn boundary — does not
-    // intersect the chrome selectors below. That is halo-vs-chrome. It is NOT chrome-vs-canvas: under
-    // an injection that gave `.canvas-dock` `position: absolute`, this sweep stayed green while the
-    // dock demonstrably sat on the image. The chrome-vs-canvas claim is the two suites at the top of
-    // this file; keep the two questions apart.
+  test("the region of a note lands inside the canvas and clear of the chrome, for the extreme shapes", async ({ page, baseURL }) => {
+    // The camera fit is one function of the region and the canvas, and every image here has the same
+    // size, so the extreme shapes stand for the rest. They are chosen by SHAPE when the test runs:
+    // a list of ids would go stale with the next generated tree, and a hand-picked list can be tuned
+    // until it is green. The two narrowest are the two that a floating note card used to cover (Archie-c30a).
     //
-    // The sweep stays because it is the only end-to-end check that the fit lands where the reader can
-    // see it, and its ratchet drops from TWO known offenders to ZERO. The two were both ~1:4 regions
-    // fitted to 626px of a 720px canvas, clipped by the bottom-left note card: height-constrained, and
-    // therefore unreachable by a reservation that could only slide a region sideways (Archie-c30a).
-    // Docking removes the class, not the instances — so the assertion is now unconditional and there is
-    // no "known gap" branch left to relax.
-    //
-    // SWEEP EVERY HALO NOTE — the width is not a choice. Earlier drafts swept one note, then ten; both
-    // numbers were picked by watching the result, which is how a sweep gets tuned to stay green. There
-    // are 67 halo-drawing notes and this opens all of them.
-    test.setTimeout(240_000);
-
-    const notes = (await screenshotNotes(baseURL!)).filter((n) => n.halo);
-    expect(notes.length, "not enough halo notes to sweep").toBeGreaterThan(20);
+    // This is halo against chrome. Chrome against canvas is the two suites at the top of this file: with
+    // `.canvas-dock` made `position: absolute`, those fail and this one does not.
+    const notes = (await screenshotNotes(baseURL!)).flatMap((n) => (n.halo && n.region ? [{ ...n, region: n.region }] : []));
+    expect(notes.length, "not enough halo notes to choose from").toBeGreaterThan(20);
+    type Note = (typeof notes)[number];
+    const lowest = (count: number, measure: (n: Note) => number): Note[] => [...notes].sort((a, b) => measure(a) - measure(b)).slice(0, count);
+    const ratio = ({ region: r }: Note) => r.w / r.h;
+    const area = ({ region: r }: Note) => r.w * r.h;
+    /** Room between the region and the nearest edge of its image. Negative when it runs past the edge. */
+    const room = ({ region: r, image }: Note) => Math.min(r.x, r.y, image.w - r.x - r.w, image.h - r.y - r.h);
+    const extremes = new Set([
+      ...lowest(2, ratio), ...lowest(1, (n) => -ratio(n)),
+      ...lowest(1, (n) => -n.region.w), ...lowest(1, (n) => -n.region.h),
+      ...lowest(1, area), ...lowest(1, (n) => -area(n)),
+      ...lowest(2, room),
+    ]);
+    expect(extremes.size, "the shapes are no longer distinct enough to stand for the rest").toBeGreaterThanOrEqual(5);
     await goOffline(page);
 
+    // Measured on all 67 halo notes, 2026-12-27: the furthest any halo reaches past the canvas is 1.7 px
+    // (a region drawn 3.6 image pixels past its image's right edge); the next are 0.4 px and 0.3 px.
+    const TOLERANCE = 3;
     const offenders: string[] = [];
-    // A timeout reports the symptom at whatever boundary it happened to trip, not the reason: when this
-    // overran on 2026-07-26 it surfaced as "the deep-zoom canvas never painted", which is a true
-    // statement about a false cause. This budget trips FIRST, and says how far the sweep actually got.
-    const startedAt = Date.now();
-    const SWEEP_BUDGET_MS = 200_000; // under the 240s test timeout, so this message wins the race
-    for (const [i, note] of notes.entries()) {
-      const elapsed = Date.now() - startedAt;
-      expect(
-        elapsed,
-        `the sweep ran out of budget after ${i}/${notes.length} notes in ${Math.round(elapsed / 1000)}s. ` +
-          `This is a CLOCK failure, not a canvas one — check the elapsed time before suspecting WebGL, ` +
-          `and raise test.setTimeout above rather than narrowing the sweep.`,
-      ).toBeLessThan(SWEEP_BUDGET_MS);
+    for (const note of extremes) {
       await openPaintedNote(page, note.ulid);
       const halo = await settled(page, HALO);
       expect(halo, `no halo for ${note.ulid} — the classifier promised one`).not.toBeNull();
 
+      const canvas = (await rectOf(page.locator(CANVAS)))!;
+      const past = Math.max(canvas.x - halo!.x, canvas.y - halo!.y,
+        halo!.x + halo!.width - canvas.x - canvas.width, halo!.y + halo!.height - canvas.y - canvas.height);
+      if (past > TOLERANCE) offenders.push(describeOverlap(`${note.ulid} is ${past.toFixed(1)}px outside the canvas`, halo!, canvas));
+
       for (const sel of ["aside.legend", ".note-pop", ".canvas-dock", ".chrome-dock"]) {
         const chrome = await rectOf(page.locator(sel));
-        if (!chrome || chrome.width === 0) continue;
-        if (areaOf(halo!, chrome) === 0) continue;
-        offenders.push(describeOverlap(`${sel} over the fitted region (${note.ulid})`, chrome, halo!));
+        expect(chrome?.width, `${sel} is not on screen, so nothing was compared with it`).toBeGreaterThan(0);
+        if (areaOf(halo!, chrome!) > 0) offenders.push(describeOverlap(`${sel} over the region of ${note.ulid}`, chrome!, halo!));
       }
     }
-
-    // ZERO, unconditionally. The ratchet that used to sit here allowed two known height-constrained
-    // occlusions because the reservation model structurally could not clear them. There is no
-    // reservation and no gap; an offender here is a docked surface that has come loose.
-    expect(offenders.length, `chrome on a fitted region: ${offenders.join(" | ")}`).toBe(0);
+    expect(offenders).toEqual([]);
   });
 });

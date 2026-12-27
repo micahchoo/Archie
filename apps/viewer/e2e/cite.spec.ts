@@ -30,7 +30,7 @@ const grainCopy = (page: Page, name: string) =>
   page.getByRole("button", { name: `Copy ${name}` });
 
 test.describe("the cite panel (V102)", () => {
-  test("the LINK grain copies exactly the current address", async ({ page }) => {
+  test("the LINK grain copies the current address, the CITATION grain the credit and the licence too", async ({ page }) => {
     await openCiteOnObject(page);
     const href = await page.evaluate(() => location.href);
     await grainCopy(page, "link").click();
@@ -38,22 +38,29 @@ test.describe("the cite panel (V102)", () => {
     // re-deriving it. A second derivation that drifts is the failure this asserts against.
     expect(await clip(page)).toBe(href);
     expect(href).toMatch(/#\/voynich\/o\//);
-  });
-
-  test("the CITATION grain copies a reference carrying the credit and the licence", async ({ page }) => {
-    await openCiteOnObject(page);
     await grainCopy(page, "citation").click();
-    const text = await clip(page);
-    // The object's own requiredStatement — a MUST-display credit has to survive being cited.
-    expect(text).toContain("Beinecke");
-    expect(text).toContain("creativecommons.org/publicdomain/mark/1.0/");
-    expect(text).toContain(await page.evaluate(() => location.href));
+    // Poll: until the second copy lands, the clipboard still holds the link.
+    // The object's own requiredStatement: a MUST-display credit has to survive being cited.
+    await expect.poll(() => clip(page)).toContain("Beinecke");
+    const citation = await clip(page);
+    expect(citation).toContain("creativecommons.org/publicdomain/mark/1.0/");
+    expect(citation).toContain(href);
   });
 
-  test("the CONTENT STATE grain round-trips through decodeContentState", async ({ page }) => {
-    // Content State names an ANNOTATION on a canvas, so it appears at the note grain.
+  test("the CONTENT STATE grain is absent on an exhibit, and round-trips through decodeContentState on a note", async ({ page }) => {
+    // Content State names an ANNOTATION on a canvas, so it appears at the note grain. The exhibit has
+    // none: a made-up payload there would decode to a target that does not exist.
     await goOffline(page);
     await page.goto("./#/voynich");
+    await expect(page.locator("button.object").first()).toBeVisible();
+    const dialog = page.locator('[role="dialog"][aria-label^="Cite"]');
+    await page.locator("button.cite-trigger").click();
+    await expect(dialog).toBeVisible();
+    await expect(grainCopy(page, "link")).toBeVisible();
+    await expect(grainCopy(page, "iiif content state")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
     await page.locator("button.object").first().click();
     await page.locator("aside li button").first().click();
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/\/a\//);
@@ -68,18 +75,6 @@ test.describe("the cite panel (V102)", () => {
     const decoded = decodeContentState(encoded);
     expect(decoded).not.toBeNull();
     expect(decoded!.source).toContain("/canvas/");
-  });
-
-  test("the Content State grain is ABSENT at exhibit grain, not fabricated", async ({ page }) => {
-    // An exhibit has no annotation to encode. Offering an empty or invented payload would be worse
-    // than offering nothing — it decodes to a target that does not exist.
-    await goOffline(page);
-    await page.goto("./#/voynich");
-    await expect(page.locator("button.object").first()).toBeVisible();
-    await page.locator("button.cite-trigger").click();
-    await expect(page.locator('[role="dialog"][aria-label^="Cite"]')).toBeVisible();
-    await expect(grainCopy(page, "link")).toBeVisible();
-    await expect(grainCopy(page, "iiif content state")).toHaveCount(0);
   });
 
   test("it is a DIALOG: focus moves in, Tab is trapped, Escape returns focus", async ({ page }) => {

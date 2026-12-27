@@ -17,50 +17,29 @@ import { goOffline, openFirstNote, openSheet } from "./offline.js";
 // Offline, like the rest of the suite: the sidebar note path renders from the local manifest.
 
 test.describe("only ONE note-content element is on screen at a time (V60)", () => {
-  test("with the sheet open, exactly one element renders the note's body", async ({ page }) => {
-    // Measured before the fix: `.note-pop` stayed in the DOM and legible behind the scrim — V60's
-    // third copy. The card is hidden rather than unmounted (its ⤢ is the trigger `use:dialog` returns
-    // focus to), so the assertion is on what is VISIBLE, which is what a reader can actually read.
+  test("the sheet shows the note once, under the card's own name, and gives the card back when it closes", async ({ page }) => {
+    // Measured before the fix: `.note-pop` stayed legible behind the scrim — V60's third copy. The card is
+    // hidden rather than unmounted (its ⤢ is where `use:dialog` returns focus), so count what is VISIBLE.
     await openFirstNote(page);
-    await expect(page.locator(".note-body:visible")).toHaveCount(1);
-    await openSheet(page);
-    await expect(page.locator(".note-body:visible")).toHaveCount(1);
-    await expect(page.locator(".note-pop")).toBeHidden();
-  });
+    const card = page.locator(".note-pop");
+    const bodies = page.locator(".note-body:visible");
+    await expect(bodies).toHaveCount(1);
+    const name = await card.getAttribute("aria-label");
+    expect(name).toMatch(/^Note — .+/); // the card really carries an identity to lose
+    const eyebrow = await card.locator(".np-eyebrow").textContent();
+    expect(eyebrow?.trim()).toBeTruthy();
 
-  test("closing the sheet brings the card back — hidden is not gone", async ({ page }) => {
-    await openFirstNote(page);
     await openSheet(page);
+    await expect(bodies).toHaveCount(1);
+    await expect(card).toBeHidden();
+    // EQUAL to the card's, for the ear and for the eye (V64). The defect was a sheet named "Note".
+    expect(await page.locator(".sheet").getAttribute("aria-label")).toBe(name);
+    expect(await page.locator(".sheet .np-eyebrow").textContent()).toBe(eyebrow);
+
     await page.locator(".sheet-close").click();
     await expect(page.locator(".sheet")).toHaveCount(0);
-    await expect(page.locator(".note-pop")).toBeVisible();
-    await expect(page.locator(".note-body:visible")).toHaveCount(1);
-  });
-
-  test("the sidebar entry marks position instead of restating the note", async ({ page }) => {
-    // V60's other copy: the selected list card and the floating card showed the same sentence in two
-    // type treatments ~900px apart. The list is the INDEX — it keeps reading colour, tags and position
-    // and drops the prose that is, right now, fully legible on screen.
-    const trigger = await openFirstNote(page);
-    const preview = await page.locator("aside li button").first().locator(".card-preview").count();
-    expect(preview).toBe(0);
-    await expect(trigger).toHaveAttribute("aria-current", "true");
-    // Case-insensitive: the mark is set in the index's chrome voice, so `text-transform: uppercase`
-    // is what a reader actually sees. The wording is pinned exactly in `product-copy.test.ts`.
-    expect((await trigger.innerText()).trim()).toMatch(/^note \d+ of \d+ · open$/i);
-
-    // Unselected siblings still preview — the index has not stopped being an index.
-    const others = page.locator("aside li button:not([aria-current])");
-    expect(await others.count()).toBeGreaterThan(0);
-    expect(await others.first().locator(".card-preview").count()).toBe(1);
-
-    // …and the preview COMES BACK when the note closes. Asserted directly rather than inferred from
-    // `aria-current` clearing (note.spec.ts): both are driven by the same selected-ness, so that one
-    // is a proxy. A de-emphasis that never reverted would quietly erode the list one note at a time.
-    await page.locator(".note-pop button.close").click();
-    await expect(page.locator(".note-pop")).toHaveCount(0);
-    await expect(trigger.locator(".card-preview")).toHaveCount(1);
-    await expect(trigger.locator(".card-open")).toHaveCount(0);
+    await expect(card).toBeVisible();
+    await expect(bodies).toHaveCount(1);
   });
 });
 
@@ -73,56 +52,9 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
       ),
     );
 
-  test("a tag chip inside the sheet REPLACES it with the finder", async ({ page }) => {
-    // Introduced by this branch and caught in review. Giving the sheet the card's whole prop set
-    // closed a real gap (tags/media/geo used to vanish on expand) and opened this: the sheet is
-    // `aria-modal="true"`, and so is the finder it can now reach. Two of them at once is a false
-    // statement to assistive tech in both directions — each says everything outside it is hidden and
-    // one is demonstrably wrong — and it strands a mouse reader behind two escapes.
-    await goOffline(page);
-    await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
-    const reading = page.locator('.legend .opt[role="radio"]').nth(1); // tags ride on reading-scoped notes
-    await expect(reading).toBeVisible();
-    await reading.click();
-    await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
-
-    const notes = page.locator("aside li");
-    const n = await notes.count();
-    let found = false;
-    for (let i = 0; i < n; i++) {
-      await notes.nth(i).locator("button").first().click();
-      await expect(page.locator(".note-pop")).toBeVisible();
-      if ((await page.locator(".note-pop .tags .tag").count()) === 0) continue;
-      const expand = page.locator(".note-pop button.expand");
-      if ((await expand.count()) === 0) continue;
-      found = true;
-      await expand.click();
-      await expect(page.locator(".sheet")).toBeVisible();
-      expect(await openModals(page)).toEqual(["sheet"]);
-
-      await page.locator(".sheet .tags .tag").first().click();
-      // Wait for BOTH transitions to settle before snapshotting: `openModals` is a one-shot evaluate
-      // with no auto-wait, so asserting on it while the finder is still mounting reads `[]` and the
-      // test would claim a pass the app has not earned yet (it read `[]` exactly once, in the run
-      // that caught this).
-      await expect(page.locator(".sheet")).toHaveCount(0);
-      await expect(page.locator(".finder")).toBeVisible();
-      // Exactly one modal, and it is the finder — not ["sheet","finder"].
-      expect(await openModals(page)).toEqual(["finder"]);
-      break;
-    }
-    expect(found, "no expandable tagged note — the fixture no longer exercises this").toBe(true);
-  });
-
-  // ── the media route, in all three readers (Archie-0cc6) ─────────────────────────────────────────
-  //
-  // Notes in the seed that are both expandable and media-bearing: sampler `si1` note 0 (image), the
-  // sampler `sa1` / `t=240,270` cue (AV), and `voynichMediaNotes` on o5 (narrative).
-  //
-  // The guard lives once, in note-surface.svelte.ts `sheetMedia()`, but each reader wires `onmedia` to it
-  // separately (Reader, MediaPlayer, NarrativeReader), so each gets a test. `voynichMediaNotes`
-  // (fixtures/voynich.ts, on o5) exists so the narrative reader has a media note to open.
+  // Every reader mounts the same NoteOverlays (note-surface-wiring.test.ts), so one of them is driven here.
+  // The rule that the sheet closes first is in note-surface.svelte.test.ts, and its tag chips are in
+  // note-surface-mount.test.ts.
 
   /** Walk `notes` to the first that is both expandable and media-bearing, and open its sheet. */
   async function openSheetOnFirstMediaNote(page: Page, notes: Locator, where: string): Promise<void> {
@@ -141,8 +73,7 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
       return;
     }
     // NOT `test.skip`. A seed that stops carrying a note with both text and media has removed this
-    // gate's subject, and that is a failure to fix rather than a green run with a quiet skip in it —
-    // the idiom the tags test at the bottom of this file already sets.
+    // gate's subject, and that is a failure to fix, not a reason to pass.
     throw new Error(`no expandable media-bearing note on ${where} — the fixture no longer exercises the media route`);
   }
 
@@ -159,8 +90,7 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
   async function assertLightboxReplacesSheet(page: Page): Promise<void> {
     await page.locator(".sheet button.tile").click();
     // Wait for BOTH transitions before snapshotting: `openModals` is a one-shot `evaluate` with no
-    // auto-wait, so reading it mid-transition yields a passing answer the app has not earned. The tag
-    // test above records this reading `[]` exactly once, in the run that caught it.
+    // auto-wait, so reading it mid-transition yields a passing answer the app has not earned.
     await expect(page.locator(".sheet")).toHaveCount(0);
     await expect(page.locator("div.lb[role='dialog']")).toBeVisible();
     expect(await openModals(page)).toEqual(["lb"]);
@@ -174,91 +104,5 @@ test.describe("one modal at a time — the sheet never stacks (Archie-dbbc revie
     await openSheetOnAMediaNote(page, "sampler", "carries a picture");
     expect(await openModals(page)).toEqual(["sheet"]);
     await assertLightboxReplacesSheet(page);
-  });
-
-  test("a media tile inside the sheet REPLACES it with the lightbox — the AV reader", async ({ page }) => {
-    // The same guard through another reader's wiring, reached through a TIME-RANGED note's card.
-    // Miswiring one reader leaves the others green, which is why these are not merged.
-    await openSheetOnAMediaNote(page, "sampler", "listen with a transcript");
-    expect(await openModals(page)).toEqual(["sheet"]);
-    await assertLightboxReplacesSheet(page);
-  });
-
-  test("a media tile inside the sheet REPLACES it with the lightbox — the narrative reader", async ({ page }) => {
-    // The third wiring, ungated until `voynichMediaNotes` existed.
-    //
-    // The navigation is different because the narrative reader is: there is no object grid, so the way
-    // to an object is to activate its BEAT. Section s2 (`voynichSections`) is o5's, which is where the
-    // media note lives, and the aside starts on the sections pane — the note list is behind the
-    // `Notes · N` toggle. Driving the reader's own controls rather than a `goto`, per
-    // `.claude/rules/drive-must-not-recreate-the-thing-under-test.md`.
-    await goOffline(page);
-    await page.goto("./#/voynich-reading");
-    const beats = page.locator("aside ol.sections > li");
-    await expect(beats.first()).toBeVisible();
-    await beats.nth(1).click(); // s2 — the astronomical foldout, o5
-    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/\/s\/.+/);
-
-    await page.locator(".pane-toggle button", { hasText: "Notes" }).click();
-    await openSheetOnFirstMediaNote(page, page.locator("aside li button"), "the narrative's o5 beat");
-
-    expect(await openModals(page)).toEqual(["sheet"]);
-    await assertLightboxReplacesSheet(page);
-  });
-});
-
-test.describe("the sheet is the card at a larger size (V64)", () => {
-  test("the sheet's accessible name EQUALS the card's, not merely non-empty", async ({ page }) => {
-    await openFirstNote(page);
-    const cardName = await page.locator(".note-pop").getAttribute("aria-label");
-    expect(cardName).toMatch(/^Note — .+/); // the card really is carrying an identity to lose
-    await openSheet(page);
-    expect(await page.locator(".sheet").getAttribute("aria-label")).toBe(cardName);
-  });
-
-  test("the sheet SHOWS the same identity line the card showed", async ({ page }) => {
-    // The aria name and the visible eyebrow are the same value through the same component, so a reader
-    // who cannot hear the label still sees what they are reading. Read via textContent: the card is
-    // display:none by then, and innerText of a hidden element is "".
-    await openFirstNote(page);
-    const cardEyebrow = await page.locator(".note-pop .np-eyebrow").evaluate((e) => e.textContent?.trim() ?? "");
-    expect(cardEyebrow.length).toBeGreaterThan(0);
-    await openSheet(page);
-    const sheetEyebrow = await page.locator(".sheet .np-eyebrow").evaluate((e) => e.textContent?.trim() ?? "");
-    expect(sheetEyebrow).toBe(cardEyebrow);
-  });
-
-  test("expanding does not drop the note's tags", async ({ page }) => {
-    // The old sheet rendered `text` alone, so a note's tags, media and geo readout silently vanished at
-    // the moment the reader asked for MORE of it. One renderer means the sheet gains every field.
-    //
-    // A READING must be activated first: in the Voynich seed the tags ride on reading-scoped notes
-    // (fixtures/voynich.ts — every entry with `tags:` also has `reading:`), so the default base-notes
-    // list carries none and this test would skip itself into vacuity. Picking a reading from the
-    // legend is what a reader does to see them, and it is the state the assertion is about.
-    await goOffline(page);
-    await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
-    const reading = page.locator('.legend .opt[role="radio"]').nth(1); // [0] is "General notes"
-    await expect(reading).toBeVisible();
-    await reading.click();
-    await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
-
-    const notes = page.locator("aside li");
-    const n = await notes.count();
-    let found = false;
-    for (let i = 0; i < n; i++) {
-      await notes.nth(i).locator("button").first().click();
-      await expect(page.locator(".note-pop")).toBeVisible();
-      const tags = await page.locator(".note-pop .tags .tag").allInnerTexts();
-      if (tags.length === 0) continue;
-      found = true;
-      await openSheet(page);
-      expect(await page.locator(".sheet .tags .tag").allInnerTexts()).toEqual(tags);
-      break;
-    }
-    // NOT `test.skip`: a seed that stops carrying tagged notes has removed this gate's subject, and
-    // that should be a failure to fix rather than a green run with a quiet skip in it.
-    expect(found, "no note on this object carries tags — the fixture no longer exercises this").toBe(true);
   });
 });

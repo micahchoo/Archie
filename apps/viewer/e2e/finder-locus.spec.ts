@@ -88,69 +88,26 @@ async function openFinder(page: Page): Promise<void> {
 }
 
 test.describe("a finder result says where it lives (V106)", () => {
-  test("a hit names the object it sits on, and the section that shows it", async ({ page, baseURL }) => {
-    const { notes } = await placedNotes(baseURL!);
+  test("every hit names its object and section, and activating one lands on that note's own rung", async ({ page, baseURL }) => {
+    const { notes, total } = await placedNotes(baseURL!);
     // A note with enough prose to address a single row by its own words.
     const probe = notes.find((n) => n.text.length > 24)!;
     await goOffline(page);
     await openFinder(page);
 
-    // Query the note's own words, then address the row by its body text. Filtering by the text the
-    // row must contain is what stops this from asserting against whichever row happened to rank first.
+    // With no query the finder lists every note of the exhibit, across every reading, and each one says
+    // where it is. The count comes from the published tree, so it moves with the fixture.
+    for (const part of [".result", ".result-locus", ".locus-object", ".locus-section"]) {
+      await expect(page.locator(`.finder-results ${part}`)).toHaveCount(total);
+    }
+
     const snippet = probe.text.replace(/\s+/g, " ").slice(0, 40);
     await page.locator("input.finder-input").fill(snippet);
     const row = page.locator(".finder-results li").filter({ hasText: snippet }).first();
     await expect(row).toBeVisible();
-
-    // The object rung: the canvas's OWN authored label, read from the manifest above.
+    // The exact authored names: an id here, or the object's name on both lines, fails.
     await expect(row.locator(".locus-object")).toHaveText(probe.canvasLabel);
-    // The narrative rung: the section that activates it. `toHaveText` is exact, so a locus that
-    // silently fell back to the object name for both rungs fails here rather than passing.
     await expect(row.locator(".locus-section")).toHaveText(probe.sectionTitle);
-  });
-
-  test("EVERY result carries a locus — none is left unplaced", async ({ page, baseURL }) => {
-    const { total } = await placedNotes(baseURL!);
-    await goOffline(page);
-    await openFinder(page);
-
-    // An empty query is the browse state: every note in the exhibit, across every reading. Both counts
-    // are asserted against a denominator READ FROM THE PUBLISHED TREE, so a fixture that gains or
-    // loses notes moves the expectation instead of quietly weakening it. `toHaveCount` auto-waits;
-    // a bare `count()` here would read 0 against the not-yet-hydrated island and, branched on, would
-    // turn this test green while it measured nothing.
-    await expect(page.locator(".finder-results .result")).toHaveCount(total);
-    await expect(page.locator(".finder-results .result-locus")).toHaveCount(total);
-    await expect(page.locator(".finder-results .locus-object")).toHaveCount(total);
-    await expect(page.locator(".finder-results .locus-section")).toHaveCount(total);
-  });
-
-  test("the locus names are the exhibit's real places, not ids", async ({ page, baseURL }) => {
-    // The failure this guards is the plausible one: rendering `where.objectId` instead of its label.
-    // Counts alone cannot see it — 87 ULIDs count exactly like 87 names.
-    const { notes } = await placedNotes(baseURL!);
-    const realLabels = new Set(notes.map((n) => n.canvasLabel));
-    await goOffline(page);
-    await openFinder(page);
-    await expect(page.locator(".finder-results .locus-object").first()).toBeVisible();
-
-    const rendered = await page.locator(".finder-results .locus-object").allTextContents();
-    const strays = [...new Set(rendered)].filter((t) => !realLabels.has(t));
-    expect(strays, `locus text not found among the exhibit's canvas labels: ${strays.join(", ")}`).toEqual([]);
-    // ...and the set actually spans the exhibit, so this cannot pass on one label repeated 87 times.
-    expect(new Set(rendered).size).toBeGreaterThan(5);
-  });
-
-  test("activating a hit lands on that note's own rung, not the object's top", async ({ page, baseURL }) => {
-    const { notes } = await placedNotes(baseURL!);
-    const probe = notes.find((n) => n.text.length > 24)!;
-    await goOffline(page);
-    await openFinder(page);
-
-    const snippet = probe.text.replace(/\s+/g, " ").slice(0, 40);
-    await page.locator("input.finder-input").fill(snippet);
-    const row = page.locator(".finder-results li").filter({ hasText: snippet }).first();
-    await expect(row).toBeVisible();
     await row.locator("button.result").click();
 
     // The address is the artifact. `arriveAtNote` is the one route out of the finder, and it feeds

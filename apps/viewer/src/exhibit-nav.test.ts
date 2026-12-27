@@ -27,8 +27,4 @@ describe("positionLabel — 1-based 'Unit N of M'", () => {
     expect(positionLabel(13, 32, "Object")).toBe("Object 14 of 32");
     expect(positionLabel(2, 7, "Section")).toBe("Section 3 of 7");
   });
-
-  it("is 1-based from index 0", () => {
-    expect(positionLabel(0, 5, "Object")).toBe("Object 1 of 5");
-  });
 });

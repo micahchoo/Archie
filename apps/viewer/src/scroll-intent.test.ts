@@ -67,17 +67,12 @@ describe("arm — arming the intent", () => {
     h.intent.arm(101.5, "smooth"); // 1.5px — inside the band
     expect(h.scrolled).toEqual([]);
     expect(h.intent.active()).toBe(false);
+    h.intent.arm(102, "smooth"); // exactly ARRIVE_PX: the band is inclusive
+    expect(h.scrolled).toEqual([]);
+    expect(h.intent.active()).toBe(false);
     h.intent.arm(102.1, "smooth"); // 2.1px — outside the band, arms
     expect(h.scrolled).toEqual([{ top: 102.1, behavior: "smooth" }]);
     expect(h.intent.active()).toBe(true);
-  });
-
-  it("exactly ARRIVE_PX away is still 'nothing to do' — the band is inclusive", () => {
-    const h = harness();
-    h.scrollTop = 100;
-    h.intent.arm(102, "smooth");
-    expect(h.scrolled).toEqual([]);
-    expect(h.intent.active()).toBe(false);
   });
 });
 

@@ -44,49 +44,9 @@ test.describe("nothing in the reader is an anonymous tab stop (V90)", () => {
     expect(stops.length).toBeGreaterThan(0);
     const anonymous = stops.filter((s) => s.name === "");
     expect(anonymous, `anonymous tab stops: ${JSON.stringify(anonymous)}`).toHaveLength(0);
-  });
-});
-
-test.describe("Escape is a ladder, not one binding (V26)", () => {
-  test("Escape with a note open closes the note and stays put", async ({ page }) => {
-    await goOffline(page);
-    await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
-    await page.locator("aside li button").first().click();
-    await expect(page.locator(".note-pop")).toBeVisible();
-
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".note-pop")).toHaveCount(0);
-    expect(page.url()).toContain("#/voynich"); // rung one only — it did not also leave the object
-  });
-
-  test("Escape with nothing open goes up a level", async ({ page }) => {
-    // Measured before the fix: Escape did nothing at all here — same hash, same "Object 2 of 12".
-    // The only way up was BACK TO EXHIBIT, which is invisible when the sidebar is collapsed.
-    await goOffline(page);
-    await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
-    await expect(page.locator(".openseadragon-canvas").first()).toBeVisible();
-    await expect(page.locator(".note-pop")).toHaveCount(0);
-
-    await page.keyboard.press("Escape");
-    // Back at the object grid: the overview renders the object cards again.
-    await expect(page.locator("button.object").first()).toBeVisible();
-  });
-
-  test("the reader has a landing place for focus to return to", async ({ page }) => {
-    // The middle rung hands focus to `main`, not to <body> — blurring to nothing is how a keyboard
-    // reader loses their place entirely. This asserts the TARGET exists and can hold focus, on the
-    // surface where the canvas is torn out; the rung itself is driven below on `screenshots`.
-    await goOffline(page);
-    await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
-    // `.reader main`, not `.reader > main`: the canvas sits inside the reader's `.stage` column since
-    // ADR-0019's layout row put the chrome bar and the note row beside it as siblings.
-    const main = page.locator(".reader main");
-    await expect(main).toHaveAttribute("tabindex", "-1");
-    await main.focus();
-    expect(await page.evaluate(() => document.activeElement?.tagName.toLowerCase())).toBe("main");
+    // Escape hands focus to `main`, never to <body>, where a keyboard reader loses their place. The
+    // step itself is driven below; this is the landing place, on a page whose canvas is torn out.
+    await expect(page.locator(".reader main")).toHaveAttribute("tabindex", "-1");
   });
 });
 
@@ -110,20 +70,7 @@ const canvasShot = async (page: import("@playwright/test").Page) =>
   (await page.locator(CANVAS).first().screenshot()).toString("base64");
 
 test.describe("the canvas is a named, reachable keyboard stop (V90/V25)", () => {
-  test("the canvas announces itself and what its keys do", async ({ page }) => {
-    // V90 found two of the canvas's four stops announcing nothing. A deep-zoom surface is the one
-    // control whose keys a reader cannot guess, so the label carries them.
-    await goOffline(page);
-    await openPaintedNarrative(page);
-
-    const canvas = page.locator(CANVAS).first();
-    await expect(canvas).toHaveAttribute("tabindex", "0");
-    await expect(canvas).toHaveAttribute("aria-label", /.+/);
-    // Not merely non-empty: the label's whole job is to name the keys. "Image" would satisfy /.+/.
-    await expect(canvas).toHaveAttribute("aria-label", /arrow/i);
-  });
-
-  test("arrow keys actually move the image", async ({ page }) => {
+  test("the canvas names its arrow keys, and they move the image", async ({ page }) => {
     // The label promises panning. Asserting only the attribute would let the promise outlive the
     // binding — OSD owns the arrow keys precisely BECAUSE the readers deliberately leave them unbound
     // (Reader.svelte / NarrativeReader.svelte both say so), so a stray `preventDefault` upstream is a
@@ -131,6 +78,9 @@ test.describe("the canvas is a named, reachable keyboard stop (V90/V25)", () => 
     await goOffline(page);
     await openPaintedNarrative(page);
     const canvas = page.locator(CANVAS).first();
+    // A reader cannot guess the keys of a deep-zoom surface, so its name carries them (V90).
+    await expect(canvas).toHaveAttribute("tabindex", "0");
+    await expect(canvas).toHaveAttribute("aria-label", /arrow/i);
     await canvas.focus();
 
     const before = await canvasShot(page);
@@ -142,21 +92,7 @@ test.describe("the canvas is a named, reachable keyboard stop (V90/V25)", () => 
   });
 });
 
-test.describe("Escape is a ladder on a live canvas too (V26/V25)", () => {
-  test("rung two: Escape hands focus back out of the canvas, and not to nothing", async ({ page }) => {
-    // THE rung that had no automated cover: it is reachable only when focus is genuinely inside the
-    // OSD container, which needs a canvas that opened. Focus must land on the reader's own `main`,
-    // never on <body> — blurring to nothing is how a keyboard reader loses their place.
-    await goOffline(page);
-    await openPaintedNarrative(page);
-    await page.locator(CANVAS).first().focus();
-    expect(await focusReport(page)).toMatchObject({ inCanvas: true });
-
-    await page.keyboard.press("Escape");
-
-    await expect.poll(() => focusReport(page), { timeout: 10_000 }).toMatchObject({ tag: "main", inCanvas: false });
-  });
-
+test.describe("Escape is a ladder, not one binding (V26/V25)", () => {
   test("the whole ladder walks out one rung at a time", async ({ page, baseURL }) => {
     // The point of a ladder is that each press is the SMALLEST step that changes something, so a
     // reader holding Escape walks out rather than teleporting. Asserting the rungs individually would
@@ -186,8 +122,10 @@ test.describe("Escape is a ladder on a live canvas too (V26/V25)", () => {
 
     // Rung 4 — the top. The index has its own visible way back ("Back to the reading"); Escape must
     // not fall through it into the gallery, which would throw away the reader's place entirely.
+    const index = await page.evaluate(() => location.hash);
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(500);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await page.evaluate(() => location.hash), "Escape left the index").toBe(index);
     await expect(page.locator("button.object").first()).toBeVisible();
     await expect(page.locator("button.to-read")).toHaveCount(1);
   });

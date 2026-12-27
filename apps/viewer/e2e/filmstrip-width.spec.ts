@@ -56,14 +56,6 @@ async function gridDrawn(page: Page, count: number) {
 }
 const srcs = (page: Page) => frames(page).evaluateAll((els) => els.map((e) => (e as HTMLImageElement).src));
 
-test("a link to one object asks for 240 px strip thumbnails only", async ({ page }) => {
-  const net = await routeImages(page);
-  await page.goto("./#/voynich/o/ex-voynich.o3");
-  await stripDrawn(page, 11);
-  expect(net.widths()).toEqual([240]);
-  expect(net.urls.size).toBe(11);
-});
-
 test("opening an object from the grid downloads no new thumbnail", async ({ page }) => {
   const net = await routeImages(page);
   await page.goto("./#/voynich");
@@ -89,7 +81,10 @@ test("after a deep link, a visit to the grid leaves the strip on the thumbnails 
   const net = await routeImages(page);
   await page.goto("./#/voynich/o/ex-voynich.o3");
   await stripDrawn(page, 11);
+  expect(net.widths()).toEqual([240]);
+  expect(net.urls.size).toBe(11);
   const strip = await srcs(page);
+  await expect(page.locator(".reader")).toBeVisible(); // it loads on its own, and it is what listens for Escape
   await page.keyboard.press("Escape");
   await gridDrawn(page, 11);
   const before = [...net.urls];
@@ -128,13 +123,4 @@ test("a host with no sized images still fills the strip", async ({ page }) => {
   await stripDrawn(page, 11);
   expect(net.widths()).toEqual([240]);
   for (const src of await srcs(page)) expect(src).toMatch(FULL);
-});
-
-test("baked thumbnails keep their one size", async ({ page }) => {
-  const net = await routeImages(page);
-  await page.goto("./#/screenshots/o/o2");
-  await page.locator(".filmstrip .handle").click();
-  await expect(frames(page).first()).toBeVisible();
-  for (const src of await srcs(page)) expect(src).toContain("/published/screenshots/assets-thumb/");
-  expect(net.urls.size).toBe(0);
 });

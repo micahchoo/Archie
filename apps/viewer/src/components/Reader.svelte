@@ -488,7 +488,8 @@
        reader — the note list is exposed while the rail is open and absent while it is collapsed; and
        removing the `inert` attribute at runtime WHILE STILL COLLAPSED brings it back, which is what
        attributes the guarantee to `inert` rather than to the zero-width box. Tab order was never in
-       doubt. `e2e/inert-a11y.spec.ts` holds all three.
+       doubt. `e2e/inert-a11y.spec.ts` holds the two outcomes, the tree and the tab order; the
+       removal of `inert` was a one-time measurement.
 
        The reason this needed measuring: the a11y half "did not reproduce" under Playwright's
        `getByRole`, which still returned the entry. **`getByRole` and `toMatchAriaSnapshot` are not

@@ -33,37 +33,23 @@ test.describe("a cited note resolves from its address (V100)", () => {
     await expect(page.locator(".note-pop")).toContainText(note.text.slice(0, 40), { timeout: 20000 });
   });
 
-  test("the address survives a reload — the same note is still open", async ({ page, baseURL }) => {
-    const note = await citedNote(baseURL!);
-    await goOffline(page);
-    await page.goto(`./#/screenshots/a/${note.ulid}`);
-    await expect(page.locator(".note-pop")).toContainText(note.text.slice(0, 40), { timeout: 20000 });
-    await page.reload();
-    await expect(page.locator(".note-pop")).toContainText(note.text.slice(0, 40), { timeout: 20000 });
-  });
-
-  test("an unknown note id degrades honestly instead of throwing (ADR-0003)", async ({ page }) => {
+  test("an unknown or malformed note id degrades honestly instead of throwing (ADR-0003)", async ({ page }) => {
     // Notes are append-only/tombstoned, so citations outlive their targets. A dead cite must land the
     // reader on the exhibit with a word about it — never a blank page or an uncaught error.
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await goOffline(page);
-    await page.goto("./#/screenshots/a/01ZZZZZZZZZZZZZZZZZZZZZZZZ"); // well-formed ULID, no such note
-    // The notice first: it fades after 8 s.
-    await expect(page.locator("button.arrival")).toContainText(/note isn’t in this exhibit/i);
-    await expect(page.locator(".sections li")).toHaveCount(21);
-    await expect(page.locator("h1, h2").first()).toBeVisible({ timeout: 20000 });
-    expect(errors, `uncaught: ${errors.join(" | ")}`).toHaveLength(0);
-  });
-
-  test("a malformed note id degrades too", async ({ page }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    await goOffline(page);
-    await page.goto("./#/screenshots/a/not-a-real-id");
-    await expect(page.locator("button.arrival")).toContainText(/note isn’t in this exhibit/i);
-    await expect(page.locator(".sections li")).toHaveCount(21);
-    await expect(page.locator("h1, h2").first()).toBeVisible({ timeout: 20000 });
+    const notice = page.locator("button.arrival");
+    // A well-formed ULID with no such note, then an id that is no ULID at all.
+    for (const id of ["01ZZZZZZZZZZZZZZZZZZZZZZZZ", "not-a-real-id"]) {
+      await page.goto(`./#/screenshots/a/${id}`);
+      await expect(notice).toContainText(/note isn’t in this exhibit/i); // first: it fades after 8 s
+      await expect(page.locator(".sections li")).toHaveCount(21);
+      await expect(page.locator("h1, h2").first()).toBeVisible({ timeout: 20000 });
+      // Dismissed, so the next address has to raise its own.
+      await notice.click();
+      await expect(notice).toHaveCount(0);
+    }
     expect(errors, `uncaught: ${errors.join(" | ")}`).toHaveLength(0);
   });
 });

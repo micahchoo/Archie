@@ -43,7 +43,7 @@ test.describe("the address follows the reader (V101)", () => {
     const grid = page.locator("button.object").first();
     for (let i = 0; i < 4 && !(await grid.isVisible().catch(() => false)); i++) {
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(200);
+      await grid.waitFor({ state: "visible", timeout: 250 }).catch(() => {}); // not yet: press again
     }
     await expect(grid).toBeVisible();
     await expect.poll(() => hash(page)).toBe("#/voynich");
@@ -84,12 +84,19 @@ test.describe("the address follows the reader (V101)", () => {
     await expect(notes.first()).toBeVisible();
     const n = Math.min(await notes.count(), 3);
     expect(n, "need several notes to prove Back doesn't walk them").toBeGreaterThan(1);
-    for (let i = 0; i < n; i++) { await notes.nth(i).click(); await page.waitForTimeout(150); }
+    for (let i = 0; i < n; i++) {
+      const was = await hash(page);
+      await notes.nth(i).click();
+      await expect.poll(() => hash(page)).not.toBe(was); // the address is written after the click, not in it
+      expect(await hash(page)).toMatch(/\/a\//);
+    }
 
     await page.goBack();
-    // ONE step back leaves the exhibit. If selections had pushed, this would still be inside voynich,
-    // walking backwards through the notes just clicked.
-    await expect.poll(() => hash(page), { timeout: 10000 }).not.toMatch(/\/a\//);
+    // ONE step back is the gallery. If selections had pushed, this would still be inside voynich. Assert
+    // the place, not "the address names no note": the exhibit reloads on Back, and while it does, its
+    // address names no note either.
+    await expect(page.locator("a.card").first()).toBeVisible();
+    expect(await hash(page)).not.toContain("voynich");
   });
 
   test("the narrative spine is addressable — /s/ survives a reload (V84)", async ({ page }) => {

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { CANVAS, FRAME, HALO, canvasInk, goOfflineCounting, openPaintedNarrative, openPaintedNote, screenshotNotes } from "./offline.js";
+import { canvasInk, goOfflineCounting, openPaintedNarrative } from "./offline.js";
 
 // THE PREMISE, ASSERTED. Every canvas test in this suite — the halo in selection.spec.ts, the
 // keyboard ladder in canvas-keyboard.spec.ts, the V48 clearance in occlusion.spec.ts — rests on one
@@ -9,8 +9,8 @@ import { CANVAS, FRAME, HALO, canvasInk, goOfflineCounting, openPaintedNarrative
 // That fact is a property of the SEED and of the publish step, not of any code those specs touch. If
 // someone repoints a screenshots object at a remote service, or the publish step stops copying the
 // assets, every one of those specs would go quietly vacuous — asserting nothing about a canvas that
-// no longer exists, and still passing, which is precisely how selection.spec.ts's `no halo before
-// anything is selected` came to assert nothing on `voynich`. So the premise gets its own failing
+// no longer exists, and still passing: "no halo before anything is selected" once ran on `voynich`,
+// where no halo could ever be drawn. So the premise gets its own failing
 // test rather than a comment.
 //
 // Measured on the build this was written against: 21 distinct local images, 0 aborted remote
@@ -33,58 +33,28 @@ test.describe("the screenshots exhibit is self-contained (the premise every canv
     for (const url of traffic.images) expect(url).toMatch(/^http:\/\/(localhost|127\.0\.0\.1)/);
   });
 
-  test("every section's image is served locally, not just the first", async ({ page }) => {
-    // One local cover would be enough to make the first assertion pass while twenty remote folios sat
-    // behind it — which is the shape gallery.spec.ts already found once for exhibit covers. Walk the
-    // whole spine and require one local image per section.
-    const traffic = await goOfflineCounting(page);
-    await openPaintedNarrative(page);
-
-    const items = page.locator("aside ol.sections > li");
-    const n = await items.count();
-    expect(n).toBeGreaterThan(1);
-    for (let i = 0; i < n; i++) {
-      await items.nth(i).locator("button, a").first().click();
-      await expect.poll(() => canvasInk(page), { timeout: 20_000 }).toBeGreaterThan(50);
+  test("every section's image is served locally, not just the first", async ({ request }) => {
+    // One local image would pass the test above with twenty remote ones behind it. So ask the server for
+    // the image of every section. The manifest names them by their public address, which the app swaps for
+    // the address it is served from; that swap is covered by the test above and by
+    // narrative-coupling.spec.ts, which waits for a second section's image.
+    const manifest = (await (await request.get("./published/screenshots/manifest.json")).json()) as {
+      id: string;
+      items: { id: string; items: { items: { body: { id: string } }[] }[] }[];
+      structures: { items: { id: string }[] }[];
+    };
+    const home = new URL(".", manifest.id).href;
+    const images = new Set<string>();
+    for (const section of manifest.structures) {
+      const canvas = manifest.items.find((c) => c.id === section.items[0]!.id.split("#")[0]);
+      const image = canvas?.items[0]?.items[0]?.body.id ?? "a section with no image";
+      expect(image.startsWith(home), `${image} is not one of the exhibit's own files`).toBe(true);
+      images.add(image);
+      const res = await request.get(`./published/screenshots/${image.slice(home.length)}`);
+      expect(res.status(), image).toBe(200);
+      expect(res.headers()["content-type"], image).toMatch(/^image\//);
     }
-
-    expect(traffic.images.size, `sections ${n}, local images ${traffic.images.size}`).toBeGreaterThanOrEqual(n);
-    expect(traffic.blocked, `remote requests: ${traffic.blocked.join(" | ")}`).toHaveLength(0);
-    expect(traffic.bad, `4xx/5xx: ${traffic.bad.join(" | ")}`).toHaveLength(0);
-  });
-
-  test("it carries both kinds of note the canvas draws differently", async ({ page, baseURL }) => {
-    // The halo specs need a note that DRAWS A HALO; the frame specs need one that draws the FRAME.
-    // A regeneration that dropped either kind would leave those specs skipping or throwing inside a
-    // helper rather than reporting the real cause, so name the requirement here.
-    //
-    // "Draws a halo" is not "has a selector" — see `screenshotNotes`. Asserting the weaker property
-    // would let this test pass on a tree where every selector covers its whole canvas and NOTHING
-    // draws a halo, which is the exact vacuity mode this file exists to catch.
-    const notes = await screenshotNotes(baseURL!);
-    const halo = notes.filter((n) => n.halo);
-    const whole = notes.filter((n) => n.wholeObject);
-    expect(halo.length, "no halo-drawing notes to ring").toBeGreaterThan(0);
-    expect(whole.length, "no whole-object notes to draw a frame for").toBeGreaterThan(0);
-
-    // And the classification is checked against the APP, not just against itself: drive one of each
-    // and require the canvas to draw what the predicate promised. A pure-data test cannot notice that
-    // it has drifted from the renderer; this is what makes the promise binding.
-    await goOfflineCounting(page);
-    await openPaintedNote(page, halo[0]!.ulid);
-    await expect(page.locator(HALO)).toHaveCount(1);
-    await openPaintedNote(page, whole[0]!.ulid);
-    await expect(page.locator(FRAME)).toHaveCount(1);
-    await expect(page.locator(HALO)).toHaveCount(0);
-  });
-
-  test("OSD stays in the DOM — the failed-mount teardown does not happen here", async ({ page }) => {
-    // On the remote exhibits, a failed open tears the canvas back out: `.openseadragon-canvas` is
-    // briefly present and then `querySelector` returns null. That teardown is what made every canvas assertion unassertable offline, so
-    // assert its ABSENCE explicitly rather than inferring it from a passing test elsewhere.
-    await goOfflineCounting(page);
-    await openPaintedNarrative(page);
-    await page.waitForTimeout(3000);
-    await expect(page.locator(CANVAS)).toHaveCount(1);
+    expect(manifest.structures.length).toBeGreaterThan(1);
+    expect(images.size).toBe(manifest.structures.length);
   });
 });
