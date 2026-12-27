@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-09-13T21:45:50.087Z",
+  "measuredAt": "2026-12-27T08:18:22.366Z",
   "note": "gz = minified+gzipped. Renderer floor has no tree-shaking applied. appBundles = the built apps (the ratchet baseline; check with `node scripts/bundle-size.mjs --check`). No aspirational budget — the baseline IS a measurement (retro 2026-06-11). TWO metrics ratchet per app: gzKB = every .js/.css in dist; eagerGzKB = the entry's STATIC closure walked from Vite's manifest, i.e. what a visitor fetches before first paint. They answer different questions — a lazy chunk moves gzKB and not eagerGzKB, and a lazy chunk hoisted onto the load path moves eagerGzKB and not gzKB. eagerGzKB is absent where the build emits no manifest (apps/viewer is Astro, multi-page).",
   "rows": [
     {
@@ -27,7 +27,7 @@
     {
       "label": "apps/studio dist (js+css gz)",
       "gzKB": 1098.9,
-      "eagerGzKB": 478.5
+      "eagerGzKB": 173.9
     },
     {
       "label": "apps/viewer dist (js+css gz)",
