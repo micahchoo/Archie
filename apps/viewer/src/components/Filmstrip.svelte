@@ -8,13 +8,15 @@
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import type { AObject } from "@render/core";
 
-  let { objects, currentId, collapsed, thumbWidth, onjump, ontoggle }: {
+  let { objects, currentId, collapsed, thumbWidth, waiting = false, onjump, ontoggle }: {
     objects: AObject[];
     /** The object currently open in the reader (highlighted), or null when reading the narrative spine. */
     currentId: string | null;
     collapsed: boolean;
     /** Width to ask an image service for. The host picks it, because it knows what is already cached. */
     thumbWidth: number;
+    /** Hold every thumbnail back and draw an empty plate of the same size in its place. */
+    waiting?: boolean;
     onjump: (id: string) => void;
     ontoggle: () => void;
   } = $props();
@@ -75,7 +77,7 @@
             onclick={() => onjump(o.id)} title={o.label}
             aria-label={`${o.label ?? "Untitled"} — item ${i + 1} of ${objects.length}`}
             aria-current={o.id === currentId ? "true" : undefined}>
-            <MediaThumbnail object={o} width={thumbWidth} />
+            {#if waiting}<span class="blank"></span>{:else}<MediaThumbnail object={o} width={thumbWidth} />{/if}
           </button>
         </li>
       {/each}
@@ -121,6 +123,8 @@
     overflow: hidden; line-height: 0;
     transition: border-color 160ms ease, transform 160ms ease;
   }
+  /* The box and ground of MediaThumbnail's `.thumb`, so nothing moves when the thumbnail comes. */
+  .blank { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--surface-canvas); }
   .frame:hover { transform: translateY(-2px); }
   /* The object currently open reads with a rationed accent ring — the one loud mark on a quiet strip. */
   .frame.current { border-color: var(--accent); }
