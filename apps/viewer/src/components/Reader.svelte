@@ -371,16 +371,6 @@
   // Escape's landing place (V25) — the canvas frame itself, so a keyboard reader leaving OSD does not
   // blur to <body>.
   let mainEl = $state<HTMLElement | undefined>(undefined);
-
-  // Canvas reports an image that opens (`onzoom`), but shows a failed one only in its own overlay. So
-  // look for that overlay, and only while the host waits.
-  $effect(() => {
-    const el = mainEl, settled = onsettled;
-    if (!el || !settled) return;
-    const failure = new MutationObserver(() => { if (el.querySelector(".archie-canvas-wrap > .overlay.error")) settled(); });
-    failure.observe(el, { subtree: true, childList: true, attributeFilter: ["class"] });
-    return () => failure.disconnect();
-  });
 </script>
 
 <svelte:window onkeydown={onkey} />
@@ -426,7 +416,7 @@
       <!-- Key on the object so the OSD viewer REMOUNTS (loads the new image) when the carousel switches
            objects — Canvas creates the viewer once in onMount, so without this only annotations swap. -->
       {#key object.canvasId}
-        <Canvas source={object.source} tileSource={object.tileSource} canvasId={object.canvasId} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} />
+        <Canvas source={object.source} tileSource={object.tileSource} canvasId={object.canvasId} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} onfail={() => onsettled?.()} />
       {/key}
     </main>
     {#if surface.current}
