@@ -1,6 +1,6 @@
 // Publish-time torn ANNOTATION store surfacing (Archie-a690) — warn parity with the structure
 // side's warns in publish-flows.svelte.ts#getStructure. Lives in its own tiny module (not in
-// publish-flows) because the caller is App.svelte's loadAllLogs, which is in the STARTUP chunk —
+// publish-flows) because the caller is all-logs.ts, which is in the STARTUP chunk —
 // publish-flows is lazily imported and must stay out of that chunk. Type-only @render/core
 // import keeps this module weightless.
 import type { CorruptAnnotationPage } from "@render/core";
@@ -19,7 +19,7 @@ export interface CorruptLogFinding {
 }
 
 /** Warn when annotation history publishes from a torn store, AND return the finding for the dialog
- *  advisory (null = clean, nothing to surface). Called by the App's `loadAllLogs` ONLY on the publish
+ *  advisory (null = clean, nothing to surface). Called by `loadAllLogs` (all-logs.ts) ONLY on the publish
  *  path (the same loader also feeds citation building, where a "Publish:" warn would be a lie).
  *  Posture matches structure (Archie-aef4): publish ships what READS; all-corrupt → the export carries
  *  no annotations (reads as never-authored — the rule-2 collapse, made loud); partial-corrupt → the

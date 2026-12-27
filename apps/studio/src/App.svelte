@@ -37,9 +37,10 @@
   import { copyOfExample } from "./keep-copy.js";
   import { teardownAndRemoveExhibits } from "./exhibit-teardown.js";
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
-  import { warnAnnotationPublishCorruption, type CorruptLogFinding } from "./publish-warnings.js";
+  import { loadAllLogs } from "./all-logs.js";
+  import type { CorruptLogFinding } from "./publish-warnings.js";
   import {
-    AnnotationSession, asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
+    asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     READING_PALETTE,
@@ -1667,10 +1668,10 @@
   let cmdkEntries = $state<CmdEntry[]>([]);
   let commentEl = $state<HTMLTextAreaElement | null>(null);
 
-  // Everything citable, read from loadAllLogs so the current exhibit's live/unsaved notes are in it too.
+  // Everything citable, read from loadLogs so the current exhibit's live/unsaved notes are in it too.
   // An example is never published, so only another example may cite one.
   async function citeEntries(): Promise<CmdEntry[]> {
-    const logsById = await loadAllLogs();
+    const logsById = await loadLogs();
     // Thumbnails feed the picker's Browse (tile) view — the cite-by-image path (Archie-5968). thumbSrc
     // works against the live OBJECTS, so only the current exhibit has them; the others stay text-only.
     const thumbOf = (slug: string, objectId?: string): string => {
@@ -1797,28 +1798,17 @@
       ...(opts.includeTemplates !== undefined ? { includeTemplates: opts.includeTemplates } : {}),
     });
   }
-  // Load EVERY exhibit's annotation log for publish, keyed by exhibit id (publishLibrary's getLog):
-  // the open exhibit uses the live session (freshest, incl. unsaved); others load from their dir.
-  // `forPublish` gates the torn-store warns (Archie-a690): publish ships what reads, and each
-  // collapse must be loud there — but this loader also feeds citation building, which stays silent.
-  // Annotation-side torn-store findings from the LAST forPublish loadAllLogs run — read by the publish
-  // flows (deps.annotationCorruption) right after loadAllLogs to build the dialog advisory (Archie-a690).
-  // Not $state: it's a transport into publish-flows' own reactive `s.corruptLogs`, never rendered here.
+  // The damaged exhibits of the last load for an export, which publish-flows reads right after that load to
+  // warn in its dialog (Archie-a690). Not $state: publish-flows has its own reactive copy.
   let publishAnnotationCorruption: CorruptLogFinding[] = [];
-  async function loadAllLogs(forPublish = false): Promise<Record<string, AnnotationLog>> {
-    const map: Record<string, AnnotationLog> = {};
-    const corruption: CorruptLogFinding[] = [];
-    for (const ex of lib.meta.exhibits) {
-      // Not simply vs.currentSlug: that names the next exhibit while the session still holds the last one.
-      const s = ex.slug === sess.openSlug ? sess.session : await openExhibitAnnotationsDir(ex.slug).then((dir) => (dir ? AnnotationSession.load(dir, author) : null));
-      map[ex.id] = s?.entries ?? [];
-      if (forPublish && s) {
-        const finding = warnAnnotationPublishCorruption(ex.slug, s.entries.length, s.loadCorruption);
-        if (finding) corruption.push(finding);
-      }
-    }
-    if (forPublish) publishAnnotationCorruption = corruption;
-    return map;
+  async function loadLogs(forPublish = false): Promise<Record<string, AnnotationLog>> {
+    const { byId, damaged } = await loadAllLogs({
+      exhibits: lib.meta.exhibits, author, openDir: openExhibitAnnotationsDir, forPublish,
+      // Not vs.currentSlug: that names the next exhibit while the session still holds the last one.
+      openSession: (slug) => (slug === sess.openSlug ? sess.session : null),
+    });
+    if (forPublish) publishAnnotationCorruption = damaged;
+    return byId;
   }
 
   // The ingest flows (DOMINO cut): object-add (file/URL/AV/map), folder/manifest exhibit-create,
@@ -1917,8 +1907,8 @@
       // has deployed, else relative ids. See deploy/remembered.ts.
       publishBase: () => publishBaseFor(DEPLOY_LIBRARY_ID),
       flushExhibit: flushAuthoring,
-      loadAllLogs: () => loadAllLogs(true), // publish path — torn-store warns ON (Archie-a690)
-      annotationCorruption: () => publishAnnotationCorruption, // findings from that same loadAllLogs pass → dialog advisory
+      loadAllLogs: () => loadLogs(true),
+      annotationCorruption: () => publishAnnotationCorruption, // findings from that same load → dialog advisory
       buildFullLibrary: () => buildFullLibrary(),
       canFolder: () => bnd.canFolder,
       currentZipName: () => suggestedZipName,
