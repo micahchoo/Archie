@@ -1796,7 +1796,7 @@
     const corruption: CorruptLogFinding[] = [];
     for (const ex of lib.meta.exhibits) {
       // Not simply vs.currentSlug: that names the next exhibit while the session still holds the last one.
-      const s = ex.slug === (sess.openSlug === undefined ? vs.currentSlug : sess.openSlug) ? sess.session : await openExhibitAnnotationsDir(ex.slug).then((dir) => (dir ? AnnotationSession.load(dir, author) : null));
+      const s = ex.slug === sess.openSlug ? sess.session : await openExhibitAnnotationsDir(ex.slug).then((dir) => (dir ? AnnotationSession.load(dir, author) : null));
       map[ex.id] = s?.entries ?? [];
       if (forPublish && s) {
         const finding = warnAnnotationPublishCorruption(ex.slug, s.entries.length, s.loadCorruption);
@@ -1841,7 +1841,7 @@
     // ingest-flows' bulk imports already move the epoch (they go through the session) — resync keeps
     // its "refresh after a bulk note import" contract without a second invalidation idiom.
     bump: resync,
-    cancelPendingSave: () => sess.cancelPendingSave(),
+    releaseExhibit: () => sess.releaseForReplace(),
     finishReplace: () => { sess.forgetCurrent(); structure.reset(); vs.currentSlug = lib.meta.exhibits[0]!.slug; vs.view = "library"; pendingNotes = []; void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); }, // destructive replace wipes the old project's pending sidecar + the structure session's cached logs (the merged/imported logs are on disk — Archie-2a9a)
     confirmReplace: (msg) => window.confirm(msg),
     alert: (msg) => window.alert(msg),
