@@ -9,13 +9,51 @@
 // is false there, so the import() never runs). That keeps the desktop deps off the browser's hot
 // path while still letting the packaged app load them from the bundle.
 
-import { TauriFilesystem, ZipStreamFilesystem, writeAllToHandle, type TauriFsBridge, type TauriDirEntry } from "@render/core";
+import { TauriFilesystem, ZipStreamFilesystem, writeAllToHandle, type TauriFsBridge, type TauriDirEntry, type TauriWriteHandle } from "@render/core";
 import { readNativeFolderFiles, type NativeFolderResult } from "./folder-native.js";
 import type { StreamingZipTarget } from "./binding.js"; // type-only — erased, no runtime cycle
 
 /** True when running inside the Tauri webview. v2 always injects __TAURI_INTERNALS__. */
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/** Longest body of one native call. Each call holds a copy of its body on both sides, and the window
+ *  cannot draw while the copy is made. */
+const MAX_SLICE = 4 * 1024 * 1024;
+
+/**
+ * Create or empty `path` and append to it in slices of raw bytes.
+ *
+ * Not plugin-fs `FileHandle.write`: it puts the bytes inside a JSON object, so each byte becomes a decimal
+ * number in text, and a large image stops the window for seconds. `writeFile` sends the same bytes as they
+ * are. It returns no count, and it would write a body that arrived short without an error, so `close`
+ * compares the size on disk with the bytes sent.
+ */
+async function openRawHandle(fs: typeof import("@tauri-apps/plugin-fs"), path: string): Promise<TauriWriteHandle> {
+  await fs.writeFile(path, new Uint8Array(0));
+  let sent = 0;
+  let failed = false;
+  return {
+    async write(data) {
+      const slice = data.subarray(0, MAX_SLICE);
+      try {
+        // create: false — a file removed between two slices must fail, not start again without its first bytes.
+        await fs.writeFile(path, slice, { append: true, create: false });
+      } catch (e) {
+        failed = true;
+        throw e;
+      }
+      sent += slice.byteLength;
+      return slice.byteLength;
+    },
+    async close() {
+      // The caller already has the write's own error; a wrong size here would replace it.
+      if (failed) return;
+      const { size } = await fs.stat(path);
+      if (size !== sent) throw new Error(`The file is not complete: ${size} of ${sent} bytes are on the disk.`);
+    },
+  };
 }
 
 /** Build the TauriFsBridge over @tauri-apps/plugin-fs — the 1:1 adapter the conformance test stands in for. */
@@ -26,13 +64,10 @@ export async function tauriFsBridge(): Promise<TauriFsBridge> {
   return {
     readFile: (path) => fs.readFile(path),
     writeFile: (path, data) => fs.writeFile(path, data),
-    // Streaming write handle for the large-asset path (TauriFile.writable given a Blob). Same
-    // create+truncate open() the streaming-zip sink uses; FileHandle.write is POSIX (returns bytes
-    // written), so render-core's writeAllToHandle loops it. See .claude/rules/tauri-fs-seam.md.
-    async open(path) {
-      const fh = await fs.open(path, { write: true, create: true, truncate: true });
-      return { write: (data) => fh.write(data), close: () => fh.close() };
-    },
+    // Streaming write handle for the large-asset path (TauriFile.writable given a Blob). It may take fewer
+    // bytes than given and returns how many, so render-core's writeAllToHandle loops it. See
+    // .claude/rules/tauri-fs-seam.md.
+    open: (path) => openRawHandle(fs, path),
     rename: (oldPath, newPath) => fs.rename(oldPath, newPath),
     mkdir: (path) => fs.mkdir(path, { recursive: true }),
     async readDir(path): Promise<TauriDirEntry[]> {
@@ -150,7 +185,7 @@ export async function saveTauriFile(suggestedName: string, bytes: Uint8Array): P
 
 /**
  * Desktop streaming `.archie.zip` save — the Tauri analogue of the browser `openStreamingZipSave`
- * (SCALE #1): native Save dialog → plugin-fs `open()` → each published file streams through
+ * (SCALE #1): native Save dialog → a raw-byte handle → each published file streams through
  * ZipStreamFilesystem into the handle and is released, so a full-media export runs in
  * bounded memory instead of tripping the eager path's 1 GiB assembly ceiling. `null` = the user cancelled the dialog.
  *
@@ -169,7 +204,7 @@ export async function openTauriStreamingZipSave(suggestedName: string): Promise<
   });
   if (!path) return null;
   const fsp = await import("@tauri-apps/plugin-fs");
-  const fh = await fsp.open(path, { write: true, create: true, truncate: true });
+  const fh = await openRawHandle(fsp, path);
   const fs = new ZipStreamFilesystem({
     write: (chunk) => writeAllToHandle(fh, chunk),
     close: () => fh.close(),
