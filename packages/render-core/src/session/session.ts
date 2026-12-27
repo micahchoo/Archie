@@ -18,6 +18,8 @@ import type { AnnotationLog, AnnotationRecord, W3CAnnotation, W3CBody, W3CTarget
 import type { ClientId, LogicalId, RevId } from "../wadm/brand.js";
 
 export interface NewNote {
+  /** An id that the caller minted, because something must name the note before it exists. Omitted = minted here. */
+  logicalId?: LogicalId;
   target: W3CTarget;
   body?: W3CBody | W3CBody[];
   /** The single Reading this note belongs to (ADR-0007), or undefined = base. */
@@ -205,7 +207,9 @@ export class AnnotationSession {
    *  violation (a bad import path or a guard regression), not a user-facing flow. */
   createNote(input: NewNote): LogicalId {
     if (isDegenerateTarget(input.target)) throw new Error("createNote: degenerate target selector (empty/NaN geometry) must not enter the log");
+    if (input.logicalId !== undefined && this.index.headsOf(input.logicalId).length > 0) throw new Error(`createNote: note already exists: ${input.logicalId}`);
     const record = newRecord({
+      ...(input.logicalId !== undefined ? { logicalId: input.logicalId } : {}),
       target: input.target,
       lastEditor: this.stamp(),
       ...(input.body !== undefined ? { body: input.body } : {}),

@@ -140,6 +140,17 @@ describe("remapArchieRefs — structural, non-destructive in-body ref rewrite (A
     expect(remapArchieRefs(md, (t) => t)).toBe(md);
   });
 
+  it("leaves a ref the mapper returns unchanged as it was written, also in a form that the encoder does not make", () => {
+    const md = `[no slash](archie:intro) [time](archie:main/#/a/L1?t=10,20)`;
+    expect(remapArchieRefs(md, (t) => t)).toBe(md);
+  });
+
+  it("keeps the region and the time of a ref that it remaps, unless the mapper changes the region", () => {
+    const md = `[r](archie:main/#/a/L1?xywh=percent%3A1,2,3,4) [t](archie:main/#/a/L1?t=10,20) [both](archie:main/#/a/L1?xywh=1,2,3,4&t=5)`;
+    expect(remapArchieRefs(md, (t) => ({ ...t, exhibitSlug: "copy" }))).toBe(md.replaceAll("archie:main/", "archie:copy/"));
+    expect(remapArchieRefs("[r](archie:main/#/a/L1?xywh=1,2,3,4)", (t) => ({ ...t, xywh: "5,6,7,8" }))).toBe("[r](archie:main/#/a/L1?xywh=5,6,7,8)");
+  });
+
   it("leaves a MALFORMED archie: link untouched — a migration must never eat it", () => {
     // The link token IS matched by the grammar, but parseLinkRef rejects the slug (S5 hardening) → null.
     const md = `broken [b](archie:foo"bar/#/o/o2) here`;

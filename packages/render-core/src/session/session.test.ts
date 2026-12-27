@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { AnnotationSession } from "./session.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { appendNew } from "../spine/log.js";
-import { asClientId, mintRevId, type LogicalId } from "../wadm/brand.js";
+import { asClientId, mintLogicalId, mintRevId, type LogicalId } from "../wadm/brand.js";
 import type { W3CSpecificResource } from "../wadm/types.js";
 
 // The Studio editor brain (pure, headless-tested): owns an annotation log, create/edit/delete
@@ -18,6 +18,17 @@ const rect = (x: number, y: number, w: number, h: number): W3CSpecificResource =
   selector: { type: "FragmentSelector", value: `xywh=pixel:${x},${y},${w},${h}` },
 });
 const text = (value: string) => ({ type: "TextualBody" as const, value });
+
+describe("AnnotationSession — a note with an id that the caller minted", () => {
+  it("creates the note under that id, once", () => {
+    const s = new AnnotationSession(alice);
+    const logicalId = mintLogicalId();
+    expect(s.createNote({ logicalId, target: canvas })).toBe(logicalId);
+    expect(() => s.createNote({ logicalId, target: canvas })).toThrow(/already exists/);
+    expect(s.notes().map((n) => n.logicalId)).toEqual([logicalId]);
+    expect(s.conflicts()).toEqual([]);
+  });
+});
 
 describe("AnnotationSession — log-boundary degenerate guard (worklist 0.2)", () => {
   const degenerateSvg = (): W3CSpecificResource => ({

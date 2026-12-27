@@ -242,6 +242,9 @@ export interface RewriteResult {
   broken: LinkTarget[];
 }
 
+/** The `?…` part of a ref: a region or a time in the target. */
+const QUERY_RE = /\?.*$/;
+
 // `[text](archie:...)` — the ref body is everything up to the closing paren (no spaces/parens).
 const ARCHIE_LINK_RE = /\[([^\]]*)\]\((archie:[^)\s]+)\)/g;
 
@@ -280,7 +283,12 @@ export function remapArchieRefs(md: string, map: (target: LinkTarget) => LinkTar
   return md.replace(ARCHIE_LINK_RE, (whole, text: string, uri: string) => {
     const target = parseLinkRef(uri);
     if (!target) return whole; // malformed → leave the original link untouched
-    const nextUri = encodeLinkRef(map(target));
+    const next = map(target);
+    if (next === target) return whole; // not remapped, so not re-encoded: a hand-written form stays as it is
+    // The `?…` part is a place in the target, and a LinkTarget does not hold all of it (`t=`). Unless the map
+    // changed the region, keep it as it was written.
+    const encoded = encodeLinkRef(next);
+    const nextUri = next.xywh === target.xywh ? encoded.replace(QUERY_RE, "") + (uri.match(QUERY_RE)?.[0] ?? "") : encoded;
     return nextUri === uri ? whole : `[${text}](${nextUri})`;
   });
 }

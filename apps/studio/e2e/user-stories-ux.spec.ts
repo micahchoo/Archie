@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openLocalArticle } from './local-article.js';
-import { expectNoteSaved } from './persisted-targets.js';
+import { serveRosettes } from './local-rosettes.js';
+import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
 
 test('STU-UX-001/002/007 Help lists the shortcuts, Escape returns focus to it, and it opens the tutorial', async ({ page }) => {
   await page.goto('/studio/');
@@ -64,6 +65,32 @@ test('the cite palette leaves out the examples, and an export says which link ha
   await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
   await expect(dialog.getByRole('status')).toContainText('1 cited link has nowhere to go');
   await expect(dialog.getByRole('status')).toContainText('/lost');
+});
+
+test('a kept copy of an example links to itself, keeps its whole-image notes, and exports only the links that lead out of it as dead', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'UX Tester')); // or the export asks for a name
+  await serveRosettes(page);
+  await page.goto('/studio/#/voynich-rosettes/o/ex-voynich.o9');
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  const box = page.locator('.note-editor-region').getByRole('textbox').first();
+  await box.fill('Of it all: [the foldout](archie:voynich-rosettes/#/o/ex-voynich.o9), and [another example](archie:geo-map/).');
+  await box.blur(); // the box gives its text to the note then
+  await page.getByRole('button', { name: /^Keep a copy$/ }).click();
+  await expect(page).toHaveURL(/#\/voynich-rosettes-copy/);
+
+  // The example's own note links to the example too ("See the Rosettes alone").
+  await expectNoteSaved(page, '[See the Rosettes alone, deep-zoomed.](archie:voynich-rosettes-copy/)');
+  await expectNoteSaved(page, '[the foldout](archie:voynich-rosettes-copy/#/o/ex-voynich.o9)');
+  expect(JSON.stringify(await persistedTargets(page))).not.toContain('archie:voynich-rosettes/');
+
+  await page.goto('/studio/#/voynich-rosettes-copy/o/ex-voynich.o9');
+  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Of it all');
+  await page.locator('[data-action="export-a-copy"]').click();
+  const dialog = page.getByRole('dialog', { name: 'Publish' });
+  await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
+  // Only the link to the other example, which the copy cannot mend. It also shows that the whole-image note is in the export.
+  await expect(dialog.getByRole('status')).toContainText('1 cited link has nowhere to go');
+  await expect(dialog.getByRole('status')).toContainText('/geo-map');
 });
 
 test('STU-UX-003 rail keyboard activates a media item', async ({ page }) => {
