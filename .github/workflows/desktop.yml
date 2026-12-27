@@ -71,9 +71,10 @@ concurrency:
 
 jobs:
   boot-smoke:
-    # Pinned: on ubuntu-latest (now 26.04) installing the packages below took 4 to 11 minutes on
-    # 2026-12-25, waiting on the package mirror. Try ubuntu-latest again when that step takes under a
-    # minute there, or when WebKitGTK on 24.04 falls behind the version users have.
+    # Pinned: on ubuntu-latest (now 26.04), 3 of 4 runs took 4 to 11 minutes to install the packages
+    # below. All 3 ran in the westcentralus region (see "Set up job"); no 24.04 job has yet been seen
+    # there, so the region may be the cause and not the image. If a 24.04 run is slow there too, this
+    # pin does nothing: remove it and change the package mirror instead.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
