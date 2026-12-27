@@ -1234,7 +1234,8 @@
   // Mint the CURRENT object's master ON DEMAND (Phase 1.2). Thumbs are resolved eagerly for the whole
   // exhibit at open; the full-res master (canvas/OSD source) is read only for the object in view, and
   // re-read on object/exhibit switch. ensureMaster id-guards so a rapid switch commits only the last mint.
-  $effect(() => { void assets.ensureMaster(vs.currentSlug, vs.current); });
+  // Only the editor shows it, so no other view reads it.
+  $effect(() => { if (vs.view === "editor") void assets.ensureMaster(vs.currentSlug, vs.current); });
   // Resolved image URL for an object's rail thumbnail (asset → baked-thumb blob, or a master fallback for
   // a legacy no-thumb import; else a RENDERABLE derivative — a bare IIIF service base isn't an image, so
   // thumbnailUrl derives a sized JPEG; plain files pass through).
