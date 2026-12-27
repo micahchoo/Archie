@@ -50,6 +50,7 @@ test('STU-LIB-006/011 library details and your name survive Studio boot reconcil
   await expect(identity).toHaveValue('');
   await reopened.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByText(ownedTitle, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^\W*Examples/ }).click(); // closed at the start of a library that has work of its own
   await expect(page.getByText('The Rosettes', { exact: true })).toBeVisible();
 });
 

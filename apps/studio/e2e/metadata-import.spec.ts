@@ -55,9 +55,6 @@ test.describe("bulk metadata import", () => {
     await expect(dialog).toBeHidden();
     await expectStored(page, "A Catalogued Plate");
     await page.reload();
-    const reopened = page.locator("button.card").filter({ hasText: /The Rosettes/ }).first();
-    await expect(reopened).toBeVisible({ timeout: 15_000 });
-    await reopened.click({ force: true });
     await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
     await expect(page.locator('button.plate[title="A Catalogued Plate"]')).toBeVisible({ timeout: 15_000 });
   });
