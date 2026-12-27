@@ -59,7 +59,9 @@ export function hostedTreeBase(): string {
 export const toServingOrigin = (url: string): string =>
   url.startsWith(BASE) ? `${PUBLISHED}/${url.slice(BASE.length)}` : url;
 const hostedRebase: NoteTransform = {
-  object: async (o) => mapObjectAssets(o, toServingOrigin),
+  // A library that was never deployed from Studio is published with refs relative to its own tree. As they are,
+  // the browser looks for them beside this page. The embed's reader has the same rule (`treeAssetRebase`).
+  object: async (o) => mapObjectAssets(o, (url) => publishedAssetUrl(toServingOrigin(url)) ?? url),
   // Note-body visual cites can embed a `${BASE}` image too (STALENESS st4) — the SAME re-host portability
   // gap as object media, previously left as identity. Rewrite `${BASE}` occurrences inside each textual
   // body's `value` to the serving origin (`${PUBLISHED}/`) — a plain substring replacement mirroring
