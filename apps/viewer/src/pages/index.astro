@@ -35,6 +35,9 @@ const expectedBase = process.env.PUBLIC_CANONICAL_ORIGIN; // frontmatter runs in
     <!-- schema.org JSON-LD (GOAL §5a ⑤): typed structured data so published exhibits are
          machine-readable to search engines — same copy as the og tags. -->
     <script type="application/ld+json" is:inline set:html={JSON.stringify({"@context": "https://schema.org", "@type": "CollectionPage", "name": "The Archie Library", "description": description}).replace(/</g, "\\u003c")} />
+    <!-- The app reads this first, but only after its own code has arrived. `crossorigin` makes this the
+         same request as the app's `fetch`; without it the browser downloads the file twice. -->
+    <link rel="preload" as="fetch" crossorigin="anonymous" href={base + "published/archie.json"} />
     <link rel="stylesheet" href={base + "fonts/fonts.css"} />
     <style is:inline>
       #static-gallery { min-height: 100vh; box-sizing: border-box; padding: clamp(3rem, 9vw, 8rem) clamp(1.5rem, 8vw, 7rem); background: radial-gradient(circle at 35% 20%, #eef1df 0, #dce5d1 48%, #397354 120%); color: #173f31; }
