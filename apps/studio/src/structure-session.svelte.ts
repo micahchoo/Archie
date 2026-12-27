@@ -142,13 +142,16 @@ export function createStructureSession(deps: StructureSessionDeps) {
           corrupt.add(slug);
           console.warn(`[structure] ${slug}: structure store is torn (${torn} unreadable page(s)) — keeping what survived; structure writes are paused for this exhibit.`);
         }
-        if (log.length === 0 && seed.length > 0 && !corrupt.has(slug)) {
+        const seeding = log.length === 0 && seed.length > 0 && !corrupt.has(slug);
+        if (seeding) {
           log = reconcileSections(log, asExhibitId(exhibitId), seed, { lastEditor: deps.author() }).log;
         }
         dirs.set(slug, dir);
         s.logs[slug] = log;
         loaded.add(slug);
-        if (log.length > 0 && !corrupt.has(slug)) schedulePersist(slug); // the seed (or a fresh load) is cheap to (re)write; no-op when dir is null
+        // Only the seed is new to the disk. Writing back a log that was just read would replace every page,
+        // and drop any item or field the reader skipped because a newer version wrote it.
+        if (seeding) schedulePersist(slug); // no-op when dir is null
       })();
       loading.set(slug, job);
       try {
