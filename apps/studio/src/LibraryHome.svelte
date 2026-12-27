@@ -734,7 +734,7 @@
   header { max-width: 60rem; margin: 0 auto var(--space-10); }
   /* Eyebrow: the quiet tracked-mono signal-chrome (composes the global .eyebrow). */
   .eyebrow { color: var(--ink-canvas-muted); }
-  .title-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
+  .title-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
   .hdr-actions { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; }
   .librights {
     flex: none; align-self: center; display: inline-flex; align-items: center; gap: var(--space-1);
