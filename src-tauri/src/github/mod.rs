@@ -19,6 +19,8 @@
 use serde::Serialize;
 
 mod device_flow;
+#[cfg(test)]
+mod git_http_server;
 mod keyring;
 mod pack_push;
 
