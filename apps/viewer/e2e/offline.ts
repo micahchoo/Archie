@@ -197,7 +197,7 @@ export const FRAME = "#archie-object-frame";
  * still pass if the image never loaded at all. Polling for ink is the difference between "the
  * element mounted" and "the reader can see the object".
  */
-async function openPainted(page: Page, hash: string): Promise<void> {
+export async function openPainted(page: Page, hash: string): Promise<void> {
   await page.goto(`./#/${hash}`);
   await expect(page.locator(CANVAS).first()).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => canvasInk(page), { timeout: 30_000, message: "the deep-zoom canvas never painted" })
