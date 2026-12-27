@@ -26,7 +26,7 @@
   "appBundles": [
     {
       "label": "apps/studio dist (js+css gz)",
-      "gzKB": 1098.9,
+      "gzKB": 952.5,
       "eagerGzKB": 173.9
     },
     {
