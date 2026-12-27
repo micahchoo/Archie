@@ -15,10 +15,10 @@ const h = vi.hoisted(() => ({
   thumbs: {} as Record<string, string>,
   count: { reads: 0, decodes: 0, tileSets: 0 },
   decodeThrows: false,
-  encodeThrows: false,
   /** Runs once, at the start of the next read of the log. */
   duringWrite: null as null | (() => Promise<void> | void),
   picked: null as unknown,
+  savedZip: null as null | Filesystem,
 }));
 
 vi.mock("./store.js", async (original) => ({
@@ -30,7 +30,6 @@ vi.mock("./store.js", async (original) => ({
 vi.mock("./bake-async.js", async (original) => ({
   ...(await original<typeof import("./bake-async.js")>()),
   bakeDisplayMasterAsync: async (src: Blob, { maxDim }: { maxDim: number }) => {
-    if (h.encodeThrows) throw new Error("no canvas");
     const [name, w, ht] = (await src.text()).split("|");
     const k = Math.min(1, maxDim / Math.max(Number(w), Number(ht)));
     return { blob: new Blob([`webp:${name}|${Number(w) * k}|${Number(ht) * k}|img`], { type: "image/webp" }) };
@@ -48,6 +47,8 @@ vi.mock("./dzi-slice-pool.js", async (original) => ({
 }));
 vi.mock("./binding.js", async (original) => ({
   ...(await original<typeof import("./binding.js")>()),
+  supportsStreamingZipSave: () => false,
+  saveZipToDisk: async (fs: Filesystem, name: string) => { h.savedZip = fs; return { name }; },
   loadRecents: () => [], saveRecents: () => {}, saveLastBinding: () => {}, subscribeRecents: () => () => {},
 }));
 vi.mock("./folder-backend.js", () => ({
@@ -102,7 +103,7 @@ async function tree(fs: Filesystem): Promise<Record<string, string>> {
 }
 
 /** A library saved once into a folder, so the next autosave may leave its images alone. */
-async function savedFolder(exhibits: Exhibit[], opts: { tier?: "archival" | "web"; logs?: Record<string, AnnotationLog> } = {}) {
+async function savedFolder(exhibits: Exhibit[], opts: { logs?: Record<string, AnnotationLog> } = {}) {
   const lib: Library = { id: asLibraryId("lib"), title: "L", exhibits };
   const site = { base: "https://a.example/x/" };
   const logs = opts.logs ?? {};
@@ -110,11 +111,10 @@ async function savedFolder(exhibits: Exhibit[], opts: { tier?: "archival" | "web
     publishBase: () => site.base,
     loadAllLogs: async () => { const job = h.duringWrite; h.duringWrite = null; await job?.(); return logs; },
   }));
-  flows.setTier(opts.tier ?? "archival");
   const store = createBindingStore({
     flushExhibit: async () => {},
     writeToFolder: (fs, plan) => flows.writeToFolder(fs, plan),
-    downloadProjectZip: async () => true,
+    downloadProjectZip: flows.downloadProjectZip,
     replaceProjectFrom: async () => {},
     zipName: () => "lib.archie.zip",
   });
@@ -142,7 +142,7 @@ async function savedFolder(exhibits: Exhibit[], opts: { tier?: "archival" | "web
 
 beforeEach(() => {
   resetSaveQueueForTests();
-  Object.assign(h, { store: {}, thumbs: {}, decodeThrows: false, encodeThrows: false, duringWrite: null });
+  Object.assign(h, { store: {}, thumbs: {}, decodeThrows: false, duringWrite: null });
   for (const m of ["warn", "info", "error"] as const) vi.spyOn(console, m).mockImplementation(() => {});
   vi.stubGlobal("createImageBitmap", async (b: Blob) => {
     h.count.decodes++;
@@ -155,13 +155,11 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("an edit that touches no image", () => {
-  for (const tier of ["archival", "web"] as const) {
-    it(`${tier}: reads, decodes and tiles nothing, and the folder is what a full write gives`, async () => {
-      const w = await savedFolder([exhibit("a", "1", "2"), exhibit("b", "3")], { tier });
-      expect(await w.editTitle("New")).toEqual(NONE);
-      await w.expectLikeFullWrite();
-    });
-  }
+  it("reads, decodes and tiles nothing, and the folder is what a full write gives", async () => {
+    const w = await savedFolder([exhibit("a", "1", "2"), exhibit("b", "3")]);
+    expect(await w.editTitle("New")).toEqual(NONE);
+    await w.expectLikeFullWrite();
+  });
 
   describe("another exhibit links to a note", () => {
     /** Exhibit `b` has a note that links to a note in exhibit `a`. */
@@ -265,12 +263,6 @@ describe("the next autosave is a full write when", () => {
     await expectOneFullWrite(w);
   });
 
-  it("the quality tier changed", async () => {
-    const w = await savedFolder([exhibit("a", "1"), exhibit("b", "3")]);
-    w.flows.setTier("web");
-    await expectOneFullWrite(w);
-  });
-
   it("a full write at a new address failed part-way, even if the address then went back", async () => {
     const w = await savedFolder([exhibit("a", "1"), exhibit("b", "3")]);
     w.site.base = "https://b.example/y/";
@@ -281,11 +273,10 @@ describe("the next autosave is a full write when", () => {
     await expectOneFullWrite(w);
   });
 
-  it("the author published to the folder at another tier, then set the tier back", async () => {
+  it("the author published to the folder at Web quality", async () => {
     const w = await savedFolder([exhibit("a", "1"), exhibit("b", "3")]);
     w.flows.setTier("web");
     await w.flows.localPublishFolder();
-    w.flows.setTier("archival");
     await expectOneFullWrite(w);
   });
 
@@ -300,7 +291,6 @@ describe("the next autosave is a full write when", () => {
     await w.editTitle("First");
     release();
     await publish;
-    w.flows.setTier("archival");
     await expectOneFullWrite(w);
   });
 
@@ -312,9 +302,8 @@ describe("the next autosave is a full write when", () => {
     w.flows.setTier("web");
     const publish = w.flows.localPublishFolder();
     await new Promise((r) => setTimeout(r, 5));
-    w.flows.setTier("archival");
     await w.editTitle("First");
-    // It fails near its end, so every exhibit is at the wrong tier and `archie.json` never says so.
+    // It fails near its end, so every image is at Web quality and `archie.json` never says so.
     w.fs.refuse = "sitemap.xml";
     release();
     await expect(publish).rejects.toThrow("disk full");
@@ -343,13 +332,6 @@ describe("the next autosave is a full write when", () => {
     h.decodeThrows = true;
     const w = await savedFolder([exhibit("a", "1", "2")]);
     h.decodeThrows = false;
-    await expectOneFullWrite(w);
-  });
-
-  it("the last write could not encode an image", async () => {
-    h.encodeThrows = true;
-    const w = await savedFolder([exhibit("a", "1", "2")], { tier: "web" });
-    h.encodeThrows = false;
     await expectOneFullWrite(w);
   });
 
@@ -386,6 +368,31 @@ it("a small image and an SVG are not failures", async () => {
   w.store.markAssetsDirty("a");
   await w.autosave();
   expect(await w.editTitle("New")).toEqual(NONE);
+});
+
+describe("Web quality chosen in Publish does not reach a save", () => {
+  /** What a saved tree holds for exhibit `a`'s images: file name → content. */
+  const masters = async (fs: Filesystem) => {
+    const dir = await (await (await fs.root()).getDirectory("a")).getDirectory("assets");
+    const out: Record<string, string> = {};
+    for await (const { name } of dir.entries()) out[name] = new TextDecoder().decode(await (await dir.getFile(name)).readable());
+    return out;
+  };
+
+  it("Save and autosave put the stored bytes in the folder, and the choice costs no rewrite", async () => {
+    const w = await savedFolder([exhibit("a", "1")]);
+    w.flows.setTier("web");
+    await w.store.saveProject();
+    expect(await masters(w.fs)).toEqual({ "1.jpg": h.store["1.jpg"] });
+    expect(await w.editTitle("New")).toEqual(NONE);
+  });
+
+  it("Save puts the stored bytes in the zip", async () => {
+    const w = await savedFolder([exhibit("a", "1")]);
+    w.flows.setTier("web");
+    expect(await w.flows.downloadProjectZip()).toBe(true);
+    expect(await masters(h.savedZip!)).toEqual({ "1.jpg": h.store["1.jpg"] });
+  });
 });
 
 it("Save writes every image", async () => {

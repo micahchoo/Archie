@@ -1,6 +1,6 @@
 // The publish tiler reads a file whole and decodes it only to learn whether it is large enough to tile.
 // These tests pin when that work is skipped, and that a file which does need tiles still gets them.
-// They go through `writeToFolder`: real projection, real writer, real tree. Only the browser's own
+// They go through the folder publish: real projection, real writer, real tree. Only the browser's own
 // steps (stored bytes, decode, WebP encode, slice) are stubbed, because jsdom has none of them.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryFilesystem, collectFiles, asLibraryId, asExhibitId, asObjectId, type AObject, type Library } from "@render/core";
@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   encodeCalls: 0,
   /** Which encode calls throw, by 1-based call number. */
   encodeThrows: (_call: number): boolean => false,
+  picked: null as MemoryFilesystem | null,
 }));
 
 /** A stored file. The content reads `name|width|height|kind`; only the kind "img" decodes. */
@@ -51,6 +52,11 @@ vi.mock("./dzi-slice-pool.js", async (importOriginal) => ({
   }),
 }));
 
+vi.mock("./folder-backend.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./folder-backend.js")>()),
+  pickFolderBinding: async () => ({ fs: (h.picked = new MemoryFilesystem()), name: "site" }),
+}));
+
 import { createPublishFlows } from "./publish-flows.svelte.js";
 import { publishDeps } from "./fake-publish-deps.js";
 
@@ -77,8 +83,8 @@ async function publish(flows: Flows, tier: "archival" | "web") {
   h.decodes = 0;
   h.encodeCalls = 0;
   flows.setTier(tier);
-  const fs = new MemoryFilesystem();
-  await flows.writeToFolder(fs);
+  await flows.localPublishFolder();
+  const fs = h.picked!;
   const cost = { decodes: h.decodes, wholeReads: [...h.wholeReads].sort() }; // before collectFiles, which reads every file
   const pyramids: Record<string, string> = {};
   for (const [path, c] of Object.entries(await collectFiles(await fs.root()))) {
