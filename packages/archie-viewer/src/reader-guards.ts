@@ -39,9 +39,9 @@ export interface OpenObjectOptions {
    *  canvas). Defaults to the mount container. Phase 7: the surface owns the card — `openNote`
    *  drives it — so the element's card-ownership bifurcation with the AV player is gone. */
   noteCardHost?: HTMLElement;
-  /** The canvas has its first pixels, or the first try for them failed. Not called when the open itself
-   *  fails: `opened` rejects then. */
-  onFirstTile?: () => void;
+  /** The canvas has its first pixels (true), or no part of the image could be had (false; true can still
+   *  follow). Not called when the open itself fails: `opened` rejects then. */
+  onPicture?: (arrived: boolean) => void;
 }
 
 /** Thrown when an offline embed is asked to open a remote-sourced object. The element catches this to

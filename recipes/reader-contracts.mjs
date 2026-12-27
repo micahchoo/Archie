@@ -512,7 +512,54 @@ export async function runReaderContracts() {
       });
       assert.deepEqual(await look(), plain);
     });
-    console.log(`reader contracts: ${passed}/21 passed`);
+    await cases("an image that opens but sends no part of itself says so, until a part arrives", async page => {
+      let refuse = () => true, asked = 0;
+      await page.route("https://tracker.test/tiled/**", async route => {
+        const headers = { "access-control-allow-origin": "*" };
+        if (route.request().url().endsWith("/info.json")) {
+          return route.fulfill({ headers, json: {
+            "@context": "http://iiif.io/api/image/2/context.json", "@id": "https://tracker.test/tiled", protocol: "http://iiif.io/api/image",
+            profile: ["http://iiif.io/api/image/2/level2.json"], tiles: [{ width: 256, scaleFactors: [1, 2, 4, 8, 16, 32] }], width: 8000, height: 6400,
+          } });
+        }
+        if (refuse(++asked)) return route.fulfill({ status: 503, headers, body: "" });
+        await route.fulfill({ headers, contentType: "image/svg+xml", body: picture }).catch(() => {});
+      });
+      const notice = page.locator("archie-viewer .reader-surface .notice"), loading = page.locator("archie-viewer .loading");
+      await mount(page);
+      await target(page, "#/long/o/tiled");
+      await notice.waitFor();
+      assert.equal(await notice.innerText(), "Couldn't load this media item.");
+      assert.ok(asked > 1, "more than one part was asked for");
+
+      // One part that fails among good ones is not a failure of the image.
+      refuse = n => n === 1;
+      asked = 0;
+      await page.evaluate(() => {
+        window.told = 0;
+        new MutationObserver(() => { if (el.shadowRoot.querySelector(".reader-surface .notice")) told++; }).observe(el.shadowRoot, { childList: true, subtree: true, attributes: true });
+      });
+      await target(page, "#/long/o/page");
+      await page.locator("archie-viewer .rc-notes button").first().waitFor();
+      await target(page, "#/long/o/tiled");
+      await page.waitForFunction(() => !el.shadowRoot.querySelector(".loading") && el.shadowRoot.querySelector(".reader-surface canvas"));
+      await page.waitForTimeout(300);
+      assert.ok(asked > 1);
+      assert.equal(await page.evaluate(() => told), 0, "no notice for one part");
+
+      // The server recovers while the visitor looks: the picture takes the place of the notice.
+      refuse = () => true;
+      await target(page, "#/long/o/page");
+      await page.locator("archie-viewer .rc-notes button").first().waitFor();
+      await target(page, "#/long/o/tiled");
+      await notice.waitFor();
+      refuse = () => false;
+      await page.locator("archie-viewer .reader-surface").hover();
+      for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -400); await page.waitForTimeout(100); }
+      await notice.waitFor({ state: "detached" });
+      assert.equal(await loading.count(), 0);
+    });
+    console.log(`reader contracts: ${passed}/22 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

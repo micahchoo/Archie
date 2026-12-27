@@ -69,6 +69,7 @@ type View =
   /** `section` present ⇒ the NARRATIVE reading of the exhibit (V88): same canvas, spine in the pane. */
   | { kind: "reader"; exhibit: PortableExhibit; object: AObject; section?: number };
 
+const MEDIA_FAILURE = "Couldn't load this media item.";
 const OFFLINE_SRC = "This viewer is offline and can't fetch a library from a URL.";
 /** The Viewer's sentence for the same fault (apps/viewer ExhibitView.svelte). */
 const partialHtml = (exhibit: PortableExhibit): string =>
@@ -612,7 +613,12 @@ export class ArchieViewerElement extends HTMLElement {
       // The surface's own note card lives in the reader's note ROW (below the canvas — ADR-0019's
       // layout row); fall back to the surface host only if the row is somehow absent.
       noteCardHost: this.#root.querySelector<HTMLElement>(".reader-note") ?? host,
-      onFirstTile: () => host.querySelector(".loading")?.remove(),
+      onPicture: (arrived) => {
+        const wait = host.querySelector(".loading");
+        if (arrived) wait?.remove();
+        // The canvas stays: a part can still arrive, at another zoom.
+        else if (wait) { wait.classList.add("notice"); wait.textContent = MEDIA_FAILURE; }
+      },
     }));
     // ARRIVING AT A CITED NOTE MUST OPEN IT, not merely frame it: `openNote` is select + fit + the
     // surface's own card. `setSelected` on its own is a programmatic state set that does not re-enter
@@ -642,7 +648,7 @@ export class ArchieViewerElement extends HTMLElement {
 
   #showMediaFailure(host: HTMLElement, object: AObject, reason: unknown): void {
     console.error(`archie-viewer: couldn't show "${object.label}" —`, reason);
-    host.innerHTML = `<p class="notice">Couldn't load this media item.</p>`;
+    host.innerHTML = `<p class="notice">${MEDIA_FAILURE}</p>`;
   }
 
   /** The reading pane, or a notice in its place. Every caller lets this promise go, so a script part that did

@@ -62,9 +62,10 @@ labelFor?: LabelFor;
 styleFor?: StyleFor;
 /** Show the OSD locator mini-map (worklist 1.1). */
 locator?: boolean;
-/** Once: the first part of the picture arrived, or failed to. The open comes earlier: a tiled source opens
+/** True, once: the first part of the picture arrived. False, before that: every part that the view asked for
+ *  has failed. (A later part can still arrive.) The open comes earlier than both: a tiled source opens
  *  on its description alone, with nothing yet to draw. */
-onFirstTile?: () => void;
+onPicture?: (arrived: boolean) => void;
 }
 
 /** The read subset of the overlay this surface drives — kept minimal so the seam is test-injectable. */
@@ -250,9 +251,19 @@ export async function createReadOnlyMount(
   opts.signal.throwIfAborted();
  }
 
- if (opts.onFirstTile) {
-  viewer.addOnceHandler("tile-loaded", opts.onFirstTile);
-  viewer.addOnceHandler("tile-load-failed", opts.onFirstTile);
+ const { onPicture } = opts;
+ if (onPicture) {
+  // OSD calls a view "fully loaded" when it has nothing more to ask for, and it does not ask again for a
+  // part that failed.
+  const image = viewer.world.getItemAt(0);
+  let failed = false;
+  const settled = (e: { fullyLoaded?: boolean }): void => { if (e.fullyLoaded && failed) onPicture(false); };
+  viewer.addOnceHandler("tile-load-failed", () => { failed = true; });
+  image.addHandler("fully-loaded-change", settled);
+  viewer.addOnceHandler("tile-loaded", () => {
+   image.removeHandler("fully-loaded-change", settled);
+   onPicture(true);
+  });
  }
 
  // The DOM-SVG overlay replaces the Annotorious annotator (no @annotorious/* / pixi here). Both the
