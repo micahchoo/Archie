@@ -32,7 +32,9 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: 1,
+  // Two files at a time, for the reasons in apps/studio/e2e/playwright.config.ts. The clipboard belongs
+  // to the browser, not to the context, so tests that use it stay together in cite.spec.ts.
+  workers: 2,
   // `flaky-reporter` raises a retried-but-passed test to a GitHub annotation + the job summary,
   // carrying the FIRST run's error. The retry stays (a real browser under runner load will noise
   // occasionally, and a build that cries wolf gets ignored) — but a load-sensitive DEFECT looks

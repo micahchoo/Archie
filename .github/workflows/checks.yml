@@ -260,9 +260,9 @@ jobs:
   # `pnpm dev`.
   #
   # ONE TEST CROSSES THE SPLIT. FLOW-014 (apps/viewer/e2e/flow014-exported.spec.ts) opens the zip that
-  # Studio's loop.spec.ts saved to /tmp, and jobs do not share a /tmp. So e2e-studio runs that one
-  # Viewer test after its own suite, and e2e-viewer leaves it out. The two filters must stay exact
-  # opposites: together they are the whole Viewer suite.
+  # Studio's loop.spec.ts saved to /tmp, and jobs do not share a /tmp. So e2e-viewer runs that one
+  # Studio spec before its own suite. The other way round, e2e-studio, the longer job, would have to
+  # build the whole Viewer for one test.
   #
   #  - Studio (Archie-d80f): back/forward navigation over a REAL history — the popstate/hashchange
   #    re-entrancy class is invisible to the repo's pure-module vitest posture. Vite dev on :5198.
@@ -285,28 +285,18 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Playwright Chromium
-        id: browser
         run: bash scripts/install-ci-chromium.sh
 
       - name: Studio navigation e2e
         run: pnpm --filter @archie/studio run e2e
 
-      # Runs even when the Studio suite failed, so that an unrelated Studio red does not hide this
-      # result. Without a browser it could only fail for the wrong reason, so then it is skipped.
-      # Playwright exits 1 when --grep matches nothing, so renaming the test turns this step red.
-      - name: Viewer opens the zip Studio exported (FLOW-014)
-        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
-        run: pnpm --filter @archie/viewer run e2e --grep FLOW-014
-
-      - name: Upload Playwright reports on failure
+      - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           # upload-artifact@v4 rejects a name that another job in the run already used.
           name: playwright-report-studio
-          path: |
-            apps/studio/playwright-report
-            apps/viewer/playwright-report
+          path: apps/studio/playwright-report
           retention-days: 7
 
   #  - Viewer: the app had no browser gate at all, and three defects shipped past the static ones in
@@ -336,16 +326,24 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Playwright Chromium
+        id: browser
         run: bash scripts/install-ci-chromium.sh
 
-      # Everything except FLOW-014, which e2e-studio runs because it needs Studio's zip.
-      - name: Viewer e2e
-        run: pnpm --filter @archie/viewer run e2e --grep-invert FLOW-014
+      # FLOW-014 below opens the zip that this saves. Playwright exits 1 when no file matches.
+      - name: Studio exports a zip for the Viewer suite
+        run: pnpm --filter @archie/studio run e2e loop.spec.ts
 
-      - name: Upload Playwright report on failure
+      # Runs even when the export failed: then only FLOW-014 is red, for want of its zip.
+      - name: Viewer e2e
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: pnpm --filter @archie/viewer run e2e
+
+      - name: Upload Playwright reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-viewer
-          path: apps/viewer/playwright-report
+          path: |
+            apps/studio/playwright-report
+            apps/viewer/playwright-report
           retention-days: 7

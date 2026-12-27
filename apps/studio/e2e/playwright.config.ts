@@ -23,9 +23,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // One retry in CI so `trace: on-first-retry` captures a failing traversal; none locally (fail fast).
   retries: process.env.CI ? 1 : 0,
-  // Serial: the specs share one dev server and drive global browser history; parallel workers would
-  // only add nondeterminism without isolating anything the per-test browser context doesn't already.
-  workers: 1,
+  // Two files at a time. Each test has its own browser context, so history, OPFS and locks are not
+  // shared; the dev server only serves files. Two, not more: a CI runner has 4 CPUs, and each worker
+  // drives a browser that draws in software. tldraw's config does the same: 2 in CI, files in parallel,
+  // tests inside a file in order. A test that writes outside its context must use a path of its own.
+  workers: 2,
   // `flaky-reporter` raises a retried-but-passed test to a GitHub annotation + the job summary,
   // carrying the FIRST run's error. The retry stays (a real browser under runner load will noise
   // occasionally, and a build that cries wolf gets ignored) — but a load-sensitive DEFECT looks
