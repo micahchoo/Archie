@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { drawBox } from './draw-box.js';
 import { persistedTargets } from './persisted-targets.js';
 import { openLocalArticle } from './local-article.js';
 
@@ -16,13 +17,12 @@ test('STU-ANN-001 box note: draw, edit, reload', async ({ page }) => {
   if (!box) throw new Error('STU-ANN-001 canvas plate has no layout box');
   // The local article is a narrow tall image centered inside the wider canvas plate. Draw inside its
   // visible pixels (roughly the middle 20% of the plate), not the blank margin around the image.
-  await page.mouse.click(box.x + box.width * .45, box.y + box.height * .16);
-  await page.mouse.click(box.x + box.width * .55, box.y + box.height * .30);
+  // A drag, because that is what the banner asks for ("Draw the box on the image") and what a hand does.
+  await drawBox(page, [box.x + box.width * .45, box.y + box.height * .16], [box.x + box.width * .55, box.y + box.height * .30]);
   await expect(page.locator('.note-editor-region')).toBeVisible({ timeout: 10000 });
   const comment = page.locator('.note-editor-region').getByRole('textbox').first();
   await comment.fill('Box persistence probe'); await comment.blur();
   await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Exhibit objects' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Box persistence probe');
@@ -40,7 +40,6 @@ test('STU-ANN-002 polygon note: vertices and finish gesture', async ({ page }) =
   await page.locator('.note-editor-region').getByRole('textbox').first().fill('Polygon persistence probe');
   await page.locator('.note-editor-region').getByRole('button', { name: 'Done' }).click();
   await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Polygon persistence probe');
   // Targets only: the note's comment also says "Polygon", so matching the body would always pass.

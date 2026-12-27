@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { drawBox } from './draw-box.js';
 import { openOwnedOverview } from './owned-overview.js';
 import { expectStored } from './stored-text.js';
 
@@ -21,8 +22,7 @@ test('STU-ANN-015A map Box note persists with geo region', async ({ page }) => {
   const map = page.locator('.canvas-plate').first();
   const box = await map.boundingBox();
   if (!box) throw new Error('map canvas has no geometry');
-  await page.mouse.click(box.x + box.width * .4, box.y + box.height * .4);
-  await page.mouse.click(box.x + box.width * .6, box.y + box.height * .6);
+  await drawBox(page, [box.x + box.width * .4, box.y + box.height * .4], [box.x + box.width * .6, box.y + box.height * .6]);
   const editor = page.locator('.note-editor-region');
   await expect(editor).toBeVisible({ timeout: 10000 });
   await editor.getByRole('textbox').first().fill('Map Box note');
@@ -58,8 +58,7 @@ for (const leaving of ['reloads', 'closes'] as const) test(`a note finished just
   await openOwnedMap(page);
   await page.getByRole('button', { name: 'Box', exact: true }).click();
   const box = (await page.locator('.canvas-plate').first().boundingBox())!;
-  await page.mouse.click(box.x + box.width * .4, box.y + box.height * .4);
-  await page.mouse.click(box.x + box.width * .6, box.y + box.height * .6);
+  await drawBox(page, [box.x + box.width * .4, box.y + box.height * .4], [box.x + box.width * .6, box.y + box.height * .6]);
   const editor = page.locator('.note-editor-region');
   await expect(editor).toBeVisible({ timeout: 10000 });
   await editor.getByRole('textbox').first().fill('Last words');

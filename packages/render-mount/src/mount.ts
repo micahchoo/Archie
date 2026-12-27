@@ -11,7 +11,7 @@
 // They are intentionally NOT imported here so @render/mount stays a pure-TS, node-importable lib.
 
 import OpenSeadragon from "openseadragon";
-import { createOSDAnnotator, W3CImageFormat, UserSelectAction } from "@annotorious/openseadragon";
+import { createOSDAnnotator, W3CImageFormat, UserSelectAction, type DrawingMode } from "@annotorious/openseadragon";
 import type { ImageAnnotation, W3CImageAnnotation, DrawingStyle, DrawingStyleExpression } from "@annotorious/openseadragon";
 import { mountPlugin } from "@annotorious/plugin-tools";
 import { resolveTileSource, isDegenerateSelectorValue, selectorBBox, regionPixelRect, zoomBand } from "@render/core";
@@ -385,6 +385,9 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     },
     setDrawingTool(tool) {
       annotator.setDrawingTool(tool);
+      // Annotorious defaults a mouse to "click" (corner, then corner), where dragging a box pans the
+      // image instead. An outline keeps the default for the device: undefined restores it.
+      annotator.setDrawingMode((tool === "rectangle" ? "drag" : undefined) as DrawingMode);
     },
     markerScreenRects(ids) {
       // Cut A (worklist 2.1): the marginalia layout's per-frame input — ONE offset read + ONE pass

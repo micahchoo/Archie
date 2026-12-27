@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { drawBox } from './draw-box.js';
 import { CORE_URL } from './persisted-targets.js';
 import { openLocalArticle } from './local-article.js';
 
@@ -20,8 +21,7 @@ test('STU-ANN-006 convert whole note to region mode', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Box', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const plate = await page.locator('.canvas-plate').first().boundingBox();
   if (!plate) throw new Error('scope conversion canvas has no layout box');
-  await page.mouse.click(plate.x + plate.width * 0.45, plate.y + plate.height * 0.16);
-  await page.mouse.click(plate.x + plate.width * 0.55, plate.y + plate.height * 0.30);
+  await drawBox(page, [plate.x + plate.width * 0.45, plate.y + plate.height * 0.16], [plate.x + plate.width * 0.55, plate.y + plate.height * 0.30]);
   // The tool disarms once the new region lands. Until then the editor's absence below means nothing.
   await expect(page.getByRole('button', { name: 'Box', exact: true })).toHaveAttribute('aria-pressed', 'false');
   const converted = page.locator('.note-editor-region');
@@ -32,7 +32,6 @@ test('STU-ANN-006 convert whole note to region mode', async ({ page }) => {
   await expect(converted).toContainText('A region of this object');
   const convertedComment = await converted.getByRole('textbox').first().inputValue();
   await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toBeVisible({ timeout: 10000 });
   await page.getByLabel('Notes inspector').getByRole('button', { name: convertedComment }).click();
@@ -65,8 +64,7 @@ test('STU-ANN-008 stacked note navigation', async ({ page }) => {
   ] as const;
   const draw = async (comment: string) => {
     await page.getByRole('button', { name: 'Box', exact: true }).click();
-    await page.mouse.click(...drawPoints[0]);
-    await page.mouse.click(...drawPoints[1]);
+    await drawBox(page, ...drawPoints);
     const editor = page.locator('.note-editor-region');
     await expect(editor).toBeVisible({ timeout: 8000 });
     await editor.getByRole('textbox').first().fill(comment);
@@ -112,7 +110,6 @@ test('STU-ANN-010 cite an exhibit into note comment', async ({ page }) => {
   expect(insertedCitation).toMatch(/Citation probe\[article\]\(archie:[^)]+\/#[^)]*\/o\/[^)]+\)$/i);
   await editor.getByRole('button', { name: 'Done' }).click();
   await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Citation probe');
   await page.getByLabel('Notes inspector').getByRole('button', { name: 'Citation probe' }).click();
@@ -139,8 +136,7 @@ test('STU-NAR-004 camera frame cancel', async ({ page }) => {
   await page.getByRole('button', { name: 'Set area' }).click();
   const plate = await page.locator('.canvas-plate').first().boundingBox();
   if (!plate) throw new Error('framing canvas has no layout box');
-  await page.mouse.click(plate.x + plate.width * 0.45, plate.y + plate.height * 0.16);
-  await page.mouse.click(plate.x + plate.width * 0.55, plate.y + plate.height * 0.30);
+  await drawBox(page, [plate.x + plate.width * 0.45, plate.y + plate.height * 0.16], [plate.x + plate.width * 0.55, plate.y + plate.height * 0.30]);
   await expect(page.getByRole('button', { name: 'Change view' })).toBeVisible({ timeout: 8000 });
 });
 

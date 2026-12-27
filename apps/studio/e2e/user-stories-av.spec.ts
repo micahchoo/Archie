@@ -54,7 +54,6 @@ test('STU-ANN-013B audio range note saves and reopens', async ({ page }) => {
   await editor.getByRole('textbox').first().fill('Audio range note');
   await editor.getByRole('button', { name: 'Done' }).click();
   await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Audio range note');
   await page.getByRole('button', { name: 'Audio range note' }).click();
@@ -146,7 +145,6 @@ test('STU-ANN-014C video interval and frame note', async ({ page }) => {
   await editor.getByRole('textbox').first().fill('Video spatiotemporal note');
   await editor.getByRole('button', { name: 'Done' }).click();
   await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Video spatiotemporal note');
   const notes = await persistedTargets(page);

@@ -2781,7 +2781,7 @@
   .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
   /* Header buttons → quiet .soft-btn idiom (warm paper, soft border, ink text). The ONE signal
      (publish) is promoted separately below — every other header action stays quiet. */
-  header > button {
+  header > button, .publish-entry > button {
     font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.06em;
     padding: var(--space-1) var(--space-3);
     background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
@@ -2790,7 +2790,7 @@
   }
   header > button:hover { color: var(--ink-canvas-primary); background: var(--surface-canvas-overlay); }
   /* The ONE rationed signal on the editor surface: Publish & Share. */
-  .publish-entry { display: flex; align-items: stretch; gap: 1px; }
+  .publish-entry { display: flex; align-items: stretch; gap: var(--space-2); }
   .publish-entry > button.publish-signal { background: var(--accent); color: var(--ink-on-accent); border: none; box-shadow: var(--shadow-signal-glow); }
   .publish-entry > button.publish-signal:hover { background: var(--accent-hover); color: var(--ink-on-accent); box-shadow: var(--shadow-signal-glow); }
   /* Secondary by design: exporting a file is the rarer verb, and it must not compete with publishing. */
