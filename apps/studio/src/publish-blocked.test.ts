@@ -31,6 +31,7 @@ vi.mock("./store.js", async (original) => ({
     return h.stored[name] === undefined ? null : new Blob([h.stored[name]]);
   },
   readThumbBytes: async () => null,
+  storedThumbNames: async () => new Set(),
 }));
 vi.mock("./tauri-fs.js", async (original) => ({ ...(await original<typeof import("./tauri-fs.js")>()), isTauri: () => true }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async (cmd: string) => { h.invoked.push(cmd); return { commitSha: "deadbeef" }; } }));

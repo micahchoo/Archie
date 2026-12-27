@@ -278,15 +278,15 @@ describe("loadLibrary — inverse of publishLibrary (publish↔load symmetry)", 
   // sources to `{base}{slug}/assets/{name}`, but loadLibrary handed that ABSOLUTE URL back, so a
   // re-publish saw no ASSET_PREFIX match, copied no bytes, and silently emitted an assetless zip
   // whose manifests still referenced the images. loadLibrary must invert the publish-time asset
-  // rewrite — recover `/assets/{name}` (and drop the publish-derived tileSource/thumbnail
-  // projections, which the next publish re-derives) — whenever the bytes are actually in the tree.
-  it("recovers /assets/ sources (and strips publish projections) so a re-publish keeps the bytes", async () => {
+  // rewrite — recover `/assets/{name}` and `/assets-thumb/{name}` (and drop the publish-derived tileSource
+  // projection, which the next publish re-derives) — whenever the bytes are actually in the tree.
+  it("recovers /assets/ sources (and strips the pyramid) so a re-publish keeps the bytes", async () => {
     const { zip, assetBytes } = await publishAssetZip("r");
     const { library } = await loadLibrary(ZipFilesystem.fromZip(zip));
     const o = library.exhibits[0]!.objects[0]!;
     expect(o.source).toBe("/assets/photo.jpg"); // recovered working form, not the baked absolute URL
     expect(o.tileSource).toBeUndefined(); // publish projection — re-derived by the next publish's tileObject
-    expect(o.thumbnail).toBeUndefined(); // idem via getThumbnail
+    expect(o.thumbnail).toBe("/assets-thumb/photo.jpg"); // the working form too: nothing bakes it again
     // The full round trip: re-publish the LOADED library, feeding bytes from the loaded tree (the
     // gen-published / Studio-import wiring) — the second tree must carry the asset bytes again.
     const srcRoot = await ZipFilesystem.fromZip(zip).root();

@@ -248,6 +248,19 @@ export async function readThumbBytes(slug: string, name: string): Promise<Blob |
  return (await openAssetFile(slug, name, "assets-thumb"))?.file ?? null;
 }
 
+/** The names in an exhibit's `assets-thumb/`, from one listing. Empty ONLY if there are none; a real read failure
+ *  propagates, as in `readThumbBytes`. */
+export async function storedThumbNames(slug: string): Promise<Set<string>> {
+ const names = new Set<string>();
+ try {
+  const dir = await assetsDir(slug, false, "assets-thumb");
+  if (dir) for await (const entry of dir.entries()) if (entry.kind === "file") names.add(entry.name);
+ } catch (e) {
+  if (!isNotFound(e)) throw new AssetReadFailedError(slug, "assets-thumb", e);
+ }
+ return names;
+}
+
 /** Resolve a stored baked thumbnail to a fresh blob: URL (caller revokes) — the small gallery/overview
  *  derivative, so the Studio overview/rail paint shrunk plates instead of decoding full-res masters.
  *  Null when no thumbnail was baked (pre-existing import, or an image already small enough) — or on a
