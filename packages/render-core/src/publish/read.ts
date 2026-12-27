@@ -266,15 +266,24 @@ export async function assertArchieTreeMarker(
  * `transform` rewrites objects/notes (portable's blob URLs); identity otherwise.
  */
 export async function readExhibitTree(src: JsonSource, slug: string, transform?: NoteTransform): Promise<PortableExhibit> {
+  // PERF: the readings URL needs only the slug, so both requests start together: one round trip less on every
+  // open. The outcome is settled into a value in the SAME statement: if the manifest fails first, nobody awaits
+  // this promise, and a bare rejection would surface as unhandled. A readings failure is acted on only after the
+  // manifest has succeeded, so a manifest error always wins.
+  const readingsPath = `${slug}/readings.json`;
+  const readingsRead = src.getOptional<Reading[]>(readingsPath).then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
   const manifest = await src.get<IIIFManifest>(`${slug}/manifest.json`);
   const objects0 = objectsFromManifest(manifest);
   const canvasIdByObject = canvasIdMap(manifest);
   const sections = sectionsFromManifest(manifest);
 
   // Issue 23: an OPTIONAL authored layer that FAILED to load (5xx / torn JSON — a `FailedReadError`, not a
-  // genuine 404-absent) must NOT be silently rendered as "no data". Each optional read is a plain
-  // `await src.getOptional` wrapped in try/catch; a `FailedReadError` flips `incomplete` and degrades THAT
-  // one layer to empty (the exhibit still renders, flagged partial), replacing the two prior wrong behaviors
+  // genuine 404-absent) must NOT be silently rendered as "no data". Each optional read catches
+  // its own failure; a `FailedReadError` flips `incomplete` and degrades THAT one layer to empty (the
+  // exhibit still renders, flagged partial), replacing the two prior wrong behaviors
   // — silent-swallow (readings/per-reading) or abort-the-whole-exhibit (the base sidecar's `src.get`). A
   // genuine absence stays `null` → empty, no flag. `onOptionalFail` is intentionally SYNCHRONOUS (no extra
   // await/microtask) so the read's timing is unchanged; a non-read error (a real bug) still propagates.
@@ -293,12 +302,9 @@ export async function readExhibitTree(src: JsonSource, slug: string, transform?:
     }
   };
 
-  let readings: Reading[] = [];
-  try {
-    readings = (await src.getOptional<Reading[]>(`${slug}/readings.json`)) ?? [];
-  } catch (e) {
-    onOptionalFail(`${slug}/readings.json`, e);
-  }
+  const readingsResult = await readingsRead;
+  if (!readingsResult.ok) onOptionalFail(readingsPath, readingsResult.error);
+  const readings: Reading[] = readingsResult.ok ? (readingsResult.value ?? []) : [];
 
   // PERF: prefer the annotation items publishLibrary already embedded INLINE in this (just-downloaded)
   // manifest over re-fetching the standalone `annotations.json` sidecars — those fetches are pure
