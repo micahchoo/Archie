@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { CORE_URL } from "./persisted-targets.js";
+import { expectStored } from "./stored-text.js";
 
 const FOLDER = "picked-folder";
 type Notes = { texts: string[]; damaged: number };
@@ -50,10 +51,11 @@ async function notesOfX(page: Page, where: "browser" | "folder" = "browser"): Pr
 }
 
 const libraryShown = (page: Page) => expect(page.getByRole("button", { name: "Open a library…" })).toBeVisible({ timeout: 20_000 });
-/** Studio takes the writer lock last. Until then it refuses to save, and its first start may still store its own library. */
+/** Until this tab has the writer role it refuses to save, and its first start then stores its own library. */
 const started = async (page: Page) => {
   await libraryShown(page);
   await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).held?.some((l) => l.name?.startsWith("archie.writer.")))).toBe(true);
+  await expectStored(page, '"exhibits"');
 };
 const openX = async (page: Page) => {
   await page.locator("button.card").filter({ hasText: "Probe exhibit" }).first().click();

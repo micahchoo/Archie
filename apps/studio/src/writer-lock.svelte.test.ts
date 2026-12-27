@@ -4,7 +4,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { createWriterLock } from "./writer-lock.svelte.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
-import { enqueueSave, saveStatus, setWriterGate, resetSaveQueueForTests } from "./save-queue.svelte.js";
 
 const settle = (ms = 30) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -44,53 +43,35 @@ describe("writer-lock — Web Locks path (real navigator.locks)", () => {
     } finally { a.release(); b.release(); await settle(); }
   });
 
-  it("take-over steals the lock: the taker writes, the former writer flips to read-only", async () => {
+  it("claiming with steal takes the role, and tells the tab that had it once", async () => {
     const id = `lib-${Math.random()}`;
-    const a = createWriterLock(id);
+    let demoted = 0;
+    const a = createWriterLock(id, { onDemoted: () => { demoted += 1; } });
     const b = createWriterLock(id);
     try {
-      a.claim(); await settle();
-      b.claim(); await settle();
-      expect(a.canWrite).toBe(true);
-      expect(b.canWrite).toBe(false);
-
-      b.takeOver(); await settle();
-      expect(b.canWrite).toBe(true); // the taker now writes
-      expect(a.canWrite).toBe(false); // the former writer lost the lock (stolen)
+      await a.claim();
+      await b.claim({ steal: true }); await settle();
+      expect([b.canWrite, a.canWrite, a.otherTabActive]).toEqual([true, false, true]);
+      expect(demoted).toBe(1);
     } finally { a.release(); b.release(); await settle(); }
   });
 
-  it("becoming the writer clears a recorded read-only refusal at once — no stale Retry save (UX-CRITIQUE O2)", async () => {
+  it("when the writer closes, one reader is promoted: it holds the role and still may not write", async () => {
     const id = `lib-${Math.random()}`;
+    const promoted: string[] = [];
     const a = createWriterLock(id);
-    const b = createWriterLock(id);
+    const b = createWriterLock(id, { onPromoted: () => promoted.push("b") });
+    const c = createWriterLock(id, { onPromoted: () => promoted.push("c") });
+    const next = createWriterLock(id);
     try {
-      a.claim(); await settle();
-      b.claim(); await settle();
-      // Tab b is read-only; a persist routed through the queue is refused and records the refusal.
-      setWriterGate(() => b.canWrite);
-      expect(await enqueueSave("k", "K", async () => {})).toBe(false);
-      expect(saveStatus.health).toBe("error");
-      // Take over: becomeWriter must clear the refusal IMMEDIATELY, before any next write happens by.
-      b.takeOver(); await settle();
-      expect(b.canWrite).toBe(true);
-      expect(saveStatus.health).not.toBe("error");
-      expect(saveStatus.error).toBeNull();
-    } finally { a.release(); b.release(); resetSaveQueueForTests(); await settle(); }
-  });
-
-  it("a reader auto-promotes to writer when the writer releases (tab close)", async () => {
-    const id = `lib-${Math.random()}`;
-    const a = createWriterLock(id);
-    const b = createWriterLock(id);
-    try {
-      a.claim(); await settle();
-      b.claim(); await settle();
-      expect(b.canWrite).toBe(false);
-
-      a.release(); await settle(); // the writer tab closes
-      expect(b.canWrite).toBe(true); // the survivor is promoted — a single tab must be able to save
-    } finally { a.release(); b.release(); await settle(); }
+      await a.claim(); await b.claim(); await c.claim(); await settle();
+      a.release(); await settle();
+      expect(promoted).toEqual(["b"]);
+      expect([b.promoted, b.canWrite, b.otherTabActive]).toEqual([true, false, true]); // its copy is old
+      // The other reader takes over instead, so the role is not on offer in b any more.
+      await next.claim({ steal: true }); await settle();
+      expect([b.promoted, b.canWrite, next.canWrite]).toEqual([false, false, true]);
+    } finally { for (const t of [a, b, c, next]) t.release(); await settle(); }
   });
 });
 
@@ -98,7 +79,7 @@ describe("writer-lock — BroadcastChannel fallback (no Web Locks)", () => {
   it("first tab writes after the claim window, a second becomes read-only, take-over flips them", async () => {
     const makeChannel = makeBus();
     const a = createWriterLock("x", { locks: null, makeChannel, fallbackIntervalMs: 10 });
-    const b = createWriterLock("x", { locks: null, makeChannel, fallbackIntervalMs: 10 });
+    let b = createWriterLock("x", { locks: null, makeChannel, fallbackIntervalMs: 10 });
     try {
       a.claim();
       await settle(25); // nobody answered "who" → a becomes writer + heartbeats
@@ -110,8 +91,9 @@ describe("writer-lock — BroadcastChannel fallback (no Web Locks)", () => {
       expect(b.canWrite).toBe(false);
       expect(b.otherTabActive).toBe(true);
 
-      b.takeOver();
-      await settle(5);
+      b.release(); // the page reloads
+      b = createWriterLock("x", { locks: null, makeChannel, fallbackIntervalMs: 10 });
+      await b.claim({ steal: true });
       expect(b.canWrite).toBe(true);
       expect(a.canWrite).toBe(false); // a saw the takeover broadcast
     } finally { a.release(); b.release(); await settle(); }
@@ -212,9 +194,7 @@ describe("writer-lock — display name in the payload (Archie-198c)", () => {
     try {
       a.claim(); await settle(25); // a writes as "Sam"
       identityStore.set(DISPLAY_NAME_KEY, "Priya"); // b names itself before taking over
-      b.claim(); await settle(5);
-
-      b.takeOver(); await settle(5);
+      await b.claim({ steal: true });
       expect(a.canWrite).toBe(false);
       expect(a.otherTabActive).toBe(true);
       expect(a.otherName).toBe("Priya"); // the former writer now sees the taker's name

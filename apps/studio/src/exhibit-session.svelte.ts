@@ -102,9 +102,15 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
    *  edit unwritten. Takes no slug: App's current exhibit can already be the next one while this session
    *  still holds the last. */
   function parkPending(): void {
-    if (!annDir || !openSlug || (saveTimer === undefined && running === 0)) return;
+    if (saveTimer === undefined && running === 0) return;
     if (!mayPersist()) return; // a read-only tab's edits are refused on purpose; this would bring them back
-    parkNotes(openSlug, s.session.entries.filter((r) => !storedRevs.has(r.rev)));
+    parkUnstored();
+  }
+  /** Park every revision that is not in the store, whatever this tab may do: for the moment when the writer
+   *  role moves. A tab that lost the role parks what it had not saved. A read-only tab parks its notes before
+   *  it reloads to take the role, because taking over means that they are wanted. */
+  function parkUnstored(): void {
+    if (annDir && openSlug) parkNotes(openSlug, s.session.entries.filter((r) => !storedRevs.has(r.rev)));
   }
 
   function forgetCurrent() { cancelPendingSave(); annDir = null; openSlug = null; s.storeReady = false; }
@@ -142,7 +148,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     get storeReady(): boolean { return s.storeReady; },
     get dirty(): boolean { return s.dirty; },
 
-    save, scheduleSave, cancelPendingSave, parkPending, releaseForReplace,
+    save, scheduleSave, cancelPendingSave, parkPending, parkUnstored, releaseForReplace,
 
     /** Mark unsaved (an edit happened) — the bump() path. */
     markDirty() { s.dirty = true; },
