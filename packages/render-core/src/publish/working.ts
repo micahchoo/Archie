@@ -13,7 +13,7 @@
 //   {project}/exhibits/{slug}/assets/{name}      — imported display masters
 import { isNotFound, type Filesystem, type FsDirectory } from "../fs/seam.js";
 // The ONE classified absent-vs-failed traversal — getAsset/getThumbnail collapse their hand-rolled walks onto it.
-import { tryResolveFile } from "../fs/resolve.js";
+import { tryGetFile, tryResolveDirectory } from "../fs/resolve.js";
 import type { Library, Section, Reading, RightsFields, MediaType, LayoutType } from "../model/model.js";
 import type { TileSourceDescriptor } from "../iiif/resolve.js";
 import type { OrientationTransform } from "../exif/orientation.js";
@@ -334,16 +334,21 @@ export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryO
     [ex.id, await readExhibitLog(projectDir, ex.slug)] as const,
   );
   for (const [id, log] of loaded) logs[id] = log;
-  const exhibits = [WORKING_PROJECT, ...(store === null ? [] : [store]), "exhibits"];
-  const getAsset = async (slug: string, name: string): Promise<File | null> => {
-    const file = await tryResolveFile(fs, [...exhibits, slug, "assets", name]);
-    if (file === null) return null; // not an imported asset (external URL) — publishLibrary leaves the source as-is
-    return file.getFile();
+  // Each open of a directory is a trip to the browser's store, and a walk to an image is four of them. So the
+  // images of an exhibit share one walk. The map belongs to this one read of the library: the next read opens
+  // the directories again, because the library can be another one by then.
+  const mediaDirs = new Map<string, Promise<FsDirectory | null>>();
+  const media = async (slug: string, sub: "assets" | "assets-thumb", name: string): Promise<File | null> => {
+    const key = `${slug}/${sub}`;
+    let dir = mediaDirs.get(key);
+    if (dir === undefined) mediaDirs.set(key, (dir = tryResolveDirectory(projectDir, ["exhibits", slug, sub])));
+    const open = await dir;
+    const file = open && await tryGetFile(open, name);
+    return file && file.getFile();
   };
-  const getThumbnail = async (slug: string, name: string): Promise<File | null> => {
-    const file = await tryResolveFile(fs, [...exhibits, slug, "assets-thumb", name]);
-    if (file === null) return null; // no baked thumbnail for this asset — publishLibrary drops the ref
-    return file.getFile();
-  };
+  // Null: not an imported asset (external URL) — publishLibrary leaves the source as-is.
+  const getAsset = (slug: string, name: string): Promise<File | null> => media(slug, "assets", name);
+  // Null: no baked thumbnail for this asset — publishLibrary drops the ref.
+  const getThumbnail = (slug: string, name: string): Promise<File | null> => media(slug, "assets-thumb", name);
   return { store, meta, library, logs, getLog: (id) => logs[id] ?? [], getAsset, getThumbnail };
 }

@@ -6,7 +6,7 @@
 // publishLibrary(MemoryFilesystem) → loadPortableGallery/loadPortableExhibit.
 
 import { describe, it, expect } from "vitest";
-import type { FsDirectory } from "../fs/seam.js";
+import type { Filesystem, FsDirectory } from "../fs/seam.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { writeAnnotations } from "../spine/persist.js";
 import { appendNew } from "../spine/log.js";
@@ -170,6 +170,78 @@ describe("loadWorkingLibrary", () => {
     expect(exhibit.objects.map((o) => o.id)).toEqual(["o1"]);
     expect(exhibit.objects[0]!.source.startsWith("blob:")).toBe(true); // embedded asset minted
     revoke();
+  });
+});
+
+describe("loadWorkingLibrary opens each media directory once", () => {
+  /** A stored library with one exhibit of `images` images. Every image has a thumbnail. */
+  async function stored(images: number, tag = "old"): Promise<MemoryFilesystem> {
+    const fs = new MemoryFilesystem();
+    const project = await (await fs.root()).getDirectory(WORKING_PROJECT, { create: true });
+    const put = async (dir: FsDirectory, name: string, text: string) => {
+      const w = await (await dir.getFile(name, { create: true })).writable();
+      await w.write(text);
+      await w.close();
+    };
+    const names = Array.from({ length: images }, (_, n) => `${n}.jpg`);
+    const exhibit = await (await project.getDirectory("exhibits", { create: true })).getDirectory("mine", { create: true });
+    for (const sub of ["assets", "assets-thumb"]) {
+      const dir = await exhibit.getDirectory(sub, { create: true });
+      for (const name of names) await put(dir, name, `${tag} ${sub} ${name}`);
+    }
+    await put(project, "library.json", JSON.stringify({ exhibits: [{
+      id: "e", slug: "mine", title: "Mine",
+      objects: names.map((name) => ({ id: name, source: `/assets/${name}`, label: name, width: 2, height: 2, thumbnail: `/assets-thumb/${name}` })),
+    }] }));
+    return fs;
+  }
+  /** The same files, with a count of the directories that were opened. `refuse` names one that cannot be. */
+  function watched(fs: Filesystem, refuse?: { name: string; error: Error }) {
+    const opened: string[] = [];
+    const wrap = (inner: FsDirectory): FsDirectory => ({
+      getDirectory: async (name, opts) => {
+        opened.push(name);
+        if (name === refuse?.name) throw refuse.error;
+        return wrap(await inner.getDirectory(name, opts));
+      },
+      getFile: (name, opts) => inner.getFile(name, opts),
+      entries: () => inner.entries(), remove: (name) => inner.remove(name),
+    });
+    return { opened, fs: { root: async () => wrap(await fs.root()) } satisfies Filesystem };
+  }
+  async function project(fs: Filesystem): Promise<MemoryFilesystem> {
+    const w = (await loadWorkingLibrary(fs))!;
+    const tree = new MemoryFilesystem();
+    await publishLibrary(tree, w.library, w.getLog, { baseUrl: BASE, getAsset: w.getAsset, getThumbnail: w.getThumbnail });
+    return tree;
+  }
+
+  it("twelve images need no more directory opens than one image", async () => {
+    const one = watched(await stored(1)), twelve = watched(await stored(12));
+    await project(one.fs);
+    await project(twelve.fs);
+    expect(twelve.opened).toEqual(one.opened);
+  });
+
+  it.each(["assets", "assets-thumb"])("a directory %s that cannot be read is a failure, not an exhibit without images", async (name) => {
+    const error = new DOMException("permission revoked", "NotAllowedError");
+    await expect(project(watched(await stored(2), { name, error }).fs)).rejects.toBe(error);
+  });
+
+  it("an exhibit without media directories has no media, and that is no failure", async () => {
+    const w = (await loadWorkingLibrary(await seedWorkingStore([])))!;
+    expect(await w.getThumbnail(SLUG, ASSET_NAME)).toBeNull();
+    expect(await w.getAsset("no-such-exhibit", ASSET_NAME)).toBeNull();
+  });
+
+  it("the next read of the library opens the directories again", async () => {
+    let now = await stored(1, "old");
+    const fs: Filesystem = { root: () => now.root() };
+    const first = (await loadWorkingLibrary(fs))!;
+    expect(await (await first.getAsset("mine", "0.jpg"))!.text()).toBe("old assets 0.jpg");
+    now = await stored(1, "new");
+    const second = (await loadWorkingLibrary(fs))!;
+    expect(await (await second.getAsset("mine", "0.jpg"))!.text()).toBe("new assets 0.jpg");
   });
 });
 
