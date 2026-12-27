@@ -1822,6 +1822,7 @@
     storeReady: () => sess.storeReady,
     objects: () => vs.OBJECTS,
     currentObjectId: () => vs.currentObjectId,
+    itemOpen: () => vs.view === "editor" && vs.currentObjectIndex >= 0,
     currentReadings: () => currentReadings,
     session: () => undoWire, // bulk note imports land in undo history like every routed mutation
     seedMaster: (slug, id, url) => assets.seedMaster(slug, id, url),

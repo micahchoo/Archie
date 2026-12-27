@@ -218,6 +218,8 @@ export interface IngestContext {
   storeReady: () => boolean;
   objects: () => ReadonlyArray<ObjectMeta>;
   currentObjectId: () => string;
+  /** The author has an item open. A new note goes on it, so an import must not put another in its place. */
+  itemOpen: () => boolean;
   currentReadings: () => ReadonlyArray<{ id: string; name: string }>;
   /** The undo-aware mutation surface (Archie-9da0 wire) — bulk note imports route through it like
    *  every other note mutation, so an imported batch lands in undo history as ONE squashed block
@@ -324,6 +326,10 @@ export function createIngestFlows(ctx: IngestContext) {
   // (defect 2, superseded by Archie-9ea8) no longer exists. appendObjectIn's bare push is safe — every id
   // it's ever handed is distinct.
 
+  /** Whether an import may make its newest object the current one: not in another exhibit, and not over an item
+   *  that the author has open. Ask when it is about to happen, because an author acts while an import runs. */
+  const maySteer = (slug: string): boolean => slug === ctx.currentSlug() && !ctx.itemOpen();
+
   /** A durable-append batch for ONE pinned exhibit: collect built objects and commit them to library.json in
    *  ONE persist per chunk instead of one-per-object. Media byte-writes (per file, separate save-queue keys)
    *  and view seeding (seedMaster) still happen per object — only the library.json append coalesces.
@@ -372,14 +378,14 @@ export function createIngestFlows(ctx: IngestContext) {
        *  "persist THEN setCurrentObjectId" ordering, so `current` is never ahead of the reactive meta. */
       async flush(): Promise<void> {
         await persistChunk();
-        if (lastId && slug === ctx.currentSlug()) {
+        if (lastId && maySteer(slug)) {
           // Seed THEN steer (Archie-9db6's ordering, now at steer-time): the blob is in the slot before
           // `current` flips to it, so the canvas mounts against the blob, not the raw /assets/ path.
           if (lastSeed && lastSeed.id === lastId) { ctx.seedMaster(slug, lastSeed.id, lastSeed.url); lastSeed = null; }
           ctx.setCurrentObjectId(lastId);
         }
-        // Steering skipped (user switched exhibits mid-import) — the seed must neither leak nor clobber
-        // whatever they are viewing now.
+        // Steering skipped (the author is in another exhibit, or has an item open) — the seed must neither
+        // leak nor clobber whatever they are viewing now.
         dropSeed();
       },
     };
@@ -392,18 +398,17 @@ export function createIngestFlows(ctx: IngestContext) {
   // newExhibitFromManifest, addFiles): each PINS the exhibit it's importing into at the start, so a
   // user switching exhibits mid-import can't silently misdirect later items onto the wrong one (tend
   // Issue 7, docs/state/NEGSPACE.md — mid-flow-interruption rows). Only steer the view to this object
-  // when the target is still the one open; a background loop must not yank the user back.
+  // when the target is still the one open; a background loop must not yank the user back (maySteer).
   async function appendObject(obj: ObjectMeta, blobUrl?: string, targetSlug: string = ctx.currentSlug()) {
     // Seed the master blob BEFORE the awaited persist (Archie-9db6): lib.appendObject sync-mutates the
     // store then awaits the OPFS write, and Svelte flushes the reactive graph during that await — so
     // `current` flips to this object before the await resolves. Seeding the master slot first means
     // `currentSource` resolves to the blob (not the raw /assets/ path) the instant Canvas mounts,
     // closing the first-import OSD open-failed race.
-    if (blobUrl) ctx.seedMaster(targetSlug, obj.id, blobUrl);
+    if (blobUrl && maySteer(targetSlug)) ctx.seedMaster(targetSlug, obj.id, blobUrl);
+    else if (blobUrl) URL.revokeObjectURL(blobUrl); // the slot holds the picture that the author has open
     await ctx.lib.appendObject(targetSlug, obj);
-    if (targetSlug === ctx.currentSlug()) {
-      ctx.setCurrentObjectId(obj.id);
-    }
+    if (maySteer(targetSlug)) ctx.setCurrentObjectId(obj.id);
   }
   // Add by URL / public path (e.g. /voynich/herbal.jpg, or an audio/video URL → the AV editor).
   // AV INGEST (uploading a media file) stays gated (§152); referencing an existing AV URL does not.
@@ -415,7 +420,9 @@ export function createIngestFlows(ctx: IngestContext) {
     const id = mintObjectId(); // library-global ULID — unique regardless of live meta, so no cross-flow collision (Archie-9ea8)
     const mt = mediaTypeFromSource(src); // .mp3/.mp4/… → sound/video; else image (OSD)
     const dims = mt === "image" ? await imageDims(src) : null; // dimension-probe only makes sense for images
-    await appendObject({ id, source: src, label: label.trim() || "Untitled object", ...(dims ? { width: dims.w, height: dims.h } : {}), ...(mt !== "image" ? { mediaType: mt } : {}) });
+    const name = label.trim() || "Untitled object";
+    await appendObject({ id, source: src, label: name, ...(dims ? { width: dims.w, height: dims.h } : {}), ...(mt !== "image" ? { mediaType: mt } : {}) }, undefined, ex.slug);
+    if (ctx.itemOpen()) ctx.setImportNote(`Added “${name}” to “${ex.title}”.`); // it is not on screen, so say so
   }
   // Add MANY remote-URL objects in one run — the folder-by-URL confirm (CreateExhibitDialog's folder
   // picker → selectedLinks). Each entry lands exactly as addObject would store it (a zero-copy remote
