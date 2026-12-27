@@ -1,9 +1,10 @@
 // Work that Studio lost at its two edges: an exhibit that the next start took for a bundled example, and
-// library text typed just before the page closed.
+// library text typed, or an image imported, just before the page closed.
+import { resolve } from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { persistedTargets } from "./persisted-targets.js";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 
 test.setTimeout(90_000);
 test.beforeEach(async ({ page }) => {
@@ -13,6 +14,11 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+/** The text of a stored file: of library.json, if no other is named. */
+const stored = (page: Page, folder = "archie-demo-project", file = "library.json") => readStored(() => page.evaluate(async ([folder, file]) => {
+  const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder!);
+  return (await (await dir.getFileHandle(file!)).getFile()).text();
+}, [folder, file]));
 const exhibits = (page: Page) => page.getByRole("button", { name: /Exhibits/ }).first();
 const libraryDetails = (page: Page) => page.getByRole("button", { name: /^Details — .*Library/ });
 
@@ -46,6 +52,40 @@ test("an author's exhibit named like a bundled example keeps its notes and stays
   await expect(page.getByText("Sampler", { exact: true })).toHaveCount(1);
   await expect(page.getByText("Showroom Sampler", { exact: true })).toHaveCount(0);
   await expect(page.getByText("The Rosettes", { exact: true })).toBeVisible(); // the other examples are back
+});
+
+test("an image imported just before the page closes is there at the next start", async ({ page }) => {
+  // While `holdImport` is set, the library that has the image in it is written and never finished.
+  await page.addInitScript(() => {
+    const createWritable = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (...args) {
+      const file = await createWritable.apply(this, args);
+      if (this.name !== "library.json" || !(window as any).holdImport) return file;
+      const { write, close } = file;
+      let hasImage = false;
+      file.write = (data) => { hasImage ||= String(data).includes('"article"'); return write.call(file, data); };
+      file.close = async () => {
+        if (!hasImage) return close.call(file);
+        (window as any).writeIsHeld = true;
+        await new Promise(() => {});
+      };
+      return file;
+    };
+  });
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("From a media folder", { exact: true }).click();
+  await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
+  await page.evaluate(() => { (window as any).holdImport = true; });
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  const image = page.getByRole("button", { name: /^1 article$/ });
+  await expect(image).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).writeIsHeld)).toBe(true);
+  expect(await stored(page), "the write was not held").not.toContain('"article"');
+
+  await page.reload();
+  await expect(image).toBeVisible();
+  await expect.poll(() => stored(page)).toContain('"article"');
 });
 
 /** Stop the clock of every page in the context, so that no save that waits for a pause can start. */
@@ -142,10 +182,7 @@ test("text typed just before the page closes also reaches the linked folder at t
 
   const next = await closeAndStart(page, context);
   for (const [folder, file] of [["archie-demo-project", "library.json"], ["picked-folder", "collection.json"]] as const) {
-    await expect.poll(() => next.evaluate(async ([folder, file]) => {
-      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
-      return (await (await dir.getFileHandle(file)).getFile()).text();
-    }, [folder, file] as const), { message: file, timeout: 30_000 }).toContain("For the folder too");
+    await expect.poll(() => stored(next, folder, file), { message: file, timeout: 30_000 }).toContain("For the folder too");
   }
   await expect(next.getByText(/Saved · folder/).first()).toBeVisible();
 });
