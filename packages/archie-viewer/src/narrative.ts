@@ -56,11 +56,12 @@ const NARRATIVE_STYLES = `
   .nr-foot { position: sticky; bottom: 0; margin: var(--space-5) calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding: var(--space-3) var(--space-5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface-paper); border-top: 1px solid var(--border-canvas); }
   .nr-foot .nr-index { align-self: start; display: inline-flex; align-items: center; gap: var(--space-2); background: none; border: none; padding: var(--space-1) 0; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-paper-secondary); }
   .nr-foot .nr-index:hover { color: var(--accent-2); }
-  .nr-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-  .nr-stepper button { display: inline-flex; align-items: center; gap: var(--space-1); background: none; border: none; padding: var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
+  .nr-stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); white-space: nowrap; }
+  .nr-stepper :last-child { margin-left: auto; }
+  .nr-stepper button { display: inline-flex; align-items: center; gap: var(--space-1); background: none; border: none; padding: var(--space-2) var(--space-1); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .nr-stepper button:hover:not(:disabled) { color: var(--accent-2); }
   .nr-stepper button:disabled { opacity: .32; cursor: default; }
-  .nr-pos { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); letter-spacing: .08em; color: var(--ink-paper-muted); }
+  .nr-pos { flex: 1 1 auto; text-align: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); color: var(--ink-paper-muted); }
 `;
 
 /**

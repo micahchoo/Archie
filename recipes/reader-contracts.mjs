@@ -512,6 +512,33 @@ export async function runReaderContracts() {
       });
       assert.deepEqual(await look(), plain);
     });
+    await cases("the controls at the foot of the reader keep to one line, inside the pane", async page => {
+      const { answer } = await slowPlate(page);
+      answer();
+      await mount(page);
+      await page.evaluate(() => { document.body.style.margin = 0; });
+      for (const width of [1200, 800, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const [address, stepper, longest] of [["#/slow/s/near", ".nr-stepper", "Section 100 of 100"], ["#/long/o/page", ".rc-stepper", "Object 100 of 100"]]) {
+          await target(page, address);
+          await page.locator(`archie-viewer ${stepper}`).waitFor();
+          const seen = await page.evaluate(([stepper, longest]) => {
+            const bar = el.shadowRoot.querySelector(stepper), pane = el.shadowRoot.querySelector(".reader-aside");
+            bar.querySelector("span").textContent = longest;
+            return {
+              lines: [...bar.children].map(part => {
+                const words = document.createRange();
+                words.selectNodeContents(part);
+                return new Set([...words.getClientRects()].map(line => Math.round(line.top))).size;
+              }),
+              over: bar.scrollWidth > bar.clientWidth || pane.scrollWidth > pane.clientWidth,
+            };
+          }, [stepper, longest]);
+          assert.deepEqual(seen, { lines: [1, 1, 1], over: false }, `${stepper} at ${width} px`);
+        }
+      }
+    });
+
     await cases("an image that opens but sends no part of itself says so, until a part arrives", async page => {
       let refuse = () => true, asked = 0;
       await page.route("https://tracker.test/tiled/**", async route => {
@@ -559,7 +586,7 @@ export async function runReaderContracts() {
       await notice.waitFor({ state: "detached" });
       assert.equal(await loading.count(), 0);
     });
-    console.log(`reader contracts: ${passed}/22 passed`);
+    console.log(`reader contracts: ${passed}/23 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
