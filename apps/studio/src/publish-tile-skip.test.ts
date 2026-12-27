@@ -8,6 +8,8 @@ import { MemoryFilesystem, collectFiles, asLibraryId, asExhibitId, asObjectId, t
 const h = vi.hoisted(() => ({
   /** Stored name → the file's REAL content, whatever the model declares about it. */
   store: {} as Record<string, string>,
+  /** Stored name → real image header bytes in front of that content. */
+  heads: {} as Record<string, Uint8Array>,
   /** Names whose bytes were read whole during the publish. */
   wholeReads: [] as string[],
   decodes: 0,
@@ -17,9 +19,10 @@ const h = vi.hoisted(() => ({
   picked: null as MemoryFilesystem | null,
 }));
 
-/** A stored file. The content reads `name|width|height|kind`; only the kind "img" decodes. */
+/** A stored file. The content reads `name|width|height|kind`; only the kind "img" decodes. A file with a
+ *  header has it in front, and the header may disagree with what decodes. */
 class StoredFile extends Blob {
-  constructor(private readonly content: string, type = "") { super([content], { type }); }
+  constructor(private readonly content: string, type = "", head?: Uint8Array) { super(head ? [head as BlobPart, "\0", content] : [content], { type }); }
   override async arrayBuffer(): Promise<ArrayBuffer> {
     h.wholeReads.push(this.content.split("|")[0]!);
     return super.arrayBuffer();
@@ -29,7 +32,7 @@ class StoredFile extends Blob {
 vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null,
-  readAssetBlob: async (_slug: string, name: string) => (h.store[name] ? new StoredFile(h.store[name]) : null),
+  readAssetBlob: async (_slug: string, name: string) => (h.store[name] ? new StoredFile(h.store[name], "", h.heads[name]) : null),
   readThumbBytes: async () => null,
 }));
 
@@ -60,15 +63,16 @@ vi.mock("./folder-backend.js", async (importOriginal) => ({
 import { createPublishFlows } from "./publish-flows.svelte.js";
 import { publishDeps } from "./fake-publish-deps.js";
 
-type Item = { name: string; real: [number, number] | "av" } & Partial<Pick<AObject, "width" | "height" | "mediaType" | "format">>;
+type Item = { name: string; real: [number, number] | "av" | "damaged"; head?: Uint8Array } & Partial<Pick<AObject, "width" | "height" | "mediaType" | "format">>;
 
 function libraryOf(...items: Item[]): Library {
-  h.store = Object.fromEntries(items.map(({ name, real }) => [name, real === "av" ? `${name}|0|0|av` : `${name}|${real[0]}|${real[1]}|img`]));
+  h.store = Object.fromEntries(items.map(({ name, real }) => [name, typeof real === "string" ? `${name}|0|0|${real}` : `${name}|${real[0]}|${real[1]}|img`]));
+  h.heads = Object.fromEntries(items.flatMap(({ name, head }) => (head ? [[name, head]] : [])));
   return {
     id: asLibraryId("lib"), title: "L",
     exhibits: [{
       id: asExhibitId("ex"), slug: "ex", title: "E",
-      objects: items.map(({ name, real: _real, ...declared }, i) => ({ id: asObjectId(`o${i}`), source: `/assets/${name}`, label: name, ...declared })),
+      objects: items.map(({ name, real: _real, head: _head, ...declared }, i) => ({ id: asObjectId(`o${i}`), source: `/assets/${name}`, label: name, ...declared })),
     }],
   };
 }
@@ -100,7 +104,7 @@ beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.stubGlobal("createImageBitmap", async (b: Blob) => {
     h.decodes++;
-    const [, w, ht, kind] = (await b.text()).split("|");
+    const [, w, ht, kind] = (await b.text()).split("\0").at(-1)!.split("|");
     if (kind !== "img") throw new DOMException("not an image", "InvalidStateError");
     return { width: Number(w), height: Number(ht), close() {} };
   });
@@ -123,6 +127,44 @@ describe("the tiler leaves alone a file that cannot need tiles", () => {
     const lib = libraryOf({ name: "plate.jpg", real: [6000, 4000], width: 6000, height: 4000 });
     expect(await publish(flowsFor(lib), "web")).toEqual({ decodes: 0, wholeReads: ["plate.jpg"], pyramids: {} });
     expect(h.encodeCalls, "nothing was encoded, so the skip proves nothing").toBe(1);
+  });
+});
+
+/** The start of a JPEG and of a GIF, up to the size. */
+const jpegHead = (w: number, ht: number) => Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xc0, 0, 17, 8, ht >> 8, ht & 255, w >> 8, w & 255, 3);
+const gifHead = (w: number, ht: number) => Uint8Array.of(0x47, 0x49, 0x46, 0x38, 0x39, 0x61, w & 255, w >> 8, ht & 255, ht >> 8);
+
+describe("a header may say that an image is small, and nothing else", () => {
+  const plate = (real: Item["real"], head: Uint8Array, declared: Partial<Item> = {}) => libraryOf({ name: "plate.jpg", real, head, ...declared });
+
+  it("a small JPEG at full quality is not decoded", async () => {
+    expect(await publish(flowsFor(plate([640, 400], jpegHead(640, 400))), "archival")).toMatchObject({ decodes: 0, pyramids: {} });
+  });
+
+  it("4096 px is not decoded, and 4097 px is", async () => {
+    expect((await publish(flowsFor(plate([4096, 300], jpegHead(4096, 300))), "archival")).decodes).toBe(0);
+    expect(await publish(flowsFor(plate([4097, 300], jpegHead(4097, 300))), "archival")).toMatchObject({ decodes: 1, pyramids: { "plate.jpg": "4097x300" } });
+    expect(await publish(flowsFor(plate([300, 4097], jpegHead(300, 4097))), "archival")).toMatchObject({ decodes: 1, pyramids: { "plate.jpg": "300x4097" } });
+  });
+
+  it("a small stored size does not matter when the header says large", async () => {
+    const lib = plate([5000, 3000], jpegHead(5000, 3000), { width: 640, height: 400 });
+    expect((await publish(flowsFor(lib), "archival")).pyramids).toEqual({ "plate.jpg": "5000x3000" });
+  });
+
+  it("tiles are cut at the decoded size, not at the size in the header", async () => {
+    expect((await publish(flowsFor(plate([6000, 4000], jpegHead(5000, 3000))), "archival")).pyramids).toEqual({ "plate.jpg": "6000x4000" });
+  });
+
+  it("the content decides the type, not the name: a GIF called .jpg is decoded", async () => {
+    expect((await publish(flowsFor(plate([640, 400], gifHead(640, 400))), "archival")).decodes).toBe(1);
+  });
+
+  // The receipt lets the next folder save skip unchanged images. A failed decode withholds it.
+  it("a damaged image withholds the folder receipt only when it is large", async () => {
+    const receiptOf = async (head: Uint8Array) => (await flowsFor(plate("damaged", head)).writeToFolder(new MemoryFilesystem())).receipt;
+    expect(await receiptOf(jpegHead(640, 400))).not.toBeNull();
+    expect(await receiptOf(jpegHead(5000, 3000))).toBeNull();
   });
 });
 
