@@ -3,6 +3,11 @@
 // Wires OpenSeadragon + Annotorious headless into the imperative MountSurface contract; a
 // framework adapter (@render/svelte) drives it. The spike-0001 module-1 delamination: anvil's
 // $effect/$state selection reactivity is inverted into setSelected + onSelect here.
+//
+// package.json says `"sideEffects": false`, so a bundler drops each module here that an importer does not
+// use. That keeps Annotorious and PixiJS out of the embed and out of Studio's startup. The cost: a module
+// that exists only for its effect (`import "./setup.js"`, a CSS import) is dropped WITHOUT an error. If
+// you must add one, list its file under `sideEffects`, as render-core does for text/sanitize.ts.
 
 // The imperative mount-surface contract (declared in ./surface to avoid a circular import).
 export type { MountSurface, SelectionId, DrawTool, MarkerStyle, FrameOverlay } from "./surface.js";
