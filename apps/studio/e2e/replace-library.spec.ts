@@ -39,7 +39,7 @@ async function notesOfX(page: Page, where: "browser" | "folder" = "browser"): Pr
     const core = await import(/* @vite-ignore */ coreUrl);
     let log: any[], damaged = 0;
     if (where === "browser") {
-      const report = await core.readAnnotationsReport(await store.openExhibitAnnotationsDir("x"));
+      const report = await core.readAnnotationsReport(await store.openExhibitAnnotationsDir("x"), "working");
       log = report.log; damaged = report.corrupt.length;
     } else {
       const handle = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
