@@ -2,7 +2,7 @@
 /**
  * @surface {dialog}
  * @composes {Spinner, ZipExportFields, publish-machine, modality helper}
- * @variants {choose (PublishSheet | SetupFlow), export (ExportMenu), zip-options/working/done-folder/done-object/done-download/done-deposit/error, wizard, preview}
+ * @variants {choose (PublishSheet | SetupFlow), export (ExportMenu), zip-options/working/done-folder/done-object/done-download/done-html/done-deposit/error, wizard, preview}
  * @constraint {single-scrim invariant; surface is mounted for app lifetime, machine state survives close; in-surface "← Back" for nested flow}
  */
   // Publish & Share — the ONE merged surface (Archie-1921, decision Archie-7d9b) for every "Library → the
@@ -256,7 +256,7 @@
   // rule (see this file's header): opening one surface from inside another replaces it, with an
   // in-surface back affordance. A preview overlay on top of the dialog would break the single-scrim
   // invariant.
-  type MenuPhase = "choose" | "export" | "zip-options" | "working" | "done-folder" | "done-object" | "done-download" | "done-deposit" | "error" | "wizard" | "preview";
+  type MenuPhase = "choose" | "export" | "zip-options" | "working" | "done-folder" | "done-object" | "done-download" | "done-html" | "done-deposit" | "error" | "wizard" | "preview";
   let menuPhase = $state<MenuPhase>("choose");
   let folderName = $state("");
   let destErrorMsg = $state("");
@@ -452,7 +452,7 @@
     menuPhase = "working"; destErrorMsg = "";
     try {
       const r = await onexportselfcontained();
-      if (r.ok) { menuPhase = "done-download"; return; }
+      if (r.ok) { menuPhase = "done-html"; return; }
       // A refusal, not a failure. The error phase is the honest home for it (it has the Back
       // affordance), but the copy must STEER rather than apologise — the author has a working
       // route, it just isn't this one.
@@ -816,6 +816,20 @@
           {/if}
         {/if}
         <p class="line muted">This link depends on two things staying online: the place you uploaded the zip, and the Archie viewer at <code>{CANONICAL_HOST}</code>. If either moves or goes away, the link stops working — so it's best for sharing a draft, not for a permanent citation. To publish something that stands on its own, publish the site itself — "To GitHub Pages", or the folder with the reader built in.</p>
+        <div class="actions"><button class="primary" onclick={close}>Done</button></div>
+      </div>
+
+    {:else if menuPhase === "done-html"}
+      <header>
+        <p class="eyebrow">Export</p>
+        <h2>Share one file to read</h2>
+        <p class="lede">Your library and a reader together. It opens by double-click.</p>
+      </header>
+      <div class="result">
+        <p class="ok">Downloaded your library as one <code>.html</code> file.</p>
+        {@render keptNotice()}
+        {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the file will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then export again.")}
+        <p class="line">It is for reading only. To let someone add notes and send them back, or to keep a backup, export a working copy instead.</p>
         <div class="actions"><button class="primary" onclick={close}>Done</button></div>
       </div>
 
