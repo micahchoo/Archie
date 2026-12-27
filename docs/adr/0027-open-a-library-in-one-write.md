@@ -30,9 +30,17 @@ Inside `lib-<id>` the layout is the one that the root had, with its own `id-sche
 Rules that follow:
 
 - **A failure is not absence.** A named directory that is missing, or a marker that cannot be read, stops
-  the start with a message. Studio never starts an empty library over it.
+  the start with a message. So does a marker that is lost: no `library.json` in the root while a
+  `lib-<id>` holds one is never a first start. Studio does not open that `lib-<id>` by itself, because it
+  can be a copy that was complete and never became the library. The look happens only when there is no
+  `library.json`, so a normal start does not pay for it.
+- **The clean-up removes nothing while the library that the marker names is not whole**, whatever the
+  marker says.
 - **A page keeps the library that it read first** (`open-library.ts`). When another tab opens a different
-  library, this page's reads and writes are refused, and a read-only tab loads again.
+  library, this page's writes are refused, and a read-only tab loads again.
+- **A write looks at the marker first. A read does not.** An export reads every image, and a look each time
+  added 23% to 35% to its trips to the store. An export looks once more after its last read instead. The
+  marker changes before the old library is removed, so if it has not changed, nothing was missing.
 - **A bound folder belongs to one library.** The stored binding names it. A page that dies between the
   change of library and the new binding starts unbound, so autosave cannot write the new library over
   the old folder.

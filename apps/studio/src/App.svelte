@@ -463,6 +463,16 @@
     sess.parkPending();
     lib.parkUnsaved();
   }
+  /** What a start leaves for later, so that the first screen does not wait for it or fail with it. */
+  function tendStoredLibrary() {
+    if (writerLock.canWrite) void removeOldLibraries().catch((e: unknown) => console.warn("[store] an old or unfinished library could not be removed", e));
+    // A reader shows what it read at its own start. When that library is gone, it can only start again.
+    const restartIfGone = () => {
+      if (!writerLock.canWrite) void libraryIsGone().then((gone) => { if (gone) void reloadAfter(async () => null); });
+    };
+    restartIfGone(); // it may have gone during the start
+    if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(LIVE_CHANNEL).onmessage = restartIfGone;
+  }
   // Boot into the Library. library-boot.ts loads the authored library and brings it up to date.
   onMount(async () => {
     await roleSettled; // before anything reads the store
@@ -478,11 +488,6 @@
       writerLock.release(); // no session, and no role: nothing writes over a store that could not be read
       return;
     }
-    if (writerLock.canWrite) void removeOldLibraries().catch((e: unknown) => console.warn("[store] an old or unfinished library could not be removed", e));
-    // A reader shows what it read at its own start. When that library is gone, it can only start again.
-    if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(LIVE_CHANNEL).onmessage = () => {
-      if (!writerLock.canWrite) void libraryIsGone().then((gone) => { if (gone) void reloadAfter(async () => null); });
-    };
     // Restore recents + the active-binding DESCRIPTOR so the chip shows continuity ("bound to X");
     // the folder handle's permission re-grants lazily on the next write (binding store boot).
     bnd.boot();
@@ -522,7 +527,7 @@
     window.addEventListener("hashchange", onLocationChange);
     navReady = true;
     try { await applyPlace(isTauri() ? savedLastPlace : parsePlace(location.hash), "replace"); }
-    finally { started = true; }
+    finally { started = true; tendStoredLibrary(); }
     if (takeOver === "promoted" && writerLock.canWrite) fallbackNotice ??= PROMOTED_NOTICE;
     void bnd.autosaveToFolder(); // edits that the last page stored and did not mirror
   });

@@ -1,9 +1,9 @@
 // Putting a whole other library in the place of the stored one, in one write (@render/core library-dir.ts).
-import { isLibraryStore, isNotFound, openLibraryDir, pointToLibrary, type FsDirectory } from "@render/core";
+import { holdsLibrary, isLibraryStore, isNotFound, openLibraryDir, pointToLibrary, type FsDirectory } from "@render/core";
 import { newMirrorToken } from "./mirror-stamp.js";
-import { LibraryReplacedError, assertSameLibrary, openedLibrary } from "./open-library.js";
+import { LibraryReplacedError, assertSameLibrary, libraryIsKnown, openLibraryId, openedLibrary } from "./open-library.js";
 import { unparkOtherLibraries } from "./parked-notes.js";
-import { residentExternallyChanged, residentProjectDir, residentStoreRoot, restampResident } from "./resident-store.js";
+import { assertLibraryStays, residentExternallyChanged, residentStoreRoot, restampResident } from "./resident-store.js";
 import { ResidentExternalChangeError, removeWhenFree } from "./store.js";
 
 /** A library that is being written beside the stored one. Nothing reads it before `commit`. */
@@ -60,21 +60,25 @@ const DAMAGED_COPY = "library.json.corrupt";
 export async function removeOldLibraries(): Promise<void> {
   const root = await residentStoreRoot();
   if (!root) return;
-  const { store } = await openLibraryDir(root);
-  assertSameLibrary(store);
+  if (!libraryIsKnown()) await assertLibraryStays();
   unparkOtherLibraries();
   const names: string[] = [];
   for await (const entry of root.entries()) names.push(entry.name);
-  for (const name of names) {
-    if (isLibraryStore(name) && name !== store && !unfinished.has(name) && !(await holdsDamagedCopy(await root.getDirectory(name)))) await removeWhenFree(root, name);
-  }
-  if (store === null || names.includes(DAMAGED_COPY)) return;
-  for (const name of FIRST_LAYOUT) if (names.includes(name)) await removeWhenFree(root, name);
+  const own = openLibraryId();
+  const old = names.filter((name) => isLibraryStore(name) && name !== own && !unfinished.has(name));
+  const first = own === null || names.includes(DAMAGED_COPY) ? [] : FIRST_LAYOUT.filter((name) => names.includes(name));
+  if (old.length + first.length === 0) return; // as at most starts: no need to look at the marker again
+  const { dir, store } = await openLibraryDir(root);
+  assertSameLibrary(store);
+  // Whatever the marker says: while the library that it names is not whole, another one may be the only copy.
+  if (!(await holdsLibrary(dir)) || await holdsDamagedCopy(dir)) return;
+  for (const name of old) if (!(await holdsDamagedCopy(await root.getDirectory(name)))) await removeWhenFree(root, name);
+  for (const name of first) await removeWhenFree(root, name);
 }
 
 /** Has another tab opened another library over the one that this page shows? */
 export const libraryIsGone = (): Promise<boolean> =>
-  residentProjectDir(false).then(() => false, (e: unknown) => e instanceof LibraryReplacedError);
+  assertLibraryStays().then(() => false, (e: unknown) => e instanceof LibraryReplacedError);
 
 async function holdsDamagedCopy(dir: FsDirectory): Promise<boolean> {
   try { await dir.getFile(DAMAGED_COPY); return true; } catch (e) { if (isNotFound(e)) return false; throw e; }

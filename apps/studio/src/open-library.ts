@@ -13,6 +13,9 @@ export class LibraryReplacedError extends Error {
 /** The library of this page. Null also before anything was read. */
 export const openLibraryId = (): string | null => open ?? null;
 
+/** Has this page read its library yet? */
+export const libraryIsKnown = (): boolean => open !== undefined;
+
 /** The store holds `id` now. Throws when this page has another one open. */
 export function assertSameLibrary(id: string | null): void {
   if (open === undefined) open = id;

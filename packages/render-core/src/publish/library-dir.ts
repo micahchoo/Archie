@@ -25,6 +25,43 @@ export const newerArchie = () => new NotAnArchieLibraryError(
   "A newer version of Archie saved this library, so this version did not open it. Nothing was changed. Update Archie, or reload the page.",
 );
 
+/** A library was stored here, and it cannot be found. `stores` are the directories that hold a whole one. Never "no library yet": the next save would then store
+ *  an empty one, and the clean-up would remove the real one. */
+export class LostLibraryError extends Error {
+  override name = "LostLibraryError";
+  constructor(stores: readonly string[]) {
+    super(stores.length > 0
+      ? `Archie can't tell which stored library is yours, because the file that names it is damaged or gone. Your work is still there (in ${stores.map((s) => `"${s}"`).join(", ")}). Archie did not open it, and nothing was changed.`
+      : "Archie can't find your library where it was stored. Archie did not start a new one, and nothing was changed.");
+  }
+}
+
+/** Does `dir` hold a library? Its library.json is written last. An empty one is a first write that never ended. */
+export async function holdsLibrary(dir: FsDirectory): Promise<boolean> {
+  try {
+    return (await (await dir.getFile("library.json")).size()) > 0;
+  } catch (e) {
+    if (isNotFound(e)) return false;
+    throw e;
+  }
+}
+
+/** The directories in `project` that hold a whole library. */
+async function wholeLibraries(project: FsDirectory): Promise<string[]> {
+  const names: string[] = [];
+  for await (const entry of project.entries()) if (isLibraryStore(entry.name)) names.push(entry.name);
+  const whole: string[] = [];
+  for (const name of names) if (await holdsLibrary(await project.getDirectory(name))) whole.push(name);
+  return whole;
+}
+
+/** For a reader that found no library.json: throws unless `project` really has no library yet. */
+export async function assertNoLibraryYet(project: FsDirectory): Promise<void> {
+  const { store } = await openLibraryDir(project);
+  const whole = await wholeLibraries(project);
+  if (store !== null || whole.length > 0) throw new LostLibraryError(whole);
+}
+
 /**
  * The directory that holds the library of `project`, and its name. A null name means `project` itself: the
  * layout of every library that was not opened over another one.
@@ -47,8 +84,8 @@ export async function openLibraryDir(project: FsDirectory): Promise<{ dir: FsDir
     marker = JSON.parse(text) as typeof marker;
   } catch {
     // Damaged. A library that is here can still be opened: the id migration writes the marker again.
-    if (await project.getFile("library.json").then(() => true, () => false)) return here;
-    throw new Error(`${ID_SCHEME_MARKER_FILE} is damaged, so the library cannot be found`);
+    if (await holdsLibrary(project)) return here;
+    throw new LostLibraryError(await wholeLibraries(project));
   }
   if (typeof marker?.idScheme !== "number" || marker.idScheme < NAMES_A_DIRECTORY) return here;
   const { idScheme, store } = marker;
