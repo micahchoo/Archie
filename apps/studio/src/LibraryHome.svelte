@@ -70,6 +70,7 @@
     bindingBusy,
     bindingError,
     bindingStopped,
+    opening = false,
     recents,
     onsave,
     onopenproject,
@@ -137,6 +138,8 @@
     bindingError: string | null;
     /** Why autosave to the bound folder has stopped, or null. */
     bindingStopped: FolderStop | null;
+    /** An exhibit is on its way and will replace this screen, so nothing may be started here. */
+    opening?: boolean;
     recents: RecentProject[];
     onsave: () => void;
     onopenproject: () => void;
@@ -188,6 +191,8 @@
   } = $props();
 
   let rightsOpen = $state(false);
+  // Both parts of a drawer at once: the markup asks for the second only after it has the first.
+  $effect(() => { if (rightsOpen || editingSlug) { PropsDrawerLazy.preload(); DetailsEditorLazy.preload(); } });
   const hasRights = $derived(!!(rights.rights || rights.requiredStatement || rights.metadata?.length));
   // SafetyState's unbound "Action needed" input (CONTEXT.md — never for untouched seed/template content).
   // Archie-c76d (d): library-level meta edits (title/summary/credit) count as real work too, so binding an
@@ -426,6 +431,7 @@
 
 <main
   class="library"
+  inert={opening}
   class:drag-over={libraryDragOver}
   ondragover={(e) => { e.preventDefault(); libraryDragOver = true; }}
   ondragleave={(e) => { if (e.target === e.currentTarget) libraryDragOver = false; }}
