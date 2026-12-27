@@ -5,7 +5,7 @@
 // surface returns the do-nothing value, so the App's array-only behavior is untouched.
 import { describe, it, expect } from "vitest";
 import { createStructureSession, type StructureSessionDeps } from "./structure-session.svelte.js";
-import { MemoryFilesystem, asClientId, appendNew, type AnnotationLog, type FsDirectory, type Section } from "@render/core";
+import { MemoryFilesystem, asClientId, asExhibitId, appendNew, readStructureReport, type AnnotationLog, type FsDirectory, type FsFile, type Section } from "@render/core";
 
 const alice = asClientId("alice");
 const sec = (id: string, title: string, objectId = "o1", rest: Partial<Section> = {}): Section => ({ id, title, objectId, ...rest });
@@ -147,5 +147,110 @@ describe("structure-session — flag ON: load / seed / apply / persist / reload"
     expect(ws!.sections.map((x) => x.id)).toEqual(["a", "b"]);
     expect(counters.openStructDir).toBe(0);
     expect(counters.enqueue).toBe(0);
+  });
+});
+
+/** Pass-through over a real directory that lists every file written, and can refuse the first `fail` writes. */
+interface WriteLog { names: string[]; fail: number }
+function recordWrites(dir: FsDirectory, log: WriteLog): FsDirectory {
+  const file = (name: string, f: FsFile): FsFile => ({
+    readable: () => f.readable(),
+    getFile: () => f.getFile(),
+    size: () => f.size(),
+    writable: async () => {
+      if (log.fail > 0) { log.fail--; throw new Error("quota"); }
+      log.names.push(name);
+      return f.writable();
+    },
+  });
+  return {
+    getDirectory: async (name, opts) => recordWrites(await dir.getDirectory(name, opts), log),
+    getFile: async (name, opts) => file(name, await dir.getFile(name, opts)),
+    remove: (name) => dir.remove(name),
+    entries: () => dir.entries(),
+  };
+}
+
+describe("structure-session — opening an exhibit writes only what the open created", () => {
+  const seed = [sec("a", "Alpha", "o1", { prose: "p" }), sec("b", "Beta", "o2")];
+
+  /** One stored exhibit. Each `open` is a new page load: a new session over the same files. */
+  async function store() {
+    const raw = await (await new MemoryFilesystem().root()).getDirectory("structure", { create: true });
+    async function open(sections: Section[], fail = 0): Promise<string[]> {
+      const log: WriteLog = { names: [], fail };
+      const s = createStructureSession({
+        author: () => alice,
+        openStructDir: async () => recordWrites(raw, log),
+        enqueue: (_key, _label, job) => job().then(() => true, () => false), // never rejects, like the save queue
+        isTemplate: () => false,
+        enabled: () => true,
+      });
+      await s.ensureLoaded("ex", "ex-id", sections);
+      await s.flush("ex").catch(() => {}); // a refused write is the case under test, not a test failure
+      return log.names.sort();
+    }
+    const history = () => raw.getDirectory("history");
+    const readText = async (name: string) => new TextDecoder().decode(await (await (await history()).getFile(name)).readable());
+    async function writeText(name: string, text: string) {
+      const w = await (await (await history()).getFile(name)).writable();
+      await w.write(text);
+      await w.close();
+    }
+    const titles = async () => (await readStructureReport(raw, asExhibitId("ex-id"))).log.map((r) => r.title).sort();
+    return { open, history, readText, writeText, titles };
+  }
+
+  it("a first open writes the seed once: one page per section, and the index", async () => {
+    const { open, titles } = await store();
+    expect(await open(seed)).toEqual(["a.json", "b.json", "index.json"]);
+    expect(await titles()).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("a later open of the stored history writes nothing", async () => {
+    const { open } = await store();
+    await open(seed);
+    expect(await open(seed)).toEqual([]);
+  });
+
+  it("an item and a field this version cannot read are still in the file after an open", async () => {
+    const { open, readText, writeText } = await store();
+    await open(seed);
+    const page = JSON.parse(await readText("a.json"));
+    page.items[0].caption = "from a newer Archie";
+    page.items.push({ localId: "a", rev: "newer", version: "a shape this version skips" });
+    const newer = JSON.stringify(page, null, 2); // the layout writeStructure uses, so only lost data can differ
+    await writeText("a.json", newer);
+
+    await open(seed);
+    expect(await readText("a.json")).toBe(newer);
+  });
+
+  it("a missing index is seeded again and written", async () => {
+    const { open, history, titles } = await store();
+    await open(seed);
+    await (await history()).remove("index.json");
+
+    expect(await open(seed)).toEqual(["a.json", "b.json", "index.json"]);
+    expect(await titles()).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("a seed that could not be stored is written by the next open", async () => {
+    const { open, titles } = await store();
+    await open(seed, 1); // one page is refused, so the index is never written
+    expect(await titles()).toEqual([]);
+
+    expect(await open(seed)).toEqual(["a.json", "b.json", "index.json"]);
+    expect(await titles()).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("a store with no readable page is neither seeded over nor written", async () => {
+    const { open, readText, writeText } = await store();
+    await open(seed);
+    await writeText("a.json", "{ torn");
+    await writeText("b.json", "{ torn");
+
+    expect(await open(seed)).toEqual([]);
+    expect(await readText("a.json")).toBe("{ torn");
   });
 });
