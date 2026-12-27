@@ -5132,6 +5132,7 @@
           "The book opens as a herbal: a plant to a page, text flowing around the drawing. None of these plants can be named with certainty — some look observed, some invented — and the writing has never been read. Step back, first, to the leaf entire:\n\n[Folio 1r, as a whole object.](https://micahchoo.github.io/Archie/viewer/#/voynich/o/ex-voynich.o1)"
         ]
       },
+      "archie:prose": "The book opens as a herbal: a plant to a page, text flowing around the drawing. None of these plants can be named with certainty — some look observed, some invented — and the writing has never been read. Step back, first, to the leaf entire:\n\n[Folio 1r, as a whole object.](archie:voynich/#/o/ex-voynich.o1)",
       "items": [
         {
           "id": "https://micahchoo.github.io/Archie/viewer/published/voynich-reading/canvas/ex-voynich.o1",
@@ -5216,6 +5217,7 @@
           "The largest spread in the book unfolds into nine medallions joined by causeways, with castle-like and map-like forms. Whether it charts real places or imagined ones is part of what the page refuses to settle. The same foldout, alone and deep-zoomed, is its own study:\n\n[The Rosettes foldout, in the full grid.](https://micahchoo.github.io/Archie/viewer/#/voynich/o/ex-voynich.o9)"
         ]
       },
+      "archie:prose": "The largest spread in the book unfolds into nine medallions joined by causeways, with castle-like and map-like forms. Whether it charts real places or imagined ones is part of what the page refuses to settle. The same foldout, alone and deep-zoomed, is its own study:\n\n[The Rosettes foldout, in the full grid.](archie:voynich/#/o/ex-voynich.o9)",
       "items": [
         {
           "id": "https://micahchoo.github.io/Archie/viewer/published/voynich-reading/canvas/ex-voynich.o9",

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { publishLibrary, libraryToZip, loadLibrary } from "./site.js";
 import { collectFiles } from "./snapshot.js";
+import { fsJsonSource, readExhibitTree } from "./read.js";
 import { objectsFromManifest } from "../iiif/manifest.js";
 import type { DziTileSource } from "../iiif/resolve.js";
 import { ZipFilesystem } from "../fs/zip.js";
@@ -431,30 +432,81 @@ describe("intra-Library links — resolved on the heads projection, raw in the c
     };
     const fs = new MemoryFilesystem();
     const { brokenLinks } = await publishLibrary(fs, secLib, (id) => (id === "lk" ? lkLog : []), { baseUrl: base, viewerBase: viewer });
-    const manifest = JSON.stringify(await readJson(fs, "lk/manifest.json"));
-    expect(manifest).toContain(`${viewer}#/lk/a/${n1id}`); // section cite resolved to the live viewer route
-    expect(manifest).not.toContain("archie:lk/");           // no raw ref shipped into the manifest summary
-    expect(manifest).toContain("a ghost");                   // broken section cite degraded to plain text
+    const summary = JSON.stringify((await readJson(fs, "lk/manifest.json")).structures[0].summary);
+    expect(summary).toContain(`${viewer}#/lk/a/${n1id}`); // section cite resolved to the live viewer route
+    expect(summary).not.toContain("archie:lk/");           // no raw ref in the text that a IIIF viewer shows
+    expect(summary).toContain("a ghost");                   // broken section cite degraded to plain text
     expect(brokenLinks).toContainEqual({ exhibitSlug: "lk", logicalId: "sec-1", target: { exhibitSlug: "lk", noteLogicalId: "ghost-id-xyz" } });
   });
 
-  it("reopening a published tree gives back the authored section prose, live and broken cites alike", async () => {
+  describe("section prose with `archie:` cites is stored once, in the manifest", () => {
     const prose = `Compare [note one](${encodeLinkRef({ exhibitSlug: "lk", noteLogicalId: n1id })}) and [a ghost](${encodeLinkRef({ exhibitSlug: "lk", noteLogicalId: "ghost-id-xyz" as never })}).`;
+    const published = `Compare [note one](${viewer}#/lk/a/${n1id}) and a ghost.`;
     const section = (p: string): Library => ({
       id: asLibraryId("lib"),
       exhibits: [{
         id: asExhibitId("lk"), slug: "lk", title: "Linked", layout: "narrative",
         objects: [{ id: asObjectId("o1"), source: "https://img/x.jpg", label: "O1", width: 9, height: 9 }],
-        sections: [{ id: "sec-1", title: "Intro", objectId: "o1", prose: p }],
+        sections: [{ id: "sec-1", title: "Intro", objectId: "o1", prose: p }, { id: "sec-2", title: "Plain", objectId: "o1", prose: "No cites." }],
       }],
     });
-    const fs = new MemoryFilesystem();
-    const log = (id: string) => (id === "lk" ? lkLog : []);
-    await publishLibrary(fs, section(prose), log, { baseUrl: base, viewerBase: viewer });
-    expect((await loadLibrary(fs)).library.exhibits[0]!.sections![0]!.prose).toBe(prose);
-    // Republishing over the same folder without a cite must not resurrect the old prose.
-    await publishLibrary(fs, section("No links now."), log, { baseUrl: base, viewerBase: viewer });
-    expect((await loadLibrary(fs)).library.exhibits[0]!.sections![0]!.prose).toBe("No links now.");
+    const publish = async (p: string, fs = new MemoryFilesystem()) => {
+      await publishLibrary(fs, section(p), (id) => (id === "lk" ? lkLog : []), { baseUrl: base, viewerBase: viewer });
+      return fs;
+    };
+    const reopened = async (fs: MemoryFilesystem) => (await loadLibrary(fs)).library.exhibits[0]!.sections!.map((s) => s.prose);
+    const ranges = async (fs: MemoryFilesystem) => (await readJson(fs, "lk/manifest.json")).structures;
+    const hasOldFile = async (fs: MemoryFilesystem) => "lk/section-prose.json" in (await collectFiles(await fs.root()));
+    /** Give `fs` the shape that Archie wrote from 25 to 27 December 2026: the authored text in a second file. */
+    const toOldShape = async (fs: MemoryFilesystem, sidecar: Record<string, string>) => {
+      const manifest = await readJson(fs, "lk/manifest.json");
+      for (const r of manifest.structures) delete r["archie:prose"];
+      await seedWritableFs(fs, { "lk/manifest.json": JSON.stringify(manifest), "lk/section-prose.json": JSON.stringify(sidecar) });
+    };
+
+    it("the Range carries the authored text beside the published text, only where the two differ", async () => {
+      const fs = await publish(prose);
+      const [cited, plain] = await ranges(fs);
+      expect(cited.summary).toEqual({ none: [published] });
+      expect(cited["archie:prose"]).toBe(prose);
+      expect(plain).not.toHaveProperty("archie:prose");
+      expect(await hasOldFile(fs)).toBe(false);
+    });
+
+    it("reopening gives back the authored text, live and broken cites alike", async () => {
+      const fs = await publish(prose);
+      expect(await reopened(fs)).toEqual([prose, "No cites."]);
+      await publish("No links now.", fs);
+      expect(await reopened(fs)).toEqual(["No links now.", "No cites."]);
+    });
+
+    it("a reader still gets the published text", async () => {
+      const { sections } = await readExhibitTree(fsJsonSource(await publish(prose)), "lk");
+      expect(sections.map((s) => s.prose)).toEqual([published, "No cites."]);
+    });
+
+    it("a library saved with the second file opens with its cites, and the next save removes that file", async () => {
+      const fs = await publish(prose);
+      await toOldShape(fs, { "sec-1": prose });
+      expect(await reopened(fs)).toEqual([prose, "No cites."]);
+      await publish(prose, fs);
+      expect(await hasOldFile(fs)).toBe(false);
+      expect(await reopened(fs)).toEqual([prose, "No cites."]);
+    });
+
+    it("an old second file that does not match the manifest does not undo the newer text", async () => {
+      const fs = await publish("SECOND, written by an Archie that knew no second file.");
+      await toOldShape(fs, { "sec-1": prose });
+      expect(await reopened(fs)).toEqual(["SECOND, written by an Archie that knew no second file.", "No cites."]);
+    });
+
+    it("text in either place that is not a string is ignored", async () => {
+      const fs = await publish("Fine.");
+      const manifest = await readJson(fs, "lk/manifest.json");
+      manifest.structures[0]["archie:prose"] = { not: "text" };
+      await seedWritableFs(fs, { "lk/manifest.json": JSON.stringify(manifest), "lk/section-prose.json": JSON.stringify({ "sec-1": 7, "sec-2": null }) });
+      expect(await reopened(fs)).toEqual(["Fine.", "No cites."]);
+    });
   });
 
   it("loadLibrary round-trips the RAW `archie:` ref (history is the source — guards against a future rewrite-history regression)", async () => {
