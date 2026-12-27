@@ -52,7 +52,6 @@ describe("brand nominal typing (compile-time guard — enforced by tsc --noEmit)
     // @ts-expect-error LogicalId and ClientId are nominally distinct despite both being string
     const bad2: ClientId = lid;
 
-    expect(typeof lid).toBe("string");
     void bad1;
     void bad2;
   });

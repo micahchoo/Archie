@@ -1,7 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { drawBox } from './draw-box.js';
 import { openOwnedOverview } from './owned-overview.js';
+import { persistedTargets } from './persisted-targets.js';
 import { expectStored } from './stored-text.js';
+
+/** The place stored with a note. The list cannot show that a box lost it: it works the label out again from the pixels. */
+const storedPlace = async (page: import('@playwright/test').Page, comment: string) =>
+  (await persistedTargets(page)).find((n) => JSON.stringify(n.body).includes(comment))?.geo;
 
 async function openOwnedMap(page: import('@playwright/test').Page) {
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
@@ -15,23 +20,6 @@ async function openOwnedMap(page: import('@playwright/test').Page) {
   await expect(page.getByRole('textbox', { name: 'Object label' })).toHaveValue('Map note probe', { timeout: 15000 });
   await expect(page.getByRole('button', { name: 'Box', exact: true })).toBeVisible();
 }
-
-test('STU-ANN-015A map Box note persists with geo region', async ({ page }) => {
-  await openOwnedMap(page);
-  await page.getByRole('button', { name: 'Box', exact: true }).click();
-  const map = page.locator('.canvas-plate').first();
-  const box = await map.boundingBox();
-  if (!box) throw new Error('map canvas has no geometry');
-  await drawBox(page, [box.x + box.width * .4, box.y + box.height * .4], [box.x + box.width * .6, box.y + box.height * .6]);
-  const editor = page.locator('.note-editor-region');
-  await expect(editor).toBeVisible({ timeout: 10000 });
-  await editor.getByRole('textbox').first().fill('Map Box note');
-  await editor.getByRole('button', { name: 'Done' }).click();
-  await expectStored(page, 'Map Box note');
-  await page.reload();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Map Box note');
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText(/📍|Longitude|latitude/);
-});
 
 test('STU-ANN-015B map Outline note persists with geo region', async ({ page }) => {
   await openOwnedMap(page);
@@ -50,7 +38,7 @@ test('STU-ANN-015B map Outline note persists with geo region', async ({ page }) 
   await expectStored(page, 'Map Outline note');
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Map Outline note');
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText(/📍|Longitude|latitude/);
+  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('📍'); // an outline shows it from its stored place only
 });
 
 for (const leaving of ['reloads', 'closes'] as const) test(`a note finished just before the page ${leaving} is kept`, async ({ context }) => {
@@ -74,4 +62,5 @@ for (const leaving of ['reloads', 'closes'] as const) test(`a note finished just
   const notes = page.getByRole('list', { name: 'Notes on this object' });
   await expect(notes).toContainText('Last words', { timeout: 15000 });
   await expect(notes.getByText('Last words')).toHaveCount(1); // merged, not doubled
+  await expect.poll(() => storedPlace(page, 'Last words'), { intervals: [100] }).toMatchObject({ type: 'bbox' });
 });

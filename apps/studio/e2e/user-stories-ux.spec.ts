@@ -1,39 +1,29 @@
 import { test, expect } from '@playwright/test';
 import { openLocalArticle } from './local-article.js';
+import { expectNoteSaved } from './persisted-targets.js';
 
-test('STU-UX-001 modal Escape closes and restores focus', async ({ page }) => {
+test('STU-UX-001/002/007 Help lists the shortcuts, Escape returns focus to it, and it opens the tutorial', async ({ page }) => {
   await page.goto('/studio/');
   const help = page.getByRole('button', { name: 'Help' });
   await help.click();
   await page.getByRole('menuitem', { name: /Keyboard shortcuts/ }).click();
-  await expect(page.getByRole('dialog', { name: /Keyboard shortcuts|Shortcuts/ })).toBeVisible();
+  const shortcuts = page.getByRole('dialog', { name: /Keyboard shortcuts|Shortcuts/ });
+  await expect(shortcuts).toContainText('Cite a note or exhibit');
+  await expect(shortcuts).toContainText('Select all media items');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: /Keyboard shortcuts|Shortcuts/ })).toHaveCount(0);
+  await expect(shortcuts).toHaveCount(0);
   await expect(help).toBeFocused();
-});
 
-test('STU-UX-002 shortcuts help lists real keyboard actions', async ({ page }) => {
-  await page.goto('/studio/');
-  await page.getByRole('button', { name: 'Help' }).click();
-  await page.getByRole('menuitem', { name: /Keyboard shortcuts/ }).click();
-  const dialog = page.getByRole('dialog', { name: /Keyboard shortcuts|Shortcuts/ });
-  await expect(dialog).toContainText('Cite a note or exhibit');
-  await expect(dialog).toContainText('Select all media items');
-  await page.keyboard.press('Escape');
-});
-
-test('STU-UX-007 tutorial opens, advances, and dismisses', async ({ page }) => {
-  await page.goto('/studio/');
-  await page.getByRole('button', { name: 'Help' }).click();
+  await help.click();
   await page.getByRole('menuitem', { name: /Start the tutorial/ }).click();
-  const dialog = page.getByRole('dialog', { name: /tutorial/i });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator('iframe[title="Archie onboarding tutorial"]')).toBeAttached();
-  await dialog.getByRole('button', { name: 'Close tutorial' }).click();
-  await expect(dialog).toHaveCount(0);
+  const tutorial = page.getByRole('dialog', { name: /tutorial/i });
+  await expect(tutorial).toBeVisible();
+  await expect(tutorial.locator('iframe[title="Archie onboarding tutorial"]')).toBeAttached();
+  await tutorial.getByRole('button', { name: 'Close tutorial' }).click();
+  await expect(tutorial).toHaveCount(0);
 });
 
-test('STU-UX-010 citation picker supports keyboard and Browse view', async ({ page }) => {
+test('STU-UX-010 and STU-ANN-010 a citation picked with the keyboard goes into the note and is saved', async ({ page }) => {
   await openLocalArticle(page);
   await page.getByRole('button', { name: /Whole image/ }).click();
   const editor = page.locator('.note-editor-region');
@@ -50,7 +40,8 @@ test('STU-UX-010 citation picker supports keyboard and Browse view', async ({ pa
   await search.fill('article');
   await search.press('ArrowDown');
   await search.press('Enter');
-  await expect(editor.getByRole('textbox').first()).toHaveValue(/\[article\]\(archie:/);
+  await expect(editor.getByRole('textbox').first()).toHaveValue(/^Citation UX\[article\]\(archie:[^)]+\/#[^)]*\/o\/[^)]+\)$/i);
+  await expectNoteSaved(page, 'Citation UX[article](archie:'); // before Done, which stores the box's text anyway
 });
 
 test('STU-UX-003 rail keyboard activates a media item', async ({ page }) => {
@@ -71,6 +62,7 @@ test('STU-UX-005 second tab is read-only, then promotes after writer closes', as
   await writer.getByText('Start empty', { exact: true }).click();
   await writer.locator('#createTitle').fill('Two tab probe');
   await writer.getByRole('button', { name: 'Create exhibit', exact: true }).click();
+  await expect(writer.getByRole('group', { name: 'Overview mode' })).toBeVisible(); // the library screen has an "Exhibits" button too
   await writer.getByRole('button', { name: /Exhibits/ }).first().click();
   await expect(writer.getByRole('button', { name: /Two tab probe 0 media items/ })).toBeVisible();
 

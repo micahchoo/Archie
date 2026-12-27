@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { drawBox } from './draw-box.js';
-import { persistedTargets } from './persisted-targets.js';
+import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
 import { openLocalArticle } from './local-article.js';
 
 // Boundary probe for STU-ANN-001. It imports the local PNG fixture, then performs the real Box gesture
 // on the rendered canvas rather than substituting Whole image.
 test('STU-ANN-001 box note: draw, edit, reload', async ({ page }) => {
-  await page.goto('/studio/');
-  await page.evaluate(() => localStorage.setItem('archie.displayName.v1', 'Annotation tester'));
+  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'Annotation tester'));
   await openLocalArticle(page);
   await page.getByRole('button', { name: 'Box', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Box', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -22,7 +21,7 @@ test('STU-ANN-001 box note: draw, edit, reload', async ({ page }) => {
   await expect(page.locator('.note-editor-region')).toBeVisible({ timeout: 10000 });
   const comment = page.locator('.note-editor-region').getByRole('textbox').first();
   await comment.fill('Box persistence probe'); await comment.blur();
-  await page.waitForTimeout(1200);
+  await expectNoteSaved(page, 'Box persistence probe');
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Exhibit objects' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Box persistence probe');
@@ -39,7 +38,7 @@ test('STU-ANN-002 polygon note: vertices and finish gesture', async ({ page }) =
   await expect(page.locator('.note-editor-region')).toBeVisible({ timeout: 8000 });
   await page.locator('.note-editor-region').getByRole('textbox').first().fill('Polygon persistence probe');
   await page.locator('.note-editor-region').getByRole('button', { name: 'Done' }).click();
-  await page.waitForTimeout(1200);
+  await expectNoteSaved(page, 'Polygon persistence probe');
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Polygon persistence probe');
   // Targets only: the note's comment also says "Polygon", so matching the body would always pass.
@@ -56,7 +55,8 @@ test('STU-ANN-003/004 whole-image note: edit comment/tags and reload', async ({ 
   await editor.getByRole('textbox').first().fill('Whole image persistence probe');
   await editor.getByLabel('Tags (comma-separated)').fill('local,article');
   await editor.getByRole('button', { name: 'Done' }).click();
-  await page.waitForTimeout(1200); await page.reload();
+  await expectNoteSaved(page, '"local"'); // the tag, which is saved last
+  await page.reload();
   await expect(page.locator('.note-editor-region')).toHaveCount(0);
   await page.getByRole('list', { name: 'Notes on this object' }).getByText('Whole image persistence probe').click();
   await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue('Whole image persistence probe');

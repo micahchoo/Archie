@@ -10,7 +10,7 @@ import { forkExample } from "./fork-example.js";
 // targets, which svelte-check is structurally blind to (.claude/rules/two-typescript-compilers.md:
 // a prop can be typed and not bound, and nothing static complains).
 //
-// The claims, one test each:
+// The claims:
 //   1. the probe's recommendation arrives PRE-SELECTED, and it is a destination that actually fits;
 //   2. an unavailable destination is GREYED WITH ITS REASON and is NEVER silently swapped — the
 //      centrepiece, and the one red-greened by forcing `showDirectoryPicker` away;
@@ -53,6 +53,8 @@ async function openPublishOnAFork(page: Page) {
 
 test("the probe's recommendation arrives pre-selected, on a destination that fits", async ({ page }) => {
   await seedIdentity(page);
+  // The destinations are here because the fork gave the library an exhibit of its own. With examples only,
+  // publish-empty.spec.ts shows the refusal in their place.
   const dialog = await openPublishOnAFork(page);
 
   // The list itself: every SITE destination, always. Three, not four — the `.archie.zip` is an
@@ -73,8 +75,13 @@ test("the probe's recommendation arrives pre-selected, on a destination that fit
   // And the recommendation is explained in the author's own numbers, not just badged.
   await expect(dialog.locator(".rec-why")).not.toBeEmpty();
 
-  // Publish is live on it.
+  // Publish is live on it, and commits rather than advancing to a quality question: this small library
+  // fits GitHub Pages at both tiers for free, so the answer would change nothing (Q-15). Tier switching
+  // is covered in src/export-surface.test.ts, which can use a probe of any size.
   await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
+  await expect(dialog.locator(".tier")).toHaveCount(0);
+  await expect(dialog.getByRole("radio", { name: /Archival/ })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
 });
 
 test("an unavailable destination is greyed WITH ITS REASON, and nothing is swapped in for it", async ({ page }) => {
@@ -127,90 +134,7 @@ test("an unavailable destination is greyed WITH ITS REASON, and nothing is swapp
   expect(downloads).toEqual([]);
 });
 
-test("Deposit a copy produces a real BagIt bag, and says what it is", async ({ page }) => {
-  // Archie-039e shipped writeBag and its external bagit-python validation, and explicitly left the
-  // Studio wiring to this ticket. `ondeposit` is a NEW PROP, and a prop can be typed and not bound
-  // with every gate green (.claude/rules/two-typescript-compilers.md) — so this drives the control and
-  // reads the artifact, rather than trusting the type.
-  await seedIdentity(page);
-  await page.addInitScript(() => {
-    // @ts-expect-error deletable at runtime — force the anchor sink Playwright can intercept.
-    delete window.showSaveFilePicker;
-  });
-  const dialog = await openPublishOnAFork(page);
-
-  // The deposit bag lives in the EXPORT MENU now (Q-15) — artifacts are a different verb from
-  // destinations, so they no longer share the destination wall. Getting there is one click, and this
-  // navigation IS the wiring proof: a menu that renders but does not route would fail right here.
-  await dialog.locator('[data-action="open-export-menu"]').click();
-  await expect(dialog.getByRole("heading", { name: /export a copy/i })).toBeVisible();
-
-  // Addressed by `data-export`, not by accessible name: the button's name is its title AND its
-  // description, so an anchored name match cannot hit it and an unanchored one would also match the
-  // success panel's prose.
-  const deposit = dialog.locator('[data-export="deposit"]');
-  await expect(deposit).toBeVisible();
-
-  const [download] = await Promise.all([page.waitForEvent("download"), deposit.click()]);
-  // A bag is NOT an .archie.zip — naming it one would invite feeding it back to Archie's importer,
-  // which has no marker to find in it (see `saveBagZip`).
-  expect(download.suggestedFilename()).toMatch(/-bag\.zip$/);
-
-  // MEASURE THE ARTIFACT, not the exit code (.claude/rules/two-typescript-compilers.md). A .zip with
-  // the right name is not a bag; RFC 8493 wants `bagit.txt`, the payload under `data/`, and a
-  // checksum line per payload file.
-  const dir = mkdtempSync(join(tmpdir(), "archie-bag-"));
-  const zipPath = join(dir, "deposit.zip");
-  await download.saveAs(zipPath);
-  const listing = execFileSync("unzip", ["-Z1", zipPath], { encoding: "utf8" }).split("\n").filter(Boolean);
-
-  expect(listing, "a bag declares itself with bagit.txt").toContain("bagit.txt");
-  expect(listing).toContain("bag-info.txt");
-  expect(listing).toContain("manifest-sha256.txt");
-  expect(listing.filter((e) => e.startsWith("data/")).length, "the payload lives under data/").toBeGreaterThan(0);
-  // Every payload file has a checksum line, and every checksum line names a payload file. A manifest
-  // that lists fewer files than the bag carries is exactly what `bagit.py --validate` refuses.
-  execFileSync("unzip", ["-o", "-qq", zipPath, "manifest-sha256.txt", "-d", dir]);
-  const manifest = readFileSync(join(dir, "manifest-sha256.txt"), "utf8").trim().split("\n").filter(Boolean);
-  const hashed = new Set(manifest.map((l) => l.split(/\s+/).slice(1).join(" ")));
-  const payload = listing.filter((e) => e.startsWith("data/") && !e.endsWith("/"));
-  expect([...hashed].sort()).toEqual([...payload].sort());
-  expect(manifest.every((l) => /^[0-9a-f]{64}\s/.test(l)), "each line is a SHA-256 then a path").toBe(true);
-  for (const line of manifest) {
-    const [expected, ...parts] = line.trim().split(/\s+/);
-    const path = parts.join(" ");
-    const bytes = execFileSync("unzip", ["-p", zipPath, path]);
-    expect(createHash("sha256").update(bytes).digest("hex"), `checksum for ${path}`).toBe(expected);
-  }
-
-  // And the panel names the layout and the checksum, because "a deposit copy" alone does not tell an
-  // author what a repository will do with it.
-  await expect(dialog.getByRole("heading", { name: /deposit copy is saved/i })).toBeVisible();
-  await expect(dialog.getByText(/BagIt bag/)).toBeVisible();
-  await expect(dialog.getByText(/manifest-sha256\.txt/)).toBeVisible();
-});
-
-test("the quality question is not asked when its answer changes nothing", async ({ page }) => {
-  // Q-15: ask for quality only when the answer changes something. This small library fits GitHub Pages
-  // at both tiers for free, so the flow must not ask. Tier switching is covered in
-  // src/export-surface.test.ts, which can use a probe of any size.
-  await seedIdentity(page);
-  const dialog = await openPublishOnAFork(page);
-
-  // No tier control on screen at all, and the primary button commits rather than advancing.
-  await expect(dialog.locator(".tier")).toHaveCount(0);
-  await expect(dialog.getByRole("radio", { name: /Archival/ })).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
-
-  // And the screen still carries what the author DOES need to decide: the destination rows and the
-  // recommendation's reasoning. A surface that asks nothing and says nothing would also pass the
-  // three assertions above, which is why this one is here.
-  await expect(dialog.locator("[data-destination]")).toHaveCount(3);
-  await expect(dialog.locator(".rec-why")).not.toBeEmpty();
-});
-
-test("the embed snippet is on the success panel, not on the chooser", async ({ page }) => {
+test("the embed snippet waits for a URL on the success panel, and a deposit copy is a real BagIt bag", async ({ page }) => {
   // The decided placement (Archie-c367, 2026-07-27): the snippet is meaningless until a URL exists.
   // The negative half is the load-bearing one — a snippet that also sat on the chooser would make the
   // move a no-op, and this test would pass either way without it.
@@ -258,4 +182,56 @@ test("the embed snippet is on the success panel, not on the chooser", async ({ p
   await expect(dialog.locator("pre.cmd")).toHaveCount(3);
   // The share link and the iframe that wraps it carry the typed URL percent-encoded; the component takes it raw.
   await expect(dialog.locator("pre.cmd").filter({ hasText: "example.org%2Fmy-library" })).toHaveCount(2);
+
+  // The deposit bag, from the header's own way into the export menu. `ondeposit` is a prop, and a prop can
+  // be typed and not bound with every gate green (.claude/rules/two-typescript-compilers.md), so this
+  // drives the control and reads the artifact.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.locator('[data-action="export-a-copy"]').click();
+  await expect(dialog.getByRole("heading", { name: /export a copy/i })).toBeVisible();
+
+  // Addressed by `data-export`, not by accessible name: the button's name is its title AND its
+  // description, so an anchored name match cannot hit it and an unanchored one would also match the
+  // success panel's prose.
+  const deposit = dialog.locator('[data-export="deposit"]');
+  await expect(deposit).toBeVisible();
+
+  const [bag] = await Promise.all([page.waitForEvent("download"), deposit.click()]);
+  // A bag is NOT an .archie.zip — naming it one would invite feeding it back to Archie's importer,
+  // which has no marker to find in it (see `saveBagZip`).
+  expect(bag.suggestedFilename()).toMatch(/-bag\.zip$/);
+
+  // MEASURE THE ARTIFACT, not the exit code (.claude/rules/two-typescript-compilers.md). A .zip with
+  // the right name is not a bag; RFC 8493 wants `bagit.txt`, the payload under `data/`, and a
+  // checksum line per payload file.
+  const dir = mkdtempSync(join(tmpdir(), "archie-bag-"));
+  const zipPath = join(dir, "deposit.zip");
+  await bag.saveAs(zipPath);
+  const listing = execFileSync("unzip", ["-Z1", zipPath], { encoding: "utf8" }).split("\n").filter(Boolean);
+
+  expect(listing, "a bag declares itself with bagit.txt").toContain("bagit.txt");
+  expect(listing).toContain("bag-info.txt");
+  expect(listing).toContain("manifest-sha256.txt");
+  expect(listing.filter((e) => e.startsWith("data/")).length, "the payload lives under data/").toBeGreaterThan(0);
+  // Every payload file has a checksum line, and every checksum line names a payload file. A manifest
+  // that lists fewer files than the bag carries is exactly what `bagit.py --validate` refuses.
+  execFileSync("unzip", ["-o", "-qq", zipPath, "manifest-sha256.txt", "-d", dir]);
+  const manifest = readFileSync(join(dir, "manifest-sha256.txt"), "utf8").trim().split("\n").filter(Boolean);
+  const hashed = new Set(manifest.map((l) => l.split(/\s+/).slice(1).join(" ")));
+  const payload = listing.filter((e) => e.startsWith("data/") && !e.endsWith("/"));
+  expect([...hashed].sort()).toEqual([...payload].sort());
+  expect(manifest.every((l) => /^[0-9a-f]{64}\s/.test(l)), "each line is a SHA-256 then a path").toBe(true);
+  for (const line of manifest) {
+    const [expected, ...parts] = line.trim().split(/\s+/);
+    const path = parts.join(" ");
+    const bytes = execFileSync("unzip", ["-p", zipPath, path]);
+    expect(createHash("sha256").update(bytes).digest("hex"), `checksum for ${path}`).toBe(expected);
+  }
+
+  // And the panel names the layout and the checksum, because "a deposit copy" alone does not tell an
+  // author what a repository will do with it.
+  await expect(dialog.getByRole("heading", { name: /deposit copy is saved/i })).toBeVisible();
+  await expect(dialog.getByText(/BagIt bag/)).toBeVisible();
+  await expect(dialog.getByText(/manifest-sha256\.txt/)).toBeVisible();
 });

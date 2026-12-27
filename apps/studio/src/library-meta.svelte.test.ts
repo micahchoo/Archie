@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Guard the persist / touchBinding seam (STEP-5 §2) — the part of the manual smoke (item #8, binding
 // chip) that IS automatable: which methods persist, and that onAfterPersist (= App's touchBinding) fires.
@@ -10,23 +10,21 @@ const { createLibraryStore } = await import("./library-meta.svelte.js");
 type LibraryMeta = import("./store.js").LibraryMeta;
 
 const initial = (): LibraryMeta => ({ title: "L", exhibits: [{ id: "e1", slug: "a", title: "A", objects: [] }] });
-// A macrotask drains ALL pending microtasks — persist now hops through the save queue (worklist 0.1),
-// so a fixed two-await flush undercounts.
-const flush = () => new Promise<void>((r) => setTimeout(r, 0));
-// patch* now DEBOUNCES the persist (500ms) — wait past the window, then let the queued write settle.
-const afterDebounce = () => new Promise<void>((r) => setTimeout(r, 600));
-
 describe("library-meta store (rune wrapper)", () => {
-  beforeEach(() => saveLibraryMeta.mockClear());
+  beforeEach(() => {
+    saveLibraryMeta.mockClear();
+    vi.useFakeTimers(); // patch* waits 500 ms before it saves
+  });
+  afterEach(() => { vi.useRealTimers(); });
 
   it("patchExhibit mutates meta synchronously, then persists once (debounced) + fires onAfterPersist", async () => {
     const onAfterPersist = vi.fn();
     const lib = createLibraryStore(initial(), { onAfterPersist });
     lib.patchExhibit("a", { title: "A!" });
     expect(lib.meta.exhibits[0]!.title).toBe("A!"); // live read through the getter — instant
-    await flush();
+    await vi.advanceTimersByTimeAsync(0);
     expect(saveLibraryMeta).not.toHaveBeenCalled(); // debounced — no write yet
-    await afterDebounce(); // settle the debounced fire-and-forget persist
+    await vi.advanceTimersByTimeAsync(500); // settle the debounced fire-and-forget persist
     expect(saveLibraryMeta).toHaveBeenCalledTimes(1);
     expect(onAfterPersist).toHaveBeenCalledTimes(1);
   });
@@ -36,7 +34,7 @@ describe("library-meta store (rune wrapper)", () => {
     const lib = createLibraryStore(initial(), { onAfterPersist });
     const full = "A new description"; // simulate per-keystroke oninput → cumulative substrings
     for (let i = 1; i <= full.length; i++) lib.patchExhibit("a", { summary: full.slice(0, i) });
-    await afterDebounce();
+    await vi.advanceTimersByTimeAsync(500);
     expect(saveLibraryMeta).toHaveBeenCalledTimes(1); // ONE write for the whole burst, not one-per-keystroke
     expect(lib.meta.exhibits[0]!.summary).toBe(full); // the final coalesced state persisted
   });
@@ -46,7 +44,7 @@ describe("library-meta store (rune wrapper)", () => {
     const lib = createLibraryStore(initial(), { onAfterPersist });
     lib.setMeta({ title: "X", exhibits: [] });
     expect(lib.meta.title).toBe("X");
-    await flush();
+    await vi.advanceTimersByTimeAsync(600);
     expect(saveLibraryMeta).not.toHaveBeenCalled();
     expect(onAfterPersist).not.toHaveBeenCalled();
   });

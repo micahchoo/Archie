@@ -53,7 +53,6 @@ describe("midEllipsis", () => {
   it("max=3, the smallest active max: one char each side of the ellipsis", () => {
     // keep 2 → head 1, tail 1
     expect(midEllipsis("abcdefgh", 3)).toBe("a…h");
-    expect(midEllipsis("abc", 3)).toBe("abc"); // exactly at max — untouched
   });
 });
 

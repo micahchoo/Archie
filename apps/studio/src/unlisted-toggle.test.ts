@@ -15,7 +15,6 @@ const { createLibraryStore } = await import("./library-meta.svelte.js");
 type LibraryMeta = import("./store.js").LibraryMeta;
 
 const BASE = "https://h.example/lib/";
-const flush = () => new Promise<void>((r) => setTimeout(r, 600)); // past the patch* debounce, then settle
 
 const twoExhibits = (): LibraryMeta => ({
   title: "L",
@@ -58,8 +57,6 @@ describe("unlist toggle — working store round trip (Archie-bdc0)", () => {
     const reBySlug = Object.fromEntries(reimported.exhibits.map((e) => [e.slug, e]));
     expect("unlisted" in reBySlug["shown"]!).toBe(false); // listed exhibit imports unchecked
     expect(reBySlug["hidden"]!.unlisted).toBe(true); // the re-list bug is closed — stays checked
-
-    await flush(); // settle the store's fire-and-forget debounced persist
   });
 
   it("re-listing (patchExhibit unlisted:false) republishes with NO card flag", async () => {
@@ -72,7 +69,5 @@ describe("unlist toggle — working store round trip (Archie-bdc0)", () => {
     const cards = await readCards(published);
     // A re-listed exhibit publishes as a plain card — workingToLibrary drops the falsy value.
     expect(cards.every((c) => !("unlisted" in c))).toBe(true);
-
-    await flush();
   });
 });

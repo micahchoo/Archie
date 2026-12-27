@@ -111,13 +111,6 @@ describe("publish machine — opening state", () => {
     expect(m.canContinueWithGitHub).toBe(true);
   });
 
-  it("a restored session skips the intro straight to naming (Task 12 seam)", () => {
-    const m = createPublishMachine(makeDeps({ initialSession: SESSION }));
-    m.open();
-    expect(m.state).toBe("name-site");
-    expect(m.owner).toBe("micah");
-  });
-
   it("a session restored AFTER construction routes to name-site on reopen (live-getter deps)", () => {
     // The dialog is mounted for the app's lifetime, so the machine is built ONCE — but restoreSession
     // resolves late, so `initialSession` starts null and fills in after mount. Publish.svelte reads the

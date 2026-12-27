@@ -18,6 +18,8 @@ const PHOTOS: Photo[] = [
   { name: "wide-clear.png", w: 6400, h: 700, type: "image/png", alpha: true },
   { name: "small.jpg", w: 500, h: 400, type: "image/jpeg" },
 ];
+/** One photo per import route: the PNG master, and the shrunk JPEG. Both are big enough to need a thumbnail. */
+const ONE_PER_ROUTE = PHOTOS.filter((p) => p.name === "turned.jpg" || p.name === "wide.jpg");
 const stem = (name: string) => name.replace(/\.[^.]+$/, "");
 
 /** An EXIF block that holds only Orientation = 6 (turn 90° clockwise), put directly after the JPEG SOI. */
@@ -26,10 +28,10 @@ function withOrientation6(jpeg: Buffer): Buffer {
   return Buffer.concat([jpeg.subarray(0, 2), app1, jpeg.subarray(2)]);
 }
 
-async function makePhotos(page: Page, dir: string): Promise<Map<string, Buffer>> {
+async function makePhotos(page: Page, dir: string, photos: Photo[]): Promise<Map<string, Buffer>> {
   mkdirSync(dir, { recursive: true });
   const files = new Map<string, Buffer>();
-  for (const p of PHOTOS) {
+  for (const p of photos) {
     const base64 = await page.evaluate(async ({ w, h, type, alpha }) => {
       const canvas = new OffscreenCanvas(w, h);
       const ctx = canvas.getContext("2d")!;
@@ -90,19 +92,19 @@ async function watchBakes(page: Page, hooks: Hooks = {}): Promise<string[]> {
 }
 
 /** Import the folder through the dialog; resolves when every photo is in the exhibit. */
-async function importPhotos(page: Page, dir: string): Promise<void> {
+async function importPhotos(page: Page, dir: string, photos: Photo[]): Promise<void> {
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await page.getByText("From a media folder", { exact: true }).click();
   await page.getByLabel("Choose a folder of media").setInputFiles(dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  for (const p of PHOTOS) {
+  for (const p of photos) {
     await expect(page.getByRole("button", { name: `Details — ${stem(p.name)}`, exact: true })).toBeVisible({ timeout: 60_000 });
   }
 }
 
 /** What the store holds for each photo, beside what it must hold, as byte digests. The expected bytes
  *  are made here from the source photo and the browser's own canvas, not with Archie's bake code. */
-async function storedAndExpected(page: Page, sources: Map<string, Buffer>) {
+async function storedAndExpected(page: Page, sources: Map<string, Buffer>, photos: Photo[]) {
   return page.evaluate(async ({ photos, cap, thumbDim }) => {
     const digest = async (b: Blob) => `${b.size} ${[...new Uint8Array(await crypto.subtle.digest("SHA-256", await b.arrayBuffer()))].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
     const fit = (w: number, h: number, max: number) => {
@@ -145,17 +147,17 @@ async function storedAndExpected(page: Page, sources: Map<string, Buffer>) {
       };
     }
     return out;
-  }, { photos: PHOTOS.map((p) => ({ ...p, base64: sources.get(p.name)!.toString("base64") })), cap: MASTER_CAP, thumbDim: THUMB_DIM });
+  }, { photos: photos.map((p) => ({ ...p, base64: sources.get(p.name)!.toString("base64") })), cap: MASTER_CAP, thumbDim: THUMB_DIM });
 }
 
-async function setUp(page: Page, info: TestInfo, hooks?: Hooks) {
+async function setUp(page: Page, info: TestInfo, hooks: Hooks, photos = PHOTOS) {
   await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Import Tester"));
   const decodes = await watchBakes(page, hooks);
   await page.goto("/studio/");
   const dir = info.outputPath("photos");
-  const sources = await makePhotos(page, dir);
-  await importPhotos(page, dir);
-  return { decodes: [...decodes], results: await storedAndExpected(page, sources) };
+  const sources = await makePhotos(page, dir, photos);
+  await importPhotos(page, dir, photos);
+  return { decodes: [...decodes], results: await storedAndExpected(page, sources, photos) };
 }
 
 test.describe("importing images", () => {
@@ -177,7 +179,8 @@ test.describe("importing images", () => {
   }
 
   test("bakes the thumbnail again when only that step failed", async ({ page }, info) => {
-    const { results } = await setUp(page, info, { failThumbs: "worker" });
+    const { results } = await setUp(page, info, { failThumbs: "worker" }, ONE_PER_ROUTE);
+    expect(Object.keys(results)).toHaveLength(2);
     for (const [name, r] of Object.entries(results)) {
       expect.soft(r.master, `${name} master`).toBe(r.wantMaster);
       expect.soft(r.thumb, `${name} thumbnail`).toBe(r.twoStepThumb);
@@ -185,7 +188,8 @@ test.describe("importing images", () => {
   });
 
   test("still adds every image when no thumbnail can be made", async ({ page }, info) => {
-    const { results } = await setUp(page, info, { failThumbs: "everywhere" });
+    const { results } = await setUp(page, info, { failThumbs: "everywhere" }, ONE_PER_ROUTE);
+    expect(Object.keys(results)).toHaveLength(2);
     for (const [name, r] of Object.entries(results)) {
       expect.soft(r.master, `${name} master`).toBe(r.wantMaster);
       expect.soft(r.thumb, `${name} thumbnail`).toBe("none");

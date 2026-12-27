@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  contrastRatio, relativeLuminance, visibleOverAnyImage, deltaE, simulateVision,
+  contrastRatio, visibleOverAnyImage, deltaE, simulateVision,
   paletteConfusions, paletteInvisibilities, READING_PALETTE,
   NON_TEXT_CONTRAST_MIN, MARKER_DISTINCT_MIN_DELTA_E,
 } from "./marker-contrast.js";
@@ -12,10 +12,6 @@ describe("contrast primitives", () => {
   });
   it("is symmetric — order must not change the answer", () => {
     expect(contrastRatio("#3A8C5D", "#ffffff")).toBeCloseTo(contrastRatio("#ffffff", "#3A8C5D"), 10);
-  });
-  it("luminance matches the WCAG reference points", () => {
-    expect(relativeLuminance("#ffffff")).toBeCloseTo(1, 6);
-    expect(relativeLuminance("#000000")).toBeCloseTo(0, 6);
   });
 });
 

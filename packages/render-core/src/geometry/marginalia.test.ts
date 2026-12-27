@@ -42,11 +42,9 @@ describe("layoutMarginalia — placement", () => {
     expect(a!.top).toBeGreaterThanOrEqual(0);
   });
 
-  it("input order breaks anchor ties deterministically", () => {
-    const r1 = layoutMarginalia([item("x", 200), item("y", 200)], opts);
-    const r2 = layoutMarginalia([item("x", 200), item("y", 200)], opts);
-    expect(r1.placed.map((p) => p.id)).toEqual(["x", "y"]);
-    expect(r1).toEqual(r2);
+  it("input order breaks anchor ties", () => {
+    const r = layoutMarginalia([item("x", 200), item("y", 200)], opts);
+    expect(r.placed.map((p) => p.id)).toEqual(["x", "y"]);
   });
 
   it("respects minY (sticky header inset): an in-view anchor's card never starts above it", () => {

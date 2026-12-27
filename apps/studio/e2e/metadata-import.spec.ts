@@ -10,6 +10,7 @@
 //
 // The exact patch shape is pinned by metadata-import.test.ts; here one title is followed through import and reload.
 import { test, expect, type Page } from "@playwright/test";
+import { expectStored } from "./stored-text.js";
 
 async function openOverview(page: Page) {
   await page.goto("/studio/");
@@ -22,28 +23,12 @@ async function openOverview(page: Page) {
 }
 
 test.describe("bulk metadata import", () => {
-  test("the overview toolbar carries the control, and it opens the dialog", async ({ page }) => {
-    await openOverview(page);
-
-    // The wiring assertion. `toBeVisible` auto-waits, so this is not a bare count against an unhydrated
-    // island (.claude/rules/playwright-count-does-not-wait.md).
-    const trigger = page.getByRole("button", { name: "Import metadata…" });
-    await expect(trigger).toBeVisible();
-
-    await trigger.click();
-    const dialog = page.getByRole("dialog", { name: "Import metadata" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("nothing is written until you choose Import")).toBeVisible();
-
-    // Nothing is mapped yet, so Import must be unavailable — the preview-before-commit contract's
-    // visible half.
-    await expect(dialog.getByRole("button", { name: /^Import$/ })).toBeDisabled();
-  });
-
   test("a spreadsheet drives the mapping step and the preview", async ({ page }) => {
     await openOverview(page);
     await page.getByRole("button", { name: "Import metadata…" }).click();
     const dialog = page.getByRole("dialog", { name: "Import metadata" });
+    await expect(dialog.getByText("nothing is written until you choose Import")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /^Import$/ })).toBeDisabled(); // nothing is mapped yet
 
     // The sheet matches on `archie_id`, so read a real object id out of the running app rather than
     // hardcoding a fixture value a seed change would silently invalidate.
@@ -68,8 +53,7 @@ test.describe("bulk metadata import", () => {
     await expect(dialog.getByRole("button", { name: "Import 1 media item" })).toBeEnabled();
     await dialog.getByRole("button", { name: "Import 1 media item" }).click();
     await expect(dialog).toBeHidden();
-    // The object patch is debounced; wait beyond the documented save window before reload.
-    await page.waitForTimeout(1_000);
+    await expectStored(page, "A Catalogued Plate");
     await page.reload();
     const reopened = page.locator("button.card").filter({ hasText: /The Rosettes/ }).first();
     await expect(reopened).toBeVisible({ timeout: 15_000 });

@@ -53,59 +53,32 @@ async function visibleLabels(page: Page): Promise<string[]> {
 }
 
 test.describe("Set the active sort as the reading order (Archie-3b9f)", () => {
-  test("the control is ABSENT in reading order and appears once a sort is active", async ({ page }) => {
-    await openFirstExhibit(page);
-    await expect(commit(page)).toHaveCount(0); // committing reading order onto itself is a no-op
-    await sort(page).selectOption("name");
-    await expect(commit(page)).toBeEnabled();
-  });
-
-  test("a SEARCH disables it, with the reason on the control", async ({ page }) => {
-    // The decision this ticket had to make: a filtered view is a subset, so committing it would have
-    // to invent a rule for the objects you cannot see. Disabled-with-a-reason, not hidden, so the
-    // question "why can't I?" is answerable from the view where you asked it.
-    await openFirstExhibit(page);
-    await sort(page).selectOption("name");
-    await page.getByLabel("Search media titles").fill("a");
-    await expect(commit(page)).toBeDisabled();
-    await expect(commit(page)).toHaveAttribute("title", /Clear the search first/);
-    await page.getByLabel("Search media titles").fill("");
-    await expect(commit(page)).toBeEnabled();
-  });
-
-  test("clicking it makes the sorted order canonical, and snaps the view back to reading order", async ({ page }) => {
-    await openFirstExhibit(page);
-    const before = await visibleLabels(page);
-    expect(before.length, "openFirstExhibit must land on an exhibit with 2+ objects").toBeGreaterThanOrEqual(2);
-
-    await sort(page).selectOption("name");
-    const sorted = await visibleLabels(page);
-    await commit(page).click();
-
-    // The view is reading order again (eyebrow honesty O6 — it must not still claim "sorted by name"
-    // once that IS the order).
-    await expect(sort(page)).toHaveValue("reading");
-    // And the canonical order now matches what the sort showed. Asserted against the SORTED list, not
-    // against a re-sort, so a fix that merely left the sort applied cannot satisfy it.
-    expect(await visibleLabels(page)).toEqual(sorted);
-    // Non-vacuity: the sort actually changed something, so the line above is not comparing a list to
-    // itself. If the fixture happens to be alphabetical already this skips rather than passing hollowly.
-    test.skip(JSON.stringify(before) === JSON.stringify(sorted), "fixture is already in name order — nothing to prove");
-  });
-
-  test("undo puts the previous order back", async ({ page }) => {
+  test("a sort can become the reading order, a search blocks it, and undo puts the old order back", async ({ page }) => {
     await openFirstExhibit(page);
     const before = await visibleLabels(page);
     expect(before.length).toBeGreaterThanOrEqual(2);
+    await expect(commit(page)).toHaveCount(0); // committing reading order onto itself is a no-op
     await sort(page).selectOption("name");
+    await expect(commit(page)).toBeEnabled();
+
+    // A filtered view is a subset, so committing it would have to invent a rule for the objects you cannot
+    // see. Disabled with a reason, not hidden, so "why can't I?" has an answer where it is asked.
+    const search = page.getByLabel("Search media titles");
+    await search.fill("a");
+    await expect(commit(page)).toBeDisabled();
+    await expect(commit(page)).toHaveAttribute("title", /Clear the search first/);
+    await search.fill("");
+    await expect(commit(page)).toBeEnabled();
+    await expect(page.locator("button.plate[data-plate-id]")).toHaveCount(before.length);
+
     const sorted = await visibleLabels(page);
-    test.skip(JSON.stringify(before) === JSON.stringify(sorted), "fixture is already in name order");
+    expect(sorted, "the fixture is already in name order, so a commit would prove nothing").not.toEqual(before);
 
     await commit(page).click();
     await expect(undo(page)).toBeVisible();
-    // Assert the commit CHANGED something before undoing it. Without this the test is vacuous against
-    // the obvious injection: remove the commit call and "undo restores the previous order" is
-    // trivially true, because the order never moved. Measured — it passed against exactly that.
+    // The view is reading order again: it must not still claim "sorted by name" once that IS the order.
+    await expect(sort(page)).toHaveValue("reading");
+    // Against the SORTED list, so an undo of a commit that never happened cannot pass.
     expect(await visibleLabels(page)).toEqual(sorted);
     await undo(page).click();
     expect(await visibleLabels(page)).toEqual(before);

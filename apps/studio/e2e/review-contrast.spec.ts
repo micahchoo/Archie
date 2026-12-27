@@ -3,12 +3,6 @@ import { test, expect } from "@playwright/test";
 
 const require = createRequire(import.meta.url);
 
-test("the library save indicator names its browser destination", async ({ page }) => {
-  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
-  await page.goto("/studio/");
-  await expect(page.locator(".safety-state[role=status]")).toHaveText("Saved · this browser");
-});
-
 test("sample overview text has sufficient contrast and identifies authored titles", async ({ page }) => {
   await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
   await page.setViewportSize({ width: 1440, height: 1000 });

@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { forkExample } from "./fork-example.js";
 
 // A library with nothing publishable in it must REFUSE and explain, not build an empty site.
 //
@@ -12,7 +11,8 @@ import { forkExample } from "./fork-example.js";
 //
 // The fresh profile IS the fixture — no setup makes this state, it is where every new author starts.
 // That is also why the assertion is on the refusal screen rather than on some downstream artifact: the
-// point is that the author is told BEFORE choosing a destination.
+// point is that the author is told BEFORE choosing a destination. That the destinations come back once the
+// library has an exhibit of its own is in export-surface.spec.ts (the pre-selected recommendation).
 const HASH_EDITOR = "#/voynich-rosettes/o/ex-voynich.o9";
 
 test.setTimeout(60_000);
@@ -37,20 +37,4 @@ test("a library of only examples refuses to publish, and says why", async ({ pag
   // Nor the additional export actions — a deposit bag or an .html file of an empty library is the
   // same empty site in a different wrapper.
   await expect(dialog.locator("[data-export]")).toHaveCount(0);
-});
-
-test("forking an example clears the refusal — the destinations come back", async ({ page }) => {
-  // The other half of the claim: the refusal is about the library's CONTENT, not a dead screen. If
-  // this passed while the first test passed against a permanently-disabled chooser, the feature would
-  // be indistinguishable from "publish is broken".
-  await forkExample(page);
-  await page.locator(".publish-signal").click();
-  await page.getByRole("button", { name: /skip for now/i }).click(); // a fresh profile always asks for a name first
-
-  const dialog = page.getByRole("dialog", { name: "Publish" });
-  await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
-  // Every SITE destination comes back (three — the zip is an artifact and lives in the export
-  // menu since Q-15), and one of them arrives pre-selected from the probe.
-  await expect(dialog.locator("[data-destination]")).toHaveCount(3);
-  await expect(dialog.locator("[data-destination]").filter({ hasText: "Recommended" })).toHaveCount(1);
 });

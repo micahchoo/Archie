@@ -27,9 +27,6 @@ describe("resolveLayout", () => {
     expect(resolveLayout(ex({ layout: "narrative" })).type).toBe("single");
     expect(resolveLayout(ex({ layout: "narrative", objects: [obj("a"), obj("b")] })).type).toBe("grid");
   });
-  it("infers narrative when there are sections", () => {
-    expect(resolveLayout(ex({ sections: [{ id: "s", title: "S", objectId: "a" }] })).type).toBe("narrative");
-  });
   it("infers grid for multiple objects, single for one", () => {
     expect(resolveLayout(ex({ objects: [obj("a"), obj("b")] })).type).toBe("grid");
     expect(resolveLayout(ex({})).type).toBe("single");

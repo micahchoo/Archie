@@ -16,5 +16,25 @@ export async function expectStored(page: Page, text: string): Promise<void> {
       return false;
     }
     return holds(await navigator.storage.getDirectory());
-  }, text), { message: `"${text}" was never saved`, timeout: 15_000 }).toBe(true);
+  }, text), { message: `"${text}" was never saved`, intervals: [100], timeout: 15_000 }).toBe(true);
+}
+
+/** Read Studio's storage, again if a save is replacing the files just then. An error that stays is thrown. */
+export async function readStored<T>(read: () => Promise<T>): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    try { return await read(); } catch (error) {
+      if (tries === 20) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+}
+
+/** Titles and object labels in the stored library, for a wait on a removal: `expectStored` can only wait for
+ *  text to arrive. */
+export function storedExhibits(page: Page): Promise<{ title: string; objects: string[] }[]> {
+  return readStored(() => page.evaluate(async () => {
+    const store = await import("/studio/src/store.ts");
+    const meta = await store.loadLibraryMeta();
+    return meta.exhibits.map((e: any) => ({ title: e.title, objects: (e.objects ?? []).map((o: any) => o.label) }));
+  }));
 }

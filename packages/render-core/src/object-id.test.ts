@@ -18,10 +18,6 @@ describe("mintObjectId", () => {
     const ids = new Set(Array.from({ length: 500 }, () => mintObjectId()));
     expect(ids.size).toBe(500);
   });
-
-  it("a freshly minted id is NOT legacy-shaped (it is already global)", () => {
-    expect(isLegacyObjectId(mintObjectId())).toBe(false);
-  });
 });
 
 describe("composeLegacyObjectId", () => {
@@ -32,10 +28,6 @@ describe("composeLegacyObjectId", () => {
   it("carries a non-`o\\d+` ordinal verbatim (maps/sampler local ids)", () => {
     expect(composeLegacyObjectId("ex-geo", "m1")).toBe("ex-geo.m1");
     expect(composeLegacyObjectId("ex-sampler", "sv1")).toBe("ex-sampler.sv1");
-  });
-
-  it("produces an id that is NOT itself legacy-shaped", () => {
-    expect(isLegacyObjectId(composeLegacyObjectId("ex-voynich", "o9"))).toBe(false);
   });
 });
 

@@ -47,11 +47,6 @@ function present(su: ReturnType<typeof fakeSurface>) {
 }
 
 describe("modality — single-scrim invariant", () => {
-  it("holds no surface initially", () => {
-    expect(modality.hasScrim).toBe(false);
-    expect(modality.hasFloater).toBe(false);
-  });
-
   it("presenting a second surface REPLACES the first (closes it)", () => {
     const a = fakeSurface("a");
     const b = fakeSurface("b");

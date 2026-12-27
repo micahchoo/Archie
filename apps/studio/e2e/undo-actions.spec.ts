@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-
-test.use({ screenshot: "on" });
+import { expectNoteSaved } from "./persisted-targets.js";
 
 // Exercise the production command wiring through the UI. Whole-image notes use the same
 // create command as a drawn region without depending on remote IIIF tiles or pointer geometry.
@@ -62,7 +61,7 @@ test("two completed note creations undo and redo separately", async ({ page }) =
   expect(errors).toEqual([]);
 });
 
-test("edit after undo becomes the visible and saved note", async ({ page }) => {
+test("an edit after undo, and an edit to a note that undo brought back, are both saved", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await savedEditor(page);
@@ -77,35 +76,32 @@ test("edit after undo becomes the visible and saved note", async ({ page }) => {
   await expect(redo(page)).toBeDisabled();
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(notes(page).locator(`[data-note-id="${id}"]`)).toContainText("A revised interpretation after undo");
-  await reopenSaved(page);
-  await expect(notes(page).locator(`[data-note-id="${id}"]`)).toContainText("A revised interpretation after undo");
-  await expect(notes(page)).not.toContainText("A first interpretation to undo");
-  expect(errors).toEqual([]);
-});
 
-test("a deleted note restored by undo can be edited and saved", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", error => errors.push(error.message));
-  await savedEditor(page);
-  const count = await notes(page).locator(".note-opt").count();
-  const row = notes(page).locator(".note-opt").first();
-  const id = await row.getAttribute("data-note-id");
-  await row.click();
-  const original = await comment(page).inputValue();
-  await page.getByRole("button", { name: "Delete note", exact: true }).click();
-  await expect(notes(page).locator(".note-opt")).toHaveCount(count - 1);
-  await undo(page).click();
-  const restored = notes(page).locator(`[data-note-id="${id}"]`);
-  await expect(restored).toBeVisible();
-  await expect(notes(page).locator(".note-opt")).toHaveCount(count);
+  const rows = notes(page).locator(".note-opt");
+  const count = await rows.count();
+  expect(count, "this needs a second note to delete").toBeGreaterThanOrEqual(2);
+  const restoredId = await rows.nth(1).getAttribute("data-note-id");
+  const restored = notes(page).locator(`[data-note-id="${restoredId}"]`);
   await restored.click();
-  await expect(comment(page)).toHaveValue(original);
+  const restoredOriginal = await comment(page).inputValue();
+  await page.getByRole("button", { name: "Delete note", exact: true }).click();
+  await expect(rows).toHaveCount(count - 1);
+  await undo(page).click();
+  await expect(restored).toBeVisible();
+  await expect(rows).toHaveCount(count);
+  await restored.click();
+  await expect(comment(page)).toHaveValue(restoredOriginal);
   await editComment(page, "A restored note with a new interpretation");
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(restored).toContainText("A restored note with a new interpretation");
   await expect(redo(page)).toBeDisabled();
+
+  // In the note log itself: a page that closes sets unsaved notes aside, which would hide a save that failed.
+  await expectNoteSaved(page, "A revised interpretation after undo");
+  await expectNoteSaved(page, "A restored note with a new interpretation");
   await reopenSaved(page);
-  await expect(notes(page).locator(".note-opt")).toHaveCount(count);
+  await expect(rows).toHaveCount(count);
   await expect(restored).toContainText("A restored note with a new interpretation");
+  await expect(notes(page).locator(`[data-note-id="${id}"]`)).toContainText("A revised interpretation after undo");
+  await expect(notes(page)).not.toContainText("A first interpretation to undo");
   expect(errors).toEqual([]);
 });

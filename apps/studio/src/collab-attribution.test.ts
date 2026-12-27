@@ -44,11 +44,13 @@ describe("editorLabel — the stamp IS the chosen name", () => {
 
 describe("relativeTime — coarse 'N ago' buckets", () => {
   const now = Date.parse("2026-07-19T12:00:00Z");
-  it("just now under 45s", () => { expect(relativeTime("2026-07-19T11:59:30Z", now)).toBe("just now"); });
-  it("minutes", () => { expect(relativeTime("2026-07-19T11:30:00Z", now)).toBe("30m ago"); });
-  it("hours", () => { expect(relativeTime("2026-07-19T09:00:00Z", now)).toBe("3h ago"); });
-  it("days", () => { expect(relativeTime("2026-07-17T12:00:00Z", now)).toBe("2d ago"); });
-  it("weeks", () => { expect(relativeTime("2026-06-14T12:00:00Z", now)).toBe("5w ago"); });
+  it.each([
+    ["2026-07-19T11:59:30Z", "just now"], // under 45 s
+    ["2026-07-19T11:30:00Z", "30m ago"],
+    ["2026-07-19T09:00:00Z", "3h ago"],
+    ["2026-07-17T12:00:00Z", "2d ago"],
+    ["2026-06-14T12:00:00Z", "5w ago"],
+  ])("%s → %s", (iso, expected) => { expect(relativeTime(iso, now)).toBe(expected); });
   it("absent / unparseable → empty", () => {
     expect(relativeTime(undefined, now)).toBe("");
     expect(relativeTime("not-a-date", now)).toBe("");

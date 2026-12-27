@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { expectStored } from "./stored-text.js";
 
 test.setTimeout(120_000);
 
@@ -48,7 +49,8 @@ test("FLOW-042 surfaces a quota write failure and retries successfully", async (
   await expect(page.getByRole("button", { name: /Retry save/ })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: /Retry save/ }).click();
   await expect.poll(async () => page.evaluate(() => (window as unknown as { __archieQuotaHits: number }).__archieQuotaHits)).toBe(1);
-  await page.waitForTimeout(2_000);
+  await expectStored(page, "FLOW042 recovered title");
+  await expect(page.getByText(/Saved · folder/)).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: /Details —/ }).first().click();
   await expect(page.getByRole("dialog", { name: /Library details/ }).getByRole("textbox").first()).toHaveValue("FLOW042 recovered title");

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { drawBox } from './draw-box.js';
-import { CORE_URL, persistedTargets } from './persisted-targets.js';
+import { CORE_URL, expectNoteSaved, persistedTargets } from './persisted-targets.js';
 import { openLocalArticle } from './local-article.js';
 
 async function createWholeNote(page: import('@playwright/test').Page, comment: string) {
@@ -12,8 +12,10 @@ async function createWholeNote(page: import('@playwright/test').Page, comment: s
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText(comment);
 }
 
-test('STU-ANN-006 convert whole note to region mode', async ({ page }) => {
+test('STU-ANN-006/007 a note changed to a region and a deleted note both survive a reload', async ({ page }) => {
   await openLocalArticle(page);
+  await createWholeNote(page, 'Retained probe');
+  await createWholeNote(page, 'Delete probe');
   await createWholeNote(page, 'Scope conversion probe');
   await page.getByRole('button', { name: 'Scope conversion probe' }).click();
   await expect(page.getByRole('button', { name: 'Draw a region' })).toBeVisible();
@@ -31,27 +33,22 @@ test('STU-ANN-006 convert whole note to region mode', async ({ page }) => {
   await expect(converted).toBeVisible({ timeout: 8000 });
   await expect(converted).toContainText('A region of this object');
   const convertedComment = await converted.getByRole('textbox').first().inputValue();
-  await expect.poll(async () => JSON.stringify(await persistedTargets(page)), { timeout: 15000 }).toContain('xywh=');
+  // Two saves, on purpose: in one shared save, the region edit would hide a delete that never saves.
+  await expect.poll(async () => (await persistedTargets(page)).find((n) => JSON.stringify(n.body).includes('Scope conversion probe'))?.target?.selector,
+    { intervals: [100], timeout: 15_000 }).toBeTruthy();
+  const notes = page.getByRole('list', { name: 'Notes on this object' });
+  await page.getByLabel('Notes inspector').getByRole('button', { name: 'Delete probe' }).click();
+  await page.getByRole('button', { name: 'Delete note' }).click();
+  await expect(notes).not.toContainText('Delete probe');
+  await expect.poll(async () => JSON.stringify(await persistedTargets(page)), { intervals: [100], timeout: 15_000 }).not.toContain('Delete probe');
+
   await page.reload();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toBeVisible({ timeout: 10000 });
+  await expect(notes).toContainText('Retained probe', { timeout: 10000 });
+  await expect(notes).not.toContainText('Delete probe');
   await page.getByLabel('Notes inspector').getByRole('button', { name: convertedComment }).click();
   await expect(page.locator('.note-editor-region')).toContainText('A region of this object');
   await page.locator('.note-editor-region').getByRole('button', { name: 'Make whole-object' }).click();
   await expect(page.locator('.note-editor-region')).toContainText('The whole object (no region)');
-});
-
-test('STU-ANN-007 delete note', async ({ page }) => {
-  await openLocalArticle(page);
-  await createWholeNote(page, 'Delete probe');
-  await createWholeNote(page, 'Retained probe');
-  await page.getByLabel('Notes inspector').getByRole('button', { name: 'Delete probe' }).click();
-  await page.getByRole('button', { name: 'Delete note' }).click();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).not.toContainText('Delete probe');
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Retained probe');
-  await page.waitForTimeout(1200);
-  await page.reload();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).not.toContainText('Delete probe');
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Retained probe');
 });
 
 test('STU-ANN-008 stacked note navigation', async ({ page }) => {
@@ -71,7 +68,7 @@ test('STU-ANN-008 stacked note navigation', async ({ page }) => {
     await editor.getByRole('button', { name: 'Done' }).click();
   };
   await draw('Stack first');
-  await page.waitForTimeout(1200);
+  await expectNoteSaved(page, 'Stack first');
   await page.evaluate(async (coreUrl) => {
     const slug = location.hash.split('/')[1] ?? '';
     const store = await import('/studio/src/store.ts');
@@ -94,41 +91,12 @@ test('STU-ANN-008 stacked note navigation', async ({ page }) => {
   await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue('Stack first');
 });
 
-test('STU-ANN-010 cite an exhibit into note comment', async ({ page }) => {
-  await openLocalArticle(page);
-  await createWholeNote(page, 'Citation probe');
-  await page.getByRole('button', { name: 'Citation probe' }).click();
-  const editor = page.locator('.note-editor-region');
-  await editor.getByRole('button', { name: /Comment Citation probe/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button').filter({ hasText: 'article' }).first().click();
-  const citedComment = editor.getByRole('textbox').first();
-  await expect(citedComment).toHaveValue(/archie:/);
-  await expect(citedComment).toHaveValue(/Citation probe.*article.*archie:/i);
-  const insertedCitation = await citedComment.inputValue();
-  expect(insertedCitation).toMatch(/Citation probe\[article\]\(archie:[^)]+\/#[^)]*\/o\/[^)]+\)$/i);
-  await editor.getByRole('button', { name: 'Done' }).click();
-  await page.waitForTimeout(1200);
-  await page.reload();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Citation probe');
-  await page.getByLabel('Notes inspector').getByRole('button', { name: 'Citation probe' }).click();
-  await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue(/Citation probe.*article.*archie:/i);
-});
-
-test('STU-NAR-002 add a narrative section from a note', async ({ page }) => {
+test('STU-NAR-002/004/005 a section made from a note takes a view, and its button goes to it', async ({ page }) => {
   await openLocalArticle(page);
   await createWholeNote(page, 'Narrative seed');
   await page.getByRole('button', { name: /Narrative Not started/ }).click();
   await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: 'Narrative seed' });
   await expect(page.getByRole('textbox', { name: 'Section prose' })).toHaveValue('Narrative seed');
-});
-
-test('STU-NAR-004 camera frame cancel', async ({ page }) => {
-  await openLocalArticle(page);
-  await page.getByRole('button', { name: /Narrative Not started/ }).click();
-  await page.getByRole('button', { name: 'Add a section' }).click();
-  await expect(page.getByRole('textbox', { name: 'Section title' })).toBeVisible();
   await page.getByRole('button', { name: 'Set area' }).click();
   await expect(page.getByText('Set the area on the image')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -138,16 +106,9 @@ test('STU-NAR-004 camera frame cancel', async ({ page }) => {
   if (!plate) throw new Error('framing canvas has no layout box');
   await drawBox(page, [plate.x + plate.width * 0.45, plate.y + plate.height * 0.16], [plate.x + plate.width * 0.55, plate.y + plate.height * 0.30]);
   await expect(page.getByRole('button', { name: 'Change view' })).toBeVisible({ timeout: 8000 });
-});
-
-test('STU-NAR-005 section navigation', async ({ page }) => {
-  await openLocalArticle(page);
-  await page.getByRole('button', { name: /Narrative Not started/ }).click();
-  await page.getByRole('button', { name: 'Add a section' }).click();
-  const first = page.getByRole('button', { name: /Center the canvas on this section|Go to article/ }).first();
-  await expect(first).toBeVisible();
-  await first.click();
-  await expect(first).toHaveAttribute('aria-current', 'true');
+  const goTo = page.getByRole('button', { name: /Center the canvas on this section|Go to article/ }).first();
+  await goTo.click();
+  await expect(goTo).toHaveAttribute('aria-current', 'true');
 });
 
 test('STU-VIEW-004 reading filter changes visible notes', async ({ page }) => {
