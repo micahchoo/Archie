@@ -208,6 +208,95 @@ export function auditScope(sources, manifest) {
   return { ok: missing.length === 0, segments, missing };
 }
 
+// ---------------------------------------------------------------------------------------------
+// DEPLOY. The desktop publish does not go through TauriFsBridge: it calls @tauri-apps/plugin-fs
+// itself, so the bridge audit cannot see it. It shipped calling writeTextFile (never granted) under
+// tempDir() (never in scope), and every desktop publish failed before the push.
+//
+// Both lists are DERIVED from the deploy sources: the plugin-fs functions they call, and the
+// base-directory functions they build paths from. A name with no mapping below is a failure.
+
+/** What each plugin-fs function needs granted. The bridge names its methods after them. */
+const PLUGIN_FS_PERMISSIONS = {
+  ...REQUIRED_PERMISSIONS,
+  readTextFile: ["fs:allow-read-text-file"],
+  writeTextFile: ["fs:allow-write-text-file"],
+};
+
+/** The scope variable each @tauri-apps/api/path base-directory function resolves to. */
+const SCOPE_ROOTS = {
+  appDataDir: "$APPDATA",
+  appLocalDataDir: "$APPLOCALDATA",
+  appCacheDir: "$APPCACHE",
+  homeDir: "$HOME",
+  tempDir: "$TEMP",
+};
+
+/**
+ * Names a source uses from a lazily imported module. Two forms are read, the two the app uses:
+ * `const ns = await import("m")` (then every `ns.name(`) and `const { a, b } = await import("m")`.
+ * Any other mention of the module throws, because its calls would go unaudited.
+ */
+function lazyImportNames(text, specifier) {
+  const module = specifier.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const names = new Set();
+  let read = 0;
+  for (const m of text.matchAll(new RegExp(`\\bconst\\s+(\\{[^}]*\\}|[\\w$]+)\\s*=\\s*await\\s+import\\(\\s*["']${module}["']\\s*\\)`, "g"))) {
+    read++;
+    if (m[1].startsWith("{")) {
+      for (const part of m[1].slice(1, -1).split(",")) if (part.trim()) names.add(part.split(":")[0].trim());
+    } else {
+      for (const call of text.matchAll(new RegExp(`(?<![\\w$.])${m[1].replace(/\$/g, "\\$&")}\\.([\\w$]+)`, "g"))) names.add(call[1]);
+    }
+  }
+  const mentions = [...text.matchAll(new RegExp(`["']${module}["']`, "g"))].length;
+  if (mentions !== read) throw new Error(`${specifier} is imported in a form this audit cannot read`);
+  return names;
+}
+
+/**
+ * @param {{path: string, text: string}[]} sources the deploy sources
+ * @param {object} manifest parsed src-tauri/capabilities/default.json
+ * @returns {{ok: boolean, calls: string[], roots: string[], unmapped: string[], missing: {call: string, permission: string}[], outOfScope: {root: string, glob: string}[]}}
+ */
+export function auditDeploy(sources, manifest) {
+  const calls = new Set();
+  const roots = new Set();
+  for (const { text } of sources) {
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+    for (const name of lazyImportNames(code, "@tauri-apps/plugin-fs")) calls.add(name);
+    for (const name of lazyImportNames(code, "@tauri-apps/api/path")) if (name.endsWith("Dir")) roots.add(name);
+  }
+  if (calls.size === 0 || roots.size === 0) throw new Error("deploy makes no fs calls or names no base directory — did the staging code move?");
+
+  const granted = grantedPermissions(manifest);
+  const scope = scopePaths(manifest);
+  const unmapped = [
+    ...[...calls].filter((c) => !Object.hasOwn(PLUGIN_FS_PERMISSIONS, c)),
+    ...[...roots].filter((r) => !Object.hasOwn(SCOPE_ROOTS, r)),
+  ];
+  const missing = [...calls].flatMap((call) =>
+    (PLUGIN_FS_PERMISSIONS[call] ?? []).filter((p) => !granted.has(p)).map((permission) => ({ call, permission })));
+  const outOfScope = [...roots]
+    .filter((root) => Object.hasOwn(SCOPE_ROOTS, root))
+    .map((root) => ({ root, glob: `${SCOPE_ROOTS[root]}/**` }))
+    .filter(({ glob }) => !scope.has(glob));
+  return {
+    ok: unmapped.length === 0 && missing.length === 0 && outOfScope.length === 0,
+    calls: [...calls].sort(), roots: [...roots].sort(), unmapped, missing, outOfScope,
+  };
+}
+
+/** Human-readable report for the deploy audit. @param {ReturnType<typeof auditDeploy>} r */
+export function formatDeployReport(r) {
+  const lines = [`deploy fs calls checked: ${r.calls.join(", ")} (under ${r.roots.join(", ")})`];
+  for (const name of r.unmapped) lines.push(`UNMAPPED  ${name}() — used by deploy, with no entry in PLUGIN_FS_PERMISSIONS or SCOPE_ROOTS.`);
+  for (const { call, permission } of r.missing) lines.push(`MISSING   ${permission} — required by deploy's ${call}(), absent from capabilities/default.json.`);
+  for (const { root, glob } of r.outOfScope) lines.push(`MISSING   ${glob} — deploy stages under ${root}(), which fs:scope does not allow.`);
+  lines.push(r.ok ? "ok — deploy's fs calls and staging root are allowed" : "FAILED");
+  return lines.join("\n");
+}
+
 /** Human-readable report for the scope audit. @param {ReturnType<typeof auditScope>} r */
 export function formatScopeReport(r) {
   const lines = [

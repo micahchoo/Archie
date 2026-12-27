@@ -17,14 +17,14 @@
 // throws a typed `push` error early. The Tauri path/fs/core modules are lazy dynamic imports (like
 // tauri-fs.ts) so they never load in the browser bundle.
 
-import { assertGitHubAcceptsFiles, collectFiles, ensureRepo, enablePagesFor, pagesUrlFor, fileContentBytes, GitHubPublishError, type FileContent, type Filesystem } from "@render/core";
+import { assertGitHubAcceptsSize, assertSafeSegment, ensureRepo, enablePagesFor, mapLimit, pagesUrlFor, GitHubPublishError, PUBLISH_CONCURRENCY, type FsDirectory, type FsFile, type Filesystem } from "@render/core";
 import { isTauri } from "../tauri-fs.js";
 import { rememberTarget } from "./remembered.js";
 import type { DeploySession, DeployTarget, DeployProgress, DeployError, DeviceStart, DevicePollResult } from "./types.js";
 import archieConfig from "../../../../archie.config.json";
 
 /** The seam the App (Task 10) fills: the library's stable identity plus the same site projection every
- *  other publish sink uses. `projectSite` returns the populated in-memory tree; staging flattens it. */
+ *  other publish sink uses. `projectSite` returns the populated in-memory tree; staging copies it to disk. */
 export interface DeploySource {
   /** Stable identity. `id` keys `archie:deploy:<id>`. */
   library: { id: string };
@@ -62,34 +62,104 @@ function toDeployError(e: unknown): DeployError {
   return deployError("push", e instanceof Error ? e.message : String(e));
 }
 
-/** Write the flattened site tree into a FRESH throwaway dir under the OS temp dir via the Tauri fs
- *  plugin, and return its absolute path. `gh_push_tree` stages everything under this dir into one pack;
- *  each file's parent is `mkdir -p`'d (idempotent) before the write. Text pages write as UTF-8; binary
- *  assets (base64 in the tree) decode to bytes. */
-async function stageToTempDir(files: Record<string, FileContent>): Promise<string> {
-  const { tempDir, join } = await import("@tauri-apps/api/path");
-  const fsp = await import("@tauri-apps/plugin-fs");
-  const root = await join(await tempDir(), `archie-deploy-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-  await fsp.mkdir(root, { recursive: true });
-  for (const [path, content] of Object.entries(files)) {
-    const segments = path.split("/");
-    const name = segments.pop()!;
-    const dir = segments.length ? await join(root, ...segments) : root;
-    await fsp.mkdir(dir, { recursive: true }); // recursive → nested + already-exists are both no-ops
-    const abs = await join(dir, name);
-    if ("text" in content) await fsp.writeTextFile(abs, content.text);
-    else await fsp.writeFile(abs, fileContentBytes(content));
-  }
-  return root;
+/** Where a publish stages its site: a SIBLING of the library folder inside the app-data dir. The OS temp
+ *  dir is outside the desktop capability's fs:scope (same reason as video-sidecar-bridge.ts). */
+const STAGING_DIR = "deploy-staging";
+/** This feature's own folders: `archie-deploy-<started, ms>-<random>`. Nothing else is ever swept. */
+const STAGED_NAME = /^archie-deploy-(\d+)-[a-z0-9]+$/;
+/** A leftover younger than this may belong to a push that outlived its window (View → Reload), which
+ *  `liveStaging` cannot see. */
+const STAGING_SWEEP_AGE_MS = 60 * 60_000;
+/** Folder names of the publishes running in this window. */
+const liveStaging = new Set<string>();
+
+interface SiteFile {
+  path: string;
+  /** Parent directory, relative to the site root; "" is the root. */
+  dir: string;
+  file: FsFile;
 }
 
-/** Best-effort removal of the staged temp dir — a cleanup failure must never mask the deploy outcome. */
-async function cleanupTempDir(dir: string): Promise<void> {
+/** Every file of the projected site. Bytes stay unread. Names are joined onto a real path later, and
+ *  slugs are untrusted, so each one is checked here (.claude/rules/tauri-fs-seam.md). */
+async function listSite(dir: FsDirectory, prefix = ""): Promise<SiteFile[]> {
+  const out: SiteFile[] = [];
+  for await (const { name, kind } of dir.entries()) {
+    assertSafeSegment(name, "unsafe path segment");
+    const path = prefix === "" ? name : `${prefix}/${name}`;
+    if (kind === "file") out.push({ path, dir: prefix, file: await dir.getFile(name) });
+    else out.push(...await listSite(await dir.getDirectory(name), path));
+  }
+  return out;
+}
+
+/** Remove folders that a crashed or closed session left behind; the OS never clears the app-data dir.
+ *  Best-effort. Links are skipped at both levels, so only real folders of our own are removed. Listing
+ *  the app-data dir itself is allowed by the `$HOME` scope (`$APPDATA/**` covers only its contents); an
+ *  app-data dir outside the home folder is refused, and then nothing is swept. */
+async function sweepStaleStaging(appData: string, sep: string): Promise<void> {
+  try {
+    const fsp = await import("@tauri-apps/plugin-fs");
+    const ownFolder = (e: { isDirectory: boolean; isSymlink: boolean }) => e.isDirectory && !e.isSymlink;
+    if (!(await fsp.readDir(appData)).some((e) => e.name === STAGING_DIR && ownFolder(e))) return;
+    const home = appData + sep + STAGING_DIR;
+    for (const entry of await fsp.readDir(home)) {
+      const started = STAGED_NAME.exec(entry.name)?.[1];
+      if (started === undefined || !ownFolder(entry) || liveStaging.has(entry.name)) continue;
+      if (Date.now() - Number(started) > STAGING_SWEEP_AGE_MS) await removeStaging(home + sep + entry.name);
+    }
+  } catch {
+    // A leftover costs disk space only; the next publish tries again.
+  }
+}
+
+/** Copy the site into `root`. Rejects only after every started write has settled, so the caller can
+ *  remove `root` and nothing lands in it afterwards. */
+async function stageSite(root: string, sep: string, files: SiteFile[]): Promise<void> {
+  const fsp = await import("@tauri-apps/plugin-fs");
+  const abs = (path: string) => root + sep + path.replaceAll("/", sep);
+  await fsp.mkdir(root, { recursive: true });
+  for (const dir of new Set(files.map((f) => f.dir))) {
+    if (dir !== "") await fsp.mkdir(abs(dir), { recursive: true });
+  }
+  // mapLimit rejects while sibling writes are still running, so failures are held until it resolves.
+  let failure: { error: unknown } | undefined;
+  await mapLimit(files, PUBLISH_CONCURRENCY, async ({ path, file }) => {
+    if (failure) return;
+    try {
+      // writeFile for text too: the capability grants write_file and not write_text_file.
+      await fsp.writeFile(abs(path), new Uint8Array(await file.readable()));
+    } catch (error) {
+      failure ??= { error };
+    }
+  });
+  if (failure) throw failure.error;
+}
+
+/** Best-effort: a cleanup failure must never mask the deploy outcome. A later publish sweeps the rest. */
+async function removeStaging(dir: string): Promise<void> {
   try {
     const fsp = await import("@tauri-apps/plugin-fs");
     await fsp.remove(dir, { recursive: true });
   } catch {
-    // leaving a temp dir behind is harmless; swallow so success/failure surfaces cleanly.
+    // Deliberately silent: the deploy's own result or error is what the author needs.
+  }
+}
+
+/** Stage `files` in a fresh folder, run `use` on it, and remove the folder however that ends. */
+async function withStagedSite<T>(files: SiteFile[], use: (dir: string) => Promise<T>): Promise<T> {
+  const { appDataDir, join, sep } = await import("@tauri-apps/api/path");
+  const appData = await appDataDir();
+  const name = `archie-deploy-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const root = await join(appData, STAGING_DIR, name);
+  liveStaging.add(name);
+  try {
+    await sweepStaleStaging(appData, sep());
+    await stageSite(root, sep(), files);
+    return await use(root);
+  } finally {
+    await removeStaging(root);
+    liveStaging.delete(name);
   }
 }
 
@@ -109,9 +179,9 @@ async function pushTree(dir: string, target: DeployTarget, token: string): Promi
  */
 export function createDeployFlows(source: DeploySource) {
   /**
-   * Stage the projected library to a temp dir, ensure the repo, pack-push it, and enable Pages — then
+   * Stage the projected library on disk, ensure the repo, pack-push it, and enable Pages — then
    * return the live URL. Phases emit in order `staging → creating-repo → pushing → enabling-pages`. The
-   * temp dir is cleaned up on both success and failure. A Pages-enable failure resolves with
+   * staged copy is removed on both success and failure. A Pages-enable failure resolves with
    * `manualPagesNeeded: true` (the commit already landed) rather than throwing.
    */
   async function deployToPages(
@@ -124,37 +194,35 @@ export function createDeployFlows(source: DeploySource) {
       throw deployError("push", "Publishing to the web is only available in the Archie desktop app.");
     }
 
-    let tempDir: string | undefined;
     try {
-      // 1. staging — project the library, flatten to a path→content map, write it to a fresh temp dir.
+      // 1. staging — project the library, check it against GitHub's limits, copy it to disk.
       onProgress({ phase: "staging" });
       // The destination is knowable BEFORE we stage — `pagesUrlFor` is a pure function of owner+repo —
       // so a first-ever deploy bakes real absolute ids too, not just a repeat one (which would find a
       // remembered URL). This is the whole reason publish stopped baking `archie.demo`.
       const url = pagesUrlFor(target.owner, target.repo);
       const projected = await source.projectSite(url);
-      const files = await collectFiles(await projected.root());
-      assertGitHubAcceptsFiles(files);
-      tempDir = await stageToTempDir(files);
+      const files = await listSite(await projected.root());
+      for (const { path, file } of files) assertGitHubAcceptsSize(path, await file.size());
 
-      // 2. creating-repo — create the repo if absent; 'exists' (422) is fine, we push into it.
-      onProgress({ phase: "creating-repo" });
-      await ensureRepo(target.owner, target.repo, session.token);
+      return await withStagedSite(files, async (dir) => {
+        // 2. creating-repo — create the repo if absent; 'exists' (422) is fine, we push into it.
+        onProgress({ phase: "creating-repo" });
+        await ensureRepo(target.owner, target.repo, session.token);
 
-      // 3. pushing — one pack replaces gh-pages (Q-13).
-      onProgress({ phase: "pushing" });
-      const { commitSha } = await pushTree(tempDir, target, session.token);
+        // 3. pushing — one pack replaces gh-pages (Q-13).
+        onProgress({ phase: "pushing" });
+        const { commitSha } = await pushTree(dir, target, session.token);
 
-      // 4. enabling-pages — best-effort; false means the commit landed but the author enables Pages.
-      onProgress({ phase: "enabling-pages" });
-      const pagesEnabled = await enablePagesFor(target.owner, target.repo, session.token, target.branch);
+        // 4. enabling-pages — best-effort; false means the commit landed but the author enables Pages.
+        onProgress({ phase: "enabling-pages" });
+        const pagesEnabled = await enablePagesFor(target.owner, target.repo, session.token, target.branch);
 
-      rememberTarget(source.library.id, target, url);
-      return pagesEnabled ? { url, commitSha } : { url, commitSha, manualPagesNeeded: true };
+        rememberTarget(source.library.id, target, url);
+        return pagesEnabled ? { url, commitSha } : { url, commitSha, manualPagesNeeded: true };
+      });
     } catch (e) {
       throw toDeployError(e);
-    } finally {
-      if (tempDir) await cleanupTempDir(tempDir);
     }
   }
 

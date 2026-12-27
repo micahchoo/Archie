@@ -1,5 +1,23 @@
 import { describe, it, expect } from "vitest";
-import { assertGitHubAcceptsFiles, GITHUB_MAX_FILE_BYTES, GitHubPublishError } from "./ghpages.js";
+import { assertGitHubAcceptsFiles, assertGitHubAcceptsSize, GITHUB_MAX_FILE_BYTES, GitHubPublishError } from "./ghpages.js";
+
+describe("assertGitHubAcceptsSize", () => {
+  const refusal = (run: () => void): unknown => {
+    try { run(); } catch (e) { return e; }
+    return undefined;
+  };
+
+  it("accepts a file at the limit and refuses the next byte", () => {
+    expect(refusal(() => assertGitHubAcceptsSize("a.mp4", GITHUB_MAX_FILE_BYTES))).toBeUndefined();
+    expect(refusal(() => assertGitHubAcceptsSize("a.mp4", GITHUB_MAX_FILE_BYTES + 1))).toBeInstanceOf(GitHubPublishError);
+  });
+
+  it("gives the same message as the whole-site check", () => {
+    const whole = refusal(() => assertGitHubAcceptsFiles({ "x/a.json": { text: "abcd" } }, 3));
+    expect(whole).toBeInstanceOf(GitHubPublishError);
+    expect(refusal(() => assertGitHubAcceptsSize("x/a.json", 4, 3))).toEqual(whole);
+  });
+});
 
 describe("assertGitHubAcceptsFiles", () => {
   // Four base64 characters carry three bytes.

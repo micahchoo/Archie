@@ -11,7 +11,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   auditCapabilities, bridgeMethods, grantedPermissions, REQUIRED_PERMISSIONS,
-  auditScope, dotPathSegments, scopeWildcardRoots,
+  auditScope, dotPathSegments, scopeWildcardRoots, auditDeploy,
 } from "./tauri-capabilities.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -158,4 +158,46 @@ test("a wildcard-containing path is NOT read as a root (else the requirement reg
     permissions: [{ identifier: "fs:scope", allow: [{ path: "$APPDATA/**" }, { path: "$APPDATA/**/.*/**" }] }],
   });
   assert.deepEqual(roots, ["$APPDATA"]);
+});
+
+// --- DEPLOY audit --------------------------------------------------------------------------------
+// The desktop publish calls plugin-fs itself, so neither audit above looks at it.
+
+const deploySources = () => realSources().filter((s) => s.path.includes("/apps/studio/src/deploy/"));
+const deployText = (text) => [{ path: "deploy.ts", text }];
+const STAGES_IN_APP_DATA = 'const { appDataDir } = await import("@tauri-apps/api/path");\n';
+
+test("the REAL deploy code and the REAL manifest agree", () => {
+  const r = auditDeploy(deploySources(), MANIFEST);
+  assert.deepEqual([r.unmapped, r.missing, r.outOfScope], [[], [], []]);
+  assert.equal(r.ok, true);
+  for (const call of ["mkdir", "writeFile", "remove", "readDir"]) assert.ok(r.calls.includes(call), `missed ${call}()`);
+  assert.deepEqual(r.roots, ["appDataDir"]);
+});
+
+test("THE ACTUAL SHIPPED DEFECT: writeTextFile under the OS temp dir fails on both counts", () => {
+  const r = auditDeploy(deployText(`
+    const { tempDir, join } = await import("@tauri-apps/api/path");
+    const fsp = await import("@tauri-apps/plugin-fs");
+    await fsp.mkdir(await tempDir());
+    await fsp.writeTextFile("x", "y");
+  `), MANIFEST);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing, [{ call: "writeTextFile", permission: "fs:allow-write-text-file" }]);
+  assert.deepEqual(r.outOfScope, [{ root: "tempDir", glob: "$TEMP/**" }]);
+});
+
+test("deploy: destructured calls are read, comments are not, and an unknown call is unmapped", () => {
+  const r = auditDeploy(deployText(`${STAGES_IN_APP_DATA}
+    // fsp.writeTextFile( is discussed here; so is import("@tauri-apps/plugin-fs")
+    const { mkdir, copyFile: copy } = await import("@tauri-apps/plugin-fs");
+  `), MANIFEST);
+  assert.deepEqual(r.calls, ["copyFile", "mkdir"]);
+  assert.deepEqual(r.unmapped, ["copyFile"]);
+  assert.equal(r.ok, false);
+});
+
+test("deploy: an import the audit cannot read, or no fs calls at all, is an ERROR", () => {
+  assert.throws(() => auditDeploy(deployText(`${STAGES_IN_APP_DATA}import { mkdir } from "@tauri-apps/plugin-fs";`), MANIFEST), /cannot read/);
+  assert.throws(() => auditDeploy(deployText("export {};"), MANIFEST), /did the staging code move/);
 });
