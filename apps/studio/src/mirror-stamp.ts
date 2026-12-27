@@ -39,15 +39,16 @@ export async function readMirrorToken(fs: Filesystem): Promise<string | null> {
   }
 }
 
-/** Write the generation token into the bound folder. Best-effort: a backend that can't take a root file
- *  just no-ops (the mirror still works, only external-change detection is skipped). */
-export async function writeMirrorToken(fs: Filesystem, token: string): Promise<void> {
+/** Write the generation token into the bound folder. False = the folder did not take it (a backend without a
+ *  writable root file, or a transient); the mirror itself is unaffected, and the folder keeps its old token. */
+export async function writeMirrorToken(fs: Filesystem, token: string): Promise<boolean> {
   try {
     const file = await (await fs.root()).getFile(MIRROR_STAMP_FILE, { create: true });
     const w = await file.writable();
     await w.write(JSON.stringify({ v: 1, token }));
     await w.close();
+    return true;
   } catch {
-    /* backend without a writable root file (or a transient) — skip; the mirror is unaffected */
+    return false;
   }
 }

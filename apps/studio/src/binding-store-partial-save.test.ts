@@ -45,7 +45,7 @@ describe("zip-sink Save — export options and the partial-save rule", () => {
     const { store, downloadProjectZip } = makeStore();
     await store.saveProject({ name: "field-notes.archie.zip" });
     expect(downloadProjectZip).toHaveBeenCalledWith({ name: "field-notes.archie.zip" });
-    expect(store.binding).toEqual({ kind: "file", name: "field-notes.archie.zip" });
+    expect(store.binding).toMatchObject({ kind: "file", name: "field-notes.archie.zip" });
     store.touch();
     expect(store.dirty).toBe(true);
     await store.saveProject({ name: "field-notes.archie.zip" });
@@ -64,10 +64,10 @@ describe("zip-sink Save — export options and the partial-save rule", () => {
   it("partial save over an EXISTING file binding leaves that binding (and dirty) untouched", async () => {
     const { store } = makeStore();
     await store.saveProject(); // bind: full save under the derived name
-    expect(store.binding).toEqual({ kind: "file", name: "lib.archie.zip" });
+    expect(store.binding).toMatchObject({ kind: "file", name: "lib.archie.zip" });
     store.touch(); // the user-facing dirty flag (touch requires a binding to be dirty against)
     await store.saveProject({ slugs: ["herbal"] });
-    expect(store.binding).toEqual({ kind: "file", name: "lib.archie.zip" }); // still the last FULL save
+    expect(store.binding).toMatchObject({ kind: "file", name: "lib.archie.zip" }); // still the last FULL save
     expect(store.dirty).toBe(true);
   });
 
@@ -75,7 +75,7 @@ describe("zip-sink Save — export options and the partial-save rule", () => {
     const { store, downloadProjectZip } = makeStore();
     await store.saveProject();
     expect(downloadProjectZip).toHaveBeenCalledWith(undefined);
-    expect(store.binding).toEqual({ kind: "file", name: "lib.archie.zip" });
+    expect(store.binding).toMatchObject({ kind: "file", name: "lib.archie.zip" });
     store.touch();
     expect(store.dirty).toBe(true);
     await store.saveProject();

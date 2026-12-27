@@ -351,10 +351,12 @@ describe("the next autosave is a full write when", () => {
     await writeMirrorToken(other, "an earlier session");
     vi.stubGlobal("window", { confirm: () => true, alert: () => {} });
     await w.store.openProjectFolder(); // the same folder again: its next autosave is a first one
-    h.duringWrite = () => { h.picked = other; return w.store.openProjectFolder(); };
+    let opening!: Promise<void>;
+    h.duringWrite = () => { h.picked = other; opening = w.store.openProjectFolder(); }; // it waits for this write
     await w.editTitle("First");
+    await opening;
     expect((await w.editTitle("Second")).reads).toBe(2);
-    expect(w.store.externalChange).toBe(false);
+    expect(w.store.stopped).toBeNull();
   });
 });
 

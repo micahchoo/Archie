@@ -151,11 +151,10 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     pickFolderBinding.mockResolvedValueOnce({ fs: fakeFs, name: "Docs", key: "k" });
     await store.saveProject();
 
-    // That edit must survive the Save (not wiped by a wholesale reset) → the next autosave mirrors it.
-    writeToFolder.mockClear();
-    await store.autosaveToFolder();
-    expect(writeToFolder).toHaveBeenCalledTimes(1);
-    expect([...writeToFolder.mock.calls[0]![1]!.reuse!.reassets]).toEqual(["midflight"]);
+    // That edit must survive the Save (not wiped by a wholesale reset) → an autosave follows and mirrors it.
+    await flush();
+    expect(writeToFolder).toHaveBeenCalledTimes(2);
+    expect([...writeToFolder.mock.calls[1]![1]!.reuse!.reassets]).toEqual(["midflight"]);
   });
 
   it("detects an EXTERNAL folder change before an incremental mirror and pauses instead of overwriting blind (row c)", async () => {
@@ -175,14 +174,14 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     store.markExhibitDirty("p");
     await store.autosaveToFolder();
     expect(writeToFolder).not.toHaveBeenCalled(); // no blind incremental write
-    expect(store.externalChange).toBe(true);
+    expect(store.stopped).toBe("changed");
     expect(store.error).toContain("changed outside Archie");
 
     // Resolution "mine wins": an explicit Save overwrites the folder + re-stamps + clears the block,
     // and the retained dirt is written (the full write covers exhibit "p").
     await store.saveProject();
     expect(writeToFolder).toHaveBeenCalled();
-    expect(store.externalChange).toBe(false);
+    expect(store.stopped).toBeNull();
     expect(store.error).toBeNull();
     expect(stamp.currentToken()).not.toBe("external-writer-token"); // Archie reclaimed the folder
   });

@@ -8,16 +8,30 @@
 import { loadLibrary, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
 import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding } from "./folder-backend.js";
-import { enqueueSave } from "./save-queue.svelte.js";
-import { createGenerationGuard } from "./generation-guard.js";
+import { ReadOnlyTabError, assertMayPersist, enqueueSave, mayPersist } from "./save-queue.svelte.js";
+import { writerFs } from "./writer-only-fs.js";
+import { newMirrorToken, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
 export type LoadedLibrary = Awaited<ReturnType<typeof loadLibrary>>;
 
 /** One object pending orphan cleanup (spike-0002). */
 type RemovedObject = { slug: string; objId: string; assetName?: string };
-/** A cleared snapshot of the incremental dirty-set — passed to the mirror, restored on failure. */
-interface DirtSnapshot { exhibits: Set<string>; reassets: Set<string>; removedExhibits: string[]; removedObjects: RemovedObject[]; library: boolean; }
+/** What this session knows of one bound folder. A new binding gets a new one, so a write that ends late
+ *  speaks only for the folder that it wrote. */
+interface Mirror {
+  fs: Filesystem | null; // cached so autosave doesn't re-acquire each tick; null = acquire it first
+  receipt: FolderReceipt | null; // what the last good write left there; null = the next write is full
+  // Not in the folder yet. Every write rewrites all JSON and HTML, so an edit needs no entry here.
+  reassets: Set<string>; // exhibits whose images must be copied and tiled again
+  removedExhibits: string[]; // directories to delete
+  removedObjects: RemovedObject[]; // objects to prune
+}
+const newMirror = (fs: Filesystem | null): Mirror => ({ fs, receipt: null, reassets: new Set(), removedExhibits: [], removedObjects: [] });
+
+/** Why autosave to the bound folder has stopped, until a click repairs it. `unreachable`: the browser gives no
+ *  access without one. `changed`: the folder may hold work that this library does not. */
+export type FolderStop = "unreachable" | "changed";
 
 export interface BindingDeps {
   /** Flush the CURRENT exhibit's edits to OPFS (App's save()) so a whole-library write is current. */
@@ -42,224 +56,229 @@ export interface BindingDeps {
 export function createBindingStore(deps: BindingDeps) {
   const canFolder = folderSinkSupported();
   const s = $state<{
-    binding: Binding;
+    binding: Binding; // its `saved` is the one answer to "does the bound copy hold every edit?"
     recents: RecentProject[];
-    dirty: boolean; // unsaved-to-disk at the Library scale (distinct from per-exhibit edit dirty)
     busy: boolean; // a Save/Open is in flight (guards overlap + disables chrome)
     error: string | null; // a bound location couldn't be used (lost-binding / failed-save recovery)
-    externalChange: boolean; // the bound folder was written by something other than Archie (Issue 25 row c)
-  }>({ binding: { kind: "unbound" }, recents: [], dirty: false, busy: false, error: null, externalChange: false });
+    stopped: FolderStop | null;
+  }>({ binding: { kind: "unbound" }, recents: [], busy: false, error: null, stopped: null });
 
-  let folderFs: Filesystem | null = null; // cached so autosave doesn't re-acquire each tick
+  let mirror = newMirror(null);
+  let edited = 0; // counts edits, so that a write can tell whether one came in after it read the library
   let autosaving = false;
-  // Folder-mirror generation guard (Issue 25 row c, docs/state/MIRROR.md): the shared
-  // adopt/verify/restamp protocol (generation-guard.ts) owning the opaque token Archie last wrote into
-  // the bound folder. Before an INCREMENTAL mirror the on-disk token is compared to this — a definite
-  // mismatch means an external writer (or a second Archie window) touched the folder, so the mirror
-  // stops instead of blind-overwriting. The baseline is RESET at bind and established only by the first
-  // full write's re-stamp (the first mirror of a session always resyncs, so the pre-existing tree is
-  // never trusted incrementally — see the baseline decision in generation-guard.ts).
-  const guard = createGenerationGuard();
+  let replacing = false; // a replace has begun to change the library in the browser
 
-  /** What to show when Archie REFUSED the folder's library (a newer version saved it), or null. */
+  /** What to show when Archie REFUSED the library (a newer version saved it, or it is empty), or null. */
   const refusalIn = (e: unknown): string | null => (e instanceof NotAnArchieLibraryError ? e.message : null);
-  let mirrorFailure: unknown = null; // the save queue reports only true/false, so the mirror keeps its error here
-  const keepFailure = (e: unknown): never => { mirrorFailure = e; throw e; };
-
-  /** Issue 25 row (d): a WRITE failure means the cached handle may be dead (folder moved/deleted/perm
-   *  revoked). Drop the cache so the next attempt RE-ACQUIRES instead of hitting the same dead handle,
-   *  and surface the one recovery that works — reopen the folder. (A permission-not-yet-granted miss is
-   *  handled separately/quietly; this fires only after an actual write rejection.) */
-  function invalidateFolderOnWriteFailure(): void {
-    folderFs = null;
-    const refusal = refusalIn(mirrorFailure);
-    mirrorFailure = null;
-    if (s.binding.kind === "folder") {
-      s.error = refusal ?? `Couldn't store to "${s.binding.name ?? "the folder"}". If you moved, renamed, or lost access to it, reopen the folder (Open → choose it again) to reconnect — your work is safe in this browser.`;
-    }
-  }
 
   // Issue 25 row (c): the recovery copy when the bound folder was written by something other than Archie.
   const EXTERNAL_CHANGE_MSG =
-    "This folder was changed outside Archie since it was last written (another program, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. Save to overwrite the folder with your current library, or reopen the folder to load its version — your work is safe in this browser either way.";
+    "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. Save to overwrite the folder with your current library, or reopen the folder to load its version — your work is safe in this browser either way.";
 
-  /** Re-stamp the folder with a fresh generation token after a SUCCESSFUL write, recording it as the
-   *  baseline the next incremental mirror checks. An Archie write reclaims the folder, so this also
-   *  clears any prior external-change block. */
-  async function stampMirror(fs: Filesystem): Promise<void> {
-    await guard.restamp(fs); // fresh token on disk + new session baseline (Archie reclaimed the folder)
-    if (s.externalChange) {
-      s.externalChange = false;
-      if (s.error === EXTERNAL_CHANGE_MSG) s.error = null;
-    }
+  /** Store the binding for the next start. Every tab shares this record, so only the writing tab may set it. */
+  function keepBinding() { if (mayPersist()) saveLastBinding(s.binding); }
+  function bind(binding: Binding, fs: Filesystem | null) {
+    mirror = newMirror(fs);
+    s.binding = binding;
+    s.error = null; s.stopped = null;
+    replacing = false;
   }
-  // Incremental folder-mirror state (spike-0002). folderResynced: a FULL publish has landed for this
-  // binding session, so the on-disk tree is complete and the incremental recover-from-manifest path is
-  // safe; the first autosave of a session forces a full resync. The dirty-set below is accumulated by the
-  // studio mutation seams (mark* methods) and drained by autosaveToFolder — cleared on a successful write,
-  // retained on failure so the same scope retries. Non-reactive: the mirror doesn't drive UI.
-  let folderResynced = false;
-  let receipt: FolderReceipt | null = null; // what the last good write left there; null = the next write is full
-  let dEx = new Set<string>(); // edited exhibits. Every write rewrites ALL JSON/HTML; this says one is due
-  let dAssets = new Set<string>(); // subset of dEx also needing the asset/tile byte passes rerun
-  let dRemovedEx: string[] = []; // exhibit slugs to delete from the tree
-  let dRemovedObj: RemovedObject[] = []; // objects to prune
-  let dLibrary = false; // library-global metadata changed — rewrite the always-cheap global projections
-  function resetDirt() { dEx = new Set(); dAssets = new Set(); dRemovedEx = []; dRemovedObj = []; dLibrary = false; }
-  function dirtEmpty(): boolean { return dEx.size === 0 && dAssets.size === 0 && dRemovedEx.length === 0 && dRemovedObj.length === 0 && !dLibrary; }
-  /** Snapshot the WHOLE dirty-set (writes + removals + the library bit) and clear the LIVE sets, so edits
-   *  during the in-flight write accrue fresh. Restored verbatim on a failed write (never drop a save). */
-  function takeDirt(): DirtSnapshot {
-    const snap = { exhibits: dEx, reassets: dAssets, removedExhibits: dRemovedEx, removedObjects: dRemovedObj, library: dLibrary };
-    resetDirt();
-    return snap;
+  /** An edit: the bound copy is behind. Stored at once, or a restart would call it saved. */
+  function touch() {
+    edited += 1;
+    if (!s.binding.saved) return;
+    const { saved: _saved, ...behind } = s.binding;
+    s.binding = behind;
+    keepBinding();
   }
-  function restoreDirt(snap: DirtSnapshot) {
-    for (const x of snap.exhibits) dEx.add(x);
-    for (const x of snap.reassets) dAssets.add(x);
-    dRemovedEx.unshift(...snap.removedExhibits);
-    dRemovedObj.unshift(...snap.removedObjects);
-    if (snap.library) dLibrary = true;
+  /** The one place that calls the bound copy saved. `at` = the edit count when the write read the library.
+   *  `mirrorToken` = the token that the folder holds now. */
+  function settle(at: number, mirrorToken?: string) {
+    const { saved: _saved, mirrorToken: _token, ...place } = s.binding;
+    s.binding = { ...place, ...(edited === at ? { saved: true as const } : {}), ...(mirrorToken !== undefined ? { mirrorToken } : {}) };
+    keepBinding();
   }
-  /** New or no binding: the next mirror must resync and has no generation baseline. */
-  function resetMirror(fs: Filesystem | null) {
-    folderFs = fs;
-    folderResynced = false; receipt = null; resetDirt();
-    guard.reset(); s.externalChange = false;
-  }
-
-  /** Write, and keep the receipt. False = the binding changed while the write ran, so what landed says
-   *  nothing about the folder bound now. */
-  async function writeFolder(fs: Filesystem, plan: FolderWritePlan): Promise<boolean> {
-    const written = await deps.writeToFolder(fs, plan);
-    if (folderFs !== fs) return false;
-    receipt = written.receipt;
-    return true;
-  }
-
-  function rememberBinding() {
-    saveLastBinding(s.binding);
+  function rememberRecent() {
     const rec = recentFromBinding(s.binding, Date.now());
     if (rec) { s.recents = addRecent(s.recents, rec); saveRecents(s.recents); }
   }
-  /** Re-acquire the folder binding's Filesystem (FSA needs a permission gesture; Tauri is direct).
-   *  Null + error if lost / declined. */
-  async function reacquireFolder(): Promise<Filesystem | null> {
-    if (s.binding.kind !== "folder") return null;
-    if (folderFs) return folderFs;
-    const reb = s.binding.handleKey ? await reopenFolderBinding(s.binding.handleKey, s.binding.name ?? "") : null;
-    if (!reb) { s.error = `Couldn't reach "${s.binding.name}". Grant access again, or save as a new library.`; return null; }
-    folderFs = reb.fs;
-    return folderFs;
-  }
 
-  /** Folder autosave-in-place (spike-0002 incremental): mirror the accumulated dirty-set to the bound
-   *  folder after an OPFS save(). Fire-and-forget, guarded against overlap; a permission miss stays quiet
-   *  (expected without a gesture); a WRITE failure lands in saveStatus via the queue (worklist 0.1). The
-   *  first mirror of a session forces a full resync. Later ones rewrite all JSON and HTML, but only the
-   *  images of exhibits whose images changed, so a damaged image waits for the next Save or session. */
-  async function mirrorToFolder(): Promise<void> {
-    // `s.busy` guard: an explicit Save/Open/replace is in flight — it owns the write (or is about to reset
-    // the binding for a resync), so an autosave must not race it or mirror to a folder mid-swap.
-    if (s.binding.kind !== "folder" || autosaving || s.busy) return;
-    autosaving = true;
-    let progressed = false; // a write actually landed → safe to drain any dirt that accrued mid-flight
-    try {
-      const fs = folderFs ?? (s.binding.handleKey ? (await reopenFolderBinding(s.binding.handleKey, s.binding.name ?? ""))?.fs ?? null : null);
-      if (!fs) return;
-      folderFs = fs;
-      if (!folderResynced) {
-        // First mirror of the session → FULL resync: incremental recovery reads the existing manifest,
-        // so the tree must be complete first. A full write flushes all pending write-dirt, but it still
-        // must PRUNE pending removals (a full republish overwrites but never deletes) — pass them along.
-        const snap = takeDirt();
-        let current = false;
-        if (await enqueueSave("folder-mirror", "Folder autosave", async () => { current = await writeFolder(fs, { removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects }).catch(keepFailure); })) {
-          if (!current) return;
-          folderResynced = true; s.dirty = false; progressed = true;
-          await stampMirror(fs); // establish the generation baseline for later incremental checks
-        } else { restoreDirt(snap); invalidateFolderOnWriteFailure(); }
-        return;
-      }
-      if (dirtEmpty()) return; // a redundant trigger — the tree is already current
-      // Issue 25 row (c): before overwriting (and TRUSTING the images of the on-disk
-      // tree), verify the folder is still the one Archie last wrote. A definite token mismatch means an
-      // external writer / a second Archie window touched it — stop and warn instead of mixing versions.
-      // (verify is false with no baseline yet — the pre-first-write tree is never incrementally trusted,
-      // the first mirror always resyncs above.)
-      if (await guard.verify(fs)) {
-        s.externalChange = true;
-        s.error = EXTERNAL_CHANGE_MSG;
-        return; // dirt retained; the user resolves via Save (mine wins) or reopen (theirs wins)
-      }
-      const snap = takeDirt();
-      const plan: FolderWritePlan = { ...(receipt ? { reuse: { receipt, reassets: snap.reassets } } : {}), removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects };
-      let current = false;
-      if (await enqueueSave("folder-mirror", "Folder autosave", async () => { current = await writeFolder(fs, plan).catch(keepFailure); })) {
-        if (!current) return;
-        s.dirty = false; progressed = true;
-        await stampMirror(fs); // re-stamp: this write is now the latest generation
-      } else { restoreDirt(snap); invalidateFolderOnWriteFailure(); } // failed → retry the SAME scope next trigger (never drop a save), but drop the maybe-dead handle
-    } catch { /* not yet reacquirable (FSA permission needs a gesture) — keep dirty; explicit Save asks */ }
-    finally {
-      autosaving = false;
-      // Dirt accrued while the write was in flight turned its own triggers into no-ops (the guard);
-      // drain it now, but ONLY after a successful write (never hot-loop on a persistent failure).
-      if (progressed && !dirtEmpty() && s.binding.kind === "folder") void mirrorToFolder();
+  /** The bound folder's Filesystem, or null when the browser gives no access. `ask` = may prompt for it, which
+   *  only works in a click (FSA; Tauri is direct). */
+  async function reachFolder(ask: boolean): Promise<Filesystem | null> {
+    if (mirror.fs) return mirror.fs;
+    const m = mirror, { handleKey, name = "" } = s.binding;
+    const found = handleKey ? await reopenFolderBinding(handleKey, name, ask) : null;
+    if (m !== mirror) return null;
+    if (!found) {
+      s.stopped = "unreachable";
+      if (ask) s.error = `Couldn't reach "${name}". Grant access again, or save as a new library.`;
+      return null;
     }
+    if (s.stopped === "unreachable") s.stopped = null;
+    return (m.fs = found.fs);
   }
 
-  /** A FULL folder write for the explicit-Save / Save-As paths — rewrites the whole tree AND prunes pending
-   *  removals. Takes the dirty-set snapshot BEFORE the write so edits that accrue DURING the in-flight write
-   *  (s.busy guards the mirror, not the mark* seams) stay live for the next autosave; on success the taken
-   *  snapshot is simply discarded (already written), on failure it is restored so ⌘S can retry. Mirrors
-   *  mirrorToFolder's take/restore contract. Throws on write failure (saveProject's catch surfaces it). */
-  async function fullFolderWrite(fs: Filesystem): Promise<void> {
-    const snap = takeDirt();
+  interface WriteMode {
+    /** Save: write every file. Autosave: leave unchanged images alone, so a damaged one waits for the next
+     *  Save or session. */
+    by: "save" | "autosave";
+    /** Write even over a folder that someone else may have changed. */
+    overwrite?: boolean;
+  }
+  const FOLDER_QUEUE = "folder-mirror", FOLDER_LABEL = "The folder copy";
+  /** The only writer of the bound folder, on one queue key, so an older write cannot finish last. True = the
+   *  folder holds what the library held. False = nothing was written, or the binding is another one by now.
+   *  Throws when a write failed, or when this tab lost the writer role: also in the middle. The token is then
+   *  still the old one, so the tab that writes now completes the folder. */
+  async function writeBound(fs: Filesystem, mode: WriteMode): Promise<boolean> {
+    assertMayPersist();
+    const m = mirror;
+    let wrote = false, failure: unknown; // the save queue reports only true/false
+    const ok = await enqueueSave(FOLDER_QUEUE, FOLDER_LABEL, async () => {
+      try { wrote = await writeNow(m, fs, mode); } catch (e) { failure = e; throw e; }
+    });
+    if (!ok) throw failure;
+    return wrote;
+  }
+  async function writeNow(m: Mirror, anyFs: Filesystem, { by, overwrite = false }: WriteMode): Promise<boolean> {
+    if (m !== mirror) return false;
+    const fs = writerFs(anyFs);
+    if (by === "autosave") {
+      if (s.busy) return false; // a Save writes all of it next, or a replace is about to change the library
+      if (s.binding.saved) return true; // a Save that was ahead in the queue wrote it
+    }
+    if (!overwrite) {
+      // Issue 25 row (c). An unreadable token says nothing. One that is there while we stored none is not ours.
+      const onDisk = await readMirrorToken(fs);
+      if (onDisk !== null && onDisk !== s.binding.mirrorToken) {
+        s.stopped = "changed"; s.error = EXTERNAL_CHANGE_MSG;
+        return false;
+      }
+    }
+    await deps.flushExhibit(); // it can count as an edit, so read the count after it
+    const at = edited;
+    const { reassets, removedExhibits, removedObjects } = m;
+    Object.assign(m, { reassets: new Set(), removedExhibits: [], removedObjects: [] }); // edits during the write collect here
     try {
-      await writeFolder(fs, { removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects });
+      const plan: FolderWritePlan = { ...(by === "autosave" && m.receipt ? { reuse: { receipt: m.receipt, reassets } } : {}), removedExhibits, removedObjects };
+      m.receipt = (await deps.writeToFolder(fs, plan)).receipt;
+      assertMayPersist(); // the writer goes on after an image that it could not store
     } catch (e) {
-      restoreDirt(snap); // Save failed → keep the dirt (incl. removals) for a retry
-      folderFs = null; // Issue 25 row (d): drop the maybe-dead handle so the retry RE-ACQUIRES (saveProject's catch surfaces the error)
+      if (m !== mirror) return false; // the person has left this folder
+      // The next write tries the same again. It acquires the folder first, because the handle may be dead
+      // (Issue 25 row d: moved, deleted, or access taken away).
+      for (const slug of reassets) m.reassets.add(slug);
+      m.removedExhibits.unshift(...removedExhibits);
+      m.removedObjects.unshift(...removedObjects);
+      if (e instanceof ReadOnlyTabError) throw e;
+      m.fs = null;
+      s.error = refusalIn(e) ?? `Couldn't store to "${s.binding.name ?? "the folder"}". If you moved, renamed, or lost access to it, reopen the folder (Open → choose it again) to reconnect — your work is safe in this browser.`;
       throw e;
     }
-    folderResynced = true; // the tree is complete; mid-flight accruals (post-snapshot) remain for the next mirror
-    await stampMirror(fs); // an explicit full write reclaims the folder + clears any external-change block
+    if (m !== mirror) return false;
+    const token = newMirrorToken();
+    const stamped = await writeMirrorToken(fs, token);
+    if (m !== mirror) return false;
+    s.error = null; s.stopped = null;
+    settle(at, stamped ? token : s.binding.mirrorToken);
+    return true;
+  }
+
+  /** Mirror the library to the bound folder, if it is behind (spike-0002). Fire-and-forget; it never prompts.
+   *  A failure shows through `error` and the save queue, a stop through `stopped`. */
+  async function autosave(): Promise<void> {
+    if (s.binding.kind !== "folder" || s.binding.saved || s.stopped === "changed" || autosaving || s.busy || !mayPersist()) return;
+    autosaving = true;
+    let wrote = false;
+    try {
+      const fs = await reachFolder(false);
+      if (fs) wrote = await writeBound(fs, { by: "autosave" });
+    } catch { /* already shown */ }
+    finally {
+      autosaving = false;
+      // Edits during the write could not start one of their own. Only after a good write: a failing folder
+      // must not be tried in a loop.
+      if (wrote) void autosave();
+    }
+  }
+
+  const keepExhibit = (slug: string) => { mirror.removedExhibits = mirror.removedExhibits.filter((x) => x !== slug); };
+
+  /** Tell the person that opening `name` failed, and why. A tab that lost the writer role has its own words. */
+  function replaceFailed(name: string, e: unknown): void {
+    if (e instanceof ReadOnlyTabError) throw e;
+    console.error("Open failed:", e);
+    const reason = (e instanceof Error && e.message ? e.message : "something went wrong").replace(/\.$/, "");
+    if (!replacing) {
+      window.alert(refusalIn(e) ?? `Couldn't read "${name}": ${reason}. Your library was not changed. Try to open it again.`);
+      return;
+    }
+    replacing = false;
+    const paused = s.binding.kind === "folder"
+      ? ` "${s.binding.name}" still has the last saved copy, and Archie has paused autosave to it. Open that folder to go back to its copy, or Save to replace it.`
+      : "";
+    window.alert(`Couldn't open "${name}": ${reason}. Parts of your library in this browser may be missing now.${paused}`);
+  }
+  /** Replace the library in the browser with the one in a folder, and bind to that folder. The caller holds
+   *  `busy`. `tell` shows why the folder holds no library that this Archie can open. */
+  async function openFolder(fb: { fs: Filesystem; name: string; key: string }, words: { notArchie: string; confirm: string }, tell: (message: string) => void): Promise<void> {
+    const token = await readMirrorToken(fb.fs); // before the content: a change after this must show
+    let loaded: LoadedLibrary;
+    try { loaded = await loadLibrary(fb.fs); }
+    catch (e) { tell(refusalIn(e) ?? words.notArchie); return; }
+    if (!window.confirm(words.confirm)) return;
+    // A write to the old folder that still runs would read the library as it changes.
+    await enqueueSave(FOLDER_QUEUE, FOLDER_LABEL, async () => {});
+    try { await deps.replaceProjectFrom(loaded, fb.fs); }
+    catch (e) { replaceFailed(fb.name, e); return; }
+    bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
+    settle(edited, token ?? undefined);
+    rememberRecent();
   }
 
   return {
     // — reactive chrome state (live getters) —
     get binding(): Binding { return s.binding; },
     get recents(): RecentProject[] { return s.recents; },
-    get dirty(): boolean { return s.dirty; },
+    /** The bound copy lacks an edit. Always false while unbound: there is no copy to fall behind. */
+    get dirty(): boolean { return s.binding.kind !== "unbound" && !s.binding.saved; },
     get busy(): boolean { return s.busy; },
     get error(): string | null { return s.error; },
     get canFolder(): boolean { return canFolder; },
-    /** The bound folder was written by something other than Archie since the last save (Issue 25 row c);
-     *  folder autosave is paused until the user Saves (mine wins) or reopens (theirs wins). */
-    get externalChange(): boolean { return s.externalChange; },
+    /** Why folder autosave has stopped, or null. */
+    get stopped(): FolderStop | null { return s.stopped; },
 
-    /** Boot: restore recents + the active-binding DESCRIPTOR (continuity chip). Boot counts as
-     *  in-sync — the next edit marks unsaved (we never auto-reload from disk without a gesture). */
+    /** Boot: restore recents + the active-binding DESCRIPTOR (continuity chip), with what it says of unsaved
+     *  edits. We never auto-reload from disk without a gesture. */
     boot() {
       s.recents = loadRecents();
       s.binding = loadLastBinding();
-      s.dirty = false;
       // Issue 22 (docs/state/TABS.md): adopt another tab's recents write the instant it lands, so this tab
       // never saves its stale boot-time snapshot over a project another tab just opened (lost update).
       subscribeRecents((list) => { s.recents = list; });
     },
-    /** Mark the Library unsaved-to-disk (only meaningful once bound). */
-    touch() { if (s.binding.kind !== "unbound") s.dirty = true; },
+    /** Mark the Library unsaved-to-disk. */
+    touch,
     dismissError() { s.error = null; },
     /** An opened .archie.zip is now this Library's canonical file (the open-zip path). */
     bindToFile(name: string) {
-      resetMirror(null);
-      s.binding = { kind: "file", name };
-      s.error = null;
-      s.dirty = false;
-      rememberBinding();
+      bind({ kind: "file", name }, null);
+      settle(edited);
+      rememberRecent();
     },
+    /** The library in the browser is about to be replaced. Until the new one has its own binding, the bound
+     *  copy may be the only whole one: without its token no autosave writes over it, also after a crash. */
+    beginReplace() {
+      replacing = true;
+      touch();
+      if (s.binding.kind !== "folder") return;
+      const { mirrorToken: _token, ...place } = s.binding;
+      s.binding = place;
+      s.stopped = "changed";
+      keepBinding();
+    },
+    replaceFailed,
 
     /** Save to the bound location; if unbound, establish a binding (Save As). ⌘S / the Save button.
      *  `opts` (zip sinks only) carries the Save dialog's custom file name / exhibit subset. A PARTIAL
@@ -269,40 +288,42 @@ export function createBindingStore(deps: BindingDeps) {
     async saveProject(opts?: { name?: string; slugs?: string[] }) {
       if (s.busy) return;
       s.busy = true; s.error = null;
-      const partial = (opts?.slugs?.length ?? 0) > 0;
+      let wrote = false;
       try {
-        await deps.flushExhibit(); // flush the current exhibit's edits so the published tree is current
-        if (s.binding.kind === "unbound") {
-          if (canFolder) {
+        if (s.binding.kind === "folder") {
+          const overwrite = s.stopped === "changed"; // the person was told, and saves anyway
+          const fs = await reachFolder(true); // first: the browser allows the question only soon after the click
+          if (!fs) return;
+          wrote = await writeBound(fs, { by: "save", overwrite });
+          if (!wrote && s.stopped) return; // `error` says why
+        } else {
+          await deps.flushExhibit(); // flush the current exhibit's edits so the published tree is current
+          if (s.binding.kind === "unbound" && canFolder) {
             const fb = await pickFolderBinding();
             if (!fb) return;
-            folderFs = fb.fs;
-            // Deletions made while unbound were never written to this folder. A same-named entry in it
-            // belongs to the user, so it must not be pruned.
-            dRemovedEx = []; dRemovedObj = [];
-            s.binding = { kind: "folder", name: fb.name, handleKey: fb.key };
-            await fullFolderWrite(fb.fs); // full tree + pruned removals; preserves mid-flight dirt
+            // The new mirror has no removals: what was deleted while unbound was never written to this folder,
+            // so an entry of that name there belongs to the user.
+            bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
+            wrote = await writeBound(fb.fs, { by: "save", overwrite: true });
           } else {
+            const at = edited;
             if (!(await deps.downloadProjectZip(opts))) return; // declined the large-library zip → stay unsaved
-            if (partial) return; // a subset copy is not this project's save file — stay unbound + dirty
-            s.binding = { kind: "file", name: opts?.name?.trim() || deps.zipName() };
+            if ((opts?.slugs?.length ?? 0) > 0) return; // a subset copy is not this project's save file
+            s.binding = { kind: "file", name: opts?.name?.trim() || s.binding.name || deps.zipName() };
+            settle(at);
+            wrote = true;
           }
-        } else if (s.binding.kind === "folder") {
-          const fs = await reacquireFolder();
-          if (!fs) return;
-          await fullFolderWrite(fs); // full tree + pruned removals; preserves mid-flight dirt
-        } else {
-          if (!(await deps.downloadProjectZip(opts))) return; // declined the large-library zip → stay unsaved
-          if (partial) return; // as above: the bound file still holds the last FULL save
-          if (opts?.name?.trim()) s.binding = { kind: "file", name: opts.name.trim() }; // renamed → the new file is the binding
         }
-        s.dirty = false;
-        rememberBinding();
+        if (!wrote) throw new Error("the folder was not written");
+        rememberRecent();
       } catch (err) {
         // Worklist 0.1: a failed ⌘S/Save must be loud — the recovery card renders this.
         console.error("Save failed:", err);
-        s.error = refusalIn(err) ?? "Couldn't save your library. Try again, or save it as a new copy to be safe.";
-      } finally { s.busy = false; }
+        s.error ??= err instanceof ReadOnlyTabError ? err.message : "Couldn't save your library. Try again, or save it as a new copy to be safe.";
+      } finally {
+        s.busy = false;
+        if (wrote) void autosave(); // edits that came in during the write
+      }
     },
 
     /** Open a folder as the project: pick → loadLibrary ← FolderBinding.fs (FSA or Tauri) → replace OPFS project. */
@@ -312,15 +333,7 @@ export function createBindingStore(deps: BindingDeps) {
       if (!fb) return;
       s.busy = true; s.error = null;
       try {
-        let loaded: LoadedLibrary;
-        try { loaded = await loadLibrary(fb.fs); }
-        catch (e) { window.alert(refusalIn(e) ?? "That folder isn't an Archie library."); return; }
-        if (loaded.library.exhibits.length === 0) { window.alert("That folder has no exhibits."); return; }
-        if (!window.confirm("Open this folder as your library? Your current library will be replaced.")) return;
-        await deps.replaceProjectFrom(loaded, fb.fs);
-        resetMirror(fb.fs);
-        s.binding = { kind: "folder", name: fb.name, handleKey: fb.key };
-        s.dirty = false; rememberBinding();
+        await openFolder(fb, { notArchie: "That folder isn't an Archie library.", confirm: "Open this folder as your library? Your current library will be replaced." }, (m) => window.alert(m));
       } finally { s.busy = false; }
     },
 
@@ -331,20 +344,15 @@ export function createBindingStore(deps: BindingDeps) {
       if (!(r.kind === "folder" && r.reopenable)) { fallbackToPicker(); return; }
       s.busy = true; s.error = null;
       try {
-        const reb = await reopenFolderBinding(r.id, r.name);
+        const reb = await reopenFolderBinding(r.id, r.name, true);
         if (!reb) { s.error = `Couldn't reopen "${r.name}" — grant access again to reconnect it.`; return; }
-        let loaded: LoadedLibrary;
-        try { loaded = await loadLibrary(reb.fs); }
-        catch (e) { s.error = refusalIn(e) ?? `"${r.name}" is no longer an Archie library.`; return; }
-        if (!window.confirm(`Open "${r.name}"? Your current library will be replaced.`)) return;
-        await deps.replaceProjectFrom(loaded, reb.fs);
-        resetMirror(reb.fs);
-        s.binding = { kind: "folder", name: reb.name, handleKey: r.id };
-        s.dirty = false; rememberBinding();
+        await openFolder(reb, { notArchie: `"${r.name}" is no longer an Archie library.`, confirm: `Open "${r.name}"? Your current library will be replaced.` }, (m) => { s.error = m; });
       } finally { s.busy = false; }
     },
 
+    /** Not for the folder bound now: the binding needs the stored handle. */
     forgetRecent(r: RecentProject) {
+      if (r.id === s.binding.handleKey) return;
       s.recents = removeRecent(s.recents, r.id);
       saveRecents(s.recents);
       if (r.kind === "folder") void forgetFolderBinding(r.id);
@@ -353,35 +361,33 @@ export function createBindingStore(deps: BindingDeps) {
     /** Detach from disk → back to this-browser-only. Keeps the OPFS working copy (Close ≠ delete). */
     closeProject() {
       if (s.binding.kind === "folder" && s.binding.handleKey) void forgetFolderBinding(s.binding.handleKey);
-      resetMirror(null);
-      s.binding = { kind: "unbound" };
-      s.error = null; s.dirty = false;
-      saveLastBinding(s.binding);
+      bind({ kind: "unbound" }, null);
+      keepBinding();
     },
 
-    autosaveToFolder: mirrorToFolder,
+    autosaveToFolder: autosave,
 
-    // — incremental dirty-set seams (spike-0002): the studio mutation sites tag what changed; the next
-    //   autosaveToFolder drains it. A slug in `reassets` reruns the expensive asset-copy + DZI-tiling
+    // — incremental dirty-set seams (spike-0002): the studio mutation sites tag what changed; the next folder
+    //   write drains it. Each is also an edit. A slug in `reassets` reruns the expensive asset-copy + DZI-tiling
     //   passes. Any other mark only says a write is due: that write rewrites all JSON and HTML. So a change
     //   to an image's BYTES must mark its assets, or the folder keeps the old image until the next Save. —
     // Re-marking a slug for WRITING cancels any pending EXHIBIT removal of it (a remove-then-recreate in one
-    // drain must not both write and delete the exhibit) — the inverse of markExhibitRemoved's dEx.delete.
-    // dRemovedObj is not purged here: object ids are minted fresh (mintObjectId, ADR-0026), so a re-add never
+    // drain must not both write and delete the exhibit).
+    // removedObjects is not purged here: object ids are minted fresh (mintObjectId, ADR-0026), so a re-add never
     // reuses a removed id, and a re-add marks the exhibit's assets, so the prune is followed by a new copy. A
     // removed object's file can still be a remaining object's file; `writeToFolder` checks for that.
     /** A note edit / exhibit-metadata edit — a write is due, with no byte passes. */
-    markExhibitDirty(slug: string) { dEx.add(slug); dRemovedEx = dRemovedEx.filter((x) => x !== slug); },
+    markExhibitDirty(slug: string) { touch(); keepExhibit(slug); },
     /** An object added / an asset changed — also rerun that exhibit's asset-copy + tiling byte passes. */
-    markAssetsDirty(slug: string) { dEx.add(slug); dAssets.add(slug); dRemovedEx = dRemovedEx.filter((x) => x !== slug); },
+    markAssetsDirty(slug: string) { touch(); keepExhibit(slug); mirror.reassets.add(slug); },
     /** An object removed — rewrite the exhibit's manifest AND prune the object's orphaned tree files. */
     markObjectRemoved(slug: string, objId: string, assetName?: string) {
-      dEx.add(slug);
-      dRemovedObj.push({ slug, objId, ...(assetName !== undefined ? { assetName } : {}) });
+      touch();
+      mirror.removedObjects.push({ slug, objId, ...(assetName !== undefined ? { assetName } : {}) });
     },
-    /** An exhibit removed — drop it from the rewrite set and prune its whole `{slug}/` directory. */
-    markExhibitRemoved(slug: string) { dEx.delete(slug); dAssets.delete(slug); dRemovedEx.push(slug); },
-    /** Library-global metadata (title / rights) changed — rewrite only the cheap global projections. */
-    markLibraryDirty() { dLibrary = true; },
+    /** An exhibit removed — prune its whole `{slug}/` directory. */
+    markExhibitRemoved(slug: string) { touch(); mirror.reassets.delete(slug); mirror.removedExhibits.push(slug); },
+    /** Library-global metadata (title / rights) changed. */
+    markLibraryDirty: touch,
   };
 }

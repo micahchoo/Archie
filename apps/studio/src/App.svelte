@@ -502,6 +502,7 @@
     navReady = true;
     await applyPlace(isTauri() ? savedLastPlace : parsePlace(location.hash), "replace");
     if (takeOver === "promoted" && writerLock.canWrite) fallbackNotice ??= PROMOTED_NOTICE;
+    void bnd.autosaveToFolder(); // edits that the last page stored and did not mirror
   });
 
   // Open an exhibit: load its per-exhibit annotation log (seed the sample if empty) and land on its
@@ -1096,7 +1097,7 @@
   // Open a .archie.zip then bind to it (the zip is now this Library's canonical file) — App keeps the
   // binding-chip update on its side (the flow stays binding-agnostic).
   async function openZipFile(file: File) {
-    const r = await flows.openZip(file);
+    const r = await flows.openZip(file).catch((e: unknown) => { bnd.replaceFailed(file.name, e); return null; });
     if (r) {
       bnd.bindToFile(file.name);
       // Lazy identity trigger (Archie-2bf1): a colleague's copy just landed — if it carries notes
@@ -1861,7 +1862,7 @@
     // ingest-flows' bulk imports already move the epoch (they go through the session) — resync keeps
     // its "refresh after a bulk note import" contract without a second invalidation idiom.
     bump: resync,
-    releaseExhibit: () => sess.releaseForReplace(),
+    releaseExhibit: () => { bnd.beginReplace(); return sess.releaseForReplace(); },
     finishReplace: () => { sess.forgetCurrent(); structure.reset(); vs.currentSlug = lib.meta.exhibits[0]!.slug; vs.view = "library"; pendingNotes = []; void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); }, // destructive replace wipes the old project's pending sidecar + the structure session's cached logs (the merged/imported logs are on disk — Archie-2a9a)
     confirmReplace: (msg) => window.confirm(msg),
     alert: (msg) => window.alert(msg),
@@ -2015,7 +2016,7 @@
      (optional prop — silent under-report if omitted, save-reviewer contract). -->
 {#snippet safetyState()}
   <SafetyState example={isTemplate(vs.currentSlug)} destination={bindingLocationLabel(bnd.binding, isTauri())} readOnly={tabReadOnly} sessDirty={sess.storeReady && sess.dirty} saveHealth={saveStatus.health}
-    bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error}
+    bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error} bindingStopped={bnd.stopped}
     hasRealWork={safetyHasRealWork} onflush={requestSave} />
 {/snippet}
 {#if vs.view === "library"}
@@ -2053,6 +2054,7 @@
     bindingDirty={bnd.dirty}
     bindingBusy={bnd.busy}
     bindingError={bnd.error}
+    bindingStopped={bnd.stopped}
     recents={bnd.recents}
     onsave={requestSave}
     onopenproject={openProject}

@@ -21,6 +21,10 @@ export interface Binding {
   /** Opaque key into the browser handle store (IndexedDB) for re-opening across sessions.
    *  Absent when unbound, or when the browser lacks FSA (zip-as-file recents = re-pick hints). */
   handleKey?: string;
+  /** The bound copy holds every edit. Absent = it does not, or that is not known. */
+  saved?: true;
+  /** The token that Archie last wrote into the bound folder. Another one there = someone else wrote it. */
+  mirrorToken?: string;
 }
 
 /** A remembered project the user can return to (metadata, not content). Persisted in

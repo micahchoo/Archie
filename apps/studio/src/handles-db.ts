@@ -52,8 +52,15 @@ export async function deleteHandle(key: string): Promise<void> {
 export type PermState = "granted" | "denied" | "prompt";
 
 type WithPermission = FileSystemHandle & {
+  queryPermission?(o: { mode: string }): Promise<PermState>;
   requestPermission?(o: { mode: string }): Promise<PermState>;
 };
+
+/** The permission that a stored handle has now. Never prompts, so it is safe outside a user gesture. */
+export async function queryPermission(handle: FileSystemHandle): Promise<PermState> {
+  try { return (await (handle as WithPermission).queryPermission?.({ mode: "readwrite" })) ?? "prompt"; }
+  catch { return "denied"; }
+}
 
 /** Re-request permission for a stored handle — MUST be called from a user gesture. "denied" if refused. */
 export async function requestPermission(handle: FileSystemHandle): Promise<PermState> {
