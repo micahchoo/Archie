@@ -7,19 +7,12 @@ import {
   publishLibrary, sectionKey, type Filesystem, type FsDirectory, type Library, type SectionLog,
 } from "@render/core";
 
-const h = vi.hoisted(() => ({ root: null as null | MemoryFilesystem }));
-vi.mock("./resident-store.js", async () => ({
-  residentRootFs: async () => h.root,
-  residentProjectAtRoot: () => false,
-  residentProjectDir: async () => (h.root ? (await h.root.root()).getDirectory("archie-demo-project", { create: true }) : null),
-  residentExternallyChanged: async () => false,
-  restampResident: async () => {},
-}));
-
 import { createIngestFlows } from "./ingest-flows.js";
 import { replaceCtx } from "./fake-ingest-context.js";
 import { publishDeps } from "./fake-publish-deps.js";
 import { createPublishFlows } from "./publish-flows.svelte.js";
+import { forgetLibraryForTests } from "./open-library.js";
+import { stubStore } from "./stub-store.js";
 import { loadLibraryMeta, openExhibitAnnotationsDir, saveLibraryMeta } from "./store.js";
 
 const alice = asClientId("alice");
@@ -37,6 +30,7 @@ const folderWithHistory = async () => {
   await publishLibrary(folder, library, () => [], { getStructure: history });
   return folder;
 };
+let store: MemoryFilesystem;
 const files = async (fs: Filesystem) => collectFiles(await fs.root());
 const tear = async (fs: Filesystem, id: string) => {
   let dir = await fs.root();
@@ -60,9 +54,11 @@ function failsOnce(fs: Filesystem, path: string): Filesystem {
 const saveInto = (folder: Filesystem) => createPublishFlows(publishDeps(() => library)).writeToFolder(folder);
 
 beforeEach(() => {
-  h.root = new MemoryFilesystem();
+  store = new MemoryFilesystem();
+  stubStore(store);
+  forgetLibraryForTests();
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  return () => { vi.restoreAllMocks(); };
+  return () => { vi.unstubAllGlobals(); vi.restoreAllMocks(); };
 });
 
 describe("a read of the folder's section history fails while the folder is opened", () => {
@@ -72,7 +68,6 @@ describe("a read of the folder's section history fails while the folder is opene
     ["history/", HISTORY],
     ["one page", `${HISTORY}/s1.json`],
   ])("%s: the open is refused, and both libraries are as they were", async (_name, path) => {
-    // Two exhibits: the open one can be taken back from memory, the other is only in the store.
     const old = ["first", "second"].map((slug) => ({ id: slug, slug, title: slug, objects: [] }));
     for (const { slug } of old) {
       const s = new AnnotationSession(alice);
@@ -84,7 +79,7 @@ describe("a read of the folder's section history fails while the folder is opene
     ctx.lib.meta.exhibits = old as never;
     const setMeta = vi.spyOn(ctx.lib, "setMeta"), finish = vi.spyOn(ctx, "finishReplace");
     const folder = await folderWithHistory();
-    const storeBefore = await files(h.root!), folderBefore = await files(folder);
+    const storeBefore = await files(store), folderBefore = await files(folder);
     const loaded = await loadLibrary(folder);
 
     const flaky = failsOnce(folder, path);
@@ -93,7 +88,7 @@ describe("a read of the folder's section history fails while the folder is opene
     expect(setMeta).not.toHaveBeenCalled();
     expect(finish).not.toHaveBeenCalled();
     expect((await loadLibraryMeta())!.title).toBe("Old library");
-    expect(await files(h.root!)).toEqual(storeBefore);
+    expect(await files(store)).toEqual(storeBefore);
     expect(await files(folder)).toEqual(folderBefore);
 
     // The disk answers now: the same open works, and a save keeps the history.
@@ -113,7 +108,7 @@ describe("the folder save after an open that could not take the whole history", 
   };
 
   it("no storage in this browser: all of it stays", async () => {
-    h.root = null;
+    vi.stubGlobal("navigator", {});
     expect(Object.fromEntries(await historyAfterSave(await folderWithHistory()))).toEqual({ "index.json": true, "s1.json": true, "s2.json": true });
   });
 

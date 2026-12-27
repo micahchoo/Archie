@@ -27,7 +27,7 @@ function markOf(text: string): string {
   return [text.length, a >>> 0, b >>> 0].map((n) => n.toString(36)).join(".");
 }
 
-/** library.json was read. Null: there is none, or it is about to be replaced, so nothing may be parked over it. */
+/** library.json was read. Null: there is none, so nothing may be parked over it. */
 export function libraryIsStored(text: string | null): void {
   stored = text === null ? null : markOf(text);
 }

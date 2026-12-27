@@ -39,7 +39,7 @@ import { isLegacyObjectId, composeLegacyObjectId } from "../object-id.js";
 import { remapArchieRefs, type LinkTarget } from "../link/link.js";
 import { objIdFromCanvasId } from "../iiif/manifest.js";
 import { WORKING_PROJECT } from "../publish/working.js";
-import { NotAnArchieLibraryError } from "../publish/marker.js";
+import { ID_SCHEME_MARKER_FILE, newerArchie, openLibraryDir } from "../publish/library-dir.js";
 import { writeJson } from "../spine/page-store.js";
 import { copyDir } from "../fs/copy-tree.js";
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
@@ -48,9 +48,7 @@ import type { CarryDisposition } from "../model/carry.js";
 /** The legacy exhibit-local object-id scheme — the state of a library with no `id-scheme.json` marker. */
 export const LEGACY_ID_SCHEME = 1;
 /** The library-global composed object-id scheme this engine migrates TO. */
-export const CURRENT_ID_SCHEME = 2;
-/** The commit-point marker file (written LAST): its `idScheme` field records the store's scheme. */
-export const ID_SCHEME_MARKER_FILE = "id-scheme.json";
+export const CURRENT_ID_SCHEME = 2; // 3 is taken: publish/library-dir.ts
 /** The verbatim pre-migration snapshot directory (kept until the user deletes it). */
 export const PRE_MIGRATION_DIR = "pre-migration";
 /** The snapshot's COMPLETION sentinel, written LAST inside `pre-migration/` — the copy's commit point.
@@ -134,7 +132,7 @@ const zeroCounts = (): RewriteCounts => ({ libraryObjects: 0, librarySectionObje
  *  triggers do not call this (the engine gates itself); tests use it to check the commit point. */
 export async function readIdScheme(fs: Filesystem, opts: MigrateIdsOptions = {}): Promise<number> {
   try {
-    return await readSchemeFrom(await openProjectDir(fs, opts));
+    return await readSchemeFrom((await openLibraryDir(await openProjectDir(fs, opts))).dir);
   } catch {
     return LEGACY_ID_SCHEME; // no project dir at all
   }
@@ -168,14 +166,11 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   } catch {
     return passThrough(LEGACY_ID_SCHEME); // no working store here — nothing to migrate
   }
+  projectDir = (await openLibraryDir(projectDir)).dir; // throws when the library is there and cannot be reached
 
   // Before library.json: a newer Archie may store it in a form that this version cannot read.
   const fromScheme = await readSchemeFrom(projectDir);
-  if (fromScheme > CURRENT_ID_SCHEME) {
-    throw new NotAnArchieLibraryError(
-      "A newer version of Archie saved this library, so this version did not open it. Nothing was changed. Update Archie, or reload the page.",
-    );
-  }
+  if (fromScheme > CURRENT_ID_SCHEME) throw newerArchie();
 
   if (opts.checkOnly) return passThrough(fromScheme);
 

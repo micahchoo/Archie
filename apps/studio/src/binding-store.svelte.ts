@@ -5,10 +5,11 @@
 // The disk primitives are injected (publish-flows.svelte.ts, ingest-flows.ts).
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts): the $state container is never
 // reassigned, so getters stay live across the module boundary.
-import { loadLibrary, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
+import { isNotFound, loadLibrary, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
 import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding } from "./folder-backend.js";
-import { ReadOnlyTabError, assertMayPersist, enqueueSave, mayPersist } from "./save-queue.svelte.js";
+import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, mayPersist } from "./save-queue.svelte.js";
+import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
 import { newMirrorToken, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
@@ -45,10 +46,10 @@ export interface BindingDeps {
    *  `opts` = the Save dialog's custom name / exhibit subset (ZipExportFields); absent = bound
    *  name, whole library — what the automatic safety flushes always pass. */
   downloadProjectZip: (opts?: { name?: string; slugs?: string[] }) => Promise<boolean>;
-  /** Replace the OPFS project from a loaded library (the shared open-zip/open-folder body).
-   *  `srcFs` is the SOURCE tree it was loaded from — the flag-ON structure-log merge (Archie-2a9a)
-   *  re-reads `{slug}/structure/history/` pages from it (they are not part of LoadedLibrary). */
-  replaceProjectFrom: (loaded: LoadedLibrary, srcFs?: Filesystem) => Promise<void>;
+  /** Put a loaded library in the place of the stored one, or throw and change nothing. `srcFs` is the tree it
+   *  was loaded from. It detaches this store from the bound copy (`closeProject`), which is of the old library.
+   *  Resolves to the media files that the source could not give. */
+  replaceProjectFrom: (loaded: LoadedLibrary, srcFs?: Filesystem) => Promise<{ missing: string[] }>;
   /** The zip-binding display name to establish on a fresh non-Chromium Save As. */
   zipName: () => string;
 }
@@ -66,22 +67,31 @@ export function createBindingStore(deps: BindingDeps) {
   let mirror = newMirror(null);
   let edited = 0; // counts edits, so that a write can tell whether one came in after it read the library
   let autosaving = false;
-  let replacing = false; // a replace has begun to change the library in the browser
 
   /** What to show when Archie REFUSED the library (a newer version saved it, or it is empty), or null. */
   const refusalIn = (e: unknown): string | null => (e instanceof NotAnArchieLibraryError ? e.message : null);
 
   // Issue 25 row (c): the recovery copy when the bound folder was written by something other than Archie.
   const EXTERNAL_CHANGE_MSG =
-    "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. Save to overwrite the folder with your current library, or reopen the folder to load its version — your work is safe in this browser either way.";
+    "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. Save to overwrite the folder with your current library. Or open the folder again to load its version, which replaces your library in this browser.";
 
   /** Store the binding for the next start. Every tab shares this record, so only the writing tab may set it. */
-  function keepBinding() { if (mayPersist()) saveLastBinding(s.binding); }
+  function keepBinding() {
+    if (!mayPersist()) return;
+    const library = openLibraryId();
+    saveLastBinding(library === null ? s.binding : { ...s.binding, library });
+  }
   function bind(binding: Binding, fs: Filesystem | null) {
     mirror = newMirror(fs);
     s.binding = binding;
     s.error = null; s.stopped = null;
-    replacing = false;
+  }
+  /** Back to this browser only. The folder's stored handle stays while Recents offers the folder. */
+  function detach() {
+    const { kind, handleKey } = s.binding;
+    if (kind === "folder" && handleKey && !s.recents.some((r) => r.id === handleKey)) void forgetFolderBinding(handleKey);
+    bind({ kind: "unbound" }, null);
+    keepBinding();
   }
   /** An edit: the bound copy is behind. Stored at once, or a restart would call it saved. */
   function touch() {
@@ -126,7 +136,7 @@ export function createBindingStore(deps: BindingDeps) {
     /** Write even over a folder that someone else may have changed. */
     overwrite?: boolean;
   }
-  const FOLDER_QUEUE = "folder-mirror", FOLDER_LABEL = "The folder copy";
+  const FOLDER_LABEL = "The folder copy";
   /** The only writer of the bound folder, on one queue key, so an older write cannot finish last. True = the
    *  folder holds what the library held. False = nothing was written, or the binding is another one by now.
    *  Throws when a write failed, or when this tab lost the writer role: also in the middle. The token is then
@@ -173,7 +183,7 @@ export function createBindingStore(deps: BindingDeps) {
       m.removedObjects.unshift(...removedObjects);
       if (e instanceof ReadOnlyTabError) throw e;
       m.fs = null;
-      s.error = refusalIn(e) ?? `Couldn't store to "${s.binding.name ?? "the folder"}". If you moved, renamed, or lost access to it, reopen the folder (Open → choose it again) to reconnect — your work is safe in this browser.`;
+      s.error = refusalIn(e) ?? `Couldn't store to "${s.binding.name ?? "the folder"}". Your work is safe in this browser. Save again: the browser may then ask for access to the folder. If you moved or renamed it, choose “Save as a new library”.`;
       throw e;
     }
     if (m !== mirror) return false;
@@ -209,29 +219,32 @@ export function createBindingStore(deps: BindingDeps) {
   function replaceFailed(name: string, e: unknown): void {
     if (e instanceof ReadOnlyTabError) throw e;
     console.error("Open failed:", e);
-    const reason = (e instanceof Error && e.message ? e.message : "something went wrong").replace(/\.$/, "");
-    if (!replacing) {
-      window.alert(refusalIn(e) ?? `Couldn't read "${name}": ${reason}. Your library was not changed. Try to open it again.`);
-      return;
-    }
-    replacing = false;
-    const paused = s.binding.kind === "folder"
-      ? ` "${s.binding.name}" still has the last saved copy, and Archie has paused autosave to it. Open that folder to go back to its copy, or Save to replace it.`
-      : "";
-    window.alert(`Couldn't open "${name}": ${reason}. Parts of your library in this browser may be missing now.${paused}`);
+    const reason = (typeof e === "string" ? e : e instanceof Error && e.message ? e.message : "something went wrong").replace(/\.$/, "");
+    window.alert(refusalIn(e) ?? `Couldn't open "${name}": ${reason}. Your library was not changed. Try to open it again.`);
+  }
+  /** Tell the person that `name` was opened without some of its media, and that it is not bound for that reason. */
+  function openedWithGaps(name: string, count: number): void {
+    const [files, are] = count === 1 ? ["1 media file", "is"] : [`${count} media files`, "are"];
+    window.alert(`Opened "${name}", but ${files} in it couldn't be read and ${are} missing here. Archie has not linked this library to "${name}", so that Save cannot replace what is there. To try again, open it again.`);
   }
   /** Replace the library in the browser with the one in a folder, and bind to that folder. The caller holds
    *  `busy`. `tell` shows why the folder holds no library that this Archie can open. */
   async function openFolder(fb: { fs: Filesystem; name: string; key: string }, words: { notArchie: string; confirm: string }, tell: (message: string) => void): Promise<void> {
+    await enqueueSave(FOLDER_QUEUE, FOLDER_LABEL, async () => {}); // a write that still runs may be to this very folder
     const token = await readMirrorToken(fb.fs); // before the content: a change after this must show
     let loaded: LoadedLibrary;
     try { loaded = await loadLibrary(fb.fs); }
-    catch (e) { tell(refusalIn(e) ?? words.notArchie); return; }
+    catch (e) {
+      // A disk that did not answer says nothing about what the folder holds. (A desktop file error is a string.)
+      if (!isNotFound(e) && (e instanceof DOMException || typeof e === "string")) replaceFailed(fb.name, e);
+      else tell(refusalIn(e) ?? words.notArchie);
+      return;
+    }
     if (!window.confirm(words.confirm)) return;
-    // A write to the old folder that still runs would read the library as it changes.
-    await enqueueSave(FOLDER_QUEUE, FOLDER_LABEL, async () => {});
-    try { await deps.replaceProjectFrom(loaded, fb.fs); }
+    let missing: string[];
+    try { ({ missing } = await deps.replaceProjectFrom(loaded, fb.fs)); }
     catch (e) { replaceFailed(fb.name, e); return; }
+    if (missing.length > 0) { openedWithGaps(fb.name, missing.length); return; }
     bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
     settle(edited, token ?? undefined);
     rememberRecent();
@@ -253,7 +266,10 @@ export function createBindingStore(deps: BindingDeps) {
      *  edits. We never auto-reload from disk without a gesture. */
     boot() {
       s.recents = loadRecents();
-      s.binding = loadLastBinding();
+      // A page can die between a change of library and the binding of the new one. The binding is then of a
+      // library that is gone, and autosave would write this one over its only copy.
+      const last = loadLastBinding();
+      s.binding = (last.library ?? null) === openLibraryId() ? last : { kind: "unbound" };
       // Issue 22 (docs/state/TABS.md): adopt another tab's recents write the instant it lands, so this tab
       // never saves its stale boot-time snapshot over a project another tab just opened (lost update).
       subscribeRecents((list) => { s.recents = list; });
@@ -267,18 +283,8 @@ export function createBindingStore(deps: BindingDeps) {
       settle(edited);
       rememberRecent();
     },
-    /** The library in the browser is about to be replaced. Until the new one has its own binding, the bound
-     *  copy may be the only whole one: without its token no autosave writes over it, also after a crash. */
-    beginReplace() {
-      replacing = true;
-      touch();
-      if (s.binding.kind !== "folder") return;
-      const { mirrorToken: _token, ...place } = s.binding;
-      s.binding = place;
-      s.stopped = "changed";
-      keepBinding();
-    },
     replaceFailed,
+    openedWithGaps,
 
     /** Save to the bound location; if unbound, establish a binding (Save As). ⌘S / the Save button.
      *  `opts` (zip sinks only) carries the Save dialog's custom file name / exhibit subset. A PARTIAL
@@ -334,7 +340,7 @@ export function createBindingStore(deps: BindingDeps) {
       s.busy = true; s.error = null;
       try {
         await openFolder(fb, { notArchie: "That folder isn't an Archie library.", confirm: "Open this folder as your library? Your current library will be replaced." }, (m) => window.alert(m));
-      } finally { s.busy = false; }
+      } finally { s.busy = false; void autosave(); } // edits that came in while the present library stayed
     },
 
     /** Re-open a remembered project. Folder + reopenable → re-acquire its stored handle; else the caller
@@ -347,7 +353,7 @@ export function createBindingStore(deps: BindingDeps) {
         const reb = await reopenFolderBinding(r.id, r.name, true);
         if (!reb) { s.error = `Couldn't reopen "${r.name}" — grant access again to reconnect it.`; return; }
         await openFolder(reb, { notArchie: `"${r.name}" is no longer an Archie library.`, confirm: `Open "${r.name}"? Your current library will be replaced.` }, (m) => { s.error = m; });
-      } finally { s.busy = false; }
+      } finally { s.busy = false; void autosave(); } // edits that came in while the present library stayed
     },
 
     /** Not for the folder bound now: the binding needs the stored handle. */
@@ -359,11 +365,7 @@ export function createBindingStore(deps: BindingDeps) {
     },
 
     /** Detach from disk → back to this-browser-only. Keeps the OPFS working copy (Close ≠ delete). */
-    closeProject() {
-      if (s.binding.kind === "folder" && s.binding.handleKey) void forgetFolderBinding(s.binding.handleKey);
-      bind({ kind: "unbound" }, null);
-      keepBinding();
-    },
+    closeProject: detach,
 
     autosaveToFolder: autosave,
 

@@ -26,6 +26,7 @@ function handleFor(node: DirNode): unknown {
       }
       return handleFor(child);
     },
+    getFileHandle: async (name: string) => { throw new DOMException(name, "NotFoundError"); },
     removeEntry: async (name: string) => {
       const refusal = refusals.shift();
       if (refusal) throw new DOMException(name, refusal);

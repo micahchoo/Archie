@@ -140,8 +140,8 @@ export interface PublishOptions {
    * Provide the SECTION REV-LOG for an exhibit at publish time (Archie-aef4 — the collab exchange
    * leg). When it returns a non-empty log, the exhibit's tree carries
    * `{slug}/structure/history/{localId}.json` + `history/index.json` — written by `writeStructure`
-   * (pages first, index LAST), the EXACT layout the zip/folder import merge
-   * (`mergeImportedStructure` → `readStructureReport`) reads, so publish → exchange → import is a
+   * (pages first, index LAST), the EXACT layout that opening a
+   * zip or folder (`readStructureReport`) reads, so publish → exchange → import is a
    * real round trip. Absent callback, `null` or empty log → NO `structure/` dir is written and the
    * published tree stays byte-identical to the pre-structure output (the no-log compatibility pin).
    *
@@ -896,8 +896,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     await writeJson(histDir, "index.json", index);
 
     // Structure rev-log sidecar (Archie-aef4): {slug}/structure/history/ beside the annotation
-    // history — the exchange leg that makes the import merge (mergeImportedStructure) reachable
-    // from an Archie-produced zip/folder. Same writer the studio store uses (writeStructure:
+    // history — so that opening an Archie-produced zip/folder
+    // brings the section history back. Same writer the studio store uses (writeStructure:
     // pages first, index LAST — rule #1), and the whole emission sits inside the exhibit loop,
     // well before the archie.json commit point at the end of this function (the global
     // marker-LAST ordering contract is untouched). Emitted ONLY when the exhibit HAS a log —
@@ -1196,7 +1196,8 @@ async function recoverAssetSources(objects: AObject[], manifestId: string, exDir
   let assetsDir: FsDirectory;
   try {
     assetsDir = await exDir.getDirectory("assets");
-  } catch {
+  } catch (e) {
+    if (!isNotFound(e)) throw e; // unreadable: "none" would open the library without its images
     return objects; // no asset bytes in this tree at all — leave every source absolute
   }
   return Promise.all(objects.map(async (o) => {
@@ -1205,8 +1206,8 @@ async function recoverAssetSources(objects: AObject[], manifestId: string, exDir
     if (name.length === 0 || name.includes("/")) return o; // not the direct-child shape publish writes
     try {
       await assetsDir.getFile(name);
-    } catch {
-      return o; // these bytes are missing — keep the absolute source rather than dangle
+    } catch (e) {
+      if (isNotFound(e)) return o; // these bytes are missing — keep the absolute source rather than dangle
     }
     const next: AObject = { ...o, source: `/assets/${name}` };
     if (!preservePublishFields) {

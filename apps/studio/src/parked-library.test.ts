@@ -100,21 +100,7 @@ it("it never replaces a later save of a page that crashed before it could drop t
   expect((await page()).title()).toBe("Later");
 });
 
-it("it does not reach a library that was opened in place of the old one", async () => {
-  const a = await page();
-  a.type("Edit of the old library");
-  a.lib.parkUnsaved();
-  const parked = new Map(storage);
-  await a.store.resetIdSchemeState(); // the first step of a replace
-  a.type("Typed while the other library lands");
-  a.lib.parkUnsaved();
-  expect(storage).toEqual(parked); // nothing is parked over a store that is changing
-  a.lib.setMeta({ title: "Opened", exhibits: [] });
-  await a.lib.persist();
-  expect(storage.size).toBe(0);
-  parked.forEach((value, key) => storage.set(key, value));
-  expect((await page()).title()).toBe("Opened");
-});
+// That it does not reach a library opened over this one is in replace-library-whole.test.ts.
 
 for (const landed of [true, false]) {
   it(`an edit made during a save is kept when the page closes and that save ${landed ? "landed" : "did not land"}`, async () => {

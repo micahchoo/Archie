@@ -27,6 +27,7 @@ vi.mock("./folder-backend.js", () => ({
 import { createBindingStore, type BindingDeps } from "./binding-store.svelte.js";
 import { computeSafetyState } from "./safety-state.svelte.js";
 import { readMirrorToken } from "./mirror-stamp.js";
+import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
 import { resetSaveQueueForTests, saveStatus, setWriterGate } from "./save-queue.svelte.js";
 
 const storage = stubLocalStorage();
@@ -51,7 +52,7 @@ function computer(over: Partial<BindingDeps> = {}) {
       return { receipt: null };
     },
     downloadProjectZip: async () => true,
-    replaceProjectFrom: async () => {},
+    replaceProjectFrom: async () => ({ missing: [] }),
     zipName: () => "lib.archie.zip",
     ...over,
   });
@@ -84,6 +85,7 @@ async function libraryFolder(key: string, slugs: string[]): Promise<void> {
 beforeEach(() => {
   storage.clear();
   resetSaveQueueForTests();
+  forgetLibraryForTests();
   Object.assign(h, { disk: { docs: new MemoryFilesystem() }, picked: "docs", allowed: true, asked: 0, canFolder: true });
   alert.mockReset();
   vi.stubGlobal("window", { alert, confirm: () => true });
@@ -346,31 +348,7 @@ it("the folder bound now cannot be forgotten", async () => {
 });
 
 for (const door of ["openProjectFolder", "openRecent"] as const) {
-  it(`${door}: a replace that fails says why, and autosave then leaves the folder's good copy alone`, async () => {
-    await libraryFolder("other", ["x"]);
-    const pc = computer({ replaceProjectFrom: async () => { pc.store.beginReplace(); throw new Error("no space left"); } });
-    pc.edit("whole library");
-    await pc.store.saveProject();
-    h.picked = "other";
-    const open = () => (door === "openRecent"
-      ? pc.store.openRecent({ id: "other", kind: "folder", name: "other", reopenable: true, lastOpened: 0 }, () => {})
-      : pc.store.openProjectFolder());
-    await open();
-    expect(alert).toHaveBeenCalledWith(expect.stringMatching(/other.*no space left.*docs/s));
-    expect(pc.store.binding.name).toBe("docs");
-    expect(pc.state()).toBe("action-needed");
-
-    pc.edit("half a library");
-    await pc.store.autosaveToFolder();
-    expect(await inFolder()).toBe("whole library");
-    pc.restart(); // the pause outlives the page
-    await pc.store.autosaveToFolder();
-    expect(await inFolder()).toBe("whole library");
-  });
-}
-
-for (const door of ["openProjectFolder", "openRecent"] as const) {
-  it(`${door}: a folder that cannot be read is refused with the reason, and work goes on as before`, async () => {
+  it(`${door}: an open that fails says why, and work goes on as before`, async () => {
     await libraryFolder("other", ["x"]);
     const pc = computer({ replaceProjectFrom: async () => { throw new DOMException("the disk did not answer", "NotReadableError"); } });
     pc.edit("1");
@@ -379,7 +357,7 @@ for (const door of ["openProjectFolder", "openRecent"] as const) {
     await (door === "openRecent"
       ? pc.store.openRecent({ id: "other", kind: "folder", name: "other", reopenable: true, lastOpened: 0 }, () => {})
       : pc.store.openProjectFolder());
-    expect(alert).toHaveBeenCalledExactlyOnceWith(`Couldn't read "other": the disk did not answer. Your library was not changed. Try to open it again.`);
+    expect(alert).toHaveBeenCalledExactlyOnceWith(`Couldn't open "other": the disk did not answer. Your library was not changed. Try to open it again.`);
     expect(pc.state()).toBe("saved");
     pc.edit("2");
     await pc.store.autosaveToFolder();
@@ -387,10 +365,75 @@ for (const door of ["openProjectFolder", "openRecent"] as const) {
   });
 }
 
+it("a library that opened with gaps is not bound to its folder, so that no save takes the good copy", async () => {
+  await libraryFolder("other", ["x"]);
+  const pc: ReturnType<typeof computer> = computer({ replaceProjectFrom: async () => { pc.store.closeProject(); return { missing: ["x/assets/a.png", "x/assets/b.png"] }; } });
+  pc.edit("1");
+  await pc.store.saveProject();
+  h.picked = "other";
+  await pc.store.openProjectFolder();
+  expect(alert).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/2 media files .*are missing here.*not linked/s));
+  expect(pc.store.binding).toEqual({ kind: "unbound" });
+  pc.edit("2");
+  await pc.store.autosaveToFolder();
+  expect(await inFolder()).toBe("1"); // nor to the folder of the library before
+});
+
+it("a page that dies between the change of library and its binding does not save the new one over the old folder", async () => {
+  const pc = computer();
+  pc.edit("the old library");
+  await pc.store.saveProject();
+  openedLibrary("lib-new");
+  pc.restart();
+  expect(pc.store.binding).toEqual({ kind: "unbound" });
+  pc.edit("the new library");
+  await pc.store.autosaveToFolder();
+  expect(await inFolder()).toBe("the old library");
+  await pc.store.saveProject(); // binds the new one
+  pc.restart();
+  expect(pc.store.binding.kind).toBe("folder");
+});
+
+it("a disk that does not answer is not called a folder without a library", async () => {
+  await libraryFolder("other", ["x"]);
+  const root = await (h.disk.other as Filesystem).root();
+  h.disk.other = { root: async () => ({ ...root, getFile: root.getFile.bind(root), entries: root.entries.bind(root), getDirectory: async () => { throw new DOMException("the disk did not answer", "NotReadableError"); } }) };
+  const pc = computer();
+  h.picked = "other";
+  await pc.store.openProjectFolder();
+  expect(alert).toHaveBeenCalledExactlyOnceWith(`Couldn't open "other": the disk did not answer. Your library was not changed. Try to open it again.`);
+});
+
+it("Close keeps the way back that Recents offers", async () => {
+  const pc = computer();
+  pc.edit("1");
+  await pc.store.saveProject();
+  await libraryFolder("docs", ["x"]);
+  pc.store.closeProject();
+  expect(pc.store.recents.map((r) => r.id)).toEqual(["docs"]);
+  await pc.store.openRecent(pc.store.recents[0]!, () => {});
+  expect(pc.store.binding.name).toBe("docs");
+});
+
+it("a folder that needs access again: Save asks for it and keeps the newer work of this browser", async () => {
+  const pc = computer();
+  pc.edit("1");
+  await pc.store.saveProject();
+  const folder = h.disk.docs;
+  delete h.disk.docs; // moved, or its drive is not there
+  pc.restart();
+  pc.edit("2");
+  await pc.store.saveProject();
+  h.disk.docs = folder;
+  await pc.store.saveProject();
+  expect(await inFolder()).toBe("2");
+  expect(pc.state()).toBe("saved");
+});
+
 it("a replace waits for the write to the old folder, which would read the library as it changes", async () => {
   await libraryFolder("other", ["x"]);
   const order: string[] = [];
-  const pc = computer({ replaceProjectFrom: async () => { order.push(`replace after ${pc.writes.length} writes`); } });
+  const pc = computer({ replaceProjectFrom: async () => { order.push(`replace after ${pc.writes.length} writes`); return { missing: [] }; } });
   pc.edit("1");
   await pc.store.saveProject();
   const release = pc.holdNextWrite();

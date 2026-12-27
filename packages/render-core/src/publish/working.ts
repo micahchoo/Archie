@@ -22,6 +22,7 @@ import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
 import type { Exhibit, AObject } from "../model/model.js";
 import type { CarryDisposition } from "../model/carry.js";
+import { openLibraryDir } from "./library-dir.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 
 /** The Studio's working-store root directory name (one project per origin in v1). */
@@ -303,9 +304,10 @@ async function readExhibitLog(projectDir: FsDirectory, slug: string): Promise<An
  */
 export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryOptions = {}): Promise<WorkingLibrary | null> {
   let projectDir: FsDirectory;
+  let store: string | null;
   let meta: WorkingLibraryMeta;
   try {
-    projectDir = await (await fs.root()).getDirectory(WORKING_PROJECT);
+    ({ dir: projectDir, store } = await openLibraryDir(await (await fs.root()).getDirectory(WORKING_PROJECT)));
     const file = await projectDir.getFile("library.json");
     meta = JSON.parse(new TextDecoder().decode(await file.readable())) as WorkingLibraryMeta;
   } catch (error) {
@@ -326,13 +328,14 @@ export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryO
     [ex.id, await readExhibitLog(projectDir, ex.slug)] as const,
   );
   for (const [id, log] of loaded) logs[id] = log;
+  const exhibits = [WORKING_PROJECT, ...(store === null ? [] : [store]), "exhibits"];
   const getAsset = async (slug: string, name: string): Promise<ArrayBuffer | null> => {
-    const file = await tryResolveFile(fs, [WORKING_PROJECT, "exhibits", slug, "assets", name]);
+    const file = await tryResolveFile(fs, [...exhibits, slug, "assets", name]);
     if (file === null) return null; // not an imported asset (external URL) — publishLibrary leaves the source as-is
     return file.readable();
   };
   const getThumbnail = async (slug: string, name: string): Promise<ArrayBuffer | null> => {
-    const file = await tryResolveFile(fs, [WORKING_PROJECT, "exhibits", slug, "assets-thumb", name]);
+    const file = await tryResolveFile(fs, [...exhibits, slug, "assets-thumb", name]);
     if (file === null) return null; // no baked thumbnail for this asset — publishLibrary drops the ref
     return file.readable();
   };

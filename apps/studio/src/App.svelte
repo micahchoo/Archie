@@ -38,7 +38,7 @@
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
   import { warnAnnotationPublishCorruption, type CorruptLogFinding } from "./publish-warnings.js";
   import {
-    AnnotationSession, asClientId, encodeLinkRef, stripMarkdown, onEpochChange,
+    AnnotationSession, asClientId, encodeLinkRef, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     READING_PALETTE,
@@ -47,7 +47,7 @@
   } from "@render/core";
   import { formatZoomRatio, type DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
-  import { createLibraryStore } from "./library-meta.svelte.js";
+  import { createLibraryStore, signalLibraryChanged } from "./library-meta.svelte.js";
   import { ReadOnlyTabError, enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import StorageBar from "./StorageBar.svelte";
   import { refreshQuota } from "./storage-quota.svelte.js";
@@ -55,6 +55,7 @@
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
   import { bootLibrary } from "./library-boot.js";
+  import { libraryIsGone, removeOldLibraries } from "./library-swap.js";
   import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
   import { slugify } from "./slug.js";
   import { captionFile, hasCaptions, saveCaptionFile, type CaptionFormat } from "./caption-export.js";
@@ -477,6 +478,11 @@
       writerLock.release(); // no session, and no role: nothing writes over a store that could not be read
       return;
     }
+    if (writerLock.canWrite) void removeOldLibraries().catch((e: unknown) => console.warn("[store] an old or unfinished library could not be removed", e));
+    // A reader shows what it read at its own start. When that library is gone, it can only start again.
+    if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(LIVE_CHANNEL).onmessage = () => {
+      if (!writerLock.canWrite) void libraryIsGone().then((gone) => { if (gone) void reloadAfter(async () => null); });
+    };
     // Restore recents + the active-binding DESCRIPTOR so the chip shows continuity ("bound to X");
     // the folder handle's permission re-grants lazily on the next write (binding store boot).
     bnd.boot();
@@ -1116,7 +1122,8 @@
   async function openZipFile(file: File) {
     const r = await flows.openZip(file).catch((e: unknown) => { bnd.replaceFailed(file.name, e); return null; });
     if (r) {
-      bnd.bindToFile(file.name);
+      if (r.missing.length > 0) bnd.openedWithGaps(file.name, r.missing.length);
+      else bnd.bindToFile(file.name);
       // Lazy identity trigger (Archie-2bf1): a colleague's copy just landed — if it carries notes
       // stamped with a DIFFERENT editor and this browser has never chosen (or explicitly skipped) a
       // name, ask now (the moment collaboration first becomes real), not at boot.
@@ -1877,8 +1884,16 @@
     // ingest-flows' bulk imports already move the epoch (they go through the session) — resync keeps
     // its "refresh after a bulk note import" contract without a second invalidation idiom.
     bump: resync,
-    releaseExhibit: () => { bnd.beginReplace(); return sess.releaseForReplace(); },
-    finishReplace: () => { sess.forgetCurrent(); structure.reset(); vs.currentSlug = lib.meta.exhibits[0]!.slug; vs.view = "library"; pendingNotes = []; void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); }, // destructive replace wipes the old project's pending sidecar + the structure session's cached logs (the merged/imported logs are on disk — Archie-2a9a)
+    finishReplace: () => {
+      bnd.closeProject(); // the bound copy is of the old library; whoever opened the new one binds it
+      sess.forgetCurrent();
+      structure.reset();
+      vs.currentSlug = lib.meta.exhibits[0]!.slug;
+      vs.view = "library";
+      pendingNotes = [];
+      void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); // a save of the old ones may have waited for the change-over
+      signalLibraryChanged();
+    },
     confirmReplace: (msg) => window.confirm(msg),
     alert: (msg) => window.alert(msg),
     // Desktop only (Archie-fada): the dimension probe pulls remote image bytes through Tauri's native http

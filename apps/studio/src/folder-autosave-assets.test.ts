@@ -115,7 +115,7 @@ async function savedFolder(exhibits: Exhibit[], opts: { logs?: Record<string, An
     flushExhibit: async () => {},
     writeToFolder: (fs, plan) => flows.writeToFolder(fs, plan),
     downloadProjectZip: flows.downloadProjectZip,
-    replaceProjectFrom: async () => {},
+    replaceProjectFrom: async () => ({ missing: [] }),
     zipName: () => "lib.archie.zip",
   });
   const fs = new WatchedFolder();
@@ -240,7 +240,7 @@ describe("only the exhibit whose images changed is copied and tiled", () => {
     w.store.markAssetsDirty("b");
     w.fs.refuse = "4.jpg";
     await w.autosave();
-    expect(w.store.error).toContain("reopen the folder");
+    expect(w.store.error).toContain("Save again");
     w.fs.refuse = null;
     expect(await w.autosave()).toEqual(FULL(2));
     await w.expectLikeFullWrite();

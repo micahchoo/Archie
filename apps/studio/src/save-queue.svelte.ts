@@ -35,6 +35,8 @@ export const saveStatus = {
 
 // Per-destination tails: jobs with the same key run strictly in order (a failed job does not stall
 // the chain); different keys (library.json vs an exhibit's annotations) stay concurrent.
+/** The key of the copy in the bound folder. Its save starts the saves of the other keys and waits for them. */
+export const FOLDER_QUEUE = "folder-mirror";
 const tails = new Map<string, Promise<unknown>>();
 
 // Single-writer gate (ISSUES.md Issue 22 / docs/state/TABS.md). Every OPFS/folder persist routes through
@@ -107,6 +109,20 @@ export function enqueueSave(key: string, label: string, job: () => Promise<void>
       return false;
     },
   );
+}
+
+/**
+ * Run `job` while nothing else writes to `keys`: after the saves that wait or run there, and before any that
+ * comes later. For a change of the whole library, which a save must see all of or nothing of. Not a save
+ * itself, so its result goes to the caller and not into `saveStatus`. A save that starts others while it runs
+ * (the folder copy) must come first in `keys`, or the two wait for each other.
+ */
+export function holdSaves<T>(keys: readonly string[], job: () => Promise<T>): Promise<T> {
+  const [key, ...rest] = keys;
+  if (key === undefined) return job();
+  const run = (tails.get(key) ?? Promise.resolve()).then(() => holdSaves(rest, job));
+  tails.set(key, run.catch(() => {}));
+  return run;
 }
 
 /** Test seam: drop status + chains (NOT for app code — the queue is a process-lifetime singleton). */

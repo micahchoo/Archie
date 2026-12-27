@@ -25,6 +25,8 @@ export interface Binding {
   saved?: true;
   /** The token that Archie last wrote into the bound folder. Another one there = someone else wrote it. */
   mirrorToken?: string;
+  /** The working library that this copy is of (publish/library-dir.ts). Absent = one in the first layout. */
+  library?: string;
 }
 
 /** A remembered project the user can return to (metadata, not content). Persisted in

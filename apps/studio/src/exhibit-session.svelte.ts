@@ -16,6 +16,7 @@
 // Canvas and mutated per-keystroke, where moving it behind a getter would break two-way binding.
 import { AnnotationSession, type FsDirectory, type ClientId, type CorruptAnnotationPage } from "@render/core";
 import { openExhibitAnnotationsDir } from "./store.js";
+import { openLibraryId } from "./open-library.js";
 import { parkNotes, unparkNotes } from "./parked-notes.js";
 import { enqueueSave, mayPersist } from "./save-queue.svelte.js";
 
@@ -67,24 +68,19 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   /** Persist the current exhibit's log to OPFS (queued; serialized per-exhibit). Gated on a bound,
    *  non-template exhibit with notes. Clears `dirty` and mirrors to a bound folder on success. */
   async function save(currentSlug: string): Promise<void> {
-    if (!(await store(currentSlug))) return;
-    s.dirty = false;
-    deps.autosaveToFolder(currentSlug);
-  }
-  /** The browser-storage half of `save`. False when there is nowhere to write or the write failed. */
-  async function store(currentSlug: string): Promise<boolean> {
-    if (!annDir || deps.isTemplate(currentSlug)) return false; // examples are playgrounds — notes aren't saved
+    if (!annDir || deps.isTemplate(currentSlug)) return; // examples are playgrounds — notes aren't saved
     if (s.session.entries.length > 0) {
       const dir = annDir, sess = s.session, log = sess.entries;
       running += 1;
       const ok = await enqueueSave(`ann:${currentSlug}`, "Notes", () => sess.save(dir, { baseUrl: deps.baseUrl }));
       running -= 1;
-      if (!ok) return false;
+      if (!ok) return;
       const nowStored = new Set<string>(log.map((r) => r.rev));
       if (sess === s.session) storedRevs = nowStored;
       unparkNotes(currentSlug, nowStored);
     }
-    return true;
+    s.dirty = false;
+    deps.autosaveToFolder(currentSlug);
   }
   /** Debounced autosave (800ms). Touches the binding regardless; only schedules a write when bound to OPFS. */
   function scheduleSave(currentSlug: string) {
@@ -115,30 +111,6 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
 
   function forgetCurrent() { cancelPendingSave(); annDir = null; openSlug = null; s.storeReady = false; }
 
-  /** Let the open exhibit go because the whole library is about to be replaced. Its log is stored first:
-   *  the save queue runs that write after any save already in flight, so none can land in the new library.
-   *  Only the browser store gets it; a folder mirror started here would read the library as it changes.
-   *  Returns the way back for a replace that fails: it stores the exhibit's notes again and keeps them
-   *  open, so that a write that fails can be tried again. */
-  async function releaseForReplace(): Promise<() => Promise<void>> {
-    const slug = openSlug;
-    cancelPendingSave();
-    if (slug) await store(slug);
-    const log = s.session.entries;
-    const wasStored = annDir !== null;
-    forgetCurrent();
-    return async () => {
-      if (!slug || !wasStored || openSlug) return;
-      annDir = await openExhibitAnnotationsDir(slug);
-      openSlug = slug;
-      s.session = new AnnotationSession(deps.author, log); // a new session writes every page, not only edits
-      storedRevs = new Set();
-      s.storeReady = annDir !== null;
-      s.dirty = true;
-      await save(slug);
-    };
-  }
-
   return {
     // — reactive reads (live getters) —
     get session(): AnnotationSession { return s.session; },
@@ -148,12 +120,12 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     get storeReady(): boolean { return s.storeReady; },
     get dirty(): boolean { return s.dirty; },
 
-    save, scheduleSave, cancelPendingSave, parkPending, parkUnstored, releaseForReplace,
+    save, scheduleSave, cancelPendingSave, parkPending, parkUnstored,
 
     /** Mark unsaved (an edit happened) — the bump() path. */
     markDirty() { s.dirty = true; },
 
-    /** Forget the open exhibit's OPFS binding WITHOUT saving — for when that exhibit was just DELETED. Nulls
+    /** Forget the open exhibit's OPFS binding WITHOUT saving — for when that exhibit was just DELETED, or its library replaced. Nulls
      *  annDir + storeReady so the NEXT open()'s outgoing-flush (`save(prevSlug)`) no-ops instead of
      *  resurrecting the just-cleared annotation dir on disk (Archie-79be). The session is left as-is; the
      *  next open() swaps it. Mirrors the swap's invariant (annDir and storeReady move together). */
@@ -167,6 +139,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
      */
     async open(prevSlug: string, req: OpenRequest): Promise<void> {
       // 1) Flush the outgoing exhibit against the CURRENT session/dir (Archie-788e) before anything moves.
+      const library = openLibraryId();
       cancelPendingSave();
       await save(prevSlug);
       // 2) Resolve the incoming exhibit's eager thumbs (App owns the assets store; awaited so the overview
@@ -186,6 +159,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
         // look as if it had fewer notes.
         if (nextSession.loadCorruption.length > 0) deps.onLoadCorruption?.(req.slug, nextSession.loadCorruption);
       }
+      if (openLibraryId() !== library) return; // another library was opened meanwhile: this exhibit is not in it
       // 4) THE SWAP — one synchronous batch, no await between writes. annDir (non-reactive) + the
       //    reactive session/storeReady flip together; a render in between is impossible.
       annDir = nextDir;

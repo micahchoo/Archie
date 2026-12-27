@@ -4,10 +4,10 @@ import {
   readIdScheme,
   CURRENT_ID_SCHEME,
   LEGACY_ID_SCHEME,
-  ID_SCHEME_MARKER_FILE,
   PRE_MIGRATION_DIR,
   SNAPSHOT_SENTINEL_FILE,
 } from "./object-ids.js";
+import { ID_SCHEME_MARKER_FILE } from "../publish/library-dir.js";
 import { collectFiles } from "../publish/snapshot.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { seedWritableFs } from "../fs/conformance.js";

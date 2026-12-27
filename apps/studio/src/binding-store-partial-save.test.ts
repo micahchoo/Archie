@@ -29,7 +29,7 @@ function makeStore() {
     flushExhibit: async () => {},
     writeToFolder: async () => ({ receipt: null }),
     downloadProjectZip,
-    replaceProjectFrom: async () => {},
+    replaceProjectFrom: async () => ({ missing: [] }),
     zipName: () => "lib.archie.zip",
   });
   return { store, downloadProjectZip };
