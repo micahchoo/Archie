@@ -277,6 +277,7 @@ export {
   saveOriginalFile,
   saveThumbFile,
   copyMediaFrom,
+  storedThumbNames,
   readPeaks,
   savePeaks,
   AssetReadFailedError,

@@ -74,6 +74,13 @@ export interface PublishOptions {
    */
   getThumbnail?: (slug: string, name: string) => Promise<ArrayBuffer | Blob | null>;
   /**
+   * The assets of an exhibit that `getThumbnail` has a thumbnail for, by asset name. Asked at most once for an
+   * exhibit, and only when its images are written and one of them has no `thumbnail`: a library that was opened
+   * from a published copy before 28 December 2026 has the files and lost the names. Images that never had a
+   * thumbnail ask too, so this must be one listing and not a look at each file.
+   */
+  thumbnailNames?: (slug: string) => Promise<ReadonlySet<string>>;
+  /**
    * Generate a Deep Zoom (DZI) tile pyramid for an imported-asset object AT PUBLISH TIME (Q-9/Q-11).
    * App-supplied: the slicer uses OffscreenCanvas (browser-only), so core stays browser-agnostic by
    * injection — Node/tests simply omit it. Given the asset bytes, return the sliced tiles (keyed
@@ -598,6 +605,14 @@ async function getDirOptional(dir: FsDirectory, name: string): Promise<FsDirecto
   }
 }
 
+/** The names of the files in a child directory; none if it doesn't exist. */
+async function fileNames(dir: FsDirectory, name: string): Promise<Set<string>> {
+  const names = new Set<string>();
+  const child = await getDirOptional(dir, name);
+  if (child) for await (const entry of child.entries()) if (entry.kind === "file") names.add(entry.name);
+  return names;
+}
+
 /** A remote image object eligible for publish-time DZI baking: an http(s) source that is NOT a local
  *  `/assets/` import (the asset pass — which runs FIRST and rewrites those to published `…/assets/…` URLs —
  *  owns its own tiling), no existing `tileSource` (a map/xyz/dzi is already structured), and image medium
@@ -795,7 +810,10 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       const assetsDir = await exDir.getDirectory("assets", { create: true });
       // The baked-thumbnail sibling dir, created only when an object actually carries one + the
       // callback is wired (keeps a thumbnail-less publish byte-identical to before).
-      const wantThumbs = !!opts.getThumbnail && exhibit.objects.some((o) => o.thumbnail !== undefined);
+      const nameless = !!opts.getThumbnail && exhibit.objects.some((o) => o.thumbnail === undefined && o.source.startsWith(ASSET_PREFIX));
+      const stored = nameless ? await opts.thumbnailNames?.(exhibit.slug) : undefined;
+      const hasThumb = (o: AObject) => o.thumbnail !== undefined || !!stored?.has(o.source.slice(ASSET_PREFIX.length));
+      const wantThumbs = !!opts.getThumbnail && exhibit.objects.some(hasThumb);
       const thumbDir = wantThumbs ? await exDir.getDirectory("assets-thumb", { create: true }) : null;
       const objects = await Promise.all(
         exhibit.objects.map(async (o) => {
@@ -836,7 +854,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           // Publish a baked thumbnail iff its bytes exist — else strip the working `/assets-thumb/` ref so
           // the manifest can't point at an unpublished file (gen-published has no thumbnails → all dropped).
           delete next.thumbnail;
-          if (thumbDir && o.thumbnail !== undefined) {
+          if (thumbDir && hasThumb(o)) {
             const tb = await opts.getThumbnail!(exhibit.slug, name);
             if (tb) {
               const file = thumbFileName(name);
@@ -1211,28 +1229,31 @@ export interface LoadedLibrary {
 /** Options for {@link loadLibrary}. */
 export interface LoadLibraryOptions {
   /**
-   * Keep the publish-DERIVED projections on recovered objects instead of dropping them (the
-   * default): the baked DZI `tileSource` and `thumbnail`. Both name THIS tree's origin, so the
-   * default strips them — the next publish re-derives them from the working `/assets/` source.
+   * Keep the publish-DERIVED projections on recovered objects as this tree has them: the baked DZI
+   * `tileSource` and `thumbnail`. Both name THIS tree's origin, so the default drops the pyramid, which
+   * the next publish makes again, and gives the thumbnail its working `/assets-thumb/` ref.
    * A re-publisher that wants to REUSE the tree's own bytes (republish-tree.mts: the pyramid is
    * already sliced, the thumbnail already baked) sets this so the descriptors ride through, and
    * publishLibrary re-bases them (its asset pass fires `tileObject` with the preserved object and
-   * re-stamps `filesPath`; `getThumbnail` re-bakes the thumbnail at the new base). ABSENT/false =
-   * today's lossy inverse, byte-for-byte.
+   * re-stamps `filesPath`; `getThumbnail` re-bakes the thumbnail at the new base).
    */
   preservePublishFields?: boolean;
 }
 
 /** Invert the publish-time asset rewrite (the `runAssets` pass above): a source published as
  *  `{base}{slug}/assets/{name}` becomes the working form `/assets/{name}` again, and the
- *  publish-DERIVED projections riding on it (the DZI pyramid at `{base}{slug}/…_files`, the baked
- *  `{base}{slug}/assets-thumb/…` thumbnail) are dropped so the next publish re-derives them —
+ *  publish-DERIVED DZI pyramid riding on it (at `{base}{slug}/…_files`) is dropped so the next publish
+ *  re-derives it —
  *  otherwise a re-publish sees no ASSET_PREFIX match, copies no bytes, and silently emits an
  *  assetless zip whose manifests still reference the images (the 2026-07-19 round-trip data loss).
  *  The exhibit's baked base comes from the manifest's own `id` (`{base}{slug}/manifest.json`), so
  *  recovery works for whatever origin the zip was baked against — but ONLY when the bytes are
  *  actually in the tree: rewriting without them would turn a still-working absolute URL into a
  *  dead relative pointer (the defective-export shape).
+ *
+ *  Nothing bakes a thumbnail again after import. So an object gets its working ref `/assets-thumb/{name}`
+ *  back when the file is in the tree, under either of its names, and also when the manifest lost the ref:
+ *  a copy that an Archie from before 28 December 2026 opened and saved again has the file only.
  *
  *  `preservePublishFields` opts out of the projection strip (loadLibrary's lossless-on-request
  *  option): the baked DZI `tileSource` and `thumbnail` ride through so a re-publisher can REUSE the
@@ -1251,6 +1272,7 @@ async function recoverAssetSources(objects: AObject[], manifestId: string, exDir
     if (!isNotFound(e)) throw e; // unreadable: "none" would open the library without its images
     return objects; // no asset bytes in this tree at all — leave every source absolute
   }
+  const thumbs = preservePublishFields ? null : await fileNames(exDir, "assets-thumb");
   return Promise.all(objects.map(async (o) => {
     if (!o.source.startsWith(assetBase)) return o;
     const name = o.source.slice(assetBase.length);
@@ -1261,9 +1283,10 @@ async function recoverAssetSources(objects: AObject[], manifestId: string, exDir
       if (isNotFound(e)) return o; // these bytes are missing — keep the absolute source rather than dangle
     }
     const next: AObject = { ...o, source: `/assets/${name}` };
-    if (!preservePublishFields) {
+    if (thumbs) {
       if (next.tileSource?.kind === "dzi" && next.tileSource.filesPath.startsWith(exhibitBase)) delete next.tileSource;
-      if (next.thumbnail !== undefined && next.thumbnail.startsWith(`${exhibitBase}assets-thumb/`)) delete next.thumbnail;
+      if (thumbs.has(thumbFileName(name)) || thumbs.has(name)) next.thumbnail = `${THUMB_PREFIX}${name}`;
+      else if (next.thumbnail?.startsWith(`${exhibitBase}assets-thumb/`)) delete next.thumbnail;
     }
     return next;
   }));
@@ -1306,8 +1329,7 @@ async function authoredSections(src: JsonSource, slug: string, manifest: IIIFMan
  * tree (exhibits.json + per-exhibit manifest + the history sidecar). Exhibit ids are recovered
  * as slugs (the internal id is not published). Completes the publish↔load symmetry.
  *
- * {@link LoadLibraryOptions.preservePublishFields} makes the inverse LOSSLESS on request — see
- * there; the default stays lossy (byte-identical to before).
+ * {@link LoadLibraryOptions.preservePublishFields} makes the inverse LOSSLESS on request — see there.
  */
 export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {}): Promise<LoadedLibrary> {
   const root = await fs.root();

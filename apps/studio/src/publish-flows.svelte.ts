@@ -21,7 +21,7 @@ import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import { openLibraryId } from "./open-library.js";
-import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type LibraryMeta } from "./store.js";
+import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, storedThumbNames, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type LibraryMeta } from "./store.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
 import {
   DEFAULT_TIER, applyTier, assetMime, capsFor, projectLibraryForTier, resetTierFallbacks, selectorScaleOf, tierDecision, tierFallbackCount,
@@ -607,6 +607,10 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (report && toWebp) reencoded.set(key, !fell && reencoded.get(key) !== false);
       return toWebp && fell ? outgoing(out, slug, stored) : out;
     };
+    const thumbnailNames = async (slug: string): Promise<ReadonlySet<string>> => {
+      const have = await storedThumbNames(slug), storedAs = proj.stored.get(slug);
+      return storedAs ? new Set([...storedAs].flatMap(([published, stored]) => (have.has(stored) ? published : []))) : have;
+    };
     const getOriginal = async (slug: string, name: string): Promise<Blob | null> => {
       const file = await readOriginalBlob(slug, name);
       return file && outgoing(file, slug, name);
@@ -626,7 +630,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const scales = new Map<string, SelectorScale>();
     for (const r of proj.rescaled) scales.set(`${r.slug} ${r.objectId}`, selectorScaleOf(r));
     const scaleSelectors = (slug: string, objectId: string): SelectorScale | null => scales.get(`${slug} ${objectId}`) ?? null;
-    return { library: proj.library, rescaled: proj.rescaled, scaleSelectors, getAsset: read(readAssetBlob, true), getThumbnail: read(readThumbBytes, false), getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), failedSteps: () => failedSteps };
+    return { library: proj.library, rescaled: proj.rescaled, scaleSelectors, getAsset: read(readAssetBlob, true), getThumbnail: read(readThumbBytes, false), thumbnailNames, getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), failedSteps: () => failedSteps };
   }
 
   /** A publish aims at the site of the library that was open when it began. The tree can hold the one opened since. */
@@ -645,7 +649,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     const fs = new MemoryFilesystem();
     const run = await tierRun({ tier, forOthers: true }, deps.buildFullLibrary());
-    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: async (slug: string, name: string) => (await run.getOriginal(slug, name))?.arrayBuffer() ?? null } : {}) });
+    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: async (slug: string, name: string) => (await run.getOriginal(slug, name))?.arrayBuffer() ?? null } : {}) });
     await assertLibraryStays(); // before anything is sent
     assertStillOpen(library);
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
@@ -711,7 +715,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // two byte callbacks come from the caller's `tierRun` so the opts and the library it publishes are
   // built from ONE projection — a `getAsset` from a different run would be handed published names it
   // has no map for and would read straight through, silently un-tiering the bytes.
-  const publishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure, ...STATIC_PAGE_OPTS });
+  const publishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure, ...STATIC_PAGE_OPTS });
   /** Tell the author what the folder or file just written lacks. Every publish and export sink that writes
    *  one ends here, because its result screen reads these fields. A save must not: it is not a publish, and
    *  an autosave would replace what the last publish reported while its screen is still open. */
