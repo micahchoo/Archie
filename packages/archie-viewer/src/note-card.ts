@@ -450,7 +450,8 @@ export function createNoteCard(host: HTMLElement, resources = new ResourcePolicy
     // `hidden` also takes the card out of the a11y tree, which is the other half: a second legible
     // copy of the note behind the scrim was V60's defect.
     card.hidden = true;
-    (focusables(sheet)[0] ?? sheet).focus();
+    // The sheet can start above or below the screen. The focus goes to it; the host's page stays.
+    (focusables(sheet)[0] ?? sheet).focus({ preventScroll: true });
   }
 
   function closeSheet(): void {
@@ -462,7 +463,7 @@ export function createNoteCard(host: HTMLElement, resources = new ResourcePolicy
     // Closing the sheet is "read LESS", not "dismiss the note" — the card comes back and the
     // selection is untouched. Only the card's × clears the selection (Reader.svelte, "read less").
     card.hidden = false;
-    expand.focus();
+    expand.focus({ preventScroll: true });
   }
 
   expand.addEventListener("click", () => openSheet());

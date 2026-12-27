@@ -72,6 +72,9 @@ export interface ReadOnlyOverlayOptions {
   /** Per-annotation style resolver (Phase 7 — the reading-marks post-pass seam). Absent → today's
    *  identical default styling. See StyleFor for the draw-time contract. */
   styleFor?: StyleFor;
+  /** The arrow keys moved the focus to this mark. The focus itself scrolls nothing (see `rove`), so the
+   *  caller, who owns the camera, brings a mark that is outside the picture's frame into it. */
+  onRove?: (annotationId: string, mark: SVGSVGElement) => void;
 }
 
 /**
@@ -88,19 +91,22 @@ export function createReadOnlyOverlay(
   const labelFor = options.labelFor;
   let seq = 0;
   const selectSubs = new Set<(id: string | null) => void>();
-  // The roving set, in draw order — insertion-ordered because Set is, so "next" means the next
+  // The roving set, in draw order — insertion-ordered because Map is, so "next" means the next
   // region as authored rather than the next one in DOM paint order.
-  const tabbable = new Set<SVGSVGElement>();
+  const tabbable = new Map<SVGSVGElement, string>();
 
   /** Move focus by `step` within the roving set, wrapping, and hand the tab stop to the new element. */
   const rove = (from: SVGSVGElement, step: number): void => {
-    const els = [...tabbable];
+    const els = [...tabbable.keys()];
     if (els.length < 2) return;
     const i = els.indexOf(from);
     if (i < 0) return;
     const next = els[(i + step + els.length) % els.length]!;
     for (const el of els) el.setAttribute("tabindex", el === next ? "0" : "-1");
-    next.focus();
+    // A plain focus() scrolls every ancestor to show the mark: the page that holds the embed, and OSD's own
+    // clipped box, which then stays shifted against its camera.
+    next.focus({ preventScroll: true });
+    options.onRove?.(tabbable.get(next)!, next);
   };
 
   const emitSelect = (id: string | null): void => {
@@ -166,7 +172,7 @@ export function createReadOnlyOverlay(
     // NEVER from the selector value — only from labelFor or the id fallback, capped at the shared
     // chokepoint (overlay-core capLabel), and setAttribute-only (the header's no-markup rule stands).
     svg.setAttribute("tabindex", tabbable.size === 0 ? "0" : "-1");
-    tabbable.add(svg);
+    tabbable.set(svg, id);
     // V45 (Archie-3d55) — ROVING tabindex, not one stop per region.
     //
     // The audit found the two consumers disagreeing: the shell exposes no individual region (its

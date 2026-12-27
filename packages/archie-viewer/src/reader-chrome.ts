@@ -523,6 +523,15 @@ export function mountReaderChrome(
     dock.append(legend);
   }
 
+  /** Bring a row into the visible part of the list: inside the pane, and above the bar stuck to its foot.
+   *  Not `scrollIntoView`: that scrolls every ancestor too, and the outermost one is the host's page. */
+  const reveal = (row: HTMLElement): void => {
+    const at = row.getBoundingClientRect(), view = aside.getBoundingClientRect();
+    const foot = Math.min(view.bottom, nav.getBoundingClientRect().top);
+    if (at.top < view.top) aside.scrollTop += at.top - view.top;
+    else if (at.bottom > foot) aside.scrollTop += at.bottom - foot;
+  };
+
   let selected: string | null = null;
   return {
     setSelected(id: string | null): void {
@@ -533,7 +542,7 @@ export function mountReaderChrome(
         row?.setAttribute("aria-current", "true");
         // A mark clicked on the canvas must find its row even when the list has scrolled past it —
         // otherwise the index answers "where am I" only in one direction.
-        row?.scrollIntoView?.({ block: "nearest" });
+        if (row) reveal(row);
       }
     },
     destroy(): void {

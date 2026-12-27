@@ -42,6 +42,15 @@ export async function readerContractFixture() {
   const layerId = add("Note of the layer", "layer", at("plate", "xywh=450,360,100,80"));
   const earlyId = add("Early moment", undefined, at("tape", "t=10,12"));
   const lateId = add("Late moment", undefined, at("tape", "t=40,42"));
+  // The third exhibit has more notes than its list can show at once.
+  const longIds = Array.from({ length: 24 }, (_, i) => add(`Folio line ${i + 1}`, undefined, {
+    type: "SpecificResource", source: `${baseUrl}long/canvas/page`,
+    selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=${40 + (i % 6) * 160},${40 + Math.floor(i / 6) * 190},100,80` },
+  }));
+  const overleafId = add("Overleaf line", undefined, {
+    type: "SpecificResource", source: `${baseUrl}long/canvas/overleaf`,
+    selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: "xywh=450,360,100,80" },
+  });
   const library: Library = {
     id: asLibraryId("contracts"), title: "Reader contracts",
     exhibits: [{
@@ -64,6 +73,13 @@ export async function readerContractFixture() {
         { id: "near", objectId: asObjectId("plate"), title: "Near", prose: "The near corner.", start: "xywh=100,100,100,80" },
         { id: "far", objectId: asObjectId("plate"), title: "Far", prose: "The far corner.", start: "xywh=800,620,100,80" },
       ],
+    }, {
+      id: asExhibitId("long"), slug: "long", title: "Long exhibit",
+      objects: [
+        { id: asObjectId("page"), label: "Page", source: "https://tracker.test/plate.svg" },
+        { id: asObjectId("overleaf"), label: "Overleaf", source: "https://tracker.test/plate.svg" },
+        { id: asObjectId("tiled"), label: "Tiled", source: "https://tracker.test/tiled/info.json" },
+      ],
     }],
   };
   const fs = new MemoryFilesystem();
@@ -75,5 +91,5 @@ export async function readerContractFixture() {
   const writer = await galleryFile.writable();
   await writer.write(JSON.stringify(gallery));
   await writer.close();
-  return { fs, wholeId, readingId, mediaId, nearId, farId, layerId, earlyId, lateId };
+  return { fs, wholeId, readingId, mediaId, nearId, farId, layerId, earlyId, lateId, longIds, overleafId };
 }

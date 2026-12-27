@@ -313,7 +313,77 @@ export async function runReaderContracts() {
       await row(page, "Near corner note").click();
       await openCard(page, "Near corner note").waitFor();
     });
-    console.log(`reader contracts: ${passed}/14 passed`);
+    const find = (page, words) => page.locator("archie-viewer .rc-find").fill(words);
+    const regions = page => page.locator('archie-viewer .reader-surface svg[id^="archie-region-"]');
+
+    // The embed is one box in somebody else's page. Side by side the list is beside the image; in a narrow
+    // page it is below, so there a mark and its row are never on the screen together.
+    for (const width of [1000, 500]) {
+      await cases(`nothing in the embed moves the page around it (${width} px wide)`, async page => {
+        await page.setViewportSize({ width, height: 600 });
+        const { answer } = await slowPlate(page);
+        answer();
+        await mount(page);
+        await page.evaluate(() => {
+          el.style.height = "auto";
+          for (const where of ["beforebegin", "afterend"]) el.insertAdjacentHTML(where, '<div style="height:1600px"></div>');
+        });
+        /** Put the page at `top`, act, and wait until the act has had its effect. Then the page must be where it was. */
+        const still = async (label, top, act, done) => {
+          await page.evaluate(top => new Promise(ready => {
+            scrollTo(0, top);
+            requestAnimationFrame(() => requestAnimationFrame(() => { window.moves = []; onscroll = () => moves.push(scrollY); ready(); }));
+          }), top);
+          await act();
+          await done();
+          const after = await page.evaluate(() => new Promise(seen => {
+            requestAnimationFrame(() => requestAnimationFrame(() => seen({ at: scrollY, moves })));
+          }));
+          assert.deepEqual(after, { at: top, moves: [] }, `the page moved: ${label}`);
+        };
+        // By script: Playwright's own click scrolls the page to what it clicks.
+        const press = (selector, text = "") => page.evaluate(([selector, text]) => {
+          [...el.shadowRoot.querySelectorAll(selector)].find(n => n.textContent.includes(text)).click();
+        }, [selector, text]);
+        const current = text => page.locator('archie-viewer .rc-notes [aria-current="true"]', { hasText: text }).waitFor();
+        /** The open note's row can be read: inside the list, and not behind the bar at its foot. */
+        const rowInList = () => page.evaluate(() => {
+          const box = s => el.shadowRoot.querySelector(s).getBoundingClientRect();
+          const row = box('.rc-notes [aria-current="true"]'), pane = box(".reader-aside"), bar = box(".rc-nav");
+          return row.top >= pane.top - 1 && row.bottom <= Math.min(pane.bottom, bar.top) + 1;
+        });
+        // The top of the embed is 200 px down the screen, and its foot is below the screen.
+        const partly = 1400;
+
+        await still("a link to a note", 0, () => page.evaluate(() => { el.target = `#/long/a/${fixture.longIds[23]}`; }), () => current("Folio line 24"));
+        assert.equal(await rowInList(), true, "the row of the linked note shows in the list");
+        await still("a row in the list", partly, () => press(".rc-notes button", "Folio line 12"), () => current("Folio line 12"));
+        assert.equal(await rowInList(), true, "the list goes back up to the row");
+        await regions(page).nth(23).waitFor({ state: "attached" });
+        await still("a mark on the image", partly, () => page.evaluate(() => {
+          el.shadowRoot.querySelector('.reader-surface [aria-label="Folio line 24"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        }), () => current("Folio line 24"));
+        assert.equal(await rowInList(), true, "the list goes down to the row of the mark");
+        await still("from mark to mark with the arrow keys", partly, () => page.evaluate(() => {
+          const marks = [...el.shadowRoot.querySelectorAll('.reader-surface svg[id^="archie-region-"]')];
+          marks[23].focus({ preventScroll: true });
+          marks[23].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+        }), () => page.waitForFunction(() => el.shadowRoot.activeElement?.getAttribute("aria-label") === "Folio line 23"));
+        assert.deepEqual(await page.evaluate(() => [...el.shadowRoot.querySelectorAll(".reader-surface *")].filter(n => n.scrollTop || n.scrollLeft).length), 0, "the marks stay on the image");
+        await framed(page, "Folio line 23"); // the camera goes to it, for it was outside the enlarged part
+        await find(page, "line 2");
+        await still("a search hit on this object", partly, () => press(".rc-notes button", "Folio line 23"), () => current("Folio line 23"));
+        await find(page, "overleaf");
+        await still("a search hit on the next object", partly, () => press(".rc-notes button", "Overleaf line"), () => openCard(page, "Overleaf line").waitFor());
+        await still("back to the object before", partly, () => press('[data-act="prev"]'), () => page.locator("archie-viewer .topbar .title", { hasText: "Page" }).waitFor());
+        await press(".rc-notes button", "Folio line 24");
+        await still("the note opened as a sheet", partly + 500, () => press(".archie-note-card__expand"), () => page.locator('archie-viewer [role="dialog"]').waitFor());
+        await still("the sheet closed", partly - 150, () => press(".archie-note-sheet__head button"), () => page.waitForFunction(() => el.shadowRoot.activeElement?.className === "archie-note-card__expand"));
+        await still("a link to a story", partly, () => target(page, "#/slow/s/near"), () => page.locator('archie-viewer [data-section="0"][aria-current="true"]').waitFor());
+        await still("the next section", partly, () => press('[data-act="next-section"]'), () => page.locator('archie-viewer [data-section="1"][aria-current="true"]').waitFor());
+      });
+    }
+    console.log(`reader contracts: ${passed}/16 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

@@ -236,18 +236,6 @@ describe("the list never builds markup from note bodies", () => {
   });
 });
 
-describe("scrollIntoView is optional", () => {
-  it("a row without the method (older engines / happy-dom) does not throw on select", () => {
-    const ex = exhibit();
-    const { aside, chrome } = mount(ex, ex.annotationsByObject["o1"]!);
-    const row = aside.querySelector<HTMLButtonElement>('[data-note="a1"]')!;
-    // Deliberately remove it: the mount uses optional call syntax precisely because a list row is not
-    // guaranteed to implement it in every runtime the embed lands in.
-    (row as unknown as { scrollIntoView?: unknown }).scrollIntoView = undefined;
-    expect(() => chrome.setSelected("a1")).not.toThrow();
-  });
-});
-
 // ---- Archie-1820: the finder ---------------------------------------------------------------------
 //
 // Scoped exhibit: notes on THREE objects plus a reading-only note, so "searches the whole exhibit",

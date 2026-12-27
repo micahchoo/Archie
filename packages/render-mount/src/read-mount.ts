@@ -255,6 +255,11 @@ export async function createReadOnlyMount(
   {
    ...(opts.labelFor ? { labelFor: opts.labelFor } : {}),
    ...(opts.styleFor ? { styleFor: opts.styleFor } : {}),
+   onRove(id, mark) {
+    const at = mark.getBoundingClientRect(), frame = container.getBoundingClientRect();
+    const inside = at.left >= frame.left && at.right <= frame.right && at.top >= frame.top && at.bottom <= frame.bottom;
+    if (!inside) surface.fitBounds(id);
+   },
   },
  );
  // The clickable object-spanning frame for WHOLE-OBJECT notes, which have no region geometry; its
