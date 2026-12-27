@@ -7,7 +7,7 @@
 // component could render both — but Studio reads OPFS LIVE (never the baked index; unpublished edits
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
-import { foldForSearch, matchesTitle } from "@render/core";
+import { foldForSearch, matchesTitle, type XyzTileSource } from "@render/core";
 import type { ExhibitMeta, ObjectMeta } from "./store.js";
 
 // PERF: image titles are folded ONCE, at flatten time. matchesTitle re-folds both arguments per call —
@@ -26,6 +26,8 @@ export interface GalleryImage {
   /** The object's source (`/assets/{name}` OPFS import, or a remote/IIIF URL) — drives thumb resolution. */
   source: string;
   mediaType?: string;
+  /** Set only for a map (see mapTiles). */
+  tileSource?: XyzTileSource;
   width?: number;
   height?: number;
 }
@@ -37,6 +39,15 @@ export interface Cover {
   objectId: string;
   source: string;
   mediaType?: string;
+  /** Set only for a map (see mapTiles). */
+  tileSource?: XyzTileSource;
+}
+
+/** A map's tile descriptor, for a thumbnail. A map's `source` is a `{z}/{x}/{y}` template, not an image, so
+ *  the thumbnail must come from the descriptor. A `dzi` descriptor is left out on purpose: thumbnailUrl
+ *  resolves it to the top of the pyramid (about 1 px), while that object's `source` is already a good cover. */
+function mapTiles(o: ObjectMeta): { tileSource?: XyzTileSource } {
+  return o.tileSource?.kind === "xyz" ? { tileSource: o.tileSource } : {};
 }
 
 /** Flatten the whole Library into wall tiles: every exhibit (library order), every object (reading order). */
@@ -52,6 +63,7 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
         searchKey: foldForSearch(o.label),
         source: o.source,
         ...(o.mediaType ? { mediaType: o.mediaType } : {}),
+        ...mapTiles(o),
         ...(o.width !== undefined ? { width: o.width } : {}),
         ...(o.height !== undefined ? { height: o.height } : {}),
       });
@@ -70,7 +82,7 @@ export function coverOf(exhibit: ExhibitMeta): Cover | null {
   const isImage = (o: ObjectMeta): boolean => o.tileSource?.kind !== "xyz" && (o.mediaType ?? "image") === "image";
   const pick: ObjectMeta | undefined = exhibit.objects.find(isImage) ?? exhibit.objects[0];
   if (!pick) return null;
-  return { slug: exhibit.slug, objectId: pick.id, source: pick.source, ...(pick.mediaType ? { mediaType: pick.mediaType } : {}) };
+  return { slug: exhibit.slug, objectId: pick.id, source: pick.source, ...(pick.mediaType ? { mediaType: pick.mediaType } : {}), ...mapTiles(pick) };
 }
 
 /** Filter exhibits by title OR description for the cards view (case-insensitive, diacritic-folded — the

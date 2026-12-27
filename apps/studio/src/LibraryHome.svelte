@@ -585,7 +585,7 @@
         {#if isTemplate(ex.slug)}<span class="badge">Example</span>{/if}
         {#if freshness[ex.slug]}<span class="badge freshness">{freshness[ex.slug]}</span>{/if}
         {#if cover}
-          <span class="cover"><GalleryThumb slug={cover.slug} source={cover.source} mediaType={cover.mediaType} alt="" /></span>
+          <span class="cover"><GalleryThumb slug={cover.slug} source={cover.source} mediaType={cover.mediaType} tileSource={cover.tileSource} alt="" /></span>
         {/if}
         <span class="title">{ex.title}</span>
         <span class="meta">{ex.objects.length} {ex.objects.length === 1 ? "media item" : "media items"} · /{ex.slug}</span>

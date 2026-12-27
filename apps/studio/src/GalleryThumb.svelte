@@ -14,15 +14,17 @@
   // a remote/IIIF object uses a derived thumbnail URL (no mint); AV objects
   // paint a type glyph (no image to load).
   import { onMount, onDestroy } from "svelte";
-  import { thumbnailUrl } from "@render/core";
+  import { thumbnailUrl, type XyzTileSource } from "@render/core";
   import { readThumbUrl, readAssetUrl, isAsset, ASSET_PREFIX } from "./store.js";
   import { commitMintedThumb } from "./gallery-data.js";
 
-  let { slug, source, mediaType, alt = "" }: {
+  let { slug, source, mediaType, tileSource, alt = "" }: {
     slug: string;
     source: string;
     /** May be undefined (callers pass a possibly-absent field) — exactOptionalPropertyTypes-correct. */
     mediaType?: string | undefined;
+    /** A map's tiles. Its `source` is only their URL template, which is not an image. */
+    tileSource?: XyzTileSource | undefined;
     alt?: string;
   } = $props();
 
@@ -47,7 +49,7 @@
       if (destroyed) return;
       if (kept) { url = kept; minted = true; } else { failed = true; } // neither thumb NOR master → honest placeholder
     } else {
-      url = thumbnailUrl(source, 480); // remote / IIIF — a derived URL, nothing to mint or revoke
+      url = thumbnailUrl(tileSource ?? source, 480); // map (one world tile) / remote / IIIF — a derived URL, nothing to mint or revoke
     }
   }
   onMount(() => {

@@ -16,6 +16,18 @@ const lib = (): ExhibitMeta[] => [
   { id: "e3", slug: "empty", title: "Empty", objects: [] },
 ];
 
+// A map's `source` is its tile template, which is not an image; only the descriptor can name a real tile.
+const map: ExhibitMeta["objects"][number] = {
+  id: "m", source: "https://t/{z}/{x}/{y}.png", label: "Map",
+  tileSource: { kind: "xyz", template: "https://t/{z}/{x}/{y}.png", maxZoom: 4 },
+};
+// A sliced image: its `source` is a usable cover, while its descriptor names only a ~1 px top tile.
+const sliced: ExhibitMeta["objects"][number] = {
+  id: "d", source: "/assets/d-big.jpg", label: "Sliced", width: 9000, height: 7000,
+  tileSource: { kind: "dzi", width: 9000, height: 7000, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath: "assets/d-big_files" },
+};
+const only = (o: ExhibitMeta["objects"][number]): ExhibitMeta => ({ id: "e9", slug: "one", title: "One", objects: [o] });
+
 describe("flattenLibraryImages", () => {
   it("lists every object across exhibits in library → reading order, carrying dims/mediaType", () => {
     const imgs = flattenLibraryImages(lib());
@@ -23,6 +35,14 @@ describe("flattenLibraryImages", () => {
     expect(imgs[0]).toMatchObject({ objectId: "o1", exhibitSlug: "coast", exhibitTitle: "Coastal Survey", title: "Cliff", source: "/assets/o1-cliff.png", width: 4000, height: 3000 });
     expect(imgs[2]).toMatchObject({ title: "Wave", mediaType: "sound" });
     expect("width" in imgs[1]!).toBe(false); // o2 had no dims → omitted (mirrors images.json's optional dims)
+  });
+  it("keeps a map's tile descriptor", () => {
+    expect(flattenLibraryImages([only(map)])[0]!.tileSource).toEqual(map.tileSource);
+  });
+  it("omits a sliced image's descriptor, so its tile keeps the full-size source", () => {
+    const [img] = flattenLibraryImages([only(sliced)]);
+    expect(img!.source).toBe("/assets/d-big.jpg");
+    expect(img).not.toHaveProperty("tileSource");
   });
 });
 
@@ -40,6 +60,12 @@ describe("coverOf (thumbnail-mitigations gap 5 — first IMAGE object, else firs
   });
   it("falls back to the first object when no image exists (all-AV keeps its honest motif cover)", () => {
     expect(coverOf(lib()[1]!)).toEqual({ slug: "sound", objectId: "o1", source: "/assets/o1-wave.mp3", mediaType: "sound" });
+  });
+  it("keeps a map's tile descriptor when the exhibit has only a map", () => {
+    expect(coverOf(only(map))).toEqual({ slug: "one", objectId: "m", source: map.source, tileSource: map.tileSource });
+  });
+  it("omits a sliced image's descriptor, so its cover keeps the full-size source", () => {
+    expect(coverOf(only(sliced))).toEqual({ slug: "one", objectId: "d", source: "/assets/d-big.jpg" });
   });
   it("returns null for an empty exhibit", () => {
     expect(coverOf(lib()[2]!)).toBeNull();

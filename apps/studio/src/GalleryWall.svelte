@@ -32,7 +32,7 @@
       <li>
         <button class="tile" onclick={() => onopenobject(im.exhibitSlug, im.objectId)}
           title={`${im.title} — ${im.exhibitTitle}`}>
-          <GalleryThumb slug={im.exhibitSlug} source={im.source} mediaType={im.mediaType} alt={im.title} />
+          <GalleryThumb slug={im.exhibitSlug} source={im.source} mediaType={im.mediaType} tileSource={im.tileSource} alt={im.title} />
           <span class="cap">
             <span class="t">{im.title}</span>
             <span class="ex">{im.exhibitTitle}</span>
