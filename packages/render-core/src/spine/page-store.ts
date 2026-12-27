@@ -6,6 +6,8 @@ export interface CorruptHistoryPage {
   id: string;
   url: string;
   reason: string;
+  /** The read itself failed, so the page may be good. Absent = its bytes are damaged, or it is missing. */
+  unread?: true;
 }
 
 export async function writeJson(dir: FsDirectory, name: string, data: unknown): Promise<void> {
@@ -96,8 +98,13 @@ export async function readHistoryRecords<T extends { rev: string }>(
   const pages = store === "working" ? await listPages(hist) : await indexedPages(hist, indexError);
   if (pages === null) return { log: [], corrupt: [] };
   const results = await Promise.all(pages.map(async ({ id, url }): Promise<{ records: readonly T[] } | { corrupt: CorruptHistoryPage }> => {
+    let bytes: ArrayBuffer;
     try {
-      const bytes = await readBytes(hist, `${id}.json`);
+      bytes = await readBytes(hist, `${id}.json`);
+    } catch (error) {
+      return { corrupt: { id, url, reason: reason(error), ...(isNotFound(error) ? {} : { unread: true as const }) } };
+    }
+    try {
       // A page is empty only until its first write ends. That write never did, so nothing is damaged.
       if (store === "working" && bytes.byteLength === 0) return { records: [] };
       return { records: decode(parse(bytes)) };

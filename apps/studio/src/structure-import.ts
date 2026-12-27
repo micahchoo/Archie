@@ -13,6 +13,7 @@
 // next exhibit open (structure-session ensureLoaded) stays byte-identical to a no-history import.
 import {
   asExhibitId,
+  isNotFound,
   composeLegacyObjectId,
   isLegacyObjectId,
   mergeLogs,
@@ -22,6 +23,7 @@ import {
   type CorruptStructurePage,
   type FsDirectory,
   type LinkTarget,
+  type StructureReadResult,
   type SectionLog,
   type SectionRecord,
 } from "@render/core";
@@ -74,10 +76,30 @@ export interface StructureImportResult {
 }
 
 /**
+ * Read the section history that an incoming library (zip or folder) carries for one exhibit.
+ *
+ * REJECTS when a read fails. Reported as "none", a failed read would leave this browser without the
+ * history, and the next save into that folder deletes a history that this browser does not have. Only a
+ * directory that is not there means "none". A damaged page is reported in `corrupt`: a save keeps it.
+ */
+export async function readIncomingStructure(srcRoot: FsDirectory, slug: string, exhibitId: string): Promise<StructureReadResult> {
+  let dir: FsDirectory;
+  try {
+    dir = await (await srcRoot.getDirectory(slug)).getDirectory("structure");
+  } catch (e) {
+    if (!isNotFound(e)) throw e;
+    return { log: [], corrupt: [] };
+  }
+  const read = await readStructureReport(dir, "published", asExhibitId(exhibitId));
+  const unread = read.corrupt.find((page) => page.unread);
+  if (unread) throw new Error(`Couldn't read the section history of "${slug}" (${unread.url}): ${unread.reason}`);
+  return read;
+}
+
+/**
  * Merge one incoming exhibit's structure log (if it carries one) into the local store.
  *
- * `srcExhibitDir` is the incoming library's `{slug}/` directory (zip or folder — the Filesystem
- * seam makes them the same); `exhibitId` is the exhibit id the log will be read back under
+ * `incoming` is what {@link readIncomingStructure} read; `exhibitId` is the exhibit id the log will be read back under
  * (SectionKeys recompose from `{exhibitId}/{localId}` at read time — on-disk pages carry only the
  * local id, so the SAME id must scope both sides of the merge). `openLocalStructDir` is lazy: it
  * is only invoked once incoming pages are known to exist, so an import WITHOUT structure pages
@@ -89,19 +111,12 @@ export interface StructureImportResult {
  * the incoming log merges as-is (byte-identical to today's behavior).
  */
 export async function mergeImportedStructure(
-  srcExhibitDir: FsDirectory,
+  incoming: StructureReadResult,
   exhibitId: string,
   openLocalStructDir: () => Promise<FsDirectory | null>,
   migrateIncoming?: (log: SectionLog) => SectionLog,
 ): Promise<StructureImportResult> {
-  let incDir: FsDirectory;
-  try {
-    incDir = await srcExhibitDir.getDirectory("structure");
-  } catch {
-    return { action: "none", corruptIncoming: [] }; // no structure/ in the incoming library — today's path
-  }
-  // Tolerant read (rule #2): a corrupt incoming page is skipped-and-reported; what survived merges.
-  const incoming = await readStructureReport(incDir, "published", asExhibitId(exhibitId));
+  // A corrupt incoming page is skipped-and-reported (rule #2); what survived merges.
   if (incoming.log.length === 0) {
     // Nothing readable to merge (empty/uncommitted store, or every page corrupt). Local log intact.
     return { action: "none", corruptIncoming: incoming.corrupt };

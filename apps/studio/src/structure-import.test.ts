@@ -19,7 +19,7 @@ import {
   type FsDirectory,
   type SectionLog,
 } from "@render/core";
-import { mergeImportedStructure, migrateSectionLogIds } from "./structure-import.js";
+import { mergeImportedStructure, migrateSectionLogIds, readIncomingStructure } from "./structure-import.js";
 import { workingStructure } from "./structure-reconcile.js";
 
 const alice = asClientId("alice");
@@ -45,6 +45,10 @@ async function incomingExhibitDir(log: SectionLog): Promise<FsDirectory> {
   return exDir;
 }
 
+/** Read an incoming exhibit's history and merge it, as replaceProjectFrom does. */
+const mergeFrom = async (exDir: FsDirectory, id: string, ...rest: [Parameters<typeof mergeImportedStructure>[2], Parameters<typeof mergeImportedStructure>[3]?]) =>
+  mergeImportedStructure(await readIncomingStructure({ getDirectory: async () => exDir } as unknown as FsDirectory, id, id), id, ...rest);
+
 /** A local structure dir (the openExhibitStructureDir stand-in), optionally pre-populated. */
 async function localStructDir(log?: SectionLog): Promise<FsDirectory> {
   const fs = new MemoryFilesystem();
@@ -65,7 +69,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
   it("merges concurrent edits from two copies into plural heads, gated in the projection", async () => {
     const { local, incoming } = divergedLogs();
     const dir = await localStructDir(local);
-    const res = await mergeImportedStructure(await incomingExhibitDir(incoming), EX, async () => dir);
+    const res = await mergeFrom(await incomingExhibitDir(incoming), EX, async () => dir);
 
     expect(res.action).toBe("merged");
     expect(res.corruptIncoming).toEqual([]);
@@ -85,7 +89,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
     await (await (await exDir.getFile("manifest.json", { create: true })).writable()).close(); // an exhibit dir, no structure/
     const openLocal = vi.fn(async () => localStructDir());
 
-    const res = await mergeImportedStructure(exDir, EX, openLocal);
+    const res = await mergeFrom(exDir, EX, openLocal);
 
     expect(res.action).toBe("none");
     expect(res.corruptIncoming).toEqual([]);
@@ -100,7 +104,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
     await corruptPage(await exDir.getDirectory("structure"), "s1");
     const dir = await localStructDir(local);
 
-    const res = await mergeImportedStructure(exDir, EX, async () => dir);
+    const res = await mergeFrom(exDir, EX, async () => dir);
 
     expect(res.action).toBe("merged");
     expect(res.corruptIncoming.length).toBe(1);
@@ -119,7 +123,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
     const dir = await localStructDir(local);
     const before = (await readStructureReport(dir, "working", exId)).log;
 
-    const res = await mergeImportedStructure(exDir, EX, async () => dir);
+    const res = await mergeFrom(exDir, EX, async () => dir);
 
     expect(res.action).toBe("none");
     expect(res.corruptIncoming.length).toBe(1);
@@ -129,7 +133,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
   it("import into an exhibit with NO local log: the incoming history lands whole", async () => {
     const { incoming } = divergedLogs();
     const dir = await localStructDir(); // empty — no committed index
-    const res = await mergeImportedStructure(await incomingExhibitDir(incoming), EX, async () => dir);
+    const res = await mergeFrom(await incomingExhibitDir(incoming), EX, async () => dir);
 
     expect(res.action).toBe("merged");
     const reloaded = (await readStructureReport(dir, "working", exId)).log;
@@ -139,7 +143,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
 
   it("no local persistence (OPFS unavailable): reports no-store, does not throw", async () => {
     const { incoming } = divergedLogs();
-    const res = await mergeImportedStructure(await incomingExhibitDir(incoming), EX, async () => null);
+    const res = await mergeFrom(await incomingExhibitDir(incoming), EX, async () => null);
     expect(res.action).toBe("no-store");
   });
 
@@ -149,7 +153,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
     await corruptPage(dir, "s1"); // the local store is now torn
     const pageBefore = new TextDecoder().decode(await (await (await dir.getDirectory("history")).getFile("s1.json")).readable());
 
-    const res = await mergeImportedStructure(await incomingExhibitDir(incoming), EX, async () => dir);
+    const res = await mergeFrom(await incomingExhibitDir(incoming), EX, async () => dir);
 
     expect(res.action).toBe("local-torn");
     const pageAfter = new TextDecoder().decode(await (await (await dir.getDirectory("history")).getFile("s1.json")).readable());
@@ -190,7 +194,7 @@ describe("migrateSectionLogIds — incoming-log migration (ADR-0026 trigger 3)",
     const incoming = appendEditSection(base, k1, { title: "Intro (incoming)", lastEditor: bob, now: 3 }).log; // legacy o1
 
     const dir = await localStructDir(local);
-    const res = await mergeImportedStructure(
+    const res = await mergeFrom(
       await incomingExhibitDir(incoming), EX, async () => dir,
       (log) => migrateSectionLogIds(log, exId, idBySlug), // trigger 3
     );

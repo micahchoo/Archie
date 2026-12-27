@@ -25,7 +25,7 @@ import {
   migrateResidentStoreIds, resetIdSchemeState, loadLibraryMeta,
   ASSET_PREFIX, type ExhibitMeta, type ObjectProvenance,
 } from "./store.js";
-import { mergeImportedStructure, migrateSectionLogIds } from "./structure-import.js";
+import { mergeImportedStructure, migrateSectionLogIds, readIncomingStructure } from "./structure-import.js";
 import { inferredMime, planFolderImportGroups } from "./folder-import.js";
 import { manifestToExhibit, ManifestImportError, classifyIiifDocument, labelToString, type ManifestPlan } from "./iiif-import.js";
 import { traverseCollection, urlSegment, type DiscoveredManifest, type TraverseResult } from "./collection-import.js";
@@ -1217,11 +1217,13 @@ export function createIngestFlows(ctx: IngestContext) {
   // clear outgoing annotation dirs (no orphans under reused slugs), write each imported log, swap the meta.
   // `srcFs` (Archie-2a9a) is the SOURCE filesystem the library was loaded from (zip or folder) — the
   // structure rev-log's history pages are not part of `loadLibrary`'s return shape, so the flag-ON
-  // structure merge below re-reads them from the source tree. Absent (or flag OFF) the structure
+  // structure merge reads them from the source tree. Absent (or flag OFF) the structure
   // stores are never touched — byte-identical to the pre-2a9a replace.
   // Throws ReadOnlyTabError, with nothing replaced, in a tab without the writer role.
   async function replaceProjectFrom(loaded: Awaited<ReturnType<typeof loadLibrary>>, srcFs?: Filesystem) {
-    assertMayPersist();
+    // Read before anything is cleared: a read that fails here refuses the open with the old library whole.
+    const incomingStructure = await readAllStructure(loaded, srcFs);
+    assertMayPersist(); // after the reads, so that nothing slow stands between it and the first change
     // ADR-0026 trigger 2 (adoption), STEP 1 — clear the OUTGOING library's id-scheme marker + pre-migration
     // snapshot BEFORE any incoming byte lands. This ordering is a crash-window fix (review of f344114): the
     // marker is the migration engine's commit point, so it must be absent for the whole window in which the
@@ -1238,7 +1240,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // leave the exhibit on screen with nowhere to save.
     const takeBack = await ctx.releaseExhibit();
     try {
-      await writeIncoming(loaded, srcFs);
+      await writeIncoming(loaded, incomingStructure, srcFs);
     } catch (e) {
       // The library on screen is still the old one, and the open exhibit's notes are still in memory.
       await takeBack().catch((err: unknown) => console.error("[open] the open exhibit's notes could not be stored again", err));
@@ -1246,8 +1248,18 @@ export function createIngestFlows(ctx: IngestContext) {
     }
     await adoptIncoming(loaded);
   }
+  /** Section history by slug. Empty without a source tree: the structure stores are then not touched. */
+  async function readAllStructure({ library }: Awaited<ReturnType<typeof loadLibrary>>, srcFs?: Filesystem) {
+    const bySlug = new Map<string, Awaited<ReturnType<typeof readIncomingStructure>>>();
+    if (!srcFs) return bySlug;
+    const root = await srcFs.root();
+    // e.id is the id this exhibit will carry post-replace (libraryToWorking keeps it), i.e. the
+    // id structure-session's ensureLoaded will read the merged log back under.
+    for (const e of library.exhibits) bySlug.set(e.slug, await readIncomingStructure(root, e.slug, e.id));
+    return bySlug;
+  }
   // The first half of a replace: the outgoing notes go; the incoming notes, media and section history land.
-  async function writeIncoming(loaded: Awaited<ReturnType<typeof loadLibrary>>, srcFs?: Filesystem) {
+  async function writeIncoming(loaded: Awaited<ReturnType<typeof loadLibrary>>, structure: Awaited<ReturnType<typeof readAllStructure>>, srcFs?: Filesystem) {
     const author = ctx.author();
     for (const e of ctx.lib.meta.exhibits) await clearExhibitAnnotations(e.slug);
     for (const e of loaded.library.exhibits) {
@@ -1298,23 +1310,16 @@ export function createIngestFlows(ctx: IngestContext) {
     // the mirror of the publish/export leg (site.ts getStructure): a library published carrying
     // structure history must round-trip on a DEFAULT reopen regardless of the flag, or the kill-switch
     // (or a pre-enact build) would silently drop the history the export leg wrote.
-    if (srcFs) {
-      const srcRoot = await srcFs.root();
+    if (structure.size > 0) {
       // ADR-0026 trigger 3: the local store is already on the composed scheme (trigger 1 ran at boot),
       // so an incoming legacy-scheme section log must be composed BEFORE it merges. Cross-links in
       // section prose name their target exhibit by slug, so the migrator needs the whole incoming
       // library's slug → exhibitId map, not just the enclosing exhibit's.
       const exhibitIdBySlug = new Map(loaded.library.exhibits.map((e) => [e.slug, e.id] as const));
       for (const e of loaded.library.exhibits) {
-        let exDir: FsDirectory;
-        try {
-          exDir = await srcRoot.getDirectory(e.slug);
-        } catch {
-          continue; // no per-exhibit dir in the source tree — nothing to merge
-        }
-        // e.id is the id this exhibit will carry post-replace (libraryToWorking keeps it), i.e. the
-        // id structure-session's ensureLoaded will read the merged log back under.
-        const res = await mergeImportedStructure(exDir, e.id, () => openExhibitStructureDir(e.slug),
+        const incoming = structure.get(e.slug);
+        if (!incoming) continue;
+        const res = await mergeImportedStructure(incoming, e.id, () => openExhibitStructureDir(e.slug),
           (log) => migrateSectionLogIds(log, e.id, exhibitIdBySlug));
         if (res.corruptIncoming.length > 0) {
           console.warn(`[structure] ${e.slug}: ${res.corruptIncoming.length} incoming structure page(s) couldn't be read and were skipped`, res.corruptIncoming);
