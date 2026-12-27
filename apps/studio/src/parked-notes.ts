@@ -3,13 +3,18 @@
 // tab closed was lost 3 times in 3). localStorage is synchronous, so the last records are parked there and
 // merged back at the next start. Nothing in the prior-art corpus does this; the design is our own.
 //
-// Each revision has its own key, so a second parking, or one by another tab, adds and never replaces.
+// Each revision has its own key, so a second parking, or one by another tab, adds and never replaces. The key
+// names the library too: the notes of a library that was replaced must not go into an exhibit of the same
+// address in the new one.
 import { AnnotationSession, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory } from "@render/core";
+import { openLibraryId } from "./open-library.js";
 import { readJson, safeKeys, safeRemove, safeSet } from "./persisted.js";
 
 /** Until 2026-12 this key held all the parked records of an exhibit as one array. It is still read. */
-const oldKeyFor = (slug: string): string => `archie.parkedNotes.${slug}`;
-/** A slug has no dot (slug.ts), so one exhibit's prefix never matches another's keys. */
+const oldKeyFor = (slug: string): string => `archie.parkedNotes.${libraryPrefix()}${slug}`;
+/** Empty for a library in the first layout, whose keys had no name of a library. */
+const libraryPrefix = (): string => { const id = openLibraryId(); return id === null ? "" : `${id}.`; };
+/** Neither a slug (slug.ts) nor a library's name has a dot, so one exhibit's prefix never matches another's keys. */
 const prefixFor = (slug: string): string => `${oldKeyFor(slug)}.`;
 
 const isRecord = (r: unknown): r is AnnotationRecord =>
@@ -26,6 +31,15 @@ export function unparkNotes(slug: string, stored?: ReadonlySet<string>): void {
   const prefix = prefixFor(slug);
   for (const key of safeKeys(prefix)) if (!stored || stored.has(key.slice(prefix.length))) safeRemove(key);
   if (!stored) safeRemove(oldKeyFor(slug));
+}
+
+/** Drop what is parked for any library but the open one. */
+export function unparkOtherLibraries(): void {
+  const all = "archie.parkedNotes.";
+  for (const key of safeKeys(all)) {
+    const parts = key.slice(all.length).split("."); // [library, slug, revision], or without a library
+    if ((parts.length === 3 ? parts[0] : null) !== openLibraryId()) safeRemove(key);
+  }
 }
 
 export function hasParkedNotes(slug: string): boolean {

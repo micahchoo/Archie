@@ -3,6 +3,9 @@
 // directly — no new backend. Browser-only (OPFS) — verified in the browser, not headless.
 //
 // Layout (multi-exhibit, 2026-05-25):
+//   {PROJECT}/id-scheme.json                     — object-id scheme, or the directory `lib-<id>` that holds the
+//                                                   library after another one was opened over the first. All
+//                                                   below is then in there (@render/core library-dir.ts)
 //   {PROJECT}/library.json                       — authored structure (exhibit list + objects)
 //   {PROJECT}/annotations/                       — the "sample" exhibit's annotations (LEGACY path,
 //                                                   kept so pre-multi-exhibit work isn't orphaned)
@@ -13,8 +16,6 @@
 import {
   isNotFound,
   migrateLibraryObjectIds,
-  ID_SCHEME_MARKER_FILE,
-  PRE_MIGRATION_DIR,
   type Filesystem,
   type FsDirectory,
   type MigrateIdsResult,
@@ -40,7 +41,7 @@ export const WORKING_STORE_ID = PROJECT;
 
 /**
  * ADR-0026 object-id migration at the resident-store boundary (Archie-8439 — trigger 1 studio-open,
- * reused by trigger 2 archive-adoption). Runs the render-core engine over the OPFS working store: a
+ * `migrateLibraryDir` is trigger 2, archive adoption). Runs the render-core engine over the OPFS working store: a
  * legacy (scheme-1) store is rewritten IN PLACE to the composed global scheme behind its
  * snapshot-then-marker protocol; a store already on the current scheme is a no-op pass-through.
  *
@@ -59,7 +60,9 @@ export const WORKING_STORE_ID = PROJECT;
 export async function migrateResidentStoreIds(fs?: Filesystem, checkOnly = false): Promise<MigrateIdsResult | null> {
   const rootFs = fs ?? (await residentRootFs());
   if (!rootFs) return null;
-  const result = await migrateLibraryObjectIds(rootFs, { checkOnly, projectAtRoot: !fs && residentProjectAtRoot() });
+  return report(await migrateLibraryObjectIds(rootFs, { checkOnly, projectAtRoot: !fs && residentProjectAtRoot() }));
+}
+function report(result: MigrateIdsResult): MigrateIdsResult {
   if (result.migrated) {
     const r = result.rewrites;
     console.info(
@@ -75,24 +78,10 @@ export async function migrateResidentStoreIds(fs?: Filesystem, checkOnly = false
   return result;
 }
 
-/**
- * Clear the resident store's id-scheme marker AND its pre-migration snapshot — the destructive
- * "open zip / replace project" adoption boundary (Archie-8439 trigger 2). A full replace overwrites
- * the project with an INCOMING library whose object ids may be legacy, but leaves the OUTGOING
- * library's `id-scheme.json` marker and `pre-migration/` snapshot behind. Left in place, the stale
- * scheme-2 marker would make the migration engine pass-through the freshly-written legacy content
- * (the exact scheme-coexistence this ticket forbids), and the snapshot would preserve the DISCARDED
- * library instead of the adopted one. Removing both makes the store read as legacy again, so the
- * migrateResidentStoreIds that follows re-snapshots + rewrites the incoming library cleanly. The
- * discarded library's snapshot is moot — a destructive replace throws that library away entirely.
- * Best-effort: absent entries are fine (a fresh / never-migrated store has neither).
- */
-export async function resetIdSchemeState(): Promise<void> {
-  libraryIsStored(null); // from here on the stored library is neither the old one nor the new one
-  const project = await residentProjectDir();
-  if (!project) return;
-  await project.remove(ID_SCHEME_MARKER_FILE).catch(() => {});
-  await project.remove(PRE_MIGRATION_DIR).catch(() => {});
+/** Bring a library that nothing has open yet to the present id scheme: one that is written beside the stored
+ *  one, whose `dir` has no marker and so reads as legacy. */
+export async function migrateLibraryDir(dir: FsDirectory): Promise<MigrateIdsResult> {
+  return report(await migrateLibraryObjectIds({ root: async () => dir }, { projectAtRoot: true }));
 }
 
 /**
@@ -100,7 +89,7 @@ export async function resetIdSchemeState(): Promise<void> {
  * so work authored before the multi-exhibit refactor is not orphaned; every other exhibit lives under
  * `exhibits/{slug}/`. With `create` false a missing segment throws.
  */
-async function exhibitDir(project: FsDirectory, slug: string, create: boolean): Promise<FsDirectory> {
+export async function exhibitDir(project: FsDirectory, slug: string, create: boolean): Promise<FsDirectory> {
   if (slug === SAMPLE_SLUG) return project;
   return (await project.getDirectory("exhibits", { create })).getDirectory(slug, { create });
 }
@@ -115,9 +104,8 @@ export async function openExhibitAnnotationsDir(slug: string): Promise<FsDirecto
 /**
  * The OPFS STRUCTURE directory for one exhibit (creating if needed) — the section rev-log's home
  * (spine/structure-persist.ts writes `history/` inside it), a SIBLING of the annotations dir so the
- * two logs live side by side per exhibit. Called by the structure session (archie.structureRevlog on)
- * and, regardless of that flag, by the import merge when incoming structure pages exist
- * (ingest-flows.ts). Null if OPFS is unsupported.
+ * two logs live side by side per exhibit. Called by the structure session (archie.structureRevlog on).
+ * Null if OPFS is unsupported.
  */
 export async function openExhibitStructureDir(slug: string): Promise<FsDirectory | null> {
   const project = await residentProjectDir();
@@ -174,16 +162,9 @@ async function snapshotIfUnparseable(dir: FsDirectory, name: string): Promise<vo
 export async function loadLibraryMeta(): Promise<LibraryMeta | null> {
   const project = await residentProjectDir();
   if (!project) return null;
-  let bytes: ArrayBuffer;
-  try {
-    bytes = await (await project.getFile("library.json")).readable();
-  } catch (e) {
-    if (!isNotFound(e)) throw e; // unreadable: null would let boot persist the defaults over it
-    libraryIsStored(null);
-    return null; // absent — first run
-  }
-  const text = new TextDecoder().decode(bytes);
+  const text = await readLibraryText(project); // unreadable throws: null would let boot persist the defaults over it
   libraryIsStored(text);
+  if (text === null) return null; // absent — first run
   try {
     return JSON.parse(text) as LibraryMeta;
   } catch {
@@ -216,12 +197,23 @@ export async function saveLibraryMeta(meta: LibraryMeta): Promise<void> {
   if (await residentExternallyChanged()) throw new ResidentExternalChangeError();
   await snapshotIfUnparseable(project, "library.json");
   const text = JSON.stringify(meta, null, 2);
-  await storingLibrary(text, async () => {
-    const w = await (await project.getFile("library.json", { create: true })).writable();
-    await w.write(text);
-    await w.close();
-  });
+  await storingLibrary(text, () => writeLibraryText(project, text));
   await restampResident(); // Archie reclaimed the folder — re-stamp so the next commit's check passes
+}
+/** The library.json of the library in `project`, which need not be the stored one. Null when there is none. */
+export async function readLibraryText(project: FsDirectory): Promise<string | null> {
+  try {
+    return new TextDecoder().decode(await (await project.getFile("library.json")).readable());
+  } catch (e) {
+    if (isNotFound(e)) return null;
+    throw e;
+  }
+}
+/** Write it. */
+export async function writeLibraryText(project: FsDirectory, text: string): Promise<void> {
+  const w = await (await project.getFile("library.json", { create: true })).writable();
+  await w.write(text);
+  await w.close();
 }
 
 // --- pending notes (coordinate-free imports awaiting "Set area" placement; Archie-79c0 sub-cycle B) ---
@@ -278,6 +270,7 @@ export {
   saveAssetFile,
   saveOriginalFile,
   saveThumbFile,
+  copyMediaFrom,
   readPeaks,
   savePeaks,
   AssetReadFailedError,
@@ -290,22 +283,30 @@ export {
   readThumbUrl,
 } from "./asset-store.js";
 
-/**
- * Remove an exhibit's `{sub}` dir through the resident seam (folder on desktop, OPFS on web). No-op if
- * nothing is stored (absent dir chain / no store). Any other failure rejects: every page in the directory
- * is read back, so one that stays behind returns in the next exhibit with this slug. A browser refuses to
- * remove a file that a save has open, so that refusal is tried again while the save ends.
- */
-async function removeExhibitSubdir(slug: string, sub: string, tries = 40): Promise<void> {
+/** Remove `name` from `dir`; no-op when it is not there. A browser refuses to remove a file that a save has
+ *  open, so that refusal is tried again while the save ends. Any other failure rejects. */
+export async function removeWhenFree(dir: FsDirectory, name: string, tries = 40): Promise<void> {
   try {
-    const project = await residentProjectDir(false);
-    if (!project) return;
-    await (await exhibitDir(project, slug, false)).remove(sub);
+    await dir.remove(name);
   } catch (e) {
     if (isNotFound(e)) return;
     if (tries <= 1 || !(e instanceof DOMException) || e.name !== "NoModificationAllowedError") throw e;
     await new Promise((resolve) => setTimeout(resolve, 50));
-    await removeExhibitSubdir(slug, sub, tries - 1);
+    await removeWhenFree(dir, name, tries - 1);
+  }
+}
+
+/**
+ * Remove an exhibit's `{sub}` dir through the resident seam (folder on desktop, OPFS on web). No-op if
+ * nothing is stored (absent dir chain / no store). A failure rejects: every page in the directory
+ * is read back, so one that stays behind returns in the next exhibit with this slug.
+ */
+async function removeExhibitSubdir(slug: string, sub: string): Promise<void> {
+  try {
+    const project = await residentProjectDir(false);
+    if (project) await removeWhenFree(await exhibitDir(project, slug, false), sub);
+  } catch (e) {
+    if (!isNotFound(e)) throw e;
   }
 }
 

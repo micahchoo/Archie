@@ -9,7 +9,6 @@ export function replaceCtx(over: Partial<IngestContext> = {}): IngestContext {
     baseUrl: "/",
     lib: { meta: { exhibits: [] }, setMeta: () => {}, persist: async () => {} },
     author: () => asClientId("alice"),
-    releaseExhibit: async () => async () => {},
     finishReplace: () => {},
     ...over,
   } as unknown as IngestContext;
@@ -75,7 +74,6 @@ export function makeCtx(overrides: Partial<IngestContext> = {}) {
     },
     openExhibit: async (slug: string) => { currentSlug = slug; },
     bump: () => {},
-    releaseExhibit: async () => async () => {},
     finishReplace: () => {},
     confirmReplace: () => true,
     alert: (msg: string) => alerts.push(msg),

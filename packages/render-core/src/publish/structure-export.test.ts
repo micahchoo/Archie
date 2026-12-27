@@ -1,10 +1,9 @@
-// Publish/export emits the structure rev-log (Archie-aef4) — the exchange leg that makes the
-// zip/folder import merge (Archie-2a9a, mergeImportedStructure) reachable from an Archie-produced
-// source. Pinned here:
+// Publish/export emits the structure rev-log (Archie-aef4) — so that opening a zip or
+// folder that Archie made brings the section history back. Pinned here:
 //   1. NO-LOG COMPATIBILITY: a publish without a structure log (absent callback, or a callback
 //      returning []) is byte-for-byte identical to the pre-Archie-aef4 output.
 //   2. EMISSION LAYOUT: {slug}/structure/history/{localId}.json + history/index.json — exactly
-//      what readStructureReport (and thus mergeImportedStructure) read back.
+//      what readStructureReport reads back.
 //   3. WRITE ORDER: structure pages before the structure index (rule #1 via writeStructure), and
 //      archie.json stays the LAST file of the WHOLE publish (the global commit point).
 //   4. VIEWER TOLERANCE: a published tree WITH structure pages renders identically to one
@@ -56,7 +55,7 @@ describe("publishLibrary — structure rev-log emission (Archie-aef4)", () => {
     expect(Object.keys(a).some((p) => p.includes("structure"))).toBe(false);
   });
 
-  it("emits {slug}/structure/history/ pages + index that readStructureReport round-trips (the import merge's layout)", async () => {
+  it("emits {slug}/structure/history/ pages + index that readStructureReport round-trips (the layout that an open reads)", async () => {
     const fs = new MemoryFilesystem();
     const log = structLog();
     await publishLibrary(fs, library, getLog, { ...OPTS, getStructure: (exhibitId) => (exhibitId === "exA" ? log : []) });
@@ -65,10 +64,10 @@ describe("publishLibrary — structure rev-log emission (Archie-aef4)", () => {
     expect(Object.keys(files)).toContain("a/structure/history/s2.json");
     expect(Object.keys(files)).toContain("a/structure/history/index.json");
     // Index urls are the default relative grammar — identical to what the studio store's own
-    // writeStructure writes and what mergeImportedStructure's readStructureReport resolves.
+    // writeStructure writes and what readStructureReport resolves.
     const index = JSON.parse((files["a/structure/history/index.json"] as { text: string }).text) as Record<string, string>;
     expect(index).toEqual({ s1: "structure/history/s1.json", s2: "structure/history/s2.json" });
-    // Full round trip through the SAME reader the import merge uses.
+    // Full round trip through the SAME reader that an open uses.
     const structDir = await (await (await fs.root()).getDirectory("a")).getDirectory("structure");
     const reloaded = await readStructureReport(structDir, "published", exA.id);
     expect(reloaded.corrupt).toEqual([]);

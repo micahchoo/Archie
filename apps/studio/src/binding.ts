@@ -319,6 +319,7 @@ export function loadLastBinding(): Binding {
       ...(typeof b.handleKey === "string" ? { handleKey: b.handleKey } : {}),
       ...(b.saved === true ? { saved: true } : {}),
       ...(typeof b.mirrorToken === "string" ? { mirrorToken: b.mirrorToken } : {}),
+      ...(typeof b.library === "string" ? { library: b.library } : {}),
     };
   }
   return { kind: "unbound" };

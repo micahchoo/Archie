@@ -149,25 +149,78 @@ test("the first folder autosave after opening it does not put the old exhibit's 
   expect((await notesOfX(page, "folder")).texts).toEqual(SAVED);
 });
 
-test("a replace that fails half-way leaves the open exhibit's notes in the browser", async ({ page }) => {
+/** The names in the working store that hold a library. */
+const librariesStored = (page: Page) => page.evaluate(async () => {
+  const names: string[] = [];
+  const project = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
+  for await (const name of (project as any).keys()) if (name === "library.json" || name.startsWith("lib-")) names.push(name);
+  return names;
+});
+/** From now on, a write of `name` inside the incoming library calls `act`. */
+const onIncomingWrite = (page: Page, name: string, act: "fail once" | "never end") => page.evaluate(({ name, act }) => {
+  const files = FileSystemFileHandle.prototype as any, open = files.createWritable;
+  files.createWritable = async function (...args: unknown[]) {
+    const path = await (await navigator.storage.getDirectory()).resolve(this);
+    if (!path?.[1]?.startsWith("lib-") || this.name !== name) return open.apply(this, args);
+    (window as any).__reached = true;
+    if (act === "never end") return new Promise(() => {});
+    files.createWritable = open;
+    throw new DOMException("full", "QuotaExceededError");
+  };
+}, { name, act });
+const reached = (page: Page) => expect.poll(() => page.evaluate(() => (window as any).__reached), { timeout: 30_000 }).toBe(true);
+
+test("no space for the new library: the old one stays, open and complete, and the person is told", async ({ page }) => {
+  const said: string[] = [];
+  page.on("dialog", (d) => { said.push(d.message()); });
   await twoLibraries(page, "folder");
   await visitX(page);
-  await page.evaluate(() => {
-    // The first notes write after the old notes are removed fails, and only that one.
-    const dirs = FileSystemDirectoryHandle.prototype as any, files = FileSystemFileHandle.prototype as any;
-    const remove = dirs.removeEntry, open = files.createWritable;
-    let removed = false;
-    dirs.removeEntry = function (name: string, ...rest: unknown[]) { removed ||= name === "annotations"; return remove.call(this, name, ...rest); };
-    files.createWritable = async function (...args: unknown[]) {
-      if (!removed || this.name !== "heads.json") return open.apply(this, args);
-      files.createWritable = open;
-      (window as any).__failed = true;
-      throw new DOMException("no space", "QuotaExceededError");
-    };
-  });
+  await onIncomingWrite(page, "heads.json", "fail once");
   await page.getByRole("button", { name: "Open a library…" }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).__failed)).toBe(true);
-  await expect.poll(() => notesOfX(page), { timeout: 15_000 }).toEqual({ texts: BROWSER, damaged: 0 });
+  await reached(page);
+  await expect.poll(() => said).toContainEqual(expect.stringMatching(/not enough space.*Your library was not changed/s));
+  await expect.poll(() => librariesStored(page)).toEqual(["library.json"]);
+  expect(await notesOfX(page)).toEqual({ texts: BROWSER, damaged: 0 });
   await visitX(page);
   expect(await notesOfX(page)).toEqual({ texts: BROWSER, damaged: 0 });
+});
+
+test("a reload in the middle of opening a library shows the old one, whole; the next open works", async ({ page }) => {
+  await twoLibraries(page, "folder");
+  await visitX(page);
+  await onIncomingWrite(page, "library.json", "never end"); // the last file of the incoming library
+  await page.getByRole("button", { name: "Open a library…" }).click();
+  await reached(page);
+  expect(await librariesStored(page)).toHaveLength(2);
+
+  await page.reload();
+  await started(page);
+  expect(await notesOfX(page)).toEqual({ texts: BROWSER, damaged: 0 });
+  await expect.poll(() => librariesStored(page)).toEqual(["library.json"]); // the part of the new one is gone
+  await visitX(page);
+  expect(await notesOfX(page)).toEqual({ texts: BROWSER, damaged: 0 });
+
+  await page.getByRole("button", { name: "Open a library…" }).click();
+  await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => librariesStored(page)).toEqual([expect.stringMatching(/^lib-/)]); // and now the old one
+  await page.reload();
+  await started(page);
+  await expect(page.getByText(/Living in folder/)).toBeVisible();
+  await visitX(page);
+  expect(await notesOfX(page)).toEqual({ texts: SAVED, damaged: 0 });
+  const image = await page.evaluate(async () => (await (await import("/studio/src/store.ts" as string)).readAssetBlob("x", "m.png"))?.size ?? 0);
+  expect(image).toBeGreaterThan(0);
+});
+
+test("a read-only tab starts again when the other tab opens another library", async ({ page, context }) => {
+  await twoLibraries(page, "folder");
+  const reader = await context.newPage();
+  await reader.goto("/studio/");
+  await expect(reader.getByRole("button", { name: "Take over editing" })).toBeVisible({ timeout: 20_000 });
+  await reader.evaluate(() => { (window as any).__before = true; });
+  await page.getByRole("button", { name: "Open a library…" }).click();
+  await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => reader.evaluate(() => (window as any).__before).catch(() => true), { timeout: 20_000 }).toBeUndefined();
+  await openX(reader);
+  expect(await notesOfX(reader)).toEqual({ texts: SAVED, damaged: 0 });
 });

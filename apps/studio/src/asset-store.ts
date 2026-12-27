@@ -51,9 +51,16 @@ export const isAsset = (src: string | undefined): boolean => !!src && src.starts
 /** The exhibit's `{sub}` asset dir through the resident seam. `create` threads the whole chain (project →
  *  exhibits → slug → sub). With create:false a missing segment throws the seam's canonical `no such …`,
  *  which callers classify absent-vs-failed via `isNotFound`. Null only where there is no store at all. */
-async function assetsDir(slug: string, create: boolean, sub = "assets"): Promise<FsDirectory | null> {
+async function assetsDir(slug: string, create: boolean, sub: MediaDir = "assets"): Promise<FsDirectory | null> {
  const project = await residentProjectDir(create);
- if (!project) return null;
+ return project && mediaDirIn(project, slug, sub, create);
+}
+
+/** The directories that hold an exhibit's media, here and in a published tree. */
+export const MEDIA_DIRS = ["assets", "assets-thumb", "assets-original"] as const;
+export type MediaDir = (typeof MEDIA_DIRS)[number];
+
+async function mediaDirIn(project: FsDirectory, slug: string, sub: MediaDir, create: boolean): Promise<FsDirectory> {
  const exhibits = await project.getDirectory("exhibits", { create });
  const ex = await exhibits.getDirectory(slug, { create });
  return ex.getDirectory(sub, { create });
@@ -88,6 +95,57 @@ export async function saveThumbFile(slug: string, name: string, file: Blob): Pro
  const dir = await assetsDir(slug, true, "assets-thumb");
  await writeInto(dir, name, file);
  await writeBakeSchema(dir);
+}
+
+/** Is this a file with bytes in it that can all be read? */
+async function canRead(file: Blob): Promise<boolean> {
+ try {
+  const reader = file.stream().getReader();
+  while (!(await reader.read()).done);
+  return true;
+ } catch {
+  return false;
+ }
+}
+
+/**
+ * Copy the media of one exhibit from a published tree into the library in `project`. Returns the names of the
+ * files that the source could not give; each of them is then absent here. Rejects when this side cannot store
+ * a file, or when the source cannot be listed: that is not the same as a source without media.
+ */
+export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, slug: string): Promise<string[]> {
+ const missing: string[] = [];
+ for (const sub of MEDIA_DIRS) {
+  let from: FsDirectory;
+  try {
+   from = await (await source.getDirectory(slug)).getDirectory(sub);
+  } catch (e) {
+   if (isNotFound(e)) continue; // this exhibit has none
+   throw e;
+  }
+  const names: string[] = [];
+  for await (const entry of from.entries()) if (entry.kind === "file") names.push(entry.name);
+  if (names.length === 0) continue;
+  const to = await mediaDirIn(project, slug, sub, true);
+  for (const name of names) {
+   const file = await from.getFile(name).then((f) => f.getFile()).catch(() => null);
+   let given = file !== null && file.size > 0;
+   if (given) {
+    try {
+     await writeInto(to, name, file!);
+    } catch (e) {
+     if (await canRead(file!)) throw e; // the source is good, so it is this side that failed
+     given = false;
+     await to.remove(name).catch(() => {}); // what was begun; an empty file also reads as absent
+    }
+   }
+   if (given) continue;
+   missing.push(`${slug}/${sub}/${name}`);
+   await (await source.getFile("exhibits.json")).readable(); // rejects when the whole source has gone, not one file
+  }
+  if (sub !== "assets-original") await writeBakeSchema(to);
+ }
+ return missing;
 }
 
 // --- audio waveform peak cache (Studio-only; NOT published — the viewer uses a native <audio>) ---
@@ -135,16 +193,23 @@ export class AssetReadFailedError extends Error {
  }
 }
 
-/** Resolve a stored asset (in the given `sub` dir) to its seam handle — a LAZY File, NOT read into the JS
+/** A stored asset, opened once: every open of a file is a round trip to the browser's store. */
+interface OpenAsset { handle: FsFile; file: File }
+
+/** Open a stored asset (in the given `sub` dir) — as a LAZY File, NOT read into the JS
  *  heap. The shared navigation both the blob-URL and raw-blob readers below use. Null ONLY when genuinely
- *  absent (no dir chain / no file / no store — the seam's canonical `no such …`, classified by isNotFound);
+ *  absent (no dir chain / no file / an empty file / no store — the seam's canonical `no such …`, classified by isNotFound);
  *  any other error throws AssetReadFailedError (absent-vs-failed, render-core-data-integrity §2). */
-async function openAssetFile(slug: string, name: string, sub: string): Promise<FsFile | null> {
+async function openAssetFile(slug: string, name: string, sub: MediaDir): Promise<OpenAsset | null> {
  try {
   const dir = await assetsDir(slug, false, sub);
   if (!dir) return null;
   if (!(await bakeSchemaMatches(dir))) return null; // written in another bake format
-  return await dir.getFile(name); // seam handle — throws the canonical `no such file:` if absent
+  const handle = await dir.getFile(name); // seam handle — throws the canonical `no such file:` if absent
+  // The browser makes the file before it fills it, so a first write that failed leaves it empty. As an image
+  // it would go into the next saved copy, and nothing would say that it is missing.
+  const file = await handle.getFile();
+  return file.size > 0 ? { handle, file } : null;
  } catch (e) {
   if (isNotFound(e)) return null; // not stored (a non-asset source, no baked derivative, or never imported)
   throw new AssetReadFailedError(slug, `${sub}/${name}`, e);
@@ -154,7 +219,7 @@ async function openAssetFile(slug: string, name: string, sub: string): Promise<F
 /** The DISPLAY-path tolerance policy: a real read failure degrades to the caller's placeholder/fallback
  *  (a grid plate is not worth crashing a render wave) but leaves a loud console trace — deliberately
  *  unlike the publish readers (readAssetBlob/readThumbBytes), which propagate AssetReadFailedError. */
-async function openAssetFileForDisplay(slug: string, name: string, sub: string): Promise<FsFile | null> {
+async function openAssetFileForDisplay(slug: string, name: string, sub: MediaDir): Promise<OpenAsset | null> {
  try {
   return await openAssetFile(slug, name, sub);
  } catch (e) {
@@ -166,8 +231,8 @@ async function openAssetFileForDisplay(slug: string, name: string, sub: string):
 /** Read a stored asset's bytes into a fresh blob: URL, restoring the MIME the extension implies (the store
  *  drops a file's type → `<video>`/`<audio>`/WaveSurfer can refuse a typeless blob: URL). Materializes the
  *  bytes once (see the module note); caller revokes the URL. */
-async function blobUrlFrom(h: FsFile, name: string): Promise<string> {
- const bytes = await h.readable();
+async function blobUrlFrom({ file }: OpenAsset, name: string): Promise<string> {
+ const bytes = await file.arrayBuffer();
  return URL.createObjectURL(new Blob([bytes], { type: mimeFromName(name) }));
 }
 
@@ -175,8 +240,7 @@ async function blobUrlFrom(h: FsFile, name: string): Promise<string> {
  *  Used by the pre-zip size estimate (LARGE-MEDIA-MEMORY-CEILING #1). */
 export async function assetSize(slug: string, name: string): Promise<number> {
  try {
-  const h = await openAssetFile(slug, name, "assets");
-  return h ? await h.size() : 0;
+  return (await openAssetFile(slug, name, "assets"))?.file.size ?? 0;
  } catch {
   return 0; // tolerant: the estimate is advisory, not a hard read
  }
@@ -198,7 +262,7 @@ export async function readAssetUrl(slug: string, name: string): Promise<string |
  *  WebKitGTK combo is the highest-risk item; keep it off the load-bearing image path). */
 export async function residentAssetUrl(slug: string, name: string): Promise<string | null> {
  const h = await openAssetFileForDisplay(slug, name, "assets");
- return h?.resolveUrl ? (await h.resolveUrl()) ?? null : null;
+ return (await h?.handle.resolveUrl?.()) ?? null;
 }
 
 /** Resolve a stored asset to its seam File — a LAZY File, NOT read into the JS heap (the publish getAsset
@@ -207,15 +271,14 @@ export async function residentAssetUrl(slug: string, name: string): Promise<stri
  *  materializing here. Null ONLY if absent; a real read failure propagates AssetReadFailedError (fail the
  *  publish, don't ship a hole). */
 export async function readAssetBlob(slug: string, name: string): Promise<Blob | null> {
- const h = await openAssetFile(slug, name, "assets");
- return h ? h.getFile() : null; // the seam File — lazy; not read into memory here
+ return (await openAssetFile(slug, name, "assets"))?.file ?? null; // the seam File — lazy; not read into memory here
 }
 
 /** Read a preserved ORIGINAL's bytes (from `assets-original/`) for opt-in citation publish. Null ONLY if
  *  absent; a real read failure rejects, so a publish that was asked for originals never ships without them unsaid. */
 export async function readOriginalBytes(slug: string, name: string): Promise<ArrayBuffer | null> {
  const h = await openAssetFile(slug, name, "assets-original");
- return h ? h.readable() : null;
+ return h ? h.file.arrayBuffer() : null;
 }
 
 /** Resolve a stored baked thumbnail (`assets-thumb/`) to its seam File — lazy, mirroring readAssetBlob (the
@@ -223,8 +286,7 @@ export async function readOriginalBytes(slug: string, name: string): Promise<Arr
  *  read failure propagates AssetReadFailedError so the publish fails loudly instead of silently shipping a
  *  tree without its thumbnails. */
 export async function readThumbBytes(slug: string, name: string): Promise<Blob | null> {
- const h = await openAssetFile(slug, name, "assets-thumb");
- return h ? h.getFile() : null;
+ return (await openAssetFile(slug, name, "assets-thumb"))?.file ?? null;
 }
 
 /** Resolve a stored baked thumbnail to a fresh blob: URL (caller revokes) — the small gallery/overview

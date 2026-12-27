@@ -559,7 +559,12 @@
       <div class="binding-error" role="alert">
         <span class="msg">{bindingError}</span>
         <span class="err-actions">
-          <button onclick={onopenproject} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Open…</button>
+          {#if binding.kind === "unbound"}
+            <button onclick={onopenproject} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Open…</button>
+          {:else}
+            <!-- Not "Open": that would put the bound copy, which is older, over the work in this browser. -->
+            <button onclick={onsave} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Save again</button>
+          {/if}
           <button onclick={onrecover} disabled={bindingBusy}>Save as a new library</button>
           <button class="x" onclick={ondismisserror} aria-label="Dismiss">×</button>
         </span>

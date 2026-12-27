@@ -50,6 +50,7 @@ export * from "./publish/marker.js";
 export * from "./publish/open.js";
 // Working-store read seam (Q-3 archie-persistence): cold-read the Studio's working copy — the Viewer's live source.
 export * from "./publish/working.js";
+export * from "./publish/library-dir.js";
 // Merge-preserving regen (Archie-9b93): regenerate owned exhibits, CARRY committed ones — index merge.
 export * from "./publish/merge.js";
 // The library landing page builder (ADR-0014) — the merge regen rebuilds it over the merged card set.

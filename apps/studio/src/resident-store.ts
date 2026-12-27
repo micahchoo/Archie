@@ -18,11 +18,12 @@
 // Web is byte-identical: nothing here runs off the `isTauri()` false branch that the pre-flip store.ts
 // didn't already do, and the store's Tauri fs access stays in tauri-fs.ts.
 
-import { FsaFilesystem, type Filesystem, type FsDirectory } from "@render/core";
+import { FsaFilesystem, openLibraryDir, type Filesystem, type FsDirectory } from "@render/core";
 import { isTauri, defaultLibraryRoot, makeTauriFilesystem } from "./tauri-fs.js";
 import { PROJECT, type OpfsRoot } from "./opfs-project.js";
 import { migrateOpfsToFolder } from "./opfs-to-folder.js";
 import { createGenerationGuard } from "./generation-guard.js";
+import { assertSameLibrary } from "./open-library.js";
 import { writerDir } from "./writer-only-fs.js";
 
 /** The OPFS root as a Filesystem, or null where OPFS is unavailable (non-browser/headless). */
@@ -115,15 +116,28 @@ export function residentProjectAtRoot(): boolean {
 }
 
 /**
- * The project-level directory both store.ts and asset-store.ts author into: the folder root itself on
- * desktop (folder-canonical), the `{PROJECT}` subdir on OPFS. Null where no store exists (no OPFS / not
- * yet mounted). `create` applies only to the web subdir open (the desktop root always exists).
+ * The directory that everything of Studio's store is in: the folder root itself on desktop (folder-canonical),
+ * the `{PROJECT}` subdir on OPFS. Null where no store exists (no OPFS / not yet mounted). `create` applies only
+ * to the web subdir open (the desktop root always exists). For the library itself use `residentProjectDir`.
  */
-export async function residentProjectDir(create = true): Promise<FsDirectory | null> {
+export async function residentStoreRoot(create = true): Promise<FsDirectory | null> {
   const fs = await residentRootFs();
   if (!fs) return null;
   const root = await fs.root();
   return residentProjectAtRoot() ? root : root.getDirectory(PROJECT, { create });
+}
+
+/**
+ * The directory of the library that this page has open, which both store.ts and asset-store.ts author into:
+ * the store root, or the directory in it that a replace made (@render/core library-dir.ts). Asked at every
+ * use, and it throws when another tab has opened another library since. Null as for `residentStoreRoot`.
+ */
+export async function residentProjectDir(create = true): Promise<FsDirectory | null> {
+  const root = await residentStoreRoot(create);
+  if (!root) return null;
+  const { dir, store } = await openLibraryDir(root);
+  assertSameLibrary(store);
+  return dir;
 }
 
 /**

@@ -40,7 +40,7 @@ function makeStore(over: { flushExhibit?: () => Promise<void> } = {}) {
     flushExhibit: over.flushExhibit ?? (async () => {}),
     writeToFolder,
     downloadProjectZip: async () => true,
-    replaceProjectFrom: async () => {},
+    replaceProjectFrom: async () => ({ missing: [] }),
     zipName: () => "lib.archie.zip",
   });
   return { store, writeToFolder };
@@ -131,8 +131,9 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     await store.autosaveToFolder(); // fails
     await flush();
 
-    // The recovery card names the folder and the one recovery that works.
-    expect(store.error).toContain("reopen the folder");
+    // The card names the folder, and an act that keeps the work here. To open the folder again would replace it.
+    expect(store.error).toContain("Save again");
+    expect(store.error).not.toMatch(/open/i);
     expect(store.error).toContain("Docs");
 
     // The dead handle was dropped: the next trigger RE-ACQUIRES (reopenFolderBinding) rather than
@@ -209,7 +210,7 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     await w.write(JSON.stringify({ format: "archie-library", version: 2 }));
     await w.close();
     const before = await collectFiles(await fs.root());
-    const replaceProjectFrom = vi.fn(async () => {});
+    const replaceProjectFrom = vi.fn(async () => ({ missing: [] }));
     const alert = vi.fn();
     vi.stubGlobal("window", { alert, confirm: () => true });
     const store = createBindingStore({

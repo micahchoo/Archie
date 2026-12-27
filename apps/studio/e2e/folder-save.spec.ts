@@ -204,7 +204,7 @@ test("a folder that cannot be read is refused with the reason, by the picker and
       return open.call(this, name, ...rest);
     };
   });
-  const refused = /Couldn't read "picked-folder": the disk did not answer\. Your library was not changed/;
+  const refused = /Couldn't open "picked-folder": the disk did not answer\. Your library was not changed/;
   await page.getByRole("button", { name: "Open a library…" }).click();
   await expect.poll(() => said.filter((s) => refused.test(s)).length).toBe(1);
   await page.getByRole("button", { name: /Recents/ }).click();
@@ -214,30 +214,47 @@ test("a folder that cannot be read is refused with the reason, by the picker and
   await expect(state(page)).toHaveText(/Saved · folder/);
 });
 
-test("a replace that fails says why, and leaves the saved folder alone", async ({ page }) => {
+test("an open that fails says why, and the library before it goes on to be saved in its folder", async ({ page }) => {
   await newExhibit(page);
   await savedAs(page, "Whole library");
   await copyFolder(page, "other-folder");
   await page.evaluate(() => {
-    const dirs = FileSystemDirectoryHandle.prototype as any, files = FileSystemFileHandle.prototype as any;
-    const remove = dirs.removeEntry, open = files.createWritable;
-    let replacing = false;
-    dirs.removeEntry = function (name: string, ...rest: unknown[]) { replacing ||= name === "annotations"; return remove.call(this, name, ...rest); };
+    const files = FileSystemFileHandle.prototype as any, open = files.createWritable;
     files.createWritable = async function (...args: unknown[]) {
-      if (!replacing) return open.apply(this, args);
+      const path = await (await navigator.storage.getDirectory()).resolve(this);
+      if (!path?.[1]?.startsWith("lib-") || this.name !== "library.json") return open.apply(this, args);
       files.createWritable = open;
-      dirs.removeEntry = remove;
       throw new DOMException("no space left", "QuotaExceededError");
     };
   });
   const said: string[] = [];
   page.on("dialog", (d) => { said.push(d.message()); void d.accept(); });
-  const token = await file(page, ".archie-mirror.json");
   await page.getByRole("button", { name: "Open a library…" }).click();
-  await expect.poll(() => said, { timeout: 30_000 }).toContainEqual(expect.stringMatching(/other-folder.*no space left.*picked-folder/s));
-  await expect(page.getByRole("button", { name: /Save \(⌘S\) · folder/ })).toBeVisible();
-  await rename(page, "Perhaps half a library");
-  await restart(page);
-  await expect(page.getByRole("alert").filter({ hasText: "changed outside Archie" })).toBeVisible();
-  expect(await file(page, ".archie-mirror.json")).toBe(token);
+  await expect.poll(() => said, { timeout: 30_000 }).toContainEqual(expect.stringMatching(/other-folder.*not enough space.*Your library was not changed/s));
+  await expect(page.getByText(/Living in folder .picked-folder/)).toBeVisible();
+  await rename(page, "Still the whole library");
+  await expect.poll(() => file(page, "exhibits.json"), { timeout: 30_000 }).toContain("Still the whole library");
+});
+
+test("a folder that cannot be reached: Save again keeps the newer work of this browser", async ({ page }) => {
+  await newExhibit(page);
+  await savedAs(page, "First title");
+  await page.evaluate(() => {
+    const files = FileSystemFileHandle.prototype as any, open = files.createWritable;
+    (window as any).reachable = () => { files.createWritable = open; };
+    files.createWritable = async function (...args: unknown[]) {
+      const path = await (await navigator.storage.getDirectory()).resolve(this);
+      if (path?.[0] === "picked-folder") throw new DOMException("no access", "NotAllowedError");
+      return open.apply(this, args);
+    };
+  });
+  await rename(page, "Newer title");
+  const card = page.getByRole("alert").filter({ hasText: "Your work is safe in this browser" });
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await expect(card.getByRole("button", { name: "Open…" })).toHaveCount(0); // it would put the folder's older copy here
+  await page.evaluate(() => (window as any).reachable());
+  await page.keyboard.press("Escape"); // the details panel is over the card
+  await card.getByRole("button", { name: "Save again" }).click();
+  await expect.poll(() => file(page, "exhibits.json"), { timeout: 30_000 }).toContain("Newer title");
+  await expect(card).toHaveCount(0);
 });

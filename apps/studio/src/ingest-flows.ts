@@ -9,7 +9,7 @@
 import {
   AnnotationSession, loadLibrary, openArchieLibrary, libraryToWorking, mintObjectId,
   mediaTypeFromSource, readExifOrientation, isOrientationNoop, orientationTransform, MAX_MASTER_DIM, THUMB_PREFIX,
-  readExifCaptureDate, mapLimit,
+  readExifCaptureDate, mapLimit, writeStructure,
   type Filesystem, type FsDirectory,
   type ClientId, type XyzTileSource, type W3CTextualBody,
   type WorkingObjectMeta as ObjectMeta,
@@ -22,11 +22,12 @@ import { bakeDisplayMasterAsync, downscaleIfNeededAsync, bakeThumbnailAsync } fr
 import { isTiffMime, transcodeTiff } from "./tiff-transcode.js";
 import { probeAvFile } from "./av-probe.js";
 import {
-  openExhibitAnnotationsDir, openExhibitStructureDir, saveAssetFile, saveOriginalFile, saveThumbFile, clearExhibitAnnotations,
-  migrateResidentStoreIds, resetIdSchemeState, loadLibraryMeta,
-  ASSET_PREFIX, type ExhibitMeta, type ObjectProvenance,
+  saveAssetFile, saveOriginalFile, saveThumbFile, copyMediaFrom, exhibitDir, migrateLibraryDir, readLibraryText, writeLibraryText,
+  ASSET_PREFIX, type ExhibitMeta, type LibraryMeta, type ObjectProvenance,
 } from "./store.js";
-import { mergeImportedStructure, migrateSectionLogIds, readIncomingStructure } from "./structure-import.js";
+import { removeOldLibraries, stageLibrary, type StagedLibrary } from "./library-swap.js";
+import { libraryIsStored, unparkLibrary } from "./parked-library.js";
+import { readIncomingStructure } from "./structure-import.js";
 import { inferredMime, planFolderImportGroups } from "./folder-import.js";
 import { manifestToExhibit, ManifestImportError, classifyIiifDocument, labelToString, type ManifestPlan } from "./iiif-import.js";
 import { traverseCollection, urlSegment, type DiscoveredManifest, type TraverseResult } from "./collection-import.js";
@@ -36,10 +37,12 @@ import { createImportRunTracker, type ImportTone, type IngestStatus } from "./in
 import { collabBreakdown, collabSummaryText } from "./collab.js";
 import { recordImportFreshness } from "./import-freshness.js";
 import { rectSel } from "./seed-data.js";
-import { assertMayPersist, enqueueSave } from "./save-queue.svelte.js";
+import { assertMayPersist, enqueueSave, FOLDER_QUEUE, holdSaves } from "./save-queue.svelte.js";
 import { reportStorageFailure, reportStorageOk, requestPersistence } from "./storage-quota.svelte.js";
 import type { LibraryStore } from "./library-meta.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
+
+type LoadedLibrary = Awaited<ReturnType<typeof loadLibrary>>;
 
 const LARGE_MEDIA_BYTES = 100 * 1024 * 1024; // ~100 MB — above this, suggest linking by URL (never blocks)
 // Image-size probes in flight at once when adding a folder's links, on the web. The links share one
@@ -254,12 +257,8 @@ export interface IngestContext {
   openExhibit: (slug: string) => Promise<void>;
   /** rev++ / dirty / scheduleSave — fired after a bulk note import. */
   bump: () => void;
-  /** Store and let go of the open exhibit before a destructive replace, so that its session cannot write
-   *  into the incoming library. Resolves to the way back, for a replace that fails. */
-  releaseExhibit: () => Promise<() => Promise<void>>;
-  /** Land on the freshly-replaced project: select its first exhibit + return to the Library scale.
-   *  Runs at the END of replaceProjectFrom so BOTH callers (open-zip + the binding store's open-folder /
-   *  open-recent) get the same atomic finish — the original inline version set currentSlug + view here. */
+  /** Another library is stored now, and `lib.meta` is that one: let go of all that belonged to the old one,
+   *  and land on the first exhibit at the Library scale. Synchronous, so that nothing sees a part of each. */
   finishReplace: () => void;
   /** Confirmation gate for the destructive open (window.confirm wrapper). */
   confirmReplace: (msg: string) => boolean;
@@ -1214,155 +1213,74 @@ export function createIngestFlows(ctx: IngestContext) {
       : head + dupNote,
       plan.skipped.length > 0 ? "problem" : "ok"); // same rule as the CSV path: a skip is not a clean ✓
   }
-  // Replace the current OPFS project with a loaded library (the shared body of "Open zip" + "Open folder"):
-  // clear outgoing annotation dirs (no orphans under reused slugs), write each imported log, swap the meta.
-  // `srcFs` (Archie-2a9a) is the SOURCE filesystem the library was loaded from (zip or folder) — the
-  // structure rev-log's history pages are not part of `loadLibrary`'s return shape, so the flag-ON
-  // structure merge reads them from the source tree. Absent (or flag OFF) the structure
-  // stores are never touched — byte-identical to the pre-2a9a replace.
-  // Throws before `releaseExhibit`, with nothing replaced, in a tab without the writer role (ReadOnlyTabError),
-  // when the source cannot be read, and for a library without exhibits: Studio always has a current exhibit.
-  async function replaceProjectFrom(loaded: Awaited<ReturnType<typeof loadLibrary>>, srcFs?: Filesystem) {
+  // Replace the stored library with a loaded one (the shared body of "Open zip" + "Open folder"). The incoming
+  // library is written whole beside the old one, and one write then makes it the stored library (ADR-0027). So
+  // a failure anywhere, or a page that dies, leaves the old library as it was, on screen too; this then throws.
+  // `srcFs` is the tree the library was loaded from. Its media and section history are not in `loaded`.
+  // Resolves to the media files that the source could not give. They are absent in the new library, so its
+  // copy there must not be saved over.
+  async function replaceProjectFrom(loaded: LoadedLibrary, srcFs?: Filesystem): Promise<{ missing: string[] }> {
+    // Studio always has a current exhibit.
     if (loaded.library.exhibits.length === 0) throw new NotAnArchieLibraryError("That library has no exhibits, so there is nothing to open. Your library was not changed.");
-    // Read before anything is cleared: a read that fails here refuses the open with the old library whole.
-    const incomingStructure = await readAllStructure(loaded, srcFs);
-    assertMayPersist(); // after the reads, so that nothing slow stands between it and the first change
-    // ADR-0026 trigger 2 (adoption), STEP 1 — clear the OUTGOING library's id-scheme marker + pre-migration
-    // snapshot BEFORE any incoming byte lands. This ordering is a crash-window fix (review of f344114): the
-    // marker is the migration engine's commit point, so it must be absent for the whole window in which the
-    // store holds incoming content of an UNKNOWN scheme. If we cleared it last, a hard crash after incoming
-    // LEGACY content had landed but before the clear would leave legacy ids under the stale scheme-2 marker —
-    // next boot's readIdScheme sees 2, the engine passes through, and the legacy ids never migrate (the
-    // forbidden coexistence, NOT self-healing). Clearing first means a crash ANYWHERE in the replace leaves a
-    // MARKERLESS store, which trigger 1 re-migrates idempotently on the next boot. Deleting the outgoing
-    // snapshot early is safe: the replace is destructive + confirm-gated, so that library is being discarded
-    // wholesale, and a markerless composed-content store just re-marks as a no-op rewrite with a fresh snapshot.
-    await resetIdSchemeState();
-    // The last step before the old notes go. Later, the outgoing session's autosave (Archie-788e) or its
-    // next flush would write over an imported exhibit of the same slug; earlier, a failure above would
-    // leave the exhibit on screen with nowhere to save.
-    const takeBack = await ctx.releaseExhibit();
+    assertMayPersist();
+    let staged: StagedLibrary | null = null;
+    let missing: string[] = [];
     try {
-      await writeIncoming(loaded, incomingStructure, srcFs);
+      staged = await stageLibrary();
+      // libraryToWorking is the inverse of workingToLibrary. Provenance does not round-trip: a Library object
+      // has no EXIF transform.
+      let meta = libraryToWorking(loaded.library), text: string | null = null;
+      if (staged) {
+        missing = await writeLibrary(staged.dir, loaded, meta, srcFs);
+        // ADR-0026 trigger 2 (adoption): the incoming object ids may be of the legacy scheme. They are
+        // migrated before the change-over, so no page ever starts on a library that is half-way.
+        await migrateLibraryDir(staged.dir);
+        text = await readLibraryText(staged.dir);
+        meta = JSON.parse(text!) as LibraryMeta;
+      }
+      const old = ctx.lib.meta.exhibits.flatMap((e) => [`ann:${e.slug}`, `structure:${e.slug}`]);
+      await holdSaves([FOLDER_QUEUE, "library-meta", "pending-notes", ...old], async () => {
+        await staged?.commit();
+        // At once after it: a save that ran in between would put the old library's text into the new one.
+        libraryIsStored(text);
+        unparkLibrary(); // an edit of the old library
+        ctx.lib.setMeta(meta);
+        ctx.finishReplace();
+      });
     } catch (e) {
-      // The library on screen is still the old one, and the open exhibit's notes are still in memory.
-      await takeBack().catch((err: unknown) => console.error("[open] the open exhibit's notes could not be stored again", err));
-      throw e;
+      await staged?.discard();
+      throw (e as Error | null)?.name === "QuotaExceededError"
+        ? new Error("there is not enough space to store it beside your present library, which stays until the new one is complete", { cause: e })
+        : e;
     }
-    await adoptIncoming(loaded);
+    void removeOldLibraries().catch((e: unknown) => console.warn("[store] the replaced library could not all be removed; the next start tries again", e));
+    return { missing };
   }
-  /** Section history by slug. Empty without a source tree: the structure stores are then not touched. */
-  async function readAllStructure({ library }: Awaited<ReturnType<typeof loadLibrary>>, srcFs?: Filesystem) {
-    const bySlug = new Map<string, Awaited<ReturnType<typeof readIncomingStructure>>>();
-    if (!srcFs) return bySlug;
-    const root = await srcFs.root();
-    // e.id is the id this exhibit will carry post-replace (libraryToWorking keeps it), i.e. the
-    // id structure-session's ensureLoaded will read the merged log back under.
-    for (const e of library.exhibits) bySlug.set(e.slug, await readIncomingStructure(root, e.slug, e.id));
-    return bySlug;
-  }
-  // The first half of a replace: the outgoing notes go; the incoming notes, media and section history land.
-  async function writeIncoming(loaded: Awaited<ReturnType<typeof loadLibrary>>, structure: Awaited<ReturnType<typeof readAllStructure>>, srcFs?: Filesystem) {
+  /** Write all of a loaded library into the empty directory `dir`, in the layout of the store. */
+  async function writeLibrary(dir: FsDirectory, loaded: LoadedLibrary, meta: LibraryMeta, srcFs?: Filesystem): Promise<string[]> {
     const author = ctx.author();
-    for (const e of ctx.lib.meta.exhibits) await clearExhibitAnnotations(e.slug);
-    for (const e of loaded.library.exhibits) {
-      await clearExhibitAnnotations(e.slug); // pages of an exhibit that left the library without its directory
-      const dir = await openExhibitAnnotationsDir(e.slug);
-      if (dir) await new AnnotationSession(author, loaded.logs[e.slug] ?? []).save(dir, { baseUrl: ctx.baseUrl });
+    const source = await srcFs?.root();
+    const missing: string[] = [];
+    for (const { slug, id } of loaded.library.exhibits) {
+      const home = await exhibitDir(dir, slug, true);
+      await new AnnotationSession(author, loaded.logs[slug] ?? []).save(await home.getDirectory("annotations", { create: true }), { baseUrl: ctx.baseUrl });
+      if (!source) continue;
+      // Written whenever the source has it, and not only with archie.structureRevlog on: a published library
+      // must keep its section history through a default reopen.
+      const { log, corrupt } = await readIncomingStructure(source, slug, id);
+      if (corrupt.length > 0) console.warn(`[structure] ${slug}: ${corrupt.length} incoming structure page(s) couldn't be read and were skipped`, corrupt);
+      if (log.length > 0) await writeStructure(await home.getDirectory("structure", { create: true }), "working", log);
+      missing.push(...await copyMediaFrom(source, dir, slug));
     }
-    // Carry the incoming library's media BYTES into the working store — the Studio half of
-    // loadLibrary's `/assets/{name}` source recovery (render-core site.ts, 2026-07-19 round-trip
-    // fix). Without this, recovered sources render broken in the editor AND the next publish's
-    // getAsset finds nothing, exporting an assetless zip that still references its images (the
-    // silent loss the recovery exists to close). Publish writes three byte dirs per exhibit
-    // (site.ts: assets/, assets-thumb/, assets-original/); mirror each to its store sibling.
-    // Per-item tolerant: one unreadable/unwritable file skips-and-reports — it never aborts the
-    // replace (the corruption→absence rule: the rest of the import must land).
-    if (srcFs) {
-      const bytesRoot = await srcFs.root();
-      const sinks = [
-        ["assets", saveAssetFile],
-        ["assets-thumb", saveThumbFile],
-        ["assets-original", saveOriginalFile],
-      ] as const;
-      for (const e of loaded.library.exhibits) {
-        for (const [sub, save] of sinks) {
-          let dir: FsDirectory;
-          try {
-            dir = await (await bytesRoot.getDirectory(e.slug)).getDirectory(sub);
-          } catch {
-            continue; // this exhibit's tree publishes no such dir — nothing to carry
-          }
-          for await (const entry of dir.entries()) {
-            if (entry.kind !== "file") continue;
-            try {
-              await save(e.slug, entry.name, await (await dir.getFile(entry.name)).getFile());
-            } catch (err) {
-              console.warn(`[import] ${e.slug}: couldn't carry ${sub}/${entry.name} into the library's storage — that item will show as missing`, err);
-            }
-          }
-        }
-      }
-    }
-    // Structure-log merge (Archie-2a9a; ungated Archie-b0b1): an incoming exhibit that carries
-    // structure/history/ pages MERGES them into the local exhibit's log — the same mergeLogs contract
-    // annotations use — so exchanged copies keep section history and concurrent section edits surface
-    // as plural heads (gated by 42f3's conflicted set, resolved by d71c/90f1 territory, never
-    // auto-resolved here). Absent incoming pages → nothing is written and the next open seeds from the
-    // array as today. Driven by incoming-page EXISTENCE, deliberately NOT by archie.structureRevlog —
-    // the mirror of the publish/export leg (site.ts getStructure): a library published carrying
-    // structure history must round-trip on a DEFAULT reopen regardless of the flag, or the kill-switch
-    // (or a pre-enact build) would silently drop the history the export leg wrote.
-    if (structure.size > 0) {
-      // ADR-0026 trigger 3: the local store is already on the composed scheme (trigger 1 ran at boot),
-      // so an incoming legacy-scheme section log must be composed BEFORE it merges. Cross-links in
-      // section prose name their target exhibit by slug, so the migrator needs the whole incoming
-      // library's slug → exhibitId map, not just the enclosing exhibit's.
-      const exhibitIdBySlug = new Map(loaded.library.exhibits.map((e) => [e.slug, e.id] as const));
-      for (const e of loaded.library.exhibits) {
-        const incoming = structure.get(e.slug);
-        if (!incoming) continue;
-        const res = await mergeImportedStructure(incoming, e.id, () => openExhibitStructureDir(e.slug),
-          (log) => migrateSectionLogIds(log, e.id, exhibitIdBySlug));
-        if (res.corruptIncoming.length > 0) {
-          console.warn(`[structure] ${e.slug}: ${res.corruptIncoming.length} incoming structure page(s) couldn't be read and were skipped`, res.corruptIncoming);
-        }
-        if (res.action === "local-torn") {
-          console.warn(`[structure] ${e.slug}: local structure store is torn — refusing to merge imported section history over it (nothing was overwritten).`);
-        }
-      }
-    }
-  }
-  // The point of no return: the library on screen and in library.json becomes the incoming one.
-  async function adoptIncoming(loaded: Awaited<ReturnType<typeof loadLibrary>>) {
-    // core's libraryToWorking is the faithful inverse of workingToLibrary (Q-3: one mapper pair, no
-    // drift) — it replaces the ~8-field hand-spread this did inline AND carries `tileSource` (the inline
-    // version DROPPED it, losing Map basemaps on zip-open). NB provenance doesn't round-trip (a Library
-    // object lacks exifOrientation+transform) — same as the inline version, which never reconstructed it.
-    ctx.lib.setMeta(libraryToWorking(loaded.library));
-    await ctx.lib.persist();
-    // ADR-0026 trigger 2 (adoption), STEP 2 — the incoming library now sits in the resident OPFS store
-    // under NO marker (STEP 1 cleared it), with WHATEVER id scheme it was published under (legacy if it
-    // predates the migration). The open seam itself (open.ts) does NOT migrate: it hands back a
-    // ZipFilesystem in the published-tree LAYOUT (root `archie.json`/`collection.json`/`exhibits.json`,
-    // per-exhibit dirs at root), which the working-store-shaped engine can't read — migration runs HERE,
-    // where the data has landed in the working-store layout the engine understands (see the note in
-    // open.ts). A markerless store reads as legacy, so the engine migrates + snapshots it fresh; it is
-    // idempotent, so an already-composed archive is a no-op rewrite that just (re)writes the scheme-2
-    // marker. Reload the migrated meta so the in-memory library matches disk (else the next save would
-    // write legacy ids back over the composed store).
-    const migration = await migrateResidentStoreIds();
-    if (migration?.migrated) {
-      const reloaded = await loadLibraryMeta();
-      if (reloaded) ctx.lib.setMeta(reloaded);
-    }
-    ctx.finishReplace(); // currentSlug = first exhibit; view = "library" (atomic for BOTH callers)
+    if (missing.length > 0) console.warn("[open] the source could not give these media files", missing);
+    await writeLibraryText(dir, JSON.stringify(meta, null, 2));
+    return missing;
   }
   // Open a published .archie.zip as the project — the symmetric inverse of Download: read it via
   // loadLibrary, then REPLACE the current OPFS project with its structure + per-exhibit logs.
   // Destructive ⇒ confirm-gated. Returns the loaded library on success (App finishes binding + nav).
-  async function openZip(file: File): Promise<{ loaded: Awaited<ReturnType<typeof loadLibrary>> } | null> {
-    let loaded: Awaited<ReturnType<typeof loadLibrary>>;
+  async function openZip(file: File): Promise<{ loaded: LoadedLibrary; missing: string[] } | null> {
+    let loaded: LoadedLibrary;
     let srcFs: Filesystem;
     try {
       // openArchieLibrary (@render/core) is the canonical untrusted-zip open seam (ISSUES.md Issue 5):
@@ -1378,7 +1296,7 @@ export function createIngestFlows(ctx: IngestContext) {
       return null;
     }
     if (!ctx.confirmReplace("Open this library? Your current library will be replaced.")) return null;
-    await replaceProjectFrom(loaded, srcFs);
+    const { missing } = await replaceProjectFrom(loaded, srcFs);
     // ⑧ (Archie-59a8): the summary panel — who wrote what in the copy you just opened.
     ctx.setCollabNote(collabSummaryText(file.name, collabBreakdown(loaded.logs, ctx.author())));
     // Freshness watermark (Archie-abf9, decision Archie-d71c part 3c): a merge/import from a colleague
@@ -1386,7 +1304,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // "+N since your last import" next time. App-local localStorage only (import-freshness.ts); never
     // touches the model.
     for (const [slug, log] of Object.entries(loaded.logs)) recordImportFreshness(slug, log, ctx.author());
-    return { loaded };
+    return { loaded, missing };
   }
 
   return {

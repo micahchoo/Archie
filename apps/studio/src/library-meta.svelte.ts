@@ -11,9 +11,9 @@ import { parkLibrary, unparkLibrary } from "./parked-library";
 import { enqueueSave } from "./save-queue.svelte";
 import { LIVE_CHANNEL } from "@render/core";
 
-/** Tell a same-origin Viewer's live source the library structure changed (exhibit added/removed) so it
- *  refreshes without a reload. Best-effort: no channel API (older browser / SSR) → quiet no-op. */
-function signalLibraryChanged(): void {
+/** Tell a same-origin Viewer's live source the library structure changed (exhibit added/removed, or another library
+ *  opened) so it refreshes without a reload. Best-effort: no channel API (older browser / SSR) → quiet no-op. */
+export function signalLibraryChanged(): void {
   if (typeof BroadcastChannel === "undefined") return;
   const bc = new BroadcastChannel(LIVE_CHANNEL);
   bc.postMessage({ type: "library-changed" });

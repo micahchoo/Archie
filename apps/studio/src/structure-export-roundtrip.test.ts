@@ -1,13 +1,6 @@
-// The Archie-aef4 proof: the TWO-AUTHOR round trip, end to end over the real seams.
-//   Author A (structure log authored under archie.structureRevlog) → publish to a real
-//   `.archie.zip` (libraryToZip + PublishOptions.getStructure) → author B, holding the SAME
-//   exhibit with a CONCURRENT section edit, imports A's zip through the canonical open seam
-//   (openArchieLibrary) and the replaceProjectFrom → mergeImportedStructure path (Archie-2a9a)
-//   → the touched section carries 2 heads and PROJECTS conflicted (42f3's gating engages).
-// Before the export leg shipped, this whole chain was latent: no Archie-produced zip carried
-// structure/history/ pages, so the import merge only ever fired for hand-carried trees.
-// Harness shape follows replace-structure.test.ts (the 2a9a wiring tests): OPFS store primitives
-// mocked onto a MemoryFilesystem; this file is new — no other stream's tests are touched.
+// The section history over the real seams: author A publishes to an `.archie.zip`, author B opens it
+// (openArchieLibrary, loadLibrary, replaceProjectFrom), and the history of A's sections is there. Then: what a
+// publish does with a history that is damaged.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   MemoryFilesystem,
@@ -15,11 +8,9 @@ import {
   appendNewSection,
   asClientId,
   asExhibitId,
-  headsOf,
   libraryToZip,
   loadLibrary,
   openArchieLibrary,
-  projectSections,
   readStructureReport,
   sectionKey,
   writeStructure,
@@ -32,18 +23,16 @@ import {
 } from "@render/core";
 import { createIngestFlows } from "./ingest-flows.js";
 import { replaceCtx } from "./fake-ingest-context.js";
+import { forgetLibraryForTests } from "./open-library.js";
+import { stubStore } from "./stub-store.js";
 import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
 
 const h = vi.hoisted(() => ({
-  openStruct: null as null | ((slug: string) => Promise<unknown>),
   /** Non-creating publish-side probe (openExhibitStructureDirIfExists) — null = no persisted log. */
   openStructRO: null as null | ((slug: string) => Promise<unknown>),
 }));
 vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
-  openExhibitAnnotationsDir: async () => null, // annotation persistence not under test (no OPFS)
-  clearExhibitAnnotations: async () => {},
-  openExhibitStructureDir: async (slug: string) => (h.openStruct ? h.openStruct(slug) : null),
   openExhibitStructureDirIfExists: async (slug: string) => (h.openStructRO ? h.openStructRO(slug) : null),
 }));
 
@@ -71,63 +60,23 @@ const libraryA: Library = {
 };
 
 beforeEach(() => {
-  h.openStruct = null;
   h.openStructRO = null;
+  forgetLibraryForTests();
+  return () => { vi.unstubAllGlobals(); };
 });
 
-describe("two-author round trip: publish → .archie.zip → import merge (Archie-aef4 end to end)", () => {
-  it("A publishes with structure; B's concurrent edit + import ⇒ 2 heads on the touched section, projected conflicted", async () => {
-    const { authorA, authorB } = forkedLogs();
+it("author B opens author A's zip: A's section history lands whole, and none of B's own is mixed into it", async () => {
+  stubStore(new MemoryFilesystem());
+  const { openExhibitStructureDir } = await vi.importActual<typeof import("./store.js")>("./store.js");
+  const { authorA, authorB } = forkedLogs();
+  await writeStructure((await openExhibitStructureDir(SLUG))!, "working", authorB); // the same exhibit, edited apart
+  const { zip } = await libraryToZip(libraryA, () => [], { getStructure: () => authorA });
+  const srcFs = await openArchieLibrary(zip);
+  await createIngestFlows(replaceCtx({ author: () => bob })).replaceProjectFrom(await loadLibrary(srcFs), srcFs);
 
-    // — Author A: publish the library to a real .archie.zip, structure log riding along.
-    const { zip } = await libraryToZip(libraryA, () => [], { getStructure: () => authorA });
-
-    // — Author B: local store already holds the SAME exhibit with a concurrent edit.
-    const localFs = new MemoryFilesystem();
-    const localDir = await (await localFs.root()).getDirectory("structure", { create: true });
-    await writeStructure(localDir, "working", authorB);
-    h.openStruct = async () => localDir;
-
-    // — B imports A's zip: the canonical untrusted-open seam, then the replace path that 2a9a
-    //   wired mergeImportedStructure into.
-    const srcFs = await openArchieLibrary(zip);
-    const loaded = await loadLibrary(srcFs);
-    // NON-flag path (Archie-b0b1): no structureRevlog is set — the import merge is ungated, driven by
-    // the incoming pages that the export leg wrote, so the round trip holds regardless of the flag.
-    const flows = createIngestFlows(replaceCtx({ author: () => bob }));
-    await flows.replaceProjectFrom(loaded, srcFs);
-
-    // — The merge landed: shared base deduped by rev, both concurrent edits kept as PLURAL heads.
-    const merged = await readStructureReport(localDir, "working", exId);
-    expect(merged.corrupt).toEqual([]);
-    expect(merged.log.length).toBe(3); // base + A's edit + B's edit (base deduped)
-    const heads = headsOf(merged.log, k1);
-    expect(heads.length).toBe(2); // the ticket's proof: 2 heads on the touched section
-    expect(new Set(heads.map((r) => r.title))).toEqual(new Set(["Intro (A's take)", "Intro (B's take)"]));
-
-    // — And it PROJECTS conflicted: the 42f3 gating input (both head rows flagged, not auto-resolved).
-    const projection = projectSections(merged.log, new Set(["o1"]));
-    const rows = projection.sections.filter((r) => r.key === k1);
-    expect(rows.length).toBe(2);
-    expect(rows.every((r) => r.conflicted)).toBe(true);
-  });
-
-  it("B has NO local log: A's published section history lands whole via the same zip", async () => {
-    const { authorA } = forkedLogs();
-    const { zip } = await libraryToZip(libraryA, () => [], { getStructure: () => authorA });
-
-    const localFs = new MemoryFilesystem();
-    let dir: Awaited<ReturnType<MemoryFilesystem["root"]>> | null = null;
-    h.openStruct = async () => (dir ??= await (await localFs.root()).getDirectory("structure", { create: true }));
-
-    const srcFs = await openArchieLibrary(zip);
-    const flows = createIngestFlows(replaceCtx({ author: () => bob })); // ungated — no flag set (Archie-b0b1)
-    await flows.replaceProjectFrom(await loadLibrary(srcFs), srcFs);
-
-    const landed = await readStructureReport(dir!, "working", exId);
-    expect(new Set(landed.log.map((r) => r.rev))).toEqual(new Set(authorA.map((r) => r.rev)));
-    expect(headsOf(landed.log, k1).length).toBe(1); // linear history — nothing conflicted to gate
-  });
+  const landed = await readStructureReport((await openExhibitStructureDir(SLUG))!, "working", exId);
+  expect(landed.corrupt).toEqual([]);
+  expect(landed.log.map((r) => r.rev).sort()).toEqual(authorA.map((r) => r.rev).sort());
 });
 
 // Torn structure store at publish time (Archie-aef4 review finding). Posture = PARITY with the
