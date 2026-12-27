@@ -9,9 +9,9 @@
 // `loadGallery` must hand back a live card whose tree-relative cover was rewritten to a loadable
 // blob URL (Archie-f34b's fix — the assertion that goes red when that rewrite is reverted).
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { WORKING_PROJECT } from "@render/core";
-import { fakeOpfsRoot } from "./fake-opfs.js";
-import { initLiveSource, loadGallery, isLiveSlug } from "./published.js";
+import { WORKING_PROJECT, WORKING_IRI_BASE } from "@render/core";
+import { fakeOpfs, fakeOpfsRoot } from "./fake-opfs.js";
+import { initLiveSource, loadGallery, loadPublishedExhibit, isLiveSlug } from "./published.js";
 
 // Real-looking JPEG magic bytes — a non-zero byte length the blob-URL stub records, so the
 // assertion proves the cover mints over the actual thumbnail bytes, not an empty Blob.
@@ -97,4 +97,100 @@ it("removes a formerly live exhibit when the working library becomes empty", asy
     expect(isLiveSlug("mine")).toBe(false);
     await expect(loadGallery()).rejects.toThrow();
   } finally { vi.unstubAllGlobals(); }
+});
+
+describe("the images of a live library stay on disk until an exhibit is opened", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  const bytes = (text: string): ArrayBuffer => new TextEncoder().encode(text).buffer as ArrayBuffer;
+  /** The files of a library at `at`, with one exhibit of three images, one byte string each. */
+  const library = (at: string, slug: string, tag: string): Record<string, string | ArrayBuffer> => ({
+    [`${at}/library.json`]: JSON.stringify({
+      title: tag,
+      exhibits: [{
+        id: `ex-${slug}`, slug, title: `${tag} exhibit`,
+        objects: [1, 2, 3].map((n) => ({ id: `o${n}`, source: `/assets/${n}.jpg`, label: `Image ${n}`, width: 2, height: 1, thumbnail: `/assets-thumb/${n}.jpg` })),
+      }],
+    }),
+    ...Object.fromEntries([1, 2, 3].flatMap((n) => [
+      [`${at}/exhibits/${slug}/assets/${n}.jpg`, bytes(`${tag} ${n}`)],
+      [`${at}/exhibits/${slug}/assets-thumb/${n}.jpg`, bytes(`${tag} thumb ${n}`)],
+    ])),
+  });
+  const LIB_OLD = `${WORKING_PROJECT}/lib-old`;
+  const pointTo = (store: string) => JSON.stringify({ idScheme: 3, store });
+
+  /** The gallery is on the screen, over a library in its own directory. */
+  async function galleryShown() {
+    const { root, disk } = await fakeOpfs({ [`${WORKING_PROJECT}/id-scheme.json`]: pointTo("lib-old"), ...library(LIB_OLD, "mine", "old") });
+    vi.stubGlobal("navigator", { storage: { getDirectory: async () => root } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await initLiveSource()).toBe(true);
+    const gallery = await loadGallery();
+    expect(warn).not.toHaveBeenCalled();
+    return { disk, gallery };
+  }
+  /** What each image of the exhibit holds. An image that the page cannot get gives its address. */
+  const images = async (slug: string): Promise<string[]> => {
+    const { objects } = await loadPublishedExhibit(slug);
+    return Promise.all(objects.map(async (o) => o.source.startsWith("blob:") ? (await nodeFetch(o.source)).text() : o.source));
+  };
+  const nodeFetch = globalThis.fetch;
+  const dead = (n: number, slug = "mine") => `${WORKING_IRI_BASE}${slug}/assets/${n}.jpg`;
+  const masters = (reads: string[]) => reads.filter((p) => p.includes("/assets/"));
+
+  it("the gallery reads no full-size image, and an exhibit reads its own once", async () => {
+    const { disk } = await galleryShown();
+    expect(masters(disk.reads)).toEqual([]);
+    expect(await images("mine")).toEqual(["old 1", "old 2", "old 3"]);
+    expect(masters(disk.reads).sort()).toEqual([1, 2, 3].map((n) => `${LIB_OLD}/exhibits/mine/assets/${n}.jpg`));
+  });
+
+  it("an image that was written again after the probe is shown", async () => {
+    const { disk } = await galleryShown();
+    await disk.write(`${LIB_OLD}/exhibits/mine/assets/2.jpg`, bytes("new 2"));
+    expect(await images("mine")).toEqual(["old 1", "new 2", "old 3"]);
+  });
+
+  it("an image that was removed after the probe is the only one missing", async () => {
+    const { disk } = await galleryShown();
+    await disk.remove(`${LIB_OLD}/exhibits/mine/assets/2.jpg`);
+    const [one, two, three] = await images("mine");
+    expect([one, three]).toEqual(["old 1", "old 3"]);
+    expect(two).not.toMatch(/^blob:/);
+  });
+
+  it("an image that can never be read is the only one missing", async () => {
+    const { disk } = await galleryShown();
+    const path = `${LIB_OLD}/exhibits/mine/assets/2.jpg`;
+    let version = 1;
+    disk.version = (p) => (p === path ? version++ : 0);
+    expect(await images("mine")).toEqual(["old 1", dead(2), "old 3"]);
+  });
+
+  it("the covers on the screen stay good after an exhibit had to look again", async () => {
+    const { disk, gallery } = await galleryShown();
+    await disk.write(`${LIB_OLD}/exhibits/mine/assets/2.jpg`, bytes("new 2"));
+    await loadPublishedExhibit("mine");
+    expect(await (await nodeFetch(gallery.exhibits[0]!.cover!)).text()).toBe("old thumb 1");
+  });
+
+  it("a library that was replaced opens as the new one, when it has that exhibit", async () => {
+    const { disk } = await galleryShown();
+    for (const [path, body] of Object.entries(library(`${WORKING_PROJECT}/lib-new`, "mine", "new"))) await disk.write(path, body);
+    await disk.write(`${WORKING_PROJECT}/id-scheme.json`, pointTo("lib-new"));
+    for (const n of [1, 2, 3]) await disk.remove(`${LIB_OLD}/exhibits/mine/assets/${n}.jpg`);
+    expect(await images("mine")).toEqual(["new 1", "new 2", "new 3"]);
+  });
+
+  it("an exhibit that left with its library still opens, without the images that are gone", async () => {
+    const { disk } = await galleryShown();
+    for (const [path, body] of Object.entries(library(`${WORKING_PROJECT}/lib-new`, "other", "new"))) await disk.write(path, body);
+    await disk.write(`${WORKING_PROJECT}/id-scheme.json`, pointTo("lib-new"));
+    for (const n of [1, 2]) await disk.remove(`${LIB_OLD}/exhibits/mine/assets/${n}.jpg`);
+    expect(await images("mine")).toEqual([dead(1), dead(2), "old 3"]);
+    expect(isLiveSlug("mine")).toBe(true); // the gallery on the screen still shows it
+  });
 });

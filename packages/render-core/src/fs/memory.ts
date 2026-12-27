@@ -8,31 +8,47 @@ import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
 class MemFile implements FsFile {
   constructor(
     public readonly name: string,
-    private bytes: Uint8Array = new Uint8Array(0),
+    private readonly keepBlobs: boolean,
+    private content: Uint8Array<ArrayBuffer> | Blob = new Uint8Array(0),
   ) {}
   async readable(): Promise<ArrayBuffer> {
-    const copy = this.bytes.slice();
-    return copy.buffer;
+    return this.content instanceof Blob ? this.content.arrayBuffer() : this.content.slice().buffer;
   }
   async writable(): Promise<FsWritable> {
-    return bufferedWritable((bytes) => { this.bytes = bytes; });
+    const bytes = bufferedWritable((all) => { this.content = all; });
+    if (!this.keepBlobs) return bytes;
+    // Only a file that is one Blob is kept as that Blob. More parts are joined, as they always were.
+    let whole: Blob | null = null;
+    let empty = true;
+    return {
+      write: async (data) => {
+        const first = empty;
+        empty = false;
+        if (first && data instanceof Blob) { whole = data; return; }
+        if (whole) { await bytes.write(whole); whole = null; }
+        await bytes.write(data);
+      },
+      close: async () => { if (whole) this.content = whole; else await bytes.close(); },
+    };
   }
   async getFile(): Promise<File> {
-    return new File([this.bytes.slice()], this.name);
+    if (this.content instanceof File && this.content.name === this.name) return this.content;
+    return new File([this.content instanceof Blob ? this.content : this.content.slice()], this.name);
   }
   async size(): Promise<number> {
-    return this.bytes.byteLength;
+    return this.content instanceof Blob ? this.content.size : this.content.byteLength;
   }
 }
 
 class MemDir implements FsDirectory {
   private files = new Map<string, MemFile>();
   private dirs = new Map<string, MemDir>();
+  constructor(private readonly keepBlobs: boolean) {}
   async getDirectory(name: string, opts?: { create?: boolean }): Promise<FsDirectory> {
     let d = this.dirs.get(name);
     if (d === undefined) {
       if (opts?.create !== true) throw new Error(`no such directory: ${name}`);
-      d = new MemDir();
+      d = new MemDir(this.keepBlobs);
       this.dirs.set(name, d);
     }
     return d;
@@ -41,7 +57,7 @@ class MemDir implements FsDirectory {
     let f = this.files.get(name);
     if (f === undefined) {
       if (opts?.create !== true) throw new Error(`no such file: ${name}`);
-      f = new MemFile(name);
+      f = new MemFile(name, this.keepBlobs);
       this.files.set(name, f);
     }
     return f;
@@ -56,9 +72,19 @@ class MemDir implements FsDirectory {
   }
 }
 
-/** An in-memory Filesystem. Each instance is an isolated root. */
+/**
+ * An in-memory Filesystem. Each instance is an isolated root.
+ *
+ * `keepBlobs`: a file written as one Blob stays that Blob, and is read only when somebody reads the file.
+ * A `File` from disk then costs no memory. The price is that the bytes are not captured: a browser refuses
+ * to read a `File` after the file under it is changed or removed, so `readable()` can fail. Use it only for
+ * a tree that you can build again. Without it a write captures the bytes, as FsWritable promises.
+ */
 export class MemoryFilesystem implements Filesystem {
-  private readonly _root = new MemDir();
+  private readonly _root: MemDir;
+  constructor(opts: { keepBlobs?: boolean } = {}) {
+    this._root = new MemDir(opts.keepBlobs ?? false);
+  }
   async root(): Promise<FsDirectory> {
     return this._root;
   }
