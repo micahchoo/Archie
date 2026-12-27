@@ -532,7 +532,7 @@
   // GitHub's own custom-domain walkthrough — we point at it rather than automating CNAME (PRFAQ item 5).
   const CUSTOM_DOMAIN_DOCS = "https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages";
 
-  // Display-only derivations of the advisory props, rendered by the advanced (token) form.
+  // Display-only derivations of the advisory props, rendered by the token form and the result screens.
 
   // A broken link's target, typed for display (the cited exhibit/note that isn't in this library).
   const tgt = (b: BrokenLink) => b.target as { exhibitSlug?: string; noteLogicalId?: string };
@@ -575,6 +575,86 @@
 {#snippet incompleteCanvasRow(c: IncompleteCanvas)}{c.label}{/snippet}
 {#snippet lostLogRow(c: CorruptLogFinding)}<code>/{c.slug}</code> · {familyWord(c.family)}{/snippet}
 {#snippet partialLogRow(c: CorruptLogFinding)}<code>/{c.slug}</code> · {familyWord(c.family)} · {c.corruptCount} unreadable {c.corruptCount === 1 ? "page" : "pages"}{/snippet}
+<!-- PREFLIGHT (Archie-0cd6 / Archie-8772). The three severities read differently on purpose: a blocker
+     states what is wrong and that Publish is off; a warn states the degradation and lets you through; the
+     rights report states a fact and asks nothing. -->
+{#snippet blockerCards()}
+  {#each blockers as b}
+    <div class="broken blocker" role="alert">
+      {#if b.code === "lfs-pointer"}
+        <p class="b-head">{b.count} {b.count === 1 ? "file is" : "files are"} a Git LFS placeholder, not the real image</p>
+        <p class="b-sub">These files hold a few lines of text pointing at an image stored elsewhere, not the image itself — and a published site serves that text, so every one of them would appear broken to your readers. Publishing is off until they're replaced. This usually means the library came from a checkout that didn't download its large files; fetch them, then re-add the images.</p>
+      {/if}
+      <ul>
+        {#each b.examples as e}<li><code>{e}</code></li>{/each}
+        {#if b.count > b.examples.length}<li class="more">…and {b.count - b.examples.length} more</li>{/if}
+      </ul>
+    </div>
+  {/each}
+{/snippet}
+<!-- What a published site lacks. The token form shows this before the publish, and the result screens of
+     both ways to publish show it after, so the words must be true at either time. -->
+{#snippet publishFindings()}
+  {#if brokenLinks.length > 0}
+    <div class="broken" role="status">
+      <p class="b-head">{brokenLinks.length} cited {brokenLinks.length === 1 ? "link publishes" : "links publish"} as plain text</p>
+      <p class="b-sub">These links point to a note or exhibit that isn't in this library, so they have nowhere to go. The words stay readable, just without the link.</p>
+      {@render cappedList(brokenLinks, brokenLinkRow)}
+    </div>
+  {/if}
+  {#if missingAssets.length > 0}
+    <div class="broken" role="status">
+      <p class="b-head">{missingAssets.length} {missingAssets.length === 1 ? "image isn't" : "images aren't"} in this library's storage</p>
+      <p class="b-sub">The published site refers to these images but can't show them. This usually means the library was opened from a copy that didn't carry its image files — to fix it, re-add the originals and publish.</p>
+      {@render cappedList(missingAssets, missingAssetRow)}
+    </div>
+  {/if}
+  {#if incompleteCanvases.length > 0}
+    <div class="broken" role="status">
+      <p class="b-head">{incompleteCanvases.length} {incompleteCanvases.length === 1 ? "image has" : "images have"} no known width/height</p>
+      <p class="b-sub">Some IIIF viewers need an image's pixel dimensions to display it — these still publish, but may not render correctly outside Archie. This usually means the image couldn't be loaded when added; try re-adding it.</p>
+      {@render cappedList(incompleteCanvases, incompleteCanvasRow)}
+    </div>
+  {/if}
+  {#each preflightWarns as w}
+    <div class="broken" role="status">
+      {#if w.code === "tree-size"}
+        <p class="b-head">This library is {gb(w.bytes)} — over GitHub's {gb(REPO_SIZE_SOFT_LIMIT_BYTES)} guideline</p>
+        <p class="b-sub">Publishing still works. GitHub asks repositories to stay under this size and may email you about it; if that becomes a problem, publishing fewer exhibits at a time is the usual answer.</p>
+      {:else if w.code === "no-404"}
+        <p class="b-head">No “page not found” page</p>
+        <p class="b-sub">Your site works without one. A reader who mistypes a link will see your host's default error page instead of yours.</p>
+      {/if}
+    </div>
+  {/each}
+  {#if rightsGap}
+    <!-- REPORT, never a gate: which items carry a licence is a curatorial decision, and a
+         tool that blocked on it would be asserting an editorial policy it has no standing
+         to assert. It says what is missing and gets out of the way. -->
+    <div class="broken report" role="status">
+      <p class="b-head">{rightsGap.count} {rightsGap.count === 1 ? "item has" : "items have"} no credit or licence</p>
+      <p class="b-sub">Nothing is wrong — this is just what your published site says about who owns what. Add a credit or a licence in each item's details if you want it shown.</p>
+      <ul>
+        {#each rightsGap.examples as e}<li><code>{e}</code></li>{/each}
+        {#if rightsGap.count > rightsGap.examples.length}<li class="more">…and {rightsGap.count - rightsGap.examples.length} more</li>{/if}
+      </ul>
+    </div>
+  {/if}
+  {#if lostLogs.length > 0}
+    <div class="broken" role="status">
+      <p class="b-head">Some saved work isn't in the published site</p>
+      <p class="b-sub">These histories can't be read at all, so the site looks as if that content was never made. The rest publishes without them. Your local copy is untouched, so you can repair it and publish again.</p>
+      {@render cappedList(lostLogs, lostLogRow)}
+    </div>
+  {/if}
+  {#if partialLogs.length > 0}
+    <div class="broken" role="status">
+      <p class="b-head">Some saved work is partly unreadable — the readable part still publishes</p>
+      <p class="b-sub">A few history pages couldn't be read and are skipped; everything readable publishes as usual. Your local copy is untouched.</p>
+      {@render cappedList(partialLogs, partialLogRow)}
+    </div>
+  {/if}
+{/snippet}
 
 {#if open}
   <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
@@ -984,6 +1064,7 @@
             <button type="button" class="ghost" onclick={() => machine.copyLink()}>Copy link</button>
           </div>
           <p class="note">GitHub may take a minute to finish the first build — if it's blank, refresh in a moment.</p>
+          {@render publishFindings()}
           {@render keptNotice()}
           <p class="note">Made changes? Just hit <strong>Publish</strong> again — it updates the same site.</p>
           <!-- THE EMBED SNIPPET LIVES HERE (Archie-c367, decided 2026-07-27), and only here: it is
@@ -1040,6 +1121,7 @@
           {#if machine.recheckSaysOff}
             <p class="note warn">GitHub still shows the site as off. Give it a moment after saving, then check again.</p>
           {/if}
+          {@render publishFindings()}
           {@render keptNotice()}
           <p class="note">Once you've saved, your site will live at <a href={machine.result?.url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.result?.url)}>{machine.result?.url}</a>.</p>
         </div>
@@ -1058,6 +1140,7 @@
           <h2>Something went wrong.</h2>
           <p class="lede">{machine.errorCopy.message}</p>
         </header>
+        {@render blockerCards()}
         <div class="actions">
           <button type="button" class="ghost" onclick={finishWizard}>Cancel</button>
           {#if machine.errorCopy.offerSignInAgain}
@@ -1092,6 +1175,7 @@
         {#if machine.advPhase === "done"}
           <div class="result">
             <p class="ok">Published to GitHub Pages.</p>
+            {@render publishFindings()}
             {@render keptNotice()}
             <p class="line">Commit · <a href={machine.advCommitUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advCommitUrl)}>{machine.advCommitUrl}</a></p>
             {#if machine.advPagesEnabled}
@@ -1105,82 +1189,8 @@
           </div>
         {:else}
           <form onsubmit={(e) => { e.preventDefault(); if (machine.advCanPublish) void machine.publishAdvanced(); }}>
-            {#if brokenLinks.length > 0}
-              <div class="broken" role="status">
-                <p class="b-head">{brokenLinks.length} cited {brokenLinks.length === 1 ? "link" : "links"} will publish as plain text</p>
-                <p class="b-sub">These links point to a note or exhibit that isn't in this library, so they have nowhere to go. Publishing continues — the words stay readable, just without the link.</p>
-                {@render cappedList(brokenLinks, brokenLinkRow)}
-              </div>
-            {/if}
-            {#if missingAssets.length > 0}
-              <div class="broken" role="status">
-                <p class="b-head">{missingAssets.length} {missingAssets.length === 1 ? "image isn't" : "images aren't"} in this library's storage</p>
-                <p class="b-sub">The published site will reference these images but can't show them. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals to fix it, or publish anyway with those images broken.</p>
-                {@render cappedList(missingAssets, missingAssetRow)}
-              </div>
-            {/if}
-            {#if incompleteCanvases.length > 0}
-              <div class="broken" role="status">
-                <p class="b-head">{incompleteCanvases.length} {incompleteCanvases.length === 1 ? "image has" : "images have"} no known width/height</p>
-                <p class="b-sub">Some IIIF viewers need an image's pixel dimensions to display it — these will still publish, but may not render correctly outside Archie. This usually means the image couldn't be loaded when added; try re-adding it.</p>
-                {@render cappedList(incompleteCanvases, incompleteCanvasRow)}
-              </div>
-            {/if}
-            <!-- PREFLIGHT (Archie-0cd6 / Archie-8772), rendered into the advisory surface this dialog
-                 already has rather than a panel of its own — the batch note's whole point. The three
-                 severities read differently on purpose: a blocker states what will happen and that
-                 Publish is off; a warn states the degradation and lets you through; the rights report
-                 states a fact and asks nothing. -->
-            {#each blockers as b}
-              <div class="broken blocker" role="alert">
-                {#if b.code === "lfs-pointer"}
-                  <p class="b-head">{b.count} {b.count === 1 ? "file is" : "files are"} a Git LFS placeholder, not the real image</p>
-                  <p class="b-sub">These files hold a few lines of text pointing at an image stored elsewhere, not the image itself — and a published site serves that text, so every one of them would appear broken to your readers. Publishing is off until they're replaced. This usually means the library came from a checkout that didn't download its large files; fetch them, then re-add the images.</p>
-                {/if}
-                <ul>
-                  {#each b.examples as e}<li><code>{e}</code></li>{/each}
-                  {#if b.count > b.examples.length}<li class="more">…and {b.count - b.examples.length} more</li>{/if}
-                </ul>
-              </div>
-            {/each}
-            {#each preflightWarns as w}
-              <div class="broken" role="status">
-                {#if w.code === "tree-size"}
-                  <p class="b-head">This library is {gb(w.bytes)} — over GitHub's {gb(REPO_SIZE_SOFT_LIMIT_BYTES)} guideline</p>
-                  <p class="b-sub">Publishing will still work. GitHub asks repositories to stay under this size and may email you about it; if that becomes a problem, publishing fewer exhibits at a time is the usual answer.</p>
-                {:else if w.code === "no-404"}
-                  <p class="b-head">No “page not found” page</p>
-                  <p class="b-sub">Your site works without one. A reader who mistypes a link will see your host's default error page instead of yours.</p>
-                {/if}
-              </div>
-            {/each}
-            {#if rightsGap}
-              <!-- REPORT, never a gate: which items carry a licence is a curatorial decision, and a
-                   tool that blocked on it would be asserting an editorial policy it has no standing
-                   to assert. It says what is missing and gets out of the way. -->
-              <div class="broken report" role="status">
-                <p class="b-head">{rightsGap.count} {rightsGap.count === 1 ? "item has" : "items have"} no credit or licence</p>
-                <p class="b-sub">Nothing is wrong — this is just what your published site will say about who owns what. Add a credit or a licence in each item's details if you want it shown.</p>
-                <ul>
-                  {#each rightsGap.examples as e}<li><code>{e}</code></li>{/each}
-                  {#if rightsGap.count > rightsGap.examples.length}<li class="more">…and {rightsGap.count - rightsGap.examples.length} more</li>{/if}
-                </ul>
-              </div>
-            {/if}
-            {#if lostLogs.length > 0}
-              <div class="broken" role="status">
-                <p class="b-head">Some saved work won't be in the published site</p>
-                <p class="b-sub">These histories can't be read at all, so the site will look as if that content was never made. Publishing goes ahead without them — your local copy is untouched, so you can repair it and publish again.</p>
-                {@render cappedList(lostLogs, lostLogRow)}
-              </div>
-            {/if}
-            {#if partialLogs.length > 0}
-              <div class="broken" role="status">
-                <p class="b-head">Some saved work is partly unreadable — the readable part still publishes</p>
-                <p class="b-sub">A few history pages couldn't be read and are skipped; everything readable publishes as usual. Your local copy is untouched.</p>
-                {@render cappedList(partialLogs, partialLogRow)}
-              </div>
-            {/if}
+            {@render blockerCards()}
+            {@render publishFindings()}
             <div class="row">
               <label>Owner<input bind:value={machine.advOwner} placeholder="your-username" autocomplete="off" /></label>
               <label>Repository<input bind:value={machine.advRepo} placeholder="my-exhibit" autocomplete="off" /></label>

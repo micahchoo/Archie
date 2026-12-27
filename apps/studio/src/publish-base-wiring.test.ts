@@ -5,7 +5,7 @@
 //   H1. `WORKING_IRI_BASE` (`https://archie.demo/`) is the AUTHORING identifier namespace and must
 //       never reach a published artifact. Every assertion below greps the built tree for it.
 //   H2. ORDERING. `openPublish()` bakes the tree the moment the author enters the GitHub step —
-//       BEFORE any owner/repo is typed — and caches it in `cachedSiteFs`. The browser PAT push then
+//       BEFORE any owner/repo is typed — and caches it in `cachedSite`. The browser PAT push then
 //       reused that cache, so a correctly derived `pagesUrlFor(owner, repo)` arrived four steps too
 //       late to reach a single id. The push must project (or re-project) once the destination exists.
 //

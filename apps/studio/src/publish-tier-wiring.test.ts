@@ -6,7 +6,7 @@
 //   1. The published tree is INTERNALLY CONSISTENT — every asset path a manifest cites resolves to a
 //      file that exists. A tier renames files, and a rename that misses one reference orphans an
 //      object with nothing failing.
-//   2. The TIER is part of the projection cache key. `cachedSiteFs` already keys on the publish base
+//   2. The TIER is part of the projection cache key. `cachedSite` already keys on the publish base
 //      (Archie-19c5, and it shipped every id on the wrong origin before it did); a tier that is not
 //      in the key ships 2400px WebP under a publish the author asked to be archival.
 //   3. A fallback inside a web publish is COUNTED and reaches the surface. It is deliberately silent
@@ -210,7 +210,7 @@ describe("the TIER is part of the projection cache key (Archie-4b0a, the sibling
   // projection and the push run at the SAME base.
   //
   // That setup is the whole test, and the first version of it did not have it. With a never-deployed
-  // library the warm tree is relative and the push's is the Pages URL, so `cachedSiteBase === base`
+  // library the warm tree is relative and the push's is the Pages URL, so `cachedSite.base === base`
   // is already false and the push re-projects whatever the tier does. The assertion passed with the
   // tier deleted from the cache key — a green that measured the base key, not this one. Holding the
   // base fixed is what leaves the tier as the only thing that can decide reuse.
