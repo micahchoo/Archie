@@ -106,6 +106,7 @@ test.beforeEach(async ({ page }) => {
     const createWritable = FileSystemFileHandle.prototype.createWritable;
     FileSystemFileHandle.prototype.createWritable = async function (options) {
       const path = (await (await navigator.storage.getDirectory()).resolve(this)) ?? [];
+      if (path[0] === folder && w.failFolder) { w.failFolder = false; w.folderFailed = true; throw new Error("disk full"); }
       if (path[0] === folder) w.folderWriteBegun = true;
       return createWritable.call(this, options);
     };
@@ -114,6 +115,7 @@ test.beforeEach(async ({ page }) => {
 
 const EACH_ITS_OWN = [{ page: [NOTE_A], data: [NOTE_A] }, { page: [NOTE_B], data: [NOTE_B] }];
 
+// A switch by itself is not an edit, so it writes only to a folder that is behind: here, after a failed write.
 test("the folder write that a switch starts gives each exhibit its own notes", async ({ page }) => {
   test.setTimeout(120_000);
   const a = await exhibitWithNote(page, NOTE_A);
@@ -123,6 +125,11 @@ test("the folder write that a switch starts gives each exhibit its own notes", a
   await expect.poll(() => folderToken(page), { timeout: 30_000 }).not.toBe("");
   expect(await notesInFolder(page, [a, b])).toEqual(EACH_ITS_OWN);
 
+  await page.evaluate(() => { (window as any).failFolder = true; });
+  await page.getByRole("button", { name: /^1 article/ }).click();
+  await addNote(page, "A later note");
+  await page.waitForFunction(() => (window as any).folderFailed, null, { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /Retry save · folder/ })).toBeVisible(); // it has given up by now
   await writeWhileOpening(page, b, async () => {});
   expect(await notesInFolder(page, [a, b])).toEqual(EACH_ITS_OWN);
 });

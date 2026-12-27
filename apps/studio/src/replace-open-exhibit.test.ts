@@ -33,7 +33,7 @@ async function setUp() {
   const mirrored: string[] = [];
   const sess = createExhibitSession({
     baseUrl: "/", author: () => alice, isTemplate: () => false, seedFor: () => null,
-    autosaveToFolder: (slug) => void mirrored.push(slug), touchBinding: () => {},
+    markExhibitDirty: (slug) => void mirrored.push(slug), autosaveToFolder: () => void mirrored.push("folder"), touchBinding: () => {},
   });
   const openX = (from: string) => sess.open(from, { slug: "x", resolveAssets: async () => {} });
   await openX("");

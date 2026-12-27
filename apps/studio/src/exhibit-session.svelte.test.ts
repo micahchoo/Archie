@@ -27,10 +27,11 @@ import {
   asClientId,
   readAnnotationsReport,
   type FsDirectory,
+  type FsFile,
   type W3CTarget,
 } from "@render/core";
 import { createExhibitSession, type ExhibitSessionDeps } from "./exhibit-session.svelte.js";
-import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
+import { resetSaveQueueForTests, saveStatus, setWriterGate } from "./save-queue.svelte.js";
 import { hasParkedNotes, parkNotes, restoreParkedNotes } from "./parked-notes.js";
 import { safeKeys } from "./persisted.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
@@ -56,6 +57,7 @@ function makeDeps(over: Partial<ExhibitSessionDeps> = {}): ExhibitSessionDeps {
     author: () => alice,
     isTemplate: () => false,
     seedFor: () => null,
+    markExhibitDirty: () => {},
     autosaveToFolder: () => {},
     touchBinding: () => {},
     ...over,
@@ -424,5 +426,106 @@ describe("parkPending — the page may be closing", () => {
     await restart();
     expect(await stored()).toEqual(survivors);
     expect(hasParkedNotes("A")).toBe(true);
+  });
+});
+
+describe("exhibit-session — leaving an exhibit writes only what is not stored yet", () => {
+  /** `dir` over the same files. It counts the files written, and `hold` can stop a write before it starts. */
+  function recorded(dir: FsDirectory, log: { files: number; hold?: Promise<void> }): FsDirectory {
+    const file = (f: FsFile): FsFile => ({
+      readable: () => f.readable(),
+      getFile: () => f.getFile(),
+      size: () => f.size(),
+      writable: async () => { log.files += 1; await log.hold; return f.writable(); },
+    });
+    return {
+      getDirectory: async (name, opts) => recorded(await dir.getDirectory(name, opts), log),
+      getFile: async (name, opts) => file(await dir.getFile(name, opts)),
+      remove: (name) => dir.remove(name),
+      entries: () => dir.entries(),
+    };
+  }
+
+  /** Exhibit A with one stored note, open and not edited. `changed` and `offered` are what the bound copy is told. */
+  async function looking() {
+    const dir = await makeDir();
+    const before = new AnnotationSession(alice);
+    before.createNote({ target: TARGET });
+    await before.save(dir, { baseUrl: "/" });
+    const log: { files: number; hold?: Promise<void> } = { files: 0 };
+    const changed: string[] = [];
+    let offered = 0;
+    const other = await makeDir();
+    h.openDir = async (slug) => (slug === "A" ? recorded(dir, log) : other);
+    const s = createExhibitSession(makeDeps({ markExhibitDirty: (slug) => changed.push(slug), autosaveToFolder: () => { offered += 1; } }));
+    await s.open("boot", { slug: "A", resolveAssets: async () => {} });
+    const edit = () => { const id = s.session.createNote({ target: TARGET }); s.markDirty(); return id; };
+    const stored = async () => (await readAnnotationsReport(dir, "working")).log.map((r) => r.logicalId);
+    return { s, log, changed, offered: () => offered, edit, stored };
+  }
+  const openB = { slug: "B", resolveAssets: async () => {} };
+
+  it("an exhibit that was only looked at writes no file and is not reported as changed", async () => {
+    const { s, log, changed } = await looking();
+    await s.save("A"); // to the overview, or to the library
+    await s.open("A", openB); // to another exhibit
+    expect(log.files).toBe(0);
+    expect(changed).toEqual([]);
+  });
+
+  it("still offers the folder a write, because an earlier one can have failed", async () => {
+    const { s, offered } = await looking();
+    await s.save("A");
+    expect(offered()).toBe(1);
+  });
+
+  it("a read-only tab that only looks shows no save error", async () => {
+    const { s } = await looking();
+    setWriterGate(() => false);
+    await s.save("A");
+    expect(saveStatus.error).toBeNull();
+    s.session.createNote({ target: TARGET });
+    await s.save("A"); // an edit there is still refused, and said
+    expect(saveStatus.error).toMatch(/read-only/);
+  });
+
+  it("an edit is written and reported once, and not again on the next leave", async () => {
+    const { s, log, changed, edit, stored } = await looking();
+    const id = edit();
+    await s.save("A");
+    expect(await stored()).toContain(id);
+    expect(changed).toEqual(["A"]);
+    const written = log.files;
+    await s.save("A");
+    expect(log.files).toBe(written);
+    expect(changed).toEqual(["A"]);
+  });
+
+  it("a note made while a save was running is stored on leaving", async () => {
+    const { s, log, edit, stored } = await looking();
+    edit();
+    let release!: () => void;
+    log.hold = new Promise<void>((r) => { release = r; });
+    const running = s.save("A");
+    await vi.waitFor(() => expect(log.files).toBeGreaterThan(0)); // the save has read the notes
+    const late = edit();
+    release();
+    await running; // it ends after the newer note, and clears `dirty`
+    await s.open("A", openB);
+    expect(await stored()).toHaveLength(3);
+    expect(await stored()).toContain(late);
+  });
+
+  it("a save that failed is tried again on leaving", async () => {
+    const { s, log, edit, stored } = await looking();
+    const id = edit();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    log.hold = Promise.reject(new Error("disk full"));
+    await s.save("A");
+    quiet.mockRestore();
+    expect(await stored()).not.toContain(id);
+    delete log.hold;
+    await s.save("A");
+    expect(await stored()).toContain(id);
   });
 });

@@ -172,9 +172,8 @@ test("text typed just before the page closes also reaches the linked folder at t
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await exhibits(page).click();
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("archie.activeBinding.v1")!).saved ?? false);
-  await page.reload(); // leaving the exhibit stored it once more; a new page has no such save under way
   await expect(libraryDetails(page)).toBeVisible();
-  await expect.poll(saved).toBe(true);
+  expect(await saved()).toBe(true); // leaving the exhibit was not an edit
   await stopClock(page);
   await libraryDetails(page).click();
   await page.getByPlaceholder("Name this library").fill("For the folder too");
