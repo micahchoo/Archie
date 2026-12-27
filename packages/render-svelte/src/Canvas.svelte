@@ -28,6 +28,7 @@
     styleOf,
     frame,
     onzoom,
+    onfail,
     dots,
     nativeFetch,
   }: {
@@ -67,6 +68,8 @@
      *  artefact" vs. the viewer's canvas-corner overlays are contradictory idioms; see App.svelte /
      *  Reader.svelte for where each surface actually renders the cue). */
     onzoom?: (ratio: number) => void;
+    /** The media could not be opened. The canvas says so itself; this is for a host that waits for it. */
+    onfail?: () => void;
     /** LOD reading aid (Archie-c1d9): a location dot per note. At the FAR band a small dot is drawn at
      *  each marker's on-screen centre (a region outline is near-invisible at fit-width); the dots hide in
      *  mid/near where the real marks carry the signal. The SAME set is plotted inside the OSD navigator
@@ -165,6 +168,7 @@
     } catch (e) {
       status = "error";
       errorMsg = e instanceof Error ? e.message : "Couldn't load this media item.";
+      onfail?.();
     }
   });
 
