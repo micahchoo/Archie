@@ -16,9 +16,12 @@
 - **Binding** — where the library lives on disk: `unbound` (browser storage
   only), `folder` (auto-mirrored as you work), or `file` (mirrored on explicit
   flush). Binding kind determines whether the mirror stage can auto-complete.
+  A folder's mirror stops, and is then *Action needed*, while the browser gives
+  no access to the folder or the folder may hold someone else's changes.
 - The word **"Save"** names exactly one act: completing whatever pipeline stage
-  cannot auto-complete (flushing a stale file binding, or first-binding an
-  unbound library). Routine persistence is autosave and is never called "Save."
+  cannot auto-complete (flushing a stale file binding, first-binding an
+  unbound library, or writing a folder whose mirror stopped). Routine
+  persistence is autosave and is never called "Save."
   An unbound library with real user work is *Action needed*, never an error.
   A flush request (⌘S) while everything is clean performs no write and briefly
   affirms *Saved* — the reflex is honored, never punished.

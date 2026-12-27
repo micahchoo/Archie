@@ -9,6 +9,7 @@ const CLEAN: SafetyStateInputs = {
   bindingDirty: false,
   bindingBusy: false,
   bindingError: null,
+  bindingStopped: null,
   hasRealWork: false,
 };
 
@@ -52,9 +53,16 @@ describe("computeSafetyState", () => {
       expect(computeSafetyState({ ...CLEAN, bindingKind: "unbound", hasRealWork: true })).toBe("action-needed");
     });
 
-    it("a folder binding never reaches Action needed — it auto-mirrors", () => {
-      // Even a stale-looking folder binding just reads as Saving, never Action needed (CONTEXT.md: binding
-      // kind determines whether the mirror stage can auto-complete; folder always can).
+    it("is Action needed for a stale folder whose autosave has stopped, and only for that one", () => {
+      const folder = { ...CLEAN, bindingKind: "folder" as const, bindingDirty: true };
+      for (const bindingStopped of ["unreachable", "changed"] as const) {
+        expect(computeSafetyState({ ...folder, bindingStopped })).toBe("action-needed");
+        expect(computeSafetyState({ ...folder, bindingStopped, bindingDirty: false })).toBe("saved");
+        expect(computeSafetyState({ ...folder, bindingStopped, bindingBusy: true })).toBe("saving");
+      }
+    });
+
+    it("a stale folder that still auto-mirrors is never Action needed", () => {
       expect(computeSafetyState({ ...CLEAN, bindingKind: "folder", bindingDirty: true, hasRealWork: true })).toBe("saving");
     });
 

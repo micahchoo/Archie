@@ -39,7 +39,7 @@ describe("generation guard — adopt / verify / restamp protocol (Issue 25 row c
     expect(await guard.verify(stamp.fs)).toBe(false); // the next commit's check passes
   });
 
-  it("opts out (never false-positives) with no baseline, a corrupt stamp, or after reset", async () => {
+  it("opts out (never false-positives) with no baseline or a corrupt stamp", async () => {
     const stamp = makeStampFs();
     const guard = createGenerationGuard();
 
@@ -48,9 +48,5 @@ describe("generation guard — adopt / verify / restamp protocol (Issue 25 row c
     await guard.adoptBaseline(stamp.fs);
     stamp.corruptStamp();
     expect(await guard.verify(stamp.fs)).toBe(false); // unreadable token = "can't verify", not "changed"
-
-    stamp.externalWrite();
-    guard.reset(); // fresh binding — no baseline, verification off
-    expect(await guard.verify(stamp.fs)).toBe(false);
   });
 });

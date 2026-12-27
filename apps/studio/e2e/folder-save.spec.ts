@@ -1,0 +1,243 @@
+// A library bound to a folder: which copy may replace which, and what Studio says when the folder is behind.
+// Permission, a restart and the click that repairs both exist only in a browser. An OPFS directory stands in
+// for the picked folder, because the native picker cannot be driven.
+import { expect, test, type Page } from "@playwright/test";
+import { expectStored } from "./stored-text.js";
+
+const FOLDER = "picked-folder";
+test.setTimeout(90_000);
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript((folder) => {
+    const w = window as any;
+    localStorage.setItem("archie.displayName.v1", "Tester");
+    const dirs = FileSystemDirectoryHandle.prototype as any;
+    // `locked` in localStorage = the browser gives access to the folder again only after a click.
+    w.prompts = 0;
+    dirs.queryPermission = async () => (localStorage.getItem("test.locked") ? "prompt" : "granted");
+    dirs.requestPermission = async () => {
+      w.prompts++;
+      if (!navigator.userActivation.isActive) throw new DOMException("no user activation", "SecurityError");
+      localStorage.removeItem("test.locked");
+      return "granted";
+    };
+    w.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(w.pickFolder ?? folder, { create: true });
+    // While `holdFolder` is set, a folder write stops at its first file until `releaseFolder` runs.
+    // `failFolder` makes the next one fail.
+    const createWritable = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (options) {
+      const toFolder = (w.failFolder || w.holdFolder) && (await (await navigator.storage.getDirectory()).resolve(this))?.[0] === folder;
+      if (toFolder && w.failFolder) { w.failFolder = false; throw new Error("disk full"); }
+      if (toFolder && w.holdFolder) {
+        w.holdFolder = false;
+        w.folderHeld = true;
+        await new Promise<void>((r) => { w.releaseFolder = r; });
+      }
+      return createWritable.call(this, options);
+    };
+  }, FOLDER);
+  await page.goto("/studio/");
+  await expectStored(page, '"exhibits"');
+});
+
+const file = (page: Page, name: string, folder = FOLDER) => page.evaluate(async ([folder, name]) => {
+  try {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder!);
+    return await (await (await root.getFileHandle(name!)).getFile()).text();
+  } catch { return ""; }
+}, [folder, name]);
+const inFolder = async (page: Page, title: string) => (await file(page, "collection.json")).includes(title);
+
+async function rename(page: Page, title: string): Promise<void> {
+  const field = page.getByRole("textbox", { name: "Title" }).first();
+  if (!(await field.isVisible())) await page.getByRole("button", { name: /^Details — / }).first().click();
+  await field.fill(title);
+  await expectStored(page, title);
+}
+const closeDetails = (page: Page) => page.keyboard.press("Escape");
+const state = (page: Page) => page.locator(".safety-state").first();
+
+/** A library named `title`, saved to the folder. */
+async function savedAs(page: Page, title: string): Promise<void> {
+  await rename(page, title);
+  await closeDetails(page);
+  await page.keyboard.press("Control+s");
+  await expect(state(page)).toHaveText(/Saved · folder/, { timeout: 60_000 });
+  expect(await inFolder(page, title)).toBe(true);
+}
+const restart = async (page: Page) => {
+  await page.reload();
+  await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 20_000 }); // known only once the stored library is on screen
+};
+/** What a second computer leaves in the synced folder: its own text and its own token. */
+const otherComputerWrites = (page: Page, text: string) => page.evaluate(async ([folder, text]) => {
+  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder!);
+  for (const [name, content] of [["collection.json", text!], [".archie-mirror.json", JSON.stringify({ v: 1, token: "other computer" })]] as const) {
+    const w = await (await root.getFileHandle(name, { create: true })).createWritable();
+    await w.write(content);
+    await w.close();
+  }
+}, [FOLDER, text]);
+
+test("after a restart, autosave does not write over what another computer left in the folder", async ({ page }) => {
+  await savedAs(page, "Mine one");
+  await otherComputerWrites(page, "theirs");
+  await restart(page);
+  await expect(state(page)).toHaveText(/Saved · folder/);
+  await rename(page, "Mine two");
+  await closeDetails(page);
+  await expect(page.getByRole("alert").filter({ hasText: "changed outside Archie" })).toBeVisible();
+  expect(await file(page, "collection.json")).toBe("theirs");
+  await page.keyboard.press("Control+s"); // told, and saves anyway
+  await expect(state(page)).toHaveText(/Saved · folder/, { timeout: 60_000 });
+  expect(await inFolder(page, "Mine two")).toBe(true);
+
+  await restart(page); // its own token is not a change by someone else
+  await rename(page, "Mine three");
+  await expect.poll(() => inFolder(page, "Mine three"), { timeout: 30_000 }).toBe(true);
+});
+
+test("a Save during an autosave leaves the newer content in the folder", async ({ page }) => {
+  await savedAs(page, "First");
+  await page.evaluate(() => { (window as any).failFolder = true; }); // Save is a click only while something is wrong
+  await rename(page, "Refused");
+  await closeDetails(page);
+  const retry = page.getByRole("button", { name: /Retry save · folder/ });
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => { (window as any).holdFolder = true; });
+  await rename(page, "Older");
+  await page.waitForFunction(() => (window as any).folderHeld, null, { timeout: 30_000 });
+  await rename(page, "Newer");
+  await closeDetails(page);
+  await retry.click();
+  // Give a Save that does not wait for the autosave the time to end first.
+  await expect.poll(() => inFolder(page, "Newer"), { timeout: 5_000 }).toBe(true).catch(() => {});
+  await page.evaluate(() => (window as any).releaseFolder());
+  await expect(state(page)).toHaveText(/Saved · folder/, { timeout: 60_000 });
+  await page.waitForTimeout(1_500); // a late older write would land here
+  expect(await inFolder(page, "Newer")).toBe(true);
+});
+
+test("without folder access Studio says what is needed, and the click repairs it", async ({ page }) => {
+  await savedAs(page, "Before");
+  await page.evaluate(() => localStorage.setItem("test.locked", "1"));
+  await restart(page);
+  await rename(page, "After");
+  await closeDetails(page);
+  const act = page.getByRole("button", { name: /Allow access to save · folder/ });
+  await expect(act).toBeVisible();
+  expect(await page.evaluate(() => (window as any).prompts)).toBe(0);
+  if (process.env.FOLDER_SHOTS) for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.screenshot({ path: `${process.env.FOLDER_SHOTS}${width}.png` });
+  }
+  expect(await inFolder(page, "After")).toBe(false);
+  await act.click();
+  await expect(state(page)).toHaveText(/Saved · folder/, { timeout: 60_000 });
+  expect(await inFolder(page, "After")).toBe(true);
+});
+
+test("a start writes the edits that the last page could not", async ({ page }) => {
+  await savedAs(page, "Before");
+  await page.evaluate(() => localStorage.setItem("test.locked", "1"));
+  await restart(page);
+  await rename(page, "Left behind");
+  await restart(page);
+  await expect(page.getByRole("button", { name: /Allow access to save/ })).toBeVisible(); // not "Saved"
+  await page.evaluate(() => localStorage.removeItem("test.locked"));
+  await restart(page);
+  await expect.poll(() => inFolder(page, "Left behind"), { timeout: 30_000 }).toBe(true);
+  await expect(state(page)).toHaveText(/Saved · folder/, { timeout: 60_000 });
+});
+
+/** Copy the saved folder to `to`, and let the picker give that one. */
+const copyFolder = (page: Page, to: string) => page.evaluate(async ([from, to]) => {
+  const copy = async (src: any, dst: any): Promise<void> => {
+    for await (const entry of src.values()) {
+      if (entry.kind === "directory") { await copy(entry, await dst.getDirectoryHandle(entry.name, { create: true })); continue; }
+      const out = await (await dst.getFileHandle(entry.name, { create: true })).createWritable();
+      await out.write(await entry.getFile());
+      await out.close();
+    }
+  };
+  const root = await navigator.storage.getDirectory();
+  await copy(await root.getDirectoryHandle(from!), await root.getDirectoryHandle(to!, { create: true }));
+  (window as any).pickFolder = to;
+}, [FOLDER, to]);
+
+test("an empty folder in Recents does not replace the library, and says so", async ({ page }) => {
+  const said: string[] = [];
+  page.on("dialog", (d) => { said.push(d.message()); void d.accept(); });
+  await savedAs(page, "Nothing in it"); // the bundled examples are not saved, so this library has no exhibits
+  await page.getByRole("button", { name: /Recents/ }).click();
+  await expect(page.getByRole("button", { name: `Forget ${FOLDER}` })).toHaveCount(0); // the folder in use
+  await page.locator("button.recent").click();
+  await expect.poll(() => said).toContainEqual(expect.stringMatching(/no exhibits/));
+  await expect(page.locator("button.card").first()).toBeVisible();
+  await restart(page);
+  await expect(page.locator("button.card").first()).toBeVisible();
+});
+
+async function newExhibit(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("Start empty", { exact: true }).click();
+  await page.getByRole("textbox", { name: /title/i }).fill("One");
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect(page.getByRole("heading", { name: /One/ })).toBeVisible();
+  await page.evaluate(() => { location.hash = "#/"; });
+}
+
+test("a folder that cannot be read is refused with the reason, by the picker and from Recents", async ({ page }) => {
+  const said: string[] = [];
+  page.on("dialog", (d) => { said.push(d.message()); void d.accept(); });
+  await newExhibit(page);
+  await savedAs(page, "Mine");
+  await copyFolder(page, "other-folder");
+  await page.getByRole("button", { name: "Open a library…" }).click();
+  await expect(page.getByText(/Living in folder .other-folder/)).toBeVisible({ timeout: 30_000 }); // now in Recents
+  await page.evaluate((folder) => { (window as any).pickFolder = folder; }, FOLDER);
+  await page.evaluate(() => {
+    const dirs = FileSystemDirectoryHandle.prototype as any, open = dirs.getDirectoryHandle;
+    dirs.getDirectoryHandle = async function (name: string, ...rest: unknown[]) {
+      const path = await (await navigator.storage.getDirectory()).resolve(this);
+      if (name === "structure" && path?.[0] === "picked-folder") throw new DOMException("the disk did not answer", "NotReadableError");
+      return open.call(this, name, ...rest);
+    };
+  });
+  const refused = /Couldn't read "picked-folder": the disk did not answer\. Your library was not changed/;
+  await page.getByRole("button", { name: "Open a library…" }).click();
+  await expect.poll(() => said.filter((s) => refused.test(s)).length).toBe(1);
+  await page.getByRole("button", { name: /Recents/ }).click();
+  await page.locator("button.recent").filter({ hasText: FOLDER }).click();
+  await expect.poll(() => said.filter((s) => refused.test(s)).length).toBe(2);
+  await expect(page.getByText(/Living in folder .other-folder/)).toBeVisible();
+  await expect(state(page)).toHaveText(/Saved · folder/);
+});
+
+test("a replace that fails says why, and leaves the saved folder alone", async ({ page }) => {
+  await newExhibit(page);
+  await savedAs(page, "Whole library");
+  await copyFolder(page, "other-folder");
+  await page.evaluate(() => {
+    const dirs = FileSystemDirectoryHandle.prototype as any, files = FileSystemFileHandle.prototype as any;
+    const remove = dirs.removeEntry, open = files.createWritable;
+    let replacing = false;
+    dirs.removeEntry = function (name: string, ...rest: unknown[]) { replacing ||= name === "annotations"; return remove.call(this, name, ...rest); };
+    files.createWritable = async function (...args: unknown[]) {
+      if (!replacing) return open.apply(this, args);
+      files.createWritable = open;
+      dirs.removeEntry = remove;
+      throw new DOMException("no space left", "QuotaExceededError");
+    };
+  });
+  const said: string[] = [];
+  page.on("dialog", (d) => { said.push(d.message()); void d.accept(); });
+  const token = await file(page, ".archie-mirror.json");
+  await page.getByRole("button", { name: "Open a library…" }).click();
+  await expect.poll(() => said, { timeout: 30_000 }).toContainEqual(expect.stringMatching(/other-folder.*no space left.*picked-folder/s));
+  await expect(page.getByRole("button", { name: /Save \(⌘S\) · folder/ })).toBeVisible();
+  await rename(page, "Perhaps half a library");
+  await restart(page);
+  await expect(page.getByRole("alert").filter({ hasText: "changed outside Archie" })).toBeVisible();
+  expect(await file(page, ".archie-mirror.json")).toBe(token);
+});

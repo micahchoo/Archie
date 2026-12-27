@@ -17,6 +17,7 @@
   import { computeSafetyState } from "./safety-state.svelte.js";
   import { matches } from "./shortcuts.js";
   import type { Binding } from "@render/core";
+  import type { FolderStop } from "./binding-store.svelte.js";
   import type { SaveHealth } from "./save-queue.svelte.js";
 
   let {
@@ -27,6 +28,7 @@
     bindingDirty,
     bindingBusy,
     bindingError,
+    bindingStopped,
     hasRealWork,
     destination,
     example = false,
@@ -47,6 +49,8 @@
     bindingBusy: boolean;
     /** Mirror stage — binding-store.svelte.ts `error`. */
     bindingError: string | null;
+    /** Mirror stage — binding-store.svelte.ts `stopped`. */
+    bindingStopped: FolderStop | null;
     /** Mirror stage (unbound only) — see `hasRealWorkIn` in safety-state.svelte.ts. */
     hasRealWork: boolean;
     /** The same location phrase the library uses, including a bound folder or file's name. */
@@ -59,12 +63,13 @@
   } = $props();
 
   const safety = $derived(
-    computeSafetyState({ readOnly, sessDirty, saveHealth, bindingKind, bindingDirty, bindingBusy, bindingError, hasRealWork }),
+    computeSafetyState({ readOnly, sessDirty, saveHealth, bindingKind, bindingDirty, bindingBusy, bindingError, bindingStopped, hasRealWork }),
   );
 
-  // Action-needed has two causes with different copy (CONTEXT.md — "Save" names exactly one act, but the
-  // OBJECT differs): a stale `file` binding needs updating; an `unbound` library needs its first bind.
-  const actionLabel = $derived(bindingKind === "file" ? "Save (⌘S)" : "Save to disk");
+  // Action-needed has different copy per cause (CONTEXT.md — "Save" names exactly one act, but the OBJECT
+  // differs): a folder that the browser locked needs a click to give access; a stale `file`, or a folder that
+  // someone else may have changed, needs updating; an `unbound` library needs its first bind.
+  const actionLabel = $derived(bindingStopped === "unreachable" ? "Allow access to save" : bindingKind === "unbound" ? "Save to disk" : "Save (⌘S)");
 
   // ⌘S while clean is a harmless no-op — flash "Saved" so the keystroke visibly did something, without
   // starting any write (CONTEXT.md: "a flush request while clean briefly affirms Saved").

@@ -1,0 +1,423 @@
+// The bound folder against the library in the browser: what "Saved" may claim, and which copy may replace
+// which. The binding store, its stored record, the save queue and the folder's token are real. Only the
+// folder picker and the writer are stubbed.
+import { beforeEach, expect, it, vi } from "vitest";
+import { MemoryFilesystem, asExhibitId, asLibraryId, publishLibrary, type Filesystem } from "@render/core";
+import { stubLocalStorage } from "./stub-local-storage.js";
+
+const h = vi.hoisted(() => ({
+  /** The folders on disk, by reopen key. */
+  disk: {} as Record<string, unknown>,
+  picked: "docs",
+  /** False = the browser gives access again only after a click. */
+  allowed: true,
+  asked: 0,
+  canFolder: true,
+}));
+vi.mock("./folder-backend.js", () => ({
+  folderSinkSupported: () => h.canFolder,
+  pickFolderBinding: async () => ({ fs: h.disk[h.picked], name: h.picked, key: h.picked }),
+  reopenFolderBinding: async (key: string, name: string, ask: boolean) => {
+    if (ask) { h.asked++; h.allowed = true; }
+    return h.allowed && h.disk[key] ? { fs: h.disk[key], name, key } : null;
+  },
+  forgetFolderBinding: async (key: string) => { delete h.disk[key]; },
+}));
+
+import { createBindingStore, type BindingDeps } from "./binding-store.svelte.js";
+import { computeSafetyState } from "./safety-state.svelte.js";
+import { readMirrorToken } from "./mirror-stamp.js";
+import { resetSaveQueueForTests, saveStatus, setWriterGate } from "./save-queue.svelte.js";
+
+const storage = stubLocalStorage();
+const alert = vi.fn();
+const settled = () => new Promise<void>((r) => setTimeout(r, 20));
+
+/** One computer's Studio: its library is one text, and a folder write puts that text in the folder. */
+function computer(over: Partial<BindingDeps> = {}) {
+  const own = { text: "", record: new Map<string, string>() };
+  const writes: string[] = [];
+  let hold: Promise<void> | null = null;
+  const start = () => createBindingStore({
+    flushExhibit: async () => {},
+    writeToFolder: async (fs) => {
+      const text = own.text, held = hold;
+      hold = null;
+      await held;
+      const w = await (await (await fs.root()).getFile("text", { create: true })).writable();
+      await w.write(text);
+      await w.close();
+      writes.push(text);
+      return { receipt: null };
+    },
+    downloadProjectZip: async () => true,
+    replaceProjectFrom: async () => {},
+    zipName: () => "lib.archie.zip",
+    ...over,
+  });
+  let store = start();
+  return {
+    writes,
+    get store() { return store; },
+    edit(text: string) { own.text = text; store.touch(); store.markExhibitDirty("a"); },
+    /** Close Studio and start it again. The library in the browser stays. */
+    restart() { resetSaveQueueForTests(); store = start(); store.boot(); },
+    /** The next folder write waits, with the text that it has read, until the returned function runs. */
+    holdNextWrite() { let go!: () => void; hold = new Promise((r) => { go = r; }); return go; },
+    /** This computer's own browser storage becomes the current one. */
+    use() { storage.clear(); for (const [k, v] of own.record) storage.set(k, v); },
+    leave() { own.record = new Map(storage); },
+    state: () => computeSafetyState({
+      sessDirty: false, saveHealth: saveStatus.health, bindingKind: store.binding.kind, bindingDirty: store.dirty,
+      bindingBusy: store.busy, bindingError: store.error, bindingStopped: store.stopped, hasRealWork: true,
+    }),
+  };
+}
+const inFolder = async (key = "docs") =>
+  new TextDecoder().decode(await (await (await (h.disk[key] as Filesystem).root()).getFile("text")).readable());
+async function libraryFolder(key: string, slugs: string[]): Promise<void> {
+  const fs = new MemoryFilesystem();
+  await publishLibrary(fs, { id: asLibraryId("lib"), title: "L", exhibits: slugs.map((slug) => ({ id: asExhibitId(slug), slug, title: slug, objects: [] })) }, () => []);
+  h.disk[key] = fs;
+}
+
+beforeEach(() => {
+  storage.clear();
+  resetSaveQueueForTests();
+  Object.assign(h, { disk: { docs: new MemoryFilesystem() }, picked: "docs", allowed: true, asked: 0, canFolder: true });
+  alert.mockReset();
+  vi.stubGlobal("window", { alert, confirm: () => true });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+it("the first autosave after a restart leaves a folder that another computer changed, and a second Save wins", async () => {
+  const laptop = computer(), desktop = computer();
+  laptop.edit("laptop 1");
+  await laptop.store.saveProject();
+  laptop.leave();
+  desktop.edit("desktop 1");
+  await desktop.store.saveProject(); // its own storage: it picks the same folder
+  laptop.use();
+
+  laptop.restart();
+  laptop.edit("laptop 2");
+  await laptop.store.autosaveToFolder();
+  expect(await inFolder()).toBe("desktop 1");
+  expect(laptop.store.error).toMatch(/changed outside Archie/);
+  expect(laptop.state()).toBe("failed");
+  laptop.store.dismissError();
+  expect(laptop.state()).toBe("action-needed"); // not "Saving…": nothing is trying
+
+  await laptop.store.saveProject();
+  expect(await inFolder()).toBe("laptop 2");
+  expect(laptop.state()).toBe("saved");
+});
+
+it("a Save that is the first to see the other computer's work stops too", async () => {
+  const pc = computer();
+  pc.edit("mine 1");
+  await pc.store.saveProject();
+  const other = computer();
+  other.edit("theirs");
+  pc.leave();
+  await other.store.saveProject();
+  pc.use();
+  pc.restart();
+  pc.edit("mine 2");
+  await pc.store.saveProject();
+  expect(await inFolder()).toBe("theirs");
+  expect(pc.store.error).toMatch(/changed outside Archie/);
+  await pc.store.saveProject();
+  expect(await inFolder()).toBe("mine 2");
+});
+
+it("a restart alone does not look like a change by someone else", async () => {
+  const pc = computer();
+  pc.edit("1");
+  await pc.store.saveProject();
+  pc.edit("2");
+  await pc.store.autosaveToFolder();
+  pc.restart();
+  pc.edit("3");
+  await pc.store.autosaveToFolder();
+  expect(await inFolder()).toBe("3");
+  expect(pc.state()).toBe("saved");
+});
+
+it("a folder that did not take the new token is not mistaken for a changed one", async () => {
+  const pc = computer();
+  pc.edit("1");
+  await pc.store.saveProject();
+  const root = await (h.disk.docs as MemoryFilesystem).root();
+  const real = root.getFile.bind(root);
+  h.disk.docs = { root: async () => ({
+    ...root, getDirectory: root.getDirectory.bind(root), remove: root.remove.bind(root), entries: root.entries.bind(root),
+    getFile: (name: string, opts?: { create?: boolean }) => (opts?.create && name.startsWith(".archie") ? Promise.reject(new Error("full")) : real(name, opts)),
+  }) };
+  pc.restart();
+  for (const text of ["2", "3"]) { pc.edit(text); await pc.store.autosaveToFolder(); }
+  expect(await inFolder()).toBe("3");
+  expect(pc.store.error).toBeNull();
+});
+
+it("an autosave that began before a Save cannot put its older content over it", async () => {
+  const pc = computer();
+  pc.edit("1");
+  await pc.store.saveProject();
+  const release = pc.holdNextWrite();
+  pc.edit("old");
+  const autosave = pc.store.autosaveToFolder();
+  await settled();
+  pc.edit("new");
+  const save = pc.store.saveProject();
+  await settled();
+  release();
+  await Promise.all([autosave, save]);
+  await settled();
+  expect(await inFolder()).toBe("new");
+  expect(pc.state()).toBe("saved");
+});
+
+it("an edit during a Save is written after it, and is not called saved before that", async () => {
+  const pc = computer();
+  pc.edit("1");
+  const release = pc.holdNextWrite();
+  const save = pc.store.saveProject();
+  await settled();
+  pc.edit("2");
+  release();
+  await save;
+  expect(pc.store.dirty).toBe(true);
+  await settled();
+  expect(await inFolder()).toBe("2");
+  expect(pc.state()).toBe("saved");
+});
+
+it("an edit during a zip download stays unsaved", async () => {
+  h.canFolder = false;
+  let during = () => {};
+  const pc = computer({ downloadProjectZip: async () => { during(); return true; } });
+  pc.edit("1");
+  during = () => pc.edit("2");
+  await pc.store.saveProject();
+  expect(pc.state()).toBe("action-needed");
+  during = () => {};
+  await pc.store.saveProject();
+  expect(pc.state()).toBe("saved");
+});
+
+it("what the flush stores goes into the same write, and starts no second one", async () => {
+  const pc = computer({ flushExhibit: async () => { pc.edit("flushed"); void pc.store.autosaveToFolder(); } });
+  pc.edit("1");
+  await pc.store.saveProject();
+  await settled();
+  expect(pc.writes).toEqual(["flushed"]);
+  pc.edit("2");
+  await pc.store.autosaveToFolder();
+  await settled();
+  expect(pc.writes).toEqual(["flushed", "flushed"]);
+});
+
+for (const kind of ["folder", "zip"] as const) {
+  it(`an edit that did not reach the ${kind} is still unsaved after a restart`, async () => {
+    h.canFolder = kind === "folder";
+    const pc = computer();
+    pc.edit("1");
+    await pc.store.saveProject();
+    pc.restart();
+    expect(pc.store.dirty).toBe(false);
+    pc.edit("2");
+    pc.restart();
+    expect(pc.store.dirty).toBe(true);
+    if (kind === "zip") { expect(pc.state()).toBe("action-needed"); return; }
+    await pc.store.autosaveToFolder(); // what App asks at the start
+    expect(await inFolder()).toBe("2");
+    expect(pc.state()).toBe("saved");
+  });
+}
+
+it("without permission autosave asks nothing and says that action is needed; the Save click repairs it", async () => {
+  const pc = computer();
+  pc.edit("1");
+  await pc.store.saveProject();
+  h.allowed = false;
+  pc.restart();
+  expect(pc.state()).toBe("saved");
+  pc.edit("2");
+  await pc.store.autosaveToFolder();
+  expect(h.asked).toBe(0);
+  expect(pc.state()).toBe("action-needed");
+  expect(await inFolder()).toBe("1");
+  await pc.store.saveProject();
+  expect(h.asked).toBe(1);
+  expect(await inFolder()).toBe("2");
+  expect(pc.state()).toBe("saved");
+});
+
+it("the Save click asks for the folder before it stores anything, while the browser still allows a question", async () => {
+  const order: string[] = [];
+  const pc = computer({ flushExhibit: async () => { order.push(`flush, asked ${h.asked}`); } });
+  pc.edit("1");
+  await pc.store.saveProject();
+  h.allowed = false;
+  pc.restart();
+  pc.edit("2");
+  order.length = 0;
+  await pc.store.saveProject();
+  expect(order[0]).toBe("flush, asked 1");
+});
+
+it("a write that fails is loud and unsaved, and the next good one clears it", async () => {
+  let fail = true;
+  const pc = computer({ writeToFolder: async () => { if (fail) throw new Error("disk full"); return { receipt: null }; } });
+  pc.edit("1");
+  await pc.store.saveProject();
+  expect(pc.state()).toBe("failed");
+  expect(pc.store.dirty).toBe(true);
+  fail = false;
+  await pc.store.autosaveToFolder();
+  expect(pc.state()).toBe("saved");
+});
+
+it("a tab that loses the writer role during a folder write stops there, and the tab that has it writes the folder", async () => {
+  const old = computer(), next = computer();
+  old.edit("1");
+  await old.store.saveProject();
+  const release = old.holdNextWrite();
+  old.edit("old tab");
+  const autosave = old.store.autosaveToFolder();
+  await settled();
+  let writes = false;
+  setWriterGate(() => writes);
+  release();
+  await autosave;
+  expect(await inFolder()).toBe("1");
+  await old.store.saveProject();
+  expect(await inFolder()).toBe("1");
+
+  writes = true;
+  next.store.boot(); // the same browser, so the same stored record
+  expect(next.store.dirty).toBe(true);
+  next.edit("new tab");
+  await next.store.autosaveToFolder();
+  expect(await inFolder()).toBe("new tab");
+  expect(next.store.error).toBeNull();
+});
+
+it("a folder that is closed during its write is not called saved", async () => {
+  const pc = computer();
+  pc.edit("1");
+  await pc.store.saveProject();
+  const release = pc.holdNextWrite();
+  pc.edit("2");
+  const autosave = pc.store.autosaveToFolder();
+  await settled();
+  pc.store.closeProject();
+  release();
+  await autosave;
+  expect(pc.store.binding).toEqual({ kind: "unbound" });
+  expect(storage.size).toBe(1); // Recents. No binding came back.
+  expect(pc.store.error).toBeNull();
+});
+
+it("a binding that an earlier version stored loads, and does not overwrite a folder it cannot check", async () => {
+  const pc = computer();
+  pc.edit("1");
+  await pc.store.saveProject();
+  storage.set("archie.activeBinding.v1", JSON.stringify({ kind: "folder", name: "docs", handleKey: "docs" }));
+  pc.restart();
+  expect(pc.store.binding).toEqual({ kind: "folder", name: "docs", handleKey: "docs" });
+  pc.edit("2");
+  await pc.store.autosaveToFolder();
+  expect(await inFolder()).toBe("1");
+  await pc.store.saveProject();
+  expect(await inFolder()).toBe("2");
+});
+
+it("the folder bound now cannot be forgotten", async () => {
+  const pc = computer();
+  pc.edit("1");
+  await pc.store.saveProject();
+  pc.store.forgetRecent(pc.store.recents[0]!);
+  pc.restart();
+  pc.edit("2");
+  await pc.store.autosaveToFolder();
+  expect(await inFolder()).toBe("2");
+});
+
+for (const door of ["openProjectFolder", "openRecent"] as const) {
+  it(`${door}: a replace that fails says why, and autosave then leaves the folder's good copy alone`, async () => {
+    await libraryFolder("other", ["x"]);
+    const pc = computer({ replaceProjectFrom: async () => { pc.store.beginReplace(); throw new Error("no space left"); } });
+    pc.edit("whole library");
+    await pc.store.saveProject();
+    h.picked = "other";
+    const open = () => (door === "openRecent"
+      ? pc.store.openRecent({ id: "other", kind: "folder", name: "other", reopenable: true, lastOpened: 0 }, () => {})
+      : pc.store.openProjectFolder());
+    await open();
+    expect(alert).toHaveBeenCalledWith(expect.stringMatching(/other.*no space left.*docs/s));
+    expect(pc.store.binding.name).toBe("docs");
+    expect(pc.state()).toBe("action-needed");
+
+    pc.edit("half a library");
+    await pc.store.autosaveToFolder();
+    expect(await inFolder()).toBe("whole library");
+    pc.restart(); // the pause outlives the page
+    await pc.store.autosaveToFolder();
+    expect(await inFolder()).toBe("whole library");
+  });
+}
+
+for (const door of ["openProjectFolder", "openRecent"] as const) {
+  it(`${door}: a folder that cannot be read is refused with the reason, and work goes on as before`, async () => {
+    await libraryFolder("other", ["x"]);
+    const pc = computer({ replaceProjectFrom: async () => { throw new DOMException("the disk did not answer", "NotReadableError"); } });
+    pc.edit("1");
+    await pc.store.saveProject();
+    h.picked = "other";
+    await (door === "openRecent"
+      ? pc.store.openRecent({ id: "other", kind: "folder", name: "other", reopenable: true, lastOpened: 0 }, () => {})
+      : pc.store.openProjectFolder());
+    expect(alert).toHaveBeenCalledExactlyOnceWith(`Couldn't read "other": the disk did not answer. Your library was not changed. Try to open it again.`);
+    expect(pc.state()).toBe("saved");
+    pc.edit("2");
+    await pc.store.autosaveToFolder();
+    expect(await inFolder()).toBe("2");
+  });
+}
+
+it("a replace waits for the write to the old folder, which would read the library as it changes", async () => {
+  await libraryFolder("other", ["x"]);
+  const order: string[] = [];
+  const pc = computer({ replaceProjectFrom: async () => { order.push(`replace after ${pc.writes.length} writes`); } });
+  pc.edit("1");
+  await pc.store.saveProject();
+  const release = pc.holdNextWrite();
+  pc.edit("2");
+  const autosave = pc.store.autosaveToFolder();
+  await settled();
+  h.picked = "other";
+  const open = pc.store.openProjectFolder();
+  await settled();
+  release();
+  await Promise.all([autosave, open]);
+  expect(order).toEqual(["replace after 2 writes"]);
+  expect(await inFolder()).toBe("2");
+  expect(pc.store.binding.name).toBe("other");
+  expect(pc.state()).toBe("saved");
+});
+
+it("a folder changed between its opening and the first autosave is left alone", async () => {
+  await libraryFolder("other", ["x"]);
+  const { writeMirrorToken } = await import("./mirror-stamp.js");
+  await writeMirrorToken(h.disk.other as Filesystem, "their first");
+  const pc = computer();
+  h.picked = "other";
+  await pc.store.openProjectFolder();
+  await writeMirrorToken(h.disk.other as Filesystem, "their second");
+  pc.edit("mine");
+  await pc.store.autosaveToFolder();
+  expect(pc.writes).toEqual([]);
+  expect(await readMirrorToken(h.disk.other as Filesystem)).toBe("their second");
+});

@@ -10,7 +10,7 @@
 
 import { FsaFilesystem, type Filesystem } from "@render/core";
 import { supportsFolderPicker, pickFolder } from "./binding.js";
-import { putHandle, getHandle, deleteHandle, requestPermission } from "./handles-db.js";
+import { putHandle, getHandle, deleteHandle, queryPermission, requestPermission } from "./handles-db.js";
 import { isTauri, pickTauriFolder, makeTauriFilesystem } from "./tauri-fs.js";
 import { folderNameFromPath } from "./folder-native.js";
 
@@ -43,14 +43,15 @@ export async function pickFolderBinding(): Promise<FolderBinding | null> {
   return { fs: new FsaFilesystem(handle), name: handle.name, key };
 }
 
-/** Re-open a remembered folder by its key. Null = lost / access declined (browser security). */
-export async function reopenFolderBinding(key: string, name: string): Promise<FolderBinding | null> {
+/** Re-open a remembered folder by its key. Null = lost / no access (browser security). `ask` = prompt for the
+ *  access, which needs a click; without it only an access that still holds counts. */
+export async function reopenFolderBinding(key: string, name: string, ask: boolean): Promise<FolderBinding | null> {
   if (isTauri()) {
     // The key IS the path; native fs needs no permission gesture (capability scope covers $HOME).
     return { fs: await makeTauriFilesystem(key), name, key };
   }
   const handle = await getHandle(key);
-  if (!handle || (await requestPermission(handle)) !== "granted") return null;
+  if (!handle || (await (ask ? requestPermission : queryPermission)(handle)) !== "granted") return null;
   return { fs: new FsaFilesystem(handle), name: handle.name, key };
 }
 

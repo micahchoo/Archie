@@ -12,6 +12,7 @@
 // decision so it's independently testable and identical at every mount site (SafetyState.svelte wraps it
 // in a `$derived`).
 import type { Binding } from "@render/core";
+import type { FolderStop } from "./binding-store.svelte.js";
 import type { SaveHealth } from "./save-queue.svelte.js";
 
 export type SafetyStateValue = "read-only" | "failed" | "action-needed" | "saving" | "saved";
@@ -40,6 +41,8 @@ export interface SafetyStateInputs {
   /** Mirror stage: a bound location's write failed / is unreachable, or null (binding-store.svelte.ts
    *  `error`). Sticky until the user acts (retry) or the condition clears. */
   bindingError: string | null;
+  /** Mirror stage: why autosave to a bound folder has stopped (binding-store.svelte.ts `stopped`). */
+  bindingStopped: FolderStop | null;
   /** True once ANY exhibit has left template/seed status — real, user-authored content exists (App.svelte's
    *  `templateSlugs`, seeded from seed-data.ts' DEFAULT_EXHIBITS). Only consulted while unbound: an
    *  untouched seed library is never "Action needed" (CONTEXT.md — "never for untouched seed/template
@@ -81,15 +84,15 @@ export function hasRealWorkIn(
  *   2. Action needed  — the mirror stage can't auto-complete and nothing is currently trying: a `file`
  *                        binding has gone stale (needs an explicit flush), or the library is `unbound`
  *                        with real work (needs an explicit first bind). Both exclude `bindingBusy` — once
- *                        the act is underway, it reads as progress, not as still-needed. `folder` never
- *                        qualifies (CONTEXT.md: a folder auto-mirrors — its stage always auto-completes).
+ *                        the act is underway, it reads as progress, not as still-needed. A `folder`
+ *                        qualifies only while its autosave has stopped (no access, or someone else wrote it).
  *   3. Saving         — something is provably in flight or not yet even queued: an immediate session
  *                        edit pending its debounce, the app-wide queue draining, an explicit Save/Open in
  *                        flight, or a `folder` binding whose mirror hasn't caught up yet.
  *   4. Saved          — the default: nothing dirty, nothing in flight, nothing failed.
  */
 export function computeSafetyState(inputs: SafetyStateInputs): SafetyStateValue {
-  const { readOnly, sessDirty, saveHealth, bindingKind, bindingDirty, bindingBusy, bindingError, hasRealWork } = inputs;
+  const { readOnly, sessDirty, saveHealth, bindingKind, bindingDirty, bindingBusy, bindingError, bindingStopped, hasRealWork } = inputs;
 
   if (readOnly) return "read-only";
 
@@ -97,7 +100,7 @@ export function computeSafetyState(inputs: SafetyStateInputs): SafetyStateValue 
 
   const actionNeeded =
     !bindingBusy &&
-    ((bindingKind === "file" && bindingDirty) || (bindingKind === "unbound" && hasRealWork));
+    ((bindingDirty && (bindingKind === "file" || (bindingKind === "folder" && !!bindingStopped))) || (bindingKind === "unbound" && hasRealWork));
   if (actionNeeded) return "action-needed";
 
   const saving =

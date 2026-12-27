@@ -32,6 +32,7 @@
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import SafetyState from "./SafetyState.svelte";
+  import type { FolderStop } from "./binding-store.svelte.js";
   import { untrack } from "svelte";
   import { flattenLibraryImages, coverOf, filterExhibits, filterImages, createSearchDebouncer } from "./gallery-data.js";
   import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits } from "./library-home.js";
@@ -68,6 +69,7 @@
     bindingDirty,
     bindingBusy,
     bindingError,
+    bindingStopped,
     recents,
     onsave,
     onopenproject,
@@ -133,6 +135,8 @@
     bindingBusy: boolean;
     /** A bound location couldn't be reopened (lost-binding recovery), or null. */
     bindingError: string | null;
+    /** Why autosave to the bound folder has stopped, or null. */
+    bindingStopped: FolderStop | null;
     recents: RecentProject[];
     onsave: () => void;
     onopenproject: () => void;
@@ -443,6 +447,7 @@
           {bindingDirty}
           {bindingBusy}
           {bindingError}
+          {bindingStopped}
           {hasRealWork}
           onflush={onsave}
         />
@@ -524,8 +529,8 @@
         <button class="text-link link" onclick={onopenproject} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Open a library…</button>
         {#if binding.kind !== "unbound"}
           <span class="sep">·</span>
-          <button class="text-link link" onclick={onclose} disabled={bindingBusy}
-            title={isTauri() ? "Detach from this folder — your work stays in Archie\u2019s own folder" : "Detach from disk — your work stays in this browser"}>Close</button>
+          <button class="text-link link" onclick={onclose} disabled={bindingBusy || readOnly}
+            title={readOnlyWhy ? readOnlyWhy : isTauri() ? "Detach from this folder — your work stays in Archie\u2019s own folder" : "Detach from disk — your work stays in this browser"}>Close</button>
         {/if}
         {#if recents.length > 0}
           <span class="sep">·</span>
@@ -564,7 +569,7 @@
                 <span class="r-name">{r.name}</span>
                 <span class="r-meta">{r.kind} · {ago(r.lastOpened)}{r.reopenable ? "" : " · re-pick to open"}</span>
               </button>
-              <button class="forget" onclick={() => onforgetrecent(r)} aria-label="Forget {r.name}" title="Remove from recents">×</button>
+              {#if r.id !== binding.handleKey}<button class="forget" onclick={() => onforgetrecent(r)} aria-label="Forget {r.name}" title="Remove from recents">×</button>{/if}
             </li>
           {/each}
         </ul>
@@ -738,7 +743,7 @@
   /* Eyebrow: the quiet tracked-mono signal-chrome (composes the global .eyebrow). */
   .eyebrow { color: var(--ink-canvas-muted); }
   .title-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
-  .hdr-actions { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; }
+  .hdr-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); max-width: 100%; }
   .librights {
     flex: none; align-self: center; display: inline-flex; align-items: center; gap: var(--space-1);
     font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer;

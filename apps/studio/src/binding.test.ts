@@ -133,6 +133,13 @@ describe("binding seam — active-binding descriptor round-trip", () => {
     saveLastBinding(b);
     expect(loadLastBinding()).toEqual(b);
   });
+  it("what a binding knows of its copy survives a reload, and anything else in those fields does not", () => {
+    const b: Binding = { kind: "folder", name: "MyLib", handleKey: "hk-1", saved: true, mirrorToken: "t1" };
+    saveLastBinding(b);
+    expect(loadLastBinding()).toEqual(b);
+    store.set(BINDING_KEY, JSON.stringify({ ...b, saved: "yes", mirrorToken: 7 }));
+    expect(loadLastBinding()).toEqual({ kind: "folder", name: "MyLib", handleKey: "hk-1" });
+  });
   it("file binding (no handleKey) survives a reload without growing fields", () => {
     saveLastBinding({ kind: "file", name: "lib.archie.zip" });
     expect(loadLastBinding()).toEqual({ kind: "file", name: "lib.archie.zip" });

@@ -13,6 +13,7 @@ import {
   type Filesystem, type FsDirectory,
   type ClientId, type XyzTileSource, type W3CTextualBody,
   type WorkingObjectMeta as ObjectMeta,
+  NotAnArchieLibraryError,
 } from "@render/core";
 // Worker-backed bakes (perf 2026-07-24): identical semantics to bake.ts, off the UI thread. In an
 // environment without Worker/OffscreenCanvas (the vitest run) each one delegates straight back to
@@ -1219,8 +1220,10 @@ export function createIngestFlows(ctx: IngestContext) {
   // structure rev-log's history pages are not part of `loadLibrary`'s return shape, so the flag-ON
   // structure merge reads them from the source tree. Absent (or flag OFF) the structure
   // stores are never touched — byte-identical to the pre-2a9a replace.
-  // Throws ReadOnlyTabError, with nothing replaced, in a tab without the writer role.
+  // Throws before `releaseExhibit`, with nothing replaced, in a tab without the writer role (ReadOnlyTabError),
+  // when the source cannot be read, and for a library without exhibits: Studio always has a current exhibit.
   async function replaceProjectFrom(loaded: Awaited<ReturnType<typeof loadLibrary>>, srcFs?: Filesystem) {
+    if (loaded.library.exhibits.length === 0) throw new NotAnArchieLibraryError("That library has no exhibits, so there is nothing to open. Your library was not changed.");
     // Read before anything is cleared: a read that fails here refuses the open with the old library whole.
     const incomingStructure = await readAllStructure(loaded, srcFs);
     assertMayPersist(); // after the reads, so that nothing slow stands between it and the first change
@@ -1374,7 +1377,6 @@ export function createIngestFlows(ctx: IngestContext) {
       ctx.alert(e instanceof Error ? e.message : "Couldn't open that file — choose a published .archie.zip file.");
       return null;
     }
-    if (loaded.library.exhibits.length === 0) { ctx.alert("That file has no exhibits to open."); return null; }
     if (!ctx.confirmReplace("Open this library? Your current library will be replaced.")) return null;
     await replaceProjectFrom(loaded, srcFs);
     // ⑧ (Archie-59a8): the summary panel — who wrote what in the copy you just opened.

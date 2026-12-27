@@ -314,7 +314,12 @@ export function subscribeRecents(onChange: (list: RecentProject[]) => void): () 
 export function loadLastBinding(): Binding {
   const b = readJson<Binding>(BINDING_KEY);
   if (b && (b.kind === "folder" || b.kind === "file") && typeof b.name === "string") {
-    return { kind: b.kind, name: b.name, ...(typeof b.handleKey === "string" ? { handleKey: b.handleKey } : {}) };
+    return {
+      kind: b.kind, name: b.name,
+      ...(typeof b.handleKey === "string" ? { handleKey: b.handleKey } : {}),
+      ...(b.saved === true ? { saved: true } : {}),
+      ...(typeof b.mirrorToken === "string" ? { mirrorToken: b.mirrorToken } : {}),
+    };
   }
   return { kind: "unbound" };
 }
