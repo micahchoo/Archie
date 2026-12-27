@@ -57,6 +57,10 @@ test("FLOW-045 downloads a single HTML file that opens and contains the library 
     page.waitForEvent("download", { timeout: 30_000 }),
     dialog.locator('[data-export="single-file"]').click(),
   ]);
+  // The screen names the file that was saved, which is not the working copy.
+  expect(download.suggestedFilename()).toMatch(/\.html$/);
+  await expect(dialog.locator(".ok")).toContainText(".html");
+  await expect(dialog).not.toContainText(".archie.zip");
   // Playwright's own temp path has no extension, so Chromium would show the source instead of the page.
   const path = testInfo.outputPath("library.html");
   await download.saveAs(path);
