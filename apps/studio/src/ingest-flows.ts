@@ -553,6 +553,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const orientation = readExifOrientation(bytes);
     let master: Blob = file;
     let masterMime = file.type; // the stored master's encoding (drives the thumbnail's)
+    let thumbWithMaster: Blob | null | undefined; // from the master's own decode; undefined = still to bake
     let name = `${id}-${safe}`;
     let dims: { w: number; h: number };
     let provenance: ObjectProvenance | undefined;
@@ -579,8 +580,9 @@ export function createIngestFlows(ctx: IngestContext) {
     } else if (!isOrientationNoop(orientation)) {
       // EXIF path: upright PNG master, capped to the display-master size; the untouched original is
       // preserved for citation (the master differs by rotation — provenance records the transform).
-      const baked = await bakeDisplayMasterAsync(file, { maxDim: MAX_MASTER_DIM }); // upright PNG; capped
+      const baked = await bakeDisplayMasterAsync(file, { maxDim: MAX_MASTER_DIM, thumbDim: THUMB_DIM }); // upright PNG; capped
       master = baked.blob;
+      thumbWithMaster = baked.thumb;
       masterMime = "image/png"; // bakeDisplayMaster's default output is PNG
       dims = { w: baked.width, h: baked.height };
       name = `${id}-${safe.replace(/\.[^.]+$/, "")}.png`;
@@ -592,8 +594,9 @@ export function createIngestFlows(ctx: IngestContext) {
       // No rotation needed. If the image exceeds the display-master cap, downscale to a display master PRESERVING
       // the source format (LARGE-MEDIA-MEMORY-CEILING #4) — a big JPEG stays JPEG. Under the cap → keep
       // the raw file untouched. Decode ONCE to read dims; downscale only if over the cap (POLISH P6).
-      const prepared = await downscaleIfNeededAsync(file, MAX_MASTER_DIM, file.type);
+      const prepared = await downscaleIfNeededAsync(file, MAX_MASTER_DIM, file.type, THUMB_DIM);
       master = prepared.blob;
+      thumbWithMaster = prepared.thumb;
       dims = { w: prepared.width, h: prepared.height };
     }
     } catch (e) {
@@ -605,13 +608,14 @@ export function createIngestFlows(ctx: IngestContext) {
     // Master bytes THROUGH the queue, before appendObject (reference-after-bytes): a failed write is
     // visible in saveStatus AND aborts the add — library.json never references an asset that didn't land.
     if (!(await persistAsset(slug, () => saveAssetFile(slug, name, master)))) return { added: false, reason: "storage" };
-    // Bake a small grid/overview thumbnail from the master (null when the master is already within
-    // THUMB_DIM). A thumbnail is a PURE optimization — its failure must NEVER block an import (the grid
+    // A small grid/overview thumbnail (null when the master is already within THUMB_DIM). It came with
+    // the master, except for a TIFF or a thumbnail that failed there: bake those from the master.
+    // A thumbnail is a PURE optimization — its failure must NEVER block an import (the grid
     // falls back to the master via thumbnailUrl). Same name, sibling assets-thumb/ dir.
     let thumbnail: string | undefined;
     let plateBlob: Blob = master; // the rail/overview plate: the baked thumb when we get one, else the master
     try {
-      const thumb = await bakeThumbnailAsync(master, THUMB_DIM, masterMime);
+      const thumb = thumbWithMaster === undefined ? await bakeThumbnailAsync(master, THUMB_DIM, masterMime) : thumbWithMaster;
       // Through the queue for VISIBILITY, but NON-blocking: a thumbnail is a pure optimization, so a
       // failed thumb write is recorded in saveStatus yet never aborts the import — the object is added
       // without a `thumbnail` ref (the grid falls back to the master), so there is no dangling reference.

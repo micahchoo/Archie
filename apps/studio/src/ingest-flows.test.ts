@@ -3,7 +3,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createIngestFlows } from "./ingest-flows.js";
 import { makeCtx } from "./fake-ingest-context.js";
-import type { ExhibitMeta } from "./store.js";
+import { saveThumbFile, type ExhibitMeta } from "./store.js";
+import { bakeThumbnail, downscaleIfNeeded } from "./bake.js";
 import type { ManifestPlan } from "./iiif-import.js";
 import type { DiscoveredManifest } from "./collection-import.js";
 
@@ -505,6 +506,52 @@ describe("import batches library.json persists (scale-fix)", () => {
 });
 
 // ── Code-review defect 1 (dropped chunk) + concurrent-flow id distinctness ─────────────────────────
+describe("addFiles — the thumbnail that comes with the master", () => {
+  const thumb = new Blob(["with the master"]), rebaked = new Blob(["baked again"]);
+  afterEach(() => { vi.mocked(bakeThumbnail).mockReset().mockResolvedValue(null); });
+
+  async function addOne(withMaster: { thumb?: Blob | null }) {
+    const { ctx, exhibits, switchTo } = makeCtx();
+    exhibits.push({ id: "ex-t", slug: "t", title: "T", objects: [] } as unknown as ExhibitMeta);
+    switchTo("t");
+    vi.mocked(saveThumbFile).mockClear();
+    vi.mocked(bakeThumbnail).mockClear();
+    vi.mocked(downscaleIfNeeded).mockImplementationOnce(async (file) => ({ blob: file, width: 900, height: 600, ...withMaster }));
+    await createIngestFlows(ctx).addFiles([new File([new Uint8Array([0])], "photo.png", { type: "image/png" })]);
+    return { objects: exhibits[0]!.objects, saved: vi.mocked(saveThumbFile).mock.calls.map((c) => c[2]) };
+  }
+
+  it("stores it without a second bake", async () => {
+    const { objects, saved } = await addOne({ thumb });
+    expect(saved).toEqual([thumb]);
+    expect(saved[0]).toBe(thumb);
+    expect(objects[0]!.thumbnail).toMatch(/photo\.png$/);
+    expect(bakeThumbnail).not.toHaveBeenCalled();
+  });
+
+  it("takes null as the answer: the master is small, so there is no thumbnail to bake", async () => {
+    const { objects, saved } = await addOne({ thumb: null });
+    expect(objects).toHaveLength(1);
+    expect(saved).toEqual([]);
+    expect(bakeThumbnail).not.toHaveBeenCalled();
+  });
+
+  it("bakes it from the master when it did not come", async () => {
+    vi.mocked(bakeThumbnail).mockResolvedValueOnce(rebaked);
+    const { objects, saved } = await addOne({});
+    expect(saved[0]).toBe(rebaked);
+    expect(objects[0]!.thumbnail).toMatch(/photo\.png$/);
+  });
+
+  it("adds the image without a thumbnail when that fails too", async () => {
+    vi.mocked(bakeThumbnail).mockRejectedValueOnce(new Error("no thumbnail"));
+    const { objects, saved } = await addOne({});
+    expect(objects).toHaveLength(1);
+    expect(objects[0]!.thumbnail).toBeUndefined();
+    expect(saved).toEqual([]);
+  });
+});
+
 describe("addFiles — one file rejects mid-batch (code-review defect 1)", () => {
   it("skips the undecodable file, keeps + flushes the successes, and reports the tally", async () => {
     const { ctx, exhibits, notes, switchTo } = makeCtx();

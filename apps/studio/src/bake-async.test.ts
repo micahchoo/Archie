@@ -42,3 +42,66 @@ describe("bake-async when the worker script fails to load", () => {
     expect(DeadWorker.made).toBe(made);
   }, 1000);
 });
+
+/** A worker that answers every message with a finished bake plus `extra`. */
+function answeringWorker(extra: Record<string, unknown>) {
+  const sent: Record<string, unknown>[] = [];
+  class AnsweringWorker {
+    onmessage: ((e: MessageEvent) => void) | null = null;
+    onerror: ((e: unknown) => void) | null = null;
+    terminate = vi.fn();
+    postMessage(msg: Record<string, unknown>): void {
+      sent.push(msg);
+      setTimeout(() => this.onmessage?.({ data: { kind: "done", id: msg.id, blob: workerMaster, width: 9, height: 6, ...extra } } as MessageEvent), 0);
+    }
+  }
+  vi.stubGlobal("Worker", AnsweringWorker);
+  return sent;
+}
+const workerMaster = new Blob(["worker master"]);
+
+describe("bake-async thumbnail with the master", () => {
+  const file = new Blob(["x"], { type: "image/jpeg" });
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubGlobal("OffscreenCanvas", class {});
+    vi.stubGlobal("navigator", { hardwareConcurrency: 1 });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const thumb = new Blob(["thumb"]);
+  it.each([
+    ["the thumbnail", { thumb }, thumb],
+    ["null when the master is already small", { thumb: null }, null],
+    ["undefined when the thumbnail failed", {}, undefined],
+  ])("hands back %s", async (_name, reply, expected) => {
+    const sent = answeringWorker(reply);
+    const { bakeDisplayMasterAsync, downscaleIfNeededAsync, bakeFallbackCount } = await import("./bake-async.js");
+    const upright = await bakeDisplayMasterAsync(file, { maxDim: 6000, thumbDim: 640 });
+    const prepared = await downscaleIfNeededAsync(file, 6000, "image/jpeg", 640);
+    expect(sent.map((m) => [m.kind, m.thumbDim])).toEqual([["master", 640], ["downscale", 640]]);
+    for (const r of [upright, prepared]) {
+      expect(r.blob).toBe(workerMaster); // a missing thumbnail never costs the master
+      expect(r.thumb).toBe(expected);
+    }
+    expect(bakeFallbackCount()).toBe(0);
+  });
+
+  it("asks for no thumbnail unless the caller does, as the publish tier relies on", async () => {
+    const sent = answeringWorker({});
+    const { bakeDisplayMasterAsync } = await import("./bake-async.js");
+    const r = await bakeDisplayMasterAsync(file, { maxDim: 2400, mime: "image/webp", quality: 0.8 });
+    expect(sent).toEqual([{ kind: "master", id: 1, file, maxDim: 2400, mime: "image/webp", quality: 0.8 }]);
+    expect(r).toEqual({ blob: workerMaster, width: 9, height: 6 });
+  });
+
+  it("passes the request on to the DOM path when there is no worker", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const dom = await import("./bake.js");
+    const { bakeDisplayMasterAsync, downscaleIfNeededAsync } = await import("./bake-async.js");
+    await bakeDisplayMasterAsync(file, { maxDim: 6000, thumbDim: 640 });
+    await downscaleIfNeededAsync(file, 6000, "image/jpeg", 640);
+    expect(dom.bakeDisplayMaster).toHaveBeenLastCalledWith(file, { maxDim: 6000, thumbDim: 640 });
+    expect(dom.downscaleIfNeeded).toHaveBeenLastCalledWith(file, 6000, "image/jpeg", 640);
+  });
+});
