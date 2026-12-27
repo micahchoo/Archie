@@ -215,11 +215,12 @@ const CHROME_STYLES = `
   .rc-nav { position: sticky; bottom: 0; margin: var(--space-5) calc(-1 * var(--space-5)) calc(-1 * var(--space-6)); padding: var(--space-3) var(--space-5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface-paper); border-top: 1px solid var(--border-canvas); }
   .rc-nav .rc-overview { align-self: start; display: inline-flex; align-items: center; gap: var(--space-2); background: none; border: none; padding: var(--space-1) 0; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-paper-secondary); }
   .rc-nav .rc-overview:hover { color: var(--accent-2); }
-  .rc-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-  .rc-stepper .rc-step { display: inline-flex; align-items: center; gap: var(--space-1); background: none; border: none; padding: var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
+  .rc-stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); white-space: nowrap; }
+  .rc-stepper :last-child { margin-left: auto; }
+  .rc-stepper .rc-step { display: inline-flex; align-items: center; gap: var(--space-1); background: none; border: none; padding: var(--space-2) var(--space-1); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .rc-stepper .rc-step:hover:not(:disabled) { color: var(--accent-2); }
   .rc-stepper .rc-step:disabled { opacity: .32; cursor: default; }
-  .rc-pos { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); letter-spacing: .08em; color: var(--ink-paper-muted); }
+  .rc-pos { flex: 1 1 auto; text-align: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); color: var(--ink-paper-muted); }
   /* Legend — a DOCKED bar above the canvas (ADR-0019's layout row), ReadingLegend.svelte's placement
      and language, which are now the same thing on both sides of the contract. It was an absolute
      overlay at the canvas's top-left; as a row it needs no plate, no shadow and no contrast floor,
