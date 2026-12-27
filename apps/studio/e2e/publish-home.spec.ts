@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { forkExample } from "./fork-example.js";
+import { expectStored } from "./stored-text.js";
 
 // THE HOME CARD (Q-15) — the return visit, driven.
 //
@@ -12,42 +14,35 @@ import { forkExample } from "./fork-example.js";
 // studio suite has no mount harness for.
 
 const IDENTITY_KEY = "archie.displayName.v1";
-// The key `deploy/remembered.ts` writes. Hard-coded rather than imported: this file runs in Node
-// against a built app, and a drifted key must show up as a RED test here, not as a silent skip.
-const HOME_KEY = "archie:deploy:archie-studio-library";
+// The key that `deploy/remembered.ts` wrote until each library had its own. The start gives it to the library
+// that is stored. Hard-coded rather than imported: this file runs in Node against a built app, and a drifted
+// key must show up as a RED test here, not as a silent skip.
+const OLD_HOME_KEY = "archie:deploy:archie-studio-library";
 const HOME_URL = "https://e2e-tester.github.io/rosettes/";
 
 test.setTimeout(90_000);
 
-/** Seed the identity AND a remembered home, before any app script runs. */
-async function seedHome(page: Page, publishedAt: number | null) {
-  await page.addInitScript(
-    ([idKey, homeKey, url, stamp]) => {
-      try {
-        localStorage.setItem(idKey as string, "E2E Tester");
-        localStorage.setItem(
-          homeKey as string,
-          JSON.stringify({
-            target: { owner: "e2e-tester", repo: "rosettes", branch: "gh-pages" },
-            url,
-            ...(stamp === null ? {} : { publishedAt: stamp }),
-          }),
-        );
-      } catch { /* private mode */ }
-    },
-    [IDENTITY_KEY, HOME_KEY, HOME_URL, publishedAt] as const,
-  );
-}
-
-async function openPublishOnAFork(page: Page) {
-  await forkExample(page);
+const openPublish = async (page: Page) => {
   await page.locator(".publish-signal").click();
   return page.getByRole("dialog", { name: "Publish" });
+};
+
+/** Open Publish on a fork that was published by an older Archie. */
+async function openPublishOnAFork(page: Page, publishedAt: number | null) {
+  await page.addInitScript((key) => localStorage.setItem(key, "E2E Tester"), IDENTITY_KEY);
+  await forkExample(page);
+  await expectStored(page, "voynich-rosettes-copy");
+  await page.evaluate(([key, url, stamp]) => localStorage.setItem(key as string, JSON.stringify({
+    target: { owner: "e2e-tester", repo: "rosettes", branch: "gh-pages" }, url,
+    ...(stamp === null ? {} : { publishedAt: stamp }),
+  })), [OLD_HOME_KEY, HOME_URL, publishedAt] as const);
+  await page.reload();
+  return openPublish(page);
 }
+const homesStored = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("archie:deploy:")));
 
 test("a library with a home opens on the sheet, not on the destination question", async ({ page }) => {
-  await seedHome(page, Date.now() - 2 * 24 * 60 * 60 * 1000); // two days ago
-  const dialog = await openPublishOnAFork(page);
+  const dialog = await openPublishOnAFork(page, Date.now() - 2 * 24 * 60 * 60 * 1000); // two days ago
 
   // The sheet, addressed by its primary action rather than by prose.
   await expect(dialog.locator('[data-action="publish-changes"]')).toBeVisible();
@@ -65,8 +60,7 @@ test("a library with a home opens on the sheet, not on the destination question"
 
 test("Change where this publishes… disowns the home and returns to the destination question", async ({ page }) => {
   // A record from before Q-15 has no timestamp. Its absence shows as nothing, never as "never published".
-  await seedHome(page, null);
-  const dialog = await openPublishOnAFork(page);
+  const dialog = await openPublishOnAFork(page, null);
   await expect(dialog.locator('[data-action="publish-changes"]')).toBeVisible();
   await expect(dialog.locator(`[data-home-url="${HOME_URL}"]`)).toHaveText(HOME_URL);
   await expect(dialog.locator("[data-last-published]")).toHaveCount(0);
@@ -82,6 +76,31 @@ test("Change where this publishes… disowns the home and returns to the destina
   // DISOWNED, not merely navigated past. The store is the thing that decides which surface the NEXT
   // visit gets, so a version of this that only flipped a component flag would look identical here and
   // spring back to the sheet on reopen — which is what this assertion catches.
-  const stored = await page.evaluate((k) => localStorage.getItem(k), HOME_KEY);
-  expect(stored, "the home must be cleared from storage, not just skipped in the UI").toBeNull();
+  expect(await homesStored(page), "the home must be cleared from storage, not just skipped in the UI").toEqual([]);
+});
+
+test("a library opened from a file is asked where it should live, not offered the site of the last one", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await page.addInitScript(() => { delete (window as any).showDirectoryPicker; delete (window as any).showSaveFilePicker; }); // Open and Save use a file
+  const dialog = await openPublishOnAFork(page, null);
+  await expect(dialog.locator(`[data-home-url="${HOME_URL}"]`)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // A copy of the same library, as another person would open it.
+  await page.keyboard.press("Control+s");
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 60_000 }),
+    page.getByRole("dialog", { name: "Save your library" }).getByRole("button", { name: "Save", exact: true }).click(),
+  ]);
+  const copy = readFileSync(await download.path());
+  await page.goto("/studio/#/");
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a library…" }).click()]);
+  await chooser.setFiles({ name: "copy.archie.zip", mimeType: "application/zip", buffer: copy });
+  await expect(page.getByText(/Living in .*copy\.archie\.zip/)).toBeVisible({ timeout: 60_000 });
+
+  await page.goto("/studio/#/voynich-rosettes-copy/o/ex-voynich.o9"); // only the hash changes, so the page stays
+  await openPublish(page);
+  await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
+  await expect(dialog.locator("[data-home-url]")).toHaveCount(0);
+  await expect.poll(() => homesStored(page)).toEqual([]);
 });

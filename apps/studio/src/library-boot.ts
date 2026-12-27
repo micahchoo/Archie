@@ -2,6 +2,7 @@
 // role first (writer-lock.svelte.ts). Only the writing tab migrates, replaces stale examples or stores
 // the defaults: another tab may be writing, and a second writer would undo its work.
 import { isBundledExample, LostLibraryError, NotAnArchieLibraryError } from "@render/core";
+import { adoptOldHome, forgetOtherSites, openLibrarySiteId } from "./deploy/remembered.js";
 import { parkedLibrary } from "./parked-library.js";
 import { mayPersist } from "./save-queue.svelte.js";
 import { clearExhibitAnnotations, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
@@ -46,9 +47,13 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null>
     return "Couldn't read your library, so Archie hasn't opened it. Nothing was changed. Reload to try again."; // booting on defaults would persist them over a library that is still there
   }
   if (!meta) {
-    if (mayPersist()) await deps.persist(); // first run — persist the defaults
+    if (mayPersist()) {
+      forgetOtherSites(); // of a library that was stored here once: this new one was never published
+      await deps.persist(); // first run — persist the defaults
+    }
     return null;
   }
+  if (mayPersist()) adoptOldHome(openLibrarySiteId());
 
   const parked = mayPersist() ? parkedLibrary() : null;
   if (parked) meta = parked;

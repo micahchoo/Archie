@@ -4,11 +4,36 @@
 // WHY THE SPLIT. `deploy-flows.svelte.ts` is lazily imported on purpose (App.svelte's `ensurePub`),
 // because it drags the GitHub REST + Tauri seams. Publishing now needs the remembered URL to bake
 // real canvas ids (see `publishBaseFor`), and that read must not be the thing that makes the deploy
-// bundle eager again. This module imports only `persisted.ts`.
-import { readJson, writeJson, safeRemove } from "../persisted.js";
+// bundle eager again. This module imports only two small ones.
+//
+// WHOSE SITE. Each record is of one library, by the name of its directory in the store (open-library.ts), and
+// it stays in this browser or app. A library that is opened gets a new name, so it starts with no site: a
+// copy from someone else must not aim at its author's site, and a copy of your own must not either.
+import { openLibraryId } from "../open-library.js";
+import { readJson, writeJson, safeGet, safeKeys, safeRemove, safeSet } from "../persisted.js";
 import type { DeployTarget } from "./types.js";
 
-const rememberKey = (libraryId: string) => `archie:deploy:${libraryId}`;
+const HOMES = "archie:deploy:";
+const rememberKey = (libraryId: string) => HOMES + libraryId;
+/** Until 2026-12 this one record was for every library. */
+const OLD_KEY = rememberKey("archie-studio-library");
+
+/** What the site of the open library is filed under. */
+export const openLibrarySiteId = (): string => openLibraryId() ?? "first-library";
+
+/** Give the one old record to the library that is stored now. The writing tab does this at its start, before
+ *  a person can open another library, so no later one can take it. */
+export function adoptOldHome(libraryId: string): void {
+  const old = safeGet(OLD_KEY);
+  if (old === null) return;
+  safeRemove(OLD_KEY); // first: at worst the author names the site again
+  if (safeGet(rememberKey(libraryId)) === null) safeSet(rememberKey(libraryId), old);
+}
+
+/** Forget the site of every library but `keep`. The others are gone from the store. */
+export function forgetOtherSites(keep?: string): void {
+  for (const key of safeKeys(HOMES)) if (keep === undefined || key !== rememberKey(keep)) safeRemove(key);
+}
 
 /** Where a library lives — its HOME (Q-15), not merely where it last deployed.
  *

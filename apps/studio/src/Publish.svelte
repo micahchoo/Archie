@@ -95,7 +95,6 @@
     library = { id: "", title: "" },
     deviceFlowAvailable = false,
     intent = "publish",
-    remembered = null,
     initialSession = null,
     signIn,
     persistSession,
@@ -164,7 +163,6 @@
     /** Which half the entry point asked for (Q-15). Read on OPEN only — once the surface is up the
      *  author navigates it freely, so this must not keep forcing a phase. */
     intent?: import("./publish-flows.svelte.js").PublishIntent;
-    remembered?: { target: DeployTarget; url: string; publishedAt?: number } | null;
     initialSession?: DeploySession | null;
     signIn?: (onCode: (c: { userCode: string; verificationUri: string; expiresIn: number }) => void) => Promise<DeploySession>;
     persistSession?: (s: DeploySession) => Promise<boolean>;
@@ -232,7 +230,7 @@
     isTauriEnv,
     get deviceFlowAvailable() { return deviceFlowAvailable; },
     get library() { return library; },
-    get remembered() { return remembered; },
+    get remembered() { return library.id ? rememberedTarget(library.id) : null; },
     get initialSession() { return initialSession; },
     get signIn() { return signIn ?? (async () => { throw { kind: "device-flow-disabled", message: "GitHub sign-in isn't available in this build." }; }); },
     get persistSession() { return persistSession ?? (async () => false); },
@@ -444,6 +442,7 @@
     if (library.id) forgetTarget(library.id);
     homeNonce += 1;
     destErrorMsg = "";
+    machine.open(); // it chose its first screen for the home that is gone now
   }
   // The single-file export reuses the working/error phases the other destinations use — same shape,
   // same recovery.
