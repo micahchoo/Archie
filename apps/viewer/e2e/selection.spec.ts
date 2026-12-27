@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { CANVAS, FRAME, HALO, aHaloNote, aWholeObjectNote, boxOf, canvasInk, goOffline, openPaintedNarrative, openPaintedNote } from "./offline.js";
+import { CANVAS, FRAME, HALO, aHaloNote, aWholeObjectNote, boxOf, goOffline, openPainted, openPaintedNarrative, openPaintedNote } from "./offline.js";
 
 // Archie-52a0 (V43/V46/V47) — what the canvas says about the note you opened.
 //
@@ -169,6 +169,11 @@ test.describe("the whole-object frame is a mark too (V46)", () => {
 });
 
 test.describe("one click in the note list opens the note", () => {
+  // Each click moves the camera, and the browser here draws every frame of that movement without a graphics
+  // card. A click waits for whole frames, so the time of these tests is the number of pixels: at 1280x720
+  // they were the slowest of the suite. No check below depends on the size.
+  test.use({ viewport: { width: 1280, height: 480 } });
+
   // The first section of `screenshots` shows an image with both kinds of note, in the reading "Studio".
   const REGION = "Your library is every exhibit";
   const OTHER_REGION = "Save status, always visible";
@@ -192,9 +197,10 @@ test.describe("one click in the note list opens the note", () => {
     await choose(page, WHOLE, false);
   }
 
-  async function openReading(page: Page): Promise<void> {
+  async function openReading(page: Page, open = openPaintedNarrative): Promise<void> {
     await goOffline(page);
-    await openPaintedNarrative(page);
+    await page.emulateMedia({ reducedMotion: "reduce" }); // the marks do not glow on arrival, which is 1.4 s of redrawing
+    await open(page);
     await page.getByRole("radio", { name: /Studio/ }).click();
     await expect(page.locator(".wall-scrim")).toBeVisible(); // a reading introduces itself the first time
     await page.keyboard.press("Escape");
@@ -208,10 +214,7 @@ test.describe("one click in the note list opens the note", () => {
   });
 
   test("in the grid reader", async ({ page }) => {
-    await openReading(page);
-    await page.getByRole("button", { name: "All items" }).click();
-    await page.locator("button.object").nth(1).click();
-    await expect.poll(() => canvasInk(page)).toBeGreaterThan(50);
+    await openReading(page, (p) => openPainted(p, "screenshots/o/o2"));
     await chooseEachKind(page);
   });
 });
