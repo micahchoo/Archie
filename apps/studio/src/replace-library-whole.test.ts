@@ -19,7 +19,7 @@ import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore, watchedFs } from "./stub-store.js";
 import {
-  clearExhibitAnnotations, clearExhibitStructure, loadLibraryMeta, loadPendingNotes, openExhibitAnnotationsDir, openExhibitStructureDir, readAssetBlob, readOriginalBytes, readThumbBytes,
+  clearExhibitAnnotations, clearExhibitStructure, loadLibraryMeta, loadPendingNotes, openExhibitAnnotationsDir, openExhibitStructureDir, readAssetBlob, readOriginalBlob, readThumbBytes,
   saveAssetFile, saveLibraryMeta, saveOriginalFile, savePendingNotes, saveThumbFile, type LibraryMeta,
 } from "./store.js";
 
@@ -85,7 +85,7 @@ async function contents() {
       slug, title, objects: objects.map((o) => o.id), damaged: session.loadCorruption.length + sections.corrupt.length,
       notes: session.notes().map((n) => (n.body as { value: string }).value),
       sections: sections.log.map((s) => [s.title, s.objectId]),
-      image: await text(await readAssetBlob(slug, "m.png")), thumbnail: await text(await readThumbBytes(slug, "m.png")), original: await text(await readOriginalBytes(slug, "m.png")),
+      image: await text(await readAssetBlob(slug, "m.png")), thumbnail: await text(await readThumbBytes(slug, "m.png")), original: await text(await readOriginalBlob(slug, "m.png")),
     });
   }
   return { title: meta.title, exhibits, pending: await loadPendingNotes() };
@@ -446,7 +446,7 @@ it("an image whose write failed is missing, and the good one it was to replace s
   await saveLibraryMeta(OLD);
   on = (c) => { if (c.startsWith("fill") && c.endsWith(".png")) throw new DOMException("full", "QuotaExceededError"); };
   for (const save of [saveAssetFile, saveThumbFile, saveOriginalFile]) await expect(save("shared", "m.png", new Blob(["x"]))).rejects.toThrow("full");
-  expect([await readAssetBlob("shared", "m.png"), await readThumbBytes("shared", "m.png"), await readOriginalBytes("shared", "m.png")]).toEqual([null, null, null]);
+  expect([await readAssetBlob("shared", "m.png"), await readThumbBytes("shared", "m.png"), await readOriginalBlob("shared", "m.png")]).toEqual([null, null, null]);
   on = () => {};
   await saveAssetFile("shared", "m.png", new Blob(["good"]));
   on = () => { throw new DOMException("full", "QuotaExceededError"); };

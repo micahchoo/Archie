@@ -12,7 +12,7 @@
 // lazy blob: URL over a native path, so one code path materializes on both. Images are display-once and
 // revoked after (Phase-4: "tens of MB materialized once is fine"); the publish/size/original readers stay
 // lazy (getFile()/size()) so a multi-GB asset is never pulled into heap.
-import { ASSET_PREFIX, BAKE_SCHEMA_VERSION, isNotFound, mimeFromName, type FsDirectory, type FsFile } from "@render/core";
+import { ASSET_PREFIX, BAKE_SCHEMA_VERSION, canRead, isNotFound, mimeFromName, type FsDirectory, type FsFile } from "@render/core";
 import { residentProjectDir, residentPeaksDir } from "./resident-store.js";
 
 /** Marker naming the bake format an asset directory was written in. A BAKE_SCHEMA_VERSION bump makes every
@@ -82,7 +82,7 @@ export async function saveAssetFile(slug: string, name: string, file: Blob): Pro
 }
 
 /** Preserve the UNTOUCHED original beside the master, in `assets-original/`.
- *  Not published unless "include source for citation" is opted in (follow-up). No-op if unsupported.
+ *  Every save carries it. A published or shared copy has it only if the author asks. No-op if unsupported.
  *  Does NOT stamp a bake-schema marker — originals are NOT regenerable. */
 export async function saveOriginalFile(slug: string, name: string, file: Blob): Promise<void> {
  await writeInto(await assetsDir(slug, true, "assets-original"), name, file);
@@ -95,17 +95,6 @@ export async function saveThumbFile(slug: string, name: string, file: Blob): Pro
  const dir = await assetsDir(slug, true, "assets-thumb");
  await writeInto(dir, name, file);
  await writeBakeSchema(dir);
-}
-
-/** Is this a file with bytes in it that can all be read? */
-async function canRead(file: Blob): Promise<boolean> {
- try {
-  const reader = file.stream().getReader();
-  while (!(await reader.read()).done);
-  return true;
- } catch {
-  return false;
- }
 }
 
 /**
@@ -238,9 +227,9 @@ async function blobUrlFrom({ file }: OpenAsset, name: string): Promise<string> {
 
 /** Byte size of a stored asset — METADATA ONLY (a stat; never reads the bytes). 0 if absent or unreadable.
  *  Used by the pre-zip size estimate (LARGE-MEDIA-MEMORY-CEILING #1). */
-export async function assetSize(slug: string, name: string): Promise<number> {
+export async function assetSize(slug: string, name: string, sub: MediaDir = "assets"): Promise<number> {
  try {
-  return (await openAssetFile(slug, name, "assets"))?.file.size ?? 0;
+  return (await openAssetFile(slug, name, sub))?.file.size ?? 0;
  } catch {
   return 0; // tolerant: the estimate is advisory, not a hard read
  }
@@ -274,11 +263,10 @@ export async function readAssetBlob(slug: string, name: string): Promise<Blob | 
  return (await openAssetFile(slug, name, "assets"))?.file ?? null; // the seam File — lazy; not read into memory here
 }
 
-/** Read a preserved ORIGINAL's bytes (from `assets-original/`) for opt-in citation publish. Null ONLY if
- *  absent; a real read failure rejects, so a publish that was asked for originals never ships without them unsaid. */
-export async function readOriginalBytes(slug: string, name: string): Promise<ArrayBuffer | null> {
- const h = await openAssetFile(slug, name, "assets-original");
- return h ? h.file.arrayBuffer() : null;
+/** Resolve a preserved ORIGINAL (from `assets-original/`) to its seam File — lazy, mirroring readAssetBlob. Null
+ *  ONLY if absent; a real read failure rejects, so a publish that was asked for originals never ships without them unsaid. */
+export async function readOriginalBlob(slug: string, name: string): Promise<Blob | null> {
+ return (await openAssetFile(slug, name, "assets-original"))?.file ?? null;
 }
 
 /** Resolve a stored baked thumbnail (`assets-thumb/`) to its seam File — lazy, mirroring readAssetBlob (the

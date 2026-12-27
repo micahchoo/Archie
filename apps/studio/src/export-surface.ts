@@ -47,7 +47,7 @@ export const DESTINATION_BLURB: Readonly<Record<DestinationId, string>> = {
   "github-pages": "A free website at your own address. Archie puts it there for you.",
   "object-storage": `Rented storage with no size limit. Archie writes the files and hands you the command to upload them — ${OBJECT_STORAGE_PRICING.label} charges nothing to serve them.`,
   folder: "The finished website, written to a folder you pick. Upload it wherever you like.",
-  zip: "One file holding the whole library, plus your original files. Keep it, or send it to someone.",
+  zip: "One file holding the whole library. Keep it, or send it to someone.",
 };
 
 /** The quality tiers, as a fact about the bytes rather than a quality judgement. Archie-4b0a decided the

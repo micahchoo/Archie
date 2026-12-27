@@ -10,7 +10,7 @@ import {
   preflightTree, rightsCoverageFinding, blocksPublish, writeBag, type PreflightFinding,
   type Filesystem, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult,
   type SelectorScale, type UnscaledSelector, type ViewerBundleFiles, type PublishOptions,
-  resolveTileSource, iiifServiceBase, type AObject,
+  resolveTileSource, iiifServiceBase, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
 import { probeArchive, TILE_MIN_EDGE, type ArchiveProbe } from "./archive-probe.js";
 import { libraryInventory } from "./archive-inventory.js";
@@ -18,13 +18,14 @@ import { folderSinkSupported, pickFolderBinding } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
-import { assertLibraryStays, readAssetBlob, readOriginalBytes, readThumbBytes, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists } from "./store.js";
+import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists } from "./store.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
 import {
   DEFAULT_TIER, applyTier, assetMime, capsFor, projectLibraryForTier, resetTierFallbacks, selectorScaleOf, tierDecision, tierFallbackCount,
   type QualityTier, type TierEncoders, type TierFallbackReason, type TierRescale,
 } from "./publish-tier.js";
 import type { TierFallbacks } from "./kept-full-size.js";
+import { missingOriginalsText } from "./missing-originals.js";
 // The TWO video encoder paths (Archie-7e6f), resolved per platform: the ffmpeg sidecar on desktop
 // (via the Blob↔file bridge in video-sidecar-bridge.ts), mediabunny/WebCodecs in Chromium. Both are
 // cheap to import — `mediabunny` and every `@tauri-apps/*` sit behind `await import`, so a library
@@ -60,7 +61,7 @@ export interface FolderWritePlan {
    *  so the write is full, when the receipt no longer describes the folder. */
   reuse?: { receipt: FolderReceipt; reassets: ReadonlySet<string> };
   removedExhibits?: string[];
-  removedObjects?: { slug: string; objId: string; assetName?: string }[];
+  removedObjects?: { slug: string; objId: string; assetName?: string; originalName?: string }[];
 }
 
 /** The author's library itself. A save always writes this, whatever quality Publish has selected. */
@@ -68,10 +69,12 @@ const FULL_QUALITY: QualityTier = "archival";
 
 /** The Publish dialog's working-copy export options: a custom `.archie.zip` file name (the OS save
  *  dialog remains the final arbiter) and/or the subset of exhibit slugs to include. Absent field =
- *  the derived/bound name, the whole library. */
+ *  the derived/bound name, the whole library. `originals` = put the author's untouched photos in it too: a
+ *  photo can hold the place where it was taken, so a copy for someone else has them only when asked. */
 export interface ZipExportOpts {
   name?: string;
   slugs?: string[];
+  originals?: boolean;
 }
 
 export interface PublishDeps {
@@ -99,6 +102,8 @@ export interface PublishDeps {
   canFolder: () => boolean;
   /** The zip filename for downloads — binding-aware (a file-bound Library keeps its name). */
   currentZipName: () => string;
+  /** Show the person a message about a save that went through. It must not interrupt: an autosave calls it. */
+  tell: (message: string) => void;
 }
 
 // The .archie.zip / GH upload guard threshold (LARGE-MEDIA-MEMORY-CEILING #1).
@@ -147,13 +152,14 @@ const readMarker = async (fs: Filesystem): Promise<string | null> => {
 };
 
 export function createPublishFlows(deps: PublishDeps) {
-  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; videoTell: string }>({
+  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
     brokenLinks: [], // intra-Library links that degrade to plain text on publish (dialog advisory)
     incompleteCanvases: [], // Image objects publishing with no width/height (IIIF Pres 3 §5.3; dialog advisory)
     corruptLogs: [], // torn annotation/structure stores publishing under-represented (Archie-a690; dialog advisory)
     missingAssets: [], // imported-asset sources whose bytes the store couldn't produce — published dangling (round-trip loss advisory)
+    missingOriginals: [], // originals that a shared copy was asked to carry, and the store could not give
     // Pre-push preflight over the BUILT tree + rights coverage (Archie-0cd6 / Archie-8772). The
     // severity model lives in render-core's preflight.ts; this just carries the findings to the
     // dialog, which renders them into the advisory surface it already has.
@@ -326,18 +332,36 @@ export function createPublishFlows(deps: PublishDeps) {
 
   // Metadata-only imported-asset byte estimate (File.size — never reads bytes). `slugs` = only these
   // exhibits count (a partial working-copy export); absent = the whole library.
-  async function estimateLibraryBytes(slugs?: string[]): Promise<number> {
+  async function estimateLibraryBytes(slugs?: string[], originals = false): Promise<number> {
     let total = 0;
     for (const ex of libraryForZip(slugs).exhibits) {
       for (const o of ex.objects) {
         if (isAsset(o.source)) total += await assetSize(ex.slug, o.source.slice(ASSET_PREFIX.length));
       }
     }
+    return total + (originals ? await estimateOriginalBytes(slugs) : 0);
+  }
+  async function estimateOriginalBytes(slugs?: string[]): Promise<number> {
+    let total = 0;
+    for (const ex of libraryForZip(slugs).exhibits) {
+      for (const name of new Set(ex.objects.flatMap((o) => o.originalName ?? []))) total += await assetSize(ex.slug, name, "assets-original");
+    }
     return total;
   }
+  /** May this zip carry the originals? Archie does not open a file over SRC_MAX_BYTES, so a save that only the
+   *  originals push past it could never come back. Null = the person chose not to save. */
+  async function originalsFit(slugs?: string[]): Promise<boolean | null> {
+    const originals = await estimateOriginalBytes(slugs);
+    if (originals === 0) return true;
+    const rest = await estimateLibraryBytes(slugs);
+    if (rest + originals < SRC_MAX_BYTES || rest >= SRC_MAX_BYTES) return true;
+    const gb = ((rest + originals) / SRC_MAX_BYTES).toFixed(1);
+    const folder = deps.canFolder() ? " To save them too, cancel and save to a folder." : "";
+    return window.confirm(`With your original photos, this file is about ${gb} GB. Archie can't open a file over 1 GB.\n\nSave it without the original photos? They stay in this browser.${folder}`) ? false : null;
+  }
   /** True = ok to build the in-memory zip. Over the threshold, confirm + steer (folder / link-by-URL). */
-  async function zipSizeOk(slugs?: string[]): Promise<boolean> {
-    const bytes = await estimateLibraryBytes(slugs);
+  async function zipSizeOk(slugs?: string[], originals = false): Promise<boolean> {
+    const bytes = await estimateLibraryBytes(slugs, originals);
     if (bytes < ZIP_WARN_BYTES) return true;
     const mb = Math.round(bytes / (1024 * 1024));
     const steer = deps.canFolder()
@@ -573,7 +597,7 @@ export function createPublishFlows(deps: PublishDeps) {
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     const fs = new MemoryFilesystem();
     const run = await tierRun(tier, deps.buildFullLibrary());
-    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: (slug: string, name: string) => readOriginalBytes(slug, name) } : {}) });
+    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: async (slug: string, name: string) => (await readOriginalBlob(slug, name))?.arrayBuffer() ?? null } : {}) });
     await assertLibraryStays(); // before anything is sent
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
     if (incompleteCanvases.length > 0) console.warn(`Publish: ${incompleteCanvases.length} image object(s) publishing with no width/height (IIIF Pres 3 §5.3)`, incompleteCanvases);
@@ -644,6 +668,7 @@ export function createPublishFlows(deps: PublishDeps) {
   function report(result: SinkResult): void {
     reportingRuns++;
     s.missingAssets = result.missingAssets;
+    s.missingOriginals = result.missingOriginals;
     s.tierFallbackReasons = result.tierFallbackReasons;
     if (result.brokenLinks.length > 0) console.warn(`Publish: ${result.brokenLinks.length} broken intra-Library link(s) degraded to plain text`, result.brokenLinks);
     if (result.incompleteCanvases.length > 0) console.warn(`Publish: ${result.incompleteCanvases.length} image object(s) publishing with no width/height (IIIF Pres 3 §5.3)`, result.incompleteCanvases);
@@ -668,13 +693,22 @@ export function createPublishFlows(deps: PublishDeps) {
     warnTier(run.rescaled, result.unscaledSelectors);
     return { ...result, tierFallbackReasons: run.tierFallbackReasons(), failedSteps: run.failedSteps() };
   }
+  /** The originals, for a sink that carries them. One that cannot be read must not stop a save of all the
+   *  other work, so it reads as absent here: the writer reports it, and leaves a copy that the sink has. */
+  const carryOriginals: Partial<PublishOptions> = {
+    getOriginal: (slug, name) => readOriginalBlob(slug, name).catch((e: unknown) => { console.warn("[save] an original could not be read", e); return null; }),
+  };
+  /** A save has no result screen, so it says here what it could not carry. */
+  function tellMissingOriginals({ missingOriginals }: PublishResult): void {
+    if (missingOriginals.length > 0) deps.tell(`Saved, but ${missingOriginalsText(missingOriginals)}`);
+  }
   // Assemble the whole site into an in-memory ZipFilesystem (the EAGER path: the single-file export,
   // and the project zip on a browser with no save picker and no OPFS `createWritable`).
   // Ceiling-guarded (EAGER_ZIP_CEILING_BYTES) so a library that balloons past what a webview can hold
   // aborts early with an actionable error instead of OOMing (SCALE #2).
-  async function buildZipFs(tier: QualityTier, slugs?: string[]): Promise<{ fs: ZipFilesystem; result: SinkResult }> {
+  async function buildZipFs(tier: QualityTier, slugs?: string[], originals = false): Promise<{ fs: ZipFilesystem; result: SinkResult }> {
     const fs = new ZipFilesystem({ maxUncompressedBytes: EAGER_ZIP_CEILING_BYTES });
-    return { fs, result: await publishInto(fs, tier, slugs) };
+    return { fs, result: await publishInto(fs, tier, slugs, () => (originals ? carryOriginals : {})) };
   }
   // Save the library as a .archie.zip. All first-class platforms stream the whole tree in bounded
   // memory (SCALE #1 — media never accumulates): Chromium via the save picker, Tauri via the native
@@ -686,10 +720,12 @@ export function createPublishFlows(deps: PublishDeps) {
   async function saveProjectZip(tier: QualityTier, opts: ZipExportOpts = {}): Promise<{ saved: false } | { saved: true; name: string; result: SinkResult }> {
     const name = opts.name?.trim() || deps.currentZipName();
     if (supportsStreamingZipSave()) {
-      const target = await openStreamingZipSave(name); // picker; null = dismissed
+      const target = await openStreamingZipSave(name); // picker; null = dismissed. First: it needs the click
       if (!target) return { saved: false };
       try {
-        const result = await publishInto(target.fs, tier, opts.slugs); // writes straight to disk, media released as it goes
+        const originals = opts.originals ? await originalsFit(opts.slugs) : false;
+        if (originals === null) { await target.abort(); return { saved: false }; }
+        const result = await publishInto(target.fs, tier, opts.slugs, () => (originals ? carryOriginals : {})); // writes straight to disk, media released as it goes
         await target.finish(); // central directory + close the handle
         return { saved: true, name: target.name, result }; // target.name = what the picker actually chose
       } catch (e) {
@@ -699,8 +735,9 @@ export function createPublishFlows(deps: PublishDeps) {
       }
     }
     // Eager fallback (no save picker and no OPFS `createWritable`): size-guard BEFORE assembly, then build + save.
-    if (!(await zipSizeOk(opts.slugs))) return { saved: false };
-    const { fs, result } = await buildZipFs(tier, opts.slugs);
+    const originals = opts.originals ? await originalsFit(opts.slugs) : false;
+    if (originals === null || !(await zipSizeOk(opts.slugs, originals))) return { saved: false };
+    const { fs, result } = await buildZipFs(tier, opts.slugs, originals);
     const res = await saveZipToDisk(fs, name);
     return { saved: true, name: res.name, result };
   }
@@ -724,10 +761,13 @@ export function createPublishFlows(deps: PublishDeps) {
     if (!matches) fullWrites++;
     const begun = fullWrites;
     const result = await publishInto(fs, FULL_QUALITY, undefined, (library) => ({
-      ...removals, baseUrl: base,
+      ...removals, ...carryOriginals, baseUrl: base,
       ...(matches ? { incremental: { exhibits: new Set(library.exhibits.map((e) => e.slug)), reassets: new Set([...reuse.reassets, ...prunedButUsed(library, removals.removedObjects)]) } } : {}),
     }));
+    tellMissingOriginals(result);
     const marker = await readMarker(fs);
+    // Not `missingOriginals`: the folder keeps the one it has, and the next Save tries again. A full write at
+    // every autosave would not help.
     const whole = result.missingAssets.length === 0 && result.danglingRefs.length === 0 && result.failedSteps === 0;
     return { ...result, receipt: whole && marker !== null ? { base, fullWrites: begun, marker } : null };
   }
@@ -740,7 +780,9 @@ export function createPublishFlows(deps: PublishDeps) {
    *  `opts` = the save surfaces' custom name / exhibit subset (ZipExportFields); absent = bound name,
    *  whole library. */
   async function downloadProjectZip(opts?: ZipExportOpts): Promise<boolean> {
-    return (await saveProjectZip(FULL_QUALITY, opts)).saved;
+    const zip = await saveProjectZip(FULL_QUALITY, { ...opts, originals: true });
+    if (zip.saved) tellMissingOriginals(zip.result);
+    return zip.saved;
   }
 
   return {
@@ -757,6 +799,8 @@ export function createPublishFlows(deps: PublishDeps) {
     /** Does the preflight refuse this publish? The dialog's gate — one call, one definition. */
     get publishBlocked(): boolean { return blocksPublish(s.preflight); },
     get missingAssets(): MissingAsset[] { return s.missingAssets; },
+    /** Originals that the last shared copy was asked to carry, and could not. */
+    get missingOriginals(): MissingAsset[] { return s.missingOriginals; },
     /** Objects the LAST projection published at smaller pixel dimensions than they were authored at
      *  (web tier only). INFORMATIONAL since Archie-4b0a's selector rescale: the notes on these objects
      *  moved with the image, so this reports what the artifact IS, not what is wrong with it. The

@@ -383,9 +383,9 @@ export function createBindingStore(deps: BindingDeps) {
     /** An object added / an asset changed — also rerun that exhibit's asset-copy + tiling byte passes. */
     markAssetsDirty(slug: string) { touch(); keepExhibit(slug); mirror.reassets.add(slug); },
     /** An object removed — rewrite the exhibit's manifest AND prune the object's orphaned tree files. */
-    markObjectRemoved(slug: string, objId: string, assetName?: string) {
+    markObjectRemoved(slug: string, objId: string, assetName?: string, originalName?: string) {
       touch();
-      mirror.removedObjects.push({ slug, objId, ...(assetName !== undefined ? { assetName } : {}) });
+      mirror.removedObjects.push({ slug, objId, ...(assetName !== undefined ? { assetName } : {}), ...(originalName !== undefined ? { originalName } : {}) });
     },
     /** An exhibit removed — prune its whole `{slug}/` directory. */
     markExhibitRemoved(slug: string) { touch(); mirror.reassets.delete(slug); mirror.removedExhibits.push(slug); },

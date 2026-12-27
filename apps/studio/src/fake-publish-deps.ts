@@ -10,5 +10,6 @@ export const publishDeps = (library: () => Library, over: Partial<PublishDeps> =
   buildFullLibrary: library,
   canFolder: () => false,
   currentZipName: () => "lib.archie.zip",
+  tell: () => {},
   ...over,
 });

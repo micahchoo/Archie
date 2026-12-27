@@ -669,7 +669,7 @@
     // removeObject reducer can't do this — only here do we still know the object's imported-asset name.
     const gone = vs.OBJECTS.find((o) => o.id === objId);
     const assetName = gone && isAsset(gone.source) ? gone.source.slice(ASSET_PREFIX.length) : undefined;
-    bnd.markObjectRemoved(vs.currentSlug, objId, assetName);
+    bnd.markObjectRemoved(vs.currentSlug, objId, assetName, gone?.originalName ?? gone?.provenance?.originalName);
   }
   // Shared core: removeCurrentObject navigates afterwards; the overview pencil's removeObjectById stays put.
   async function deleteObjectNotesAndMeta(objId: string) {
@@ -1956,6 +1956,7 @@
       buildFullLibrary: () => buildFullLibrary(),
       canFolder: () => bnd.canFolder,
       currentZipName: () => suggestedZipName,
+      tell: (message) => { importNote = { message, ok: false }; },
     });
     pub = created;
     // The desktop deploy seams: the module (sign-in / repo helpers) + the one-motion deploy bound to the
@@ -2769,6 +2770,7 @@
       incompleteCanvases={p.incompleteCanvases}
       corruptLogs={p.corruptLogs}
       missingAssets={p.missingAssets}
+      missingOriginals={p.missingOriginals}
       tierFallbackReasons={p.tierFallbackReasons}
       preflight={p.preflight}
     />

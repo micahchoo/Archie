@@ -10,6 +10,7 @@
 // the app supplies the bundle.
 
 import { isNotFound, type Filesystem, type FsDirectory } from "../fs/seam.js";
+import { canRead } from "../fs/can-read.js";
 import { ZipFilesystem } from "../fs/zip.js";
 import type { Library } from "../model/model.js";
 import { sanitizeMetadataEntries } from "../model/model.js";
@@ -57,7 +58,9 @@ export interface PublishOptions {
   /**
    * Provide bytes for an object's PRESERVED ORIGINAL (the untouched pre-bake source).
    * When given, publishLibrary writes each object's `originalName` into `{slug}/assets-original/{name}`
-   * for citation. Opt-in — without it, originals stay in the working store and never ship. Keyed by (slug, name).
+   * for citation, and names it in the manifest. Opt-in — without it, originals stay in the working store and
+   * never ship, and the manifest does not name them. Keyed by (slug, name). Give a lazy `Blob`: only one per
+   * exhibit is read at a time. Null = it could not be had; the publish goes on and reports `missingOriginals`.
    */
   getOriginal?: (slug: string, name: string) => Promise<ArrayBuffer | Blob | null>;
   /**
@@ -135,7 +138,7 @@ export interface PublishOptions {
    * the exhibit-write loop, so a remove-then-recreate in one publish prunes the old tree, then rewrites.
    */
   removedExhibits?: string[];
-  removedObjects?: { slug: string; objId: string; assetName?: string }[];
+  removedObjects?: { slug: string; objId: string; assetName?: string; originalName?: string }[];
   /**
    * Provide the SECTION REV-LOG for an exhibit at publish time (Archie-aef4 — the collab exchange
    * leg). When it returns a non-empty log, the exhibit's tree carries
@@ -312,6 +315,8 @@ export interface PublishResult {
   brokenLinks: BrokenLink[];
   incompleteCanvases: IncompleteCanvas[];
   missingAssets: MissingAsset[];
+  /** Originals that `getOriginal` could not give. One that the tree already holds stays there. */
+  missingOriginals: MissingAsset[];
   unscaledSelectors: UnscaledSelector[];
   danglingRefs: DanglingRef[];
   /**
@@ -530,6 +535,43 @@ async function ownsNotFoundPage(root: FsDirectory): Promise<boolean> {
     return isOwnNotFoundPage(new TextDecoder().decode(await (await root.getFile(NOT_FOUND_PAGE)).readable()));
   } catch (e) { return isNotFound(e); }
 }
+/** The byte count of `name` in `dir`; 0 when it is not there. */
+async function storedSize(dir: FsDirectory, name: string): Promise<number> {
+  try { return await (await dir.getFile(name)).size(); } catch (e) {
+    if (isNotFound(e)) return 0;
+    throw e;
+  }
+}
+/**
+ * Copy the originals of an exhibit to `{slug}/assets-original/`, one at a time. `held` = those that are there
+ * afterwards. `missing` = those that the source could not give; one that is there already stays.
+ * An original never changes under its name, so with `keep` one of the right size is not copied again.
+ */
+async function writeOriginals(exDir: FsDirectory, { slug, objects }: Library["exhibits"][number], getOriginal: NonNullable<PublishOptions["getOriginal"]>, keep: boolean): Promise<{ held: Set<string>; missing: Set<string> }> {
+  const held = new Set<string>(), missing = new Set<string>();
+  const names = new Set(objects.flatMap((o) => o.originalName || []));
+  if (names.size === 0) return { held, missing };
+  const dir = await exDir.getDirectory("assets-original", { create: true });
+  for (const name of names) {
+    const bytes = await getOriginal(slug, name);
+    if (bytes) {
+      const size = bytes instanceof Blob ? bytes.size : bytes.byteLength;
+      if (keep && await storedSize(dir, name) === size) { held.add(name); continue; }
+      try {
+        await writeFile(dir, name, bytes);
+        held.add(name);
+        continue;
+      } catch (e) {
+        if (!(bytes instanceof Blob) || await canRead(bytes)) throw e; // the source is good, so the sink failed
+      }
+    }
+    missing.add(name);
+    if (await storedSize(dir, name) > 0) held.add(name);
+    else await removeIfExists(dir, name); // the write made the file before it failed
+  }
+  return { held, missing };
+}
+
 /** Where a manifest ref should live inside `{slug}/`, or null if it isn't an asset ref this publish owns.
  *  Two accepted shapes, and both must resolve to a real file (Archie-19d7):
  *    `{baseUrl}{slug}/assets-thumb/x.jpg`  a PUBLISHED ref — the normal case
@@ -639,6 +681,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const brokenLinks: BrokenLink[] = [];
   const incompleteCanvases: IncompleteCanvas[] = [];
   const missingAssets: MissingAsset[] = [];
+  const missingOriginals: MissingAsset[] = [];
   const unscaledSelectors: UnscaledSelector[] = [];
   const danglingRefs: DanglingRef[] = [];
 
@@ -681,6 +724,13 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       if (thumbDir) await removeIfExists(thumbDir, r.assetName);
       await removeIfExists(exDir, `${r.assetName}_files`); // publish-time-tiled imported asset (keys by name)
     }
+    // Unlike the files above, this one is never made again. So it stays while any object uses it: the write
+    // below may be unable to read it.
+    const { originalName } = r;
+    if (originalName && !library.exhibits.some((e) => e.slug === r.slug && e.objects.some((o) => o.originalName === originalName))) {
+      const originals = await getDirOptional(exDir, "assets-original");
+      if (originals) await removeIfExists(originals, originalName);
+    }
   }
 
   // PERF (SCALE-GALLERY): exhibits are independent — each writes only its own {slug}/ subtree, reads the
@@ -696,6 +746,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     let runAssets = !inc || inc.reassets.has(exhibit.slug); // rerun the expensive asset-copy + tiling passes?
 
     let manifestExhibit = exhibit;
+    let originals: ReadonlySet<string> = new Set(); // the originals that the tree holds after this write
     // JSON-only rewrite (byte passes skipped): recover the already-published object projection (rewritten
     // source, tileSource, baked thumbnail) from the existing manifest and reuse it — rebuilding from the
     // working model would re-emit raw /assets/ sources and DROP tileSource/thumbnail, since those publish
@@ -713,6 +764,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       if (publishedNow && exhibit.objects.some((o) => o.source.startsWith(ASSET_PREFIX) && !publishedNow.has(o.id))) {
         runAssets = true;
       } else if (publishedNow) {
+        originals = new Set([...publishedNow.values()].flatMap((o) => o.originalName ?? []));
         manifestExhibit = {
           ...exhibit,
           objects: exhibit.objects.map((o) => {
@@ -813,6 +865,18 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       );
       manifestExhibit = { ...manifestExhibit, objects };
     }
+    // The untouched files the author imported, for citation and for the author's own copy. The canvas shows the
+    // display master, and only names this one.
+    if (runAssets && opts.getOriginal) {
+      const { held, missing } = await writeOriginals(exDir, exhibit, opts.getOriginal, inc !== undefined);
+      originals = held;
+      for (const o of exhibit.objects) if (o.originalName && missing.has(o.originalName)) missingOriginals.push({ exhibitSlug: exhibit.slug, objectId: o.id, name: o.originalName });
+    }
+    manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map((o) => {
+      if (o.originalName === undefined || originals.has(o.originalName)) return o;
+      const { originalName: _notHere, ...rest } = o;
+      return rest;
+    }) };
     // Resolve in-body `archie:` cites in SECTION prose, on a COPY for the manifest: the in-memory working
     // model keeps its raw refs. The Range summary carries the REWRITTEN prose, so the authored text goes
     // to a sidecar that loadLibrary reads back; notes get the same from their history pages. Broken refs
@@ -864,21 +928,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       incompleteCanvases.push({ exhibitSlug: exhibit.slug, canvasId: ic.canvasId, label: ic.label });
     }
     const embeds = new Map<string, HeadsEmbed>();
-
-    // Opt-in: publish preserved ORIGINALS for citation. Written beside the tree at
-    // {slug}/assets-original/{name}; NOT referenced by any canvas (the display master is) — a citation
-    // sidecar a scholar can dereference. Only objects carrying an `originalName` (an EXIF-baked import).
-    if (runAssets && opts.getOriginal) {
-      const withOriginals = exhibit.objects.filter((o) => o.originalName);
-      if (withOriginals.length > 0) {
-        const origDir = await exDir.getDirectory("assets-original", { create: true });
-        for (const o of withOriginals) {
-          const bytes = await opts.getOriginal(exhibit.slug, o.originalName!);
-          if (!bytes) continue; // unavailable — skip rather than write an empty file
-          await writeFile(origDir, o.originalName!, bytes);
-        }
-      }
-    }
 
     const log = getLog(exhibit.id);
     const citeBase = `${baseUrl}${exhibit.slug}/annotations/`;
@@ -1106,7 +1155,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   }
 
   await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation });
-  return { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs, ...(fixity !== undefined ? { fixity } : {}) };
+  return { brokenLinks, incompleteCanvases, missingAssets, missingOriginals, unscaledSelectors, danglingRefs, ...(fixity !== undefined ? { fixity } : {}) };
 }
 
 /** Read the tree's existing `manifest-sha256.txt`, or `[]` when there is none / it cannot be read.
@@ -1218,6 +1267,19 @@ async function recoverAssetSources(objects: AObject[], manifestId: string, exDir
   }));
 }
 
+/** Drop the name of an original that is not in the tree. One that is there and cannot be read keeps its name:
+ *  whoever copies the files finds that out, and says so. */
+async function linkedOriginals(objects: AObject[], exDir: FsDirectory): Promise<AObject[]> {
+  if (!objects.some((o) => o.originalName !== undefined)) return objects;
+  const dir = await getDirOptional(exDir, "assets-original");
+  return Promise.all(objects.map(async (o) => {
+    const { originalName, ...rest } = o;
+    if (originalName === undefined) return o;
+    if (dir === null) return rest;
+    return dir.getFile(originalName).then(() => o, (e: unknown) => (isNotFound(e) ? rest : o));
+  }));
+}
+
 /**
  * Inverse of publishLibrary: reconstruct the Library + per-exhibit logs from a published site
  * tree (exhibits.json + per-exhibit manifest + the history sidecar). Exhibit ids are recovered
@@ -1251,7 +1313,7 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
       id: asExhibitId(card.slug),
       slug: card.slug,
       title: card.title,
-      objects: await recoverAssetSources(objectsFromManifest(manifest), manifest.id, exDir, opts.preservePublishFields === true),
+      objects: await linkedOriginals(await recoverAssetSources(objectsFromManifest(manifest), manifest.id, exDir, opts.preservePublishFields === true), exDir),
       ...(sections.length > 0 ? { sections } : {}),
       ...(readings.length > 0 ? { readings } : {}),
       ...(card.description !== undefined ? { summary: card.description } : {}),

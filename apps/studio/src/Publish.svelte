@@ -64,6 +64,7 @@
   // The artifact half of the surface (Q-15): "give me a file of this shape", kept off the destination
   // rows so two verbs never share one column.
   import ExportMenu from "./ExportMenu.svelte";
+  import { missingOriginalsText } from "./missing-originals.js";
   import SetupFlow from "./SetupFlow.svelte";
   import PublishSheet from "./PublishSheet.svelte";
   // The LIGHT home store — deliberately not read through `deployProps`, which is null until the lazy
@@ -109,6 +110,7 @@
     incompleteCanvases = [],
     corruptLogs = [],
     missingAssets = [],
+    missingOriginals = [],
     tierFallbackReasons = {},
     preflight = [],
   }: {
@@ -118,7 +120,7 @@
     /** Save the library as a portable .archie.zip — a copy to keep, re-open, or hand to someone.
      *  `opts` from the working-copy chooser: a custom file name and/or the exhibit subset to include.
      *  Resolves true only if a save actually happened (false = size-guard declined / picker cancelled). */
-    ondownload: (opts?: { name?: string; slugs?: string[] }) => Promise<boolean>;
+    ondownload: (opts?: { name?: string; slugs?: string[]; originals?: boolean }) => Promise<boolean>;
     /** Entering the GitHub wizard step from the chooser: runs the size-guard confirm + caches the site
      *  projection (publish-flows' openPublish). Resolves false if the author declined the guard — stay put. */
     onenterweb: () => Promise<boolean>;
@@ -189,6 +191,8 @@
     /** Imported images whose bytes the library's storage couldn't produce — the publish references
      *  them but doesn't contain them (the round-trip loss, 2026-07-19). Post-save advisory. */
     missingAssets?: MissingAsset[];
+    /** Original photos that the last working copy was asked to carry, and that could not be read. */
+    missingOriginals?: MissingAsset[];
     /** Files the last publish could not shrink, by cause. Each result screen states them. */
     tierFallbackReasons?: TierFallbacks;
   } = $props();
@@ -460,11 +464,13 @@
   // === the zip export fields (ZipExportFields): name the file, pick the exhibits =======================
   let exportBase = $state(""); // file name without the .archie.zip suffix (shown as a fixed adornment)
   let exportSel = $state<Record<string, boolean>>({});
+  let exportOriginals = $state(false); // off at every opening: a photo can hold the place where it was taken
   let exporting = $state(false);
   const canExportNow = $derived(canExport(exportSel, exhibits));
   function openZipOptions() {
     exportBase = baseNameOf(suggestedZipName);
     exportSel = allSelected(exhibits);
+    exportOriginals = false;
     destErrorMsg = "";
     menuPhase = "zip-options";
   }
@@ -473,7 +479,7 @@
   async function saveWorkingCopy() {
     exporting = true; destErrorMsg = "";
     try {
-      if (await ondownload(exportOpts(exportBase, exportSel, exhibits))) menuPhase = "done-download";
+      if (await ondownload({ ...exportOpts(exportBase, exportSel, exhibits), originals: exportOriginals })) menuPhase = "done-download";
     } catch (e) {
       destErrorMsg = e instanceof Error ? e.message : "Couldn't save the file.";
     } finally { exporting = false; }
@@ -581,6 +587,11 @@
       {@render cappedList(missingAssets, missingAssetRow)}
     </div>
   {/if}
+{/snippet}
+<!-- One text for both places that offer the originals. The second sentence is there because "off" must not read
+     as "no copy says where my photos were taken". -->
+{#snippet originalsText()}
+  <span class="cb-text">Include your original photos <span class="cb-sub">— the files as you added them, before Archie turned them upright. They can show where a photo was taken. At full quality, photos that Archie did not turn or shrink always go in exactly as you added them, so they can show it too.</span></span>
 {/snippet}
 {#snippet brokenLinkRow(b: BrokenLink)}in <code>/{b.exhibitSlug}</code>{#if tgt(b).exhibitSlug} → <code>/{tgt(b).exhibitSlug}</code>{/if}{#if tgt(b).noteLogicalId} · a cited note{/if}{/snippet}
 {#snippet missingAssetRow(m: MissingAsset)}<code>/{m.exhibitSlug}</code> · {m.name}{/snippet}
@@ -758,6 +769,7 @@
       <div class="body">
         <ZipExportFields {exhibits} bind:name={exportBase} bind:selected={exportSel}
           subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy." />
+        <label class="cb"><input type="checkbox" bind:checked={exportOriginals} />{@render originalsText()}</label>
         {#if destErrorMsg}<p class="err">⚠ {destErrorMsg}</p>{/if}
         <div class="actions">
           <button type="button" class="ghost" onclick={backToChooser}>← Back</button>
@@ -778,7 +790,12 @@
         {@render keptNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.")}
         <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, annotate their pass, and send it back. Open their copy here and Archie shows who added what.</p>
-        <p class="line">Keep it yourself too, as a backup or to re-open here any time.</p>
+        {#if missingOriginals.length > 0}<div class="broken" role="status"><p class="b-sub">{missingOriginalsText(missingOriginals)}</p></div>{/if}
+        {#if exportOriginals}
+          <p class="line">Keep it yourself too, as a backup or to re-open here any time.</p>
+        {:else}
+          <p class="line">For your own backup, use Save. It also holds your original photos, which this copy leaves out.</p>
+        {/if}
         <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL:</p>
         <input class="share-url" type="url" placeholder="https://…/my-library.archie.zip" bind:value={zipUrl} aria-label="Public URL of the uploaded .archie.zip" />
         {#if shareLink}
@@ -1201,7 +1218,7 @@
             <label>Access token (fine-grained, with Contents and Pages write access)
               <input type="password" bind:value={machine.advToken} placeholder="github_pat_…" autocomplete="off" />
             </label>
-            <label class="cb"><input type="checkbox" bind:checked={machine.advIncludeOriginals} /><span class="cb-text">Include source originals for citation <span class="cb-sub">— preserved un-edited uploads, published beside the exhibit</span></span></label>
+            <label class="cb"><input type="checkbox" bind:checked={machine.advIncludeOriginals} />{@render originalsText()}</label>
             <p class="note">Your token stays in this browser — it's sent only to GitHub to publish, then dropped the moment it's done. Archie never stores it. Giving the token <strong>Pages</strong> write access lets Archie switch on your live site for you; without it, publishing still works and you flip the switch yourself (we'll show you where).</p>
             {#if machine.advPhase === "publishing"}<p class="note" role="status">{machine.advProgressText} <span class="muted">Keep this tab open.</span></p>{/if}
             {#if machine.advPhase === "error"}<p class="err">{machine.advErrorMsg}</p>{/if}

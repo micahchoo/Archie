@@ -284,7 +284,7 @@ export {
   readAssetUrl,
   residentAssetUrl,
   readAssetBlob,
-  readOriginalBytes,
+  readOriginalBlob,
   readThumbBytes,
   readThumbUrl,
 } from "./asset-store.js";

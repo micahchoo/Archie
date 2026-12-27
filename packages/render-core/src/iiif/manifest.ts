@@ -18,6 +18,12 @@ import { resolveTileSource, thumbnailUrl, type TileSourceDescriptor } from "./re
 /** Object/Canvas extension key carrying a Map's tile-source descriptor (geo-annotation; ADR-0015). Emitted
  *  only when present (byte-stable when absent); pure IIIF viewers ignore it, Archie reads it to mount the map. */
 const ARCHIE_TILE_SOURCE = "archie:tileSource" as const;
+/** Canvas extension key that names the object's file in `{slug}/assets-original/`. Absent unless that file is in the tree. */
+const ARCHIE_ORIGINAL = "archie:originalName" as const;
+
+/** A name read from a tree of unknown origin: only a plain file name, never a path. */
+const asFileName = (v: unknown): string | undefined =>
+  typeof v === "string" && v !== "" && v !== "." && v !== ".." && !/[\\/]/.test(v) ? v : undefined;
 
 /** Validate a parsed archie:tileSource back into a descriptor; undefined if malformed (skip, not throw). */
 function asTileSourceDescriptor(v: unknown): TileSourceDescriptor | undefined {
@@ -122,6 +128,7 @@ function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = [])
   };
   // Map descriptor (geo-annotation, ADR-0015) — emit only when present, byte-stable when absent.
   if (obj.tileSource) (canvas as unknown as Record<string, unknown>)[ARCHIE_TILE_SOURCE] = obj.tileSource;
+  if (obj.originalName) (canvas as unknown as Record<string, unknown>)[ARCHIE_ORIGINAL] = obj.originalName;
   return canvas;
 }
 
@@ -149,17 +156,16 @@ export function canvasIdMap(manifest: IIIFManifest): Record<string, string> {
   return map;
 }
 
-// EXHAUSTIVENESS GUARD (Issue 21): objectsFromManifest must account for every AObject field. Two are
-// deliberately NOT recovered from the manifest transport: `originalName` (the citation master is
-// published to `assets-original/` but the manifest carries no recoverable ref) and `bakeTiles` (a
-// publish-time opt-in — the DZI RESULT is stamped as `tileSource`, so the flag itself is spent). A new
-// AObject field fails the build here until a recover-or-drop decision is made.
+// EXHAUSTIVENESS GUARD (Issue 21): objectsFromManifest must account for every AObject field. One is
+// deliberately NOT recovered from the manifest transport: `bakeTiles` (a publish-time opt-in — the DZI
+// RESULT is stamped as `tileSource`, so the flag itself is spent). A new AObject field fails the build
+// here until a recover-or-drop decision is made.
 const _manifestObjectRecover = {
   id: "carry", source: "carry", label: "carry", summary: "carry", mediaType: "carry",
   tileSource: "carry", width: "carry", height: "carry", duration: "carry", format: "carry",
   thumbnail: "carry", rights: "carry", requiredStatement: "carry",
   metadata: "carry", // recovered from the canvas's archieMetadata extension via rightsFromIIIF (iiif/metadata.ts)
-  originalName: { drop: "no recoverable ref in the manifest (published to assets-original/ only)" },
+  originalName: "carry",
   bakeTiles: { drop: "publish-time opt-in; the baked DZI is recovered as tileSource, the flag is spent" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
@@ -168,6 +174,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
   return manifest.items.map((canvas) => {
     const body = canvas.items[0]?.items[0]?.body;
     const tileSource = asTileSourceDescriptor((canvas as unknown as Record<string, unknown>)[ARCHIE_TILE_SOURCE]);
+    const originalName = asFileName((canvas as unknown as Record<string, unknown>)[ARCHIE_ORIGINAL]);
     // Recover only a BAKED thumbnail (the `/assets-thumb/` derivative) into the model — a derived
     // IIIF-service thumbnail is recomputed at render time, never persisted, so the round-trip stays
     // byte-stable for IIIF objects (manifest.test.ts pins that emit). Marker, not a stored flag.
@@ -185,6 +192,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
       ...(body?.format !== undefined ? { format: body.format } : {}),
       ...(tileSource !== undefined ? { tileSource } : {}), // Map descriptor round-trip (ADR-0015)
       ...(thumbnail !== undefined ? { thumbnail } : {}), // baked-thumbnail round-trip (grid overview perf)
+      ...(originalName !== undefined ? { originalName } : {}),
       ...rightsFromIIIF(canvas), // round-trip the per-object credit/license (ADR rights & metadata)
     };
     return obj;
