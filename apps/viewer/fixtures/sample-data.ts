@@ -27,8 +27,8 @@ function seededRng(seed: number): () => number {
 
 // §258 SNAG — the three Voynich exhibits share ONE seed (./voynich.ts) built three times by
 // buildVoynichLog. logicalId = encodeTime(now) + encodeRandom(rng) (wadm/brand.ts): with the SAME `now`
-// run (1,2,3…) AND a constant rng seed, all three exhibits minted IDENTICAL logicalIds, so buildLinkIndex
-// (first-seen-wins) mis-attributed cross-exhibit cites. Deriving the rng seed from the SLUG makes each
+// run (1,2,3…) AND a constant rng seed, all three exhibits minted IDENTICAL logicalIds, so one id
+// named three notes. Deriving the rng seed from the SLUG makes each
 // exhibit's logicalId set DISJOINT while staying reproducible per-slug (ADR-0014 durable anchors) — a
 // deterministic FNV-1a string hash, NOT Math.random.
 function slugSeed(slug: string): number {

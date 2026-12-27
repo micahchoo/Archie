@@ -1,9 +1,7 @@
 // §258 SNAG regression — the three Voynich exhibits (voynich / voynich-reading / voynich-rosettes)
 // are built from ONE shared seed (./voynich.ts) by buildVoynichLog in sample-data.ts. Each exhibit is
 // published against its OWN slug, so a published note's logicalId is a DURABLE cross-exhibit anchor
-// (ADR-0014); buildLinkIndex resolves `archie:<slug>/#/a/<logicalId>` cites first-seen-wins. If two
-// exhibits mint the SAME logicalId, a cross-exhibit cite mis-attributes to whichever log was indexed
-// first. logicalId = encodeTime(now) + encodeRandom(rng) (wadm/brand.ts mintLogicalId): with an
+// (ADR-0014). If two exhibits mint the SAME logicalId, that anchor names two different notes. logicalId = encodeTime(now) + encodeRandom(rng) (wadm/brand.ts mintLogicalId): with an
 // IDENTICAL `now` sequence (1,2,3…) AND an identical rng seed across builders, the suffixes collide
 // byte-for-byte. The fix seeds the rng PER-SLUG so each exhibit's logicalId set is DISJOINT.
 import { describe, it, expect } from "vitest";

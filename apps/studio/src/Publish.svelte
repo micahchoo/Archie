@@ -540,8 +540,8 @@
 
   // Display-only derivations of the advisory props, rendered by the token form and the result screens.
 
-  // A broken link's target, typed for display (the cited exhibit/note that isn't in this library).
-  const tgt = (b: BrokenLink) => b.target as { exhibitSlug?: string; noteLogicalId?: string };
+  // What a broken link points at, below the exhibit. "" = the exhibit itself.
+  const citedPart = ({ target: t }: BrokenLink) => (t.noteLogicalId !== undefined ? "a note" : t.objectId !== undefined ? "a media item" : t.rangeId !== undefined ? "a section" : "");
 
   // Preflight (Archie-0cd6 / Archie-8772), split by what the author can do about it. The severity
   // model is decided in render-core's preflight.ts and is NOT re-litigated here — this dialog groups
@@ -593,7 +593,7 @@
 {#snippet originalsText()}
   <span class="cb-text">Include your original photos <span class="cb-sub">— the files as you added them, before Archie turned them upright. They can show where a photo was taken. At full quality, photos that Archie did not turn or shrink always go in exactly as you added them, so they can show it too.</span></span>
 {/snippet}
-{#snippet brokenLinkRow(b: BrokenLink)}in <code>/{b.exhibitSlug}</code>{#if tgt(b).exhibitSlug} → <code>/{tgt(b).exhibitSlug}</code>{/if}{#if tgt(b).noteLogicalId} · a cited note{/if}{/snippet}
+{#snippet brokenLinkRow(b: BrokenLink)}in <code>/{b.exhibitSlug}</code> → <code>/{b.target.exhibitSlug}</code>{#if citedPart(b)} · {citedPart(b)}{/if}{/snippet}
 {#snippet missingAssetRow(m: MissingAsset)}<code>/{m.exhibitSlug}</code> · {m.name}{/snippet}
 {#snippet incompleteCanvasRow(c: IncompleteCanvas)}{c.label}{/snippet}
 {#snippet lostLogRow(c: CorruptLogFinding)}<code>/{c.slug}</code> · {familyWord(c.family)}{/snippet}
@@ -615,16 +615,19 @@
     </div>
   {/each}
 {/snippet}
-<!-- What a published site lacks. The token form shows this before the publish, and the result screens of
-     both ways to publish show it after, so the words must be true at either time. -->
-{#snippet publishFindings()}
+{#snippet linksNotice()}
   {#if brokenLinks.length > 0}
     <div class="broken" role="status">
-      <p class="b-head">{brokenLinks.length} cited {brokenLinks.length === 1 ? "link publishes" : "links publish"} as plain text</p>
-      <p class="b-sub">These links point to a note or exhibit that isn't in this library, so they have nowhere to go. The words stay readable, just without the link.</p>
+      <p class="b-head">{brokenLinks.length} cited {brokenLinks.length === 1 ? "link has" : "links have"} nowhere to go</p>
+      <p class="b-sub">They point to something that was deleted, or that isn't included here. Readers see the words without the link. Your own library keeps the links.</p>
       {@render cappedList(brokenLinks, brokenLinkRow)}
     </div>
   {/if}
+{/snippet}
+<!-- What a published site lacks. The token form shows this before the publish, and the result screens of
+     both ways to publish show it after, so the words must be true at either time. -->
+{#snippet publishFindings()}
+  {@render linksNotice()}
   {#if missingAssets.length > 0}
     <div class="broken" role="status">
       <p class="b-head">{missingAssets.length} {missingAssets.length === 1 ? "image isn't" : "images aren't"} in this library's storage</p>
@@ -789,6 +792,7 @@
         <p class="ok">Downloaded your <code>.archie.zip</code>.</p>
         {@render keptNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.")}
+        {@render linksNotice()}
         <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, annotate their pass, and send it back. Open their copy here and Archie shows who added what.</p>
         {#if missingOriginals.length > 0}<div class="broken" role="status"><p class="b-sub">{missingOriginalsText(missingOriginals)}</p></div>{/if}
         {#if exportOriginals}
@@ -829,6 +833,7 @@
         <p class="ok">Downloaded your library as one <code>.html</code> file.</p>
         {@render keptNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the file will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then export again.")}
+        {@render linksNotice()}
         <p class="line">It is for reading only. To let someone add notes and send them back, or to keep a backup, export a working copy instead.</p>
         <div class="actions"><button class="primary" onclick={close}>Done</button></div>
       </div>
@@ -842,6 +847,7 @@
       <div class="result">
         <p class="ok">Written.</p>
         {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
+        {@render linksNotice()}
         {@render keptNotice()}
         <p class="line">Upload the whole folder to any web host and it works as it is. Re-publish here any time — Archie rewrites the site in place. One caveat: an exhibit you deleted stays in the folder until you remove it yourself (publishing to GitHub Pages does clear deleted ones out).</p>
         <p class="line">To look at it first, serve the folder with any static file server — it carries its own reader, so nothing else is needed. For example, from inside the folder:</p>
@@ -862,6 +868,7 @@
       </header>
       <div class="result">
         {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
+        {@render linksNotice()}
         {@render keptNotice()}
         <label>Your bucket
           <input class="filter" bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
@@ -895,6 +902,7 @@
       <div class="result">
         <p class="ok">Saved {depositName || "the deposit copy"}.</p>
         {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}
+        {@render linksNotice()}
         {@render keptNotice()}
         {#if depositFiles > 0}<p class="line">{depositFiles.toLocaleString()} files, each with its own SHA-256.</p>{/if}
         <p class="line">It's a <strong>BagIt bag</strong> — the layout most repositories ask for. Whoever receives it can check every file against its checksum and prove nothing changed on the way, years later.</p>

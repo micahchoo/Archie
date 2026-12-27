@@ -667,6 +667,7 @@ export function createPublishFlows(deps: PublishDeps) {
    *  an autosave would replace what the last publish reported while its screen is still open. */
   function report(result: SinkResult): void {
     reportingRuns++;
+    s.brokenLinks = result.brokenLinks;
     s.missingAssets = result.missingAssets;
     s.missingOriginals = result.missingOriginals;
     s.tierFallbackReasons = result.tierFallbackReasons;
