@@ -164,15 +164,19 @@ it("a library opened while the last one is being built is not published in its p
 
 it("the token form is filled with the repo of the open library, and with nothing for another one", async () => {
   await start();
-  rememberTokenRepo(openLibrarySiteId(), { owner: "alice", repo: "site-a" });
+  rememberTokenRepo(openLibrarySiteId(), { owner: "alice", repo: "site-a", branch: "docs-site" });
   const m = publishSurface();
-  const names = () => { m.open(); return [m.advOwner, m.advRepo]; };
-  expect(names()).toEqual(["alice", "site-a"]);
+  const names = () => { m.open(); return [m.advOwner, m.advRepo, m.advBranch]; };
+  expect(names()).toEqual(["alice", "site-a", "docs-site"]);
   m.advRepo = "site-c";
-  expect(names(), "what was typed was lost at the next visit").toEqual(["alice", "site-c"]);
+  expect(names(), "what was typed was lost at the next visit").toEqual(["alice", "site-c", "docs-site"]);
 
   await openAnother();
-  expect(names()).toEqual(["", ""]);
+  expect(names()).toEqual(["", "", "gh-pages"]);
+  store.set(`archie:tokenRepo:${openLibrarySiteId()}`, JSON.stringify({ owner: "bob", repo: "site-b" }));
+  const later = publishSurface();
+  later.open();
+  expect(later.advBranch, "a record without a branch").toBe("gh-pages");
   await start();
   await removeOldLibraries();
   expect([...store.values()].join()).not.toContain("site-a");

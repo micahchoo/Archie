@@ -101,8 +101,8 @@ export interface PublishMachineDeps {
    *  form is the fallback when the device flow can't run — a fork with no publish engine offers nothing
    *  to press). `| undefined` explicit for the same live-getter reason as `checkRepoExists` above. */
   onpublish?: ((target: GitHubTarget, opts: { includeOriginals: boolean }, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>) | undefined;
-  /** The repository that this library was last published to with a token, to fill the token form. */
-  tokenRepo?: { owner: string; repo: string } | null;
+  /** The repository and branch that this library was last published to with a token, to fill the token form. */
+  tokenRepo?: { owner: string; repo: string; branch?: string } | null;
   /** Live gate wired by the view: true when a `block` preflight finding refuses the publish (render-core's
    *  blocksPublish is the single definition — this is its wiring, not a second predicate written here).
    *  Optional: unwired, no preflight gate. `| undefined` explicit for the same live-getter reason. */
@@ -328,8 +328,8 @@ export function createPublishMachine(deps: PublishMachineDeps) {
   /** The names that a person typed stay between visits, but only for the library that they typed them for. */
   function fillTokenForm(): void {
     if (s.advanced.library === deps.library.id) return;
-    const { owner = "", repo = "" } = deps.tokenRepo ?? {};
-    Object.assign(s.advanced, { library: deps.library.id, owner, repo, branch: "gh-pages", includeOriginals: false });
+    const { owner = "", repo = "", branch = "gh-pages" } = deps.tokenRepo ?? {};
+    Object.assign(s.advanced, { library: deps.library.id, owner, repo, branch, includeOriginals: false });
   }
   function startAgain(): void {
     s.library = deps.library.id;

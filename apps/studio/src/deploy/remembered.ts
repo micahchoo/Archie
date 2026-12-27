@@ -37,12 +37,13 @@ export function forgetOtherSites(keep?: string): void {
     for (const key of safeKeys(kind)) if (keep === undefined || key !== kind + keep) safeRemove(key);
 }
 
-/** The repository that a library was last published to with a pasted token. It fills the form at the next
- *  visit. It is not the library's home: `publishBaseFor` must not read it, or folder saves and zips would
+/** The repository and branch that a library was last published to with a pasted token. They fill the form at
+ *  the next visit. A publish replaces all that is on its branch, so the form must not go back to another one.
+ *  It is not the library's home: `publishBaseFor` must not read it, or folder saves and zips would
  *  change their ids. The token is never here. */
-export interface TokenRepo { owner: string; repo: string }
-export function rememberTokenRepo(libraryId: string, { owner, repo }: TokenRepo): void {
-  writeJson(TOKEN_REPOS + libraryId, { owner, repo } satisfies TokenRepo);
+export interface TokenRepo { owner: string; repo: string; branch?: string }
+export function rememberTokenRepo(libraryId: string, { owner, repo, branch = "gh-pages" }: TokenRepo): void {
+  writeJson(TOKEN_REPOS + libraryId, { owner, repo, branch } satisfies TokenRepo);
 }
 export const tokenRepo = (libraryId: string): TokenRepo | null =>
   readJson(TOKEN_REPOS + libraryId, (v): v is TokenRepo => typeof (v as TokenRepo | null)?.owner === "string" && typeof (v as TokenRepo).repo === "string");
