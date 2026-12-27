@@ -1213,10 +1213,10 @@
         <header>
           <p class="eyebrow">Publish</p>
           <h2>Share your library.</h2>
-          <p class="lede">GitHub sign-in can't run safely from a browser tab, so the one-button publish lives in the Archie desktop app. From here you can still share your library as a link.</p>
+          <p class="lede">GitHub sign-in can't run safely from a browser tab, so the one-button publish lives in the Archie desktop app. From here you can export a copy and send it to someone.</p>
         </header>
         <div class="stack">
-          <button class="primary" onclick={backToChooser}>Share with a link</button>
+          <button class="primary" onclick={openExportMenu}>Export a copy to send</button>
           <p class="note">Want a permanent site you own? Open Archie on your desktop to publish straight to GitHub Pages.</p>
           <div class="quiet-links">
             <button type="button" class="text-link linkish" onclick={() => machine.openAdvanced()}>I already use GitHub →</button>
