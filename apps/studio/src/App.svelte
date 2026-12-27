@@ -34,6 +34,7 @@
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
   import { modality } from "./modality.svelte";
   import { applyClick, selectAll as selectAllIds, type ClickMods } from "./overview-selection.js";
+  import { copyOfExample } from "./keep-copy.js";
   import { teardownAndRemoveExhibits } from "./exhibit-teardown.js";
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
   import { warnAnnotationPublishCorruption, type CorruptLogFinding } from "./publish-warnings.js";
@@ -1070,27 +1071,10 @@
     const ex = lib.meta.exhibits.find((e) => e.slug === vs.currentSlug);
     if (!ex || !isTemplate(vs.currentSlug)) return;
     keeping = true;
-    const from = vs.currentSlug;
-    let slug = `${ex.slug}-copy`, n = 2;
-    while (lib.meta.exhibits.some((e) => e.slug === slug)) slug = `${ex.slug}-copy-${n++}`;
-    const { seedVersion: _omit, ...rest } = ex; // a user copy is not a reconciled default
-    const copy: ExhibitMeta = { ...rest, id: `ex-${slug}`, slug, title: `${ex.title} (copy)`, objects: ex.objects.map((o) => ({ ...o })) };
-    // Re-create the current head notes against the copy's canvas IRIs (fresh records — it's new content).
-    const fromBase = `${BASE}${from}/canvas/`, toBase = `${BASE}${slug}/canvas/`;
-    const carried = sess.session.notes().filter((r) => !r.deleted).map((r) => {
-      const src = srcOf(r.target);
-      const target = src && src.startsWith(fromBase) && typeof r.target !== "string"
-        ? { ...(r.target as object), source: toBase + src.slice(fromBase.length) } : r.target;
-      // Carry EVERY authored note attribute onto the copy (a faithful copy). `layers` was migrated into
-      // body tags (migrate.ts foldLayersIntoTags) and rides `body`; emphasis/wholeObject/geo are real
-      // AnnotationRecord fields the copy silently dropped (added post-copy-path: ADR-0015 geo, ADR-0018
-      // wholeObject, §1489 emphasis) — a field omission `tsc` can't see, surfaced by the vestigial
-      // `layers` type error (ISSUES.md Issue 12).
-      return { target, body: r.body, motivation: r.motivation, reading: r.reading, emphasis: r.emphasis, wholeObject: r.wholeObject, geo: r.geo };
-    });
-    await lib.addExhibit(copy);
-    await openExhibit(slug); // not a template → persists; seeds empty
-    undoWire.batch(() => { for (const c of carried) undoWire.createNote({ target: c.target, ...(c.body !== undefined ? { body: c.body } : {}), ...(c.motivation !== undefined ? { motivation: c.motivation } : {}), ...(c.reading !== undefined ? { reading: c.reading } : {}), ...(c.emphasis !== undefined ? { emphasis: c.emphasis } : {}), ...(c.wholeObject !== undefined ? { wholeObject: c.wholeObject } : {}), ...(c.geo !== undefined ? { geo: c.geo } : {}) }); });
+    const copy = copyOfExample(ex, sess.session.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
+    await lib.addExhibit(copy.exhibit);
+    await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
+    undoWire.batch(() => { for (const n of copy.notes) undoWire.createNote(n); });
     await save();
     keeping = false;
   }
