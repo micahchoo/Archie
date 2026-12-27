@@ -468,7 +468,26 @@ export async function runReaderContracts() {
         await still("the next section", partly, () => press('[data-act="next-section"]'), () => page.locator('archie-viewer [data-section="1"][aria-current="true"]').waitFor());
       });
     }
-    console.log(`reader contracts: ${passed}/19 passed`);
+
+    await cases("a long note in the list ends with a whole line, and a hit still names its item", async page => {
+      await mount(page);
+      await target(page, "#/long/o/page");
+      await find(page, "overleaf");
+      const cut = await row(page, "Overleaf line").evaluate(button => {
+        const where = button.querySelector(".rc-where").getBoundingClientRect();
+        const words = document.createRange();
+        words.selectNodeContents(button.querySelector(".rc-note-text"));
+        let clip = button.querySelector(".rc-note-text");
+        while (getComputedStyle(clip).overflowY !== "hidden") clip = clip.parentElement;
+        const end = clip.getBoundingClientRect().bottom;
+        return {
+          lines: [...words.getClientRects()].filter(line => line.top < end - 1 && line.bottom > end + 1).length,
+          where: where.bottom > Math.min(end, button.getBoundingClientRect().bottom) && clip.contains(button.querySelector(".rc-where")),
+        };
+      });
+      assert.deepEqual(cut, { lines: 0, where: false });
+    });
+    console.log(`reader contracts: ${passed}/20 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

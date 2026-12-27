@@ -47,7 +47,7 @@ export async function readerContractFixture() {
     type: "SpecificResource", source: `${baseUrl}long/canvas/page`,
     selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=${40 + (i % 6) * 160},${40 + Math.floor(i / 6) * 190},100,80` },
   }));
-  const overleafId = add("Overleaf line", undefined, {
+  const overleafId = add(`Overleaf line, ${"with more words than its row can show ".repeat(6)}`, undefined, {
     type: "SpecificResource", source: `${baseUrl}long/canvas/overleaf`,
     selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: "xywh=450,360,100,80" },
   });
