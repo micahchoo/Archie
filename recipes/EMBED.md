@@ -4,9 +4,8 @@
 One module script registers the element for the page.
 Each element owns its library and navigation state.
 
-This reference describes the source at `7661ec5a` (2026-09-05).
-The CDN example uses the separate, pinned `v1.1` release.
-Current source behavior does not establish which fixes that release contains.
+This reference describes the pinned `v1.2` release (2026-12-27), which the CDN examples use.
+Later source can differ.
 [The recipe index](README.md) provides the current build procedure and runnable examples.
 
 ## Install
@@ -16,7 +15,7 @@ Add the module script once per page:
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.1/dist/archie-viewer.js"
+  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.2/dist/archie-viewer.js"
   crossorigin="anonymous"></script>
 
 <archie-viewer
@@ -26,22 +25,22 @@ Add the module script once per page:
 
 Replace the sample `src` with your published-tree base URL or hosted `.archie.zip` URL.
 
-The script URL pins the `v1.1` git tag.
+The script URL pins the `v1.2` git tag.
 Subresource Integrity (SRI) is optional in these examples.
 The script shown here has no `integrity` attribute.
 
 For SRI, add this attribute to that script:
 
 ```html
-integrity="sha384-2kT6KuVJkm08Btoug0L+OxGYjUhlH7ro/4VY4nLSB9Ysc0youBLptzrp7A4UevNl"
+integrity="sha384-/6h07P+8NyYWVlw6R1g89HWDlCpeRmdEmc7FHg+jeNC95ErB6VWxQyShWiFVT86U"
 ```
 
 Keep `crossorigin="anonymous"` with cross-origin SRI.
 
-This SHA-384 matches `dist/archie-viewer.js` from the local `v1.1` git tag.
-The documentation check did not fetch the CDN response.
+This SHA-384 matches `dist/archie-viewer.js` from the `v1.2` git tag.
+On 2026-12-27 every file in `dist/` came from the CDN with the bytes of that tag.
 The hash applies to the entry file, not its imported chunks or library data.
-A current build has different bytes and needs its own hash.
+Another build can have different bytes and then needs its own hash.
 
 For a self-hosted build, deploy all files from `packages/archie-viewer/dist/` together.
 When a reader opens, the entry module imports adjacent chunks.
