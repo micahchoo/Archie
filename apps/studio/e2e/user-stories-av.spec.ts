@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { copyFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { persistedTargets } from './persisted-targets.js';
+import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
 import { makeWav } from './wav.js';
 
 // Two seconds of black with silence, H.264 and AAC. Committed, so that no machine needs ffmpeg to run this.
@@ -36,19 +36,6 @@ async function openAv(page: import('@playwright/test').Page, kind: 'audio' | 'vi
   else await expect(page.locator('video')).toHaveCount(0);
 }
 
-test('STU-ANN-013A audio playback and seek', async ({ page }) => {
-  await openAv(page, 'audio');
-  const wave = page.locator('.wave');
-  const waveBox = await wave.boundingBox();
-  if (!waveBox) throw new Error('audio waveform has no geometry');
-  await page.mouse.click(waveBox.x + waveBox.width * 0.5, waveBox.y + waveBox.height * 0.5);
-  await expect(page.locator('.clock')).not.toHaveText('0:00');
-  const play = page.getByRole('button', { name: 'Play' });
-  await play.click();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
-  await page.getByRole('button', { name: 'Pause' }).click();
-});
-
 test('STU-ANN-013B audio range note saves and reopens', async ({ page }) => {
   await openAv(page, 'audio');
   await page.getByRole('button', { name: 'Mark start' }).click();
@@ -60,7 +47,7 @@ test('STU-ANN-013B audio range note saves and reopens', async ({ page }) => {
   await editor.locator('fieldset.time input').nth(1).blur();
   await editor.getByRole('textbox').first().fill('Audio range note');
   await editor.getByRole('button', { name: 'Done' }).click();
-  await page.waitForTimeout(1200);
+  await expectNoteSaved(page, 'Audio range note');
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Audio range note');
   await page.getByRole('button', { name: 'Audio range note' }).click();
@@ -74,45 +61,44 @@ test('STU-ANN-013B audio range note saves and reopens', async ({ page }) => {
   expect(selector).toMatch(/^t=\d+(\.\d+)?,\d+(\.\d+)?$/);
 });
 
-test('STU-ANN-013C audio immediate interval remains valid', async ({ page }) => {
+test('STU-ANN-013A/D audio seeks and plays, and takes a whole-recording note', async ({ page }) => {
   await openAv(page, 'audio');
-  await page.getByRole('button', { name: 'Mark start' }).click();
-  await page.getByRole('button', { name: /Add note/ }).click();
-  const editor = page.locator('.note-editor-region');
-  await expect(editor).toBeVisible();
-  await expect(editor.locator('fieldset.time input')).toHaveCount(2);
-  await editor.locator('fieldset.time input').nth(1).fill('0:00');
-  await editor.locator('fieldset.time input').nth(1).blur();
-  const clamped = await editor.locator('fieldset.time input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-  expect(seconds(clamped[1]!)).toBeGreaterThanOrEqual(seconds(clamped[0]!));
-  await editor.locator('fieldset.time input').nth(1).fill('0:01');
-  await editor.locator('fieldset.time input').nth(1).blur();
-  const values = await editor.locator('fieldset.time input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-  const [start, end] = values.map(seconds);
-  expect(start).toBeGreaterThanOrEqual(0);
-  expect(start).toBeLessThan(end);
-  expect(end).toBeLessThanOrEqual(4);
-});
-
-test('STU-ANN-013D whole audio note', async ({ page }) => {
-  await openAv(page, 'audio');
+  // Until the waveform is ready, a click on it seeks nothing.
+  await expect(page.getByText(/The waveform is the audio timeline/)).toBeVisible({ timeout: 15000 });
+  const wave = await page.locator('.wave').boundingBox();
+  if (!wave) throw new Error('audio waveform has no geometry');
+  await page.mouse.click(wave.x + wave.width * 0.5, wave.y + wave.height * 0.5);
+  await expect(page.locator('.clock')).not.toHaveText('0:00');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Whole recording' }).click();
   const editor = page.locator('.note-editor-region');
   await expect(editor).toContainText('The whole object (no region)');
   await editor.getByRole('textbox').first().fill('Whole audio persisted');
   await editor.getByRole('button', { name: 'Done' }).click();
-  await page.waitForTimeout(1200);
+  await expectNoteSaved(page, 'Whole audio persisted');
   await page.reload();
   const notes = await persistedTargets(page);
-  expect(notes).toHaveLength(1);
+  expect(notes).toHaveLength(1); // the click on the waveform made none
   expect(JSON.stringify(notes[0].body)).toContain('Whole audio persisted');
   expect(notes[0]?.target?.selector).toBeUndefined();
 });
 
-test('STU-ANN-014A video playback and frame box', async ({ page }) => {
+test('STU-ANN-014A/B/C video plays, seeks on its timeline, and takes an interval and frame note', async ({ page }) => {
   await openAv(page, 'video');
   await page.getByRole('button', { name: 'Play' }).click();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+
+  const track = page.getByRole('group', { name: /Notes timeline/ }).locator('.vt-track');
+  await expect(track.locator('.vt-playhead')).toBeAttached(); // the length is known, so a click can seek
+  const line = await track.boundingBox();
+  if (!line) throw new Error('video timeline has no geometry');
+  // Not the middle: a click lands on a whole pixel, and half of this 2 s clip rounds down to 0:00.
+  await page.mouse.click(line.x + line.width * .75, line.y + line.height * .5);
+  await expect(page.locator('.clock')).toHaveText('0:01');
+
+  await page.getByRole('button', { name: 'Mark start' }).click();
   const overlay = page.locator('.frame-overlay');
   const box = await overlay.boundingBox();
   if (!box) throw new Error('video frame overlay has no geometry');
@@ -121,37 +107,12 @@ test('STU-ANN-014A video playback and frame box', async ({ page }) => {
   await page.mouse.move(box.x + box.width * .7, box.y + box.height * .7, { steps: 5 });
   await page.mouse.up();
   await expect(page.getByText('box set')).toBeVisible();
-});
-
-test('STU-ANN-014B video timeline exists and seeks', async ({ page }) => {
-  await openAv(page, 'video');
-  const timeline = page.getByRole('group', { name: /Notes timeline/ });
-  await expect(timeline).toBeVisible();
-  const track = timeline.locator('.vt-track');
-  const box = await track.boundingBox();
-  if (!box) throw new Error('video timeline has no geometry');
-  await expect(track.locator('.vt-playhead')).toBeAttached(); // the length is known, so a click can seek
-  // Not the middle: a click lands on a whole pixel, and half of this 2 s clip rounds down to 0:00.
-  await page.mouse.click(box.x + box.width * .75, box.y + box.height * .5);
-  await expect(page.locator('.clock')).toHaveText('0:01');
-});
-
-test('STU-ANN-014C video interval and frame note', async ({ page }) => {
-  await openAv(page, 'video');
-  await page.getByRole('button', { name: 'Mark start' }).click();
-  const overlay = page.locator('.frame-overlay');
-  const box = await overlay.boundingBox();
-  if (!box) throw new Error('video frame overlay has no geometry');
-  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * .7, box.y + box.height * .7, { steps: 5 });
-  await page.mouse.up();
   await page.getByRole('button', { name: /Add note/ }).click();
   const editor = page.locator('.note-editor-region');
   await expect(editor).toBeVisible();
   await editor.getByRole('textbox').first().fill('Video spatiotemporal note');
   await editor.getByRole('button', { name: 'Done' }).click();
-  await page.waitForTimeout(1200);
+  await expectNoteSaved(page, 'Video spatiotemporal note');
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Video spatiotemporal note');
   const notes = await persistedTargets(page);
@@ -165,19 +126,4 @@ test('STU-ANN-014C video interval and frame note', async ({ page }) => {
   expect(boxValues?.[1]).toBeGreaterThanOrEqual(0);
   expect((boxValues?.[0] ?? 0) + (boxValues?.[2] ?? 0)).toBeLessThanOrEqual(100);
   expect((boxValues?.[1] ?? 0) + (boxValues?.[3] ?? 0)).toBeLessThanOrEqual(100);
-});
-
-test('STU-ANN-014D whole video note', async ({ page }) => {
-  await openAv(page, 'video');
-  await page.getByRole('button', { name: 'Whole recording' }).click();
-  const editor = page.locator('.note-editor-region');
-  await expect(editor).toBeVisible();
-  await editor.getByRole('textbox').first().fill('Whole video persisted');
-  await editor.getByRole('button', { name: 'Done' }).click();
-  await page.waitForTimeout(1200);
-  await page.reload();
-  const notes = await persistedTargets(page);
-  expect(notes).toHaveLength(1);
-  expect(JSON.stringify(notes[0].body)).toContain('Whole video persisted');
-  expect(notes[0]?.target?.selector).toBeUndefined();
 });

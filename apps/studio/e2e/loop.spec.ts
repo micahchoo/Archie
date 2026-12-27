@@ -6,9 +6,8 @@ import { join } from "node:path";
 import { trackErrors } from "./track-errors.js";
 
 // Core-loop gate (Archie-c9ac). Drives the REAL Studio App through a real browser to prove the
-// author's central path end-to-end: CREATE a note → it AUTOSAVES to OPFS (survives a reload) →
-// PUBLISH locally → the published ARTIFACT carries the authored note. This is the one place we
-// exercise the create→persist→publish seam against a mounted App + genuine OPFS + a genuine
+// author's central path end-to-end: CREATE a note → PUBLISH locally → the published ARTIFACT carries
+// the authored note. This is the one place we exercise the create→persist→publish seam against a mounted App + genuine OPFS + a genuine
 // zip-download capture — legs the repo's pure-module vitest posture (no DOM, no OPFS, no download
 // sink) structurally cannot reach.
 //
@@ -21,11 +20,10 @@ import { trackErrors } from "./track-errors.js";
 //                synthetic draw on a WebGL surface is inherently flaky. The whole-object tool is the
 //                same createNote seam a box/outline draw lands on (App.svelte), minus the
 //                non-deterministic gesture — determinism over breadth, per the ticket.
-//   ✔ autosave — proven by RELOAD PERSISTENCE (the strongest proof): the note is read back from OPFS
-//                after a full page reload, on a SAVED exhibit. Seed exhibits are templates that never
-//                bind an OPFS annotation dir (exhibit-session.svelte.ts — save() early-returns on a
-//                template), so the suite first forks one via "Keep a copy" (App.svelte keepCopy)
-//                into a user-owned exhibit that persists.
+//   ✘ autosave — that a note survives a reload is proven in user-stories-annotations.spec.ts
+//                (STU-ANN-003/004) and undo-actions.spec.ts. Seed exhibits are templates that never bind an
+//                OPFS annotation dir (exhibit-session.svelte.ts), so this test first forks one via "Keep a
+//                copy" (App.svelte keepCopy) into a user-owned exhibit that persists.
 //   ✔ publish  — the in-browser .zip destination (Publish.svelte's one-flow chooser → ondownload=
 //                publish-flows `download`). It flushes the exhibit and builds the site projection
 //                into a .archie.zip via the SAME libraryToZipFs projection every sink uses (STATIC_PAGE_OPTS
@@ -62,10 +60,6 @@ const marker = (page: Page) => ({
   // (`.note-editor-region#note-editor-<logicalId>`); the Comment field is its FIRST textbox
   // (NoteEditor.svelte:92, before Tags/Reading) — role + structural scope, no brittle text match.
   commentBox: page.locator(".note-editor-region").getByRole("textbox").first(),
-  // "← Overview" (App.svelte backToOverview) — leaving the editor runs an awaited save() that
-  // flushes the current exhibit's edits to OPFS synchronously (exhibit-session.svelte.ts save()).
-  overviewBack: page.getByRole("button", { name: "Overview", exact: true }),
-  overviewGroup: page.getByRole("group", { name: "Overview mode" }),
 });
 
 const hashOf = (page: Page) => page.evaluate(() => location.hash);
@@ -113,9 +107,8 @@ async function forkToSavedEditor(page: Page) {
 }
 
 // Author a whole-object note and type `body` into it (committed on blur). Leaves the note present in
-// the live session + notes list; PERSISTENCE (the debounced OPFS write) is forced explicitly by each
-// caller — via the "← Overview" flush (reload test) or the publish flush (publish test) — so nothing
-// here depends on the 800ms debounce firing.
+// the live session + notes list; the publish flush writes it, so nothing here depends on the 800ms
+// debounce firing.
 async function authorNote(page: Page, body: string) {
   const m = marker(page);
   await m.wholeImageTool.click();
@@ -126,35 +119,12 @@ async function authorNote(page: Page, body: string) {
   await expect(m.notesList).toContainText(body);
 }
 
-test.describe("Studio core loop: create → autosave → publish (Archie-c9ac)", () => {
+test.describe("Studio core loop: create → publish (Archie-c9ac)", () => {
   test.beforeEach(async ({ page }) => {
     await installInit(page);
   });
 
-  test("1. authored note autosaves to OPFS and survives a full reload", async ({ page }) => {
-    const errs = trackErrors(page, CANVAS_LOAD_NOISE);
-    const body = `E2E autosave note ${crypto.randomUUID()}`;
-
-    await bootClean(page);
-    await forkToSavedEditor(page);
-    await authorNote(page, body);
-
-    // Leave the editor: backToOverview runs an awaited save() that flushes the note to OPFS. Once the
-    // overview screen is shown, the write has committed — a deterministic persist point, no sleep.
-    await marker(page).overviewBack.click();
-    await expect(marker(page).overviewGroup).toBeVisible();
-
-    // The reload is the proof: the note comes back only if it was persisted to OPFS.
-    await page.reload();
-    await goHash(page, editorHash(COPY_SLUG));
-    await expect(marker(page).editorNav).toBeVisible();
-    await expect(marker(page).notesList).toContainText(body);
-
-    expect(errs.pageErrors, `uncaught errors: ${errs.pageErrors.join(" | ")}`).toEqual([]);
-    expect(errs.consoleErrors, `console errors: ${errs.consoleErrors.join(" | ")}`).toEqual([]);
-  });
-
-  test("2. local publish carries the authored note into the published .archie.zip", async ({ page }) => {
+  test("local publish carries the authored note into the published .archie.zip", async ({ page }) => {
     const errs = trackErrors(page, CANVAS_LOAD_NOISE);
     const body = `E2E publish note ${crypto.randomUUID()}`;
 
@@ -191,8 +161,8 @@ test.describe("Studio core loop: create → autosave → publish (Archie-c9ac)",
     expect(zipPath).toBeTruthy();
     // HANDOFF: apps/viewer/e2e/flow014-exported.spec.ts (FLOW-014) opens this exact file. CI therefore
     // runs that Viewer test in the e2e-studio job, after this suite (.github/workflows/checks.yml).
-    // Change the path in both specs, and keep the two in one job.
-    await download.saveAs("/tmp/archie-flow014-exported.archie.zip");
+    // Change the default path in both specs, and keep the two in one job.
+    await download.saveAs(process.env.ARCHIE_FLOW014_ZIP || join(tmpdir(), "archie-flow014-exported.archie.zip")); // FLOW-014 in the Viewer opens it
     await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zipPath!);
     await expect(page.getByRole("button", { name: /Rosettes/ }).first()).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press("Escape");

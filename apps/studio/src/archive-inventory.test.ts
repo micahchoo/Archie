@@ -4,8 +4,7 @@ import { probeArchive, type ProbedFile } from "./archive-probe.js";
 // The library → probe-input pass (Archie-c367), and the measurement that decided its shape.
 //
 // PROBE COST, measured 2026-07-27 on this machine over a synthetic 10,000-entry inventory, three runs
-// each (the harness is `probeArchive cost` below, which asserts an order of magnitude rather than a
-// wall-clock so it is not a machine-dependent gate):
+// each (`probeArchive cost` below counts the work, not the time, so it does not depend on the machine):
 //
 //   10,000 sampled 6000 px images (tiles at archival, 5.96 M published files) → 23.1 / 15.1 / 13.6 ms
 //   10,000 sampled 2000 px images (no tiling)                                 → 10.1 /  4.9 /  5.1 ms
@@ -114,19 +113,18 @@ describe("libraryInventory", () => {
 });
 
 describe("probeArchive cost", () => {
-  it("is one frame's work at 10,000 entries, not a freeze", () => {
-    // The bound is deliberately loose (200 ms against a measured 13–23 ms) — this is a canary for an
-    // accidental quadratic in the probe, not a wall-clock gate on someone else's laptop. Recording the
-    // measured figures in this file's header is what makes the number meaningful; this only catches a
-    // change of ORDER.
-    const files: ProbedFile[] = Array.from({ length: 10_000 }, (_, i) => ({
-      name: `scan-${i}.tif`, relativePath: `masters/scan-${i}.tif`, type: "image/tiff",
-      bytes: 76_000_000, width: 6000, height: 8000,
-    }));
-    const t0 = performance.now();
-    const probe = probeArchive(files, { exhibitCount: 10 });
-    const elapsed = performance.now() - t0;
-    expect(probe.folder.images).toBe(10_000);
-    expect(elapsed).toBeLessThan(200);
+  it("reads each file a fixed number of times, however many files there are", () => {
+    // A canary for an accidental quadratic: the figures in this file's header hold only while the work
+    // grows with the number of files.
+    const reads = (count: number) => {
+      let n = 0;
+      const files = Array.from({ length: count }, (_, i): ProbedFile => new Proxy({
+        name: `scan-${i}.tif`, relativePath: `masters/scan-${i}.tif`, type: "image/tiff",
+        bytes: 76_000_000, width: 6000, height: 8000,
+      }, { get: (file, key) => { n++; return Reflect.get(file, key); } }));
+      expect(probeArchive(files, { exhibitCount: 10 }).folder.images).toBe(count);
+      return n / count;
+    };
+    expect(reads(2000)).toBeCloseTo(reads(200), 0);
   });
 });
