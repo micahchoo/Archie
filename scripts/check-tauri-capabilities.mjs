@@ -12,7 +12,7 @@
 //
 // Thin by design — all logic lives in scripts/lib/tauri-capabilities.mjs so it is unit-testable
 // without a build, a browser, or a Tauri toolchain (scripts/lib/tauri-capabilities.test.mjs, run by
-// CI's `unit-scripts` job). This file only resolves paths, prints, and sets the exit code.
+// CI's `unit` job). This file only resolves paths, prints, and sets the exit code.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { auditCapabilities, formatReport, auditScope, formatScopeReport, auditDeploy, formatDeployReport } from "./lib/tauri-capabilities.mjs";

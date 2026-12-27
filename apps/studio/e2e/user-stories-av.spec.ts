@@ -1,9 +1,17 @@
 import { test, expect } from '@playwright/test';
-import { writeFileSync, mkdtempSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { copyFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { persistedTargets } from './persisted-targets.js';
 import { makeWav } from './wav.js';
+
+// Two seconds of black with silence, H.264 and AAC. Committed, so that no machine needs ffmpeg to run this.
+// Made with ffmpeg 8.0.1:
+//   ffmpeg -f lavfi -i color=c=black:s=320x240:d=2 -f lavfi -i anullsrc=r=8000:cl=mono \
+//     -t 2 -c:v libx264 -pix_fmt yuv420p -c:a aac black-2s.mp4
+// Not in fixtures/: import-baseline.spec.ts imports that whole folder as one with no media in it.
+// `-t`, not `-shortest`: the silence never ends, and `-shortest` cuts it anywhere from 2 to 4 s.
+const VIDEO_CLIP = fileURLToPath(new URL('./media/black-2s.mp4', import.meta.url));
 
 function seconds(value: string): number {
   const [minutes, sec] = value.split(':').map(Number);
@@ -14,8 +22,7 @@ async function openAv(page: import('@playwright/test').Page, kind: 'audio' | 'vi
   const fixtureDir = mkdtempSync(`${tmpdir()}/archie-av-${kind}-`);
   const wavPath = `${fixtureDir}/clip.wav`;
   if (kind === 'audio') writeFileSync(wavPath, makeWav(32_000));
-  // `-t`, not `-shortest`: the silence never ends, and `-shortest` cuts it anywhere from 2 to 4 s.
-  else execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=320x240:d=2', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', `${fixtureDir}/clip.mp4`]);
+  else copyFileSync(VIDEO_CLIP, `${fixtureDir}/clip.mp4`);
   await page.goto('/studio/');
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
   await page.getByText('From a media folder', { exact: true }).click();

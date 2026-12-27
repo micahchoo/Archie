@@ -14,7 +14,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  typecheck:
+  # FOUR JOBS, NOT ONE PER CHECK. The account runs 20 jobs at a time, shared with other repositories. With
+  # 12 jobs a run often waited longer for its last runner than its longest job took, and each small job
+  # spent 12-17 s on checkout and install before its few seconds of work.
+  #
+  # A FAILED STEP DOES NOT HIDE THE NEXT ONE. By default a failed step skips the rest of its job, so one
+  # type error would hide a failed test. Each check here has `if: !cancelled()` and names only the steps
+  # it cannot run without. The job still ends red when any step failed.
+
+  # Every check that needs no browser and no app build.
+  unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,31 +39,21 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
+        id: install
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck every package
-        run: pnpm typecheck
-
-  # scripts/lib's unit suite (Archie-b975 capture gate: evaluateCaptureGate) — node's built-in test
-  # runner over plain node:test/node:assert, no third-party deps. It existed since Archie-b975 but
-  # no workflow ever invoked it (Archie-5478); it's its own job, not folded into `test` (which is
-  # `pnpm -r test`, workspace packages only — scripts/ isn't a workspace package), and skips
-  # pnpm/install entirely (no deps to install) so it stays the fastest job in this file.
-  unit-scripts:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
+      # scripts/lib's unit suite (Archie-b975 capture gate: evaluateCaptureGate) — node's built-in test
+      # runner over plain node:test/node:assert. `pnpm test` below does not reach it: that is
+      # `pnpm -r test`, workspace packages only, and scripts/ isn't one. No workflow ran it until
+      # Archie-5478. It and the capability check use no dependency, so a failed install does not skip them.
+      #
       # `node --test` on a glob that matches nothing reports "tests 0" and exits 0 — measured
       # 2026-07-26. So a rename of scripts/lib/, or a test file moving out of it, would turn this
       # job green while it covered nothing, and the job name would still read as enforcement. Assert
       # the glob matched before running it; the floor is DERIVED (>0 files found), not a stored count
       # that a future patch could quietly lower — see .claude/rules/post-review-fixes-are-unreviewed.md.
       - name: scripts/lib unit suite
+        if: ${{ !cancelled() }}
         run: |
           shopt -s nullglob
           files=(scripts/lib/*.test.mjs)
@@ -70,76 +69,52 @@ jobs:
       # or build can see it (fs/tauri.test.ts runs over node:fs, which has no permission system), so
       # this structural check is the only cheap gate for the class. Bare node, no toolchain needed.
       - name: desktop capability manifest covers the fs bridge
+        if: ${{ !cancelled() }}
         run: node scripts/check-tauri-capabilities.mjs
 
+      # THE COMMITTED EMBED. Before any step that could build it: `sync-dist` would make the two copies
+      # equal. These two gates were written, documented (ADR-0019 + README's maintainer TIP) and then run
+      # by NOTHING for a while. They are deliberately scoped to what they prove, and neither asserts dist
+      # is rebuilt from current source: this repo's cadence is periodic batch catch-up (only 2 of 11
+      # archie-viewer src commits ever carried dist), so a rebuild-and-diff gate would have failed 9 of 11
+      # historical commits. Freshness belongs at the release boundary (release-artifact.yml), not here.
+      #
+      # Root dist/ is a mirror of packages/archie-viewer/dist/ that exists only so jsDelivr's /gh/
+      # serving resolves at the repo root. ADR-0019's amendment warns it "can silently diverge".
+      # Reliable in CI specifically because a fresh checkout has no untracked build output —
+      # --check diffs working-tree listings, and .gitignore's bare `dist/` hides local strays.
+      - name: Root dist/ mirrors the package dist/
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm sync-dist:check
 
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+      # Size ratchet on the embeddable bundle. Builds to a temp dir, so it does not touch the
+      # committed artifact.
+      - name: Embed bundle size ratchet
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --filter @render/archie-viewer bundle:check
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
+      # Same discipline as the root ratchet: the embed's eagerGzKB baseline must come out
+      # of the check above byte-identical — the c314 incident was this file silently rewritten.
+      - name: Embed baseline untouched
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: git diff --exit-code packages/archie-viewer/bundle-size.json
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run every package's test suite
-        # Per-package vitest (root vitest binary fails rune tests — never invoke it directly).
-        run: pnpm test
-
-  astro-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Typecheck every package
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm typecheck
 
       - name: astro check (apps/viewer)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm --filter @archie/viewer run check
 
-  svelte-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
       - name: svelte-check (apps/studio)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Studio's .svelte type gate (ISSUES.md Issue 12): tsc --noEmit is blind to .svelte files.
-        # Errors fail this job; the ~11 pre-existing a11y WARNINGS do not (no --fail-on-warnings).
+        # Errors fail this step; the ~11 pre-existing a11y WARNINGS do not (no --fail-on-warnings).
         run: pnpm --filter @archie/studio run check
 
       - name: svelte-check (apps/viewer)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # The viewer's 23 Svelte islands had NO type gate: `astro check` diagnoses .astro files only
         # (measured 2026-07-20, .claude/rules/two-typescript-compilers.md — a planted undefined
         # identifier in an island passed astro check AND tsc at 0 errors). Baseline was burned to
@@ -147,104 +122,18 @@ jobs:
         # converted to declared intent via svelte-ignore), so warnings gate too.
         run: pnpm --filter @archie/viewer run check:svelte
 
-  gh-pages-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+      - name: Run every package's test suite
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # Per-package vitest (root vitest binary fails rune tests — never invoke it directly).
+        run: pnpm test
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build Studio + Viewer (verification only — deploy.yml owns the real deploy build)
-        run: bash scripts/build-gh-pages.sh
-
-      # Root bundle ratchet (Archie-9925): scripts/bundle-size.mjs --check against
-      # docs/bundle-size.json. Lives HERE because this is the one per-PR job where both app
-      # dists already exist (the build step above); the fast unit jobs never build, and the
-      # archie-viewer-artifact job ratchets the EMBED bundle — a separate artifact with its
-      # own baseline. Growth > max(10%, 10KB) gz over the committed baseline fails; refresh
-      # deliberately with `pnpm bundle:baseline` after `pnpm build`.
-      - name: App bundle size ratchet
-        run: pnpm bundle:check
-
-      # A --check must not leave its own baseline modified (a gate's reference point must
-      # not be writable by the thing it gates — .claude/rules/post-review-fixes-are-unreviewed.md).
-      # This also catches a hand-edited baseline riding in a PR: the ratchet compares against
-      # the committed file, so a quiet baseline bump is invisible to it — but not to this diff.
-      - name: Baseline untouched by the check
-        run: git diff --exit-code docs/bundle-size.json
-
-      # Accessibility ratchet (Archie-ea57): axe-core, WCAG 2.1 A+AA, over the COMMITTED published
-      # static pages — the artifact a no-JS reader, a crawler and a depositing institution actually
-      # get. Same discipline as the bundle budgets: baseline in scripts/a11y-baseline.json, per-page
-      # so one page improving cannot mask another regressing, refreshed only via `pnpm a11y:baseline`
-      # in its own commit. Baseline is currently ZERO — the 676 nodes the first run found were two
-      # failing colour tokens, fixed rather than enshrined. `best-practice` rules are excluded on
-      # purpose: they are advice, not a standard, and a gate that fails for unagreed reasons gets
-      # switched off instead of fixed.
-      - name: Accessibility ratchet (published pages)
-        run: pnpm a11y:check
-
-  # Both gates below were written, documented (ADR-0019 + README's maintainer TIP) and then run by
-  # NOTHING — no workflow referenced them until now. They are deliberately scoped to what they
-  # actually prove, and neither asserts dist is rebuilt from current source: this repo's cadence is
-  # periodic batch catch-up (only 2 of 11 archie-viewer src commits ever carried dist), so a
-  # rebuild-and-diff gate would have failed 9 of 11 historical commits. Freshness belongs at the
-  # release boundary, not here.
-  archie-viewer-artifact:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      # Root dist/ is a mirror of packages/archie-viewer/dist/ that exists only so jsDelivr's /gh/
-      # serving resolves at the repo root. ADR-0019's amendment warns it "can silently diverge".
-      # Reliable in CI specifically because a fresh checkout has no untracked build output —
-      # --check diffs working-tree listings, and .gitignore's bare `dist/` hides local strays.
-      - name: Root dist/ mirrors the package dist/
-        run: pnpm sync-dist:check
-
-      # Same discipline as the root ratchet: the embed's eagerGzKB baseline must come out
-      # of the job byte-identical — the c314 incident was this file silently rewritten.
-      - name: Embed baseline untouched
-        run: git diff --exit-code packages/archie-viewer/bundle-size.json
-
-      # Size ratchet on the embeddable bundle. Builds to a temp dir, so it does not touch the
-      # committed artifact.
-      - name: Embed bundle size ratchet
-        run: pnpm --filter @render/archie-viewer bundle:check
-
-  # Build the <archie-viewer> bundle from CURRENT SOURCE and drive it in a real browser
-  # (recipes/smoke.mjs against the committed published fixture). This is the only gate that runs the
-  # BUILT EMBED BUNDLE in a real browser (the e2e-studio job drives Studio's dev server, not the embed):
-  # Node's fetch skips the WebIDL receiver brand check, so an unbound-fetch
-  # regression passed every unit suite while the built bundle rendered 0 gallery cards
-  # (bound-fetch-defaults.md, 2026-07-20). Deliberately NOT a freshness gate — it never diffs the
-  # committed dist/ (the repo's cadence is batch catch-up); it asserts source PRODUCES a working
-  # bundle. Dirtying the checkout's dist/ is fine: this job commits nothing.
-  embed-smoke:
+  # Every check that needs a browser or a built app, except the two e2e suites. The order is load-bearing:
+  # each step reads files that a later step replaces.
+  #  - The bundle check reads both dists, so it runs straight after the build.
+  #  - Export fidelity packs the COMMITTED embed (scripts/lib/embed-bundle.ts), so it runs before the embed
+  #    is rebuilt.
+  #  - The embed build replaces packages/archie-viewer/dist and the root dist/, so it is last.
+  browser-gates:
     # Pinned: Playwright 1.60 cannot install Chromium on Ubuntu 26.04, which ubuntu-latest now is.
     runs-on: ubuntu-24.04
     steps:
@@ -261,98 +150,102 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
+        id: install
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright Chromium (+ OS deps)
-        run: pnpm exec playwright install --with-deps chromium
+      # One build for every step below. deploy.yml owns the real deploy build.
+      - name: Build Studio + Viewer, as deployed
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash scripts/build-gh-pages.sh
 
+      # Root bundle ratchet (Archie-9925): scripts/bundle-size.mjs --check against
+      # docs/bundle-size.json. Lives HERE because this is the one job that builds both
+      # app dists (the step above). `unit` ratchets the EMBED bundle, a separate artifact with
+      # its own baseline. Growth > max(10%, 10KB) gz over the committed baseline fails; refresh
+      # deliberately with `pnpm bundle:baseline` after `pnpm build`.
+      - name: App bundle size ratchet
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm bundle:check
+
+      # A --check must not leave its own baseline modified (a gate's reference point must
+      # not be writable by the thing it gates — .claude/rules/post-review-fixes-are-unreviewed.md).
+      # This also catches a hand-edited baseline riding in a PR: the ratchet compares against
+      # the committed file, so a quiet baseline bump is invisible to it — but not to this diff.
+      - name: Baseline untouched by the check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: git diff --exit-code docs/bundle-size.json
+
+      - name: Install Playwright Chromium
+        id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash scripts/install-ci-chromium.sh
+
+      # Accessibility ratchet (Archie-ea57): axe-core, WCAG 2.1 A+AA, over the COMMITTED published
+      # static pages — the artifact a no-JS reader, a crawler and a depositing institution actually
+      # get. Same discipline as the bundle budgets: baseline in scripts/a11y-baseline.json, per-page
+      # so one page improving cannot mask another regressing, refreshed only via `pnpm a11y:baseline`
+      # in its own commit. Baseline is currently ZERO — the 676 nodes the first run found were two
+      # failing colour tokens, fixed rather than enshrined. `best-practice` rules are excluded on
+      # purpose: they are advice, not a standard, and a gate that fails for unagreed reasons gets
+      # switched off instead of fixed.
+      - name: Accessibility ratchet (published pages)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: pnpm a11y:check
+
+      # PERF RATCHETS. This step and the next drive BUILT output in a real browser, because both guard
+      # failures that are invisible to every unit suite:
+      #
+      #  - worker-smoke: the DZI and bake workers fall back SILENTLY (sliceToDziAuto catches, bake-async
+      #    catches and counts). A worker that dies on import does not break the app — it quietly reverts
+      #    to the slow main-thread path while looking healthy, so the measured win simply stops existing.
+      #    vitest cannot see this: it has no Worker, and the bench aliases @render/core to a shim, so it
+      #    never loads the workers' real import graph (the full barrel calls DOMPurify.addHook() at module
+      #    load, in a scope with no document).
+      - name: Shipped workers boot in a browser
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: node scripts/perf/worker-smoke.mjs
+
+      #  - reader payload: the viewer had no equivalent of the embed's bundle:check ratchet, which is
+      #    exactly how an exhibit route drifted to 1149 KB (302 KB gz) of eager canvas engine unnoticed
+      #    while the embed's own regression was caught. Budgets live in scripts/perf/reader-budget.json.
+      #    Raise one only in the commit that legitimately grows the payload; widening it to turn a red run
+      #    green is the regression, not the fix.
+      #
+      #    READER_BASE is the base path that build-gh-pages.sh gives the Viewer.
+      - name: Reader arrival payload within budget
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
+        env:
+          READER_BASE: /Archie/viewer/
+        run: node scripts/perf/readerrun.mjs --check
+
+      # EXPORT FIDELITY. Drives the REAL publishLibrary in headless Chromium (real OPFS, real DZI/bake
+      # worker pools) and asserts in Node, over bytes that left the browser: marker present + LAST-written
+      # (ADR-0020), every JSON ref has a file behind it (Archie-19d7), annotation heads in == out, master
+      # bytes identical, .archie.zip byte-equal to the tree, then composes scripts/verify-publish.mjs over
+      # the result. Its workers check is the only PR-blocking assertion that goes red when both pools die
+      # silently (worker-smoke boots them; this asserts they ran inside a real publish). All 9 checks
+      # proven red-green 2026-07-28; 12/12 unchanged runs; ~2s (Archie-027c).
+      - name: Drive the real publish in Chromium and assert the produced tree
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/export-fidelity.mjs
+
+      # Build the <archie-viewer> bundle from CURRENT SOURCE and drive it in a real browser
+      # (recipes/smoke.mjs against the committed published fixture). This is the only gate that runs the
+      # BUILT EMBED BUNDLE in a real browser (e2e-studio drives Studio's dev server, not the embed):
+      # Node's fetch skips the WebIDL receiver brand check, so an unbound-fetch
+      # regression passed every unit suite while the built bundle rendered 0 gallery cards
+      # (bound-fetch-defaults.md, 2026-07-20). Deliberately NOT a freshness gate — it never diffs the
+      # committed dist/ (the repo's cadence is batch catch-up); it asserts source PRODUCES a working
+      # bundle. Dirtying the checkout's dist/ is fine here, at the end of the job.
       - name: Build embed bundle from source and smoke it in Chromium
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: |
           pnpm --filter @render/archie-viewer build
           pnpm sync-dist
           node recipes/smoke.mjs
 
-  # EXPORT FIDELITY. Drives the REAL publishLibrary in headless Chromium (real OPFS, real DZI/bake
-  # worker pools) and asserts in Node, over bytes that left the browser: marker present + LAST-written
-  # (ADR-0020), every JSON ref has a file behind it (Archie-19d7), annotation heads in == out, master
-  # bytes identical, .archie.zip byte-equal to the tree, then composes scripts/verify-publish.mjs over
-  # the result. Its workers check is the only PR-blocking assertion that goes red when both pools die
-  # silently (worker-smoke boots them; this asserts they ran inside a real publish). All 9 checks
-  # proven red-green 2026-07-28; 12/12 unchanged runs; ~2s (Archie-027c).
-  export-fidelity:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright Chromium (+ OS deps)
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Drive the real publish in Chromium and assert the produced tree
-        run: node scripts/export-fidelity.mjs
-
-  # PERF RATCHETS. Both drive BUILT output in a real browser, because both guard failures that are
-  # invisible to every unit suite:
-  #
-  #  - worker-smoke: the DZI and bake workers fall back SILENTLY (sliceToDziAuto catches, bake-async
-  #    catches and counts). A worker that dies on import does not break the app — it quietly reverts
-  #    to the slow main-thread path while looking healthy, so the measured win simply stops existing.
-  #    vitest cannot see this: it has no Worker, and the bench aliases @render/core to a shim, so it
-  #    never loads the workers' real import graph (the full barrel calls DOMPurify.addHook() at module
-  #    load, in a scope with no document).
-  #
-  #  - reader payload: the viewer had no equivalent of the embed's bundle:check ratchet, which is
-  #    exactly how an exhibit route drifted to 1149 KB (302 KB gz) of eager canvas engine unnoticed
-  #    while the embed's own regression was caught. Budgets live in scripts/perf/reader-budget.json.
-  #    Raise one only in the commit that legitimately grows the payload; widening it to turn a red run
-  #    green is the regression, not the fix.
-  perf-ratchets:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright Chromium (+ OS deps)
-        run: pnpm exec playwright install --with-deps chromium
-
-      # Both gates read dist/, so build first. Studio's dist carries the workers; the viewer's carries
-      # the reader payload.
-      - name: Build studio + viewer
-        run: |
-          pnpm --filter @archie/studio run build
-          pnpm --filter @archie/viewer run build
-
-      - name: Shipped workers boot in a browser
-        run: node scripts/perf/worker-smoke.mjs
-
-      - name: Reader arrival payload within budget
-        run: node scripts/perf/readerrun.mjs --check
-
-  # BROWSER GATES, one job per app. They were one job that ran the Studio suite and then the Viewer
+  # END-TO-END SUITES, one job per app. They were one job that ran the Studio suite and then the Viewer
   # suite, so every PR waited for the sum of the two (520s, 2026-12-25). Each suite brings its own
   # server via Playwright's `webServer`, on a dedicated port, so neither collides with a running
   # `pnpm dev`.
@@ -382,14 +275,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The video specs make their sample clip with ffmpeg, and the runner image does not ship it.
-      # Before the browser install, so that a failure here also skips the FLOW-014 step below.
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-
-      - name: Install Playwright Chromium (+ OS deps)
+      - name: Install Playwright Chromium
         id: browser
-        run: pnpm exec playwright install --with-deps chromium
+        run: bash scripts/install-ci-chromium.sh
 
       - name: Studio navigation e2e
         run: pnpm --filter @archie/studio run e2e
@@ -438,8 +326,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright Chromium (+ OS deps)
-        run: pnpm exec playwright install --with-deps chromium
+      - name: Install Playwright Chromium
+        run: bash scripts/install-ci-chromium.sh
 
       # Everything except FLOW-014, which e2e-studio runs because it needs Studio's zip.
       - name: Viewer e2e

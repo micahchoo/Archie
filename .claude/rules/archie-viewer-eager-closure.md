@@ -67,7 +67,7 @@ that only runs past the boundary in a module past the boundary (`annotationsFor`
 `node build.mjs` used to rewrite `bundle-size.json` as a side effect of building — and **`pnpm build`
 at the repo root reaches this package's build**, so the most ordinary command in the repo relicensed
 the baseline whether or not you touched the embed (the build is mandatory in its own right: `dist/`
-is a committed, CI-enforced artifact — `pnpm sync-dist:check`, `checks.yml:196`). Proven
+is a committed, CI-enforced artifact — `pnpm sync-dist:check`, `checks.yml`, job `unit`). Proven
 red-green-red with the exact leak above: **FAIL** at Δ+231.6KB → one plain build silently rewrote
 the baseline → same leak, same command, **ok** at Δ+0 — with the allowance grown from +10.0 to
 +27.1KB, since it is `max(10%, 10KB)` of a now-inflated base. `--check` was never the hole (it exits
