@@ -653,7 +653,7 @@
   async function removeExhibitsById(slugs: string[]) {
     await teardownAndRemoveExhibits(
       {
-        currentSlug: vs.currentSlug,
+        currentSlug: sess.openSlug ?? vs.currentSlug,
         forgetCurrentSession: () => sess.forgetCurrent(),
         forgetStructure: (slug) => structure.forget(slug),
         clearStructure: clearExhibitStructure,
@@ -1784,7 +1784,7 @@
     });
   }
   // Load EVERY exhibit's annotation log for publish, keyed by exhibit id (publishLibrary's getLog):
-  // the current exhibit uses the live session (freshest, incl. unsaved); others load from their dir.
+  // the open exhibit uses the live session (freshest, incl. unsaved); others load from their dir.
   // `forPublish` gates the torn-store warns (Archie-a690): publish ships what reads, and each
   // collapse must be loud there — but this loader also feeds citation building, which stays silent.
   // Annotation-side torn-store findings from the LAST forPublish loadAllLogs run — read by the publish
@@ -1795,7 +1795,8 @@
     const map: Record<string, AnnotationLog> = {};
     const corruption: CorruptLogFinding[] = [];
     for (const ex of lib.meta.exhibits) {
-      const s = ex.slug === vs.currentSlug ? sess.session : await openExhibitAnnotationsDir(ex.slug).then((dir) => (dir ? AnnotationSession.load(dir, author) : null));
+      // Not simply vs.currentSlug: that names the next exhibit while the session still holds the last one.
+      const s = ex.slug === (sess.openSlug === undefined ? vs.currentSlug : sess.openSlug) ? sess.session : await openExhibitAnnotationsDir(ex.slug).then((dir) => (dir ? AnnotationSession.load(dir, author) : null));
       map[ex.id] = s?.entries ?? [];
       if (forPublish && s) {
         const finding = warnAnnotationPublishCorruption(ex.slug, s.entries.length, s.loadCorruption);
@@ -1841,7 +1842,7 @@
     // its "refresh after a bulk note import" contract without a second invalidation idiom.
     bump: resync,
     cancelPendingSave: () => sess.cancelPendingSave(),
-    finishReplace: () => { structure.reset(); vs.currentSlug = lib.meta.exhibits[0]!.slug; vs.view = "library"; pendingNotes = []; void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); }, // destructive replace wipes the old project's pending sidecar + the structure session's cached logs (the merged/imported logs are on disk — Archie-2a9a)
+    finishReplace: () => { sess.forgetCurrent(); structure.reset(); vs.currentSlug = lib.meta.exhibits[0]!.slug; vs.view = "library"; pendingNotes = []; void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); }, // destructive replace wipes the old project's pending sidecar + the structure session's cached logs (the merged/imported logs are on disk — Archie-2a9a)
     confirmReplace: (msg) => window.confirm(msg),
     alert: (msg) => window.alert(msg),
     // Desktop only (Archie-fada): the dimension probe pulls remote image bytes through Tauri's native http
