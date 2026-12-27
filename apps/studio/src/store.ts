@@ -282,15 +282,20 @@ export {
 
 /**
  * Remove an exhibit's `{sub}` dir through the resident seam (folder on desktop, OPFS on web). No-op if
- * nothing is stored (absent dir chain / no store).
+ * nothing is stored (absent dir chain / no store). Any other failure rejects: every page in the directory
+ * is read back, so one that stays behind returns in the next exhibit with this slug. A browser refuses to
+ * remove a file that a save has open, so that refusal is tried again while the save ends.
  */
-async function removeExhibitSubdir(slug: string, sub: string): Promise<void> {
+async function removeExhibitSubdir(slug: string, sub: string, tries = 40): Promise<void> {
   try {
     const project = await residentProjectDir(false);
     if (!project) return;
     await (await exhibitDir(project, slug, false)).remove(sub);
-  } catch {
-    // no store / absent dir chain — nothing to clear
+  } catch (e) {
+    if (isNotFound(e)) return;
+    if (tries <= 1 || !(e instanceof DOMException) || e.name !== "NoModificationAllowedError") throw e;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await removeExhibitSubdir(slug, sub, tries - 1);
   }
 }
 

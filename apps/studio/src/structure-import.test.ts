@@ -41,7 +41,7 @@ function divergedLogs(): { base: SectionLog; local: SectionLog; incoming: Sectio
 async function incomingExhibitDir(log: SectionLog): Promise<FsDirectory> {
   const src = new MemoryFilesystem();
   const exDir = await (await src.root()).getDirectory(EX, { create: true });
-  await writeStructure(await exDir.getDirectory("structure", { create: true }), log);
+  await writeStructure(await exDir.getDirectory("structure", { create: true }), "published", log);
   return exDir;
 }
 
@@ -49,7 +49,7 @@ async function incomingExhibitDir(log: SectionLog): Promise<FsDirectory> {
 async function localStructDir(log?: SectionLog): Promise<FsDirectory> {
   const fs = new MemoryFilesystem();
   const dir = await (await fs.root()).getDirectory("structure", { create: true });
-  if (log) await writeStructure(dir, log);
+  if (log) await writeStructure(dir, "working", log);
   return dir;
 }
 
@@ -69,7 +69,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
 
     expect(res.action).toBe("merged");
     expect(res.corruptIncoming).toEqual([]);
-    const reloaded = (await readStructureReport(dir, exId)).log;
+    const reloaded = (await readStructureReport(dir, "working", exId)).log;
     // Shared history deduped by rev: base + the two diverged edits, nothing else.
     expect(reloaded.length).toBe(3);
     expect(new Set(reloaded.map((r) => r.rev))).toEqual(new Set([...local, ...incoming].map((r) => r.rev)));
@@ -105,7 +105,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
     expect(res.action).toBe("merged");
     expect(res.corruptIncoming.length).toBe(1);
     expect(res.corruptIncoming[0]!.localId).toBe("s1");
-    const reloaded = (await readStructureReport(dir, exId)).log;
+    const reloaded = (await readStructureReport(dir, "working", exId)).log;
     // Local s1 history survived whole (2 revs); the incoming s1 page was skipped, not substituted.
     expect(reloaded.filter((r) => r.logicalId === k1).map((r) => r.rev).sort()).toEqual(local.map((r) => r.rev).sort());
     // The readable incoming section landed.
@@ -117,13 +117,13 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
     const exDir = await incomingExhibitDir(incoming);
     await corruptPage(await exDir.getDirectory("structure"), "s1");
     const dir = await localStructDir(local);
-    const before = (await readStructureReport(dir, exId)).log;
+    const before = (await readStructureReport(dir, "working", exId)).log;
 
     const res = await mergeImportedStructure(exDir, EX, async () => dir);
 
     expect(res.action).toBe("none");
     expect(res.corruptIncoming.length).toBe(1);
-    expect((await readStructureReport(dir, exId)).log).toEqual(before); // local intact
+    expect((await readStructureReport(dir, "working", exId)).log).toEqual(before); // local intact
   });
 
   it("import into an exhibit with NO local log: the incoming history lands whole", async () => {
@@ -132,7 +132,7 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
     const res = await mergeImportedStructure(await incomingExhibitDir(incoming), EX, async () => dir);
 
     expect(res.action).toBe("merged");
-    const reloaded = (await readStructureReport(dir, exId)).log;
+    const reloaded = (await readStructureReport(dir, "working", exId)).log;
     expect(new Set(reloaded.map((r) => r.rev))).toEqual(new Set(incoming.map((r) => r.rev)));
     expect(headsOf(reloaded, k1).length).toBe(1); // nothing to conflict with
   });
@@ -147,14 +147,14 @@ describe("mergeImportedStructure — the one-contract merge (Archie-2a9a deliver
     const { local, incoming } = divergedLogs();
     const dir = await localStructDir(local);
     await corruptPage(dir, "s1"); // the local store is now torn
-    const indexBefore = new TextDecoder().decode(await (await (await dir.getDirectory("history")).getFile("index.json")).readable());
+    const pageBefore = new TextDecoder().decode(await (await (await dir.getDirectory("history")).getFile("s1.json")).readable());
 
     const res = await mergeImportedStructure(await incomingExhibitDir(incoming), EX, async () => dir);
 
     expect(res.action).toBe("local-torn");
-    const indexAfter = new TextDecoder().decode(await (await (await dir.getDirectory("history")).getFile("index.json")).readable());
-    expect(indexAfter).toBe(indexBefore); // nothing rewritten — the unreadable page is not orphaned
-    expect((await readStructureReport(dir, exId)).corrupt.length).toBe(1); // still surfaced as torn, not empty
+    const pageAfter = new TextDecoder().decode(await (await (await dir.getDirectory("history")).getFile("s1.json")).readable());
+    expect(pageAfter).toBe(pageBefore); // nothing rewritten — the unreadable page is not orphaned
+    expect((await readStructureReport(dir, "working", exId)).corrupt.length).toBe(1); // still surfaced as torn, not empty
   });
 });
 
@@ -196,7 +196,7 @@ describe("migrateSectionLogIds — incoming-log migration (ADR-0026 trigger 3)",
     );
 
     expect(res.action).toBe("merged");
-    const merged = (await readStructureReport(dir, exId)).log;
+    const merged = (await readStructureReport(dir, "working", exId)).log;
     // Determinism: the migrated incoming base composes to the SAME id as the local base, so the shared
     // root dedups by rev to ONE record; the two diverged edits stay as plural heads.
     expect(headsOf(merged, k1).length).toBe(2);

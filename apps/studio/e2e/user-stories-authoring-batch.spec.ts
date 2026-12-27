@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { drawBox } from './draw-box.js';
-import { CORE_URL } from './persisted-targets.js';
+import { CORE_URL, persistedTargets } from './persisted-targets.js';
 import { openLocalArticle } from './local-article.js';
 
 async function createWholeNote(page: import('@playwright/test').Page, comment: string) {
@@ -31,7 +31,7 @@ test('STU-ANN-006 convert whole note to region mode', async ({ page }) => {
   await expect(converted).toBeVisible({ timeout: 8000 });
   await expect(converted).toContainText('A region of this object');
   const convertedComment = await converted.getByRole('textbox').first().inputValue();
-  await page.waitForTimeout(1200);
+  await expect.poll(async () => JSON.stringify(await persistedTargets(page)), { timeout: 15000 }).toContain('xywh=');
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toBeVisible({ timeout: 10000 });
   await page.getByLabel('Notes inspector').getByRole('button', { name: convertedComment }).click();

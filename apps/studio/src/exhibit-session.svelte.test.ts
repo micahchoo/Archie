@@ -92,7 +92,7 @@ describe("exhibit-session — open() baseline (session/annDir/storeReady land to
     const id = s.session.createNote({ target: TARGET });
     s.markDirty();
     await s.save("A");
-    const report = await readAnnotationsReport(dirA);
+    const report = await readAnnotationsReport(dirA, "working");
     expect(report.log.some((r) => r.logicalId === id)).toBe(true);
   });
 
@@ -163,7 +163,7 @@ describe("exhibit-session — open() is atomic: no reader ever observes a mixed 
     const id = s.session.createNote({ target: TARGET });
     s.markDirty();
     await s.save("B");
-    const reportB = await readAnnotationsReport(dirB);
+    const reportB = await readAnnotationsReport(dirB, "working");
     expect(reportB.log.some((r) => r.logicalId === id)).toBe(true); // the NEW annDir is really dirB
   });
 
@@ -179,9 +179,9 @@ describe("exhibit-session — open() is atomic: no reader ever observes a mixed 
 
     await s.open("A", { slug: "B", resolveAssets: async () => {} }); // opening B must flush A first
 
-    const reportA = await readAnnotationsReport(dirA);
+    const reportA = await readAnnotationsReport(dirA, "working");
     expect(reportA.log.some((r) => r.logicalId === id)).toBe(true); // landed in A's dir
-    const reportB = await readAnnotationsReport(dirB);
+    const reportB = await readAnnotationsReport(dirB, "working");
     expect(reportB.log.some((r) => r.logicalId === id)).toBe(false); // never touched B's dir
   });
 });
@@ -260,7 +260,7 @@ describe("exhibit-session — open() failing midway leaves the OLD coherent trip
     const id = s.session.createNote({ target: TARGET });
     s.markDirty();
     await s.save("A");
-    const report = await readAnnotationsReport(dirA);
+    const report = await readAnnotationsReport(dirA, "working");
     expect(report.log.some((r) => r.logicalId === id)).toBe(true);
   });
 
@@ -299,7 +299,7 @@ describe("parkPending — the page may be closing", () => {
       s.scheduleSave("A");
       return id;
     };
-    const stored = async () => (await readAnnotationsReport(dir)).log.map((r) => r.logicalId);
+    const stored = async () => (await readAnnotationsReport(dir, "working")).log.map((r) => r.logicalId);
     const restart = () => restoreParkedNotes("A", dir, () => alice, "/");
     return { s, dir, edit, stored, restart };
   }
@@ -380,13 +380,28 @@ describe("parkPending — the page may be closing", () => {
     await opening;
   });
 
+  it("restores a note whose own page was created and never filled", async () => {
+    const { s, dir, edit, stored, restart } = await opened();
+    const old = edit();
+    await s.save("A");
+    const cut = edit();
+    s.parkPending();
+    s.cancelPendingSave();
+    // The browser creates the file before it fills it. The page closed in between.
+    await (await (await (await dir.getDirectory("history")).getFile(`${cut}.json`, { create: true })).writable()).close();
+    expect(await stored()).toEqual([old]);
+    await restart();
+    expect((await stored()).sort()).toEqual([old, cut].sort());
+    expect(hasParkedNotes("A")).toBe(false);
+  });
+
   it("leaves a damaged store alone and keeps the notes parked", async () => {
     const { s, dir, edit, stored, restart } = await opened();
     edit(); edit();
     await s.save("A");
     const history = await dir.getDirectory("history");
     let page = "";
-    for await (const e of history.entries()) if (e.name !== "index.json") page = e.name;
+    for await (const e of history.entries()) page = e.name;
     const w = await (await history.getFile(page)).writable();
     await w.write("{ torn");
     await w.close();

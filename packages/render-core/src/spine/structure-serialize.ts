@@ -4,7 +4,7 @@
 // annotation — no WADM page, no citation-id grammar, no `archie:` extension keys — so both
 // directions fit here and the round-trip sentinels sit side by side). Page shape mirrors the
 // annotation history sidecar: one page per section holding the FULL version chain, plus an
-// index mapping id → page url (persist writes the index LAST — it is the commit point).
+// index mapping id → page url (a published tree gets the index, written LAST; the working store does not).
 //
 // IDENTITY BRIDGING (probe ledger sharp edge 4): the log's composed `SectionKey`
 // (`{exhibitId}/{localId}`) is STRIPPED to the local id at this boundary — pages are keyed and

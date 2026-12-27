@@ -62,7 +62,7 @@ async function makeSrcFs(structureLog?: SectionLog): Promise<MemoryFilesystem> {
   const w = await (await exDir.getFile("manifest.json", { create: true })).writable();
   await w.write("{}");
   await w.close();
-  if (structureLog) await writeStructure(await exDir.getDirectory("structure", { create: true }), structureLog);
+  if (structureLog) await writeStructure(await exDir.getDirectory("structure", { create: true }), "published", structureLog);
   return src;
 }
 
@@ -80,14 +80,14 @@ describe("replaceProjectFrom — structure-log merge wiring (Archie-2a9a, ungate
     const { local, incoming } = divergedLogs();
     const localFs = new MemoryFilesystem();
     const dir = await (await localFs.root()).getDirectory("structure", { create: true });
-    await writeStructure(dir, local);
+    await writeStructure(dir, "working", local);
     h.openStruct = async () => dir;
 
     const flows = createIngestFlows(replaceCtx()); // no structureRevlog — the flag field is gone
     await flows.replaceProjectFrom(loadedLib(), await makeSrcFs(incoming));
 
     expect(h.structOpens).toBeGreaterThan(0); // the local structure dir WAS opened, flag or no flag
-    const merged = (await readStructureReport(dir, exId)).log;
+    const merged = (await readStructureReport(dir, "working", exId)).log;
     expect(merged.length).toBe(3); // shared base deduped by rev — the incoming history landed
     expect(headsOf(merged, k1).length).toBe(2); // concurrent edits from the two copies — gated, not auto-resolved
   });
@@ -113,7 +113,7 @@ describe("replaceProjectFrom — structure-log merge wiring (Archie-2a9a, ungate
     const flows = createIngestFlows(replaceCtx());
     await flows.replaceProjectFrom(loadedLib(), await makeSrcFs(incoming));
 
-    const landed = (await readStructureReport(dir!, exId)).log;
+    const landed = (await readStructureReport(dir!, "working", exId)).log;
     expect(new Set(landed.map((r) => r.rev))).toEqual(new Set(incoming.map((r) => r.rev)));
   });
 });

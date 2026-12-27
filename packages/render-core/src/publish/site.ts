@@ -839,7 +839,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     if (opts.getStructure) {
       const structLog = await opts.getStructure(exhibit.id, exhibit.slug);
       if (structLog.length > 0) {
-        await writeStructure(await exDir.getDirectory("structure", { create: true }), structLog);
+        await writeStructure(await exDir.getDirectory("structure", { create: true }), "published", structLog);
       }
     }
 
@@ -1162,7 +1162,7 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
   for (const card of cards) {
     const exDir = await root.getDirectory(card.slug);
     const manifest = await src.get<IIIFManifest>(`${card.slug}/manifest.json`);
-    const annotations = await readAnnotationsReport(await exDir.getDirectory("annotations"));
+    const annotations = await readAnnotationsReport(await exDir.getDirectory("annotations"), "published");
     // Adoption must not replace working data with a silently partial archive. Recovery callers
     // can use the reporting reader on the original filesystem without modifying its bytes.
     if (annotations.corrupt.length > 0) throw new AnnotationsCorruptError(annotations.corrupt, `exhibit "${card.slug}"`);

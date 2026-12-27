@@ -57,7 +57,7 @@ async function seedWorkingStore(log: AnnotationLog): Promise<MemoryFilesystem> {
   await w.write(JSON.stringify(META, null, 2));
   await w.close();
   const ex = await (await project.getDirectory("exhibits", { create: true })).getDirectory(SLUG, { create: true });
-  await writeAnnotations(await ex.getDirectory("annotations", { create: true }), log);
+  await writeAnnotations(await ex.getDirectory("annotations", { create: true }), "working", log);
   const af = await (await ex.getDirectory("assets", { create: true })).getFile(ASSET_NAME, { create: true });
   const aw = await af.writable();
   await aw.write(PNG_BYTES.buffer.slice(0) as ArrayBuffer);

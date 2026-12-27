@@ -180,12 +180,10 @@ export class AnnotationSession {
 
   /** Load a session from a persisted annotations directory (the reload/open path). */
   static async load(annDir: FsDirectory, editor: ClientId | (() => ClientId)): Promise<AnnotationSession> {
-    const { log, corrupt } = await readAnnotationsReport(annDir);
+    const { log, corrupt } = await readAnnotationsReport(annDir, "working");
     const s = new AnnotationSession(editor, log);
     s.loadCorruption = corrupt;
-    // Only mark fully-persisted when EVERY page read cleanly. A partial (corrupt) load must NOT do an
-    // incremental save — that would rewrite an index listing only the survivors, dropping the torn
-    // pages' ids for good (Issue 19). corrupt ⇒ the next save is a full write.
+    // Only mark fully-persisted when EVERY page read cleanly. corrupt ⇒ the next save is a full write.
     s.persistedFully = corrupt.length === 0;
     return s;
   }
@@ -328,7 +326,7 @@ export class AnnotationSession {
       // successful completion must never overwrite that newer full-save requirement.
       this.persistedFully = true;
       try {
-        await writeAnnotations(annDir, log, opts, full ? undefined : snapshot);
+        await writeAnnotations(annDir, "working", log, opts, full ? undefined : snapshot);
       } catch (error) {
         for (const id of snapshot) this.dirty.add(id);
         if (full) this.persistedFully = false;

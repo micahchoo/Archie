@@ -14,7 +14,7 @@ async function tornStore(corruptCount: 0 | 1 | 2) {
   const { log: l1, record: a } = appendNew([], { target, body: { type: "TextualBody", value: "a1" }, lastEditor: alice, now: 1 });
   const { log, record: b } = appendNew(l1, { target, body: { type: "TextualBody", value: "b1" }, lastEditor: alice, now: 2 });
   const root = await new MemoryFilesystem().root();
-  await writeAnnotations(root, log);
+  await writeAnnotations(root, "working", log);
   const hist = await root.getDirectory("history");
   for (const id of [a.logicalId, b.logicalId].slice(0, corruptCount)) {
     const w = await (await hist.getFile(`${id}.json`, { create: true })).writable();

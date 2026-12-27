@@ -231,7 +231,7 @@ export function createPublishFlows(deps: PublishDeps) {
   const makeGetStructure = (collect?: (f: CorruptLogFinding) => void) => async (exhibitId: string, slug: string): Promise<SectionLog> => {
     const dir = await openExhibitStructureDirIfExists(slug);
     if (!dir) return [];
-    const { log, corrupt } = await readStructureReport(dir, asExhibitId(exhibitId));
+    const { log, corrupt } = await readStructureReport(dir, "working", asExhibitId(exhibitId));
     const allCorrupt = corrupt.length > 0 && log.length === 0;
     if (allCorrupt) {
       console.warn(`Publish: exhibit "${slug}" section history was NOT exported — all ${corrupt.length} of its history page(s) are unreadable, so the published library will look as if it never had section history. The local store is untouched; repair it before sharing.`, corrupt);

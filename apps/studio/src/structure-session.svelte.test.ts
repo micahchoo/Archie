@@ -197,13 +197,13 @@ describe("structure-session — opening an exhibit writes only what the open cre
       await w.write(text);
       await w.close();
     }
-    const titles = async () => (await readStructureReport(raw, asExhibitId("ex-id"))).log.map((r) => r.title).sort();
-    return { open, history, readText, writeText, titles };
+    const titles = async () => (await readStructureReport(raw, "working", asExhibitId("ex-id"))).log.map((r) => r.title).sort();
+    return { open, raw, readText, writeText, titles };
   }
 
-  it("a first open writes the seed once: one page per section, and the index", async () => {
+  it("a first open writes the seed once: one page per section", async () => {
     const { open, titles } = await store();
-    expect(await open(seed)).toEqual(["a.json", "b.json", "index.json"]);
+    expect(await open(seed)).toEqual(["a.json", "b.json"]);
     expect(await titles()).toEqual(["Alpha", "Beta"]);
   });
 
@@ -226,22 +226,29 @@ describe("structure-session — opening an exhibit writes only what the open cre
     expect(await readText("a.json")).toBe(newer);
   });
 
-  it("a missing index is seeded again and written", async () => {
-    const { open, history, titles } = await store();
-    await open(seed);
-    await (await history()).remove("index.json");
+  it("a seed that was stored in part is completed by the next open", async () => {
+    const { open, titles } = await store();
+    await open(seed, 1); // the first page is refused
+    expect(await titles()).toEqual(["Beta"]);
 
-    expect(await open(seed)).toEqual(["a.json", "b.json", "index.json"]);
+    await open(seed);
     expect(await titles()).toEqual(["Alpha", "Beta"]);
+    expect(await open(seed)).toEqual([]);
   });
 
-  it("a seed that could not be stored is written by the next open", async () => {
-    const { open, titles } = await store();
-    await open(seed, 1); // one page is refused, so the index is never written
-    expect(await titles()).toEqual([]);
-
-    expect(await open(seed)).toEqual(["a.json", "b.json", "index.json"]);
-    expect(await titles()).toEqual(["Alpha", "Beta"]);
+  it("a deleted section is not taken for one that was never stored", async () => {
+    const { open, raw, titles } = await store();
+    await open(seed);
+    const s = createStructureSession({
+      author: () => alice, openStructDir: async () => raw, isTemplate: () => false, enabled: () => true,
+      enqueue: (_key, _label, job) => job().then(() => true, () => false),
+    });
+    await s.ensureLoaded("ex", "ex-id", seed);
+    s.apply("ex", "ex-id", [seed[1]!]);
+    await s.flush("ex");
+    // library.json is written apart from the log, so an open can still bring the older array.
+    expect(await open(seed)).toEqual([]);
+    expect(await titles()).toEqual(["Alpha", "Alpha", "Beta"]);
   });
 
   it("a store with no readable page is neither seeded over nor written", async () => {

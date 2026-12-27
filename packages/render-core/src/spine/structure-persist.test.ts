@@ -67,8 +67,8 @@ describe("writeStructure / readStructureReport — the full round-trip the probe
     const log = authoredLog();
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
-    await writeStructure(dir, log);
-    const { log: reloaded } = await readStructureReport(dir, ex);
+    await writeStructure(dir, "published", log);
+    const { log: reloaded } = await readStructureReport(dir, "published", ex);
     expect(sortByRev(reloaded)).toEqual(sortByRev(log));
   });
 
@@ -76,8 +76,8 @@ describe("writeStructure / readStructureReport — the full round-trip the probe
     const log = authoredLog();
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
-    await writeStructure(dir, log);
-    const { log: reloaded } = await readStructureReport(dir, ex);
+    await writeStructure(dir, "published", log);
+    const { log: reloaded } = await readStructureReport(dir, "published", ex);
 
     const fresh = projectSections(log, liveObjects); // never touched disk
     const persisted = projectSections(reloaded, liveObjects);
@@ -93,7 +93,7 @@ describe("writeStructure / readStructureReport — the full round-trip the probe
     const log = authoredLog();
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
-    await writeStructure(dir, log);
+    await writeStructure(dir, "published", log);
     const readRaw = async (name: string) =>
       new TextDecoder().decode(await (await (await dir.getDirectory("history")).getFile(`${name}.json`)).readable());
     const pageNames = ["intro", "map", "gone", "back"];
@@ -101,8 +101,8 @@ describe("writeStructure / readStructureReport — the full round-trip the probe
     const indexBefore = JSON.parse(await readRaw("index"));
 
     // Permuted and duplicated, so page order and dedupe must come from the writer, not the input.
-    const { log: reloaded } = await readStructureReport(dir, ex);
-    await writeStructure(dir, [...reloaded, ...reloaded].reverse());
+    const { log: reloaded } = await readStructureReport(dir, "published", ex);
+    await writeStructure(dir, "published", [...reloaded, ...reloaded].reverse());
 
     expect(await Promise.all(pageNames.map(readRaw))).toEqual(pagesBefore);
     expect(JSON.parse(await readRaw("index"))).toEqual(indexBefore); // key order follows log order
@@ -114,7 +114,7 @@ describe("on-disk shape — local ids only, exhibit context comes from where the
     const log = authoredLog();
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
-    await writeStructure(dir, log);
+    await writeStructure(dir, "published", log);
 
     const hist = await dir.getDirectory("history");
     const names: string[] = [];
@@ -136,9 +136,9 @@ describe("on-disk shape — local ids only, exhibit context comes from where the
     const log = authoredLog();
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
-    await writeStructure(dir, log);
+    await writeStructure(dir, "published", log);
     const other = asExhibitId("other");
-    const { log: reloaded } = await readStructureReport(dir, other);
+    const { log: reloaded } = await readStructureReport(dir, "published", other);
     expect(new Set(reloaded.map((r) => r.logicalId))).toEqual(new Set([sectionKey(other, "intro"), sectionKey(other, "map"), sectionKey(other, "gone"), sectionKey(other, "back")]));
   });
 });
@@ -148,7 +148,7 @@ describe("write order — the index is the commit point (rule #1)", () => {
     const log = authoredLog();
     const fs = new MemoryFilesystem();
     const order: string[] = [];
-    await writeStructure(new RecordingDir(await structDirOf(fs), order), log);
+    await writeStructure(new RecordingDir(await structDirOf(fs), order), "published", log);
     const idxPos = order.indexOf("history/index.json");
     const pagePositions = order.map((n, i) => ({ n, i })).filter(({ n }) => n !== "history/index.json").map(({ i }) => i);
     expect(idxPos).toBe(order.length - 1); // LAST write, nothing after the commit point
@@ -160,7 +160,7 @@ describe("write order — the index is the commit point (rule #1)", () => {
     const log = authoredLog();
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
-    await writeStructure(dir, log);
+    await writeStructure(dir, "published", log);
     const hist = await dir.getDirectory("history");
     await hist.remove("index.json"); // the commit never landed
 
@@ -170,7 +170,7 @@ describe("write order — the index is the commit point (rule #1)", () => {
     expect(names.length).toBe(4);
     // …but without a committed index the store reads as stale/absent — empty, NOT corrupt,
     // and NEVER a partial "complete" log.
-    const { log: read, corrupt } = await readStructureReport(dir, ex);
+    const { log: read, corrupt } = await readStructureReport(dir, "published", ex);
     expect(read).toEqual([]);
     expect(corrupt).toEqual([]);
   });
@@ -181,14 +181,14 @@ describe("tolerant read — corrupt ≠ empty, per-page skip-and-report (rule #2
     const log = authoredLog();
     const fs = new MemoryFilesystem();
     const dir = await structDirOf(fs);
-    await writeStructure(dir, log);
+    await writeStructure(dir, "published", log);
     return { dir, hist: await dir.getDirectory("history"), log };
   }
 
   it("an index listing a MISSING page reports corruption; the surviving sections still load", async () => {
     const { dir, hist } = await writtenStore();
     await hist.remove("intro.json"); // index still lists it
-    const { log: read, corrupt } = await readStructureReport(dir, ex);
+    const { log: read, corrupt } = await readStructureReport(dir, "published", ex);
     expect(corrupt.map((c) => c.localId)).toEqual(["intro"]);
     expect(corrupt[0]!.url).toBe("structure/history/intro.json");
     expect(new Set(read.map((r) => r.logicalId))).toEqual(new Set([kMap, kGone, kBack])); // NOT all-or-nothing
@@ -201,7 +201,7 @@ describe("tolerant read — corrupt ≠ empty, per-page skip-and-report (rule #2
     await w.write("{ not json");
     await w.close();
 
-    const { log: read, corrupt } = await readStructureReport(dir, ex);
+    const { log: read, corrupt } = await readStructureReport(dir, "published", ex);
     expect(corrupt.map((c) => c.localId)).toEqual(["map"]);
     expect(corrupt[0]!.reason).toMatch(/JSON/i);
     expect(new Set(read.map((r) => r.logicalId))).toEqual(new Set([kIntro, kGone, kBack]));
@@ -215,7 +215,7 @@ describe("tolerant read — corrupt ≠ empty, per-page skip-and-report (rule #2
     const w = await f.writable();
     await w.write(JSON.stringify(raw));
     await w.close();
-    const { log: read, corrupt } = await readStructureReport(dir, ex);
+    const { log: read, corrupt } = await readStructureReport(dir, "published", ex);
     expect(corrupt.map((c) => c.localId)).toEqual(["back"]);
     expect(corrupt[0]!.reason).toMatch(/invalid section localId/);
     expect(read.every((r) => !r.logicalId.includes(".."))).toBe(true);
@@ -229,7 +229,7 @@ describe("tolerant read — corrupt ≠ empty, per-page skip-and-report (rule #2
     const w = await f.writable();
     await w.write(JSON.stringify(raw));
     await w.close();
-    const { log: read, corrupt } = await readStructureReport(dir, ex);
+    const { log: read, corrupt } = await readStructureReport(dir, "published", ex);
     expect(corrupt).toEqual([]); // the page itself is fine
     expect(read.filter((r) => r.logicalId === kIntro).length).toBe(2); // both real revs, junk skipped
   });
@@ -237,7 +237,7 @@ describe("tolerant read — corrupt ≠ empty, per-page skip-and-report (rule #2
   it("StructureCorruptError names the unreadable pages for callers that must refuse", async () => {
     const { dir, hist } = await writtenStore();
     await hist.remove("intro.json");
-    const { corrupt } = await readStructureReport(dir, ex);
+    const { corrupt } = await readStructureReport(dir, "published", ex);
     const err = new StructureCorruptError(corrupt);
     expect(err.name).toBe("StructureCorruptError");
     expect(err.message).toContain("1 unreadable page(s)");

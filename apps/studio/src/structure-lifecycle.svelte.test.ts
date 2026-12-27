@@ -20,17 +20,21 @@ function handleFor(node: DirNode): unknown {
     getDirectoryHandle: async (name: string, opts?: { create?: boolean }) => {
       let child = node.dirs.get(name);
       if (!child) {
-        if (!opts?.create) throw new Error(`NotFoundError: ${name}`);
+        if (!opts?.create) throw new DOMException(name, "NotFoundError");
         child = { dirs: new Map() };
         node.dirs.set(name, child);
       }
       return handleFor(child);
     },
     removeEntry: async (name: string) => {
-      if (!node.dirs.delete(name)) throw new Error(`NotFoundError: ${name}`);
+      const refusal = refusals.shift();
+      if (refusal) throw new DOMException(name, refusal);
+      if (!node.dirs.delete(name)) throw new DOMException(name, "NotFoundError");
     },
   };
 }
+/** Names of the errors that the next removals fail with. */
+let refusals: string[] = [];
 /** A fake OPFS: seed a path of nested dirs, then stub navigator.storage over it. */
 function fakeOpfs(...paths: string[][]): DirNode {
   const root: DirNode = { dirs: new Map() };
@@ -68,6 +72,16 @@ describe("clearExhibitStructure — the on-disk half of exhibit delete (flag-ind
     await expect(clearExhibitStructure("never-existed")).resolves.toBeUndefined();
     vi.stubGlobal("navigator", {}); // no storage API (private mode / unsupported)
     await expect(clearExhibitStructure("myex")).resolves.toBeUndefined();
+  });
+
+  it("waits for a save that has a page open, and says so when the pages cannot be removed", async () => {
+    const root = fakeOpfs(["archie-demo-project", "exhibits", "myex", "structure", "history"]);
+    refusals = ["UnknownError"];
+    await expect(clearExhibitStructure("myex")).rejects.toThrow("structure");
+    expect(at(root, "archie-demo-project", "exhibits", "myex", "structure")).toBeDefined();
+    refusals = ["NoModificationAllowedError", "NoModificationAllowedError"]; // what Chromium answers during a save
+    await clearExhibitStructure("myex");
+    expect(at(root, "archie-demo-project", "exhibits", "myex", "structure")).toBeUndefined();
   });
 
   it("clears the legacy project-root location for the sample slug", async () => {
@@ -116,7 +130,7 @@ describe("structure-session.forget — delete drops the cached log; a recreated 
     expect(ws!.sections.map((x) => x.id)).toEqual(["fresh"]); // no "old" ghost row
     expect(ws!.tombstoned.size).toBe(0); // clean seed — not "old tombstoned on first apply"
     await flush();
-    const log = (await readStructureReport(await structDir("ex"), asExhibitId("ex-ex"))).log;
+    const log = (await readStructureReport(await structDir("ex"), "working", asExhibitId("ex-ex"))).log;
     expect(log.every((r) => !String(r.logicalId).endsWith("/old"))).toBe(true);
   });
 

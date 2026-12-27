@@ -151,6 +151,26 @@ describe("save acknowledgement", () => {
     release.resolve();
     await rejected;
     await retry;
-    expect((await AnnotationSession.load(root, editor)).entries).toEqual(session.entries);
+    expect((await AnnotationSession.load(root, editor)).notes()).toEqual(session.notes());
+  });
+});
+
+describe("a deleted note stays deleted", () => {
+  it("also when a later session, which starts empty, does not know its page", async () => {
+    const root = await new MemoryFilesystem().root();
+    const session = new AnnotationSession(editor);
+    const gone = session.createNote(note("gone"));
+    await session.save(root);
+    session.deleteNote(gone);
+    await session.save(root);
+
+    // Studio starts a fresh log over an exhibit without live notes, so this save never mentions `gone`.
+    const fresh = new AnnotationSession(editor);
+    const kept = fresh.createNote(note("kept"));
+    await fresh.save(root);
+
+    const loaded = await AnnotationSession.load(root, editor);
+    expect(loaded.entries.filter((r) => r.logicalId === gone)).toHaveLength(2); // its page is found again
+    expect(loaded.notes().map((r) => r.logicalId)).toEqual([kept]);
   });
 });
