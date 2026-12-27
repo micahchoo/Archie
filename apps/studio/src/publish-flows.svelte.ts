@@ -185,17 +185,15 @@ export function createPublishFlows(deps: PublishDeps) {
     // cost instead of letting the author discover it at publish time.
     videoTell: "",
   });
-  let cachedSiteFs: MemoryFilesystem | null = null; // the no-originals projection from openPublish, reused by publish
-  // The base `cachedSiteFs` was projected AT (Archie-19c5 / Archie-3504). The cache is only sound for
-  // a publish going to that same base — `openPublish` runs before the author has typed a repo name, so
-  // its tree is projected at whatever `publishBase()` knew then (relative, for a first-ever publish).
-  // Reusing it for a push to a NOW-KNOWN destination is what shipped every id on the wrong origin.
-  let cachedSiteBase: string | null = null;
-  // The TIER the cached tree was projected at (Archie-4b0a). A web-tier tree carries different bytes
-  // under different file names from an archival one, so reusing one for the other would ship 2400px
-  // WebP under an "archival" publish (or the reverse) with nothing saying so. Same shape, and same
-  // reason, as `cachedSiteBase` above: the cache is only sound for the inputs it was built from.
-  let cachedSiteTier: QualityTier | null = null;
+  // The no-originals projection from openPublish, reused by the push. It is only sound for a push at the
+  // same base AND tier (Archie-19c5 / Archie-3504 / Archie-4b0a): `openPublish` runs before the author has
+  // typed a repo name, so its tree is projected at whatever `publishBase()` knew then (relative, for a
+  // first-ever publish), and the author can still change the quality after it. Reusing it at another base
+  // ships every id on the wrong origin; at another tier, 2400px WebP under an "archival" publish.
+  let cachedSite: { base: string; tier: QualityTier; projected: Awaited<ReturnType<typeof projectSite>> } | null = null;
+  // Counts the projections bound for the web. `openPublish` leaves one running in the background, and it may
+  // report only while it is the latest: otherwise it would put an older library and its findings back.
+  let siteRuns = 0;
 
   // The imported-asset byte reads (`readAssetBlob`) and the baked grid/overview thumbnails
   // (`readThumbBytes`) are BOTH wired through `tierRun` below rather than passed straight to
@@ -354,6 +352,16 @@ export function createPublishFlows(deps: PublishDeps) {
     return rights ? [...findings, rights] : findings;
   }
 
+  /** The one way out to the web: show what the projection found, and refuse it when a finding blocks. Both
+   *  ways to publish (the desktop deploy and the token form) await this before anything is sent. The
+   *  buttons ask the same question, but only a finished preflight can answer it, and a press can come first. */
+  async function assertPublishable({ fs, ...advisories }: Awaited<ReturnType<typeof projectSite>>): Promise<MemoryFilesystem> {
+    Object.assign(s, advisories);
+    s.preflight = await runPreflight(fs);
+    if (blocksPublish(s.preflight)) throw new Error("Nothing was published. Some images in this library are Git LFS placeholders, not the real files.");
+    return fs;
+  }
+
   /** One resolution point for the publish base, so the three sinks cannot disagree. `override` is the
    *  first-deploy case (the URL is known from owner+repo before we stage). */
   const baseFor = (override?: string) => override ?? deps.publishBase();
@@ -409,8 +417,8 @@ export function createPublishFlows(deps: PublishDeps) {
    *  Only a publish or export sink may read this. Opening Publish can set it with no click from the author
    *  (`applyRecommendation`), so a save that read it would shrink the author's own copy. That is why every
    *  shared writer below takes the tier as a REQUIRED argument: a new sink cannot inherit one by accident.
-   *  No cache invalidation is needed on a change: `collectSiteFiles` already compares `cachedSiteTier`
-   *  against this, so a tier switch re-projects by construction (Archie-4b0a). */
+   *  No cache invalidation is needed on a change: `collectSiteFiles` already compares the cached tree's
+   *  tier against this, so a tier switch re-projects by construction (Archie-4b0a). */
   const chosenTier = () => s.tier ?? DEFAULT_TIER;
 
   /** The browser-side WebP re-encode the web tier needs, reusing the ingest bake's worker pool rather
@@ -599,14 +607,10 @@ export function createPublishFlows(deps: PublishDeps) {
   async function collectSiteFiles(withOriginals = false, baseOverride?: string) {
     const base = baseFor(baseOverride);
     const tier = chosenTier();
-    const reusable = !withOriginals && cachedSiteFs !== null && cachedSiteBase === base && cachedSiteTier === tier;
-    let fs: MemoryFilesystem;
-    if (reusable) {
-      fs = cachedSiteFs!;
-    } else {
-      const projected = await projectSite(withOriginals, tier, base, true);
-      fs = projected.fs;
-      s.tierFallbackReasons = projected.tierFallbackReasons;
+    siteRuns++;
+    let projected = !withOriginals && cachedSite?.base === base && cachedSite.tier === tier ? cachedSite.projected : null;
+    if (!projected) {
+      projected = await projectSite(withOriginals, tier, base, true);
       // Only the no-originals tree is the shareable one openPublish caches; an originals projection is
       // a one-off (opt-in, rare) and must not become the tree a later plain push reuses.
       //
@@ -614,9 +618,9 @@ export function createPublishFlows(deps: PublishDeps) {
       // taken repo name) and re-projecting re-tiles every large image. It is safe for the same reason
       // openPublish's cache is: the Publish surface is a modal, scrimmed dialog, so the library cannot
       // be edited between the projection and the push.
-      if (!withOriginals) { cachedSiteFs = fs; cachedSiteBase = base; cachedSiteTier = tier; }
+      if (!withOriginals) cachedSite = { base, tier, projected };
     }
-    return collectFiles(await fs.root());
+    return collectFiles(await (await assertPublishable(projected)).root());
   }
   // The publish opts shared by the folder writer, both zip paths and the deposit bag: the SAME projection
   // (media tiling, baked thumbnails, structure/history sidecars, static pages) the GH sink uses. The tier's
@@ -844,7 +848,13 @@ export function createPublishFlows(deps: PublishDeps) {
       s.tierFallbackReasons = run.tierFallbackReasons();
       return { saved: true, name, oxum: result.oxum, payloadFiles: result.payloadFiles };
     },
-    openMenu(intent: PublishIntent = "publish") { s.intent = intent; s.open = true; },
+    openMenu(intent: PublishIntent = "publish") {
+      s.intent = intent;
+      // The library may have changed since a finding blocked a publish. Keeping it would hold the button off
+      // with no way to check again; the next publish finds it again if it is still true.
+      s.preflight = s.preflight.filter((f) => f.severity !== "block");
+      s.open = true;
+    },
     close() { s.open = false; },
 
     /**
@@ -930,16 +940,14 @@ export function createPublishFlows(deps: PublishDeps) {
     /** The projected static-site tree for the desktop one-motion deploy (Task 13). The SAME projection
      *  (media tiling / baked thumbnails) every other sink uses — deploy-flows flattens it into one git
      *  pack, so it never has to duplicate the browser-only tiling closures. Flushes the current exhibit
-     *  first (parity with `localPublishFolder`) so the pushed tree is current; also surfaces the
-     *  broken-links / incomplete-canvas advisories the same way `openPublish` does. */
+     *  first (parity with `localPublishFolder`) so the pushed tree is current. Rejects, before the deploy
+     *  stages a file or creates a repository, when the preflight blocks. */
     async projectSiteFs(baseUrl?: string): Promise<Filesystem> {
       await deps.flushExhibit();
       // `baseUrl` is the deploy path's known destination (pagesUrlFor, before staging). Absent for
       // every other caller, which then resolves through `publishBase()`.
-      const { fs, ...advisories } = await projectSite(false, chosenTier(), baseUrl, true);
-      Object.assign(s, advisories);
-      s.preflight = await runPreflight(fs);
-      return fs;
+      siteRuns++;
+      return assertPublishable(await projectSite(false, chosenTier(), baseUrl, true));
     },
     /** Entering the GitHub wizard step from the destination chooser (Archie-1921 — one merged surface
      *  now, so this no longer flips its own open flag). Returns false (stay on the chooser) if the
@@ -958,23 +966,23 @@ export function createPublishFlows(deps: PublishDeps) {
       s.unscaledSelectors = [];
       s.tierFallbacks = 0;
       s.tierFallbackReasons = {};
-      cachedSiteFs = null;
-      cachedSiteBase = null;
-      cachedSiteTier = null;
+      s.preflight = [];
+      cachedSite = null;
+      const run = ++siteRuns;
       // The base the destination is NOT yet known at — see `collectSiteFiles`. Captured here so the
       // cache carries what it was projected at, rather than being reused for any base at all. The
       // tier is captured for the same reason and at the same moment: the author may change it on the
       // surface after this warm projection has already run.
       const warmBase = baseFor();
       const warmTier = chosenTier();
-      void projectSite(false, warmTier, warmBase, true).then(({ fs, ...advisories }) => {
-        cachedSiteFs = fs;
-        cachedSiteBase = warmBase;
-        cachedSiteTier = warmTier;
+      void projectSite(false, warmTier, warmBase, true).then((projected) => {
+        if (run !== siteRuns) return;
+        cachedSite = { base: warmBase, tier: warmTier, projected };
+        const { fs, ...advisories } = projected;
         Object.assign(s, advisories);
         // Preflight walks the BUILT tree, so it can only run once the projection lands — same
         // reactive fill-in as the advisories above (the wizard is already on screen by then).
-        void runPreflight(fs).then((p) => { s.preflight = p; });
+        void runPreflight(fs).then((p) => { if (run === siteRuns) s.preflight = p; });
       }).catch((e) => {
         // A projection failure here degrades to "no cached tree yet" — collectSiteFiles() re-projects on
         // demand at actual publish time, so this is a lost warm cache, not a lost publish. Log rather
