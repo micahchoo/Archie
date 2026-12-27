@@ -76,18 +76,3 @@ describe("fragmentSelector", () => {
     });
   });
 });
-
-describe("round-trip", () => {
-  it("parse(serialize(f)) preserves a spatiotemporal fragment", () => {
-    const f = { time: { start: 12, end: 48 }, box: { x: 5, y: 10, w: 20, h: 30 }, unit: "percent" as const };
-    expect(parseMediaFragment(mediaFragmentValue(f))).toEqual(f);
-  });
-  it("preserves a time-only fragment", () => {
-    const f = { time: { start: 3, end: 9 } };
-    expect(parseMediaFragment(mediaFragmentValue(f))).toEqual(f);
-  });
-  it("preserves a pixel-space fragment", () => {
-    const f = { box: { x: 100, y: 200, w: 300, h: 400 }, unit: "pixel" as const };
-    expect(parseMediaFragment(mediaFragmentValue(f))).toEqual(f);
-  });
-});

@@ -19,8 +19,8 @@ import type { AnnotationLog, AnnotationRecord } from "../wadm/types.js";
 // clause (C1..C18), test names carry the clause id for grep-able spec<->test traceability.
 // These tests PIN current behavior — including the pinned defects logged as OQ-2..OQ-6 in the
 // spec (OQ-1 is FIXED; its former bug-pins under C4/C11 now assert the fixed behavior). A failure here means the merge contract CHANGED; update the spec deliberately, never
-// silently. This file extends (and deliberately overlaps) merge.test.ts / heads.test.ts /
-// log.test.ts / resolve.test.ts; it modifies none of them.
+// silently. Parts of a clause that merge.test.ts / heads.test.ts / log.test.ts / head-index.test.ts /
+// dag-generics.test.ts already pin are not repeated here; the spec's coverage table names where they are.
 
 const alice = asClientId("alice");
 const bob = asClientId("bob");
@@ -61,11 +61,8 @@ function sibling(parent: AnnotationRecord, frac: number, editor = bob, extra: Pa
 const revs = (log: AnnotationLog) => new Set(log.map((r) => r.rev));
 
 describe("C1 — creation appends a v1 root", () => {
-  it("C1: appendNew mints version 1, parent null, deleted false; explicit logicalId is honored", () => {
+  it("C1: an explicit logicalId is honored; rev is always fresh", () => {
     const { record: v1 } = appendNew([], { target, lastEditor: alice, now: 1000 });
-    expect(v1.version).toBe(1);
-    expect(v1.parent).toBeNull();
-    expect(v1.deleted).toBe(false);
     const { record: adopted } = appendNew([], { logicalId: v1.logicalId, target, lastEditor: bob, now: 2000 });
     expect(adopted.logicalId).toBe(v1.logicalId);
     expect(adopted.rev).not.toBe(v1.rev); // rev is always freshly minted
@@ -82,14 +79,11 @@ describe("C1 — creation appends a v1 root", () => {
 });
 
 describe("C2 — an edit is a single-parent child of the single head", () => {
-  it("C2: version = head.version + 1, parent = head.rev, unchanged content carries forward", () => {
+  it("C2: an edit is never a merge node or tombstone; reading carries forward", () => {
     const { log: l1, record: v1 } = appendNew([], { target, body: { type: "TextualBody", value: "v1" }, reading: "cipher", lastEditor: alice, now: 1000 });
     const { record: v2 } = appendEdit(l1, v1.logicalId, { lastEditor: bob, now: 2000 });
-    expect(v2.version).toBe(2);
-    expect(v2.parent).toBe(v1.rev);
     expect(v2.deleted).toBe(false);
     expect(v2.mergeParents).toBeUndefined(); // named drop in _editCarry — never a merge node
-    expect(v2.body).toEqual({ type: "TextualBody", value: "v1" }); // carried forward
     expect(v2.reading).toBe("cipher");
   });
 
@@ -108,12 +102,6 @@ describe("C2 — an edit is a single-parent child of the single head", () => {
     expect(v2.emphasis).toBeUndefined();
     expect(v2.wholeObject).toBeUndefined();
     expect(v2.geo).toBeUndefined();
-  });
-
-  it("C2: editing a tombstoned note throws (resurrection undefined in v1)", () => {
-    const { log: l1, record: v1 } = appendNew([], { target, lastEditor: alice, now: 1000 });
-    const { log: l2 } = appendDelete(l1, v1.logicalId, { lastEditor: alice, now: 2000 });
-    expect(() => appendEdit(l2, v1.logicalId, { lastEditor: alice, now: 3000 })).toThrow(/tombstoned/);
   });
 });
 
@@ -136,12 +124,6 @@ describe("C3 — a delete is a tombstone version", () => {
     expect(tomb.motivation).toBeUndefined();
     expect(tomb.reading).toBeUndefined();
   });
-
-  it("C3: deleting an already-tombstoned note throws", () => {
-    const { log: l1, record: v1 } = appendNew([], { target, lastEditor: alice, now: 1000 });
-    const { log: l2 } = appendDelete(l1, v1.logicalId, { lastEditor: alice, now: 2000 });
-    expect(() => appendDelete(l2, v1.logicalId, { lastEditor: alice, now: 3000 })).toThrow(/already deleted/);
-  });
 });
 
 describe("C4 — writes require a single head", () => {
@@ -150,20 +132,6 @@ describe("C4 — writes require a single head", () => {
     const union = mergeLogs(aliceLog, bobLog);
     expect(() => appendEdit(union, v1.logicalId, { lastEditor: alice, now: 9000 })).toThrow(/plural heads/);
     expect(() => appendDelete(union, v1.logicalId, { lastEditor: alice, now: 9000 })).toThrow(/plural heads/);
-  });
-
-  it("C4: linearHead throws on an absent note", () => {
-    const { record: other } = appendNew([], { target, lastEditor: alice, now: 1000 });
-    expect(() => linearHead([], other.logicalId)).toThrow(/no such note/);
-  });
-
-  it("C4: zero heads = a cyclic DAG is reported as corruption, not guessed around", () => {
-    const { record: v1 } = appendNew([], { target, lastEditor: alice, now: 1000 });
-    const ra = mintRevId(0, () => 0.2);
-    const rb = mintRevId(0, () => 0.8);
-    const a: AnnotationRecord = { logicalId: v1.logicalId, rev: ra, version: 1, parent: rb, modifiedAt: "t", lastEditor: alice, deleted: false, target };
-    const b: AnnotationRecord = { logicalId: v1.logicalId, rev: rb, version: 2, parent: ra, modifiedAt: "t", lastEditor: alice, deleted: false, target };
-    expect(() => linearHead([a, b], v1.logicalId)).toThrow(/cyclic version DAG/);
   });
 
   it("C4: after resolveConflict, linearHead returns the merge node — a resolved note is a single head again", () => {
@@ -205,19 +173,6 @@ describe("C5 — heads are the unreferenced tips, mergeParents-aware", () => {
     expect(v2alice.parent).toBe(v2bob.parent); // true siblings
     expect(new Set(headsOf(union, v1.logicalId).map((r) => r.rev))).toEqual(new Set([v2alice.rev, v2bob.rev]));
   });
-
-  it("C5: an absent note yields [] (no throw)", () => {
-    const { record: other } = appendNew([], { target, lastEditor: alice, now: 1000 });
-    expect(headsOf([], other.logicalId)).toEqual([]);
-  });
-
-  it("C5: a rev referenced only via mergeParents is NOT a head — a resolved note has exactly one", () => {
-    const { aliceLog, bobLog, v1 } = diverge();
-    const resolved = resolveConflict(mergeLogs(aliceLog, bobLog), v1.logicalId, { lastEditor: alice, now: 4000 });
-    const heads = headsOf(resolved, v1.logicalId);
-    expect(heads).toHaveLength(1);
-    expect(heads[0]!.mergeParents?.length).toBe(1);
-  });
 });
 
 describe("C6 — the heads projection is deterministic and tombstone-hiding", () => {
@@ -227,15 +182,6 @@ describe("C6 — the heads projection is deterministic and tombstone-hiding", ()
     const ab = projectHeads(withOther);
     const ba = projectHeads([...withOther].reverse());
     expect(ab.map((r) => r.rev)).toEqual(ba.map((r) => r.rev));
-  });
-
-  it("C6: tombstone heads are hidden and the projection is idempotent", () => {
-    const { log: l1, record: v1 } = appendNew([], { target, lastEditor: alice, now: 1000 });
-    const { log: l2 } = appendNew(l1, { target, lastEditor: alice, now: 2000 });
-    const { log: l3 } = appendDelete(l2, v1.logicalId, { lastEditor: alice, now: 3000 });
-    const once = projectHeads(l3);
-    expect(once).toHaveLength(1); // the deleted note shows nothing
-    expect(projectHeads(once)).toEqual(once);
   });
 });
 
@@ -474,15 +420,6 @@ describe("C14 — field carry through resolution", () => {
 });
 
 describe("C15 — tombstones and branches", () => {
-  it("C15: delete-vs-edit — headsOf reports both heads, projectHeads shows only the live one", () => {
-    const { log: base, record: v1 } = appendNew([], { target, lastEditor: alice, now: 1000 });
-    const live = sibling(v1, 0.8, alice, { body: { type: "TextualBody", value: "kept" } });
-    const tomb = sibling(v1, 0.2, bob, { deleted: true });
-    const log = append(append(base, live), tomb);
-    expect(headsOf(log, v1.logicalId)).toHaveLength(2);
-    expect(projectHeads(log).map((r) => r.rev)).toEqual([live.rev]);
-  });
-
   it("C15: resolving a branch containing a tombstone always produces a LIVE node", () => {
     const { log: base, record: v1 } = appendNew([], { target, lastEditor: alice, now: 1000 });
     const live = sibling(v1, 0.2, alice, { body: { type: "TextualBody", value: "kept" } });

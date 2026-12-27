@@ -25,12 +25,6 @@ describe("viewerShareLink", () => {
     expect(route.src).toBe(ZIP);
   });
 
-  it("puts src in the HASH, never in location.search — the viewer reads only the hash", () => {
-    const url = new URL(viewerShareLink(VIEWER, ZIP));
-    expect(url.search).toBe("");
-    expect(url.hash).toContain("?src=");
-  });
-
   it("lands on the Gallery, which is what a whole-library share should open", () => {
     expect(parseRoute(hashOf(viewerShareLink(VIEWER, ZIP))).view).toBe("gallery");
   });

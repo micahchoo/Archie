@@ -21,18 +21,13 @@ const rectTarget: W3CSpecificResource = { type: "SpecificResource", source: canv
 const polyTarget: W3CSpecificResource = { type: "SpecificResource", source: canvas, selector: { type: "SvgSelector", value: "<svg><polygon points='0,0 10,0 10,10'/></svg>" } };
 
 describe("recordToAnnotation — WADM round-trip for the v1 shape vocab (rect + polygon)", () => {
-  it("preserves a rect (FragmentSelector) verbatim through a JSON round-trip", () => {
-    const { record } = appendNew([], { target: rectTarget, body: { type: "TextualBody", value: "x" }, lastEditor: alice, modifiedAt: t, now: 1 });
-    const ann = recordToAnnotation(record, "id1");
-    const round = JSON.parse(JSON.stringify(ann));
-    expect(round.target.selector).toEqual(rectTarget.selector);
-  });
-
-  it("preserves a polygon (SvgSelector) verbatim through a JSON round-trip", () => {
-    const { record } = appendNew([], { target: polyTarget, lastEditor: alice, modifiedAt: t, now: 1 });
-    const ann = recordToAnnotation(record, "id2");
-    const round = JSON.parse(JSON.stringify(ann));
-    expect(round.target.selector).toEqual(polyTarget.selector);
+  it.each([
+    ["rect (FragmentSelector)", rectTarget],
+    ["polygon (SvgSelector)", polyTarget],
+  ])("preserves a %s verbatim through a JSON round-trip", (_shape, target) => {
+    const { record } = appendNew([], { target, body: { type: "TextualBody", value: "x" }, lastEditor: alice, modifiedAt: t, now: 1 });
+    const round = JSON.parse(JSON.stringify(recordToAnnotation(record, "id1")));
+    expect(round.target.selector).toEqual(target.selector);
   });
 });
 

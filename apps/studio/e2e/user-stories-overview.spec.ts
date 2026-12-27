@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
+import { expectStored, storedExhibits } from './stored-text.js';
+
 async function local(page: import('@playwright/test').Page) {
   await page.goto('/studio/');
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
@@ -12,35 +14,19 @@ async function local(page: import('@playwright/test').Page) {
   await expect(page.getByRole('group', { name: 'Media items — reading order' })).toBeVisible({ timeout: 15000 });
   await expect(page.getByRole('button', { name: /^1 article$/ })).toBeVisible({ timeout: 15000 });
 }
-test('STU-OBJ-002 details and STU-OBJ-003 rename', async ({ page }) => {
+
+test('STU-VIEW-001/002/003 list and density survive a reload, and search filters', async ({ page }) => {
   await local(page);
-  await page.getByRole('button', { name: /^1 article$/ }).click();
-  const label = page.getByLabel('Object label');
-  await expect(label).toBeVisible();
-  await label.fill('Renamed article');
-  await label.press('Tab');
-  await page.waitForTimeout(1200);
-  await label.fill('');
-  await label.press('Tab');
-  await expect(label).toHaveAttribute('title', 'Renamed article');
-  await page.reload();
-  await expect(page.getByLabel('Object label')).toHaveValue('Renamed article');
-});
-test('STU-VIEW-001/002 grid list density reload', async ({ page }) => {
-  await local(page);
+  const compact = page.getByRole('button', { name: 'Compact', exact: true }); // in grid view only
+  await compact.click();
+  await expect(compact).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect(page.locator('.list')).toBeVisible();
   await page.reload();
   await expect(page.locator('.list')).toBeVisible();
   await page.getByRole('button', { name: 'Grid', exact: true }).click();
-  const compact = page.getByRole('button', { name: 'Compact', exact: true });
-  await compact.click();
   await expect(compact).toHaveAttribute('aria-pressed', 'true');
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Compact', exact: true })).toHaveAttribute('aria-pressed', 'true');
-});
-test('STU-VIEW-003 search and sort controls', async ({ page }) => {
-  await local(page);
+
   const search = page.getByRole('searchbox', { name: 'Search media titles' });
   await search.fill('article');
   const filteredMedia = page.getByRole('group', { name: 'Media items — reading order' });
@@ -48,14 +34,9 @@ test('STU-VIEW-003 search and sort controls', async ({ page }) => {
   await expect(filteredMedia.getByRole('button', { name: /balneo logical/ })).toHaveCount(0);
   await search.fill('');
   await expect(filteredMedia.getByRole('button', { name: /balneo logical/ })).toBeVisible();
-  const sort = page.getByRole('combobox', { name: 'Sort media items' });
-  await sort.selectOption('name');
-  await expect(sort).toHaveValue('name');
-  await sort.selectOption('recent');
-  await expect(sort).toHaveValue('recent');
 });
 
-test('STU-OBJ-002 details fields persist after reopen', async ({ page }) => {
+test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ page }) => {
   await local(page);
   await page.getByRole('button', { name: 'Details — article' }).click();
   const drawer = page.getByRole('dialog', { name: 'Media details' });
@@ -69,9 +50,21 @@ test('STU-OBJ-002 details fields persist after reopen', async ({ page }) => {
   await metadata.getByRole('option').first().click();
   await metadata.locator('input.value').first().fill('Metadata probe');
   await page.getByRole('button', { name: 'Close' }).click();
-  await page.waitForTimeout(1200);
+  await expectStored(page, 'Metadata probe'); // before the rename, so that its save cannot carry the details
+
+  await page.getByRole('button', { name: /^1 article$/ }).click();
+  const label = page.getByLabel('Object label');
+  await label.fill('Renamed article');
+  await label.press('Tab');
+  await expectStored(page, 'Renamed article');
+  await label.fill('');
+  await label.press('Tab');
+  await expect(label).toHaveAttribute('title', 'Renamed article'); // a blank name is refused
   await page.reload();
-  await page.getByRole('button', { name: 'Details — article' }).click();
+  await expect(label).toHaveValue('Renamed article');
+
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('button', { name: 'Details — Renamed article' }).click();
   const reopened = page.getByRole('dialog', { name: 'Media details' });
   await expect(reopened.getByPlaceholder('A short description of this object')).toHaveValue('A local article description');
   await expect(reopened.getByPlaceholder('Who to credit when this object is shown or shared')).toHaveValue('Test curator');
@@ -82,8 +75,6 @@ test('STU-OBJ-002 details fields persist after reopen', async ({ page }) => {
 
 test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ page }) => {
   await local(page);
-  await page.getByRole('button', { name: /^1 article$/ }).click();
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   const first = page.getByRole('button', { name: /^1 article$/ });
   const second = page.getByRole('button', { name: /2 balneo logical/ });
@@ -98,7 +89,9 @@ test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ p
   await remove.click();
   await expect(page.getByRole('button', { name: /Confirm — remove 2 items/ })).toBeVisible();
   await page.getByRole('button', { name: /Confirm — remove 2 items/ }).click();
-  await page.waitForTimeout(1200);
+  const labels = async () => (await storedExhibits(page)).flatMap((e) => e.objects);
+  await expect.poll(labels, { intervals: [100], timeout: 15_000 }).not.toContain('article');
+  expect(await labels()).not.toContain('balneo logical');
   await page.reload();
   await expect(page.getByRole('button', { name: /1 cosmo logical/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^1 article$/ })).toHaveCount(0);

@@ -112,24 +112,20 @@ describe("AnnotationSession · the revision atom is the subscription seam", () =
       ticks += 1;
     });
     try {
+      // The counter's own step is pinned too: the undo manager's tripwire (undo.ts) needs exactly 1.
+      expect(s.revision.get()).toBe(0);
       const id = addNote(s);
       expect(ticks).toBe(1);
+      expect(s.revision.get()).toBe(1);
       s.editNote(id, { body: { type: "TextualBody", value: "x" } });
       expect(ticks).toBe(2);
+      expect(s.revision.get()).toBe(2);
       s.deleteNote(id);
       expect(ticks).toBe(3);
+      expect(s.revision.get()).toBe(3);
     } finally {
       off();
     }
-  });
-
-  it("the revision counter itself advances once per mutation", () => {
-    const s = newSession();
-    expect(s.revision.get()).toBe(0);
-    const id = addNote(s);
-    expect(s.revision.get()).toBe(1);
-    s.editNote(id, { body: { type: "TextualBody", value: "y" } });
-    expect(s.revision.get()).toBe(2);
   });
 
   it("does not tick when nothing mutated", () => {

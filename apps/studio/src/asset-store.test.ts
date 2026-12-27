@@ -87,12 +87,8 @@ describe("isAsset / ASSET_PREFIX", () => {
     expect(ASSET_PREFIX).toBe("/assets/");
   });
 
-  it("undefined source is not an asset", () => {
-    expect(isAsset(undefined)).toBe(false);
-  });
-
-  it("empty string is not an asset", () => {
-    expect(isAsset("")).toBe(false);
+  it.each([undefined, ""])("%j is not an asset", (source) => {
+    expect(isAsset(source)).toBe(false);
   });
 
   it("a prefixed source is an asset", () => {

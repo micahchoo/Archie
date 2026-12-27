@@ -14,11 +14,9 @@ describe("serialize ↔ parse round trips", () => {
     editor("voynich", "o1"),
     editor("voynich-rosettes", "p-abc123"),
   ];
-  for (const p of cases) {
-    it(`round-trips ${JSON.stringify(p)}`, () => {
-      expect(parsePlace(serializePlace(p))).toEqual(p);
-    });
-  }
+  it("round-trips every place kind", () => {
+    for (const p of cases) expect(parsePlace(serializePlace(p)), JSON.stringify(p)).toEqual(p);
+  });
 
   it("serializes each kind to the archie-viewer cite-ladder grammar (ADR-0021 rungs)", () => {
     expect(serializePlace(LIBRARY)).toBe("#/");

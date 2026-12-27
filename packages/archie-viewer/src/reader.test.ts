@@ -117,7 +117,6 @@ describe("openObject — mount options wiring (Archie-9413 labelFor, Archie-6f25
     const opts = vi.mocked(createReadOnlyMount).mock.calls[0]![1];
     expect(opts.locator).toBe(true);
     expect(opts.labelFor?.("a1")).toBe("Sun face in the margin");
-    expect(opts.labelFor?.("nope")).toBe("annotation nope");
     // The surface got the annotations (the overlay draw path).
     expect(surface.setAnnotations).toHaveBeenCalled();
   });

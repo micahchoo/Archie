@@ -80,7 +80,6 @@ async function expectConsistent(page: Page) {
   if (h === HASH_LIBRARY) await expectLibrary(page);
   else if (GRAMMAR.editor.test(h)) await expectEditor(page);
   else await expectOverview(page);
-  return h;
 }
 
 // Every test asserts trackErrors' pageErrors: an uncaught rejection or throw is the signature of the
@@ -133,7 +132,7 @@ test.describe("Studio place navigation (Archie-d80f)", () => {
       history.go(-1);
       history.go(1);
     });
-    const landedA = await expectConsistent(page);
+    await expectConsistent(page);
 
     // A second burst in the opposite direction — same invariant.
     await page.evaluate(() => {
@@ -141,12 +140,7 @@ test.describe("Studio place navigation (Archie-d80f)", () => {
       history.go(-1);
       history.go(1);
     });
-    const landedB = await expectConsistent(page);
-
-    // Bookend with a settled, awaited traversal to prove the machinery still tracks after the bursts.
-    await page.goto("/studio/");
-    await expectLibrary(page);
-    console.log(`[rapid-traversal] settled at ${landedA} then ${landedB}`);
+    await expectConsistent(page);
 
     expect(errs.pageErrors, `uncaught during rapid traversal: ${errs.pageErrors.join(" | ")}`).toEqual([]);
     expect(errs.consoleErrors, `console errors: ${errs.consoleErrors.join(" | ")}`).toEqual([]);

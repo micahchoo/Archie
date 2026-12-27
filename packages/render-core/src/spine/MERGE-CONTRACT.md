@@ -247,12 +247,12 @@ gets the same rev-log treatment, the clauses split cleanly:
 
 | Clause | Test(s) |
 |---|---|
-| C1 | `C1 — creation appends a v1 root` (2 tests) |
-| C2 | `C2 — an edit is a single-parent child of the single head` (3 tests) |
-| C3 | `C3 — a delete is a tombstone version` (2 tests) |
-| C4 | `C4 — writes require a single head` (6 tests, incl. post-resolution edit/delete regressions) |
-| C5 | `C5 — heads are the unreferenced tips, mergeParents-aware` (3 tests) |
-| C6 | `C6 — the heads projection is deterministic and tombstone-hiding` (2 tests) |
+| C1 | `C1 — creation appends a v1 root` (2 tests; the v1 fields are in `log.test.ts`, `appendNew (Q-3)`) |
+| C2 | `C2 — an edit is a single-parent child of the single head` (2 tests; version, parent, body carry and the tombstone throw are in `log.test.ts`) |
+| C3 | `C3 — a delete is a tombstone version` (1 test; the second-delete throw is in `log.test.ts`) |
+| C4 | `C4 — writes require a single head` (4 tests, incl. post-resolution edit/delete regressions; the absent-note throw is in `dag-generics.test.ts`, the cycle throw in `log.test.ts`) |
+| C5 | `C5 — heads are the unreferenced tips, mergeParents-aware` (1 test; the absent note and the `mergeParents` reference are in `head-index.test.ts`) |
+| C6 | `C6 — the heads projection is deterministic and tombstone-hiding` (1 test; tombstone hiding and idempotence are in `heads.test.ts`) |
 | C7 | `C7 — mergeLogs is a set union by rev; local wins collisions` (3 tests, incl. OQ-2 pin) |
 | C8 | `C8 — mergeLogs algebra` (3 tests) |
 | C9 | `C9 — ancestry` (3 tests) |
@@ -261,11 +261,12 @@ gets the same rev-log treatment, the clauses split cleanly:
 | C12 | `C12 — resolution node shape and deterministic primary` (4 tests) |
 | C13 | `C13 — omitted resolution content defaults to the primary head's` (2 tests) |
 | C14 | `C14 — field carry through resolution` (3 tests) |
-| C15 | `C15 — tombstones and branches` (3 tests, incl. OQ-3 pin) |
+| C15 | `C15 — tombstones and branches` (2 tests, incl. OQ-3 pin; delete-vs-edit is in `heads.test.ts` and `head-index.test.ts`) |
 | C16 | `C16 — modifiedAt is an in-card tiebreaker only` (1 test) |
 | C17 | `C17 — version is a citation ordinal; identity is rev` (3 tests) |
 | C18 | `C18 — duplicate explicit logicalId creates a second root` (1 test, OQ-5 pin) |
 
 Existing suites (`merge.test.ts`, `heads.test.ts`, `log.test.ts`, `resolve.test.ts`,
-`deserialize.test.ts`) predate this contract and overlap several clauses; they are untouched and
-remain authoritative for what they pin. This file's suite adds the clause-labeled layer.
+`deserialize.test.ts`) predate this contract and remain authoritative for what they pin. The table
+names the clause parts that only they (or `head-index.test.ts` and `dag-generics.test.ts`) hold, so
+do not delete those tests as duplicates. This file's suite adds the clause-labeled layer.

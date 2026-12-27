@@ -65,15 +65,23 @@ for (const scope of SCOPES) {
     await create(page);
     await expect(mediaItems(page)).toContainText("Page of one", { timeout: 20_000 });
     expect(gets).toEqual({ one: 1 });
-  });
-
-  test(`${scope}: a link edited after its preview imports the new manifest`, async ({ page }) => {
-    await openIiifPath(page, scope);
-    await preview(page, "one");
-    await preview(page, "two");
-    await create(page);
-    await expect(mediaItems(page)).toContainText("Page of two", { timeout: 20_000 });
-    await expect(mediaItems(page)).not.toContainText("Page of one");
-    expect(gets).toEqual({ one: 1, two: 1 });
+    if (scope === "new exhibit") { // FLOW-034: titled from the manifest, and still there after a reload
+      const heading = page.getByRole("heading", { name: "Manifest one", exact: true });
+      await expect(heading).toBeVisible();
+      await page.reload();
+      await expect(heading).toBeVisible({ timeout: 20_000 });
+      await expect(mediaItems(page)).toContainText("Page of one");
+    }
   });
 }
+
+// One scope only: the link field and the plan it clears are the same code in both.
+test("new exhibit: a link edited after its preview imports the new manifest", async ({ page }) => {
+  await openIiifPath(page, "new exhibit");
+  await preview(page, "one");
+  await preview(page, "two");
+  await create(page);
+  await expect(mediaItems(page)).toContainText("Page of two", { timeout: 20_000 });
+  await expect(mediaItems(page)).not.toContainText("Page of one");
+  expect(gets).toEqual({ one: 1, two: 1 });
+});

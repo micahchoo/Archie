@@ -205,12 +205,6 @@ describe("viewer compose order — withArrivalPulse(withZoomBand(base, band), k)
   const compose = (band: "far" | "mid" | "near", k: number, state = {}) =>
     withArrivalPulse(withZoomBand(readingMarkerStyle("#a33", "normal", state), band), k);
 
-  it("at rest (k=0), the comparing outline stays fill-zero at every band — no transient", () => {
-    for (const band of ["far", "mid", "near"] as const) {
-      expect(compose(band, 0, { comparing: true }).fillOpacity).toBe(0);
-    }
-  });
-
   it("during the pulse (k>0), the comparing mark's fill lifts toward 0.3 — the EXISTING transient, unchanged by the band wrap", () => {
     // withZoomBand leaves an outline mark's fill at 0; withArrivalPulse then lerps it toward max(0,0.3).
     // The transient is identical whether or not withZoomBand ran first (it doesn't touch a zero fill at

@@ -122,8 +122,9 @@ describe("publishToGitHub — network sequence + error mapping (mocked fetch)", 
       { method: "GET", match: "/git/ref/heads/", status: 404 },
       { method: "POST", match: "/git/trees", status: 401, json: { message: "Bad credentials" } },
     ]);
-    await expect(publishToGitHub({ ...files }, target)).rejects.toBeInstanceOf(GitHubPublishError);
-    await expect(publishToGitHub({ ...files }, target)).rejects.toThrow(/token/i);
+    const err = await publishToGitHub({ ...files }, target).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GitHubPublishError);
+    expect((err as Error).message).toMatch(/token/i);
   });
 
   it("a missing repo (404) on blob upload names the repo, not a cryptic sha error", async () => {

@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
@@ -42,9 +42,10 @@ async function publishToFolder(dialog: Awaited<ReturnType<typeof openPublishAtWe
   await expect(dialog.getByRole("heading", { name: /Your site is in/ })).toBeVisible({ timeout: 30_000 });
 }
 
-test("a Web-quality publish names the recording it could not shrink, and why", async ({ page }) => {
+test("a Web-quality publish names the recording it could not shrink, and only that", async ({ page }) => {
   const dir = mkdtempSync(`${tmpdir()}/archie-kept-`);
   writeFileSync(`${dir}/talk.wav`, makeWav(32_000));
+  copyFileSync("public/voynich/article.png", `${dir}/zz-plate.png`); // shrinks, so the notice must not count it
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await page.getByText("From a media folder", { exact: true }).click();
@@ -59,16 +60,10 @@ test("a Web-quality publish names the recording it could not shrink, and why", a
   await expect(notice).toContainText("1 file kept its full size");
   await expect(notice.getByRole("listitem")).toHaveText("1 audio file, because Archie can't shrink audio yet.");
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/kept.png` });
-});
 
-test("a Web-quality publish that shrank every file says nothing about it", async ({ page }) => {
-  await openLocalArticle(page);
-  const dialog = await openPublishAtWebQuality(page);
-  await publishToFolder(dialog);
-  const written = await writtenImages(page);
-  expect(written.length).toBeGreaterThan(0);
-  expect(written.filter((p) => !p.endsWith(".webp")), "this publish did not run at Web quality").toEqual([]);
-  await expect(dialog.getByText("full size")).toHaveCount(0);
+  const images = (await writtenImages(page)).filter((p) => !p.endsWith(".wav"));
+  expect(images.length).toBeGreaterThan(0);
+  expect(images.filter((p) => !p.endsWith(".webp")), "this publish did not run at Web quality").toEqual([]);
 });
 
 test("Save keeps the full-size images after Publish moved itself to Web quality", async ({ page }) => {

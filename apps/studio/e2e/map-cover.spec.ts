@@ -39,22 +39,24 @@ async function expectLoaded(img: Locator) {
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
 }
 
-test("the home page shows a map exhibit's cover from one world tile", async ({ context }) => {
+test("Studio home shows a map from its world tile, on the exhibit's cover and on the All images wall", async ({ context }) => {
   const { home, tiles } = await homeWithMapExhibit(context);
-  const card = home.locator("button.card").filter({ hasText: "Only a map" });
-  await expect(card).toBeVisible();
-  await card.scrollIntoViewIfNeeded();
-  await expect.poll(() => tiles).toEqual([WORLD_TILE]);
-  await expectLoaded(card.locator("img"));
-  expect(tiles).toEqual([WORLD_TILE]);
-});
 
-test("the All images wall shows a map from its world tile", async ({ context }) => {
-  const { home, tiles } = await homeWithMapExhibit(context);
-  await home.getByRole("button", { name: "All images", exact: true }).click();
-  const tile = home.getByRole("button", { name: /London map/ });
-  await tile.scrollIntoViewIfNeeded();
-  await expect.poll(() => [...new Set(tiles)]).toEqual([WORLD_TILE]); // the home card may ask for it first
-  await expectLoaded(tile.locator("img"));
-  expect([...new Set(tiles)]).toEqual([WORLD_TILE]);
+  await test.step("the home page shows a map exhibit's cover from one world tile", async () => {
+    const card = home.locator("button.card").filter({ hasText: "Only a map" });
+    await expect(card).toBeVisible();
+    await card.scrollIntoViewIfNeeded();
+    await expect.poll(() => tiles).toEqual([WORLD_TILE]);
+    await expectLoaded(card.locator("img"));
+    expect(tiles).toEqual([WORLD_TILE]);
+  });
+
+  await test.step("the All images wall shows a map from its world tile", async () => {
+    tiles.length = 0;
+    await home.getByRole("button", { name: "All images", exact: true }).click();
+    const tile = home.getByRole("button", { name: /London map/ });
+    await tile.scrollIntoViewIfNeeded();
+    await expectLoaded(tile.locator("img"));
+    expect(tiles.filter((url) => url !== WORLD_TILE)).toEqual([]); // the wall may use the cover's cached tile
+  });
 });

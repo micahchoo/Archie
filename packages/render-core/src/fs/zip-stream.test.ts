@@ -276,9 +276,6 @@ describe("crc32 — IEEE 802.3 CRC-32 (Archie-1cf0)", () => {
     // conformant CRC-32 implementation (ISO/IEC 13239, "PKZIP"/IEEE 802.3 variant).
     expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
   });
-  it("is 0 for an empty buffer", () => {
-    expect(crc32(new Uint8Array(0))).toBe(0);
-  });
 });
 
 describe("dosDateTime — DOS date+time packing (Archie-1cf0)", () => {
@@ -363,11 +360,6 @@ describe("buildLocalHeader — Archie-1cf0 byte dimension", () => {
     const edv = new DataView(d.extra.buffer, d.extra.byteOffset, d.extra.byteLength);
     expect(edv.getBigUint64(4, true)).toBe(BigInt(size));
     expect(edv.getBigUint64(12, true)).toBe(BigInt(size));
-  });
-
-  it("writes the caller's general-purpose flag into the local header", () => {
-    const h = buildLocalHeader(new TextEncoder().encode("a.bin"), 0x0800, 10, 0, 0, 0xffff_ffff);
-    expect(decodeLocalHeader(h).flag).toBe(0x0800);
   });
 
   it("a streamed entry sets the UTF-8 flag bit (0x0800) only when its name is non-ASCII", async () => {

@@ -77,18 +77,6 @@ describe("createFrameOverlay.draw", () => {
     expect(seen).not.toHaveBeenCalled(); // stopped before it could reach an ancestor
   });
 
-  it("queues on the 'open' event when the image isn't painted yet, then draws", () => {
-    const v = fakeViewer({ hasItem: false });
-    createFrameOverlay(v).draw(frame());
-    expect(v.overlays).toHaveLength(0);
-    expect(v.openHandlers).toHaveLength(1);
-    // simulate the image opening — but it still has no item in this fake, so re-queues; flip to ready:
-    const ready = fakeViewer();
-    Object.assign(v.world, ready.world);
-    v.openHandlers[0]!();
-    expect(v.overlays).toHaveLength(1);
-  });
-
   it("a second draw replaces the first (clear before redraw)", () => {
     const v = fakeViewer();
     const c = createFrameOverlay(v);

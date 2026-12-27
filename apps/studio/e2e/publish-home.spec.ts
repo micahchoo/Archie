@@ -63,23 +63,14 @@ test("a library with a home opens on the sheet, not on the destination question"
   await expect(dialog.locator("[data-last-published]")).toContainText(/2 days ago/i);
 });
 
-test("a home written before publishedAt existed says nothing, never 'never'", async ({ page }) => {
-  // Every record written before Q-15 lacks the timestamp. An author who has published a dozen times
-  // must not be told they never have — absence renders as absence.
+test("Change where this publishes… disowns the home and returns to the destination question", async ({ page }) => {
+  // A record from before Q-15 has no timestamp. Its absence shows as nothing, never as "never published".
   await seedHome(page, null);
   const dialog = await openPublishOnAFork(page);
-
   await expect(dialog.locator('[data-action="publish-changes"]')).toBeVisible();
   await expect(dialog.locator(`[data-home-url="${HOME_URL}"]`)).toHaveText(HOME_URL);
   await expect(dialog.locator("[data-last-published]")).toHaveCount(0);
-  // Whatever else it says, it must not claim the library has never been published.
   await expect(dialog.getByText(/never/i)).toHaveCount(0);
-});
-
-test("Change where this publishes… disowns the home and returns to the destination question", async ({ page }) => {
-  await seedHome(page, Date.now() - 60_000);
-  const dialog = await openPublishOnAFork(page);
-  await expect(dialog.locator('[data-action="publish-changes"]')).toBeVisible();
 
   await dialog.locator('[data-action="change-home"]').click();
 

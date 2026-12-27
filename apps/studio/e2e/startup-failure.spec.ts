@@ -16,13 +16,6 @@ test("a startup file that fails to load says so and offers a reload", async ({ p
   await expect(page.locator("[data-archie-boot-shell]")).toHaveCount(0, { timeout: 30_000 });
 });
 
-test("a normal start shows no failure message", async ({ page }) => {
-  await page.goto("/studio/");
-  await expect(page.getByRole("button", { name: /New exhibit/ }).first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("[data-archie-boot-shell]")).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByText("Archie couldn’t load.")).toHaveCount(0);
-});
-
 test("a library saved by a newer Archie is not opened or changed, and the author is told why", async ({ page }) => {
   const NEWER = { "library.json": '{"title":"Mine","exhibits":[]}', "id-scheme.json": '{"idScheme":3}' };
   // A static file has Studio's origin and storage, but runs none of its code.

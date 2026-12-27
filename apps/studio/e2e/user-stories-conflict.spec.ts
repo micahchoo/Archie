@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openLocalArticle } from './local-article.js';
-import { CORE_URL } from './persisted-targets.js';
+import { CORE_URL, expectNoteSaved } from './persisted-targets.js';
 
 test('STU-ANN-011 conflict Review keeps one head and survives reload', async ({ page }) => {
   await openLocalArticle(page);
@@ -9,7 +9,7 @@ test('STU-ANN-011 conflict Review keeps one head and survives reload', async ({ 
   await expect(editor).toBeVisible();
   await editor.getByRole('textbox').first().fill('Conflict base');
   await editor.getByRole('button', { name: 'Done' }).click();
-  await page.waitForTimeout(1200);
+  await expectNoteSaved(page, 'Conflict base');
   const slug = await page.evaluate(() => location.hash.split('/')[1] ?? '');
   await page.evaluate(async ({ slug, coreUrl }) => {
     const store = await import('/studio/src/store.ts');
