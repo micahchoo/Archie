@@ -907,8 +907,10 @@ export function createIngestFlows(ctx: IngestContext) {
     await importManifestObjects(plan, slug);
     return slug;
   }
-  async function newExhibitFromManifest(url: string, title?: string) {
-    const plan = await fetchManifestPlan(url);
+  // `previewed`: the plan the dialog already fetched for this URL. The import takes it over (its `metadata`
+  // arrays land on the created objects), so a caller must not pass the same plan twice.
+  async function newExhibitFromManifest(url: string, title?: string, previewed?: ManifestPlan) {
+    const plan = previewed ?? await fetchManifestPlan(url);
     if (!plan) return;
     // Failure containment (scale-fix): createExhibitFromPlan mints the exhibit (ctx.newExhibit) then appends
     // its objects. A save failure is already non-throwing (it surfaces in saveStatus via the save queue), but
@@ -925,10 +927,10 @@ export function createIngestFlows(ctx: IngestContext) {
   // IIIF manifest URL → append into the CURRENT exhibit (Archie-56cf — the create dialog's IIIF path in
   // add-to-exhibit scope). Same fetch/cap/parse + append as newExhibitFromManifest; the ONLY difference is
   // it lands the manifest's pages on the open exhibit instead of minting a fresh one.
-  async function addManifestToExhibit(url: string) {
+  async function addManifestToExhibit(url: string, previewed?: ManifestPlan) {
     const targetSlug = ctx.currentSlug();
     if (!exhibitBySlug(targetSlug)) return;
-    const plan = await fetchManifestPlan(url);
+    const plan = previewed ?? await fetchManifestPlan(url);
     if (!plan) return;
     await importManifestObjects(plan, targetSlug);
   }

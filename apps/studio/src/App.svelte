@@ -1990,7 +1990,7 @@
     onopenobject={(slug, objId) => void openObjectInExhibit(slug, objId)}
     oncreate={newExhibit}
     oncreatefromfolder={(files, title) => { newExhibitFromFolder(files, title).catch((e) => { console.error("Folder add failed", e); window.alert("Couldn't add that folder."); }); }}
-    oncreatefrommanifest={(url, title) => { flows.newExhibitFromManifest(url, title).catch((e) => { console.error("IIIF add failed", e); window.alert("Couldn't load that IIIF link."); }); }}
+    oncreatefrommanifest={(url, title, plan) => { flows.newExhibitFromManifest(url, title, plan).catch((e) => { console.error("IIIF add failed", e); window.alert("Couldn't load that IIIF link."); }); }}
     previewcollection={flows.fetchCollectionPreview}
     hydratemanifest={flows.fetchManifestPlan}
     oncreatefromcollection={(selected, planCache, hooks) =>
@@ -2709,7 +2709,7 @@
     scope={{ kind: "add-to-exhibit", slug: vs.currentSlug, title: vs.currentExhibit.title }}
     oncreate={() => {}}
     oncreatefromfolder={(files) => runIngest("Folder add failed", () => flows.addFiles(files), "Couldn't finish adding those files — the import stopped part-way. Anything already added is in the grid; try the rest again.")}
-    oncreatefrommanifest={(url) => runIngest("IIIF add failed", () => flows.addManifestToExhibit(url), "Couldn't finish adding from that IIIF link — the import stopped part-way. Anything already added is in the grid; try again.")}
+    oncreatefrommanifest={(url, _title, plan) => runIngest("IIIF add failed", () => flows.addManifestToExhibit(url, plan), "Couldn't finish adding from that IIIF link — the import stopped part-way. Anything already added is in the grid; try again.")}
     onaddmap={(m) => runIngest("Map add failed", () => flows.addMapObject(m), "Couldn't add that map — nothing was added. Try again.")}
     onaddlink={(source, label) => runIngest("Link add failed", () => flows.addObject(source, label), "Couldn't add that link — nothing was added. Check the address, and try again.")}
     onaddlinks={(links) => runIngest("Folder-link add failed", () => flows.addUrlObjects(links), "Couldn't finish adding those linked images — the import stopped part-way. Anything already added is in the grid; try the rest again.")}

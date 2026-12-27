@@ -122,7 +122,7 @@ export function looksLikeUrl(value: string): boolean {
   }
 }
 
-export type ManifestPreview = { status: "valid"; title: string; canvases: number } | { status: "invalid"; message: string };
+export type ManifestPreview = { status: "valid"; title: string; canvases: number; plan: ManifestPlan } | { status: "invalid"; message: string };
 
 // Plain-language copy (spec: "never a raw error string when a mapped message exists"). The two
 // ManifestImportError messages are reused verbatim from iiif-import.ts — not duplicated here, read
@@ -151,7 +151,7 @@ export async function previewManifest(url: string, signal?: AbortSignal): Promis
   }
   try {
     const plan = manifestToExhibit(json, trimmed);
-    return { status: "valid", title: plan.title, canvases: plan.objects.length };
+    return { status: "valid", title: plan.title, canvases: plan.objects.length, plan };
   } catch (e) {
     return { status: "invalid", message: e instanceof ManifestImportError ? e.message : NOT_A_MANIFEST_MESSAGE };
   }

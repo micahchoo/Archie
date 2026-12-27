@@ -166,6 +166,41 @@ describe("newExhibitFromFolder / newExhibitFromManifest — optional title overr
   });
 });
 
+describe("importing a manifest the dialog already previewed", () => {
+  const previewed: ManifestPlan = { title: "Previewed", objects: [{ source: "https://x/previewed.jpg", label: "Previewed page" }] };
+  const served = {
+    type: "Manifest",
+    label: { none: ["Served"] },
+    items: [{ type: "Canvas", label: { none: ["Served page"] }, items: [{ items: [{ body: { id: "https://x/served.jpg", type: "Image" } }] }] }],
+  };
+  const entryPoints = {
+    newExhibitFromManifest: (flows: ReturnType<typeof createIngestFlows>, plan?: ManifestPlan) =>
+      flows.newExhibitFromManifest("https://x/manifest.json", undefined, plan),
+    addManifestToExhibit: (flows: ReturnType<typeof createIngestFlows>, plan?: ManifestPlan) =>
+      flows.addManifestToExhibit("https://x/manifest.json", plan),
+  };
+
+  for (const [name, run] of Object.entries(entryPoints)) {
+    async function importWith(plan?: ManifestPlan) {
+      const { ctx, exhibits } = makeCtx();
+      if (name === "addManifestToExhibit") await ctx.newExhibit("Mine");
+      stubSingleFetch(served);
+      await run(createIngestFlows(ctx), plan);
+      return exhibits[0]!.objects.map((o) => o.label);
+    }
+
+    it(`${name} imports a given plan without fetching`, async () => {
+      expect(await importWith(previewed)).toEqual(["Previewed page"]);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it(`${name} fetches when no plan is given`, async () => {
+      expect(await importWith()).toEqual(["Served page"]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+  }
+});
+
 describe("no-byte-cap fixes (NEGSPACE rows 5-7)", () => {
   it("newExhibitFromManifest rejects a huge response via the declared content-length, before reading the body", async () => {
     const { ctx } = makeCtx();

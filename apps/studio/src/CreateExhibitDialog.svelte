@@ -78,8 +78,9 @@
     oncreatefromfolder: (files: File[], title?: string) => void;
     /** Archie-46bf: same title arg as oncreatefromfolder, from the IIIF path's editable field —
      *  present only in new-exhibit scope (see iiifTitleFieldApplies); undefined in add-to-exhibit
-     *  scope, where callers fall back to the manifest's own label. */
-    oncreatefrommanifest: (url: string, title?: string) => void;
+     *  scope, where callers fall back to the manifest's own label. `plan` is the previewed manifest, so
+     *  the import need not download it again; the receiver owns it. */
+    oncreatefrommanifest: (url: string, title?: string, plan?: ManifestPlan) => void;
     /** Collection ingest (PLAN §3–5). Optional: the new-exhibit mount passes these; the add-to-exhibit
      *  mount omits them and keeps the single-manifest preview. Collection mode needs new-exhibit scope plus
      *  previewcollection and oncreatefromcollection. `previewcollection` is ingest-flows'
@@ -141,6 +142,9 @@
   let iiifStatus = $state<IiifStatus>("idle");
   let iiifMessage = $state("");
   let iiifPreview = $state<{ title: string; canvases: number } | null>(null);
+  // The plan behind iiifPreview, handed to the import. Not $state: a deep proxy would wrap every page of the
+  // manifest and then end up inside the created objects.
+  let iiifPlan: ManifestPlan | undefined;
   let iiifToken = 0;
   let iiifTimer: ReturnType<typeof setTimeout> | undefined;
   // The in-flight preview fetch, so close/supersede can actually stop the network request (NIT,
@@ -425,6 +429,7 @@
     folderGroups = 1;
     grouping = "per-subfolder";
     iiifUrl = "";
+    iiifPlan = undefined;
     iiifStatus = "idle";
     iiifMessage = "";
     iiifPreview = null;
@@ -554,7 +559,9 @@
 
   function submitIiif() {
     if (!iiifPathValid(iiifStatus, iiifTitleApplies, title)) return;
-    oncreatefrommanifest(iiifUrl.trim(), iiifTitleApplies ? title.trim() : undefined);
+    const plan = iiifPlan;
+    iiifPlan = undefined; // one use: the import takes the plan's arrays over
+    oncreatefrommanifest(iiifUrl.trim(), iiifTitleApplies ? title.trim() : undefined, plan);
     close();
   }
 
@@ -572,6 +579,7 @@
 
   function onIiifInput(v: string) {
     iiifUrl = v;
+    iiifPlan = undefined;
     clearTimeout(iiifTimer);
     iiifAbort?.abort(); // a newer keystroke supersedes any check already in flight (preview AND hydration)
     // Any keystroke invalidates a shown picker and its hydration cache — a new URL is a fresh preview.
@@ -605,6 +613,7 @@
     if (result.status === "valid") {
       iiifStatus = "valid";
       iiifPreview = { title: result.title, canvases: result.canvases };
+      iiifPlan = result.plan;
       // Archie-46bf: prefill from the manifest's label — user edit wins (see applyFolderFiles).
       title = prefillTitle(title, result.title);
     } else {
@@ -628,7 +637,7 @@
         return;
       }
       if (route.kind === "manifest") {
-        applyManifestResult({ status: "valid", title: route.plan.title, canvases: route.plan.objects.length });
+        applyManifestResult({ status: "valid", title: route.plan.title, canvases: route.plan.objects.length, plan: route.plan });
         return;
       }
       iiifStatus = "idle";
@@ -645,8 +654,8 @@
       return;
     }
     // Single-manifest preview for add-to-exhibit scope (and any new-exhibit paste without collection
-    // wiring): the ONLY path that still fetches via previewManifest. previewManifest itself is untouched
-    // (Archie-cbf6 D2) — the collection-mode manifest branch above consumes the carried plan instead.
+    // wiring): the ONLY path that still fetches via previewManifest. The
+    // collection-mode manifest branch above consumes the carried plan instead (Archie-cbf6 D2).
     const result = await previewManifest(url, controller.signal);
     if (myToken !== iiifToken) return; // a newer keystroke (or a close) superseded this check
     applyManifestResult(result);

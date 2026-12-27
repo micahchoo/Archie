@@ -10,7 +10,7 @@ import {
 } from "./create-exhibit-dialog.js";
 import type { CollectionPreview, CollectionImportOutcome } from "./ingest-flows.js";
 import type { DiscoveredManifest, TraverseResult, TraverseSkip } from "./collection-import.js";
-import type { ManifestPlan } from "./iiif-import.js";
+import { manifestToExhibit, type ManifestPlan } from "./iiif-import.js";
 
 describe("CreateSurfaceScope copy (Archie-beb6's prop-level parameter)", () => {
   it("titles + labels the new-exhibit scope", () => {
@@ -150,7 +150,7 @@ describe("previewManifest — the IIIF validation preview (Archie-51cc)", () => 
     vi.unstubAllGlobals();
   });
 
-  it("resolves a valid manifest to title + canvas count, reusing manifestToExhibit", async () => {
+  it("resolves a valid manifest to title + canvas count, and carries the plan they were read from", async () => {
     const manifest = {
       "@context": "https://iiif.io/api/presentation/3/context.json",
       type: "Manifest",
@@ -170,7 +170,10 @@ describe("previewManifest — the IIIF validation preview (Archie-51cc)", () => 
       ok: true, headers: new Headers(), arrayBuffer: async () => body.buffer,
     })));
     const result = await previewManifest("https://x.org/manifest.json");
-    expect(result).toEqual({ status: "valid", title: "Voynich MS", canvases: 1 });
+    expect(result).toEqual({
+      status: "valid", title: "Voynich MS", canvases: 1,
+      plan: manifestToExhibit(manifest, "https://x.org/manifest.json"),
+    });
   });
 
   it("maps a non-OK response to the plain-language unreachable message", async () => {
