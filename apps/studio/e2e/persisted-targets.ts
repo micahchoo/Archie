@@ -14,7 +14,8 @@ export async function persistedTargets(page: Page): Promise<any[]> {
     const dir = await store.openExhibitAnnotationsDir(slug);
     if (!dir) throw new Error(`annotation directory unavailable for ${slug}`);
     const session = await core.AnnotationSession.load(dir, 'verifier');
-    return session.notes().map((n: any) => ({ body: n.body, target: n.target, geo: n.geo }));
+    // A note can be stored before its text, and has no body then. null, so that a poll can stringify it.
+    return session.notes().map((n: any) => ({ body: n.body ?? null, target: n.target, geo: n.geo }));
   }, CORE_URL));
 }
 
