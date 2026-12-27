@@ -36,7 +36,7 @@ completion, failure, or dismissal.
 2. Select **Export a copy**.
 3. Choose the copy that fits your task.
 
-- **A working copy** produces a `.archie.zip` for backup, exchange, or later editing in Studio.
+- **A working copy** produces a `.archie.zip` for exchange, or for later editing in Studio.
 - **One `.html` file** includes a reader for direct opening, subject to the size limit in the dialog.
 - **A folder with the reader built in** produces a site for static hosting.
 - **A deposit copy** includes checksums in a BagIt archive layout.
@@ -44,6 +44,21 @@ completion, failure, or dismissal.
 Export keeps the remembered publish destination. Local assets travel with the
 appropriate copy. Remote media still depends on its source. The Viewer can open
 a working copy, but the archive alone does not contain the Viewer application.
+
+## Where a photo was taken
+
+A phone writes the place into each photo and video. Archie takes it out of every
+copy that you publish or export. It also takes out the camera maker's own notes,
+because they can hold a place. The picture, author, copyright and date stay.
+
+Your own library and your saves keep everything. For a backup, use a save.
+
+If Archie cannot be sure about a file, the copy is still made, and Archie names the
+file. This happens with a damaged file, or with some action camera and WebM videos.
+Archie does not change words that you wrote, such as a title, a note or a file name.
+
+A site that you published before this version can still hold the places. Publish it
+again to replace the files. On GitHub, the branch keeps its older versions.
 
 ## Credit the sources
 

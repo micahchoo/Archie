@@ -50,7 +50,7 @@ export async function saveAssetFile(slug: string, name: string, file: Blob): Pro
 }
 
 /** Preserve the UNTOUCHED original beside the master, in `assets-original/`.
- *  Every save carries it. A published or shared copy has it only if the author asks. No-op if unsupported. */
+ *  Every save carries it. A published or shared copy has it only if the author asks, without the place. No-op if unsupported. */
 export async function saveOriginalFile(slug: string, name: string, file: Blob): Promise<void> {
  await writeInto(await assetsDir(slug, true, "assets-original"), name, file);
 }

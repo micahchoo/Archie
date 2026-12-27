@@ -2727,6 +2727,7 @@
       corruptLogs={p.corruptLogs}
       missingAssets={p.missingAssets}
       missingOriginals={p.missingOriginals}
+      placeDoubts={p.placeDoubts}
       tierFallbackReasons={p.tierFallbackReasons}
       preflight={p.preflight}
     />
