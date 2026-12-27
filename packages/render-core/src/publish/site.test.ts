@@ -841,6 +841,33 @@ function recordingFs(failCommit?: (path: string) => boolean): { fs: Filesystem; 
   return { fs: { root: async () => wrapDir(await inner.root(), "") }, order };
 }
 
+describe("a folder another Archie wrote", () => {
+  const writeMarker = async (fs: Filesystem, text: string) => {
+    const w = await (await (await fs.root()).getFile("archie.json", { create: true })).writable();
+    await w.write(text);
+    await w.close();
+  };
+
+  it("made by a newer version: opening and writing both refuse, and no byte changes", async () => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, library, getLog);
+    await writeMarker(fs, JSON.stringify({ format: "archie-library", version: 2, generator: "archie", added: "by v2" }));
+    const root = await fs.root();
+    const before = await collectFiles(root);
+    await expect(loadLibrary(fs)).rejects.toThrow(/newer version of Archie.*Update Archie, or reload the page/);
+    // `b` is removed in the same write: a check that runs after the removals would already have lost it.
+    await expect(publishLibrary(fs, { ...library, exhibits: [exA] }, getLog, { removedExhibits: ["b"] })).rejects.toThrow(/newer version of Archie.*Update Archie, or reload the page/);
+    expect(await collectFiles(root)).toEqual(before);
+  });
+
+  it.each([["torn", "{"], ["not Archie's", '{"format":"other","version":9}']])("a marker that is %s does not block the next write", async (_, text) => {
+    const fs = new MemoryFilesystem();
+    await writeMarker(fs, text);
+    await publishLibrary(fs, library, getLog);
+    expect((await loadLibrary(fs)).library.exhibits.map((e) => e.slug)).toEqual(["a", "b"]);
+  });
+});
+
 describe("publishLibrary — archie.json is the COMMIT MARKER, written LAST under the concurrent scheduler (Issue 25b)", () => {
   it("a failed first history page never commits its discovery index or the completion marker", async () => {
     const path = `a/annotations/history/${logA[0]!.logicalId}.json`;

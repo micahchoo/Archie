@@ -8,6 +8,7 @@ import {
   PRE_MIGRATION_DIR,
   SNAPSHOT_SENTINEL_FILE,
 } from "./object-ids.js";
+import { collectFiles } from "../publish/snapshot.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { seedWritableFs } from "../fs/conformance.js";
 import { readText } from "../fs/test-read.js";
@@ -326,6 +327,21 @@ describe("migrateLibraryObjectIds — torn-state, idempotency, pass-through", ()
     await expect(proj.getDirectory(PRE_MIGRATION_DIR)).rejects.toBeDefined();
     const lib = JSON.parse(dec(await (await proj.getFile("library.json")).readable())) as { exhibits: { objects: { id: string }[] }[] };
     expect(lib.exhibits[0]!.objects.map((o) => o.id)).toEqual(["o1", "o2"]); // still legacy
+  });
+
+  it.each(["readable", "unreadable"])("a store from a newer Archie is refused and not touched (library.json %s)", async (state) => {
+    const fs = new MemoryFilesystem();
+    await buildLegacyStore(fs);
+    const proj = await (await fs.root()).getDirectory("proj");
+    await writeJson(proj, ID_SCHEME_MARKER_FILE, { idScheme: CURRENT_ID_SCHEME + 1 });
+    if (state === "unreadable") {
+      const w = await (await proj.getFile("library.json")).writable();
+      await w.write("a format this version cannot parse");
+      await w.close();
+    }
+    const before = await collectFiles(proj);
+    await expect(migrateLibraryObjectIds(fs, { project: "proj" })).rejects.toThrow(/newer version of Archie.*Update Archie, or reload the page/);
+    expect(await collectFiles(proj)).toEqual(before);
   });
 
   it("a corrupt annotation page is skipped-and-reported, never rewritten to silence, run continues", async () => {

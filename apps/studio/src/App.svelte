@@ -40,7 +40,7 @@
     AnnotationSession, asClientId, encodeLinkRef, stripMarkdown, onEpochChange,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, workingToLibrary, resolveLayoutType,
-    READING_PALETTE,
+    READING_PALETTE, NotAnArchieLibraryError,
     DZI_TILE_SIZE,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
@@ -386,6 +386,9 @@
   let zipInputEl = $state<HTMLInputElement | null>(null); // hidden picker for "Open" on non-Chromium
   let csvEl = $state<HTMLInputElement | null>(null); // hidden picker for the notes-CSV import (⑥)
   let wadmEl = $state<HTMLInputElement | null>(null); // hidden picker for the WADM/JSON import (⑦)
+  // Why the library was not opened. It replaces the whole app: the defaults stay in memory behind an aborted
+  // boot, so a "New exhibit" pressed there would store them over the library that was refused.
+  let startupFailure = $state<string | null>(null);
   // Boot into the Library. Load the authored library (or seed the defaults on first run). Self-healing
   // reconcile: for each bundled default, if its persisted copy is STALE (missing, or its object set
   // differs from the current code default — i.e. a fixture was re-imported), replace its structure and
@@ -401,7 +404,7 @@
       await migrateResidentStoreIds();
     } catch (e) {
       console.error("[migrate] object-id migration failed — refusing to boot the session", e);
-      window.alert("Couldn't prepare your library for this version of Archie. Your work is safe and untouched — reload to try again. Your previous version is preserved either way (a pre-migration snapshot, or the retained desktop copy).");
+      startupFailure = e instanceof NotAnArchieLibraryError ? e.message : "Couldn't prepare your library for this version of Archie. Your work is safe and untouched — reload to try again. Your previous version is preserved either way (a pre-migration snapshot, or the retained desktop copy).";
       return; // abort boot: no loadLibraryMeta, no session — nothing writes over a partially-migrated store
     }
     let meta: Awaited<ReturnType<typeof loadLibraryMeta>>;
@@ -1941,6 +1944,19 @@
 </script>
 
 <svelte:window onkeydown={onGlobalKey} />
+{#if startupFailure}
+  <!-- Same look as the static startup screen; its styles are in index.html. Not a <main>: the editor's
+       styles for that tag would apply. -->
+  <div class="archie-boot-shell" role="main">
+    <div>
+      <h1 class="archie-boot-wordmark">Archie</h1>
+      <div role="alert">
+        <p class="archie-boot-failure">{startupFailure}</p>
+        <button type="button" class="archie-boot-reload" onclick={() => location.reload()}>Reload</button>
+      </div>
+    </div>
+  </div>
+{:else}
 <input bind:this={zipInputEl} type="file" accept=".zip,application/zip" style="display:none"
   onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) void openZipFile(f); el.value = ""; }} />
 
@@ -2757,6 +2773,7 @@
      constant (docs/research/browser-storage-quota.md). -->
 <StorageBar />
 </div>
+{/if}
 
 <style>
   /* Soft Static: the header + canvas float on the warm gradient ground; the notes sidebar is a

@@ -22,3 +22,31 @@ test("a normal start shows no failure message", async ({ page }) => {
   await expect(page.locator("[data-archie-boot-shell]")).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByText("Archie couldn’t load.")).toHaveCount(0);
 });
+
+test("a library saved by a newer Archie is not opened or changed, and the author is told why", async ({ page }) => {
+  const NEWER = { "library.json": '{"title":"Mine","exhibits":[]}', "id-scheme.json": '{"idScheme":3}' };
+  // A static file has Studio's origin and storage, but runs none of its code.
+  await page.goto("/studio/boot-error.js");
+  await page.evaluate(async (files) => {
+    const project = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project", { create: true });
+    for (const [name, text] of Object.entries(files)) {
+      const w = await (await project.getFileHandle(name, { create: true })).createWritable();
+      await w.write(text);
+      await w.close();
+    }
+  }, NEWER);
+
+  await page.goto("/studio/");
+  const message = page.getByRole("alert");
+  await expect(message).toContainText("newer version of Archie", { timeout: 30_000 });
+  await expect(message.getByRole("button", { name: "Reload" })).toBeVisible();
+  // The app itself must go: a "New exhibit" made there would store the built-in library over this one.
+  await expect(page.getByRole("button", { name: /New exhibit/ })).toHaveCount(0);
+  const stored = await page.evaluate(async () => {
+    const project: any = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
+    const out: Record<string, string> = {};
+    for await (const [name, handle] of project.entries()) out[name] = handle.kind === "file" ? await (await handle.getFile()).text() : "directory";
+    return out;
+  });
+  expect(stored).toEqual(NEWER);
+});
