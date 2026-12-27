@@ -70,11 +70,10 @@
 </header>
 
 <div class="rows">
-  <!-- The working copy. First because it is the only one that carries your ORIGINAL files, which is
-       what "a copy of my work" usually means. -->
+  <!-- The working copy. First because it is the only one that Archie opens again for more work. -->
   <button type="button" class="x-btn" data-export="zip" onclick={onzip}>
     <span class="x-title">A working copy — one <code>.archie.zip</code></span>
-    <span class="x-desc">The whole library plus your original files, in one file you can keep, send, or open again in Archie.</span>
+    <span class="x-desc">The whole library in one file that you can send, or open again in Archie. You choose if your original photos go in.</span>
     {#if totalBytes !== null}<span class="x-facts">about {humanBytes(totalBytes)}</span>{/if}
   </button>
 

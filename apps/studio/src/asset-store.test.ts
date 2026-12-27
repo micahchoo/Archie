@@ -10,7 +10,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   ASSET_PREFIX, isAsset,
   saveAssetFile, saveOriginalFile,
-  readAssetBlob, readOriginalBytes,
+  readAssetBlob, readOriginalBlob,
   readPeaks, savePeaks, type PeakCache,
   assetSize, readAssetUrl, AssetReadFailedError,
 } from "./asset-store.js";
@@ -163,29 +163,29 @@ describe("readAssetUrl restores the type the store drops", () => {
   });
 });
 
-describe("saveOriginalFile / readOriginalBytes round trip", () => {
-  it("writes then reads back the same bytes, as an ArrayBuffer", async () => {
+describe("saveOriginalFile / readOriginalBlob round trip", () => {
+  it("writes then reads back the same bytes", async () => {
     await saveOriginalFile("ex", "folio-1.tif", new Blob(["original-tiff-bytes"]));
-    const bytes = await readOriginalBytes("ex", "folio-1.tif");
+    const bytes = await readOriginalBlob("ex", "folio-1.tif");
     expect(bytes).not.toBeNull();
-    expect(new TextDecoder().decode(bytes!)).toBe("original-tiff-bytes");
+    expect(await blobText(bytes!)).toBe("original-tiff-bytes");
   });
 
   it("original and master are stored independently (assets-original/ vs assets/)", async () => {
     await saveAssetFile("ex", "folio-1.jpg", new Blob(["master"]));
     await saveOriginalFile("ex", "folio-1.jpg", new Blob(["original"]));
     expect(await blobText((await readAssetBlob("ex", "folio-1.jpg"))!)).toBe("master");
-    expect(new TextDecoder().decode((await readOriginalBytes("ex", "folio-1.jpg"))!)).toBe("original");
+    expect(await blobText((await readOriginalBlob("ex", "folio-1.jpg"))!)).toBe("original");
   });
 
   it("absent original → null", async () => {
-    await expect(readOriginalBytes("ex", "never-saved.tif")).resolves.toBeNull();
+    await expect(readOriginalBlob("ex", "never-saved.tif")).resolves.toBeNull();
   });
 
   it("an original that cannot be read rejects — the publish must not ship without it unsaid", async () => {
     await saveOriginalFile("ex", "folio-1.tif", new Blob(["original"]));
     seedFile("ex", "assets-original", "folio-1.tif", "", new DOMException("denied", "NotAllowedError"));
-    await expect(readOriginalBytes("ex", "folio-1.tif")).rejects.toThrow("denied");
+    await expect(readOriginalBlob("ex", "folio-1.tif")).rejects.toThrow("denied");
   });
 });
 

@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   /** Stored name → `name|width|height|img`, or absent. */
   store: {} as Record<string, string>,
   thumbs: {} as Record<string, string>,
+  originals: {} as Record<string, string>,
   count: { reads: 0, decodes: 0, tileSets: 0 },
   decodeThrows: false,
   /** Runs once, at the start of the next read of the log. */
@@ -25,6 +26,7 @@ vi.mock("./store.js", async (original) => ({
   ...(await original<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null,
   readAssetBlob: async (_slug: string, name: string) => { h.count.reads++; return h.store[name] ? new Blob([h.store[name]]) : null; },
+  readOriginalBlob: async (_slug: string, name: string) => (h.originals[name] ? new Blob([h.originals[name]]) : null),
   readThumbBytes: async (_slug: string, name: string) => (h.thumbs[name] ? new Blob([h.thumbs[name]]) : null),
 }));
 vi.mock("./bake-async.js", async (original) => ({
@@ -77,6 +79,8 @@ const exhibit = (slug: string, ...plates: string[]): Exhibit => ({ id: asExhibit
 /** Wraps the folder: counts existence checks, and can refuse the write of one file. */
 class WatchedFolder implements Filesystem {
   lookups = 0;
+  /** The names of the files written since it was last emptied. */
+  written: string[] = [];
   refuse: string | null = null;
   readonly inner = new MemoryFilesystem();
   async root(): Promise<FsDirectory> { return this.wrap(await this.inner.root()); }
@@ -86,6 +90,7 @@ class WatchedFolder implements Filesystem {
       getFile: async (name, opts) => {
         if (!opts?.create) this.lookups++;
         else if (name === this.refuse) throw new Error("disk full");
+        else this.written.push(name);
         return dir.getFile(name, opts);
       },
       remove: (name) => dir.remove(name),
@@ -142,7 +147,7 @@ async function savedFolder(exhibits: Exhibit[], opts: { logs?: Record<string, An
 
 beforeEach(() => {
   resetSaveQueueForTests();
-  Object.assign(h, { store: {}, thumbs: {}, decodeThrows: false, duringWrite: null });
+  Object.assign(h, { store: {}, thumbs: {}, originals: {}, decodeThrows: false, duringWrite: null });
   for (const m of ["warn", "info", "error"] as const) vi.spyOn(console, m).mockImplementation(() => {});
   vi.stubGlobal("createImageBitmap", async (b: Blob) => {
     h.count.decodes++;
@@ -204,6 +209,54 @@ describe("an edit that touches no image", () => {
     w.store.markObjectRemoved("a", "o-1", "1.jpg");
     await w.autosave();
     await w.expectLikeFullWrite();
+  });
+});
+
+describe("original photos in the folder", () => {
+  /** A plate that Archie turned upright, so its original is kept beside it. */
+  const turned = (n: string): AObject => { h.originals[`${n}-original.jpg`] = `original ${n}`; return { ...plate(n), originalName: `${n}-original.jpg` }; };
+  const exhibitOf = (...objects: AObject[]): Exhibit => ({ id: asExhibitId("ex-a"), slug: "a", title: "a", objects });
+  const originals = async (w: Awaited<ReturnType<typeof savedFolder>>) => Object.keys(await tree(w.fs)).filter((p) => p.includes("assets-original/")).map((p) => p.split("/").pop());
+  const writtenOriginals = (w: Awaited<ReturnType<typeof savedFolder>>) => w.fs.written.filter((n) => n.endsWith("-original.jpg"));
+
+  it("an edit that touches no image writes none of them, and no more files than without them", async () => {
+    const plain = await savedFolder([exhibitOf(plate("1"), plate("2"))]);
+    const w = await savedFolder([exhibitOf(turned("1"), turned("2"))]);
+    expect(writtenOriginals(w)).toHaveLength(2);
+    plain.fs.written = []; w.fs.written = [];
+    expect(await plain.editTitle("New")).toEqual(NONE);
+    expect(await w.editTitle("New")).toEqual(NONE);
+    expect(w.fs.written.sort()).toEqual(plain.fs.written.sort());
+    await w.expectLikeFullWrite();
+  });
+
+  it("an added image writes only its own", async () => {
+    const w = await savedFolder([exhibitOf(turned("1"), turned("2"))]);
+    w.lib.exhibits[0]!.objects.push(turned("3"));
+    w.store.markAssetsDirty("a");
+    w.fs.written = [];
+    await w.autosave();
+    expect(writtenOriginals(w)).toEqual(["3-original.jpg"]);
+    await w.expectLikeFullWrite();
+  });
+
+  it("a removed image takes its own with it", async () => {
+    const w = await savedFolder([exhibitOf(turned("1"), turned("2"))]);
+    w.lib.exhibits[0]!.objects.shift();
+    w.store.markObjectRemoved("a", "o-1", "1.jpg", "1-original.jpg");
+    await w.autosave();
+    expect(await originals(w)).toEqual(["2-original.jpg"]);
+    await w.expectLikeFullWrite();
+  });
+
+  it("a folder saved before saves had them gets them at the next Save", async () => {
+    h.originals = {};
+    const ex = exhibitOf(plate("1"));
+    const w = await savedFolder([ex]);
+    expect(await originals(w)).toEqual([]);
+    ex.objects[0] = turned("1");
+    await w.store.saveProject();
+    expect(await originals(w)).toEqual(["1-original.jpg"]);
   });
 });
 

@@ -154,6 +154,7 @@ export * from "./iiif/metadata.js";
 // The Filesystem seam (source interface) + its backend projections (Q-5):
 // memory (tests/Playground), zip (the `.archie.zip` file), fsa (Chromium folder, browser).
 export * from "./fs/seam.js";
+export { canRead } from "./fs/can-read.js";
 // resolve (tryResolveFile — the ONE classified absent-vs-failed traversal).
 // Callers keep their own null-vs-throw decision.
 export * from "./fs/resolve.js";
