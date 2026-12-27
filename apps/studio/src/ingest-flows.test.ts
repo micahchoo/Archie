@@ -904,6 +904,93 @@ describe("imageDims — remote dimension probe routes through the injected nativ
   });
 });
 
+// ── imageDims: the size is known before the last byte ────────────────────────────────────────────
+describe("imageDims — takes the size as soon as the browser knows it", () => {
+  const origImage = (globalThis as { Image?: unknown }).Image;
+  // Every value that the probe gave to `src`, and the one picture that the test drives by hand.
+  let srcs: string[];
+  let img: SlowImage;
+  class SlowImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    naturalWidth = 0;
+    naturalHeight = 0;
+    constructor() { img = this; }
+    set src(v: string) { srcs.push(v); }
+  }
+  beforeEach(() => {
+    srcs = [];
+    vi.useFakeTimers();
+    (globalThis as { Image?: unknown }).Image = SlowImage;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    (globalThis as { Image?: unknown }).Image = origImage;
+  });
+  const probe = () => {
+    let dims: { w: number; h: number } | null | undefined;
+    void createIngestFlows(makeCtx().ctx).imageDims("https://host/pic.jpg").then((d) => { dims = d; });
+    return () => dims;
+  };
+
+  it("gives the size while the picture still loads, and stops the download", async () => {
+    const dims = probe();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(dims()).toBeUndefined(); // the server is slow; nothing is known yet
+    img.naturalWidth = 4000; img.naturalHeight = 3000; // the first bytes came; `onload` never does
+    await vi.advanceTimersByTimeAsync(500);
+    expect(dims()).toEqual({ w: 4000, h: 3000 });
+    expect(srcs).toEqual(["https://host/pic.jpg", ""]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("lets the pictures that the author sees first load on, and stops the others", async () => {
+    const all: { src: string; stopped: boolean }[] = [];
+    (globalThis as { Image?: unknown }).Image = class {
+      naturalWidth = 0;
+      naturalHeight = 0;
+      private at = -1;
+      set src(v: string) {
+        if (!v) { all[this.at]!.stopped = true; return; }
+        this.at = all.push({ src: v, stopped: false }) - 1;
+        setTimeout(() => { this.naturalWidth = 4000; this.naturalHeight = 3000; }, 10); // and `onload` never comes
+      }
+    };
+    const { ctx, exhibits, switchTo } = makeCtx();
+    exhibits.push({ id: "ex-a", slug: "a", title: "A", objects: [] } as unknown as ExhibitMeta);
+    switchTo("a");
+    const flows = createIngestFlows(ctx);
+    const links = Array.from({ length: 30 }, (_, i) => ({ source: `https://host/${i}.jpg`, label: `${i}` }));
+    void flows.addUrlObjects(links);
+    await vi.advanceTimersByTimeAsync(5000);
+    void flows.addObject("https://host/one.jpg", "one");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(exhibits[0]!.objects.map((o) => [o.width, o.height])).toEqual(Array(31).fill([4000, 3000]));
+    expect(all.filter((p) => p.stopped).map((p) => p.src)).toEqual(links.slice(25).map((l) => l.source));
+  });
+
+  it("without an early size, waits for the whole picture and leaves it alone", async () => {
+    const dims = probe();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(dims()).toBeUndefined();
+    img.naturalWidth = 4000; img.naturalHeight = 3000; img.onload?.();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(dims()).toEqual({ w: 4000, h: 3000 });
+    expect(srcs).toEqual(["https://host/pic.jpg"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a picture that fails has no size, and nothing keeps watching it", async () => {
+    const dims = probe();
+    await vi.advanceTimersByTimeAsync(100);
+    img.onerror?.();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(dims()).toBeNull();
+    expect(srcs).toEqual(["https://host/pic.jpg"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 // ── The view is steered ONCE per import, not once per chunk (Archie-4855) ────────────────────────
 // The bug: `beginBatch`'s chunk flush called setCurrentObjectId every IMPORT_PERSIST_CHUNK (25) files.
 // Each move fires App.svelte's rail effect — `scrollIntoView({ behavior: "smooth" })` — plus a
