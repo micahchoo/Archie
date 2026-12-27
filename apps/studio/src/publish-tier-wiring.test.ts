@@ -30,6 +30,7 @@ const h = vi.hoisted(() => ({
   /** Set true to make the injected WebP encode throw, exercising the counted fallback. */
   encodeThrows: false,
   encodeCalls: 0,
+  picked: null as MemoryFilesystem | null,
 }));
 
 vi.mock("@render/core", async (importOriginal) => {
@@ -75,7 +76,7 @@ vi.mock("./bake-async.js", async (importOriginal) => ({
 // The folder a "publish to a folder" picks: the native picker cannot run here.
 vi.mock("./folder-backend.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./folder-backend.js")>()),
-  pickFolderBinding: async () => ({ fs: new MemoryFilesystem(), name: "site" }),
+  pickFolderBinding: async () => ({ fs: (h.picked = new MemoryFilesystem()), name: "site" }),
 }));
 
 import { createPublishFlows, type PublishDeps } from "./publish-flows.svelte.js";
@@ -98,6 +99,12 @@ const library: Library = {
 };
 
 const deps = () => publishDeps(() => library);
+
+/** Publish to a folder at the chosen tier, and give back that folder. */
+async function publishedFolder(flows: ReturnType<typeof createPublishFlows>): Promise<MemoryFilesystem> {
+  await flows.localPublishFolder();
+  return h.picked!;
+}
 
 const textAt = (files: Record<string, FileContent>, path: string): string => {
   const c = files[path];
@@ -144,8 +151,7 @@ describe("every asset path the published manifest cites RESOLVES to a file in th
     it(`${tier}: no manifest reference is orphaned`, async () => {
       const flows = createPublishFlows(deps());
       flows.setTier(tier);
-      const fs = new MemoryFilesystem();
-      await flows.writeToFolder(fs);
+      const fs = await publishedFolder(flows);
       const files = await collectFiles(await fs.root());
 
       const cited = citedAssetPaths(files);
@@ -160,8 +166,7 @@ describe("every asset path the published manifest cites RESOLVES to a file in th
   it("web: the cited names are the RE-ENCODED ones, and the bytes behind them came from the encoder", async () => {
     const flows = createPublishFlows(deps());
     flows.setTier("web");
-    const fs = new MemoryFilesystem();
-    await flows.writeToFolder(fs);
+    const fs = await publishedFolder(flows);
     const files = await collectFiles(await fs.root());
 
     expect(citedAssetPaths(files)).toEqual([
@@ -185,8 +190,7 @@ describe("every asset path the published manifest cites RESOLVES to a file in th
   it("archival is byte-for-byte today's behaviour — original names, original bytes, no encode attempted", async () => {
     const flows = createPublishFlows(deps());
     flows.setTier("archival");
-    const fs = new MemoryFilesystem();
-    await flows.writeToFolder(fs);
+    const fs = await publishedFolder(flows);
     const files = await collectFiles(await fs.root());
 
     expect(citedAssetPaths(files)).toEqual([
@@ -307,8 +311,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   it("a WEB publish ships selectors in the SERVED pixel space — both shapes, on the object that moved", async () => {
     const flows = createPublishFlows(annotatedDeps());
     flows.setTier("web");
-    const fs = new MemoryFilesystem();
-    await flows.writeToFolder(fs);
+    const fs = await publishedFolder(flows);
     const files = await collectFiles(await fs.root());
     expect(publishedSelectors(files, "o1")).toEqual([
       "xywh=pixel:480,320,240,160",
@@ -324,16 +327,14 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   it("the object that did NOT move keeps its authored coordinates", async () => {
     const flows = createPublishFlows(annotatedDeps());
     flows.setTier("web");
-    const fs = new MemoryFilesystem();
-    await flows.writeToFolder(fs);
+    const fs = await publishedFolder(flows);
     expect(publishedSelectors(await collectFiles(await fs.root()), "o2")).toEqual(["xywh=pixel:100,100,50,50"]);
   });
 
   it("an ARCHIVAL publish ships the authored coordinates unchanged — the tier is what decides", async () => {
     const flows = createPublishFlows(annotatedDeps());
     flows.setTier("archival");
-    const fs = new MemoryFilesystem();
-    await flows.writeToFolder(fs);
+    const fs = await publishedFolder(flows);
     expect(publishedSelectors(await collectFiles(await fs.root()), "o1")).toEqual([
       "xywh=pixel:1200,800,600,400",
       `<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`,
@@ -343,8 +344,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   it("the HISTORY sidecar keeps master-space coordinates even at the web tier (projection-only)", async () => {
     const flows = createPublishFlows(annotatedDeps());
     flows.setTier("web");
-    const fs = new MemoryFilesystem();
-    await flows.writeToFolder(fs);
+    const fs = await publishedFolder(flows);
     const files = await collectFiles(await fs.root());
     const hist = Object.keys(files).filter((p) => p.startsWith(`${SLUG}/annotations/history/`) && !p.endsWith("index.json"));
     expect(hist.length).toBe(3);
@@ -371,8 +371,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   it("the default tier is archival, so an engine-only wiring changes nothing", async () => {
     const flows = createPublishFlows(deps());
     expect(flows.tier).toBe("archival");
-    const fs = new MemoryFilesystem();
-    await flows.writeToFolder(fs);
+    const fs = await publishedFolder(flows);
     const files = await collectFiles(await fs.root());
     expect(Object.keys(files)).toContain(`${SLUG}/assets/folio.tif`);
     expect(h.encodeCalls).toBe(0);

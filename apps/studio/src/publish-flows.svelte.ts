@@ -47,7 +47,6 @@ const STATIC_PAGE_OPTS = { viewerBase: CANONICAL_VIEWER, renderBody: renderMarkd
  *  write; that write may leave the images alone only while every field still matches. */
 export interface FolderReceipt {
   base: string;
-  tier: QualityTier;
   /** How many full folder writes this session had begun. A later one may have changed this folder. */
   fullWrites: number;
   /** The folder's `archie.json`. Another tab's publish changes it and nothing in this tab's memory. */
@@ -62,14 +61,10 @@ export interface FolderWritePlan {
   reuse?: { receipt: FolderReceipt; reassets: ReadonlySet<string> };
   removedExhibits?: string[];
   removedObjects?: { slug: string; objId: string; assetName?: string }[];
-  /** Ship the embed under `_viewer/` so the written tree carries its own reader (Archie-e09d).
-   *
-   *  TRUE for the folder DESTINATION (a site someone visits), FALSE for the binding store's folder
-   *  autosave — which uses the same writer but is the author's working copy, and paying +959 KB on
-   *  every autosave for a reader nobody opens there would be a real regression for no benefit.
-   *  Deliberately NOT a `PublishOptions` field pass-through: it is stripped before the spread. */
-  withViewer?: boolean;
 }
+
+/** The author's library itself. A save always writes this, whatever quality Publish has selected. */
+const FULL_QUALITY: QualityTier = "archival";
 
 /** The Publish dialog's working-copy export options: a custom `.archie.zip` file name (the OS save
  *  dialog remains the final arbiter) and/or the subset of exhibit slugs to include. Absent field =
@@ -142,8 +137,8 @@ export type PublishIntent = "publish" | "export";
 /** What the single-file export reports back. `too-large` carries the size so the UI can say the number. */
 export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large"; mb: number };
 
-/** `failedSteps` counts the encodes and tile decodes that threw. The publish still succeeds, with the
- *  original file or without tiles, so nothing else tells that tree from a finished one. */
+/** `failedSteps` counts the tile decodes that threw. The publish still succeeds, without tiles, so nothing
+ *  else tells that tree from a finished one. */
 type SinkResult = PublishResult & { tierFallbackReasons: TierFallbacks; failedSteps: number };
 
 const readMarker = async (fs: Filesystem): Promise<string | null> => {
@@ -409,14 +404,14 @@ export function createPublishFlows(deps: PublishDeps) {
   }
   /** The `getViewerBundle` option for a SITE sink; other sinks omit the key. */
   const viewerBundleOpt = { getViewerBundle: loadViewerBundle } as const;
-  /** The same, for the quality tier — one resolution point so no sink can publish at a tier the
-   *  cache key was not computed from.
+  /** The quality chosen on the publish surface (`setTier`, Archie-c367), or `DEFAULT_TIER` ("archival").
    *
-   *  TWO sources, narrowest first: an explicit per-call override; the author's choice on the publish
-   *  surface (`setTier`, Archie-c367). Absent both = `DEFAULT_TIER` ("archival").
+   *  Only a publish or export sink may read this. Opening Publish can set it with no click from the author
+   *  (`applyRecommendation`), so a save that read it would shrink the author's own copy. That is why every
+   *  shared writer below takes the tier as a REQUIRED argument: a new sink cannot inherit one by accident.
    *  No cache invalidation is needed on a change: `collectSiteFiles` already compares `cachedSiteTier`
    *  against this, so a tier switch re-projects by construction (Archie-4b0a). */
-  const tierFor = (override?: QualityTier) => override ?? s.tier ?? DEFAULT_TIER;
+  const chosenTier = () => s.tier ?? DEFAULT_TIER;
 
   /** The browser-side WebP re-encode the web tier needs, reusing the ingest bake's worker pool rather
    *  than opening a second one — `bakeDisplayMasterAsync` already owns a process-wide pool with a
@@ -527,7 +522,7 @@ export function createPublishFlows(deps: PublishDeps) {
       // would be exactly the silent fallback this engine is not allowed to have.
       const decision = tierDecision(srcMime, tier, caps);
       let fell = false;
-      const out = await applyTier(src, decision, enc, (reason) => { fell = true; if (reason.endsWith("-encode-failed")) failedSteps++; if (report) kept.set(`${slug}/${stored}`, reason); });
+      const out = await applyTier(src, decision, enc, (reason) => { fell = true; if (report) kept.set(`${slug}/${stored}`, reason); });
       const key = `${slug}/${published}`;
       if (report && decision.action === "image-webp") reencoded.set(key, !fell && reencoded.get(key) !== false);
       return out;
@@ -552,7 +547,7 @@ export function createPublishFlows(deps: PublishDeps) {
 
   // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
   // uses — different sink. withOriginals (opt-in) re-projects with preserved source files included.
-  async function projectSite(withOriginals: boolean, baseOverride?: string, tierOverride?: QualityTier, withViewer = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks }> {
+  async function projectSite(withOriginals: boolean, tier: QualityTier, baseOverride?: string, withViewer = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks }> {
     // Torn-store advisory (Archie-a690): the annotation findings come back from the loadAllLogs pass
     // (which just warned on them); the structure findings are collected as publishLibrary reads each
     // exhibit's section log via this per-run `collect` sink. Combined, they feed the dialog advisory.
@@ -560,7 +555,7 @@ export function createPublishFlows(deps: PublishDeps) {
     const logs = await deps.loadAllLogs();
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     const fs = new MemoryFilesystem();
-    const run = await tierRun(tierFor(tierOverride), deps.buildFullLibrary());
+    const run = await tierRun(tier, deps.buildFullLibrary());
     const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(withViewer ? viewerBundleOpt : {}), ...(withOriginals ? { getOriginal: (slug: string, name: string) => readOriginalBytes(slug, name) } : {}) });
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
     if (incompleteCanvases.length > 0) console.warn(`Publish: ${incompleteCanvases.length} image object(s) publishing with no width/height (IIIF Pres 3 §5.3)`, incompleteCanvases);
@@ -603,13 +598,13 @@ export function createPublishFlows(deps: PublishDeps) {
   // tree, so the cache keeps doing the job it was added for.
   async function collectSiteFiles(withOriginals = false, baseOverride?: string) {
     const base = baseFor(baseOverride);
-    const tier = tierFor();
+    const tier = chosenTier();
     const reusable = !withOriginals && cachedSiteFs !== null && cachedSiteBase === base && cachedSiteTier === tier;
     let fs: MemoryFilesystem;
     if (reusable) {
       fs = cachedSiteFs!;
     } else {
-      const projected = await projectSite(withOriginals, base, tier, true);
+      const projected = await projectSite(withOriginals, tier, base, true);
       fs = projected.fs;
       s.tierFallbackReasons = projected.tierFallbackReasons;
       // Only the no-originals tree is the shareable one openPublish caches; an originals projection is
@@ -640,7 +635,7 @@ export function createPublishFlows(deps: PublishDeps) {
   // Publish the library into ANY Filesystem sink (a folder, a streaming zip target OR an eager
   // ZipFilesystem); returns the advisories. `extra` = one sink's own options, over the shared ones, made
   // from the library this write publishes.
-  async function publishInto(fs: Filesystem, slugs?: string[], extra: (library: Library) => Partial<PublishOptions> = () => ({}), tier = tierFor()): Promise<SinkResult> {
+  async function publishInto(fs: Filesystem, tier: QualityTier, slugs?: string[], extra: (library: Library) => Partial<PublishOptions> = () => ({})): Promise<SinkResult> {
     const logs = await deps.loadAllLogs();
     const run = await tierRun(tier, libraryForZip(slugs));
     const result = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { ...publishOpts(run), ...extra(run.library) });
@@ -651,9 +646,9 @@ export function createPublishFlows(deps: PublishDeps) {
   // and the project zip on a browser with no save picker and no OPFS `createWritable`).
   // Ceiling-guarded (EAGER_ZIP_CEILING_BYTES) so a library that balloons past what a webview can hold
   // aborts early with an actionable error instead of OOMing (SCALE #2).
-  async function buildZipFs(slugs?: string[]): Promise<{ fs: ZipFilesystem } & SinkResult> {
+  async function buildZipFs(tier: QualityTier, slugs?: string[]): Promise<{ fs: ZipFilesystem } & SinkResult> {
     const fs = new ZipFilesystem({ maxUncompressedBytes: EAGER_ZIP_CEILING_BYTES });
-    const result = await publishInto(fs, slugs);
+    const result = await publishInto(fs, tier, slugs);
     return { fs, ...result };
   }
   // Save the library as a .archie.zip. All first-class platforms stream the whole tree in bounded
@@ -663,13 +658,13 @@ export function createPublishFlows(deps: PublishDeps) {
   // publish advisories.
   // `opts` comes from the dialog's working-copy chooser: a custom file name (the OS dialog remains the
   // final arbiter) and/or a subset of exhibits; absent = the current name, the whole library.
-  async function saveProjectZip(opts: ZipExportOpts = {}): Promise<{ saved: boolean; name?: string } & Partial<SinkResult>> {
+  async function saveProjectZip(tier: QualityTier, opts: ZipExportOpts = {}): Promise<{ saved: boolean; name?: string } & Partial<SinkResult>> {
     const name = opts.name?.trim() || deps.currentZipName();
     if (supportsStreamingZipSave()) {
       const target = await openStreamingZipSave(name); // picker; null = dismissed
       if (!target) return { saved: false };
       try {
-        const result = await publishInto(target.fs, opts.slugs); // writes straight to disk, media released as it goes
+        const result = await publishInto(target.fs, tier, opts.slugs); // writes straight to disk, media released as it goes
         await target.finish(); // central directory + close the handle
         return { saved: true, name: target.name, ...result }; // target.name = what the picker actually chose
       } catch (e) {
@@ -680,47 +675,46 @@ export function createPublishFlows(deps: PublishDeps) {
     }
     // Eager fallback (no save picker and no OPFS `createWritable`): size-guard BEFORE assembly, then build + save.
     if (!(await zipSizeOk(opts.slugs))) return { saved: false };
-    const { fs, brokenLinks, incompleteCanvases, missingAssets, tierFallbackReasons } = await buildZipFs(opts.slugs);
+    const { fs, brokenLinks, incompleteCanvases, missingAssets, tierFallbackReasons } = await buildZipFs(tier, opts.slugs);
     const res = await saveZipToDisk(fs, name);
     return { saved: true, name: res.name, brokenLinks, incompleteCanvases, missingAssets, tierFallbackReasons };
   }
-  // ONE folder writer for the two folder sinks (binding autosave/Save + local publish). Takes the
-  // Filesystem seam directly (FSA or Tauri), so the caller owns capability selection (folder-backend).
+  // The binding store's folder writer (Save + autosave), always at full quality. Takes the Filesystem
+  // seam directly (FSA or Tauri), so the caller owns capability selection (folder-backend). It leaves the
+  // reader out: this is the author's working copy, and 959 KB per full write buys nothing there.
   // Removals apply to full writes too (a full republish never prunes). loadAllLogs stays whole-library:
   // the intra-Library link index (publishLibrary) validates cross-exhibit archie: cites against EVERY log.
   //
   // `plan.reuse` never narrows WHICH exhibits are written, only which images. An exhibit can be stale for
   // a reason its own edits do not show: a cite into an exhibit that was deleted. All JSON and HTML is cheap,
-  // so all of it is rewritten. An address or tier change alters the images' names, URLs or bytes, so that
-  // write is full. See docs/spikes/spike-0002-incremental-folder-autosave.md.
+  // so all of it is rewritten. An address change alters the images' URLs, so that write is full. See docs/spikes/spike-0002-incremental-folder-autosave.md.
   let fullWrites = 0;
-  async function writeTree(fs: Filesystem, plan: FolderWritePlan = {}): Promise<SinkResult & { receipt: FolderReceipt | null }> {
-    const { withViewer = false, reuse, ...removals } = plan;
+  async function writeToFolder(fs: Filesystem, plan: FolderWritePlan = {}): Promise<SinkResult & { receipt: FolderReceipt | null }> {
+    const { reuse, ...removals } = plan;
     const base = baseFor();
-    const tier = tierFor();
-    const matches = reuse !== undefined && reuse.receipt.base === base && reuse.receipt.tier === tier
+    const matches = reuse !== undefined && reuse.receipt.base === base
       && reuse.receipt.marker === await readMarker(fs) && reuse.receipt.fullWrites === fullWrites;
     // Counted before the write: a full write that fails part-way has already changed the folder.
     if (!matches) fullWrites++;
     const begun = fullWrites;
-    const result = await publishInto(fs, undefined, (library) => ({
-      ...(withViewer ? viewerBundleOpt : {}), ...removals, baseUrl: base,
+    const result = await publishInto(fs, FULL_QUALITY, undefined, (library) => ({
+      ...removals, baseUrl: base,
       ...(matches ? { incremental: { exhibits: new Set(library.exhibits.map((e) => e.slug)), reassets: new Set([...reuse.reassets, ...prunedButUsed(library, removals.removedObjects)]) } } : {}),
-    }), tier);
+    }));
     const marker = await readMarker(fs);
     const whole = result.missingAssets.length === 0 && result.danglingRefs.length === 0 && result.failedSteps === 0;
-    return { ...result, receipt: whole && marker !== null ? { base, tier, fullWrites: begun, marker } : null };
+    return { ...result, receipt: whole && marker !== null ? { base, fullWrites: begun, marker } : null };
   }
   /** Exhibits where a removed object's file is also a remaining object's file. The prune deletes it, so
    *  that exhibit's images must be written again. */
   const prunedButUsed = (library: Library, removed: FolderWritePlan["removedObjects"] = []): string[] =>
     removed.filter((r) => r.assetName !== undefined && library.exhibits.some((e) => e.slug === r.slug && e.objects.some((o) => o.source === `${ASSET_PREFIX}${r.assetName}`))).map((r) => r.slug);
-  /** Download the library as .archie.zip. False = the user declined/cancelled. Streams to disk in
+  /** Save the library as .archie.zip, at full quality. False = the user declined/cancelled. Streams to disk in
    *  bounded memory wherever `supportsStreamingZipSave()` is true; else the size-guarded eager path.
    *  `opts` = the save surfaces' custom name / exhibit subset (ZipExportFields); absent = bound name,
    *  whole library. */
   async function downloadProjectZip(opts?: ZipExportOpts): Promise<boolean> {
-    return (await saveProjectZip(opts)).saved;
+    return (await saveProjectZip(FULL_QUALITY, opts)).saved;
   }
 
   return {
@@ -755,10 +749,10 @@ export function createPublishFlows(deps: PublishDeps) {
     get tierFallbackReasons(): TierFallbacks { return s.tierFallbackReasons; },
     /** The tier the next projection will run at — one read for the surface, so it can never disagree
      *  with what the engine resolves. */
-    get tier(): QualityTier { return tierFor(); },
-    /** The author's quality choice (Archie-c367). Every sink resolves through `tierFor`, so this one
-     *  call re-tiers the folder, zip, deposit and GitHub paths alike; the projection cache is keyed on
-     *  the tier, so the next publish re-projects rather than shipping the old bytes. */
+    get tier(): QualityTier { return chosenTier(); },
+    /** The author's quality choice (Archie-c367). Every publish and export sink reads it, so this
+     *  one call re-tiers the folder, zip, deposit and GitHub paths alike; the projection cache is keyed on
+     *  the tier, so the next publish re-projects rather than shipping the old bytes. A save never reads it. */
     setTier(t: QualityTier) { s.tier = t; },
     /** The last archive probe, or null before one has run. */
     get probe(): ArchiveProbe | null { return s.probe; },
@@ -835,7 +829,7 @@ export function createPublishFlows(deps: PublishDeps) {
       if (!(await zipSizeOk(opts.slugs))) return { saved: false };
       await deps.flushExhibit();
       const logs = await deps.loadAllLogs();
-      const run = await tierRun(tierFor(), libraryForZip(opts.slugs));
+      const run = await tierRun(chosenTier(), libraryForZip(opts.slugs));
       const fs = new ZipFilesystem({ maxUncompressedBytes: EAGER_ZIP_CEILING_BYTES });
       const result = await writeBag(fs, run.library, (id: string) => logs[id] ?? [], publishOpts(run), {
         // RFC 8493 §2.2.2 wants YYYY-MM-DD. Injected here rather than defaulted inside `bag.ts` so the
@@ -865,7 +859,7 @@ export function createPublishFlows(deps: PublishDeps) {
      *
      * Originals are excluded (`withOriginals: false`): a preview reads, it does not archive.
      */
-    previewTree: () => projectSite(false),
+    previewTree: () => projectSite(false, chosenTier()),
 
     /**
      * The SELF-CONTAINED export (archie-linkability Q-3): one .html file holding the viewer and the
@@ -894,7 +888,7 @@ export function createPublishFlows(deps: PublishDeps) {
       const [{ buildSingleFileHtml }, bundleMod, { fs, tierFallbackReasons }] = await Promise.all([
         import("./single-file-export.js"),
         import("@render/archie-viewer/single?raw"),
-        buildZipFs(opts?.slugs),
+        buildZipFs(chosenTier(), opts?.slugs),
       ]);
       const html = buildSingleFileHtml({
         bundle: (bundleMod as { default: string }).default,
@@ -906,16 +900,15 @@ export function createPublishFlows(deps: PublishDeps) {
       return { ok: true };
     },
 
-    /** Write the whole published tree into a bound folder's Filesystem (FSA or Tauri — the git /
-     *  GH-Pages on-ramp; also the binding store's folder sink). The `receipt` is null when the tree has
+    /** Save the library into the bound folder (FSA or Tauri), at full quality. The `receipt` is null when the tree has
      *  something to repair, so the next write must be full. */
-    writeToFolder: writeTree,
+    writeToFolder,
     downloadProjectZip,
     /** The Publish-dialog zip download (SCALE #1: streams in bounded memory wherever
      *  `supportsStreamingZipSave()` is true; surfaces brokenLinks via console). Returns whether a save
      *  actually HAPPENED — done-download must not claim a save the user cancelled. */
     async download(opts?: ZipExportOpts): Promise<boolean> {
-      const { saved, brokenLinks, incompleteCanvases, missingAssets, tierFallbackReasons } = await saveProjectZip(opts);
+      const { saved, brokenLinks, incompleteCanvases, missingAssets, tierFallbackReasons } = await saveProjectZip(chosenTier(), opts);
       if (brokenLinks && brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
       if (incompleteCanvases && incompleteCanvases.length > 0) console.warn(`Publish: ${incompleteCanvases.length} image object(s) publishing with no width/height (IIIF Pres 3 §5.3)`, incompleteCanvases);
       // The round-trip-loss advisory (2026-07-19): a save that references images it doesn't contain
@@ -943,7 +936,7 @@ export function createPublishFlows(deps: PublishDeps) {
       await deps.flushExhibit();
       // `baseUrl` is the deploy path's known destination (pagesUrlFor, before staging). Absent for
       // every other caller, which then resolves through `publishBase()`.
-      const { fs, ...advisories } = await projectSite(false, baseUrl, undefined, true);
+      const { fs, ...advisories } = await projectSite(false, chosenTier(), baseUrl, true);
       Object.assign(s, advisories);
       s.preflight = await runPreflight(fs);
       return fs;
@@ -973,8 +966,8 @@ export function createPublishFlows(deps: PublishDeps) {
       // tier is captured for the same reason and at the same moment: the author may change it on the
       // surface after this warm projection has already run.
       const warmBase = baseFor();
-      const warmTier = tierFor();
-      void projectSite(false, warmBase, warmTier, true).then(({ fs, ...advisories }) => {
+      const warmTier = chosenTier();
+      void projectSite(false, warmTier, warmBase, true).then(({ fs, ...advisories }) => {
         cachedSiteFs = fs;
         cachedSiteBase = warmBase;
         cachedSiteTier = warmTier;
@@ -997,15 +990,10 @@ export function createPublishFlows(deps: PublishDeps) {
       if (!fb) return null;
       // This may be the bound folder, or hold it. An autosave can run while this writes, so its receipt
       // must be void after this ends as well as after it begins.
-      try { s.tierFallbackReasons = (await writeTree(fb.fs, { withViewer: true })).tierFallbackReasons; }
+      fullWrites++;
+      try { s.tierFallbackReasons = (await publishInto(fb.fs, chosenTier(), undefined, () => viewerBundleOpt)).tierFallbackReasons; }
       finally { fullWrites++; }
       return fb.name;
-    },
-    /** Local flow (non-Chromium, no folder picker): save the project zip; returns its filename. */
-    async localPublishZip(opts?: ZipExportOpts): Promise<string> {
-      await deps.flushExhibit();
-      const { name } = await saveProjectZip(opts);
-      return name ?? (opts?.name?.trim() || deps.currentZipName());
     },
   };
 }

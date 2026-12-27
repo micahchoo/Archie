@@ -26,6 +26,16 @@ async function openPublishAtWebQuality(page: Page) {
   return dialog;
 }
 
+/** The images in the picked folder. */
+const writtenImages = (page: Page) => page.evaluate(async () => {
+  const out: string[] = [];
+  const walk = async (dir: any, at: string): Promise<void> => {
+    for await (const [name, h] of dir.entries()) h.kind === "directory" ? await walk(h, `${at}${name}/`) : out.push(at + name);
+  };
+  await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true }), "");
+  return out.filter((p) => /\/assets\/[^/]+$/.test(p));
+});
+
 async function publishToFolder(dialog: Awaited<ReturnType<typeof openPublishAtWebQuality>>) {
   await dialog.getByRole("button", { name: /Export a copy|file instead|export/i }).last().click();
   await dialog.getByRole("button", { name: /A folder with the reader built in/ }).click();
@@ -55,15 +65,18 @@ test("a Web-quality publish that shrank every file says nothing about it", async
   await openLocalArticle(page);
   const dialog = await openPublishAtWebQuality(page);
   await publishToFolder(dialog);
-  const written = await page.evaluate(async () => {
-    const out: string[] = [];
-    const walk = async (dir: any, at: string): Promise<void> => {
-      for await (const [name, h] of dir.entries()) h.kind === "directory" ? await walk(h, `${at}${name}/`) : out.push(at + name);
-    };
-    await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("site-out"), "");
-    return out.filter((p) => /\/assets\/[^/]+$/.test(p));
-  });
+  const written = await writtenImages(page);
   expect(written.length).toBeGreaterThan(0);
   expect(written.filter((p) => !p.endsWith(".webp")), "this publish did not run at Web quality").toEqual([]);
   await expect(dialog.getByText("full size")).toHaveCount(0);
+});
+
+test("Save keeps the full-size images after Publish moved itself to Web quality", async ({ page }) => {
+  await openLocalArticle(page);
+  const dialog = await openPublishAtWebQuality(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => writtenImages(page), { timeout: 20_000 }).not.toEqual([]);
+  expect((await writtenImages(page)).filter((p) => p.endsWith(".webp"))).toEqual([]);
 });

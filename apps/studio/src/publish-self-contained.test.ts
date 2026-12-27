@@ -9,7 +9,7 @@
 //   • the GitHub push, the desktop deploy projection, and the folder DESTINATION carry it — they all
 //     produce a site somebody visits;
 //   • the `.archie.zip` does NOT — a zip is opened BY a viewer, so carrying one is redundancy;
-//   • the binding store's folder AUTOSAVE does not either — same writer, but it is the author's
+//   • the binding store's folder AUTOSAVE does not either — it is the author's
 //     working copy, and +959 KB on every autosave buys nothing.
 // Those four claims are one `expect` each, because each is a separate call site that could regress
 // on its own.
@@ -22,6 +22,7 @@ import {
 const h = vi.hoisted(() => ({
   pushed: null as Record<string, FileContent> | null,
   zipFs: null as ZipFilesystem | null,
+  picked: null as MemoryFilesystem | null,
 }));
 
 vi.mock("@render/core", async (importOriginal) => {
@@ -46,6 +47,12 @@ vi.mock("./binding.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./binding.js")>()),
   supportsStreamingZipSave: () => false,
   saveZipToDisk: async (fs: ZipFilesystem, name: string) => { h.zipFs = fs; return { name }; },
+}));
+
+// The native picker cannot run here.
+vi.mock("./folder-backend.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./folder-backend.js")>()),
+  pickFolderBinding: async () => ({ fs: (h.picked = new MemoryFilesystem()), name: "site" }),
 }));
 
 import { createPublishFlows } from "./publish-flows.svelte.js";
@@ -77,12 +84,9 @@ beforeEach(() => { h.pushed = null; h.zipFs = null; });
 
 describe("the published tree carries its own reader (Archie-e09d)", () => {
   it("the folder DESTINATION writes _viewer/ and a viewer.html beside it", async () => {
-    const fs = new MemoryFilesystem();
-    // `localPublishFolder` picks a folder, which the test env cannot; call the writer with the same
-    // plan that call site passes, which is the thing under test.
-    await createPublishFlows(deps()).writeToFolder(fs, { withViewer: true });
+    await createPublishFlows(deps()).localPublishFolder();
 
-    const files = await collectFiles(await fs.root());
+    const files = await collectFiles(await h.picked!.root());
     const all = Object.keys(files);
     expect(all, "the bundle entry must be in the tree, not merely available to it").toContain(VIEWER_ENTRY);
     expect(all).toContain("viewer.html");
@@ -118,9 +122,8 @@ describe("the published tree carries its own reader (Archie-e09d)", () => {
     expect(all).toContain(`${SLUG}/manifest.json`);
   });
 
-  it("the binding store's folder AUTOSAVE does not — same writer, different job", async () => {
-    // `createBindingStore` never puts `withViewer` in the plan it autosaves with. Paying
-    // +959 KB there, repeatedly, for a reader nobody opens in a working folder would be a regression
+  it("the binding store's folder AUTOSAVE does not — a different job", async () => {
+    // Paying +959 KB there, repeatedly, for a reader nobody opens in a working folder would be a regression
     // introduced by a feature that never intended to touch this path.
     const fs = new MemoryFilesystem();
     await createPublishFlows(deps()).writeToFolder(fs);
