@@ -105,23 +105,30 @@ export async function runReaderContracts() {
     });
 
     await cases("switching offline tears down live media and blocks subsequent note requests", async (page, remote) => {
+      // A request reaches this process some time after the page makes it. Behind this marker, the requests
+      // that the page made earlier are in the list.
+      const requested = async () => {
+        await page.evaluate(() => fetch("https://tracker.test/marker", { mode: "no-cors" }));
+        return remote.filter(url => !url.endsWith("/marker"));
+      };
       await mount(page);
+      const hostile = page.waitForRequest("https://tracker.test/note.png"); // the online control: it is asked for
       await noteTarget(page, "mediaId");
       await page.locator("archie-viewer .archie-note-card:visible").waitFor();
-      assert.ok(remote.length > 0, "online control actually requested the hostile media");
+      await hostile;
       await page.evaluate(() => {
         window.oldAudio = el.shadowRoot.querySelector(".av audio");
         el.offline = true;
       });
       await page.waitForFunction(() => el.shadowRoot.querySelector(".av audio")?.readyState >= 1);
       assert.deepEqual(await page.evaluate(() => ({ src: oldAudio.getAttribute("src"), paused: oldAudio.paused })), { src: null, paused: true });
-      const before = remote.length;
+      const before = await requested();
       await target(page, "#/");
       await noteTarget(page, "mediaId");
       await page.locator("archie-viewer .archie-note-card:visible").waitFor();
       await page.locator("archie-viewer .archie-note-card__expand").click();
       await page.locator('archie-viewer [role="dialog"]:visible').waitFor();
-      assert.equal(remote.length, before);
+      assert.deepEqual(await requested(), before);
     });
 
     for (const chunk of ["reading-layer", "reader"]) {
