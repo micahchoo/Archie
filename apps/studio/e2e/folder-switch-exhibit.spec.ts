@@ -68,18 +68,15 @@ async function openExhibit(page: Page, slug: string): Promise<void> {
 }
 
 /** Go to `slug`, run `duringOpen`, and let the exhibit finish opening only after a folder write has read
- *  every exhibit's notes. Opening reads each thumbnail once, so a second read of one is the folder write,
- *  which reads the notes first. */
+ *  every exhibit's notes. A folder write reads the notes before it writes its first file, so that first file
+ *  is the signal. Image reads are not: an autosave leaves the stored images alone. */
 async function writeWhileOpening(page: Page, slug: string, duringOpen: () => Promise<void>): Promise<void> {
   const before = await folderToken(page);
-  await page.evaluate((s) => { (window as any).heldSlug = s; }, slug);
+  await page.evaluate((s) => { (window as any).heldSlug = s; (window as any).folderWriteBegun = false; }, slug);
   await goToExhibit(page, slug);
   await page.waitForFunction(() => (window as any).heldReads.length > 0);
   await duringOpen();
-  await page.waitForFunction(() => {
-    const reads = (window as any).heldReads as string[];
-    return reads.length > new Set(reads).size;
-  }, null, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as any).folderWriteBegun, null, { timeout: 30_000 });
   await page.evaluate(() => (window as any).releaseThumbs());
   await expect.poll(() => folderToken(page), { timeout: 30_000 }).not.toBe(before);
 }
@@ -105,6 +102,12 @@ test.beforeEach(async ({ page }) => {
         }
       }
       return getFile.call(this);
+    };
+    const createWritable = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (options) {
+      const path = (await (await navigator.storage.getDirectory()).resolve(this)) ?? [];
+      if (path[0] === folder) w.folderWriteBegun = true;
+      return createWritable.call(this, options);
     };
   }, FOLDER);
 });
