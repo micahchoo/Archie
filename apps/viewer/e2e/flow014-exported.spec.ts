@@ -5,9 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mountEmbed } from "./offline.js";
 
-// HANDOFF: this test reads the zip that apps/studio/e2e/loop.spec.ts saves, so the Studio suite must
-// run first on the same machine. CI runs it in the e2e-studio job and leaves it out of e2e-viewer,
-// both by the "FLOW-014" in its title (.github/workflows/checks.yml). A copy left in the temporary
+// HANDOFF: this test reads the zip that apps/studio/e2e/loop.spec.ts saves, so that spec must
+// run first on the same machine. CI's e2e-viewer job does that (.github/workflows/checks.yml). A copy left in the temporary
 // folder by an earlier local run also makes it pass: set ARCHIE_FLOW014_ZIP, for both suites, to a path
 // of this run's own.
 test("FLOW-014 opens the exact ZIP exported by Studio and shows its authored note", async ({ page }) => {

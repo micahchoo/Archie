@@ -160,7 +160,7 @@ test.describe("Studio core loop: create → publish (Archie-c9ac)", () => {
     const zipPath = await download.path();
     expect(zipPath).toBeTruthy();
     // HANDOFF: apps/viewer/e2e/flow014-exported.spec.ts (FLOW-014) opens this exact file. CI therefore
-    // runs that Viewer test in the e2e-studio job, after this suite (.github/workflows/checks.yml).
+    // runs this spec in the e2e-viewer job too, before that suite (.github/workflows/checks.yml).
     // Change the default path in both specs, and keep the two in one job.
     await download.saveAs(process.env.ARCHIE_FLOW014_ZIP || join(tmpdir(), "archie-flow014-exported.archie.zip")); // FLOW-014 in the Viewer opens it
     await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zipPath!);
