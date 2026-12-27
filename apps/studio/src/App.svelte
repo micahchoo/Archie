@@ -41,12 +41,12 @@
     AnnotationSession, asClientId, encodeLinkRef, stripMarkdown, onEpochChange,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, workingToLibrary, resolveLayoutType,
-    READING_PALETTE, NotAnArchieLibraryError,
+    READING_PALETTE,
     DZI_TILE_SIZE,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import { formatZoomRatio, type DrawTool } from "@render/mount";
-  import { openExhibitAnnotationsDir, openExhibitStructureDir, loadLibraryMeta, migrateResidentStoreIds, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, exhibitHasAnnotations, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
+  import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore } from "./library-meta.svelte.js";
   import { enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import StorageBar from "./StorageBar.svelte";
@@ -54,6 +54,7 @@
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
+  import { bootLibrary } from "./library-boot.js";
   import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
   import { slugify } from "./slug.js";
   import { captionFile, hasCaptions, saveCaptionFile, type CaptionFormat } from "./caption-export.js";
@@ -403,88 +404,41 @@
   // Why the library was not opened. It replaces the whole app: the defaults stay in memory behind an aborted
   // boot, so a "New exhibit" pressed there would store them over the library that was refused.
   let startupFailure = $state<string | null>(null);
-  // Boot into the Library. Load the authored library (or seed the defaults on first run). Self-healing
-  // reconcile: for each bundled default, if its persisted copy is STALE (missing, or its object set
-  // differs from the current code default — i.e. a fixture was re-imported), replace its structure and
-  // clear its annotations so it reseeds. Unchanged defaults (+ user edits) + user exhibits are preserved.
+  // Boot into the Library. library-boot.ts loads the authored library and brings it up to date.
   onMount(async () => {
-    // ADR-0026 trigger 1 (studio-open): migrate the resident store's object ids to the composed global
-    // scheme BEFORE anything reads them — loadLibraryMeta below, and every session/annotation read that
-    // follows. The engine is idempotent (a store already on the current scheme no-ops) and NEVER throws
-    // for a corrupt page (it skips-and-reports); a THROW is a genuine fs failure, so we must NOT boot a
-    // session against a half-understood store. A torn migration leaves the marker absent (reads as legacy)
-    // so the next boot re-runs it — safe to abort and retry.
-    try {
-      await migrateResidentStoreIds();
-    } catch (e) {
-      console.error("[migrate] object-id migration failed — refusing to boot the session", e);
-      startupFailure = e instanceof NotAnArchieLibraryError ? e.message : "Couldn't prepare your library for this version of Archie. Your work is safe and untouched — reload to try again. Your previous version is preserved either way (a pre-migration snapshot, or the retained desktop copy).";
-      return; // abort boot: no loadLibraryMeta, no session — nothing writes over a partially-migrated store
-    }
-    let meta: Awaited<ReturnType<typeof loadLibraryMeta>>;
-    try {
-      meta = await loadLibraryMeta();
-    } catch (e) {
-      console.error("[store] library.json could not be read — refusing to boot the session", e);
-      window.alert("Couldn't read your library, so Archie hasn't opened it. Nothing was changed. Reload to try again.");
-      return; // booting on defaults would persist them over a library that is still there
-    }
-    if (meta) {
-      const isStale = (d: ExhibitMeta, p: ExhibitMeta | undefined): boolean =>
-        !p || p.objects.length !== d.objects.length || p.objects[0]?.source !== d.objects[0]?.source
-        || (p.seedVersion ?? 0) !== (d.seedVersion ?? 0); // seed content bumped → reseed
-      const stale: string[] = [];
-      const reconciled: ExhibitMeta[] = [];
-      for (const d of DEFAULT_EXHIBITS) {
-        const p = meta.exhibits.find((e) => e.slug === d.slug);
-        if (!isStale(d, p)) { reconciled.push(p!); continue; }
-        // A stale copy with STORED annotations is a user's work, not a stale seed: templates never
-        // save (the isTemplate gate), so notes can only exist if this slug spent time as a user
-        // exhibit (e.g. `bidar` during its sunset). Reclaiming it would silently destroy those
-        // notes — instead the user keeps the slug and the bundled template yields this boot.
-        if (p && (await exhibitHasAnnotations(d.slug))) {
-          templateSlugs = new Set([...templateSlugs].filter((s) => s !== d.slug));
-          reconciled.push(p);
-          continue;
-        }
-        stale.push(d.slug);
-        reconciled.push(d);
-      }
-      const userExhibits = meta.exhibits.filter((e) => !templateSlugs.has(e.slug) && !reconciled.some((r) => r.slug === e.slug));
-      // Reconcile only the exhibit collection. The loaded record is authoritative for library-level
-      // title/summary/rights/metadata; spreading lib.meta here used startup defaults and erased those
-      // fields on every boot, including a saved library with zero exhibits.
-      lib.setMeta({ ...meta, exhibits: [...reconciled, ...userExhibits] }); // set-only: persist stays conditional
-      for (const slug of stale) await clearExhibitAnnotations(slug); // discard stale seed notes → reseed
-      if (stale.length) await lib.persist();
-    } else {
-      await lib.persist(); // first run — persist the defaults
+    // Issue 22: settle this tab's role before anything reads the store. The queue gate reads canWrite, so a
+    // reader tab cannot overwrite the writer's edits.
+    setWriterGate(() => writerLock.canWrite);
+    setWriterOtherName(() => writerLock.otherName); // Archie-198c: names the writer in the refusal message
+    await writerLock.claim();
+    startupFailure = await bootLibrary({
+      defaults: DEFAULT_EXHIBITS,
+      install: (meta, userOwned) => {
+        if (userOwned.size > 0) templateSlugs = new Set([...templateSlugs].filter((s) => !userOwned.has(s)));
+        lib.setMeta(meta); // set-only: persist stays conditional
+      },
+      persist: () => lib.persist(),
+    });
+    if (startupFailure !== null) {
+      writerLock.release(); // no session, and no role: nothing writes over a store that could not be read
+      return;
     }
     // Restore recents + the active-binding DESCRIPTOR so the chip shows continuity ("bound to X");
     // the folder handle's permission re-grants lazily on the next write (binding store boot).
     bnd.boot();
-    // Issue 22: acquire the writer lock for this working library; a second tab is read-only. The queue
-    // gate reads canWrite so a reader tab cannot overwrite the writer's edits. Web Locks auto-release on
-    // tab close; the beforeunload release is for the BroadcastChannel fallback's "bye".
-    writerLock.claim();
-    setWriterGate(() => writerLock.canWrite);
-    setWriterOtherName(() => writerLock.otherName); // Archie-198c: names the writer in the refusal message
     // Park first: a tab without the lock parks nothing. A hidden page can be discarded with no further
     // event, so hiding parks too.
     window.addEventListener("beforeunload", () => { sess.parkPending(); writerLock.release(); });
     document.addEventListener("visibilitychange", () => { if (document.hidden) sess.parkPending(); });
     // Notes the last page parked while it closed go back into the store before anything reads it. Only the
-    // writer tab may do that, and the lock answers a moment later. Another tab holding it leaves them parked.
-    const parked = lib.meta.exhibits.map((e) => e.slug).filter((slug) => !isTemplate(slug) && hasParkedNotes(slug));
-    if (parked.length > 0) {
-      for (let i = 0; i < 80 && !writerLock.canWrite && !writerLock.otherTabActive; i++) await new Promise((r) => setTimeout(r, 25));
-      if (writerLock.canWrite) for (const slug of parked) {
-        await enqueueSave(`ann:${slug}`, "Notes", async () => {
-          const dir = await openExhibitAnnotationsDir(slug);
-          if (dir) await restoreParkedNotes(slug, dir, () => author, BASE);
-        });
-        bnd.markExhibitDirty(slug); // a bound folder does not have them either
-      }
+    // writer tab may do that; a reader leaves them parked.
+    if (writerLock.canWrite) for (const slug of lib.meta.exhibits.map((e) => e.slug)) {
+      if (isTemplate(slug) || !hasParkedNotes(slug)) continue;
+      await enqueueSave(`ann:${slug}`, "Notes", async () => {
+        const dir = await openExhibitAnnotationsDir(slug);
+        if (dir) await restoreParkedNotes(slug, dir, () => author, BASE);
+      });
+      bnd.markExhibitDirty(slug); // a bound folder does not have them either
     }
     // Restore a saved GitHub session (Task 13) — desktop only; web / no stored token resolves null with
     // no network. Non-blocking: the publish machine's live `initialSession` getter picks it up whenever

@@ -50,3 +50,33 @@ test("a library saved by a newer Archie is not opened or changed, and the author
   });
   expect(stored).toEqual(NEWER);
 });
+
+test("a library that cannot be read is not replaced by the built-in one, and opens after a reload", async ({ page }) => {
+  const MINE = '{"title":"My own library","exhibits":[]}';
+  await page.goto("/studio/boot-error.js"); // Studio's origin and storage, none of its code
+  await page.evaluate(async (text) => {
+    const project = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project", { create: true });
+    const w = await (await project.getFileHandle("library.json", { create: true })).createWritable();
+    await w.write(text);
+    await w.close();
+    sessionStorage.setItem("diskFails", "yes");
+  }, MINE);
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("diskFails")) return;
+    const getFile = FileSystemFileHandle.prototype.getFile;
+    FileSystemFileHandle.prototype.getFile = async function () {
+      if (this.name === "library.json") throw new DOMException("the disk did not answer", "NotReadableError");
+      return getFile.call(this);
+    };
+  });
+
+  await page.goto("/studio/");
+  const message = page.getByRole("alert");
+  await expect(message).toContainText("Couldn't read your library", { timeout: 30_000 });
+  // The app itself must go: a "New exhibit" made there would store the built-in library over this one.
+  await expect(page.getByRole("button", { name: /New exhibit/ })).toHaveCount(0);
+
+  await page.evaluate(() => sessionStorage.removeItem("diskFails"));
+  await message.getByRole("button", { name: "Reload" }).click();
+  await expect(page.getByRole("heading", { name: "My own library" })).toBeVisible({ timeout: 30_000 });
+});
