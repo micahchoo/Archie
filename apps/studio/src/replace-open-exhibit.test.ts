@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   failReset: false,
   /** Runs when the replace opens a notes directory to write to; a throw is a failed write. */
   onOpenDir: null as null | (() => void),
+  /** Clearing the old notes removes some files, then fails: a file that something has open cannot be removed. */
+  failClear: false,
 }));
 const annotations = async (slug: string) => (await h.root.getDirectory(slug, { create: true })).getDirectory("annotations", { create: true });
 vi.mock("./store.js", async (importOriginal) => ({
@@ -28,6 +30,7 @@ vi.mock("./store.js", async (importOriginal) => ({
     const names: string[] = [];
     for await (const entry of dir.entries()) names.push(entry.name);
     for (const name of names) await dir.remove(name);
+    if (h.failClear) { h.failClear = false; throw new Error("file in use"); }
   },
   resetIdSchemeState: async () => { if (h.failReset) throw new Error("no access"); },
   migrateResidentStoreIds: async () => null,
@@ -41,6 +44,7 @@ beforeEach(async () => {
   h.root = await new MemoryFilesystem().root();
   h.failReset = false;
   h.onOpenDir = null;
+  h.failClear = false;
   resetSaveQueueForTests();
   stubLocalStorage();
 });
@@ -69,7 +73,7 @@ async function setUp() {
     finishReplace: () => sess.forgetCurrent(), // as App does
   }));
   const inStore = async () => {
-    const { log, corrupt } = await readAnnotationsReport(await annotations("x"));
+    const { log, corrupt } = await readAnnotationsReport(await annotations("x"), "working");
     return { ids: log.map((r) => r.logicalId).sort(), damaged: corrupt.length };
   };
   return { sess, stored, unsaved, theirs, mirrored, inStore, replace: () => flows.replaceProjectFrom(loaded) };
@@ -105,10 +109,13 @@ describe("replacing the library while an exhibit is open", () => {
     expect(hasParkedNotes("x")).toBe(false);
   });
 
-  it("stores the open exhibit's notes again, unsaved one included, when the incoming notes cannot be written", async () => {
+  it.each([
+    ["the incoming notes cannot be written", "no space", () => { h.onOpenDir = () => { h.onOpenDir = null; throw new Error("no space"); }; }],
+    ["the old notes cannot all be removed", "file in use", () => { h.failClear = true; }],
+  ])("stores the open exhibit's notes again, unsaved one included, when %s", async (_when, message, breakIt) => {
     const { sess, stored, unsaved, inStore, replace } = await setUp();
-    h.onOpenDir = () => { h.onOpenDir = null; throw new Error("no space"); };
-    await expect(replace()).rejects.toThrow("no space");
+    breakIt();
+    await expect(replace()).rejects.toThrow(message);
     expect(await inStore()).toEqual({ ids: [stored, unsaved].sort(), damaged: 0 });
     expect(sess.openSlug).toBe("x");
     expect(sess.dirty).toBe(false);
