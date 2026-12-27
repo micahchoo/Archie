@@ -37,8 +37,10 @@ name: Desktop
 # corrupts typed paths, Enter does not commit the GTK location bar — that it is deliberately left as
 # a local recipe rather than pretended at here.
 
+# Same branches as checks.yml, and no base filter on pull_request, for the reason given there.
 on:
   push:
+    branches: [main, "integrate/**"]
     paths:
       - "src-tauri/**"
       - "packages/render-core/src/fs/**"
@@ -51,7 +53,6 @@ on:
       - "scripts/lib/tauri-capabilities.mjs"
       - ".github/workflows/desktop.yml"
   pull_request:
-    branches: [main]
     paths:
       - "src-tauri/**"
       - "packages/render-core/src/fs/**"

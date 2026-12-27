@@ -1,9 +1,13 @@
 name: Checks
 
+# One run per change: a push to a PR's branch runs once, as pull_request, not a second time as push.
+# pull_request has no base filter on purpose. The base of a stacked PR is another PR's branch, and
+# with a filter such a PR would get no checks. What this leaves out: docs/TESTING.md, "When CI runs".
 on:
   push:
+    branches: [main, "integrate/**"]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
