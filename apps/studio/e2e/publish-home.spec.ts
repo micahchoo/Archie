@@ -105,7 +105,7 @@ test("a library opened from a file is asked where it should live, not offered th
   await expect.poll(() => homesStored(page)).toEqual([]);
 });
 
-test("the token form comes back with the repository of the last publish, and never with the token", async ({ page }) => {
+test("the token form comes back with the repository and branch of the last publish, and never with the token", async ({ page }) => {
   // GitHub, answered here: an empty branch that accepts everything.
   const pushed: string[] = [];
   await page.route("https://api.github.com/**", async (route) => {
@@ -131,6 +131,7 @@ test("the token form comes back with the repository of the last publish, and nev
   await expect(dialog.getByLabel("Repository")).toHaveValue("");
   await dialog.getByLabel("Owner").fill("e2e-tester");
   await dialog.getByLabel("Repository").fill("rosettes");
+  await dialog.getByLabel("Branch").fill("docs-site");
   await dialog.getByLabel(/Access token/).fill("not-a-real-token");
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(dialog.getByText("Published to GitHub Pages.")).toBeVisible({ timeout: 60_000 });
@@ -140,6 +141,7 @@ test("the token form comes back with the repository of the last publish, and nev
   dialog = await openForm();
   await expect(dialog.getByLabel("Owner")).toHaveValue("e2e-tester");
   await expect(dialog.getByLabel("Repository")).toHaveValue("rosettes");
+  await expect(dialog.getByLabel("Branch")).toHaveValue("docs-site"); // a publish replaces all that is on it
   await expect(dialog.getByLabel(/Access token/)).toHaveValue("");
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("not-a-real-token");
 });
