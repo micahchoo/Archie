@@ -196,6 +196,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
   // through the getters below (the library-meta.svelte.ts rune rule).
   const s = $state<{
     state: PublishState;
+    library: string; // the library that `owner`, `repo` and the screen are for
     session: DeploySession | null;
     code: { userCode: string; verificationUri: string; expiresIn: number } | null;
     expiresAt: number;
@@ -233,6 +234,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     };
   }>({
     state: "intro-desktop",
+    library: deps.library.id,
     session: null,
     code: null,
     expiresAt: 0,
@@ -275,7 +277,10 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     return "intro-desktop";
   }
 
+  const isOtherLibrary = (): boolean => s.library !== deps.library.id;
+
   function seedTarget(): void {
+    s.library = deps.library.id;
     s.owner = s.session?.login ?? deps.remembered?.target.owner ?? "";
     s.repo = deps.remembered?.target.repo ?? slugifyTitle(deps.library.title);
     // A remembered target is a repo the author has already published to — updating it is the intent, so
@@ -297,10 +302,12 @@ export function createPublishMachine(deps: PublishMachineDeps) {
    *  we're sitting on real progress (a pending device code, an in-flight publish, or one that finished or
    *  failed while the surface was closed), stay there instead of recomputing the entry screen — a close
    *  mid-auth is a clean, non-destructive cancel, not a reset. An expired device code is the one resumable
-   *  state that itself transitions, to the plain start-again sentinel. */
+   *  state that itself transitions, to the plain start-again sentinel. A result stays only for the library
+   *  that it is of. */
   function open(): void {
     s.openUrlFailed = false; // click-scoped feedback — a reopen never shows a stale "couldn't open" note
-    if (isResumableState(s.state)) {
+    const isResult = s.state === "success" || s.state === "manual-pages" || s.state === "error";
+    if (isResumableState(s.state) && !(isResult && isOtherLibrary())) {
       if (s.state === "device-code" && s.code && now() >= s.expiresAt) s.state = "auth-expired";
       if (deps.initialSession) s.session = deps.initialSession;
       return;
@@ -311,6 +318,10 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     s.recheckPending = false;
     s.recheckSaysOff = false;
     if (deps.initialSession) s.session = deps.initialSession;
+    startAgain();
+  }
+  function startAgain(): void {
+    s.library = deps.library.id;
     s.state = computeInitial();
     if (s.state === "name-site" || s.state === "update-confirm") seedTarget();
   }
@@ -322,8 +333,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     s.result = null;
     s.error = null;
     s.openUrlFailed = false;
-    s.state = computeInitial();
-    if (s.state === "name-site" || s.state === "update-confirm") seedTarget();
+    startAgain();
   }
 
   /** Start (or restart) the device flow: surface the code, pre-copy it, then block on the poll and
@@ -441,6 +451,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
    *  existing repo (deploy replaces gh-pages wholesale) — a hit routes to `name-taken`. An `update`
    *  goes straight through (the author already chose that repo). */
   async function publish(): Promise<void> {
+    if (isOtherLibrary()) return startAgain(); // "Try again" after another library was opened: the name is of the old one
     if (!s.session || validateSiteName(s.repo) !== "" || s.repo.trim() === "") return;
     if (s.intent === "new" && deps.checkRepoExists) {
       s.error = null;
@@ -461,6 +472,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
   /** Persist (if opted in), then run the one-motion deploy. Assumes the name is settled + safe to write. */
   async function runDeploy(): Promise<void> {
     if (!s.session) return;
+    if (isOtherLibrary()) return startAgain();
     const session = s.session;
     s.state = "publishing";
     s.progress = null;

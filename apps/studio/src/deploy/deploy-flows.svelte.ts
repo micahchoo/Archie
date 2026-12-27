@@ -26,7 +26,7 @@ import archieConfig from "../../../../archie.config.json";
 /** The seam the App (Task 10) fills: the library's stable identity plus the same site projection every
  *  other publish sink uses. `projectSite` returns the populated in-memory tree; staging copies it to disk. */
 export interface DeploySource {
-  /** Stable identity. `id` keys `archie:deploy:<id>`. */
+  /** The library that is open now, read at each deploy. `id` keys `archie:deploy:<id>`. */
   library: { id: string };
   /** Project the authored library into the static site tree (a `MemoryFilesystem`), exactly as
    *  publish-flows' `projectSite()` does — reuses the same media tiling / thumbnail path. */
@@ -194,6 +194,7 @@ export function createDeployFlows(source: DeploySource) {
       throw deployError("push", "Publishing to the web is only available in the Archie desktop app.");
     }
 
+    const { id } = source.library; // another library can be opened before the deploy ends
     try {
       // 1. staging — project the library, check it against GitHub's limits, copy it to disk.
       onProgress({ phase: "staging" });
@@ -218,7 +219,7 @@ export function createDeployFlows(source: DeploySource) {
         onProgress({ phase: "enabling-pages" });
         const pagesEnabled = await enablePagesFor(target.owner, target.repo, session.token, target.branch);
 
-        rememberTarget(source.library.id, target, url);
+        rememberTarget(id, target, url);
         return pagesEnabled ? { url, commitSha } : { url, commitSha, manualPagesNeeded: true };
       });
     } catch (e) {

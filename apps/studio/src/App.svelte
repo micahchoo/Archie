@@ -93,7 +93,7 @@
   import { DEFAULT_EXHIBITS, seededFor, BASE, timeSel } from "./seed-data.js";
   // Light module by design — reading the remembered deploy URL must not pull the lazy deploy bundle
   // into the startup graph (see deploy/remembered.ts's header).
-  import { publishBaseFor, rememberedTarget } from "./deploy/remembered.js";
+  import { openLibrarySiteId, publishBaseFor } from "./deploy/remembered.js";
   // Geo-note selector math (pure, taking the tileSource explicitly) — the geo half of the DOMINO cut.
   import { geoLabelOf, geoForTarget, selectorValue } from "./geo-notes.js";
   // The ingest flows (object-add, exhibit-create, bulk-note import, library-replace) — the DOMINO cut.
@@ -1879,16 +1879,15 @@
   let df = $state<typeof import("./deploy/deploy-flows.svelte.js") | null>(null);
   let deploy = $state<ReturnType<typeof import("./deploy/deploy-flows.svelte.js").createDeployFlows> | null>(null);
   let initialSession = $state<import("./deploy/types.js").DeploySession | null>(null);
-  // Stable id for the remembered deploy target: the Studio edits one library per project, so a single id
-  // is correct. It needn't match the projected site's library id ("demo" from workingToLibrary) — this
-  // only keys "where this Studio last deployed" in remembered.ts' store.
-  const DEPLOY_LIBRARY_ID = "archie-studio-library";
-  const deployLibrary = $derived({ id: DEPLOY_LIBRARY_ID, title: lib.meta.title || PROJECT_TITLE });
+  // Read at each use, because opening another library changes both. Each library has a site of its own.
+  const deployLibrary = {
+    get id() { return openLibrarySiteId(); },
+    get title() { return lib.meta.title || PROJECT_TITLE; },
+  };
   // The machine's platform seams, packaged only once the deploy flows have loaded (null before then, so
-  // the <Publish> mount stays gated). rememberedTarget re-reads on recompute (a library switch).
+  // the <Publish> mount stays gated).
   const deployProps = $derived(df && deploy ? {
     deviceFlowAvailable: df.deviceFlowAvailable,
-    remembered: rememberedTarget(deployLibrary.id),
     signIn: df.signInWithGitHub,
     persistSession: df.persistSession,
     signOut: df.signOut,
@@ -1905,7 +1904,7 @@
       // must never reach a published artifact — baking it made every deployed site carry manifest and
       // canvas ids on a domain nobody owns. Resolved per publish instead: the library's live URL if it
       // has deployed, else relative ids. See deploy/remembered.ts.
-      publishBase: () => publishBaseFor(DEPLOY_LIBRARY_ID),
+      publishBase: () => publishBaseFor(openLibrarySiteId()),
       flushExhibit: flushAuthoring,
       loadAllLogs: () => loadLogs(true),
       annotationCorruption: () => publishAnnotationCorruption, // findings from that same load → dialog advisory
@@ -2712,7 +2711,6 @@
       library={deployLibrary}
       deviceFlowAvailable={dp?.deviceFlowAvailable ?? false}
       intent={p.intent}
-      remembered={dp?.remembered ?? null}
       initialSession={initialSession}
       signIn={dp?.signIn}
       persistSession={dp?.persistSession}

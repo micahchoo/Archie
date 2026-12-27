@@ -1,5 +1,6 @@
 // Putting a whole other library in the place of the stored one, in one write (@render/core library-dir.ts).
 import { holdsLibrary, isLibraryStore, isNotFound, openLibraryDir, pointToLibrary, type FsDirectory } from "@render/core";
+import { forgetOtherSites, openLibrarySiteId } from "./deploy/remembered.js";
 import { newMirrorToken } from "./mirror-stamp.js";
 import { LibraryReplacedError, assertSameLibrary, libraryIsKnown, openLibraryId, openedLibrary } from "./open-library.js";
 import { unparkOtherLibraries } from "./parked-notes.js";
@@ -55,13 +56,15 @@ const FIRST_LAYOUT = ["library.json", "pending-notes.json", "pending-notes.json.
 const DAMAGED_COPY = "library.json.corrupt";
 
 /** Remove every library but the stored one: the one it replaced, and any that a page did not finish. Only for
- *  the tab that may write. The notes that were parked for them go too. A library with a damaged library.json
- *  that was set aside stays, because its notes and images have no other copy. */
+ *  the tab that may write. The notes that were parked for them go too, and the record of where they were
+ *  published. A library with a damaged library.json that was set aside stays, because its notes and images
+ *  have no other copy. */
 export async function removeOldLibraries(): Promise<void> {
   const root = await residentStoreRoot();
   if (!root) return;
   if (!libraryIsKnown()) await assertLibraryStays();
   unparkOtherLibraries();
+  forgetOtherSites(openLibrarySiteId());
   const names: string[] = [];
   for await (const entry of root.entries()) names.push(entry.name);
   const own = openLibraryId();
