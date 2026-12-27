@@ -291,9 +291,40 @@ export function viewerShellHtml(library: Library): string {
 `;
 }
 
-const pageUrls = (library: Library, baseUrl: string): string[] => [`${baseUrl}index.html`, ...library.exhibits.map((e) => `${baseUrl}${e.slug}/index.html`)];
+/** The page a static host serves for an address the site does not have. */
+export const NOT_FOUND_PAGE = "404.html";
+/** Only a page Archie wrote carries this, so a republish can tell it from one the author made. */
+const NOT_FOUND_MARK = `<meta name="generator" content="Archie">`;
+export const isOwnNotFoundPage = (html: string): boolean => html.includes(NOT_FOUND_MARK);
 
-/** sitemap.txt — exactly the emitted pages: library first, then exhibits in library order. */
+/** The host serves this page AT the address that was asked for, at any depth. So a tree-relative link, right
+ *  on every other page here, would break: the link is the site's full address, or absent when that is unknown. */
+export function notFoundPageHtml(library: Library, baseUrl: string): string {
+  const link = /^https?:\/\//i.test(baseUrl) ? `\n<p><a href="${esc(baseUrl)}index.html">Go to ${esc(library.title ?? "the library")}</a></p>` : "";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+${NOT_FOUND_MARK}
+<title>Page not found</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<h1>Page not found</h1>
+<p>There is no page at this address. The link may be wrong, or the page may have been removed.</p>${link}
+</body>
+</html>
+`;
+}
+
+/** What the site advertises: the exhibits the author did not hide. Hiding is curation, not privacy, so a
+ *  hidden exhibit keeps its page and its place in the data files. */
+const listedExhibits = (library: Library): Library["exhibits"] => library.exhibits.filter((e) => !e.unlisted);
+
+const pageUrls = (library: Library, baseUrl: string): string[] => [`${baseUrl}index.html`, ...listedExhibits(library).map((e) => `${baseUrl}${e.slug}/index.html`)];
+
+/** sitemap.txt — the emitted pages: library first, then the listed exhibits in library order. */
 export function sitemapTxt(library: Library, baseUrl: string): string {
   return pageUrls(library, baseUrl).map((u) => `${u}\n`).join("");
 }
@@ -320,7 +351,8 @@ function imageObjectFor(obj: Exhibit["objects"][number]): Record<string, unknown
 }
 
 /** The library landing page — the human entry a published data repo never had. */
-export function libraryPageHtml(library: Library, opts: StaticPageOptions): string {
+export function libraryPageHtml(full: Library, opts: StaticPageOptions): string {
+  const library: Library = { ...full, exhibits: listedExhibits(full) }; // the cover image too, not only the list
   const parts: string[] = [];
   parts.push(`<h1>${esc(library.title ?? "Library")}</h1>`);
   if (library.summary) parts.push(`<p>${esc(library.summary)}</p>`);

@@ -25,14 +25,15 @@ import { isIdentityScale, scaleMediaFragmentValue, scaleTarget, type SelectorSca
 import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.js";
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
-import { fsJsonSource, migratedFsJsonSource } from "./read.js";
-import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, treeViewerBase, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE } from "./static-pages.js";
+import { fsJsonSource, migratedFsJsonSource, type JsonSource } from "./read.js";
+import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, isOwnNotFoundPage, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE } from "./static-pages.js";
 import { citationCff } from "../cite/citation.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
 import { writeJson } from "../spine/page-store.js";
 import { writeStructure } from "../spine/structure-persist.js";
+import { sectionRecordsFromPage } from "../spine/structure-serialize.js";
 import type { SectionLog } from "../spine/structure.js";
-import { asExhibitId, asLibraryId } from "../wadm/brand.js";
+import { asExhibitId, asLibraryId, type ExhibitId } from "../wadm/brand.js";
 import { toHistory } from "../spine/serialize.js";
 import { projectHeads } from "../spine/heads.js";
 import { headsPageFromRecords, headsPagesByReading, citationIdMap, targetSource, recordsByLogicalId } from "../spine/serialize.js";
@@ -141,7 +142,7 @@ export interface PublishOptions {
    * `{slug}/structure/history/{localId}.json` + `history/index.json` — written by `writeStructure`
    * (pages first, index LAST), the EXACT layout the zip/folder import merge
    * (`mergeImportedStructure` → `readStructureReport`) reads, so publish → exchange → import is a
-   * real round trip. Absent callback or empty log → NO `structure/` dir is written and the
+   * real round trip. Absent callback, `null` or empty log → NO `structure/` dir is written and the
    * published tree stays byte-identical to the pre-structure output (the no-log compatibility pin).
    *
    * FLAG POSTURE: emission is deliberately NOT gated on the `archie.structureRevlog` flag at
@@ -173,6 +174,9 @@ export interface PublishOptions {
    * viewer page it did not write.
    */
   getViewerBundle?: () => Promise<ViewerBundleFiles | null>;
+  /** Write a `404.html` at the root, for a tree that will be a website. A page there that Archie did not
+   *  write stays. Absent = no such file: it would be clutter in a working folder or a zip. */
+  notFoundPage?: boolean;
   /**
    * FIXITY MANIFEST (Archie-039e) — write `manifest-sha256.txt` at the tree root, listing a SHA-256
    * for every payload file, in BagIt RFC 8493 line format. Written SECOND-TO-LAST: after all content,
@@ -238,8 +242,9 @@ export type LogLookup = (exhibitId: string) => AnnotationLog;
 
 /** Look up the section rev-log for an Exhibit — the structure sibling of {@link LogLookup}.
  *  Async-friendly (app stores read it off disk); the `slug` rides along because app stores key
- *  their per-exhibit structure dirs by slug. Return `[]` for an exhibit without a log. */
-export type StructureLookup = (exhibitId: string, slug: string) => Promise<SectionLog> | SectionLog;
+ *  their per-exhibit structure dirs by slug. Return `null` for an exhibit without a log: a history that an
+ *  earlier write left in the tree is then deleted. Return `[]` when the log could not be read: it stays. */
+export type StructureLookup = (exhibitId: string, slug: string) => Promise<SectionLog | null> | SectionLog | null;
 
 /** An in-body `archie:` link whose target didn't resolve in the Library at publish time. */
 export interface BrokenLink {
@@ -470,6 +475,60 @@ async function removeExhibit(root: FsDirectory, slug: string): Promise<void> {
   const ours = names.filter((n) => EXHIBIT_ENTRIES.has(n) || n.endsWith("_files"));
   for (const n of [...ours, "manifest.json"]) await removeIfExists(dir, n);
   if (ours.length + 1 === names.length) await removeIfExists(root, slug);
+}
+/** Remove a directory that a prune left empty. One with anything else in it stays. */
+async function removeIfEmpty(parent: FsDirectory, name: string): Promise<void> {
+  const dir = await getDirOptional(parent, name);
+  if (!dir) return;
+  for await (const _ of dir.entries()) return;
+  await removeIfExists(parent, name);
+}
+/** Delete what the last write stored for readings that the exhibit no longer has. The names come from that
+ *  write's own `readings.json`, so a list that is absent or unreadable deletes nothing. */
+async function removeStaleReadings(src: JsonSource, exDir: FsDirectory, exhibit: Library["exhibits"][number]): Promise<void> {
+  const prior = await src.getOptional<unknown>(`${exhibit.slug}/readings.json`).catch(() => null);
+  const current = new Set((exhibit.readings ?? []).map((r) => r.id));
+  const stale = (Array.isArray(prior) ? prior : []).map((r: { id?: unknown } | null) => r?.id)
+    .filter((id): id is string => typeof id === "string" && !/[\\/]/.test(id) && !current.has(id));
+  if (stale.length === 0) return;
+  const canvasDir = await getDirOptional(exDir, "canvas");
+  for (const obj of exhibit.objects) {
+    const objDir = canvasDir && await getDirOptional(canvasDir, obj.id);
+    if (objDir) for (const id of stale) await removeIfExists(objDir, `annotations-${id}.json`);
+  }
+  const annotationsDir = await getDirOptional(exDir, "annotations");
+  const collections = annotationsDir && await getDirOptional(annotationsDir, "readings");
+  if (!collections) return;
+  for (const id of stale) await removeIfExists(collections, `${id}.json`);
+  await removeIfEmpty(annotationsDir, "readings");
+}
+/** Delete the section history of an exhibit that has none now. This may be the only copy, so one file that
+ *  cannot be read, or that `writeStructure` did not write, keeps all of it. The index goes last: a removal
+ *  that stopped part-way is finished by the next write. */
+async function removeStaleStructure(src: JsonSource, exDir: FsDirectory, exhibitId: ExhibitId, slug: string): Promise<void> {
+  const at = `${slug}/structure/history`;
+  let ids: string[];
+  try {
+    const index = await src.getOptional<Record<string, unknown>>(`${at}/index.json`);
+    ids = Object.keys(index ?? {});
+    if (ids.length === 0 || !ids.every((id) => !/[\\/]/.test(id) && index![id] === `structure/history/${id}.json`)) return;
+    for (const id of ids) {
+      const page = await src.getOptional(`${at}/${id}.json`);
+      if (page !== null) sectionRecordsFromPage(page, exhibitId); // throws on anything but a history page
+    }
+  } catch { return; }
+  const structDir = await getDirOptional(exDir, "structure");
+  const histDir = structDir && await getDirOptional(structDir, "history");
+  if (!histDir) return;
+  for (const name of [...ids.map((id) => `${id}.json`), "index.json"]) await removeIfExists(histDir, name);
+  await removeIfEmpty(structDir, "history");
+  await removeIfEmpty(exDir, "structure");
+}
+/** May this write put its page-not-found page here? Not over one that the author made, or that cannot be read. */
+async function ownsNotFoundPage(root: FsDirectory): Promise<boolean> {
+  try {
+    return isOwnNotFoundPage(new TextDecoder().decode(await (await root.getFile(NOT_FOUND_PAGE)).readable()));
+  } catch (e) { return isNotFound(e); }
 }
 /** Where a manifest ref should live inside `{slug}/`, or null if it isn't an asset ref this publish owns.
  *  Two accepted shapes, and both must resolve to a real file (Archie-19d7):
@@ -846,7 +905,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // byte-identical pin.
     if (opts.getStructure) {
       const structLog = await opts.getStructure(exhibit.id, exhibit.slug);
-      if (structLog.length > 0) {
+      if (structLog === null) {
+        await removeStaleStructure(src, exDir, exhibit.id, exhibit.slug);
+      } else if (structLog.length > 0) {
         await writeStructure(await exDir.getDirectory("structure", { create: true }), "published", structLog);
       }
     }
@@ -863,6 +924,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const canvasDir = await exDir.getDirectory("canvas", { create: true });
     const readings = exhibit.readings ?? [];
     const collId = (rid: string) => `${baseUrl}${exhibit.slug}/annotations/readings/${rid}.json`;
+    // Before readings.json is replaced: that file is the only record of which pages are stale.
+    await removeStaleReadings(src, exDir, exhibit);
     // ADR-0007: one IIIF AnnotationCollection per Reading (the partOf target the reading-pages cite).
     if (readings.length > 0) {
       // Archie-viewer convenience index (the legend reads this); pure IIIF consumers use the
@@ -878,7 +941,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       // reading projections that the authored model no longer carries. Leaving the old
       // registry behind makes readExhibitTree treat deleted readings as current.
       await removeIfExists(exDir, "readings.json");
-      await removeIfExists(annotationsDir, "readings");
     }
     if (Object.keys(authoredProse).length > 0) await writeJson(exDir, SECTION_PROSE_FILE, authoredProse);
     else await removeIfExists(exDir, SECTION_PROSE_FILE);
@@ -891,6 +953,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const narrativeColl = sectionsToAnnotationCollection(manifestExhibit, { baseUrl });
     if (narrativeColl) {
       await writeJson(annotationsDir, "narrative.json", narrativeColl);
+    } else {
+      await removeIfExists(annotationsDir, "narrative.json");
     }
     // PERF: per-object pages are independent — each writes its OWN {slug}/canvas/{objId}/ dir and
     // records its OWN `embeds` entries (distinct page ids), so fan them out instead of a per-object
@@ -991,6 +1055,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
   const libViewerBase = viewerBaseAt(0);
   await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...(libViewerBase !== undefined ? { viewerBase: libViewerBase } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
+  if (opts.notFoundPage && await ownsNotFoundPage(root)) await writeFile(root, NOT_FOUND_PAGE, notFoundPageHtml(library, baseUrl));
   // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
   // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
   // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid

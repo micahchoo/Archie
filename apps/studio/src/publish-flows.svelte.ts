@@ -221,10 +221,18 @@ export function createPublishFlows(deps: PublishDeps) {
   // the dialog advisory (Archie-a690), while the zip/folder sinks use the plain `getStructure()` — same
   // read + same console warns either way (the warns are NEVER gated on `collect`, so every publish path
   // stays loud). `collect` is called ONLY when there's corruption, mirroring the annotation-side finding.
-  const makeGetStructure = (collect?: (f: CorruptLogFinding) => void) => async (exhibitId: string, slug: string): Promise<SectionLog> => {
-    const dir = await openExhibitStructureDirIfExists(slug);
-    if (!dir) return [];
-    const { log, corrupt } = await readStructureReport(dir, "working", asExhibitId(exhibitId));
+  const makeGetStructure = (collect?: (f: CorruptLogFinding) => void) => async (exhibitId: string, slug: string): Promise<SectionLog | null> => {
+    let read: Awaited<ReturnType<typeof readStructureReport>>;
+    try {
+      const dir = await openExhibitStructureDirIfExists(slug);
+      if (!dir) return null;
+      read = await readStructureReport(dir, "working", asExhibitId(exhibitId));
+    } catch (e) {
+      console.warn(`Publish: exhibit "${slug}" section history was NOT exported — it could not be read. A copy that is already in the folder stays.`, e);
+      return [];
+    }
+    const { log, corrupt } = read;
+    if (log.length === 0 && corrupt.length === 0) return null;
     const allCorrupt = corrupt.length > 0 && log.length === 0;
     if (allCorrupt) {
       console.warn(`Publish: exhibit "${slug}" section history was NOT exported — all ${corrupt.length} of its history page(s) are unreadable, so the published library will look as if it never had section history. The local store is untouched; repair it before sharing.`, corrupt);
@@ -410,8 +418,9 @@ export function createPublishFlows(deps: PublishDeps) {
       return null;
     }
   }
-  /** The `getViewerBundle` option for a SITE sink; other sinks omit the key. */
-  const viewerBundleOpt = { getViewerBundle: loadViewerBundle } as const;
+  /** What a tree that people visit has, and a working copy does not: its own reader, and the page a host
+   *  shows for a wrong address. */
+  const siteOpts = { getViewerBundle: loadViewerBundle, notFoundPage: true } as const;
   /** The quality chosen on the publish surface (`setTier`, Archie-c367), or `DEFAULT_TIER` ("archival").
    *
    *  Only a publish or export sink may read this. Opening Publish can set it with no click from the author
@@ -555,7 +564,7 @@ export function createPublishFlows(deps: PublishDeps) {
 
   // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
   // uses — different sink. withOriginals (opt-in) re-projects with preserved source files included.
-  async function projectSite(withOriginals: boolean, tier: QualityTier, baseOverride?: string, withViewer = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks }> {
+  async function projectSite(withOriginals: boolean, tier: QualityTier, baseOverride?: string, asSite = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks }> {
     // Torn-store advisory (Archie-a690): the annotation findings come back from the loadAllLogs pass
     // (which just warned on them); the structure findings are collected as publishLibrary reads each
     // exhibit's section log via this per-run `collect` sink. Combined, they feed the dialog advisory.
@@ -564,7 +573,7 @@ export function createPublishFlows(deps: PublishDeps) {
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     const fs = new MemoryFilesystem();
     const run = await tierRun(tier, deps.buildFullLibrary());
-    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(withViewer ? viewerBundleOpt : {}), ...(withOriginals ? { getOriginal: (slug: string, name: string) => readOriginalBytes(slug, name) } : {}) });
+    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: (slug: string, name: string) => readOriginalBytes(slug, name) } : {}) });
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
     if (incompleteCanvases.length > 0) console.warn(`Publish: ${incompleteCanvases.length} image object(s) publishing with no width/height (IIIF Pres 3 §5.3)`, incompleteCanvases);
     if (missingAssets.length > 0) console.warn(`Publish: ${missingAssets.length} imported image(s) have no stored bytes — they publish as broken references`, missingAssets);
@@ -1004,7 +1013,7 @@ export function createPublishFlows(deps: PublishDeps) {
       // This may be the bound folder, or hold it. An autosave can run while this writes, so its receipt
       // must be void after this ends as well as after it begins.
       fullWrites++;
-      try { report(await publishInto(fb.fs, chosenTier(), undefined, () => viewerBundleOpt)); }
+      try { report(await publishInto(fb.fs, chosenTier(), undefined, () => siteOpts)); }
       finally { fullWrites++; }
       return fb.name;
     },

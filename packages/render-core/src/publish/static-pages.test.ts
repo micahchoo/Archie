@@ -3,6 +3,7 @@ import { publishLibrary } from "./site.js";
 import { exhibitPageHtml, libraryPageHtml, viewerShellHtml, treeViewerBase } from "./static-pages.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { readText } from "../fs/test-read.js";
+import { seedWritableFs } from "../fs/conformance.js";
 import { appendNew, appendEdit, appendDelete } from "../spine/log.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import type { Library } from "../model/model.js";
@@ -564,5 +565,69 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     // surface of this tree that needs a script.
     expect(viewerShellHtml(shellLib)).toContain("<noscript>");
     expect(viewerShellHtml(shellLib)).toContain('href="index.html"');
+  });
+});
+
+// Exhibit.unlisted hides an exhibit from what the site advertises. It is curation, not privacy: the page
+// and the data files stay, so a direct link works.
+describe("a hidden exhibit", () => {
+  const publishHidden = async () => {
+    const { library, getLog } = fixture();
+    const fs = new MemoryFilesystem();
+    const hidden = { id: asExhibitId("exH"), slug: "hidden-one", title: "Hidden Title", summary: "Hidden summary", cover: "https://img/hidden-cover.jpg", unlisted: true, objects: [] };
+    await publishLibrary(fs, { ...library, exhibits: [hidden, ...library.exhibits] }, getLog, { baseUrl: BASE });
+    return fs;
+  };
+
+  it("is not named in index.html or either sitemap; the others still are", async () => {
+    const fs = await publishHidden();
+    for (const file of ["index.html", "sitemap.txt", "sitemap.xml"]) {
+      const text = await readText(fs, file);
+      expect(text, file).not.toMatch(/hidden/i);
+      expect(text, file).toContain("a/index.html");
+      expect(text, file).toContain("b/index.html");
+    }
+  });
+
+  it("keeps its page, its manifest and its entry in the data files", async () => {
+    const fs = await publishHidden();
+    expect(await readText(fs, "hidden-one/index.html")).toContain("Hidden Title");
+    expect(await readText(fs, "hidden-one/manifest.json")).toContain("Hidden Title");
+    for (const file of ["exhibits.json", "collection.json"]) expect(await readText(fs, file), file).toContain("hidden-one");
+  });
+});
+
+// A static host serves 404.html at whatever address was asked for, so the page cannot use a relative link.
+describe("the page-not-found page", () => {
+  const notFound = async (opts: Record<string, unknown>) => readText((await publishToMem({ notFoundPage: true, ...opts })).fs, "404.html");
+  const targets = (html: string) => [...html.matchAll(/(?:href|src)="([^"]*)"/g)].map((m) => m[1]!);
+
+  it("links to the library from any depth, on a site under a sub-path", async () => {
+    const links = targets(await notFound({}));
+    expect(links).toEqual([`${BASE}index.html`]);
+    for (const asked of ["x", "a/x", "a/b/c/x/"]) expect(new URL(links[0]!, `${BASE}${asked}`).href).toBe(`${BASE}index.html`);
+  });
+
+  it("has no link when the site's address is not known: a relative one would break below the root", async () => {
+    const html = await notFound({ baseUrl: "" });
+    expect(html).toContain("Page not found");
+    expect(targets(html)).toEqual([]);
+  });
+
+  it("is written only when asked for", async () => {
+    const { fs } = await publishToMem();
+    await expect(readText(fs, "404.html")).rejects.toThrow(/no such file/);
+  });
+
+  it("replaces Archie's own page, and never one that the author made", async () => {
+    const { library, getLog } = fixture();
+    const fs = new MemoryFilesystem();
+    const publish = (baseUrl: string) => publishLibrary(fs, library, getLog, { baseUrl, notFoundPage: true });
+    await publish("");
+    await publish(BASE);
+    expect(await readText(fs, "404.html")).toContain(BASE);
+    await seedWritableFs(fs, { "404.html": "<h1>My own page</h1>" });
+    await publish(BASE);
+    expect(await readText(fs, "404.html")).toBe("<h1>My own page</h1>");
   });
 });

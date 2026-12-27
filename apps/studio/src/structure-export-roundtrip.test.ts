@@ -204,6 +204,27 @@ describe("publish with a torn structure store — parity with the annotation shi
     }
   });
 
+  it("a folder save deletes the folder's section history only when the library has none, not when it cannot be read", async () => {
+    const out = new MemoryFilesystem();
+    const save = async (open: () => Promise<unknown>) => {
+      h.openStructRO = open;
+      await createPublishFlows(publishDeps()).writeToFolder(out);
+      return Object.keys(await collectFiles(await out.root())).filter((p) => p.includes("/structure/")).length;
+    };
+    const good = await tornStore([]);
+    const torn = await tornStore(["s1", "s2"]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await save(async () => good)).toBe(3); // two sections and the index
+      expect(await save(async () => torn)).toBe(3);
+      expect(await save(async () => { throw new Error("the disk did not answer"); })).toBe(3);
+      expect(structureWarns(warn)).toHaveLength(2); // one for each store that could not be read
+      expect(await save(async () => null)).toBe(0);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   // Archie-a690 remaining scope: the console warns above are pre-publish-time, invisible to a curator.
   // These pin that the SAME findings ride into the flows' `corruptLogs` state (what the Publish dialog
   // renders as its advisory) — BEFORE the artifact ships — for both log families, with the all-corrupt
