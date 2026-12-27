@@ -291,14 +291,15 @@ describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
     expect((await loadGallery()).library.title).toBe("Foreign");
   });
 
-  it("reads an exhibit's image, thumbnail and tile directory from the serving tree, not the canonical host", async () => {
+  // "" = a library that was never deployed from Studio: its tree has relative refs.
+  it.each([CANONICAL_BASE, ""])("reads an exhibit's image, thumbnail and tile directory from the serving tree, when it was published for %j", async (baseUrl) => {
     const fs = new MemoryFilesystem();
     const imported: Library = {
       id: asLibraryId("L"), title: "Lib",
       exhibits: [{ id: asExhibitId("e1"), slug: "rebased", title: "R", objects: [{ id: asObjectId("o1"), source: "/assets/pic.jpg", thumbnail: "/assets/pic.jpg", label: "Big" }] }],
     };
     await publishLibrary(fs, imported, () => [], {
-      baseUrl: CANONICAL_BASE,
+      baseUrl,
       getAsset: async () => new Uint8Array([1]).buffer,
       getThumbnail: async () => new Uint8Array([2]).buffer,
       tileObject: async () => ({
