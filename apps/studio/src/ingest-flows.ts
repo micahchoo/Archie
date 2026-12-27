@@ -9,7 +9,7 @@
 import {
   AnnotationSession, loadLibrary, openArchieLibrary, libraryToWorking, mintObjectId,
   mediaTypeFromSource, readExifOrientation, isOrientationNoop, orientationTransform, MAX_MASTER_DIM, THUMB_PREFIX,
-  readExifCaptureDate,
+  readExifCaptureDate, mapLimit,
   type Filesystem, type FsDirectory,
   type ClientId, type XyzTileSource, type W3CTextualBody,
   type WorkingObjectMeta as ObjectMeta,
@@ -41,6 +41,9 @@ import type { LibraryStore } from "./library-meta.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
 
 const LARGE_MEDIA_BYTES = 100 * 1024 * 1024; // ~100 MB — above this, suggest linking by URL (never blocks)
+// Image-size probes in flight at once when adding a folder's links, on the web. The links share one
+// server, so this matches the manifest previews' width (HYDRATION_CONCURRENCY, create-exhibit-dialog.ts).
+const LINK_PROBE_CONCURRENCY = 4;
 const THUMB_DIM = 640; // grid/overview thumbnail longest-edge px — covers retina plates, tiny vs the master
 
 // A remote IIIF manifest is JSON, not media — even a huge institutional collection's manifest runs a
@@ -432,21 +435,28 @@ export function createIngestFlows(ctx: IngestContext) {
     let added = 0;
     const run = importRuns.begin();
     try {
-      for (let i = 0; i < links.length; i++) {
-        const { source, label } = links[i]!;
-        const src = source.trim();
-        if (!src) continue;
-        run.tick({ name: label, index: i + 1, total: links.length });
-        const mt = mediaTypeFromSource(src);
-        const dims = mt === "image" ? await imageDims(src) : null; // best-effort, same as addObject
-        batch.add({
-          id: mintObjectId(),
-          source: src,
-          label: label.trim() || "Untitled object",
-          ...(dims ? { width: dims.w, height: dims.h } : {}),
-          ...(mt !== "image" ? { mediaType: mt } : {}),
+      const wanted = links.filter((l) => l.source.trim());
+      // Desktop's native fetch holds each whole image in memory, with no size cap, so it stays one at a time.
+      const limit = ctx.fetchRemoteAsBlobUrl ? 1 : LINK_PROBE_CONCURRENCY;
+      // One window per persist chunk: probing the whole list first would leave nothing saved until the end.
+      for (let at = 0; at < wanted.length; at += IMPORT_PERSIST_CHUNK) {
+        // Every step that must follow list order (mint, add, persist) waits for the window to finish.
+        const probed = await mapLimit(wanted.slice(at, at + IMPORT_PERSIST_CHUNK), limit, async ({ source, label }, k) => {
+          run.tick({ name: label, index: at + k + 1, total: wanted.length });
+          const src = source.trim();
+          const mt = mediaTypeFromSource(src);
+          return { src, label, mt, dims: mt === "image" ? await imageDims(src) : null }; // best-effort, same as addObject
         });
-        added++;
+        for (const { src, label, mt, dims } of probed) {
+          batch.add({
+            id: mintObjectId(),
+            source: src,
+            label: label.trim() || "Untitled object",
+            ...(dims ? { width: dims.w, height: dims.h } : {}),
+            ...(mt !== "image" ? { mediaType: mt } : {}),
+          });
+          added++;
+        }
         await batch.flushIfFull();
       }
       await batch.flush(); // durable-before-return, same tail contract as addFiles

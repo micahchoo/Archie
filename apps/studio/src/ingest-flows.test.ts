@@ -896,3 +896,173 @@ describe("import seeds the master slot once, at the steer (ingest-reload fix)", 
     expect(seedSpy.mock.invocationCallOrder[0]!).toBeLessThan(steerSpy.mock.invocationCallOrder[0]!);
   });
 });
+
+describe("addUrlObjects — size probes overlap inside each persist window", () => {
+  const origImage = (globalThis as { Image?: unknown }).Image;
+  const origRevoke = (globalThis.URL as { revokeObjectURL?: unknown }).revokeObjectURL;
+  // Every probe waits here until the test settles it, so overlap and finish order are set, not timed.
+  let waiting: { src: string; settle: (ok: boolean) => void }[];
+  let probed: string[];
+  let maxInFlight: number;
+  class HeldImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    naturalWidth = 0;
+    naturalHeight = 0;
+    set src(src: string) {
+      probed.push(src);
+      waiting.push({
+        src,
+        settle: (ok) => {
+          if (!ok) { this.onerror?.(); return; }
+          this.naturalWidth = 1000 + numberIn(src);
+          this.naturalHeight = 2000 + numberIn(src);
+          this.onload?.();
+        },
+      });
+      maxInFlight = Math.max(maxInFlight, waiting.length);
+    }
+  }
+  const numberIn = (src: string) => Number(/(\d+)\.jpg/.exec(src)![1]);
+  const linksOf = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ source: `https://host/scans/${i + 1}.jpg`, label: `scan ${i + 1}` }));
+  /** Let every promise that can move, move. The flow itself uses no timers. */
+  const idle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  /** Settle held probes, newest first, until none is left that `may` allows. */
+  const drain = async (may: (src: string) => boolean = () => true, ok: (src: string) => boolean = () => true) => {
+    for (;;) {
+      await idle();
+      const at = waiting.map((w) => may(w.src)).lastIndexOf(true);
+      if (at === -1) return;
+      const [probe] = waiting.splice(at, 1);
+      probe!.settle(ok(probe!.src));
+    }
+  };
+  const start = (overrides: Parameters<typeof makeCtx>[0] = {}) => {
+    const made = makeCtx(overrides);
+    made.exhibits.push({ id: "ex-a", slug: "a", title: "A", objects: [] } as unknown as ExhibitMeta);
+    made.switchTo("a");
+    return { ...made, flows: createIngestFlows(made.ctx), saved: () => made.exhibits[0]!.objects };
+  };
+
+  beforeEach(() => {
+    waiting = [];
+    probed = [];
+    maxInFlight = 0;
+    (globalThis as { Image?: unknown }).Image = HeldImage;
+    (globalThis.URL as { revokeObjectURL?: unknown }).revokeObjectURL = () => {};
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    (globalThis as { Image?: unknown }).Image = origImage;
+    (globalThis.URL as { revokeObjectURL?: unknown }).revokeObjectURL = origRevoke;
+  });
+
+  it("web: probes four links at once, and each link once", async () => {
+    const { flows, saved } = start();
+    const links = linksOf(30);
+    const run = flows.addUrlObjects(links);
+    await drain();
+    await run;
+    expect(maxInFlight).toBe(4);
+    expect([...probed].sort()).toEqual(links.map((l) => l.source).sort());
+    expect(saved()).toHaveLength(30);
+  });
+
+  it("desktop: fetches one whole image at a time", async () => {
+    let held = 0;
+    let maxHeld = 0;
+    const fetchRemoteAsBlobUrl = vi.fn(async (url: string) => {
+      maxHeld = Math.max(maxHeld, ++held);
+      await idle();
+      held--;
+      return `blob:${url}`;
+    });
+    const { flows, saved } = start({ fetchRemoteAsBlobUrl });
+    const run = flows.addUrlObjects(linksOf(6));
+    let done = false;
+    void run.then(() => { done = true; });
+    while (!done) await drain();
+    expect(fetchRemoteAsBlobUrl).toHaveBeenCalledTimes(6);
+    expect(maxHeld).toBe(1);
+    expect(maxInFlight).toBe(1);
+    expect(saved()).toHaveLength(6);
+  });
+
+  it("keeps list order, sizes and id order when probes finish out of order", async () => {
+    let now = 1_800_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => ++now); // each mint gets a later ULID, so id order = mint order
+    const { flows, saved } = start();
+    const links = linksOf(30);
+    const run = flows.addUrlObjects(links);
+    const finished: string[] = [];
+    await drain(() => true, (src) => { finished.push(src); return true; });
+    await run;
+    expect(finished).not.toEqual(links.map((l) => l.source)); // the probes really did finish out of order
+    expect(saved().map((o) => [o.source, o.label, o.width, o.height])).toEqual(
+      links.map((l, i) => [l.source, l.label, 1001 + i, 2001 + i]),
+    );
+    const ids = saved().map((o) => o.id);
+    expect(new Set(ids).size).toBe(30);
+    expect(ids).toEqual([...ids].sort());
+  });
+
+  it("adds a link whose probe fails, without a size", async () => {
+    const { flows, saved } = start();
+    const run = flows.addUrlObjects(linksOf(5));
+    await drain(() => true, (src) => !src.endsWith("/2.jpg"));
+    await run;
+    expect(saved().map((o) => o.width)).toEqual([1001, undefined, 1003, 1004, 1005]);
+    expect(saved()[1]).not.toHaveProperty("width");
+    expect(saved()[1]).not.toHaveProperty("height");
+  });
+
+  it("saves the first 25 before a stall at link 27", async () => {
+    const { flows, saved } = start();
+    const run = flows.addUrlObjects(linksOf(60));
+    await drain((src) => !src.endsWith("/27.jpg"));
+    expect(waiting.map((w) => w.src)).toEqual(["https://host/scans/27.jpg"]);
+    expect(saved().map((o) => o.label)).toEqual(linksOf(25).map((l) => l.label));
+    await drain();
+    await run;
+    expect(saved()).toHaveLength(60);
+  });
+
+  it("a failed second save keeps the first 25, rejects, and probes no further", async () => {
+    const { ctx, flows, saved } = start();
+    const append = ctx.lib.appendObjects.bind(ctx.lib);
+    let saves = 0;
+    ctx.lib.appendObjects = async (slug, objs) => {
+      if (++saves === 2) throw new Error("disk full");
+      return append(slug, objs);
+    };
+    const outcome = expect(flows.addUrlObjects(linksOf(60))).rejects.toThrow("disk full");
+    await drain();
+    await outcome;
+    expect(saved().map((o) => o.label)).toEqual(linksOf(25).map((l) => l.label));
+    expect(probed).toHaveLength(50);
+  });
+
+  it("progress moves when a probe starts, and never goes back", async () => {
+    const ticks: (number | null)[] = [];
+    const { flows } = start({ setImportStatus: (s) => ticks.push(s && s.index) });
+    const run = flows.addUrlObjects(linksOf(30));
+    await idle();
+    expect(ticks).toEqual([1, 2, 3, 4]); // four started, none finished
+    await drain();
+    await run;
+    expect(ticks).toEqual([...Array.from({ length: 30 }, (_, i) => i + 1), null]);
+  });
+
+  it("skips blank links without shrinking a save below 25", async () => {
+    const { ctx, flows, saved } = start();
+    const sizes: number[] = [];
+    const append = ctx.lib.appendObjects.bind(ctx.lib);
+    ctx.lib.appendObjects = async (slug, objs) => { sizes.push(objs.length); return append(slug, objs); };
+    const run = flows.addUrlObjects([{ source: "  ", label: "blank" }, ...linksOf(30)]);
+    await drain();
+    await run;
+    expect(sizes).toEqual([25, 5]);
+    expect(saved().map((o) => o.label)).toEqual(linksOf(30).map((l) => l.label));
+  });
+});
