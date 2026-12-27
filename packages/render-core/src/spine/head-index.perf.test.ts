@@ -66,6 +66,15 @@ function medianMs(reps: number, fn: () => void): number {
   return runs[Math.floor(runs.length / 2)]!;
 }
 
+/** Processor time of one run. For work that is too long to repeat for a median: the clock also counts the
+ *  time that a busy machine gives to other programs, and it gives more of that to the longer of two runs. */
+function cpuMs(fn: () => void): number {
+  const from = process.threadCpuUsage();
+  fn();
+  const { user, system } = process.threadCpuUsage(from);
+  return (user + system) / 1000;
+}
+
 describe("HeadIndex scaling gate — an edit must not rebuild the projection", () => {
   it("one edit costs a small fraction of one pass over the log", () => {
     const N = 8000;
@@ -124,11 +133,8 @@ describe("HeadIndex scaling gate — an edit must not rebuild the projection", (
     // Measured both ways on this machine, 4000 -> 16000 notes: push = 4.40x (linear is 4x),
     // the spread copy = 14.04x (quadratic is 16x). The bound sits between, with real margin on
     // both sides, and is a RATIO so a slower runner scales both terms alike.
-    const create = (n: number): number => {
-      const t = performance.now();
-      seed(n);
-      return performance.now() - t;
-    };
+    // The best of three: other work, such as collecting garbage, can only add to a run.
+    const create = (n: number): number => Math.min(...[1, 2, 3].map(() => cpuMs(() => { seed(n); })));
     create(2000); // warm the JIT so the first real measurement is not the outlier
     const small = create(4000);
     const large = create(16000);
@@ -151,9 +157,7 @@ describe("HeadIndex scaling gate — an edit must not rebuild the projection", (
     const onePass = singlePassMs(log, ids[0]!);
     const doomed = s.notes().filter((r) => String((r.target as { source?: string }).source).endsWith("/3.jpg"));
     expect(doomed.length).toBeGreaterThan(100); // a real loop, not a couple of notes
-    const t = performance.now();
-    for (const r of doomed) s.deleteNote(r.logicalId as LogicalId);
-    const perDelete = (performance.now() - t) / doomed.length;
+    const perDelete = cpuMs(() => { for (const r of doomed) s.deleteNote(r.logicalId as LogicalId); }) / doomed.length;
 
     expect(onePass).toBeGreaterThan(0.02);
     expect(perDelete).toBeLessThan(onePass * 0.5);
