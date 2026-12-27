@@ -6,7 +6,7 @@
 // primitive + per-host adapters" now has one home. A `.svelte.ts` rune module (cf.
 // library-meta.svelte.ts): the $state container is never reassigned, getters stay live.
 import {
-  MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId,
+  MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId, thumbFileName,
   preflightTree, rightsCoverageFinding, blocksPublish, writeBag, type PreflightFinding,
   type Filesystem, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult,
   type SelectorScale, type UnscaledSelector, type ViewerBundleFiles, type PublishOptions,
@@ -577,7 +577,10 @@ export function createPublishFlows(deps: PublishDeps) {
       const stored = proj.stored.get(slug)?.get(published) ?? published;
       const src = await source(slug, stored);
       if (!src) return null;
-      if (tier === "archival") return outgoing(src, slug, stored);
+      // The poster of a video is already a small JPEG, and is published as one (`thumbFileName`). By the video's
+      // name it would go to the video converter.
+      const poster = !report && thumbFileName(stored) !== stored;
+      if (tier === "archival" || poster) return outgoing(src, slug, stored);
       // The stored name is the honest MIME source: `Blob.type` is "" for an OPFS read on some
       // backends, and the extension is what ingest itself agreed the file was (`assetMime`).
       const srcMime = assetMime(stored, src.type || undefined);

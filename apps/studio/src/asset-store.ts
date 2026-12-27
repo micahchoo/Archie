@@ -11,7 +11,7 @@
 // and takes no memory. Two things are still copied into memory. Everything on the desktop, because a File made
 // from a native path has no bytes of its own (fs/lazy-file.ts). And thumbnails: they are small, and a grid of
 // copies stays whole when the library under it is removed. The publish, size and original readers are lazy too.
-import { ASSET_PREFIX, canRead, isNotFound, mimeFromName, type FsDirectory, type FsFile } from "@render/core";
+import { ASSET_PREFIX, canRead, isNotFound, mimeFromName, thumbFileName, thumbMime, type FsDirectory, type FsFile } from "@render/core";
 import { residentProjectDir, residentPeaksDir } from "./resident-store.js";
 
 export { ASSET_PREFIX };
@@ -57,7 +57,7 @@ export async function saveOriginalFile(slug: string, name: string, file: Blob): 
 
 /** Store a BAKED THUMBNAIL beside the master in `assets-thumb/` — a small gallery/overview derivative so
  *  the viewer's grid loads a shrunk plate, not the full-resolution master (the multi-object load win).
- *  Same name as the master. Published via publishLibrary's getThumbnail. No-op if unsupported. */
+ *  Same name as the master, also for the poster of a video, which is a JPEG. Published via publishLibrary's getThumbnail. No-op if unsupported. */
 export async function saveThumbFile(slug: string, name: string, file: Blob): Promise<void> {
  await writeInto(await assetsDir(slug, true, "assets-thumb"), name, file);
 }
@@ -69,6 +69,8 @@ export async function saveThumbFile(slug: string, name: string, file: Blob): Pro
  */
 export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, slug: string): Promise<string[]> {
  const missing: string[] = [];
+ // A published poster has a picture's name; this store keeps it under the name of its recording.
+ const storedAs = new Map<string, string>();
  for (const sub of MEDIA_DIRS) {
   let from: FsDirectory;
   try {
@@ -77,20 +79,24 @@ export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, s
    if (isNotFound(e)) continue; // this exhibit has none
    throw e;
   }
-  const names: string[] = [];
+  let names: string[] = [];
   for await (const entry of from.entries()) if (entry.kind === "file") names.push(entry.name);
   if (names.length === 0) continue;
+  if (sub === "assets") for (const name of names) storedAs.set(thumbFileName(name), name);
+  // A folder that an older Archie also wrote can hold a poster twice. The one with a picture's name is good.
+  if (sub === "assets-thumb") names = names.filter((name) => thumbFileName(name) === name || !names.includes(thumbFileName(name)));
   const to = await mediaDirIn(project, slug, sub, true);
   for (const name of names) {
+   const own = sub === "assets-thumb" ? storedAs.get(name) ?? name : name;
    const file = await from.getFile(name).then((f) => f.getFile()).catch(() => null);
    let given = file !== null && file.size > 0;
    if (given) {
     try {
-     await writeInto(to, name, file!);
+     await writeInto(to, own, file!);
     } catch (e) {
      if (await canRead(file!)) throw e; // the source is good, so it is this side that failed
      given = false;
-     await to.remove(name).catch(() => {}); // what was begun; an empty file also reads as absent
+     await to.remove(own).catch(() => {}); // what was begun; an empty file also reads as absent
     }
    }
    if (given) continue;
@@ -184,7 +190,7 @@ async function openAssetFileForDisplay(slug: string, name: string, sub: MediaDir
  *  drops a file's type → `<video>`/`<audio>`/WaveSurfer can refuse a typeless blob: URL). The module note
  *  says which files are copied; caller revokes the URL. */
 async function blobUrlFrom({ handle, file }: OpenAsset, name: string, sub: MediaDir): Promise<string> {
- const type = mimeFromName(name);
+ const type = sub === "assets-thumb" ? thumbMime(name) : mimeFromName(name);
  // Only the desktop's files have `resolveUrl`.
  const onDisk = sub === "assets" && !handle.resolveUrl;
  return URL.createObjectURL(onDisk ? file.slice(0, file.size, type) : new Blob([await file.arrayBuffer()], { type }));

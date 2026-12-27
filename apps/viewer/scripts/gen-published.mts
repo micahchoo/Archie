@@ -24,6 +24,7 @@ import {
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, loadLibrary, mergePublishedIndexes, libraryPageHtml, asExhibitId,
   buildImageIndex, stamp,
   type AnnotationLog, type Library, type ExhibitsJson, type IIIFCollection, type PublishedIndexes,
+  thumbFileName,
 } from "@render/core";
 import { library as sampleLibrary, getLog as sampleGetLog } from "../fixtures/sample-data.js";
 // Bases come from config (ADR-0013), NOT the sample fixture — so a dropped zip bakes against the real
@@ -95,7 +96,8 @@ if (zipPath) {
   getThumbnail = async (slug, name) => {
     try {
       const dir = await (await (await zipFs.root()).getDirectory(slug)).getDirectory("assets-thumb");
-      return await (await dir.getFile(name)).readable();
+      // The second name: a zip from before the poster of a recording had a name of its own.
+      return await (await dir.getFile(thumbFileName(name)).catch(() => dir.getFile(name))).readable();
     } catch {
       return null;
     }

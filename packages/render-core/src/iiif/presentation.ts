@@ -90,8 +90,8 @@ export interface IIIFCanvas extends IIIFRightsProps {
    * standalone sidecar file at each `id` is still written, as the citation / PROV dereference target.
    */
   annotations?: AnnotationPageRef[];
-  /** Sized thumbnail derivative (Image canvases only). */
-  thumbnail?: Array<{ id: string; type: "Image" }>;
+  /** Sized thumbnail derivative, or the poster of a recording. Only the poster states its `format`. */
+  thumbnail?: Array<{ id: string; type: "Image"; format?: string }>;
 }
 
 /** A narrative Range (CONTEXT: Section). `start` is what the canvas shows when active. */
