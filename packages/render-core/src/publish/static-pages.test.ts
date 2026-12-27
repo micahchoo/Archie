@@ -556,6 +556,43 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     expect(html).toContain('src="./_viewer/archie-viewer.js"');
   });
 
+  it("asks for the library's two files before the viewer's code has arrived", () => {
+    const html = viewerShellHtml(shellLib);
+    const head = html.slice(0, html.indexOf("</head>"));
+    // `crossorigin` makes the preload match the viewer's own fetch. Without it the file loads twice.
+    for (const file of ["archie.json", "exhibits.json"]) expect(head).toContain(`<link rel="preload" href="${file}" as="fetch" crossorigin>`);
+  });
+
+  /** Run the page's own script for an address. Returns the preloads it adds, now and on a later hash. */
+  const preloadsFor = (hash: string, later: string[] = []): string[] => {
+    const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(shellLib))![1]!;
+    const added: Record<string, string>[] = [];
+    const listeners: (() => void)[] = [];
+    const location = { href: `https://example.org/lib/viewer.html${hash}`, hash };
+    const document = {
+      querySelector: () => ({ setAttribute() {}, removeAttribute() {} }),
+      createElement: () => ({}),
+      head: { appendChild: (l: Record<string, string>) => added.push(l) },
+    };
+    new Function("document", "location", "addEventListener", script)(document, location, (_: string, f: () => void) => listeners.push(f));
+    for (const h of later) { location.hash = h; for (const f of listeners) f(); }
+    for (const l of added) expect(l).toMatchObject({ rel: "preload", as: "fetch", crossOrigin: "" });
+    return added.map((l) => l.href!);
+  };
+
+  it.each(["#/voynich", "#voynich", "#/voynich/o/x", "#/voynich?src=y"])("asks for the data of the exhibit that %s names", (hash) => {
+    expect(preloadsFor(hash)).toEqual(["voynich/manifest.json", "voynich/readings.json"]);
+  });
+
+  it("asks only on the first visit, not when the address changes later", () => {
+    expect(preloadsFor("#/voynich", ["#/other"])).toHaveLength(2);
+    expect(preloadsFor("", ["#/other"])).toEqual([]);
+  });
+
+  it.each(["", "#", "#/", "#/..%2fx", "#/../x", "#//evil.example/x", "#/https://evil.example", "#/javascript:alert(1)", "#/caf%C3%A9", "#/Voynich", '#/"><img src=x>'])(
+    "asks for nothing more when the address is %j", (hash) => { expect(preloadsFor(hash)).toEqual([]); },
+  );
+
   it("escapes the library title into the document title", () => {
     expect(viewerShellHtml(shellLib)).toContain("<title>A &quot;quoted&quot; &lt;library&gt;</title>");
   });

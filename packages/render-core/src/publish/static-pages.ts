@@ -258,6 +258,10 @@ export function treeViewerBase(depth: number): string {
  *
  * The inline script is a CLASSIC (non-module) script at the end of the body, so it runs before the
  * deferred module bundle: both attributes are already on the element when it upgrades.
+ *
+ * The preloads ask for the viewer's first data files while its code still downloads. Only a name that
+ * Studio's `slugify` can make is used, so no other text from the address becomes a request. `crossorigin` makes
+ * each preload match the element's own fetch, so the file is downloaded once.
  */
 export function viewerShellHtml(library: Library): string {
   const title = esc(library.title ?? "Library");
@@ -267,6 +271,8 @@ export function viewerShellHtml(library: Library): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
+<link rel="preload" href="archie.json" as="fetch" crossorigin>
+<link rel="preload" href="exhibits.json" as="fetch" crossorigin>
 <style>html,body{margin:0;height:100%;background:#F7F4EC}archie-viewer{display:block;height:100vh}.fallback{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#1A3C23}.fallback a{color:#2D5F3A}</style>
 <script type="module" src="./${TREE_VIEWER_DIR}/${TREE_VIEWER_ENTRY}"></script>
 </head>
@@ -284,6 +290,12 @@ export function viewerShellHtml(library: Library): string {
   }
   sync();
   addEventListener("hashchange", sync);
+  var slug = /^#\\/?([a-z0-9-]+)(?![^\\/?])/.exec(location.hash);
+  if (slug) ["manifest.json", "readings.json"].forEach(function (f) {
+    var l = document.createElement("link");
+    l.rel = "preload"; l.as = "fetch"; l.crossOrigin = ""; l.href = slug[1] + "/" + f;
+    document.head.appendChild(l);
+  });
 })();
 </script>
 </body>

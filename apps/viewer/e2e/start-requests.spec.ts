@@ -1,4 +1,7 @@
+import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
+import { asLibraryId } from "@render/core";
+import { viewerShellHtml } from "../../../packages/render-core/src/publish/static-pages.js";
 import { goOffline } from "./offline.js";
 
 // What the Viewer asks for when it starts, and what waits for what. Each request that waits for another
@@ -70,3 +73,30 @@ test("when the exhibit's code cannot be loaded the reader is told, and nothing i
   await expect(page.getByText("Couldn’t load the viewer. Reload to try again.")).toBeVisible();
   expect(thrown).toEqual([]);
 });
+
+// The page that a published site carries, over the tree this server has. Its preloads must be what the
+// embed's own fetches use, or each file comes twice.
+for (const [hash, files] of [
+  ["", ["archie.json", "exhibits.json"]],
+  ["#/voynich", ["archie.json", "exhibits.json", "voynich/manifest.json", "voynich/readings.json"]],
+] as const) {
+  test(`a published site's viewer.html${hash} asks for its data before its code arrives, and once`, async ({ page }) => {
+    await goOffline(page);
+    const dist = fileURLToPath(new URL("../../../packages/archie-viewer/dist/", import.meta.url));
+    await page.route("**/published/viewer.html", (route) =>
+      route.fulfill({ contentType: "text/html", body: viewerShellHtml({ id: asLibraryId("l"), title: "Site", exhibits: [] }) }));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/published/_viewer/*", async (route) => {
+      await released;
+      await route.fulfill({ path: dist + new URL(route.request().url()).pathname.split("/").pop() });
+    });
+    const asked = requestsFor(page, /\/published\/.*\.json$/);
+    const paths = () => asked.map((u) => u.split("/published/")[1]).sort();
+    await page.goto(`./published/viewer.html${hash}`, { waitUntil: "commit" });
+    await expect.poll(paths).toEqual(files);
+    release();
+    await expect(page.locator(hash ? "archie-viewer .grid button" : "archie-viewer button[data-slug='voynich']").first()).toBeVisible();
+    expect(paths()).toEqual(files);
+  });
+}
