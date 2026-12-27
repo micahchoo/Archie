@@ -109,7 +109,7 @@
 </div>
 
 <div class="actions">
-  <button type="button" class="ghost" onclick={onback}>← Back</button>
+  <button type="button" class="btn btn-ghost" onclick={onback}>← Back</button>
 </div>
 
 <style>

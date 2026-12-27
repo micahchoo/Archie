@@ -173,14 +173,14 @@
 
 <div class="actions">
   {#if step === "quality"}
-    <button type="button" class="ghost" onclick={() => (step = "where")}>← Back</button>
+    <button type="button" class="btn btn-ghost" onclick={() => (step = "where")}>← Back</button>
   {/if}
   {#if step === "where" && onpreview}
-    <button type="button" class="ghost" onclick={onpreview}>Preview as reader</button>
+    <button type="button" class="btn btn-ghost" onclick={onpreview}>Preview as reader</button>
   {/if}
-  <button type="button" class="ghost" onclick={oncancel}>Cancel</button>
+  <button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
   {#if probe && !deadEnd}
-    <button class="primary" disabled={!canPublishHere} onclick={primary}>{primaryLabel}</button>
+    <button class="btn btn-primary" disabled={!canPublishHere} onclick={primary}>{primaryLabel}</button>
   {/if}
 </div>
 

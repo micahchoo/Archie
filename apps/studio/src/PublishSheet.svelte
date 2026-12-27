@@ -82,13 +82,13 @@
 
 <div class="actions">
   {#if onpreview}
-    <button type="button" class="ghost" onclick={onpreview}>Preview as reader</button>
+    <button type="button" class="btn btn-ghost" onclick={onpreview}>Preview as reader</button>
   {/if}
   {#if onviewsite}
-    <button type="button" class="ghost" data-action="view-site" onclick={onviewsite}>View site</button>
+    <button type="button" class="btn btn-ghost" data-action="view-site" onclick={onviewsite}>View site</button>
   {/if}
-  <button type="button" class="ghost" onclick={oncancel}>Cancel</button>
-  <button class="primary" data-action="publish-changes" disabled={!canPublish} onclick={onpublish}>Publish changes</button>
+  <button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
+  <button class="btn btn-primary" data-action="publish-changes" disabled={!canPublish} onclick={onpublish}>Publish changes</button>
 </div>
 
 <div class="extras">
