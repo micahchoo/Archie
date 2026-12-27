@@ -487,7 +487,32 @@ export async function runReaderContracts() {
       });
       assert.deepEqual(cut, { lines: 0, where: false });
     });
-    console.log(`reader contracts: ${passed}/20 passed`);
+
+    await cases("on a dark page with its own text style, the embed reads as it does anywhere", async page => {
+      const { answer } = await slowPlate(page);
+      answer();
+      const look = () => page.evaluate(() => [".topbar .title", ".archie-note-card__body", ".rc-pos"].map(s => {
+        const n = el.shadowRoot.querySelector(s), c = getComputedStyle(n);
+        let ground = n, colour;
+        while (/, 0\)$|^transparent$/.test(colour = getComputedStyle(ground).backgroundColor)) {
+          const up = ground.parentElement ?? ground.getRootNode().host;
+          if (!up) break;
+          ground = up;
+        }
+        return { s, colour, ink: c.color, style: c.fontStyle, spacing: c.letterSpacing, align: c.textAlign, case: c.textTransform, line: c.lineHeight };
+      }));
+      await mount(page);
+      await noteTarget(page, "nearId", "slow");
+      await openCard(page, "Near corner note").waitFor();
+      await page.evaluate(() => { document.body.style.background = "#fff"; });
+      const plain = await look();
+      assert.notEqual(plain[0].colour, "rgb(255, 255, 255)", "the bar over the image has the embed's own ground");
+      await page.evaluate(() => {
+        document.body.style.cssText = "background:#101418;color:#cde;font-style:italic;letter-spacing:.2em;line-height:3;text-align:center;text-transform:uppercase";
+      });
+      assert.deepEqual(await look(), plain);
+    });
+    console.log(`reader contracts: ${passed}/21 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

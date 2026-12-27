@@ -82,7 +82,15 @@ const partialHtml = (exhibit: PortableExhibit): string =>
 // Svelte components to share, and anvil's `applyThemeProps` draws the same line (shared property
 // writes, per-caller reset).
 const TEMPLATE_STYLES = `
-  :host { display: block; position: relative; min-height: 320px; font-family: var(--font-body); color: var(--ink-canvas-primary); }
+  /* The page's own text style comes in through the host: a shadow root stops selectors, not inheritance.
+     And our ink is dark, so it needs our ground: on a dark page the title, the way back and the credit could
+     not be read. The page can still set any of these on the element itself. */
+  :host {
+    display: block; position: relative; min-height: 320px;
+    font-family: var(--font-body); font-style: normal; font-weight: 400; line-height: normal; letter-spacing: normal; word-spacing: normal;
+    text-align: start; text-indent: 0; text-transform: none; text-shadow: none; white-space: normal;
+    color: var(--ink-canvas-primary); background: var(--surface-canvas);
+  }
   .wrap { min-height: inherit; }
   .empty { display: grid; place-items: center; min-height: 320px; padding: var(--space-8); text-align: center; background: var(--surface-canvas); }
   .empty .frame { max-width: 30rem; padding: var(--space-10) var(--space-8); border: 1px dashed var(--border-canvas-emphasis); border-radius: var(--radius-md); }
