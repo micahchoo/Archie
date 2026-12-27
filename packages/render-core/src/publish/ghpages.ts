@@ -69,15 +69,19 @@ export const GITHUB_MAX_FILE_BYTES = 100 * 1024 * 1024;
 
 /** Refuse before the upload starts: GitHub rejects the whole push over one such file, after the author
  *  has waited for every byte. */
+export function assertGitHubAcceptsSize(path: string, bytes: number, maxBytes: number = GITHUB_MAX_FILE_BYTES): void {
+  if (bytes <= maxBytes) return;
+  const mb = (n: number) => Math.round(n / (1024 * 1024));
+  throw new GitHubPublishError(
+    `“${path.split("/").pop()}” is ${mb(bytes)} MB. GitHub doesn't accept files over ${mb(maxBytes)} MB. Use a smaller version, or publish to a folder instead.`,
+  );
+}
+
+/** {@link assertGitHubAcceptsSize} for every file of a site already read into memory. */
 export function assertGitHubAcceptsFiles(files: Record<string, FileContent>, maxBytes: number = GITHUB_MAX_FILE_BYTES): void {
   for (const [path, content] of Object.entries(files)) {
     // Text is pages and JSON; its UTF-16 length is a lower bound on its bytes, which is close enough here.
-    const bytes = "text" in content ? content.text.length : base64Bytes(content.base64);
-    if (bytes <= maxBytes) continue;
-    const mb = (n: number) => Math.round(n / (1024 * 1024));
-    throw new GitHubPublishError(
-      `“${path.split("/").pop()}” is ${mb(bytes)} MB. GitHub doesn't accept files over ${mb(maxBytes)} MB. Use a smaller version, or publish to a folder instead.`,
-    );
+    assertGitHubAcceptsSize(path, "text" in content ? content.text.length : base64Bytes(content.base64), maxBytes);
   }
 }
 

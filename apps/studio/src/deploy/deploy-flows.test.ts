@@ -17,20 +17,26 @@ vi.mock("../tauri-fs.js", () => ({ isTauri: () => true }));
 const invoke = vi.fn((_cmd: string, _args?: unknown): Promise<unknown> => Promise.resolve({ commitSha: "deadbeef" }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (c: string, a: unknown) => invoke(c, a) }));
 
+type Entry = { name: string; isDirectory: boolean; isFile: boolean; isSymlink: boolean };
 const mkdir = vi.fn(async (_p: string, _o?: unknown) => {});
+const readDir = vi.fn(async (_p: string): Promise<Entry[]> => []);
 const writeTextFile = vi.fn(async (_p: string, _d: string) => {});
 const writeFile = vi.fn(async (_p: string, _d: Uint8Array) => {});
 const remove = vi.fn(async (_p: string, _o?: unknown) => {});
 vi.mock("@tauri-apps/plugin-fs", () => ({
   mkdir: (p: string, o?: unknown) => mkdir(p, o),
+  readDir: (p: string) => readDir(p),
   writeTextFile: (p: string, d: string) => writeTextFile(p, d),
   writeFile: (p: string, d: Uint8Array) => writeFile(p, d),
   remove: (p: string, o?: unknown) => remove(p, o),
 }));
 
+const join = vi.fn(async (...parts: string[]) => parts.join("/"));
 vi.mock("@tauri-apps/api/path", () => ({
   tempDir: async () => "/tmp",
-  join: async (...parts: string[]) => parts.join("/"),
+  appDataDir: async () => "/appdata",
+  join: (...parts: string[]) => join(...parts),
+  sep: () => "/",
 }));
 
 // The session half reads the build's OAuth client id from archie.config.json at module eval. Mock it
@@ -77,21 +83,32 @@ const store = new Map<string, string>();
 const session: DeploySession = { login: "alice", token: "gho_secret_xyz" };
 const target: DeployTarget = { owner: "alice", repo: "my-exhibit", branch: "gh-pages" };
 
-/** A minimal projected site: one text page + one binary asset, so both write paths are exercised. */
-async function sampleSite(): Promise<MemoryFilesystem> {
+/** A projected site holding exactly these files; `/` in a key makes directories. */
+async function siteOf(files: Record<string, string | Uint8Array<ArrayBuffer>>): Promise<MemoryFilesystem> {
   const fs = new MemoryFilesystem();
-  const root = await fs.root();
-  const coll = await root.getFile("collection.json", { create: true });
-  const cw = await coll.writable();
-  await cw.write('{"type":"Collection"}');
-  await cw.close();
-  const dir = await root.getDirectory("a", { create: true });
-  const pic = await dir.getFile("pic.png", { create: true });
-  const pw = await pic.writable();
-  await pw.write(new Uint8Array([0, 1, 254, 255]).buffer);
-  await pw.close();
+  for (const [path, content] of Object.entries(files)) {
+    const segments = path.split("/");
+    const name = segments.pop()!;
+    let dir = await fs.root();
+    for (const segment of segments) dir = await dir.getDirectory(segment, { create: true });
+    const w = await (await dir.getFile(name, { create: true })).writable();
+    await w.write(typeof content === "string" ? content : content.buffer);
+    await w.close();
+  }
   return fs;
 }
+
+/** A minimal projected site: one text page + one binary asset. */
+const sampleSite = () => siteOf({ "collection.json": '{"type":"Collection"}', "a/pic.png": new Uint8Array([0, 1, 254, 255]) });
+
+/** Three leaf directories, two of them nested, with enough files to fill the write pool. */
+const tiledSite = () => {
+  const files: Record<string, string> = { "index.html": "<h1>hi</h1>" };
+  for (const dir of ["one/tiles/0", "one/tiles/1", "two"]) for (let i = 0; i < 8; i++) files[`${dir}/${i}.jpg`] = `${dir}${i}`;
+  return siteOf(files);
+};
+
+const STAGED_PATH = /^\/appdata\/deploy-staging\/archie-deploy-\d+-[a-z0-9]+$/;
 
 async function makeFlows(overrides: { projectSite?: () => Promise<MemoryFilesystem> } = {}) {
   const { createDeployFlows } = await import("./deploy-flows.svelte.js");
@@ -105,10 +122,12 @@ beforeEach(() => {
   store.clear();
   stubLocalStorage(store);
   invoke.mockClear();
-  mkdir.mockClear();
+  mkdir.mockReset().mockResolvedValue(undefined);
   writeTextFile.mockClear();
-  writeFile.mockClear();
+  writeFile.mockReset().mockResolvedValue(undefined);
   remove.mockClear();
+  join.mockClear();
+  readDir.mockReset().mockResolvedValue([]);
   invoke.mockResolvedValue({ commitSha: "deadbeef" });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -123,18 +142,19 @@ describe("deployToPages — orchestration", () => {
     expect(result).toEqual({ url: "https://alice.github.io/my-exhibit/", commitSha: "deadbeef" });
   });
 
-  it("stages the projected tree to a fresh temp dir (text + binary), then pushes it via gh_push_tree", async () => {
+  it("stages the projected tree to a fresh staging dir under the app-data dir, then pushes it via gh_push_tree", async () => {
     stubFetch([repoCreated, ...pagesFresh]);
     const flows = await makeFlows();
     await flows.deployToPages(session, target, () => {});
-    // collection.json → text write; a/pic.png → binary write.
-    expect(writeTextFile).toHaveBeenCalledWith(expect.stringContaining("collection.json"), '{"type":"Collection"}');
-    expect(writeFile).toHaveBeenCalledWith(expect.stringContaining("pic.png"), expect.any(Uint8Array));
+    // Every file goes through writeFile: the desktop capability does not grant write_text_file.
+    expect(writeTextFile).not.toHaveBeenCalled();
+    expect(writeFile).toHaveBeenCalledWith(expect.stringContaining("/collection.json"), new TextEncoder().encode('{"type":"Collection"}'));
+    expect(writeFile).toHaveBeenCalledWith(expect.stringContaining("/a/pic.png"), new Uint8Array([0, 1, 254, 255]));
     // the push targets the staged dir with the contract args (incl. the token as a push credential only).
     const [cmd, args] = invoke.mock.calls[0]!;
     expect(cmd).toBe("gh_push_tree");
     expect(args).toMatchObject({ owner: "alice", repo: "my-exhibit", branch: "gh-pages", token: "gho_secret_xyz" });
-    expect((args as { dir: string }).dir).toContain("/tmp/archie-deploy-");
+    expect((args as { dir: string }).dir).toMatch(STAGED_PATH);
   });
 
   it("treats an already-existing repo (422) as fine and proceeds", async () => {
@@ -166,19 +186,19 @@ describe("deployToPages — orchestration", () => {
     expect(rememberedTarget("lib-1")).toMatchObject({ target, url: "https://alice.github.io/my-exhibit/" });
   });
 
-  it("cleans up the temp dir on success", async () => {
+  it("cleans up the staging dir on success", async () => {
     stubFetch([repoCreated, ...pagesFresh]);
     const flows = await makeFlows();
     await flows.deployToPages(session, target, () => {});
-    expect(remove).toHaveBeenCalledWith(expect.stringContaining("/tmp/archie-deploy-"), { recursive: true });
+    expect(remove).toHaveBeenCalledWith(expect.stringMatching(STAGED_PATH), { recursive: true });
   });
 
-  it("cleans up the temp dir on failure (push rejects)", async () => {
+  it("cleans up the staging dir on failure (push rejects)", async () => {
     stubFetch([repoCreated]);
     invoke.mockRejectedValueOnce({ kind: "push", message: "GitHub rejected the upload." });
     const flows = await makeFlows();
     await expect(flows.deployToPages(session, target, () => {})).rejects.toMatchObject({ kind: "push" });
-    expect(remove).toHaveBeenCalledWith(expect.stringContaining("/tmp/archie-deploy-"), { recursive: true });
+    expect(remove).toHaveBeenCalledWith(expect.stringMatching(STAGED_PATH), { recursive: true });
   });
 
   it("wraps a GitHub REST failure (repo creation 500) into a typed 'gh' DeployError", async () => {
@@ -200,6 +220,159 @@ describe("deployToPages — orchestration", () => {
     expect(Object.keys(JSON.parse(raw)).sort()).toEqual(["publishedAt", "target", "url"]);
     expect(raw).not.toContain("gho_secret_xyz");
     expect(raw).not.toContain("token");
+  });
+});
+
+describe("deployToPages — staging", () => {
+  const publish = async (projectSite: () => Promise<MemoryFilesystem>) => (await makeFlows({ projectSite })).deployToPages(session, target, () => {});
+
+  it("makes each directory once and does not join a path per file", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    await publish(tiledSite);
+    const root = mkdir.mock.calls[0]![0];
+    expect(root).toMatch(STAGED_PATH);
+    expect(mkdir.mock.calls.map(([p]) => p).sort()).toEqual([root, `${root}/one/tiles/0`, `${root}/one/tiles/1`, `${root}/two`]);
+    expect(writeFile).toHaveBeenCalledTimes(25);
+    expect(join.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it("writes several files at once, and never more than six", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    let live = 0;
+    let peak = 0;
+    writeFile.mockImplementation(async () => {
+      peak = Math.max(peak, ++live);
+      await new Promise((r) => setTimeout(r, 1));
+      live--;
+    });
+    await publish(tiledSite);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(6);
+  });
+
+  it("removes the staging dir after a failed write, once no write is still running", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    const events: string[] = [];
+    let release!: () => void;
+    const slow = new Promise<void>((r) => (release = r));
+    writeFile.mockImplementation(async (p) => {
+      if (p.endsWith("/one/tiles/0/1.jpg")) {
+        setTimeout(release, 5);
+        throw new Error("disk full");
+      }
+      await slow;
+      events.push("landed");
+    });
+    remove.mockImplementationOnce(async () => void events.push("removed"));
+    await expect(publish(tiledSite)).rejects.toMatchObject({ kind: "push", message: "disk full" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(remove).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(STAGED_PATH), { recursive: true });
+    expect(events.at(-1)).toBe("removed");
+    expect(writeFile.mock.calls.length).toBeLessThanOrEqual(6); // the rest of the site was never started
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("removes a staging dir whose directories were only partly made", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    mkdir.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("no space"));
+    await expect(publish(tiledSite)).rejects.toMatchObject({ kind: "push", message: "no space" });
+    expect(remove).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(STAGED_PATH), { recursive: true });
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it("stages exact bytes for a byte-order mark and for an extension it does not know", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    const font = new Uint8Array([0xff, 0xfe, 0x80, 0x00]);
+    await publish(() => siteOf({ "bom.json": "\uFEFF{}", "font.woff2": font }));
+    const written = (name: string) => writeFile.mock.calls.find(([p]) => p.endsWith(name))?.[1];
+    expect(written("/bom.json")).toEqual(new Uint8Array([0xef, 0xbb, 0xbf, 0x7b, 0x7d]));
+    expect(written("/font.woff2")).toEqual(font);
+  });
+
+  it("refuses a file GitHub would reject before it touches the disk", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    const big = new Uint8Array(101 * 1024 * 1024);
+    await expect(publish(() => siteOf({ "a.json": "{}", "x/film.mp4": big }))).rejects.toMatchObject({
+      kind: "gh",
+      message: expect.stringMatching(/“film\.mp4” is 101 MB\. GitHub doesn't accept files over 100 MB/),
+    });
+    for (const call of [mkdir, writeFile, writeTextFile, readDir, remove]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("refuses a name that would climb out of the staging dir", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    await expect(publish(() => siteOf({ "../evil.json": "{}" }))).rejects.toMatchObject({ kind: "push" });
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(writeTextFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("deployToPages — leftovers from a publish that never finished", () => {
+  const HOUR = 60 * 60_000;
+  const dir = (name: string, over: Partial<Entry> = {}): Entry => ({ name, isDirectory: true, isFile: false, isSymlink: false, ...over });
+  const stagedAgo = (ms: number) => `archie-deploy-${Date.now() - ms}-abc123`;
+  /** What each directory holds; anything else is missing, as on a first publish. */
+  const disk = (tree: Record<string, Entry[]>) =>
+    readDir.mockImplementation(async (p) => tree[p] ?? Promise.reject(new Error(`no such directory ${p}`)));
+  const removed = () => remove.mock.calls.map(([p]) => p);
+
+  it("removes only its own old folders", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    const old = stagedAgo(2 * HOUR);
+    disk({
+      "/appdata": [dir("deploy-staging"), dir("library"), dir(stagedAgo(3 * HOUR))],
+      "/appdata/deploy-staging": [
+        dir(old),
+        dir(stagedAgo(1000)), // another window may still be pushing it
+        dir(stagedAgo(4 * HOUR), { isDirectory: false, isSymlink: true }),
+        dir(stagedAgo(5 * HOUR), { isDirectory: false, isFile: true }),
+        dir(`${old}-notes`),
+        dir("my-backup"),
+      ],
+    });
+    await (await makeFlows()).deployToPages(session, target, () => {});
+    expect(removed()).toEqual([`/appdata/deploy-staging/${old}`, expect.stringMatching(STAGED_PATH)]);
+  });
+
+  it("does not look inside a staging folder that is a link to somewhere else", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    disk({
+      "/appdata": [dir("deploy-staging", { isDirectory: false, isSymlink: true })],
+      "/appdata/deploy-staging": [dir(stagedAgo(2 * HOUR))],
+    });
+    await (await makeFlows()).deployToPages(session, target, () => {});
+    expect(readDir.mock.calls).toEqual([["/appdata"]]);
+    expect(remove).toHaveBeenCalledOnce();
+  });
+
+  it("publishes when a leftover cannot be removed", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    disk({ "/appdata": [dir("deploy-staging")], "/appdata/deploy-staging": [dir(stagedAgo(2 * HOUR))] });
+    remove.mockRejectedValueOnce(new Error("busy"));
+    await expect((await makeFlows()).deployToPages(session, target, () => {})).resolves.toMatchObject({ commitSha: "deadbeef" });
+    expect(remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the folder of a publish that is still running, however old it is", async () => {
+    stubFetch([repoCreated, ...pagesFresh]);
+    let finishPush!: (r: unknown) => void;
+    invoke.mockImplementationOnce(() => new Promise((r) => (finishPush = r)));
+    const flows = await makeFlows();
+    const first = flows.deployToPages(session, target, () => {});
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledOnce());
+    const firstDir = (invoke.mock.calls[0]![1] as { dir: string }).dir;
+
+    disk({ "/appdata": [dir("deploy-staging")], "/appdata/deploy-staging": [dir(firstDir.split("/").pop()!)] });
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 5 * HOUR);
+    await flows.deployToPages(session, target, () => {});
+    clock.mockRestore();
+    expect(removed()).toHaveLength(1);
+    expect(removed()).not.toContain(firstDir);
+
+    finishPush({ commitSha: "first" });
+    await first;
+    expect(removed()).toContain(firstDir);
   });
 });
 
