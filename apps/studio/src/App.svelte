@@ -21,7 +21,7 @@
   import LibraryHome from "./LibraryHome.svelte";
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
-  import type { CmdEntry } from "./cmdk-entry.js";
+  import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
   import HelpMenu from "./HelpMenu.svelte";
   // Settings' diagnostics readouts (L4) — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
@@ -38,7 +38,7 @@
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
   import { warnAnnotationPublishCorruption, type CorruptLogFinding } from "./publish-warnings.js";
   import {
-    AnnotationSession, asClientId, encodeLinkRef, stripMarkdown, onEpochChange, LIVE_CHANNEL,
+    AnnotationSession, asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     READING_PALETTE,
@@ -1681,38 +1681,19 @@
   let cmdkOpen = $state(false);
   let cmdkEntries = $state<CmdEntry[]>([]);
   let commentEl = $state<HTMLTextAreaElement | null>(null);
-  // A link label sits inside `[...]`, so strip brackets/newlines and keep it short + scannable.
-  const linkLabel = (s: string) => s.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 70) || "(untitled note)";
 
-  // The catalog: EVERY exhibit's notes (latest non-deleted per logicalId) + each exhibit itself.
-  // Built from loadAllLogs so the current exhibit's live/unsaved notes are citable too.
-  async function buildCmdEntries(): Promise<CmdEntry[]> {
+  // Everything citable, read from loadAllLogs so the current exhibit's live/unsaved notes are in it too.
+  // An example is never published, so only another example may cite one.
+  async function citeEntries(): Promise<CmdEntry[]> {
     const logsById = await loadAllLogs();
-    const out: CmdEntry[] = [];
-    for (const ex of lib.meta.exhibits) {
-      // Thumbnails feed the picker's Browse (tile) view — the cite-by-image path (Archie-5968). Resolve
-      // them for the CURRENT exhibit only — thumbSrc works against the live OBJECTS there; cross-exhibit
-      // objects stay text-only in Browse (no thumb), so image-citing is scoped to this exhibit's media.
-      const isCur = ex.slug === vs.currentSlug;
-      const objThumb = (objId: string): string => {
-        if (!isCur || !objId) return "";
-        const obj = vs.OBJECTS.find((o) => o.id === objId);
-        return obj ? thumbSrc(obj) : "";
-      };
-      out.push({ id: `ex:${ex.slug}`, kind: "exhibit", exhibitSlug: ex.slug, exhibitTitle: ex.title, label: linkLabel(ex.title), ref: encodeLinkRef({ exhibitSlug: ex.slug }), thumb: isCur && vs.OBJECTS[0] ? thumbSrc(vs.OBJECTS[0]) : "" });
-      // Whole-Object cites (ADR-0018) — each object is a Browse tile and a Search row ("cite this folio").
-      for (const obj of ex.objects ?? []) {
-        out.push({ id: `o:${ex.slug}:${obj.id}`, kind: "object", exhibitSlug: ex.slug, exhibitTitle: ex.title, label: linkLabel(obj.label ?? obj.id), ref: encodeLinkRef({ exhibitSlug: ex.slug, objectId: obj.id }), thumb: objThumb(obj.id) });
-      }
-      const heads = new Map<string, AnnotationRecord>();
-      for (const r of logsById[ex.id] ?? []) heads.set(r.logicalId, r); // append-only → last wins
-      for (const r of heads.values()) {
-        if (r.deleted) continue;
-        const objId = (srcOf(r.target) ?? "").split("/canvas/")[1] ?? "";
-        out.push({ id: `n:${ex.slug}:${r.logicalId}`, kind: "note", exhibitSlug: ex.slug, exhibitTitle: ex.title, label: linkLabel(stripMarkdown(commentOf(r))), ref: encodeLinkRef({ exhibitSlug: ex.slug, noteLogicalId: r.logicalId }), thumb: objThumb(objId) });
-      }
-    }
-    return out;
+    // Thumbnails feed the picker's Browse (tile) view — the cite-by-image path (Archie-5968). thumbSrc
+    // works against the live OBJECTS, so only the current exhibit has them; the others stay text-only.
+    const thumbOf = (slug: string, objectId?: string): string => {
+      if (slug !== vs.currentSlug) return "";
+      const obj = objectId === undefined ? vs.OBJECTS[0] : vs.OBJECTS.find((o) => o.id === objectId);
+      return obj ? thumbSrc(obj) : "";
+    };
+    return buildCmdEntries(buildFullLibrary({ includeTemplates: isTemplate(vs.currentSlug) }), (id) => logsById[id] ?? [], thumbOf);
   }
   // The cite palette (⌘K) is FIELD-AGNOSTIC: a requester supplies an `insert` closure that splices the
   // chosen `[label](ref)` into ITS OWN text field — a note's Comment, or a Section's prose (the spine→note
@@ -1721,7 +1702,7 @@
   let pendingCiteInsert: ((md: string) => void) | null = null;
   async function requestCite(insert: (md: string) => void) {
     pendingCiteInsert = insert;
-    cmdkEntries = await buildCmdEntries();
+    cmdkEntries = await citeEntries();
     cmdkOpen = true;
   }
   function insertCite(entry: CmdEntry) {

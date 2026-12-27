@@ -421,6 +421,17 @@ describe("the result screen can name the files that kept their full size, and th
     expect(flows.missingAssets, "the last publish's image was still reported").toEqual([]);
   });
 
+  it.each(sinks)("a link that has nowhere to go, after %s", async (_name, run) => {
+    let prose = "See [the lost one](archie:gone/).";
+    const flows = createPublishFlows(publishDeps(() => ({ ...library, exhibits: library.exhibits.map((e) => ({ ...e, sections: [{ id: "s1", title: "One", objectId: "o1", prose }] })) })));
+    await run(flows);
+    expect(flows.brokenLinks).toEqual([{ exhibitSlug: SLUG, logicalId: "s1", target: { exhibitSlug: "gone" } }]);
+
+    prose = "No links.";
+    await run(flows);
+    expect(flows.brokenLinks, "the last publish's link was still reported").toEqual([]);
+  });
+
   it("a save of the author's own copy leaves what the last publish reported", async () => {
     const flows = createPublishFlows(deps());
     await flows.localPublishFolder();

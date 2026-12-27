@@ -656,12 +656,11 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const exhibitsJson = stamp(toExhibitsJson(library));
   await writeJson(root, "exhibits.json", exhibitsJson);
 
-  // Library-wide note index (a projection of EVERY log) — intra-Library `archie:` refs are resolved
-  // against it at publish: a link in one exhibit may target a note in another, so build it complete
-  // before rewriting any. Keyed by slug to match the slug encoded in each `archie:` ref.
+  // What a link can point at, over EVERY exhibit of this copy: a link in one exhibit may target a note in
+  // another, so build it complete before rewriting any.
   const logsBySlug: Record<string, AnnotationLog> = {};
   for (const ex of library.exhibits) logsBySlug[ex.slug] = getLog(ex.id);
-  const linkIndex = buildLinkIndex(logsBySlug);
+  const linkIndex = buildLinkIndex(library.exhibits, getLog);
   const rw: LinkRewrite = {
     // Cites project to the live single-shell Viewer route (resolveViewerLink), NOT the old per-page
     // `{slug}/#/a/<id>` grammar that the slug-qualified router dropped. viewerBase is normally always

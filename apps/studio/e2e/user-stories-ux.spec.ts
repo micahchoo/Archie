@@ -44,6 +44,28 @@ test('STU-UX-010 and STU-ANN-010 a citation picked with the keyboard goes into t
   await expectNoteSaved(page, 'Citation UX[article](archie:'); // before Done, which stores the box's text anyway
 });
 
+test('the cite palette leaves out the examples, and an export says which link has nowhere to go', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'UX Tester')); // or the export asks for a name
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  const editor = page.locator('.note-editor-region');
+  const text = 'See [the lost exhibit](archie:lost/).';
+  await editor.getByRole('textbox').first().fill(text);
+  await editor.getByRole('button', { name: /Comment See/ }).click();
+  const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
+  await palette.getByPlaceholder(/Search for a note or exhibit/).fill('The Whole Manuscript'); // an example, which is never published
+  await expect(palette).toContainText(/No notes, objects, or exhibits match/);
+  await page.keyboard.press('Escape');
+  await expect(palette).toHaveCount(0);
+  await expectNoteSaved(page, text);
+
+  await page.locator('[data-action="export-a-copy"]').click();
+  const dialog = page.getByRole('dialog', { name: 'Publish' });
+  await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
+  await expect(dialog.getByRole('status')).toContainText('1 cited link has nowhere to go');
+  await expect(dialog.getByRole('status')).toContainText('/lost');
+});
+
 test('STU-UX-003 rail keyboard activates a media item', async ({ page }) => {
   await openLocalArticle(page);
   const rail = page.getByRole('navigation', { name: 'Exhibit objects' });

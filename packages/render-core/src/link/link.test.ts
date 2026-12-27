@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildLinkIndex, resolveLink, resolveViewerLink, validateLink, encodeLinkRef, parseLinkRef, rewriteArchieLinks, remapArchieRefs, type LinkTarget } from "./link.js";
 import { appendNew } from "../spine/log.js";
-import { asClientId } from "../wadm/brand.js";
+import { asClientId, asExhibitId, asObjectId } from "../wadm/brand.js";
 import type { AnnotationLog } from "../wadm/types.js";
 
 // Linkability resolution (CONTEXT linkability v1, locked frame). Intra-Library: a structured
@@ -9,16 +9,19 @@ import type { AnnotationLog } from "../wadm/types.js";
 // publish-time validatable. Cross-Library: reuse the Q8 deep-link (#/a/<id>) — no new system.
 
 const alice = asClientId("alice");
-const n1 = appendNew([], { target: "https://img/a.jpg", body: { type: "TextualBody", value: "n1" }, lastEditor: alice, modifiedAt: "t", now: 1 }).record;
-const n2 = appendNew([], { target: { type: "SpecificResource", source: "https://img/b.jpg", selector: { type: "FragmentSelector", value: "xywh=pixel:1,2,3,4" } }, lastEditor: alice, modifiedAt: "t", now: 2 }).record;
+const n1 = appendNew([], { target: "https://lib.example/intro/canvas/o1", body: { type: "TextualBody", value: "n1" }, lastEditor: alice, modifiedAt: "t", now: 1 }).record;
+const n2 = appendNew([], { target: { type: "SpecificResource", source: "https://lib.example/main/canvas/o1", selector: { type: "FragmentSelector", value: "xywh=pixel:1,2,3,4" } }, lastEditor: alice, modifiedAt: "t", now: 2 }).record;
 const logs: Record<string, AnnotationLog> = { intro: [n1], main: [n2] };
+const exhibits = ["intro", "main", "empty"].map((slug) => ({ id: asExhibitId(slug), slug, objects: [{ id: asObjectId("o1"), source: "https://img/a.jpg", label: "O1" }] }));
+const index = () => buildLinkIndex(exhibits, (id) => logs[id] ?? []);
 
-describe("buildLinkIndex — Library-wide note index (a projection of the logs)", () => {
-  it("maps each note's logicalId to its exhibit slug", () => {
-    const idx = buildLinkIndex(logs);
-    expect(idx.get(n1.logicalId)?.exhibitSlug).toBe("intro");
-    expect(idx.get(n2.logicalId)?.exhibitSlug).toBe("main");
-    expect(idx.size).toBe(2);
+describe("buildLinkIndex — what a link can point at, by exhibit", () => {
+  it("lists every exhibit, with its objects and the current version of each note", () => {
+    const idx = index();
+    expect([...idx.keys()]).toEqual(["intro", "main", "empty"]);
+    expect([...idx.get("intro")!.notes.values()]).toEqual([n1]);
+    expect([...idx.get("empty")!.objects]).toEqual(["o1"]);
+    expect(idx.get("empty")!.notes.size).toBe(0);
   });
 });
 
@@ -52,14 +55,15 @@ describe("resolveViewerLink — cite projection to the single-shell Viewer route
 
 describe("validateLink — publish-time target existence check", () => {
   it("passes for an existing note and fails for a missing one", () => {
-    const idx = buildLinkIndex(logs);
+    const idx = index();
     expect(validateLink({ exhibitSlug: "main", noteLogicalId: n2.logicalId }, idx)).toBe(true);
     expect(validateLink({ exhibitSlug: "main", noteLogicalId: n1.logicalId }, idx)).toBe(false); // n1 is in `intro`, not `main`
     expect(validateLink({ exhibitSlug: "ghost", noteLogicalId: n2.logicalId }, idx)).toBe(false);
   });
-  it("an exhibit-root link is valid iff the exhibit has any notes in the index", () => {
-    const idx = buildLinkIndex(logs);
+  it("an exhibit-root link is valid iff the library has the exhibit, with notes or without", () => {
+    const idx = index();
     expect(validateLink({ exhibitSlug: "intro" }, idx)).toBe(true);
+    expect(validateLink({ exhibitSlug: "empty" }, idx)).toBe(true);
     expect(validateLink({ exhibitSlug: "ghost" }, idx)).toBe(false);
   });
 });
@@ -90,7 +94,7 @@ describe("encodeLinkRef / parseLinkRef — the in-body `archie:` structured ref 
 });
 
 describe("rewriteArchieLinks — heads-page projection: resolve valid refs, degrade broken ones", () => {
-  const idx = buildLinkIndex(logs);
+  const idx = index();
   const opts = {
     resolve: (t: LinkTarget) => resolveLink(t, { baseUrl: "https://u.gh.io/lib/" }),
     validate: (t: LinkTarget) => validateLink(t, idx),

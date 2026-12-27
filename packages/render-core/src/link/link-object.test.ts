@@ -9,8 +9,7 @@ import {
   classifyCite,
   type LinkTarget,
 } from "./link.js";
-import { appendNew } from "../spine/log.js";
-import { asClientId } from "../wadm/brand.js";
+import { asExhibitId, asObjectId } from "../wadm/brand.js";
 
 // The cite ladder gains an Object rung (ADR-0018 / amends Q-1): cite a whole Object directly via
 // objectId + the `#/{slug}/o/<id>` route — distinct from citing a note ON it.
@@ -41,11 +40,11 @@ describe("Object cite resolution", () => {
 });
 
 describe("Object cite validation", () => {
-  it("validates against exhibit presence in the index (like a range/exhibit ref)", () => {
-    const { log } = appendNew([], { target: "https://x/voynich/canvas/f1r", lastEditor: asClientId("a") });
-    const index = buildLinkIndex({ voynich: log });
+  it("is valid iff the exhibit has the object, with notes on it or without", () => {
+    const index = buildLinkIndex([{ id: asExhibitId("ex"), slug: "voynich", objects: [{ id: asObjectId("f1r"), source: "https://img/x.jpg", label: "f1r" }] }], () => []);
     expect(validateLink(obj, index)).toBe(true);
-    expect(validateLink({ exhibitSlug: "missing", objectId: "x" }, index)).toBe(false);
+    expect(validateLink({ exhibitSlug: "voynich", objectId: "x" }, index)).toBe(false);
+    expect(validateLink({ exhibitSlug: "missing", objectId: "f1r" }, index)).toBe(false);
   });
 });
 

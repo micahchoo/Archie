@@ -2,13 +2,17 @@
 //
 // Intra-Library: links are STRUCTURED refs (stable logicalIds), resolved to a published display
 // URL at publish time (auto-updating if the path changes, since the URL is projected not stored)
-// and publish-time validatable against the Library-wide note index. Cross-Library links reuse
+// and publish-time validatable against the index of what the Library holds. Cross-Library links reuse
 // the Q8 deep-link (#/a/<id>) — no separate link system (CONTEXT). Pure.
 
 import { buildNoteDeepLink, parseNoteDeepLink } from "../url/deeplink.js";
 import { parseRoute, routeToHash, type ViewerRoute } from "../url/route.js";
 import type { LogicalId } from "../wadm/brand.js";
-import type { AnnotationLog } from "../wadm/types.js";
+import type { AnnotationLog, AnnotationRecord } from "../wadm/types.js";
+import type { Exhibit } from "../model/model.js";
+import { canvasIdFor, rebaseCanvasId } from "../iiif/canvasid.js";
+import { headsByLogicalId } from "../spine/heads.js";
+import { targetSource } from "../spine/serialize.js";
 
 /** A structured intra-Library link target (what ⌘K stores). */
 export interface LinkTarget {
@@ -23,19 +27,35 @@ export interface LinkTarget {
   xywh?: string;
 }
 
-export interface IndexEntry {
-  exhibitSlug: string;
+/** What a link into one exhibit can point at. */
+export interface LinkableExhibit {
+  objects: ReadonlySet<string>;
+  sections: ReadonlySet<string>;
+  /** The current version of each note that a page of the exhibit shows. */
+  notes: ReadonlyMap<LogicalId, AnnotationRecord>;
 }
 
-/** The Library-wide note index — a projection of every exhibit's log (Studio author-time lookup). */
-export function buildLinkIndex(logsByExhibit: Record<string, AnnotationLog>): Map<LogicalId, IndexEntry> {
-  const index = new Map<LogicalId, IndexEntry>();
-  for (const [exhibitSlug, log] of Object.entries(logsByExhibit)) {
-    for (const record of log) {
-      if (!index.has(record.logicalId)) index.set(record.logicalId, { exhibitSlug });
+/** Everything in a library that a link can point at, by exhibit slug. */
+export type LinkIndex = ReadonlyMap<string, LinkableExhibit>;
+
+/**
+ * List what a link can point at. The exhibits, objects and sections come from the library itself, so an
+ * exhibit without notes is there too. The notes come from the logs: a deleted note is not there, and
+ * neither is a note on an object that the exhibit no longer has, because no page shows it.
+ * Pass only the exhibits that the copy will hold: a link to any other has nowhere to go in it.
+ */
+export function buildLinkIndex(exhibits: readonly Pick<Exhibit, "id" | "slug" | "objects" | "sections">[], getLog: (exhibitId: string) => AnnotationLog): LinkIndex {
+  return new Map(exhibits.map(({ id, slug, objects: objs, sections }) => {
+    const objects = new Set<string>(objs.map((o) => o.id));
+    const canvases = new Set([...objects].map((o) => canvasIdFor("", slug, o)));
+    const notes = new Map<LogicalId, AnnotationRecord>();
+    for (const [logicalId, heads] of headsByLogicalId(getLog(id))) {
+      // An unresolved merge can leave several heads. The note is there while one of them is.
+      const shown = heads.filter((h) => !h.deleted && canvases.has(rebaseCanvasId(targetSource(h), "", slug, (o) => objects.has(o))));
+      if (shown.length > 0) notes.set(logicalId, shown.at(-1)!);
     }
-  }
-  return index;
+    return [slug, { objects, sections: new Set((sections ?? []).map((s) => s.id)), notes }];
+  }));
 }
 
 export interface ResolveOptions {
@@ -149,14 +169,14 @@ export function classifyCite(href: string, knownSlugs: ReadonlySet<string>): Cla
   return { kind: "external" };
 }
 
-/** Publish-time validation: does the target resolve in the Library-wide index? */
-export function validateLink(target: LinkTarget, index: Map<LogicalId, IndexEntry>): boolean {
-  if (target.noteLogicalId !== undefined) {
-    return index.get(target.noteLogicalId)?.exhibitSlug === target.exhibitSlug;
-  }
-  // bare exhibit / range ref: valid iff the exhibit appears in the index (has any notes)
-  for (const entry of index.values()) if (entry.exhibitSlug === target.exhibitSlug) return true;
-  return false;
+/** Is the target of this link in the library that `index` was made from? */
+export function validateLink(target: LinkTarget, index: LinkIndex): boolean {
+  const exhibit = index.get(target.exhibitSlug);
+  if (exhibit === undefined) return false;
+  if (target.noteLogicalId !== undefined) return exhibit.notes.has(target.noteLogicalId);
+  if (target.objectId !== undefined) return exhibit.objects.has(target.objectId);
+  if (target.rangeId !== undefined) return exhibit.sections.has(target.rangeId);
+  return true;
 }
 
 // ---- In-body structured ref: the `archie:` URI ⌘K stores inside a markdown body ----
