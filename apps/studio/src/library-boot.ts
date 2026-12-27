@@ -2,6 +2,7 @@
 // role first (writer-lock.svelte.ts). Only the writing tab migrates, replaces stale examples or stores
 // the defaults: another tab may be writing, and a second writer would undo its work.
 import { isBundledExample, NotAnArchieLibraryError } from "@render/core";
+import { parkedLibrary } from "./parked-library.js";
 import { mayPersist } from "./save-queue.svelte.js";
 import { clearExhibitAnnotations, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
 
@@ -48,6 +49,9 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null>
     return null;
   }
 
+  const parked = mayPersist() ? parkedLibrary() : null;
+  if (parked) meta = parked;
+
   // Whose an exhibit is comes from its stored seedVersion, never from its slug: an author may choose the
   // name of an example, or have worked in one that Archie no longer bundles.
   const stale: string[] = [];
@@ -69,7 +73,7 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null>
   // title/summary/rights/metadata; spreading the startup defaults here erased those fields on every boot,
   // including a saved library with zero exhibits.
   deps.install({ ...meta, exhibits: [...examples, ...rest.map(({ seedVersion: _, ...own }) => own)] });
-  if ((stale.length === 0 && !released) || !mayPersist()) return null;
+  if ((stale.length === 0 && !released && !parked) || !mayPersist()) return null;
   for (const slug of stale) {
     // Discard stale seed notes → reseed. There are none to lose (above), so a failure does not stop the start.
     await clearExhibitAnnotations(slug).catch((e: unknown) => console.warn(`[store] could not clear the example "${slug}"`, e));

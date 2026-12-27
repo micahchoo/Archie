@@ -449,6 +449,15 @@
   // Why the library was not opened. It replaces the whole app: the defaults stay in memory behind an aborted
   // boot, so a "New exhibit" pressed there would store them over the library that was refused.
   let startupFailure = $state<string | null>(null);
+  let typedIn: EventTarget | null = null; // a field that was typed in and has not given its text to the library yet
+  /** The page may be closing: park what is not stored. Section and note fields give their text only when they
+   *  lose the focus, and a closing page does not take it from them, so ask for the text first. */
+  function parkPending() {
+    if (!writerLock.canWrite) return;
+    typedIn?.dispatchEvent(new Event("change", { bubbles: true }));
+    sess.parkPending();
+    lib.parkUnsaved();
+  }
   // Boot into the Library. library-boot.ts loads the authored library and brings it up to date.
   onMount(async () => {
     await roleSettled; // before anything reads the store
@@ -465,9 +474,13 @@
     // the folder handle's permission re-grants lazily on the next write (binding store boot).
     bnd.boot();
     // Park first: a tab without the lock parks nothing. A hidden page can be discarded with no further
-    // event, so hiding parks too.
-    window.addEventListener("beforeunload", () => sess.parkPending());
-    document.addEventListener("visibilitychange", () => { if (document.hidden) sess.parkPending(); void restartIfIdle(); });
+    // event, so hiding parks too. Leaving the window parks for a tab in another window: it can take over and
+    // read the store before this tab hears of it.
+    window.addEventListener("input", (e) => { typedIn = e.target; });
+    window.addEventListener("change", () => { typedIn = null; });
+    window.addEventListener("beforeunload", parkPending);
+    window.addEventListener("blur", parkPending);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) parkPending(); void restartIfIdle(); });
     // Give the role up only when the page really goes. A page that the browser kept and shows again has an
     // old copy and no role, so it starts again.
     window.addEventListener("pagehide", () => writerLock.release());
@@ -1038,10 +1051,6 @@
     while (lib.meta.exhibits.some((e) => e.slug === slug)) slug = `${ex.slug}-copy-${n++}`;
     const { seedVersion: _omit, ...rest } = ex; // a user copy is not a reconciled default
     const copy: ExhibitMeta = { ...rest, id: `ex-${slug}`, slug, title: `${ex.title} (copy)`, objects: ex.objects.map((o) => ({ ...o })) };
-    lib.setMeta({ ...lib.meta, exhibits: [...lib.meta.exhibits, copy] });
-    // setMeta bypasses onDirty (bulk rebuild) — tag the copy for the incremental mirror ourselves: a
-    // brand-new exhibit has no prior manifest to recover from, so its byte passes must run (spike-0002).
-    bnd.markAssetsDirty(slug);
     // Re-create the current head notes against the copy's canvas IRIs (fresh records — it's new content).
     const fromBase = `${BASE}${from}/canvas/`, toBase = `${BASE}${slug}/canvas/`;
     const carried = sess.session.notes().filter((r) => !r.deleted).map((r) => {
@@ -1055,7 +1064,7 @@
       // `layers` type error (ISSUES.md Issue 12).
       return { target, body: r.body, motivation: r.motivation, reading: r.reading, emphasis: r.emphasis, wholeObject: r.wholeObject, geo: r.geo };
     });
-    await lib.persist();
+    await lib.addExhibit(copy);
     await openExhibit(slug); // not a template → persists; seeds empty
     undoWire.batch(() => { for (const c of carried) undoWire.createNote({ target: c.target, ...(c.body !== undefined ? { body: c.body } : {}), ...(c.motivation !== undefined ? { motivation: c.motivation } : {}), ...(c.reading !== undefined ? { reading: c.reading } : {}), ...(c.emphasis !== undefined ? { emphasis: c.emphasis } : {}), ...(c.wholeObject !== undefined ? { wholeObject: c.wholeObject } : {}), ...(c.geo !== undefined ? { geo: c.geo } : {}) }); });
     await save();
