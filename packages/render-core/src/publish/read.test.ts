@@ -100,6 +100,45 @@ describe("readExhibitTree (source-parameterized published-tree reader)", () => {
     expect(fetched.some((p) => p.includes("/canvas/o1/annotations"))).toBe(false);
     expect(fetched).toContain("rd/manifest.json");
   });
+
+  it("requests readings.json while the manifest is still in flight", async () => {
+    const inner = fsJsonSource(await published());
+    const requested: string[] = [];
+    let releaseManifest!: () => void;
+    const manifestHeld = new Promise<void>((resolve) => { releaseManifest = resolve; });
+    const src: JsonSource = {
+      get: async (p) => { requested.push(p); await manifestHeld; return inner.get(p); },
+      getOptional: (p) => { requested.push(p); return inner.getOptional(p); },
+    };
+    const opening = readExhibitTree(src, "rd");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const requestedBeforeManifest = [...requested];
+    releaseManifest();
+    const ex = await opening;
+    expect([...requestedBeforeManifest].sort()).toEqual(["rd/manifest.json", "rd/readings.json"]);
+    expect(requested).toEqual(requestedBeforeManifest); // and nothing is asked for twice
+    expect(ex.readings.map((r) => r.id)).toEqual(["cipher"]);
+  });
+
+  it("rejects with the manifest's error, and only that, when readings.json fails as well", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => { unhandled.push(reason); };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      // Readings fails FIRST, while the manifest is pending: the order in which a rejection goes unhandled
+      // or wins over the manifest's error.
+      const fetchImpl = (async (input: string | URL | Request) => {
+        if (String(input).endsWith("/readings.json")) return new Response("oops", { status: 500 });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return new Response("not found", { status: 404 });
+      }) as typeof fetch;
+      await expect(readExhibitTree(httpJsonSource(BASE, { fetch: fetchImpl }), "gone")).rejects.toThrow(/no such file: manifest\.json/);
+      await new Promise((resolve) => setTimeout(resolve, 10)); // Node reports unhandled rejections after the microtasks drain
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
 });
 
 // ADR-0017: a Section also ships as a WADM annotation in {slug}/annotations/narrative.json (the all-round
