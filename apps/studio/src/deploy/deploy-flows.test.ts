@@ -12,7 +12,8 @@ import type { DeploySession, DeployTarget, DeployProgress } from "./types.js";
 
 // --- Tauri seam mocks -------------------------------------------------------------------------------
 // isTauri() → true so the desktop guard passes (the node test env has no __TAURI_INTERNALS__).
-vi.mock("../tauri-fs.js", () => ({ isTauri: () => true }));
+const isTauri = vi.fn(() => true);
+vi.mock("../tauri-fs.js", () => ({ isTauri: () => isTauri() }));
 
 const invoke = vi.fn((_cmd: string, _args?: unknown): Promise<unknown> => Promise.resolve({ commitSha: "deadbeef" }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (c: string, a: unknown) => invoke(c, a) }));
@@ -41,8 +42,15 @@ vi.mock("@tauri-apps/api/path", () => ({
 
 // The session half reads the build's OAuth client id from archie.config.json at module eval. Mock it
 // with a non-empty id so `deviceFlowAvailable` is true for the sign-in tests; the empty-id (fork-safe)
-// case re-imports under a doMock at the bottom.
+// case needs its own module, so it is in deploy-flows-no-client-id.test.ts.
 vi.mock("../../../../archie.config.json", () => ({ default: { githubOAuthClientId: "Iv1.testclientid", deployToPages: true } }));
+
+// Loaded once, here, and never reset. A load inside a test counts against that test's time limit, and on a
+// busy machine it passed 5 s; the next test then ran against the real Tauri `invoke` ("window is not defined").
+const {
+  createDeployFlows, signInWithGitHub, persistSession, restoreSession, signOut, checkRepoExists, listRepos, recheckPages, deviceFlowAvailable,
+} = await import("./deploy-flows.svelte.js");
+const { rememberedTarget } = await import("./remembered.js");
 
 /** Route the shared `invoke` mock per command name (session tests speak to several Rust commands). */
 function routeInvoke(handlers: Record<string, (args: Record<string, unknown>) => unknown>) {
@@ -111,7 +119,6 @@ const tiledSite = () => {
 const STAGED_PATH = /^\/appdata\/deploy-staging\/archie-deploy-\d+-[a-z0-9]+$/;
 
 async function makeFlows(overrides: { projectSite?: () => Promise<MemoryFilesystem> } = {}) {
-  const { createDeployFlows } = await import("./deploy-flows.svelte.js");
   return createDeployFlows({
     library: { id: "lib-1" },
     projectSite: overrides.projectSite ?? sampleSite,
@@ -182,7 +189,6 @@ describe("deployToPages — orchestration", () => {
     const result = await flows.deployToPages(session, target, () => {});
     expect(result).toEqual({ url: "https://alice.github.io/my-exhibit/", commitSha: "deadbeef", manualPagesNeeded: true });
     expect(invoke).toHaveBeenCalledOnce();
-    const { rememberedTarget } = await import("./remembered.js");
     expect(rememberedTarget("lib-1")).toMatchObject({ target, url: "https://alice.github.io/my-exhibit/" });
   });
 
@@ -378,15 +384,9 @@ describe("deployToPages — leftovers from a publish that never finished", () =>
 
 describe("deployToPages — desktop-only guard", () => {
   it("throws a 'push' DeployError early when not running under Tauri", async () => {
-    vi.resetModules();
-    vi.doMock("../tauri-fs.js", () => ({ isTauri: () => false }));
-    const { createDeployFlows } = await import("./deploy-flows.svelte.js");
+    isTauri.mockReturnValueOnce(false);
     const flows = createDeployFlows({ library: { id: "lib-1" }, projectSite: sampleSite });
     await expect(flows.deployToPages(session, target, () => {})).rejects.toMatchObject({ kind: "push" });
-    // Restore isTauri → true (not doUnmock, which would drop the mock and let the real, node-false
-    // isTauri leak into the session tests below that need the desktop guard to pass).
-    vi.doMock("../tauri-fs.js", () => ({ isTauri: () => true }));
-    vi.resetModules();
   });
 });
 
@@ -402,7 +402,6 @@ describe("signInWithGitHub — device flow → session", () => {
       gh_device_poll: () => ({ token: "gho_signed_in" }),
     });
     stubFetch([userOk("alice")]);
-    const { signInWithGitHub } = await import("./deploy-flows.svelte.js");
     const codes: { userCode: string; verificationUri: string; expiresIn: number }[] = [];
     const result = await signInWithGitHub((c) => codes.push(c));
 
@@ -428,7 +427,6 @@ describe("signInWithGitHub — device flow → session", () => {
       gh_device_poll: () => ({ token: "gho_t" }),
     });
     stubFetch([userOk("evil.com/x")]);
-    const { signInWithGitHub } = await import("./deploy-flows.svelte.js");
     await expect(signInWithGitHub(() => {})).rejects.toMatchObject({ kind: "gh" });
   });
 
@@ -437,7 +435,6 @@ describe("signInWithGitHub — device flow → session", () => {
       gh_device_start: () => ({ userCode: "X", verificationUri: "u", deviceCode: "dc", interval: 5, expiresIn: 900 }),
       gh_device_poll: () => { throw { kind: "expired", message: "The sign-in code expired." }; },
     });
-    const { signInWithGitHub } = await import("./deploy-flows.svelte.js");
     await expect(signInWithGitHub(() => {})).rejects.toMatchObject({ kind: "expired" });
   });
 });
@@ -445,14 +442,12 @@ describe("signInWithGitHub — device flow → session", () => {
 describe("persistSession — stay signed in (Q-12)", () => {
   it("saves the token to the keyring and reports the outcome honestly", async () => {
     routeInvoke({ gh_token_save: () => true });
-    const { persistSession } = await import("./deploy-flows.svelte.js");
     expect(await persistSession({ login: "alice", token: "gho_x" })).toBe(true);
     expect(invoke).toHaveBeenCalledWith("gh_token_save", { token: "gho_x" });
   });
 
   it("returns false (never throws) when the keyring is unavailable", async () => {
     routeInvoke({ gh_token_save: () => false });
-    const { persistSession } = await import("./deploy-flows.svelte.js");
     expect(await persistSession({ login: "alice", token: "gho_x" })).toBe(false);
   });
 });
@@ -461,14 +456,12 @@ describe("restoreSession — startup 'stay signed in' (Q-12)", () => {
   it("loads a stored token, validates it, and returns the restored session", async () => {
     routeInvoke({ gh_token_load: () => "gho_stored" });
     stubFetch([userOk("alice")]);
-    const { restoreSession } = await import("./deploy-flows.svelte.js");
     expect(await restoreSession()).toEqual({ login: "alice", token: "gho_stored" });
   });
 
   it("returns null (and never fetches) when no token is stored", async () => {
     routeInvoke({ gh_token_load: () => null });
     stubFetch([]);
-    const { restoreSession } = await import("./deploy-flows.svelte.js");
     expect(await restoreSession()).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -477,7 +470,6 @@ describe("restoreSession — startup 'stay signed in' (Q-12)", () => {
     const cleared: number[] = [];
     routeInvoke({ gh_token_load: () => "gho_revoked", gh_token_clear: () => void cleared.push(1) });
     stubFetch([{ method: "GET", match: "api.github.com/user", status: 401, json: { message: "Bad credentials" } }]);
-    const { restoreSession } = await import("./deploy-flows.svelte.js");
     expect(await restoreSession()).toBeNull();
     expect(cleared).toHaveLength(1); // the stale token is forgotten
   });
@@ -486,7 +478,6 @@ describe("restoreSession — startup 'stay signed in' (Q-12)", () => {
     const cleared: number[] = [];
     routeInvoke({ gh_token_load: () => "gho_maybe", gh_token_clear: () => void cleared.push(1) });
     stubFetch([{ method: "GET", match: "api.github.com/user", status: 500, json: {} }]);
-    const { restoreSession } = await import("./deploy-flows.svelte.js");
     expect(await restoreSession()).toBeNull();
     expect(cleared).toHaveLength(0); // a 5xx is not "revoked" — keep the token for next launch
   });
@@ -496,7 +487,6 @@ describe("signOut — forget the token", () => {
   it("clears the keyring token", async () => {
     const cleared: number[] = [];
     routeInvoke({ gh_token_clear: () => void cleared.push(1) });
-    const { signOut } = await import("./deploy-flows.svelte.js");
     await signOut();
     expect(cleared).toHaveLength(1);
   });
@@ -510,19 +500,16 @@ describe("signOut — forget the token", () => {
 describe("checkRepoExists — new-site name pre-flight", () => {
   it("returns true when the repo already exists (200)", async () => {
     stubFetch([{ method: "GET", match: "api.github.com/repos/alice/my-exhibit", status: 200, json: { id: 1 } }]);
-    const { checkRepoExists } = await import("./deploy-flows.svelte.js");
     expect(await checkRepoExists(session, target)).toBe(true);
   });
 
   it("returns false when the repo is free (404) — the name is available", async () => {
     stubFetch([{ method: "GET", match: "api.github.com/repos/alice/my-exhibit", status: 404, json: { message: "Not Found" } }]);
-    const { checkRepoExists } = await import("./deploy-flows.svelte.js");
     expect(await checkRepoExists(session, target)).toBe(false);
   });
 
   it("throws a typed 'gh' DeployError (carrying the status) on any other response", async () => {
     stubFetch([{ method: "GET", match: "api.github.com/repos/alice/my-exhibit", status: 500, json: { message: "boom" } }]);
-    const { checkRepoExists } = await import("./deploy-flows.svelte.js");
     await expect(checkRepoExists(session, target)).rejects.toMatchObject({ kind: "gh", status: 500 });
   });
 });
@@ -530,13 +517,11 @@ describe("checkRepoExists — new-site name pre-flight", () => {
 describe("listRepos — the author's repos for the update picker", () => {
   it("returns bare repo NAME strings (not objects)", async () => {
     stubFetch([{ method: "GET", match: "api.github.com/user/repos", status: 200, json: [{ name: "voynich-folios" }, { name: "my-exhibit" }] }]);
-    const { listRepos } = await import("./deploy-flows.svelte.js");
     expect(await listRepos(session)).toEqual(["voynich-folios", "my-exhibit"]);
   });
 
   it("drops entries with no usable name and tolerates a non-array body", async () => {
     stubFetch([{ method: "GET", match: "api.github.com/user/repos", status: 200, json: [{ name: "ok" }, {}, { name: 42 }] }]);
-    const { listRepos } = await import("./deploy-flows.svelte.js");
     expect(await listRepos(session)).toEqual(["ok"]);
     stubFetch([{ method: "GET", match: "api.github.com/user/repos", status: 200, json: { message: "x" } }]);
     expect(await listRepos(session)).toEqual([]);
@@ -544,7 +529,6 @@ describe("listRepos — the author's repos for the update picker", () => {
 
   it("throws a typed 'gh' DeployError (with status) when GitHub rejects the listing", async () => {
     stubFetch([{ method: "GET", match: "api.github.com/user/repos", status: 401, json: { message: "Bad credentials" } }]);
-    const { listRepos } = await import("./deploy-flows.svelte.js");
     await expect(listRepos(session)).rejects.toMatchObject({ kind: "gh", status: 401 });
   });
 });
@@ -552,36 +536,22 @@ describe("listRepos — the author's repos for the update picker", () => {
 describe("recheckPages — manual-pages fallback [I did it — recheck]", () => {
   it("returns true when Pages is now enabled for our branch (404 → POST 201)", async () => {
     stubFetch([{ method: "GET", match: "/pages", status: 404 }, { method: "POST", match: "/pages", status: 201 }]);
-    const { recheckPages } = await import("./deploy-flows.svelte.js");
     expect(await recheckPages(session, target)).toBe(true);
   });
 
   it("treats an already-existing Pages site (409) as on", async () => {
     stubFetch([{ method: "GET", match: "/pages", status: 404 }, { method: "POST", match: "/pages", status: 409 }]);
-    const { recheckPages } = await import("./deploy-flows.svelte.js");
     expect(await recheckPages(session, target)).toBe(true);
   });
 
   it("returns false when Pages still serves a different branch (never repointed)", async () => {
     stubFetch([{ method: "GET", match: "/pages", status: 200, json: { source: { branch: "main" } } }]);
-    const { recheckPages } = await import("./deploy-flows.svelte.js");
     expect(await recheckPages(session, target)).toBe(false);
   });
 });
 
 describe("deviceFlowAvailable — fork-safe gate", () => {
   it("is true when the build ships an OAuth client id", async () => {
-    const { deviceFlowAvailable } = await import("./deploy-flows.svelte.js");
     expect(deviceFlowAvailable).toBe(true);
-  });
-
-  it("is false — and signInWithGitHub refuses — when githubOAuthClientId is empty", async () => {
-    vi.resetModules();
-    vi.doMock("../../../../archie.config.json", () => ({ default: { githubOAuthClientId: "", deployToPages: true } }));
-    const mod = await import("./deploy-flows.svelte.js");
-    expect(mod.deviceFlowAvailable).toBe(false);
-    await expect(mod.signInWithGitHub(() => {})).rejects.toMatchObject({ kind: "device-flow-disabled" });
-    vi.doUnmock("../../../../archie.config.json");
-    vi.resetModules();
   });
 });
