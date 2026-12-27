@@ -364,7 +364,7 @@
     // and future-proofs anything else that claims the key; native <video>/<audio> controls seek but don't
     // reliably preventDefault, so they join the typing gate. Same not-typing / finder-closed guard as `/`.
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey
-        && !e.defaultPrevented && !finderOpen && layout && layout.type !== "narrative") {
+        && !e.defaultPrevented && !(finderOpen && !SearchOverlayLazy.failed) && layout && layout.type !== "narrative") {
       const t = e.target as HTMLElement | null;
       const tag = t?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "VIDEO" || tag === "AUDIO" || t?.isContentEditable) return;
@@ -484,6 +484,10 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
+{#snippet cannotRead()}
+  <div class="state error" role="alert"><span class="warn" aria-hidden="true">⚠</span><span>Couldn’t load the viewer. Reload to try again.</span></div>
+{/snippet}
+
 <!-- THE EXHIBIT FRAME (ADR-0019 layout row). A flex column: status strip · the reading surface ·
      the docked chrome bar. The reading surface is the only flexible row, so every bar takes its space
      OUT of the canvas rather than sitting on it. -->
@@ -501,6 +505,13 @@
     <div class="partial-note" role="status">
       <span class="warn" aria-hidden="true">⚠</span>
       <span>Some notes couldn’t load — showing what’s available.</span>
+    </div>
+  {/if}
+  {#if SearchOverlayLazy.failed || CitePanelLazy.failed || ReadingWallTextLazy.failed}
+    <!-- A panel over the exhibit is missing, not the exhibit: say so and leave the reading alone. -->
+    <div class="partial-note" role="alert">
+      <span class="warn" aria-hidden="true">⚠</span>
+      <span>Couldn’t load this part of the viewer. Reload to try again.</span>
     </div>
   {/if}
   {#if isAV && activeData && layout.type !== "narrative"}
@@ -530,6 +541,7 @@
           onreading={reading.openReading}
           readingCount={reading.readingCountOf(activeData.id)}
         />
+      {:else if MediaPlayerLazy.failed}{@render cannotRead()}
       {/if}
     {/key}
   {:else if layout.type === "narrative" && layout.sections && layout.objects[0]}
@@ -542,6 +554,7 @@
         {#key indexData.id}
           {#if MediaPlayerLazy.current}
             <MediaPlayerLazy.current object={indexData} annotations={reading.annotationsOf(indexData.id)} rights={objectRightsOf(indexData.id)} {exhibitRights} initialSeek={t} onback={() => (indexObjectId = null)} onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; }} onopenfinder={(tag) => openFinder(tag)} readings={data.readings} activeReading={reading.activeReading} onreading={reading.openReading} readingCount={reading.readingCountOf(indexData.id)} />
+          {:else if MediaPlayerLazy.failed}{@render cannotRead()}
           {/if}
         {/key}
       {:else}
@@ -567,6 +580,7 @@
             onhiddenchange={(v) => (reading.notesHidden = v)}
             onopenfinder={(tag) => openFinder(tag)}
           />
+        {:else if ReaderLazy.failed}{@render cannotRead()}
         {/if}
       {/if}
     {:else if narrativeIndex}
@@ -610,6 +624,7 @@
           onindex={() => (narrativeIndex = true)}
           onopenfinder={(tag) => openFinder(tag)}
         />
+      {:else if NarrativeReaderLazy.failed}{@render cannotRead()}
       {/if}
     {/if}
   {:else if activeObject}
@@ -639,6 +654,7 @@
         onstep={(id) => (selectedObjectId = id)}
         onoverview={() => (selectedObjectId = null)}
       />
+    {:else if ReaderLazy.failed}{@render cannotRead()}
     {/if}
   {:else}
     <ObjectGrid

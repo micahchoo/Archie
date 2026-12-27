@@ -1,0 +1,99 @@
+// Drives the BUILT Studio with one of its script files gone, as after a deploy that replaced them.
+//
+// Not a spec in apps/studio/e2e: Vite raises `vite:preloadError` only in built output, and that suite
+// drives the dev server.
+//
+// Run:  node scripts/missing-part-drive.mjs      (expects apps/studio/dist; run `pnpm build` first)
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { launchBrowser } from "./lib/driver.mjs";
+
+// Match the base baked into this build (e.g. STUDIO_BASE=/Archie/studio/ after build-gh-pages.sh).
+const BASE = process.env.STUDIO_BASE ?? "/studio/";
+const DIST = fileURLToPath(new URL("../apps/studio/dist/", import.meta.url));
+const MIME = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json", ".svg": "image/svg+xml" };
+let publishGone = false;
+let blocked = 0;
+const server = createServer(async (req, res) => {
+  const url = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  if (!url.startsWith(BASE)) return res.writeHead(404).end();
+  const rel = url.slice(BASE.length) || "index.html";
+  const isPublish = /^assets\/(Publish|publish-flows)[.-].*\.js$/.test(rel);
+  if (publishGone && isPublish) blocked += 1;
+  const body = publishGone && isPublish ? null : await readFile(path.join(DIST, rel)).catch(() => null);
+  if (!body) return res.writeHead(404).end();
+  res.writeHead(200, { "content-type": MIME[path.extname(rel)] ?? "application/octet-stream" }).end(body);
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const studio = `http://127.0.0.1:${server.address().port}${BASE}`;
+
+const browser = await launchBrowser();
+const context = await browser.newContext();
+await context.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Drive"));
+const page = await context.newPage();
+page.setDefaultTimeout(30_000);
+
+const alert = (text) => page.getByRole("alert").filter({ hasText: text });
+const reload = page.getByRole("alert").getByRole("button", { name: "Reload" });
+const title = page.getByRole("textbox", { name: "Object label" });
+/** True until the page is replaced, so it tells a reload from a page that stayed. */
+const markPage = () => page.evaluate(() => { window.__samePage = true; });
+const samePage = () => page.evaluate(() => window.__samePage === true);
+
+try {
+  // An example cannot be published, so keep a copy and edit that.
+  await page.goto(`${studio}#/voynich-rosettes/o/ex-voynich.o9`);
+  await page.getByRole("button", { name: "Keep a copy", exact: true }).click();
+  await page.waitForURL(/voynich-rosettes-copy/);
+  await page.goto(`${studio}#/voynich-rosettes-copy/o/ex-voynich.o9`);
+  await title.waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0, "a healthy page shows no notice");
+
+  publishGone = true;
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await alert("Part of Archie didn't load. Reload to continue.").waitFor();
+  assert.ok(blocked > 0, "the Publish files were never requested");
+  console.log("  [PASS] a missing part shows the notice");
+
+  await markPage();
+  await context.setOffline(true);
+  await reload.focus();
+  await page.keyboard.press("Enter");
+  await alert("Archie can't be reached").waitFor();
+  assert.ok(await samePage(), "an offline reload lost the page");
+  await context.setOffline(false);
+  console.log("  [PASS] offline, Reload keeps the page and says why");
+
+  // The save that fails here is the note's alone, and a failed note save does not reject.
+  await page.evaluate(() => {
+    const write = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (options) {
+      return this.name.startsWith("library") ? write.call(this, options) : Promise.reject(new Error("disk full"));
+    };
+    window.__restoreWrites = () => { FileSystemFileHandle.prototype.createWritable = write; };
+  });
+  await title.fill("Renamed just before the reload");
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  await page.locator(".note-editor-region").getByRole("textbox").first().fill("Written just before the reload");
+  await reload.click();
+  await alert("couldn't be stored").waitFor();
+  assert.ok(await samePage(), "the page reloaded over an edit that was not stored");
+  await page.evaluate(() => window.__restoreWrites());
+  console.log("  [PASS] a failed save keeps the page and says why");
+
+  publishGone = false;
+  await Promise.all([page.waitForEvent("load"), reload.click()]);
+  await title.waitFor();
+  assert.equal(await samePage(), false);
+  assert.equal(await title.inputValue(), "Renamed just before the reload");
+  await page.getByRole("list", { name: "Notes on this object" }).getByText("Written just before the reload").waitFor();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("dialog", { name: "Publish" }).waitFor();
+  console.log("  [PASS] Reload keeps the edits, returns to the same place, and Publish opens");
+} finally {
+  await browser.close();
+  server.close();
+}

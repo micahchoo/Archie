@@ -12,6 +12,7 @@ Run `pnpm typecheck`, `pnpm test` and `pnpm build` for every change. Then pick t
 | Publish output | `node scripts/export-fidelity.mjs` (CI job `browser-gates`). |
 | Publish speed | `scripts/perf/publishrun.mjs`, end to end. A benchmark of one step can mislead by 10x. |
 | Reader payload | `scripts/perf/readerrun.mjs --check` against `reader-budget.json`. |
+| A Studio file that is gone after a deploy | `scripts/missing-part-drive.mjs` on built output. The dev server never raises `vite:preloadError`. |
 | Worker startup | `scripts/perf/worker-smoke.mjs`. Both worker pools fall back to serial work without an error. |
 | Desktop filesystem | `fs/conformance.ts` and `tauri.test.ts`. See also [desktop development](../src-tauri/README.md). |
 | Scale (about 70 objects) | `.github/workflows/scale-check.yml`, run by hand. |

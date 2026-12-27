@@ -219,6 +219,15 @@ jobs:
           READER_BASE: /Archie/viewer/
         run: node scripts/perf/readerrun.mjs --check
 
+      # A Studio script file that is gone, as after a deploy: Studio says so, and its Reload loses no work.
+      # Here because it needs built output: Vite's dev server, which e2e-studio drives, never raises
+      # vite:preloadError. STUDIO_BASE is the base path that build-gh-pages.sh gives Studio.
+      - name: Studio says when a part is missing, and reloads without losing work
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
+        env:
+          STUDIO_BASE: /Archie/studio/
+        run: node scripts/missing-part-drive.mjs
+
       # EXPORT FIDELITY. Drives the REAL publishLibrary in headless Chromium (real OPFS, real DZI/bake
       # worker pools) and asserts in Node, over bytes that left the browser: marker present + LAST-written
       # (ADR-0020), every JSON ref has a file behind it (Archie-19d7), annotation heads in == out, master
