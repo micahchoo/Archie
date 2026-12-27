@@ -267,6 +267,7 @@ export function mountAvPlayer(host: HTMLElement, opts: AvPlayerOptions): AvPlaye
 
   // ---- broken-media fallback (missing file / unsupported codec) -----------------------------------
   const onError = (): void => {
+    console.error(`archie-viewer: couldn't play "${object.label}" —`, media.error);
     media.remove();
     const failed = doc.createElement("p");
     failed.className = "av-failed";
