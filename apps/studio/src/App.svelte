@@ -30,6 +30,7 @@
   import NoteEditor from "./NoteEditor.svelte";
   import Marginalia from "./Marginalia.svelte";
   import { matches, typingInField } from "./shortcuts.js";
+  import { createTypedText } from "./typed-text.js";
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
   import { modality } from "./modality.svelte";
@@ -216,6 +217,7 @@
     Object.fromEntries(lib.meta.exhibits.map((e) => [e.slug, freshnessBadgeText(loadImportFreshness(e.slug))])),
   );
 
+  const typed = createTypedText(window); // the text of the field in use, for whoever moves the cursor or stores the library
   // --- The canonical VIEW STATE (worklist 0.3 cut 3 — view-state.svelte.ts): the view triple
   // (view / currentSlug / currentObjectId), the selection cursor (selected / editing / creating +
   // hoverNote), and the derivations riding them (currentExhibit / OBJECTS / current / canvasId /
@@ -227,6 +229,7 @@
     baseUrl: BASE,
     initialSlug: DEFAULT_EXHIBITS[0]!.slug,
     onObjectSwitch: () => { placingPendingId = null; focusSectionId = null; },
+    onLeave: typed.commit,
   });
 
   // --- Place-addressable navigation (ADR-0024). A *place* — library | overview(slug) | editor(slug,objId)
@@ -396,6 +399,7 @@
   const writerLock = createWriterLock(WORKING_STORE_ID, {
     onPromoted: () => void restartIfIdle(),
     onDemoted: () => {
+      typed.commit();
       sess.parkUnstored(); // notes from the last moments of writing; the next start stores them
       if (fallbackNotice === PROMOTED_NOTICE) fallbackNotice = null;
     },
@@ -405,7 +409,7 @@
   const TAKE_OVER_KEY = "archie.takeOver";
   const PROMOTED_NOTICE = "The other tab closed, so this tab reloaded with the latest version of your library. You can edit here now.";
   function prepareToWrite(why: "asked" | "promoted") {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // a field gives its text to the note when it loses the focus
+    typed.commit();
     sess.parkUnstored();
     try { sessionStorage.setItem(TAKE_OVER_KEY, why); } catch { /* storage denied: the next page asks for the role in the normal way */ }
   }
@@ -457,12 +461,11 @@
   // Why the library was not opened. The start then ends here, and the startup screen says so: a "New exhibit"
   // pressed in the app would store the built-in library over the one that was refused.
   let startupFailure = $state<string | null>(null);
-  let typedIn: EventTarget | null = null; // a field that was typed in and has not given its text to the library yet
-  /** The page may be closing: park what is not stored. Section and note fields give their text only when they
-   *  lose the focus, and a closing page does not take it from them, so ask for the text first. */
+  /** The page may be closing: park what is not stored. A closing page does not take the focus from a field, so
+   *  ask for its text first. */
   function parkPending() {
     if (!writerLock.canWrite) return;
-    typedIn?.dispatchEvent(new Event("change", { bubbles: true }));
+    typed.commit();
     sess.parkPending();
     lib.parkUnsaved();
   }
@@ -497,8 +500,6 @@
     // Park first: a tab without the lock parks nothing. A hidden page can be discarded with no further
     // event, so hiding parks too. Leaving the window parks for a tab in another window: it can take over and
     // read the store before this tab hears of it.
-    window.addEventListener("input", (e) => { typedIn = e.target; });
-    window.addEventListener("change", () => { typedIn = null; });
     window.addEventListener("beforeunload", parkPending);
     window.addEventListener("blur", parkPending);
     document.addEventListener("visibilitychange", () => { if (document.hidden) parkPending(); void restartIfIdle(); });
@@ -975,11 +976,9 @@
     asideCollapsedFlag.set(s.collapsed);
   }
 
-  // "Done" on the note editor: commit any uncommitted comment text (edits already autosave live, but a click
-  // might not have blurred the textarea first), then deselect → the note's inspector card collapses back to
-  // its header.
+  // "Done" on the note editor: deselect → the note's inspector card collapses back to its header. The cursor
+  // takes the typed text as it leaves (view-state's onLeave).
   function closeNote() {
-    if (model.sel && commentEl) applyForm(commentEl.value, tagsOf(model.sel).join(", "));
     vs.selected = null;
     vs.editing = null;
   }
@@ -1846,6 +1845,7 @@
     // its "refresh after a bulk note import" contract without a second invalidation idiom.
     bump: resync,
     finishReplace: () => {
+      typed.forget(); // it was for the old library, and the new one can have an exhibit of the same address
       bnd.closeProject(); // the bound copy is of the old library; whoever opened the new one binds it
       sess.forgetCurrent();
       structure.reset();
@@ -1945,6 +1945,7 @@
   let saveZipOpen = $state(false);
   const savesAsZip = $derived(bnd.binding.kind === "file" || (bnd.binding.kind === "unbound" && !bnd.canFolder));
   function requestSave() {
+    typed.commit(); // the shortcut leaves the focus in the field
     if (savesAsZip) saveZipOpen = true;
     else void bnd.saveProject();
   }

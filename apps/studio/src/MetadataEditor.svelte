@@ -251,6 +251,7 @@
                 bind:value={relabelDraft}
                 aria-label="Field name"
                 onblur={() => commitRelabel(i)}
+                onchange={() => commitRelabel(i)}
                 onkeydown={(e) => {
                   if (e.key === "Enter") { e.preventDefault(); commitRelabel(i); void focusValue(i); }
                   else if (e.key === "Escape") { e.preventDefault(); relabelId = null; }
