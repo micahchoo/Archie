@@ -132,10 +132,12 @@ export async function openExhibitStructureDir(slug: string): Promise<FsDirectory
  */
 export async function openExhibitStructureDirIfExists(slug: string): Promise<FsDirectory | null> {
   const project = await residentProjectDir();
-  if (!project) return null;
+  // A folder save deletes the folder's history when this says null, so null must mean "looked, and found none".
+  if (!project) throw new Error("this browser has no storage to read section history from");
   try {
     return await (await exhibitDir(project, slug, false)).getDirectory("structure");
-  } catch {
+  } catch (e) {
+    if (!isNotFound(e)) throw e;
     return null; // some segment absent — this exhibit has no persisted structure log
   }
 }

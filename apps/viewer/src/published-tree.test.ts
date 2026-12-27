@@ -101,6 +101,15 @@ describe("the committed published tree is not stale", () => {
     }
   });
 
+  it("the landing page and the sitemaps name every listed exhibit and no hidden one", () => {
+    const { exhibits } = JSON.parse(readFileSync(join(PUBLISHED, "exhibits.json"), "utf8")) as { exhibits: { slug: string; unlisted?: boolean }[] };
+    expect(exhibits.some((e) => e.unlisted)).toBe(true);
+    for (const file of ["index.html", "sitemap.txt", "sitemap.xml"]) {
+      const text = readFileSync(join(PUBLISHED, file), "utf8");
+      for (const e of exhibits) expect(text.includes(`${e.slug}/index.html`), `${file}: ${e.slug}`).toBe(!e.unlisted);
+    }
+  });
+
   it("the screenshot wall uses bounded thumbnails instead of its full-size masters", async () => {
     const manifest = JSON.parse(read("screenshots", "manifest.json")) as {
       items: Array<{

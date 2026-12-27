@@ -128,7 +128,7 @@ export const DEFAULT_ASPECT = 4 / 3;
 
 /** Files `publishLibrary` (publish/site.ts) writes that do not scale with the library:
  *  collection.json, exhibits.json, index.html, sitemap.txt, sitemap.xml, images.json, archie.json.
- *  CITATION.cff (creator recorded), the opt-in fixity manifest and the viewer bundle are not counted. */
+ *  CITATION.cff (creator recorded), the opt-in fixity manifest, the viewer bundle and 404.html are not counted. */
 export const PUBLISH_FIXED_FILES = 7;
 /** Per exhibit: manifest.json, index.html, history/index.json. */
 export const PUBLISH_FILES_PER_EXHIBIT = 3;

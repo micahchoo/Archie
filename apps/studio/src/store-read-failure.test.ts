@@ -2,7 +2,7 @@
 // (.claude/rules/render-core-data-integrity.md §2). Boot and every save decide what to overwrite from
 // these answers, so a permission or disk fault that reads as "nothing stored" costs the author's work.
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { loadLibraryMeta, saveLibraryMeta, loadPendingNotes, savePendingNotes, exhibitHasAnnotations, type LibraryMeta } from "./store.js";
+import { loadLibraryMeta, saveLibraryMeta, loadPendingNotes, savePendingNotes, exhibitHasAnnotations, openExhibitStructureDirIfExists, type LibraryMeta } from "./store.js";
 
 type FakeFile = { text: string; readFault?: DOMException };
 type DirNode = { dirs: Record<string, DirNode>; files: Record<string, FakeFile>; openFault?: DOMException };
@@ -116,5 +116,21 @@ describe("exhibitHasAnnotations", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     mountProject(withAnnotations(dir({ openFault: fault() })));
     await expect(exhibitHasAnnotations("ex")).resolves.toBe(true);
+  });
+});
+
+// A folder save deletes the folder's section history when there is none here, so "none" must be certain.
+describe("an exhibit's section history", () => {
+  it("absent means none", async () => {
+    mountProject(dir());
+    await expect(openExhibitStructureDirIfExists("a")).resolves.toBeNull();
+  });
+  it("a directory that cannot be opened is an error, not absence", async () => {
+    mountProject(dir({ dirs: { exhibits: dir({ dirs: { a: dir({ dirs: { structure: dir({ openFault: fault() }) } }) } }) } }));
+    await expect(openExhibitStructureDirIfExists("a")).rejects.toThrow("the disk said no");
+  });
+  it("no store at all is an error too: nobody looked", async () => {
+    vi.stubGlobal("navigator", {});
+    await expect(openExhibitStructureDirIfExists("a")).rejects.toThrow();
   });
 });

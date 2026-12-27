@@ -201,7 +201,7 @@ if (merged.preservedSlugs.length > 0) {
     ...library,
     exhibits: [
       ...library.exhibits,
-      ...carriedCards.map((c) => ({ id: asExhibitId(c.slug), slug: c.slug, title: c.title, ...(c.description ? { summary: c.description } : {}), objects: [] })),
+      ...carriedCards.map((c) => ({ id: asExhibitId(c.slug), slug: c.slug, title: c.title, ...(c.description ? { summary: c.description } : {}), ...(c.unlisted ? { unlisted: true } : {}), objects: [] })),
     ],
   };
   writeFileSync(join(OUT, "index.html"), libraryPageHtml(displayLibrary, { baseUrl: BASE, viewerBase: VIEWER_BASE }));

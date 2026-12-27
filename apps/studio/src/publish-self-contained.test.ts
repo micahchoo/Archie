@@ -132,3 +132,39 @@ describe("the published tree carries its own reader (Archie-e09d)", () => {
     expect(all).toContain(`${SLUG}/manifest.json`);
   });
 });
+
+describe("the page-not-found page goes where the reader does: into a website, not into a working copy", () => {
+  const NOT_FOUND = "404.html";
+
+  it("the folder destination and both ways to the web have it, so the finding about it is gone", async () => {
+    await createPublishFlows(deps()).localPublishFolder();
+    expect(await paths(await h.picked!.root())).toContain(NOT_FOUND);
+
+    const token = createPublishFlows(deps());
+    await token.publish({ owner: "o", repo: "r", branch: "gh-pages", token: "t" });
+    const page = h.pushed![NOT_FOUND] as { text: string };
+    expect(page.text).toContain('href="https://o.github.io/r/index.html"');
+
+    const desktop = createPublishFlows(deps());
+    expect(await paths(await (await desktop.projectSiteFs("https://o.github.io/r/")).root())).toContain(NOT_FOUND);
+
+    for (const flows of [token, desktop]) {
+      // The rights finding shows that the check ran.
+      expect(flows.preflight.map((f) => f.code)).toEqual(["rights-gap"]);
+    }
+  });
+
+  it("opening the web form reports nothing about it either, before an address is typed", async () => {
+    const flows = createPublishFlows(deps());
+    await flows.openPublish();
+    await vi.waitFor(() => expect(flows.preflight.map((f) => f.code)).toEqual(["rights-gap"]));
+  });
+
+  it("the author's own folder and the .archie.zip do not have it", async () => {
+    const fs = new MemoryFilesystem();
+    await createPublishFlows(deps()).writeToFolder(fs);
+    expect(await paths(await fs.root())).not.toContain(NOT_FOUND);
+    await createPublishFlows(deps()).downloadProjectZip();
+    expect(await paths(await h.zipFs!.root())).not.toContain(NOT_FOUND);
+  });
+});
