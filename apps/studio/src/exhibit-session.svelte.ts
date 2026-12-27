@@ -59,6 +59,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   });
   // annDir + saveTimer are NOT reactive (no template reads them) — plain module-local mutable state.
   let annDir: FsDirectory | null = null;
+  let openSlug: string | null | undefined; // the exhibit `session` belongs to; see the getter
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let running = 0; // saves started and not finished
   let editedSlug = ""; // the exhibit of the latest scheduled or running save
@@ -116,6 +117,9 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   return {
     // — reactive reads (live getters) —
     get session(): AnnotationSession { return s.session; },
+    /** The exhibit `session` belongs to: undefined before the first open, null once it was forgotten. App's
+     *  current exhibit moves before the swap, so it can name one whose session is not here yet. */
+    get openSlug(): string | null | undefined { return openSlug; },
     get storeReady(): boolean { return s.storeReady; },
     get dirty(): boolean { return s.dirty; },
 
@@ -128,7 +132,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
      *  annDir + storeReady so the NEXT open()'s outgoing-flush (`save(prevSlug)`) no-ops instead of
      *  resurrecting the just-cleared annotation dir on disk (Archie-79be). The session is left as-is; the
      *  next open() swaps it. Mirrors the swap's invariant (annDir and storeReady move together). */
-    forgetCurrent() { cancelPendingSave(); annDir = null; s.storeReady = false; },
+    forgetCurrent() { cancelPendingSave(); annDir = null; openSlug = null; s.storeReady = false; },
 
     /**
      * ATOMIC open transition (fix #3). Flushes the OUTGOING exhibit, then does ALL the slow async work
@@ -173,6 +177,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       // 4) THE SWAP — one synchronous batch, no await between writes. annDir (non-reactive) + the
       //    reactive session/storeReady flip together; a render in between is impossible.
       annDir = nextDir;
+      openSlug = req.slug;
       s.session = nextSession;
       storedRevs = new Set(persistFreshSeed ? [] : nextSession.entries.map((r) => r.rev));
       s.storeReady = nextDir !== null;

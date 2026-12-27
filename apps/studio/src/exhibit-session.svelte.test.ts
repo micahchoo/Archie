@@ -186,6 +186,47 @@ describe("exhibit-session — open() is atomic: no reader ever observes a mixed 
   });
 });
 
+describe("exhibit-session — openSlug names the exhibit the session belongs to", () => {
+  it("stays on the outgoing exhibit until the swap, and moves with the session", async () => {
+    const dirs: Record<string, FsDirectory> = { A: await makeDir(), B: await makeDir() };
+    h.openDir = async (slug) => dirs[slug]!;
+    const s = createExhibitSession(makeDeps());
+    expect(s.openSlug).toBeUndefined(); // nothing opened yet
+    await s.open("boot", { slug: "A", resolveAssets: async () => {} });
+    const noteOfA = s.session.createNote({ target: TARGET });
+    const sessA = s.session;
+
+    let release!: () => void;
+    const gate = new Promise<void>((res) => { release = res; });
+    const opening = s.open("A", { slug: "B", resolveAssets: () => gate });
+    await flush();
+    expect(s.session.entries.map((r) => r.logicalId)).toEqual([noteOfA]);
+    expect(s.openSlug).toBe("A");
+
+    release();
+    await opening;
+    expect(s.session).not.toBe(sessA);
+    expect(s.openSlug).toBe("B");
+  });
+
+  it("stays on the outgoing exhibit when the next one cannot be opened", async () => {
+    const dirA = await makeDir();
+    h.openDir = async (slug) => (slug === "A" ? dirA : Promise.reject(new Error("dir open boom")));
+    const s = createExhibitSession(makeDeps());
+    await s.open("boot", { slug: "A", resolveAssets: async () => {} });
+    await expect(s.open("A", { slug: "B", resolveAssets: async () => {} })).rejects.toThrow("dir open boom");
+    expect(s.openSlug).toBe("A");
+  });
+
+  it("names a bundled example too, and nothing once the exhibit is forgotten", async () => {
+    const s = createExhibitSession(makeDeps({ isTemplate: (slug) => slug === "tmpl" }));
+    await s.open("boot", { slug: "tmpl", resolveAssets: async () => {} });
+    expect(s.openSlug).toBe("tmpl");
+    s.forgetCurrent();
+    expect(s.openSlug).toBeNull(); // null, not undefined: the session left behind belongs to no exhibit
+  });
+});
+
 describe("exhibit-session — open() failing midway leaves the OLD coherent triple untouched", () => {
   it("a rejection in resolveAssets (before the incoming dir is even requested) leaves session/storeReady/annDir exactly as they were", async () => {
     const dirA = await makeDir();

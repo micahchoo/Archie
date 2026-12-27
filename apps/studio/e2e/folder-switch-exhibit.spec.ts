@@ -1,0 +1,170 @@
+// Every write of the whole library must give each exhibit its own notes, also while another exhibit is
+// opening and after another library was opened. App decides whose notes the open session holds, so only a
+// drive through App can show it.
+import { test, expect, type Page } from "@playwright/test";
+import { openLocalArticle } from "./local-article.js";
+import { expectStored } from "./stored-text.js";
+
+const FOLDER = "picked-folder";
+const NOTE_A = "Note of the first exhibit";
+const NOTE_B = "Note of the second exhibit";
+
+/** What each exhibit's directory in the bound folder holds: `page` is the notes on its published page,
+ *  `data` the notes anywhere in its JSON. */
+async function notesInFolder(page: Page, slugs: string[], folder = FOLDER): Promise<{ page: string[]; data: string[] }[]> {
+  return page.evaluate(async ({ folder, slugs, notes }) => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
+    const read = async (file: any): Promise<string> => (await file.getFile()).text();
+    const jsonOf = async (dir: any): Promise<string> => {
+      let text = "";
+      for await (const entry of dir.values()) {
+        if (entry.kind === "directory") text += await jsonOf(entry);
+        else if (entry.name.endsWith(".json")) text += await read(entry);
+      }
+      return text;
+    };
+    const out: { page: string[]; data: string[] }[] = [];
+    for (const slug of slugs) {
+      const dir = await root.getDirectoryHandle(slug);
+      const html = await read(await dir.getFileHandle("index.html")), json = await jsonOf(dir);
+      out.push({ page: notes.filter((n) => html.includes(n)), data: notes.filter((n) => json.includes(n)) });
+    }
+    return out;
+  }, { folder, slugs, notes: [NOTE_A, NOTE_B] });
+}
+
+/** The token Archie writes last in every folder write. Empty before the first one. */
+async function folderToken(page: Page, folder = FOLDER): Promise<string> {
+  return page.evaluate(async (folder) => {
+    try {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
+      return await (await (await root.getFileHandle(".archie-mirror.json")).getFile()).text();
+    } catch { return ""; }
+  }, folder);
+}
+
+async function addNote(page: Page, note: string): Promise<void> {
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  const comment = page.locator(".note-editor-region").getByRole("textbox").first();
+  await comment.fill(note);
+  await comment.blur();
+  await expectStored(page, note);
+}
+
+async function exhibitWithNote(page: Page, note: string): Promise<string> {
+  await openLocalArticle(page);
+  await addNote(page, note);
+  return new URL(page.url()).hash.split("/")[1]!;
+}
+
+async function goToExhibit(page: Page, slug: string): Promise<void> {
+  await page.evaluate((s) => { location.hash = `#/${s}`; }, slug);
+}
+
+async function openExhibit(page: Page, slug: string): Promise<void> {
+  await goToExhibit(page, slug);
+  await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible();
+}
+
+/** Go to `slug`, run `duringOpen`, and let the exhibit finish opening only after a folder write has read
+ *  every exhibit's notes. Opening reads each thumbnail once, so a second read of one is the folder write,
+ *  which reads the notes first. */
+async function writeWhileOpening(page: Page, slug: string, duringOpen: () => Promise<void>): Promise<void> {
+  const before = await folderToken(page);
+  await page.evaluate((s) => { (window as any).heldSlug = s; }, slug);
+  await goToExhibit(page, slug);
+  await page.waitForFunction(() => (window as any).heldReads.length > 0);
+  await duringOpen();
+  await page.waitForFunction(() => {
+    const reads = (window as any).heldReads as string[];
+    return reads.length > new Set(reads).size;
+  }, null, { timeout: 30_000 });
+  await page.evaluate(() => (window as any).releaseThumbs());
+  await expect.poll(() => folderToken(page), { timeout: 30_000 }).not.toBe(before);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript((folder) => {
+    localStorage.setItem("archie.displayName.v1", "Tester");
+    // The native picker cannot be driven. An OPFS directory is a real FileSystemDirectoryHandle.
+    (window as any).showDirectoryPicker = async () =>
+      (await navigator.storage.getDirectory()).getDirectoryHandle((window as any).pickFolder ?? folder, { create: true });
+
+    // While `heldSlug` is set, reads of that exhibit's stored thumbnails wait for `releaseThumbs`.
+    const w = window as any;
+    w.heldReads = [];
+    const released = new Promise<void>((r) => { w.releaseThumbs = r; });
+    const getFile = FileSystemFileHandle.prototype.getFile;
+    FileSystemFileHandle.prototype.getFile = async function () {
+      if (w.heldSlug && !this.name.startsWith(".")) { // the directory's own stamp file is read once per image
+        const path = (await (await navigator.storage.getDirectory()).resolve(this))?.join("/") ?? "";
+        if (!path.startsWith(folder) && path.includes(`/${w.heldSlug}/assets-thumb/`)) {
+          w.heldReads.push(path);
+          await released;
+        }
+      }
+      return getFile.call(this);
+    };
+  }, FOLDER);
+});
+
+const EACH_ITS_OWN = [{ page: [NOTE_A], data: [NOTE_A] }, { page: [NOTE_B], data: [NOTE_B] }];
+
+test("the folder write that a switch starts gives each exhibit its own notes", async ({ page }) => {
+  test.setTimeout(120_000);
+  const a = await exhibitWithNote(page, NOTE_A);
+  const b = await exhibitWithNote(page, NOTE_B);
+  await openExhibit(page, a);
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => folderToken(page), { timeout: 30_000 }).not.toBe("");
+  expect(await notesInFolder(page, [a, b])).toEqual(EACH_ITS_OWN);
+
+  await writeWhileOpening(page, b, async () => {});
+  expect(await notesInFolder(page, [a, b])).toEqual(EACH_ITS_OWN);
+});
+
+test("a first Save during a switch gives each exhibit its own notes", async ({ page }) => {
+  test.setTimeout(120_000);
+  const a = await exhibitWithNote(page, NOTE_A);
+  const b = await exhibitWithNote(page, NOTE_B);
+  await openExhibit(page, a);
+  await writeWhileOpening(page, b, () => page.keyboard.press("Control+s"));
+  expect(await notesInFolder(page, [a, b])).toEqual(EACH_ITS_OWN);
+});
+
+test("a library opened over the open exhibit keeps its own notes", async ({ page }) => {
+  test.setTimeout(120_000);
+  const OTHER = "other-folder";
+  const a = await exhibitWithNote(page, NOTE_A);
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => folderToken(page), { timeout: 30_000 }).not.toBe("");
+  // A second library with the same exhibit, which never gets the note added below.
+  await page.evaluate(async ({ from, to }) => {
+    const copy = async (src: any, dst: any): Promise<void> => {
+      for await (const entry of src.values()) {
+        if (entry.kind === "directory") await copy(entry, await dst.getDirectoryHandle(entry.name, { create: true }));
+        else {
+          const out = await (await dst.getFileHandle(entry.name, { create: true })).createWritable();
+          await out.write(await entry.getFile());
+          await out.close();
+        }
+      }
+    };
+    const root = await navigator.storage.getDirectory();
+    await copy(await root.getDirectoryHandle(from), await root.getDirectoryHandle(to, { create: true }));
+    (window as any).pickFolder = to;
+  }, { from: FOLDER, to: OTHER });
+  await addNote(page, NOTE_B);
+
+  await goToExhibit(page, "");
+  const before = await folderToken(page, OTHER);
+  page.on("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Open a library…" }).click();
+  // The confirmed replace ends by naming the opened folder as this library's place.
+  await expect(page.getByText(new RegExp(`Living in .*${OTHER}`))).toBeVisible({ timeout: 30_000 });
+  // Nothing has changed since, so Save would do nothing. Detached from the folder, it writes all of it again.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => folderToken(page, OTHER), { timeout: 30_000 }).not.toBe(before);
+  expect(await notesInFolder(page, [a], OTHER)).toEqual([{ page: [NOTE_A], data: [NOTE_A] }]);
+});
