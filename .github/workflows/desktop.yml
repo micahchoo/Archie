@@ -71,7 +71,10 @@ concurrency:
 
 jobs:
   boot-smoke:
-    runs-on: ubuntu-latest
+    # Pinned: on ubuntu-latest (now 26.04) installing the packages below took 4 to 11 minutes on
+    # 2026-12-25, waiting on the package mirror. Try ubuntu-latest again when that step takes under a
+    # minute there, or when WebKitGTK on 24.04 falls behind the version users have.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -102,6 +105,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          # The default key does not name the Ubuntu version. A target/ built on another version links
+          # against a different glibc and OpenSSL, so change this together with runs-on.
+          key: ubuntu-24.04
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
