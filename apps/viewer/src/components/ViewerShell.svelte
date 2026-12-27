@@ -144,6 +144,9 @@
   async function boot() {
     route = parseRoute(location.hash);
     activeSource = route.src;
+    // The exhibit's code does not depend on the library, so it does not wait for it. The exhibit block
+    // below imports it again, gets this same module, and is the one that tells the reader of a failure.
+    if (route.view === "exhibit") import("../exhibit-entry.js").catch(() => {});
     // Live source (Q-3): probe the same-origin Studio working store BEFORE the gallery load so an
     // authored exhibit appears with no publish step. Quiet no-op everywhere it can't apply.
     if (!activeSource) await initLiveSource();
