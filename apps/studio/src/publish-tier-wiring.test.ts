@@ -30,6 +30,8 @@ const h = vi.hoisted(() => ({
   /** Set true to make the injected WebP encode throw, exercising the counted fallback. */
   encodeThrows: false,
   encodeCalls: 0,
+  /** The one stored image whose bytes are gone. */
+  absent: "",
   picked: null as MemoryFilesystem | null,
 }));
 
@@ -56,6 +58,7 @@ vi.mock("./store.js", async (importOriginal) => ({
   openExhibitStructureDirIfExists: async () => null,
   readAssetBlob: async (slug: string, name: string) => {
     h.assetReads.push(`${slug}/${name}`);
+    if (name === h.absent) return null;
     return name.endsWith(".tif") || name.endsWith(".jpg") || name.endsWith(".wav") ? new Blob([`RAW:${name}`], { type: "" }) : null;
   },
   readThumbBytes: async (_slug: string, name: string) => (name.endsWith(".tif") ? new Blob([`THUMB:${name}`], { type: "" }) : null),
@@ -144,6 +147,7 @@ beforeEach(() => {
   h.assetReads = [];
   h.encodeThrows = false;
   h.encodeCalls = 0;
+  h.absent = "";
 });
 
 describe("every asset path the published manifest cites RESOLVES to a file in the tree", () => {
@@ -378,15 +382,16 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
   });
 });
 
-describe("the result screen can name the files that kept their full size", () => {
+describe("the result screen can name the files that kept their full size, and the images that are missing", () => {
   // The result screens show after the flow resolves, and each sink runs its own projection. A value set
   // only by the GitHub path would be empty, or left over from an earlier publish, on the others.
   const sinks: [string, (f: ReturnType<typeof createPublishFlows>) => Promise<unknown>][] = [
     ["the folder", (f) => f.localPublishFolder()],
     ["the desktop deploy", (f) => f.projectSiteFs()],
-    ["the token push", (f) => f.publish({ owner: "o", repo: "r", token: "t" } as GitHubTarget)],
+    ["the token push", async (f) => { await f.openPublish(); await f.publish({ owner: "o", repo: "r", token: "t" } as GitHubTarget); }],
     ["the zip", (f) => f.download()],
     ["the deposit bag", (f) => f.depositBag()],
+    ["the single file", (f) => f.exportSelfContained()],
   ];
   beforeEach(() => {
     vi.stubGlobal("document", { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } });
@@ -403,6 +408,26 @@ describe("the result screen can name the files that kept their full size", () =>
     flows.setTier("archival");
     await run(flows);
     expect(flows.tierFallbackReasons, "the last publish's files were still reported").toEqual({});
+  });
+
+  it.each(sinks)("an image with no stored bytes, after %s", async (_name, run) => {
+    h.absent = "plate.jpg";
+    const flows = createPublishFlows(deps());
+    await run(flows);
+    expect(flows.missingAssets).toEqual([{ exhibitSlug: SLUG, objectId: "o2", name: "plate.jpg" }]);
+
+    h.absent = "";
+    await run(flows);
+    expect(flows.missingAssets, "the last publish's image was still reported").toEqual([]);
+  });
+
+  it("a save of the author's own copy leaves what the last publish reported", async () => {
+    const flows = createPublishFlows(deps());
+    await flows.localPublishFolder();
+    h.absent = "plate.jpg";
+    await flows.writeToFolder(new MemoryFilesystem());
+    await flows.downloadProjectZip();
+    expect(flows.missingAssets).toEqual([]);
   });
 
   it("counts an image once, not again for its thumbnail", async () => {
