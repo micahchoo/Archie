@@ -35,6 +35,7 @@ export * from "./state/index.js";
 // Publish primitive: assemble the full site data tree + the architectural zip (CONTEXT publish).
 export * from "./publish/site.js";
 export * from "./publish/asset-prefix.js";
+export * from "./publish/thumb-name.js";
 export * from "./publish/snapshot.js";
 export * from "./publish/ghpages.js";
 export * from "./publish/delta.js";

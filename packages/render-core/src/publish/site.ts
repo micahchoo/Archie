@@ -41,6 +41,7 @@ import { headsPageFromRecords, headsPagesByReading, citationIdMap, targetSource,
 import { stamp } from "../migrate/migrate.js";
 import { ARCHIE_LIBRARY_MARKER, classifyArchieMarker, NotAnArchieLibraryError, type ArchieMarker } from "./marker.js";
 import { ASSET_PREFIX, THUMB_PREFIX } from "./asset-prefix.js";
+import { thumbFileName } from "./thumb-name.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { HashingFilesystem, type FixityRecord } from "../fs/hashing.js";
 import { FIXITY_MANIFEST_NAME, formatFixityManifest, mergeFixity, parseFixityManifest, type FixityEntry } from "./fixity.js";
@@ -67,7 +68,7 @@ export interface PublishOptions {
    * Provide bytes for an imported asset's BAKED THUMBNAIL — a small gallery/overview derivative so the
    * published grid loads a shrunk plate, not the full-resolution master (the multi-object load win).
    * Keyed by (slug, asset name), same name as the master. When given AND the object carries a
-   * `thumbnail`, publishLibrary writes the bytes to `{slug}/assets-thumb/{name}` and rewrites
+   * `thumbnail`, publishLibrary writes the bytes to `{slug}/assets-thumb/{thumbFileName(name)}` and rewrites
    * `object.thumbnail` to that published URL. Without it (or without bytes) the thumbnail is dropped, so
    * the manifest never references a thumbnail that wasn't published (the grid then derives at runtime).
    */
@@ -720,7 +721,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       const assetsDir = await getDirOptional(exDir, "assets");
       if (assetsDir) await removeIfExists(assetsDir, r.assetName);
       const thumbDir = await getDirOptional(exDir, "assets-thumb");
-      if (thumbDir) await removeIfExists(thumbDir, r.assetName);
+      // Both names of a poster: the tree can be from before posters had one of their own.
+      if (thumbDir) for (const name of new Set([r.assetName, thumbFileName(r.assetName)])) await removeIfExists(thumbDir, name);
       await removeIfExists(exDir, `${r.assetName}_files`); // publish-time-tiled imported asset (keys by name)
     }
     // Unlike the files above, this one is never made again. So it stays while any object uses it: the write
@@ -837,8 +839,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           if (thumbDir && o.thumbnail !== undefined) {
             const tb = await opts.getThumbnail!(exhibit.slug, name);
             if (tb) {
-              await writeFile(thumbDir, name, tb);
-              next.thumbnail = `${baseUrl}${exhibit.slug}/assets-thumb/${name}`;
+              const file = thumbFileName(name);
+              await writeFile(thumbDir, file, tb);
+              next.thumbnail = `${baseUrl}${exhibit.slug}/assets-thumb/${file}`;
             }
           }
           return next;

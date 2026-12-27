@@ -13,6 +13,7 @@ import type { Filesystem } from "../fs/seam.js";
 // The ONE classified absent-vs-failed traversal — the mint helpers collapse their hand-rolled walks onto it.
 import { tryResolveFile } from "../fs/resolve.js";
 import { mimeFromName } from "../mime-from-name.js";
+import { thumbMime } from "./thumb-name.js";
 import type { Reading } from "../model/model.js";
 import type { W3CAnnotation } from "../wadm/types.js";
 import type { ExhibitsJson } from "../iiif/exhibits.js";
@@ -79,7 +80,8 @@ async function rewriteAssetUrl(fs: Filesystem, slug: string, dir: AssetDir, url:
   const idx = url.lastIndexOf(seg);
   if (idx === -1) return url;
   const name = url.slice(idx + seg.length).split(/[?#]/)[0]!;
-  const blob = await mintAssetBlob(fs, slug, dir, name, mimeFromName(name) || "application/octet-stream", sink);
+  const mime = dir === "assets-thumb" ? thumbMime(name) : mimeFromName(name);
+  const blob = await mintAssetBlob(fs, slug, dir, name, mime || "application/octet-stream", sink);
   return blob ?? url;
 }
 

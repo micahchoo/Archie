@@ -11,6 +11,7 @@ import type {
   W3CTarget,
   W3CTextualBody,
 } from "../wadm/types.js";
+import { thumbMime } from "../publish/thumb-name.js";
 import { WADM_CONTEXT } from "../wadm/types.js";
 import { fragmentSelector } from "../geometry/mediafragment.js";
 import { resolveTileSource, thumbnailUrl, type TileSourceDescriptor } from "./resolve.js";
@@ -75,6 +76,14 @@ function bodyType(media: MediaType | undefined): IIIFContentResource["type"] {
   return "Image";
 }
 
+/** An `<img>` finds out the type of a picture by itself. Another reader can only see that `talk.mp4.jpg` belongs
+ *  to a video, so a poster says what it is. */
+function posterFormat(obj: AObject): { format?: string } {
+  if (obj.thumbnail === undefined || (obj.mediaType !== "video" && obj.mediaType !== "sound")) return {};
+  const format = thumbMime(obj.thumbnail);
+  return format === "" ? {} : { format };
+}
+
 function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = []): IIIFCanvas {
   const canvasId = `${manifestBase}/canvas/${obj.id}`;
   const mediaType = bodyType(obj.mediaType);
@@ -117,7 +126,7 @@ function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = [])
     // for Image bodies that classify as a service. A plain external raster has neither — the grid
     // derives at runtime (thumbnailUrl passthrough).
     ...(obj.thumbnail !== undefined
-      ? { thumbnail: [{ id: obj.thumbnail, type: "Image" as const }] }
+      ? { thumbnail: [{ id: obj.thumbnail, type: "Image" as const, ...posterFormat(obj) }] }
       : isIiifService
         ? { thumbnail: [{ id: thumbnailUrl(obj.source, 240), type: "Image" as const }] }
         : {}),

@@ -37,6 +37,7 @@ import { NodeFilesystem } from "@render/core/node";
 import {
   publishLibrary, loadLibrary,
   type AnnotationLog, type FsDirectory, type AObject, type DziTileSource,
+  thumbFileName,
 } from "@render/core";
 import { arg } from "./lib/args.mjs";
 import { embedBundle } from "./lib/embed-bundle.js";
@@ -78,7 +79,8 @@ async function main(): Promise<void> {
 
   const getLog = (id: string): AnnotationLog => loaded.logs[id] ?? [];
   const getAsset = (slug: string, name: string): Promise<ArrayBuffer | null> => bytesFrom(slug, "assets", name);
-  const getThumbnail = (slug: string, name: string): Promise<ArrayBuffer | null> => bytesFrom(slug, "assets-thumb", name);
+  const getThumbnail = async (slug: string, name: string): Promise<ArrayBuffer | null> =>
+    (await bytesFrom(slug, "assets-thumb", thumbFileName(name))) ?? bytesFrom(slug, "assets-thumb", name); // a tree from before posters had a name of their own
 
   // REUSE, never re-slice. The pyramid in the source tree is already the right pixels; only its
   // `filesPath` named the dead origin, and publish re-stamps that (site.ts asset pass). The
