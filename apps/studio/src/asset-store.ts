@@ -7,11 +7,10 @@
 // All I/O goes through the resident `Filesystem` seam (resident-store.ts `residentProjectDir`): the native
 // folder on desktop, OPFS on web. No `isTauri()` fork here; backend differences live in the seam.
 //
-// Web behaviour note: the image blob-URL readers below now materialize the bytes (readable() → a real
-// in-memory Blob) rather than the pre-flip zero-copy `opfsFile.slice()` — the desktop backend can't back a
-// lazy blob: URL over a native path, so one code path materializes on both. Images are display-once and
-// revoked after (Phase-4: "tens of MB materialized once is fine"); the publish/size/original readers stay
-// lazy (getFile()/size()) so a multi-GB asset is never pulled into heap.
+// What a blob: URL holds: in the browser a full-size file stays on disk, so a video of gigabytes opens at once
+// and takes no memory. Two things are still copied into memory. Everything on the desktop, because a File made
+// from a native path has no bytes of its own (fs/lazy-file.ts). And thumbnails: they are small, and a grid of
+// copies stays whole when the library under it is removed. The publish, size and original readers are lazy too.
 import { ASSET_PREFIX, canRead, isNotFound, mimeFromName, type FsDirectory, type FsFile } from "@render/core";
 import { residentProjectDir, residentPeaksDir } from "./resident-store.js";
 
@@ -182,11 +181,13 @@ async function openAssetFileForDisplay(slug: string, name: string, sub: MediaDir
 }
 
 /** Read a stored asset's bytes into a fresh blob: URL, restoring the MIME the extension implies (the store
- *  drops a file's type → `<video>`/`<audio>`/WaveSurfer can refuse a typeless blob: URL). Materializes the
- *  bytes once (see the module note); caller revokes the URL. */
-async function blobUrlFrom({ file }: OpenAsset, name: string): Promise<string> {
- const bytes = await file.arrayBuffer();
- return URL.createObjectURL(new Blob([bytes], { type: mimeFromName(name) }));
+ *  drops a file's type → `<video>`/`<audio>`/WaveSurfer can refuse a typeless blob: URL). The module note
+ *  says which files are copied; caller revokes the URL. */
+async function blobUrlFrom({ handle, file }: OpenAsset, name: string, sub: MediaDir): Promise<string> {
+ const type = mimeFromName(name);
+ // Only the desktop's files have `resolveUrl`.
+ const onDisk = sub === "assets" && !handle.resolveUrl;
+ return URL.createObjectURL(onDisk ? file.slice(0, file.size, type) : new Blob([await file.arrayBuffer()], { type }));
 }
 
 /** Byte size of a stored asset — METADATA ONLY (a stat; never reads the bytes). 0 if absent or unreadable.
@@ -203,7 +204,7 @@ export async function assetSize(slug: string, name: string, sub: MediaDir = "ass
  *  real read failure (display path: logged, degraded to the caller's fallback). */
 export async function readAssetUrl(slug: string, name: string): Promise<string | null> {
  const h = await openAssetFileForDisplay(slug, name, "assets");
- return h ? blobUrlFrom(h, name) : null;
+ return h ? blobUrlFrom(h, name, "assets") : null;
 }
 
 /** A backend-native URL the webview loads an asset DIRECTLY (Tauri convertFileSrc → `asset://…`),
@@ -247,5 +248,5 @@ export async function readThumbBytes(slug: string, name: string): Promise<Blob |
  *  real read failure (display path: logged, degraded to the master fallback). */
 export async function readThumbUrl(slug: string, name: string): Promise<string | null> {
  const h = await openAssetFileForDisplay(slug, name, "assets-thumb"); // no baked thumbnail → caller falls back to the master blob
- return h ? blobUrlFrom(h, name) : null;
+ return h ? blobUrlFrom(h, name, "assets-thumb") : null;
 }

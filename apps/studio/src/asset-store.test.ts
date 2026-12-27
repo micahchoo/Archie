@@ -12,7 +12,7 @@ import {
   saveAssetFile, saveOriginalFile, saveThumbFile,
   readAssetBlob, readOriginalBlob,
   readPeaks, savePeaks, type PeakCache,
-  assetSize, readAssetUrl,
+  assetSize, readAssetUrl, readThumbUrl,
 } from "./asset-store.js";
 import { PROJECT } from "./opfs-project.js";
 
@@ -153,6 +153,32 @@ describe("readAssetUrl restores the type the store drops", () => {
     await readAssetUrl("ex", name);
     expect((create.mock.calls[0]![0] as Blob).type).toBe(type);
     create.mockRestore();
+  });
+});
+
+describe("what a blob: URL holds in the browser", () => {
+  /** The URL that `mint` made: the Blob under it, and how many times a stored file was read whole for it. */
+  async function minted(mint: () => Promise<string | null>): Promise<{ blob: Blob; reads: number }> {
+    const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fake");
+    const read = vi.spyOn(File.prototype, "arrayBuffer");
+    try {
+      expect(await mint()).toBe("blob:fake");
+      return { blob: create.mock.calls[0]![0] as Blob, reads: read.mock.calls.length };
+    } finally { create.mockRestore(); read.mockRestore(); }
+  }
+
+  it("a full-size file stays on disk: a video of gigabytes costs no memory", async () => {
+    await saveAssetFile("ex", "talk.mp4", new Blob(["video"]));
+    const { blob, reads } = await minted(() => readAssetUrl("ex", "talk.mp4"));
+    expect(reads).toBe(0);
+    expect([await blobText(blob), blob.type]).toEqual(["video", "video/mp4"]);
+  });
+
+  it("a thumbnail is a copy", async () => {
+    await saveThumbFile("ex", "a.jpg", new Blob(["thumb"]));
+    const { blob, reads } = await minted(() => readThumbUrl("ex", "a.jpg"));
+    expect(reads).toBe(1);
+    expect(await blobText(blob)).toBe("thumb");
   });
 });
 

@@ -1,0 +1,69 @@
+import { expect, test, type Page } from "@playwright/test";
+import { canvasInk, goOffline } from "./offline.js";
+
+// The Viewer shows the library that Studio keeps in this browser, and shows its full-size files from the disk.
+// When the author opens another library in Studio, the files of the old one are removed. An exhibit that is
+// open in the Viewer at that moment must not stay there with images that cannot load.
+//
+// The library is written straight into the browser's storage, in Studio's layout (publish/working.ts and
+// publish/library-dir.ts), because this suite has no Studio. `replace` does what Studio does, in its order:
+// write the new library, point to it, tell the other tabs, remove the old one.
+
+/** Write a library of one exhibit with three images, and make it the stored one. */
+async function store(page: Page, lib: { dir: string; slug: string; tag: string; replaces?: string }): Promise<void> {
+  await page.evaluate(async ({ dir, slug, tag, replaces }) => {
+    const root = await navigator.storage.getDirectory();
+    const project = await root.getDirectoryHandle("archie-demo-project", { create: true });
+    const write = async (path: string, body: string | Blob) => {
+      const parts = path.split("/");
+      let at = project;
+      for (const p of parts.slice(0, -1)) at = await at.getDirectoryHandle(p, { create: true });
+      const w = await (await at.getFileHandle(parts.at(-1)!, { create: true })).createWritable();
+      await w.write(body);
+      await w.close();
+    };
+    const canvas = new OffscreenCanvas(300, 200);
+    const g = canvas.getContext("2d")!;
+    for (let x = 0; x < 300; x += 10) { g.fillStyle = `hsl(${x} 80% 50%)`; g.fillRect(x, 0, 10, 200); }
+    const image = await canvas.convertToBlob({ type: "image/png" });
+    const names = [1, 2, 3];
+    for (const n of names) for (const sub of ["assets", "assets-thumb"]) await write(`${dir}/exhibits/${slug}/${sub}/${n}.png`, image);
+    await write(`${dir}/library.json`, JSON.stringify({
+      title: `${tag} library`,
+      exhibits: [{
+        id: `ex-${slug}`, slug, title: `${tag} exhibit`,
+        objects: names.map((n) => ({ id: `o${n}`, source: `/assets/${n}.png`, label: `${tag} image ${n}`, width: 300, height: 200, thumbnail: `/assets-thumb/${n}.png` })),
+      }],
+    }));
+    await write("id-scheme.json", JSON.stringify({ idScheme: 3, store: dir }));
+    if (!replaces) return;
+    const channel = new BroadcastChannel("archie:live");
+    channel.postMessage({ type: "library-changed" });
+    channel.close();
+    await project.removeEntry(replaces, { recursive: true });
+  }, lib);
+}
+
+test.beforeEach(async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./");
+  await store(page, { dir: "lib-old", slug: "mine", tag: "Old" });
+  await page.goto("./#/mine/o/o1");
+  await page.reload(); // the address alone does not start the page again
+  await expect(page.getByText("Old image 1").first()).toBeVisible();
+});
+
+test("an open exhibit opens again at the same image when another library takes its place", async ({ page }) => {
+  await store(page, { dir: "lib-new", slug: "mine", tag: "New", replaces: "lib-old" });
+  await expect(page.getByText("Another library was opened in Studio")).toBeVisible();
+  await expect(page.getByText("New image 1").first()).toBeVisible();
+  await page.getByRole("button", { name: "Next: New image 2" }).click();
+  await expect(page.getByText("2 / 3")).toBeVisible();
+  await expect.poll(() => canvasInk(page), { message: "the next image is painted" }).toBeGreaterThan(10);
+});
+
+test("an open exhibit that the new library does not have gives way to the gallery, which says so", async ({ page }) => {
+  await store(page, { dir: "lib-new", slug: "other", tag: "New", replaces: "lib-old" });
+  await expect(page.getByText("That exhibit isn’t in this library")).toBeVisible();
+  await expect(page.getByText("New exhibit").first()).toBeVisible();
+});

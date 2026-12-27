@@ -9,7 +9,7 @@
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
   import {
     loadGallery, loadImageIndex, probeViewerMode, bootErrorMessage, openLibraryFromSrc, openLibraryFromFile, closePortableLibrary,
-    initLiveSource, isPortable,
+    initLiveSource, isPortable, openExhibitWasReplaced,
   } from "../published.js";
   import { viewerAddress } from "../viewer-address.js";
   import { VIEWER_ADDRESS } from "../viewer-address-context.js";
@@ -120,7 +120,8 @@
 
   // Live refresh (no reload): re-probe the working store + reload the gallery IN PLACE so a newly-
   // authored exhibit appears without a restart. Doesn't touch route/phase (the open exhibit is
-  // undisturbed). Guarded against overlap; skips portable mode (an opened .archie.zip is static). From
+  // undisturbed), except when Studio opened another library: the files of the open exhibit are then gone,
+  // so it opens again, or its load degrades to the gallery when the new library does not have it. Guarded against overlap; skips portable mode (an opened .archie.zip is static). From
   // the empty hall a signal may mean a first library now exists — re-boot to pick it up.
   let refreshing = false;
   async function refreshLive(): Promise<void> {
@@ -131,6 +132,11 @@
         await initLiveSource();
         gallery = await loadGallery();
         imageIndex = await loadImageIndex();
+        if (route.view === "exhibit" && openExhibitWasReplaced()) {
+          const here = parseRoute(location.hash); // the place inside the exhibit, which `route` does not follow
+          route = here.view === "exhibit" ? here : { ...route };
+          degradeNotice = "Another library was opened in Studio, so this exhibit was opened again";
+        }
       } else if (phase === "empty") {
         await boot();
       }

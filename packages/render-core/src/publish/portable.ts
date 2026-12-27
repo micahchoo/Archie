@@ -43,12 +43,24 @@ type AssetDir = "assets" | "assets-thumb";
 /**
  * Mint a `blob:` URL for an embedded asset at `{slug}/{dir}/{name}`. Returns null if the file isn't
  * in the archive — leave the source as-is, like publishLibrary's "bytes unavailable" branch (site.ts).
+ *
+ * A full-size file is not copied: over a tree that keeps the Files of a disk (MemoryFilesystem `keepBlobs`)
+ * a video of gigabytes then opens at once. A thumbnail is copied, so that a grid on the screen stays whole
+ * when those files go. No caller has the desktop's backend, whose File cannot be sliced.
  */
 async function mintAssetBlob(fs: Filesystem, slug: string, dir: AssetDir, name: string, mime: string, sink: string[]): Promise<string | null> {
   const file = await tryResolveFile(fs, [slug, dir, name]);
   if (file === null) return null; // absent — leave the source as-is, like publishLibrary's "bytes unavailable" branch (site.ts)
-  const bytes = await file.readable();
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  let blob: Blob;
+  if (dir === "assets") {
+    const onDisk = await file.getFile();
+    // To make a URL never fails. This read does, when the file changed, and the caller must hear of it.
+    await onDisk.slice(0, 1).arrayBuffer();
+    blob = onDisk.slice(0, onDisk.size, mime);
+  } else {
+    blob = new Blob([await file.readable()], { type: mime });
+  }
+  const url = URL.createObjectURL(blob);
   sink.push(url);
   return url;
 }
