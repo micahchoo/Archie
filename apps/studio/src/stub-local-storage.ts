@@ -7,6 +7,8 @@ export function stubLocalStorage(store = new Map<string, string>()): Map<string,
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, v),
     removeItem: (k: string) => void store.delete(k),
+    key: (i: number) => [...store.keys()][i] ?? null,
+    get length() { return store.size; },
   });
   return store;
 }
