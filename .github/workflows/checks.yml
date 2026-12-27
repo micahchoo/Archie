@@ -234,7 +234,7 @@ jobs:
 
   # Build the <archie-viewer> bundle from CURRENT SOURCE and drive it in a real browser
   # (recipes/smoke.mjs against the committed published fixture). This is the only gate that runs the
-  # BUILT EMBED BUNDLE in a real browser (the e2e job drives Studio's dev server, not the embed):
+  # BUILT EMBED BUNDLE in a real browser (the e2e-studio job drives Studio's dev server, not the embed):
   # Node's fetch skips the WebIDL receiver brand check, so an unbound-fetch
   # regression passed every unit suite while the built bundle rendered 0 gallery cards
   # (bound-fetch-defaults.md, 2026-07-20). Deliberately NOT a freshness gate — it never diffs the
@@ -348,22 +348,75 @@ jobs:
       - name: Reader arrival payload within budget
         run: node scripts/perf/readerrun.mjs --check
 
-  e2e:
-    # Browser gates for both apps. Separate job so the unit gates above stay fast; this one pays the
-    # browser-download and server-boot cost the others don't need. Both suites bring their own server
-    # via Playwright's `webServer`, on dedicated ports, so neither collides with a running `pnpm dev`.
-    #
-    #  - Studio (Archie-d80f): back/forward navigation over a REAL history — the popstate/hashchange
-    #    re-entrancy class is invisible to the repo's pure-module vitest posture. Vite dev on :5198.
-    #
-    #  - Viewer: the app had no browser gate at all, and three defects shipped past the static ones in
-    #    a single session. The sharpest: a prop typed on `$props()` but omitted from the destructuring
-    #    beside it, so the arrival chooser's only way back never rendered — measured at 1493 files,
-    #    0 errors, 0 warnings from svelte-check with the button broken. Static analysis cannot see
-    #    prop WIRING; only driving the app can. Serves BUILT output on :4326, because the static
-    #    exhibit shell is emitted at build time and an earlier version silently produced empty object
-    #    lists while the build stayed green. All specs run with non-localhost requests aborted, so the
-    #    seed's remote IIIF sources can never flake the gate.
+  # BROWSER GATES, one job per app. They were one job that ran the Studio suite and then the Viewer
+  # suite, so every PR waited for the sum of the two (520s, 2026-12-25). Each suite brings its own
+  # server via Playwright's `webServer`, on a dedicated port, so neither collides with a running
+  # `pnpm dev`.
+  #
+  # ONE TEST CROSSES THE SPLIT. FLOW-014 (apps/viewer/e2e/flow014-exported.spec.ts) opens the zip that
+  # Studio's loop.spec.ts saved to /tmp, and jobs do not share a /tmp. So e2e-studio runs that one
+  # Viewer test after its own suite, and e2e-viewer leaves it out. The two filters must stay exact
+  # opposites: together they are the whole Viewer suite.
+  #
+  #  - Studio (Archie-d80f): back/forward navigation over a REAL history — the popstate/hashchange
+  #    re-entrancy class is invisible to the repo's pure-module vitest posture. Vite dev on :5198.
+  e2e-studio:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The video specs make their sample clip with ffmpeg, and the runner image does not ship it.
+      # Before the browser install, so that a failure here also skips the FLOW-014 step below.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install Playwright Chromium (+ OS deps)
+        id: browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Studio navigation e2e
+        run: pnpm --filter @archie/studio run e2e
+
+      # Runs even when the Studio suite failed, so that an unrelated Studio red does not hide this
+      # result. Without a browser it could only fail for the wrong reason, so then it is skipped.
+      # Playwright exits 1 when --grep matches nothing, so renaming the test turns this step red.
+      - name: Viewer opens the zip Studio exported (FLOW-014)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: pnpm --filter @archie/viewer run e2e --grep FLOW-014
+
+      - name: Upload Playwright reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          # upload-artifact@v4 rejects a name that another job in the run already used.
+          name: playwright-report-studio
+          path: |
+            apps/studio/playwright-report
+            apps/viewer/playwright-report
+          retention-days: 7
+
+  #  - Viewer: the app had no browser gate at all, and three defects shipped past the static ones in
+  #    a single session. The sharpest: a prop typed on `$props()` but omitted from the destructuring
+  #    beside it, so the arrival chooser's only way back never rendered — measured at 1493 files,
+  #    0 errors, 0 warnings from svelte-check with the button broken. Static analysis cannot see
+  #    prop WIRING; only driving the app can. Serves BUILT output on :4326, because the static
+  #    exhibit shell is emitted at build time and an earlier version silently produced empty object
+  #    lists while the build stayed green. All specs run with non-localhost requests aborted, so the
+  #    seed's remote IIIF sources can never flake the gate.
+  e2e-viewer:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -384,25 +437,14 @@ jobs:
       - name: Install Playwright Chromium (+ OS deps)
         run: pnpm exec playwright install --with-deps chromium
 
-      # The video specs make their sample clip with ffmpeg, and the runner image does not ship it.
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-
-      - name: Studio navigation e2e
-        run: pnpm --filter @archie/studio run e2e
-
-      # `if: always()` so a studio failure doesn't hide the viewer's result — they guard unrelated
-      # surfaces and one red should never mask the other's signal.
+      # Everything except FLOW-014, which e2e-studio runs because it needs Studio's zip.
       - name: Viewer e2e
-        if: always()
-        run: pnpm --filter @archie/viewer run e2e
+        run: pnpm --filter @archie/viewer run e2e --grep-invert FLOW-014
 
-      - name: Upload Playwright reports on failure
+      - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
-          path: |
-            apps/studio/playwright-report
-            apps/viewer/playwright-report
+          name: playwright-report-viewer
+          path: apps/viewer/playwright-report
           retention-days: 7
