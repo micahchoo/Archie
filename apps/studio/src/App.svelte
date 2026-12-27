@@ -2523,7 +2523,7 @@
           {#key vs.canvasId}
             {#if AvEditorLazy.current}
               <AvEditorLazy.current source={currentSource} label={vs.current.label} mediaType={vs.current.mediaType}
-                slug={vs.currentSlug} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
+                slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
                 annotations={model.annotations} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
                 onimporterror={(msg) => (importNote = { message: msg, ok: false })}
                 ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
