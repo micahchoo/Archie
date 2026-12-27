@@ -8,6 +8,24 @@ import { matchesTitle, type ImageIndex } from "@render/core";
 /** The Gallery's two views: exhibit cards (always) and the all-images wall (only when an index loaded). */
 export type GalleryView = "exhibits" | "wall";
 
+/**
+ * The visitor's place in the gallery. The gallery leaves the page while an exhibit is open, so the shell
+ * keeps this and gives it back when the visitor returns.
+ */
+export interface GalleryPlace {
+  view: GalleryView;
+  query: string;
+  summaryExpanded: boolean;
+  scrollTop: number;
+  /** The address of the last card or image that the visitor opened: the one to focus on return. */
+  opened: string | null;
+}
+
+/** The place of a visitor who has just arrived in a library. */
+export function galleryStart(): GalleryPlace {
+  return { view: "exhibits", query: "", summaryExpanded: false, scrollTop: 0, opened: null };
+}
+
 /** The wall is offered ONLY when a non-empty image index loaded (ADR-0023 degradation: a missing/empty
  *  index → no wall toggle; cards still work from exhibits.json). */
 export function hasWall(index: ImageIndex | null | undefined): boolean {
