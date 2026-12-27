@@ -262,6 +262,8 @@
   // The exhibit whose per-card pencil drawer is open (Archie-79be) — transient view state, like rightsOpen.
   // Resolves to its full ExhibitMeta so the shared DetailsEditor can read title/description/rights.
   let editingSlug = $state<string | null>(null);
+  // The overview's words for the same state. Delete and Open would touch the writing tab's stored work.
+  const readOnlyWhy = $derived(readOnly ? "Read-only — take over editing (banner above) to make changes." : undefined);
   const editingExhibit = $derived(exhibits.find((e) => e.slug === editingSlug) ?? null);
 
   // --- Exhibit multi-select (SCALE-GALLERY Phase 2, ledgers/PLAN-collection-import.md §9). Transient
@@ -460,7 +462,7 @@
 
     {#if rightsOpen && PropsDrawerLazy.current && DetailsEditorLazy.current}
     <PropsDrawerLazy.current open={true} title="Library details" onclose={() => (rightsOpen = false)}>
-      <DetailsEditorLazy.current title={libTitle ?? ""} summary={librarySummary ?? ""} rights={rights} scope="library" ontitle={ontitle} onsummary={onsummary} onrights={onrights} {onmetadata} />
+      <DetailsEditorLazy.current title={libTitle ?? ""} summary={librarySummary ?? ""} rights={rights} scope="library" ontitle={ontitle} onsummary={onsummary} onrights={onrights} {onmetadata} readonly={readOnly} />
       <!-- Your name (Archie-2bf1) — the PERMANENT counterpart to the lazy IdentityPrompt: library-level,
            not per-form, since it names YOU, not the library. Blank = anonymous (same archie.displayName.v1
            semantics as skipping the lazy prompt, but an explicit choice here rather than a re-promptable gap). -->
@@ -488,7 +490,8 @@
           onmetadata={(metadata) => onpatchexhibit(editingExhibit!.slug, { metadata })}
           unlisted={editingExhibit.unlisted ?? false}
           onunlisted={(v) => onpatchexhibit(editingExhibit!.slug, { unlisted: v })}
-          onremove={isTemplate(editingExhibit.slug)
+          readonly={readOnly}
+          onremove={readOnly || isTemplate(editingExhibit.slug)
             ? undefined
             : () => { const s = editingExhibit!.slug; editingSlug = null; onremoveexhibit(s); }}
         />
@@ -518,7 +521,7 @@
       <p class="line">
         Living in {bindingLocationLabel(binding, isTauri())}
         <span class="sep">·</span>
-        <button class="text-link link" onclick={onopenproject} disabled={bindingBusy}>Open a library…</button>
+        <button class="text-link link" onclick={onopenproject} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Open a library…</button>
         {#if binding.kind !== "unbound"}
           <span class="sep">·</span>
           <button class="text-link link" onclick={onclose} disabled={bindingBusy}
@@ -545,7 +548,7 @@
       <div class="binding-error" role="alert">
         <span class="msg">{bindingError}</span>
         <span class="err-actions">
-          <button onclick={onopenproject} disabled={bindingBusy}>Open…</button>
+          <button onclick={onopenproject} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Open…</button>
           <button onclick={onrecover} disabled={bindingBusy}>Save as a new library</button>
           <button class="x" onclick={ondismisserror} aria-label="Dismiss">×</button>
         </span>
@@ -557,7 +560,7 @@
         <ul>
           {#each recents as r (r.id)}
             <li>
-              <button class="recent" onclick={() => onopenrecent(r)} disabled={bindingBusy}>
+              <button class="recent" onclick={() => onopenrecent(r)} disabled={bindingBusy || readOnly} title={readOnlyWhy}>
                 <span class="r-name">{r.name}</span>
                 <span class="r-meta">{r.kind} · {ago(r.lastOpened)}{r.reopenable ? "" : " · re-pick to open"}</span>
               </button>
@@ -656,14 +659,14 @@
         <!-- Bulk rights edit (Phase 2, §9 / Archie-d2cc): the ONE bulk-edit action — license + credit only
              (title/description stay per-exhibit). Enabled once anything is selected; opens the scrimmed
              BulkRightsDialog scoped to those exhibits. "Rights" mirrors the header's rights vocabulary. -->
-        <button type="button" class="sel-btn primary" onclick={() => (bulkRightsOpen = true)} disabled={selectedCount === 0}>
+        <button type="button" class="sel-btn primary" onclick={() => (bulkRightsOpen = true)} disabled={selectedCount === 0 || readOnly} title={readOnlyWhy}>
           Rights…
         </button>
         <!-- Bulk delete (Phase 2, §9 / Archie-ddaa): the destructive sibling, sat at the trailing edge. Reuses the
              DetailsEditor two-step morph (see onBulkDeleteClick) — the label names the count on the armed guard,
              echoing the per-exhibit "…this can't be undone" vocabulary. Blur disarms; disabled with no selection. -->
         <button type="button" class="sel-btn danger" class:confirming={deleteConfirming} onclick={onBulkDeleteClick}
-          onblur={() => (deleteConfirming = false)} disabled={selectedCount === 0}>
+          onblur={() => (deleteConfirming = false)} disabled={selectedCount === 0 || readOnly} title={readOnlyWhy}>
           {deleteConfirming
             ? `Delete ${selectedCount} ${selectedCount === 1 ? "exhibit" : "exhibits"}? — can’t be undone`
             : "Delete…"}

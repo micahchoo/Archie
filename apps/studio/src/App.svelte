@@ -48,7 +48,7 @@
   import { formatZoomRatio, type DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore } from "./library-meta.svelte.js";
-  import { enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
+  import { ReadOnlyTabError, enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import StorageBar from "./StorageBar.svelte";
   import { refreshQuota } from "./storage-quota.svelte.js";
   import { createWriterLock } from "./writer-lock.svelte.js";
@@ -398,6 +398,14 @@
   // at boot; the save-queue's writer gate still refuses that brief window as before.
   const tabReadOnly = $derived(writerLock.otherTabActive && !writerLock.canWrite);
   const canWriteNow = $derived(!tabReadOnly);
+  /** Run an act that a read-only tab refuses. Its controls are disabled there, but another tab can take over
+   *  while a dialog is open: then say why nothing happened. */
+  function unlessReadOnly(act: Promise<unknown>): void {
+    void act.catch((e: unknown) => {
+      if (!(e instanceof ReadOnlyTabError)) throw e;
+      window.alert(e.message);
+    });
+  }
   let zipInputEl = $state<HTMLInputElement | null>(null); // hidden picker for "Open" on non-Chromium
   let csvEl = $state<HTMLInputElement | null>(null); // hidden picker for the notes-CSV import (⑥)
   let wadmEl = $state<HTMLInputElement | null>(null); // hidden picker for the WADM/JSON import (⑦)
@@ -621,6 +629,7 @@
   // logs. Safe for NON-loaded exhibits (Archie-79be): session/asset teardown runs only for the loaded target.
   // The full ordering rationale (forgetCurrent Archie-79be; structure.forget + clearExhibitStructure Archie-2a9a;
   // content-first / meta-last) lives with the sequence in exhibit-teardown.ts.
+  // It refuses, with nothing torn down, in a read-only tab: call it through unlessReadOnly.
   async function removeExhibitsById(slugs: string[]) {
     await teardownAndRemoveExhibits(
       {
@@ -1896,7 +1905,7 @@
     zipName: () => zipNameFor(lib.meta.title || PROJECT_TITLE),
   });
   /** The capability-routed Open (folder on Chromium, else the zip file picker). */
-  function openProject() { if (bnd.canFolder) void bnd.openProjectFolder(); else zipInputEl?.click(); }
+  function openProject() { if (bnd.canFolder) unlessReadOnly(bnd.openProjectFolder()); else zipInputEl?.click(); }
   // The Save dialog (SaveZipDialog): shown only when this Save lands in a `.archie.zip` — a file
   // binding, or the first save on a browser with no folder picker. A folder-bound Save writes the
   // tree in place with no prompt (unchanged), and the automatic safety flushes below never route
@@ -1926,7 +1935,7 @@
   </div>
 {:else}
 <input bind:this={zipInputEl} type="file" accept=".zip,application/zip" style="display:none"
-  onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) void openZipFile(f); el.value = ""; }} />
+  onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) unlessReadOnly(openZipFile(f)); el.value = ""; }} />
 
 <div class="app">
 {#if missingPart.missing}
@@ -1991,7 +2000,7 @@
       // exhibits appear behind the scrim reactively (lib.addExhibit). No backToLibrary needed. Returns the
       // outcome to the dialog, which owns the progress/summary/undo UI (Archie-cbf6).
       flows.newExhibitsFromCollection(selected, { signal: hooks.signal, onProgress: hooks.onProgress, planCache })}
-    onundoimport={(slugs) => void removeExhibitsById(slugs)}
+    onundoimport={(slugs) => unlessReadOnly(removeExhibitsById(slugs))}
     {isTemplate}
     readOnly={tabReadOnly}
     binding={bnd.binding}
@@ -2001,7 +2010,7 @@
     recents={bnd.recents}
     onsave={requestSave}
     onopenproject={openProject}
-    onopenrecent={(r) => void bnd.openRecent(r, openProject)}
+    onopenrecent={(r) => unlessReadOnly(bnd.openRecent(r, openProject))}
     onforgetrecent={(r) => bnd.forgetRecent(r)}
     onclose={() => bnd.closeProject()}
     onrecover={() => { bnd.closeProject(); void bnd.saveProject(); }}
@@ -2014,9 +2023,9 @@
     ontitle={setLibraryTitle}
     onsummary={setLibrarySummary}
     onpatchexhibit={patchExhibitMeta}
-    onremoveexhibit={(slug) => void removeExhibitsById([slug])}
+    onremoveexhibit={(slug) => unlessReadOnly(removeExhibitsById([slug]))}
     onbulkrights={(slugs, patch) => void lib.patchExhibits(slugs, patch)}
-    onbulkdelete={(slugs) => void removeExhibitsById(slugs)}
+    onbulkdelete={(slugs) => unlessReadOnly(removeExhibitsById(slugs))}
     ontutorial={() => (tutorialOpen = true)}
     onshortcuts={() => (helpOpen = true)}
     identity={identity ?? ""}
@@ -2066,7 +2075,7 @@
       onunlisted={setExhibitUnlisted}
       ontitle={setExhibitTitle}
       onsummary={setExhibitSummary}
-      onremove={removeCurrentExhibit}
+      onremove={() => unlessReadOnly(removeCurrentExhibit())}
     />
     {:else}
       <div class="no-canvas">Loading…</div>
@@ -2403,7 +2412,8 @@
               onsummary={setObjectSummary}
               onrights={setObjectRights}
               onmetadata={(metadata) => patchObjectMeta(vs.currentObjectId, { metadata })}
-              onremove={removeCurrentObject}
+              onremove={canWriteNow ? removeCurrentObject : undefined}
+              readonly={!canWriteNow}
             />
           {/if}
         </div>

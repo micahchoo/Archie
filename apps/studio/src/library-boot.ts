@@ -19,8 +19,9 @@ const isStale = (d: ExhibitMeta, p: ExhibitMeta | undefined): boolean =>
   !p || p.objects.length !== d.objects.length || p.objects[0]?.source !== d.objects[0]?.source
   || (p.seedVersion ?? 0) !== (d.seedVersion ?? 0);
 
-/** Load the stored library and bring it up to date. Resolves to null, or to what to tell the author when
- *  it could not be opened. Then nothing was installed, and the session must not start: it would write over a library it could not read. */
+/** Load the stored library and bring it up to date. Resolves to null, or to what to tell the author when it
+ *  could not be opened. Then nothing was installed, and the session must not start: it would write over a
+ *  library that it could not read. */
 export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null> {
   // ADR-0026 trigger 1 (studio-open): object ids move to the composed global scheme BEFORE anything reads
   // them. The engine is idempotent and never throws for a corrupt page, so a throw is a real write or read
@@ -71,7 +72,10 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null>
   // including a saved library with zero exhibits.
   deps.install({ ...meta, exhibits: [...examples, ...meta.exhibits.filter((e) => !defaultSlugs.has(e.slug))] }, userOwned);
   if (stale.length === 0 || !mayPersist()) return null;
-  for (const slug of stale) await clearExhibitAnnotations(slug); // discard stale seed notes → reseed
+  for (const slug of stale) {
+    // Discard stale seed notes → reseed. There are none to lose (above), so a failure does not stop the start.
+    await clearExhibitAnnotations(slug).catch((e: unknown) => console.warn(`[store] could not clear the example "${slug}"`, e));
+  }
   await deps.persist();
   return null;
 }

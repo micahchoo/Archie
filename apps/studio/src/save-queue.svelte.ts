@@ -50,12 +50,29 @@ export function setWriterGate(gate: (() => boolean) | null): void { writerGate =
 /** Whether a persist from this tab would run now, or be refused by the writer gate. */
 export function mayPersist(): boolean { return !writerGate || writerGate(); }
 
+/** A tab without the writer role tried to change the store. Its message tells a person what to do. */
+export class ReadOnlyTabError extends Error {
+  override name = "ReadOnlyTabError";
+}
+/** Throw unless this tab may write. The store's directories ask at every write and delete (resident-store.ts);
+ *  an act with several steps asks before its first one. */
+export function assertMayPersist(): void {
+  if (!mayPersist()) throw new ReadOnlyTabError(readOnlyMessage());
+}
+
 // Archie-198c: names the tab holding the writer role in the refusal message, when known. Read via a
 // getter (not a captured value) so it's live at refusal time — mirrors writer-lock.svelte.ts's own
 // lazy read of the display name, one hop further down the plumbing.
 let writerOtherName: (() => string | null) | null = null;
 /** Install (or clear, with null) the "who holds the writer role" getter for the read-only message. */
 export function setWriterOtherName(getter: (() => string | null) | null): void { writerOtherName = getter; }
+
+function readOnlyMessage(): string {
+  const who = writerOtherName?.() ?? null;
+  return who
+    ? `This tab is read-only — ${who} is editing this library in another tab. Choose “Take over editing” to make changes here.`
+    : "This tab is read-only — another tab is editing this library. Choose “Take over editing” to make changes here.";
+}
 
 /** Drop a recorded read-only refusal the moment this tab BECOMES the writer (UX-CRITIQUE O2 follow-up:
  *  writer-lock.svelte.ts calls this from becomeWriter — take-over AND auto-promotion). Without it the
@@ -73,10 +90,7 @@ export function enqueueSave(key: string, label: string, job: () => Promise<void>
   // overwritten. Returning false lets boolean-branching callers keep `dirty` set (they'll persist once
   // this tab takes over). A gate that passes clears any stale read-only status.
   if (!mayPersist()) {
-    const who = writerOtherName?.() ?? null;
-    s.errors[READ_ONLY_KEY] = who
-      ? `This tab is read-only — ${who} is editing this library in another tab. Choose “Take over editing” to make changes here.`
-      : "This tab is read-only — another tab is editing this library. Choose “Take over editing” to make changes here.";
+    s.errors[READ_ONLY_KEY] = readOnlyMessage();
     return Promise.resolve(false);
   }
   delete s.errors[READ_ONLY_KEY];
@@ -92,9 +106,10 @@ export function enqueueSave(key: string, label: string, job: () => Promise<void>
       return true;
     },
     (err: unknown) => {
+      s.pending -= 1;
+      if (err instanceof ReadOnlyTabError) { s.errors[READ_ONLY_KEY] = err.message; return false; } // the role was lost while it waited or ran
       console.error(`Save failed for "${key}" (${label}):`, err);
       s.errors[key] = `${label} couldn't be stored. Try again, or save your library as a new copy to be safe.`;
-      s.pending -= 1;
       return false;
     },
   );

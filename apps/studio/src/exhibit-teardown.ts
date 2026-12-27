@@ -11,6 +11,8 @@
 // first — and only THEN remove the library.json entries in one meta write (the commit point). A torn run
 // leaves logs gone but meta possibly stale, which reads as a degraded-but-safe exhibit, never a resurrection.
 
+import { assertMayPersist } from "./save-queue.svelte.js";
+
 export interface ExhibitTeardownDeps {
   /** The currently-loaded exhibit's slug — its session/assets get the extra teardown a background slug doesn't. */
   currentSlug: string;
@@ -29,8 +31,10 @@ export interface ExhibitTeardownDeps {
 }
 
 /** Tear down N exhibits, then remove their metadata in one write. Safe for background slugs (session/asset
- *  teardown fires only for the loaded target) and idempotent on unknown slugs (removeMeta ignores absent ones). */
+ *  teardown fires only for the loaded target) and idempotent on unknown slugs (removeMeta ignores absent ones).
+ *  Throws ReadOnlyTabError, with nothing torn down, in a tab without the writer role. */
 export async function teardownAndRemoveExhibits(deps: ExhibitTeardownDeps, slugs: string[]): Promise<void> {
+  assertMayPersist();
   let hadLoaded = false;
   for (const slug of slugs) {
     if (slug === deps.currentSlug) {

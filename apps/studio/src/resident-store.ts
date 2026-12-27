@@ -18,11 +18,12 @@
 // Web is byte-identical: nothing here runs off the `isTauri()` false branch that the pre-flip store.ts
 // didn't already do, and the store's Tauri fs access stays in tauri-fs.ts.
 
-import { FsaFilesystem, type Filesystem, type FsDirectory } from "@render/core";
+import { FsaFilesystem, type Filesystem, type FsDirectory, type FsFile } from "@render/core";
 import { isTauri, defaultLibraryRoot, makeTauriFilesystem } from "./tauri-fs.js";
 import { PROJECT, type OpfsRoot } from "./opfs-project.js";
 import { migrateOpfsToFolder } from "./opfs-to-folder.js";
 import { createGenerationGuard } from "./generation-guard.js";
+import { assertMayPersist } from "./save-queue.svelte.js";
 
 /** The OPFS root as a Filesystem, or null where OPFS is unavailable (non-browser/headless). */
 async function opfsRootFs(): Promise<Filesystem | null> {
@@ -46,6 +47,38 @@ async function opfsProjectSource(): Promise<Filesystem | null> {
   } catch {
     return null; // no prior OPFS project (NotFoundError) — nothing to migrate
   }
+}
+
+// --- One writing tab (Issue 22) ---
+// Every Studio tab opens this same store, so the store itself asks for the writer role. A check at each
+// caller was not enough: a read-only tab could still delete, and a save queued before the role was lost
+// still ran. A write asks twice, because the role can go while the bytes stream; nothing lands before
+// close(). Creating a directory is free: openers create the path that they read, and an empty one says nothing.
+
+function writerFile(file: FsFile): FsFile {
+  return {
+    readable: () => file.readable(),
+    getFile: () => file.getFile(),
+    size: () => file.size(),
+    ...(file.resolveUrl ? { resolveUrl: () => file.resolveUrl!() } : {}),
+    writable: async () => {
+      assertMayPersist();
+      const w = await file.writable();
+      return { write: (data) => w.write(data), close: async () => { assertMayPersist(); await w.close(); } };
+    },
+  };
+}
+
+function writerDir(dir: FsDirectory): FsDirectory {
+  return {
+    entries: () => dir.entries(),
+    getDirectory: async (name, opts) => writerDir(await dir.getDirectory(name, opts)),
+    getFile: async (name, opts) => {
+      if (opts?.create) assertMayPersist(); // creating a file already stores an empty one
+      return writerFile(await dir.getFile(name, opts));
+    },
+    remove: async (name) => { assertMayPersist(); await dir.remove(name); },
+  };
 }
 
 /** Memoized once-per-process desktop mount: build the folder fs, run the copy-migration once, return it. */
@@ -99,10 +132,12 @@ export async function restampResident(): Promise<void> {
 /**
  * The resident working store's ROOT filesystem — the native folder on desktop (migrated once), else the
  * OPFS root. Null only where neither exists (headless / no-OPFS web). The object-id migration engine
- * (migrateLibraryObjectIds) roots off this; see `residentProjectAtRoot`.
+ * (migrateLibraryObjectIds) roots off this; see `residentProjectAtRoot`. In a tab without the writer role,
+ * every write and delete through it throws ReadOnlyTabError.
  */
 export async function residentRootFs(): Promise<Filesystem | null> {
-  return isTauri() ? desktopResidentFs() : opfsRootFs();
+  const fs = isTauri() ? await desktopResidentFs() : await opfsRootFs();
+  return fs && { root: async () => writerDir(await fs.root()) };
 }
 
 /** True when the resident root fs IS the project (desktop folder-canonical), so the id-migration engine
