@@ -56,7 +56,7 @@ test('STU-LIB-006/011 library details and your name survive Studio boot reconcil
 
 test('STU-LIB-006 preserves library details when saved exhibits are empty', async ({ page }) => {
   await page.goto('/studio/');
-  await expect(page.locator('h1')).toBeVisible();
+  await expect(page.locator('.safety-state[role=status]')).toHaveText('Saved · this browser'); // the app's own first save is over
   const storedTitle = await page.evaluate(async () => {
     const store = await import('/studio/src/store.ts');
     const meta = {
