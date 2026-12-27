@@ -1,3 +1,16 @@
+<script module lang="ts">
+  // The thumbnail width each exhibit's strip uses, by slug. It lives outside the component because the
+  // shell remounts this view when a link changes the hash, and the browser's cache outlives that.
+  const stripWidths = new Map<string, number>();
+
+  /** The first surface to draw an exhibit's thumbnails decides; later calls return that answer. */
+  function stripWidthFor(slug: string, wanted: number): number {
+    const width = stripWidths.get(slug) ?? wanted;
+    stripWidths.set(slug, width);
+    return width;
+  }
+</script>
+
 <script lang="ts">
   import { useViewerAddress } from "../viewer-address-context.js";
   const address = useViewerAddress();
@@ -414,6 +427,15 @@
   );
   const showFilmstrip = $derived((layout?.objects.length ?? 0) > 1 && !showingGrid);
 
+  // The strip's plate is 84 px, so 240 px is enough. But a reader who came through the grid already has
+  // its 480 px set, and a second size would be a second download. A collapsed strip draws nothing, so it
+  // decides nothing. `$effect.pre`: the width must be settled before the strip's first <img> exists.
+  let stripWidth = $state(240);
+  $effect.pre(() => {
+    if (showingGrid) stripWidth = stripWidthFor(slug, 480);
+    else if (showFilmstrip && !filmstripCollapsed) stripWidth = stripWidthFor(slug, 240);
+  });
+
   // The one honest arrival line — note/object/section misses each say what wasn't found and where we
   // landed instead (4.4 / 4.6 surface the same honest chrome the note path (#8) established).
   const arrivalMessage = $derived(
@@ -650,6 +672,7 @@
         objects={layout.objects}
         currentId={reader.obj?.id ?? null}
         collapsed={filmstripCollapsed}
+        thumbWidth={stripWidth}
         onjump={(id) => reader.set(id)}
         ontoggle={() => (filmstripCollapsed = !filmstripCollapsed)}
       />
