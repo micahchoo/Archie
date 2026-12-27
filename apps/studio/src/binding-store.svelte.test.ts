@@ -25,13 +25,16 @@ vi.mock("./folder-backend.js", () => ({
 const { createBindingStore } = await import("./binding-store.svelte.js");
 const { resetSaveQueueForTests } = await import("./save-queue.svelte.js");
 type FolderWritePlan = import("./publish-flows.svelte.js").FolderWritePlan;
+type FolderReceipt = import("./publish-flows.svelte.js").FolderReceipt;
+
+const written = { receipt: { base: "", tier: "archival", fullWrites: 1, marker: "{}" } as FolderReceipt };
 
 const fakeFs = { root: async () => ({}) } as never; // never actually written — writeToFolder is a spy
 
 const flush = () => new Promise<void>((r) => setTimeout(r, 0)); // drain the save-queue microtasks
 
 function makeStore(over: { flushExhibit?: () => Promise<void> } = {}) {
-  const writeToFolder = vi.fn(async (_fs: unknown, _plan?: FolderWritePlan) => {});
+  const writeToFolder = vi.fn(async (_fs: unknown, _plan?: FolderWritePlan) => written);
   const store = createBindingStore({
     flushExhibit: over.flushExhibit ?? (async () => {}),
     writeToFolder,
@@ -67,7 +70,7 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     expect(plan?.removedObjects ?? []).toEqual([]);
   });
 
-  it("drains the accumulated scope + removals into ONE incremental write, then clears it", async () => {
+  it("drains the changed images + removals into ONE write, then clears it", async () => {
     const { store, writeToFolder } = makeStore();
     await bindResynced(store);
     expect(writeToFolder).toHaveBeenCalledTimes(1); // the Save-As full write
@@ -80,8 +83,8 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
 
     expect(writeToFolder).toHaveBeenCalledTimes(1);
     const plan = writeToFolder.mock.calls[0]![1]!;
-    expect([...plan.incremental!.exhibits].sort()).toEqual(["p", "q"]);
-    expect([...plan.incremental!.reassets]).toEqual(["q"]);
+    expect(plan.reuse!.receipt).toEqual(written.receipt);
+    expect([...plan.reuse!.reassets]).toEqual(["q"]);
     expect(plan.removedObjects).toEqual([{ slug: "p", objId: "o1", assetName: "photo.jpg" }]);
 
     // Dirt cleared on success → a second trigger with nothing new is a no-op.
@@ -94,7 +97,7 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     let flushed = false;
     const { store, writeToFolder } = makeStore({ flushExhibit: async () => { flushed = true; } });
     pickFolderBinding.mockResolvedValueOnce({ fs: fakeFs, name: "Docs", key: "k" });
-    writeToFolder.mockImplementationOnce(async () => { expect(flushed).toBe(true); });
+    writeToFolder.mockImplementationOnce(async () => { expect(flushed).toBe(true); return written; });
     await store.saveProject();
     expect(flushed).toBe(true);
   });
@@ -107,14 +110,14 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     reopenFolderBinding.mockResolvedValue({ fs: fakeFs, name: "Docs", key: "k" });
 
     writeToFolder.mockRejectedValueOnce(new Error("disk full"));
-    store.markExhibitDirty("p");
+    store.markAssetsDirty("p");
     await store.autosaveToFolder(); // fails → scope retained, handle invalidated
     await flush();
 
     writeToFolder.mockClear();
     await store.autosaveToFolder(); // retry (re-acquires the folder first)
     expect(writeToFolder).toHaveBeenCalledTimes(1);
-    expect([...writeToFolder.mock.calls[0]![1]!.incremental!.exhibits]).toEqual(["p"]);
+    expect([...writeToFolder.mock.calls[0]![1]!.reuse!.reassets]).toEqual(["p"]);
   });
 
   it("invalidates the cached folderFs on a write failure and surfaces reopen guidance (row d)", async () => {
@@ -143,7 +146,7 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
   it("an explicit Save preserves dirt that accrues DURING the in-flight full write", async () => {
     const { store, writeToFolder } = makeStore();
     // The full write marks a new edit mid-flight (model mutations aren't blocked by s.busy).
-    writeToFolder.mockImplementationOnce(async () => { store.markExhibitDirty("midflight"); });
+    writeToFolder.mockImplementationOnce(async () => { store.markAssetsDirty("midflight"); return written; });
     pickFolderBinding.mockResolvedValueOnce({ fs: fakeFs, name: "Docs", key: "k" });
     await store.saveProject();
 
@@ -151,7 +154,7 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     writeToFolder.mockClear();
     await store.autosaveToFolder();
     expect(writeToFolder).toHaveBeenCalledTimes(1);
-    expect([...writeToFolder.mock.calls[0]![1]!.incremental!.exhibits]).toEqual(["midflight"]);
+    expect([...writeToFolder.mock.calls[0]![1]!.reuse!.reassets]).toEqual(["midflight"]);
   });
 
   it("detects an EXTERNAL folder change before an incremental mirror and pauses instead of overwriting blind (row c)", async () => {
@@ -194,7 +197,7 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
 
     expect(writeToFolder).toHaveBeenCalledTimes(1);
     const plan = writeToFolder.mock.calls[0]![1]!;
-    expect(plan.incremental).toBeUndefined(); // FULL write, not scoped
+    expect(plan.reuse).toBeUndefined(); // FULL write
     expect(plan.removedExhibits).toEqual(["gone"]); // …but the removal still prunes
   });
 });

@@ -10,7 +10,7 @@ import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRe
 import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding } from "./folder-backend.js";
 import { enqueueSave } from "./save-queue.svelte.js";
 import { createGenerationGuard } from "./generation-guard.js";
-import type { FolderWritePlan } from "./publish-flows.svelte.js";
+import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
 export type LoadedLibrary = Awaited<ReturnType<typeof loadLibrary>>;
 
@@ -23,9 +23,10 @@ export interface BindingDeps {
   /** Flush the CURRENT exhibit's edits to OPFS (App's save()) so a whole-library write is current. */
   flushExhibit: () => Promise<void>;
   /** Write the published tree into the bound folder's Filesystem (FSA or Tauri — the seam). `plan`
-   *  (spike-0002) carries the incremental scope + orphan removals; omitted (or removals-only) = full
-   *  publish. Removals apply to full writes too, so a resync / Save still prunes. */
-  writeToFolder: (fs: Filesystem, plan?: FolderWritePlan) => Promise<void>;
+   *  (spike-0002) carries the images it may leave alone + orphan removals; omitted (or removals-only) = full
+   *  publish. Removals apply to full writes too, so a resync / Save still prunes. A null `receipt` =
+   *  something in the tree needs repair, so the next write must be full. */
+  writeToFolder: (fs: Filesystem, plan?: FolderWritePlan) => Promise<{ receipt: FolderReceipt | null }>;
   /** Download the library as .archie.zip (size-guarded). False = the user declined/cancelled.
    *  `opts` = the Save dialog's custom name / exhibit subset (ZipExportFields); absent = bound
    *  name, whole library — what the automatic safety flushes always pass. */
@@ -91,7 +92,8 @@ export function createBindingStore(deps: BindingDeps) {
   // studio mutation seams (mark* methods) and drained by autosaveToFolder — cleared on a successful write,
   // retained on failure so the same scope retries. Non-reactive: the mirror doesn't drive UI.
   let folderResynced = false;
-  let dEx = new Set<string>(); // exhibit slugs needing a JSON/HTML rewrite
+  let receipt: FolderReceipt | null = null; // what the last good write left there; null = the next write is full
+  let dEx = new Set<string>(); // edited exhibits. Every write rewrites ALL JSON/HTML; this says one is due
   let dAssets = new Set<string>(); // subset of dEx also needing the asset/tile byte passes rerun
   let dRemovedEx: string[] = []; // exhibit slugs to delete from the tree
   let dRemovedObj: RemovedObject[] = []; // objects to prune
@@ -115,8 +117,17 @@ export function createBindingStore(deps: BindingDeps) {
   /** New or no binding: the next mirror must resync and has no generation baseline. */
   function resetMirror(fs: Filesystem | null) {
     folderFs = fs;
-    folderResynced = false; resetDirt();
+    folderResynced = false; receipt = null; resetDirt();
     guard.reset(); s.externalChange = false;
+  }
+
+  /** Write, and keep the receipt. False = the binding changed while the write ran, so what landed says
+   *  nothing about the folder bound now. */
+  async function writeFolder(fs: Filesystem, plan: FolderWritePlan): Promise<boolean> {
+    const written = await deps.writeToFolder(fs, plan);
+    if (folderFs !== fs) return false;
+    receipt = written.receipt;
+    return true;
   }
 
   function rememberBinding() {
@@ -138,7 +149,8 @@ export function createBindingStore(deps: BindingDeps) {
   /** Folder autosave-in-place (spike-0002 incremental): mirror the accumulated dirty-set to the bound
    *  folder after an OPFS save(). Fire-and-forget, guarded against overlap; a permission miss stays quiet
    *  (expected without a gesture); a WRITE failure lands in saveStatus via the queue (worklist 0.1). The
-   *  first mirror of a session forces a full resync, then only dirty files are rewritten. */
+   *  first mirror of a session forces a full resync. Later ones rewrite all JSON and HTML, but only the
+   *  images of exhibits whose images changed, so a damaged image waits for the next Save or session. */
   async function mirrorToFolder(): Promise<void> {
     // `s.busy` guard: an explicit Save/Open/replace is in flight — it owns the write (or is about to reset
     // the binding for a resync), so an autosave must not race it or mirror to a folder mid-swap.
@@ -154,14 +166,16 @@ export function createBindingStore(deps: BindingDeps) {
         // so the tree must be complete first. A full write flushes all pending write-dirt, but it still
         // must PRUNE pending removals (a full republish overwrites but never deletes) — pass them along.
         const snap = takeDirt();
-        if (await enqueueSave("folder-mirror", "Folder autosave", () => deps.writeToFolder(fs, { removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects }))) {
+        let current = false;
+        if (await enqueueSave("folder-mirror", "Folder autosave", async () => { current = await writeFolder(fs, { removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects }); })) {
+          if (!current) return;
           folderResynced = true; s.dirty = false; progressed = true;
           await stampMirror(fs); // establish the generation baseline for later incremental checks
         } else { restoreDirt(snap); invalidateFolderOnWriteFailure(); }
         return;
       }
       if (dirtEmpty()) return; // a redundant trigger — the tree is already current
-      // Issue 25 row (c): before overwriting only the dirty files (and TRUSTING the rest of the on-disk
+      // Issue 25 row (c): before overwriting (and TRUSTING the images of the on-disk
       // tree), verify the folder is still the one Archie last wrote. A definite token mismatch means an
       // external writer / a second Archie window touched it — stop and warn instead of mixing versions.
       // (verify is false with no baseline yet — the pre-first-write tree is never incrementally trusted,
@@ -172,8 +186,10 @@ export function createBindingStore(deps: BindingDeps) {
         return; // dirt retained; the user resolves via Save (mine wins) or reopen (theirs wins)
       }
       const snap = takeDirt();
-      const plan: FolderWritePlan = { incremental: { exhibits: snap.exhibits, reassets: snap.reassets }, removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects };
-      if (await enqueueSave("folder-mirror", "Folder autosave", () => deps.writeToFolder(fs, plan))) {
+      const plan: FolderWritePlan = { ...(receipt ? { reuse: { receipt, reassets: snap.reassets } } : {}), removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects };
+      let current = false;
+      if (await enqueueSave("folder-mirror", "Folder autosave", async () => { current = await writeFolder(fs, plan); })) {
+        if (!current) return;
         s.dirty = false; progressed = true;
         await stampMirror(fs); // re-stamp: this write is now the latest generation
       } else { restoreDirt(snap); invalidateFolderOnWriteFailure(); } // failed → retry the SAME scope next trigger (never drop a save), but drop the maybe-dead handle
@@ -194,7 +210,7 @@ export function createBindingStore(deps: BindingDeps) {
   async function fullFolderWrite(fs: Filesystem): Promise<void> {
     const snap = takeDirt();
     try {
-      await deps.writeToFolder(fs, { removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects });
+      await writeFolder(fs, { removedExhibits: snap.removedExhibits, removedObjects: snap.removedObjects });
     } catch (e) {
       restoreDirt(snap); // Save failed → keep the dirt (incl. removals) for a retry
       folderFs = null; // Issue 25 row (d): drop the maybe-dead handle so the retry RE-ACQUIRES (saveProject's catch surfaces the error)
@@ -340,18 +356,14 @@ export function createBindingStore(deps: BindingDeps) {
 
     // — incremental dirty-set seams (spike-0002): the studio mutation sites tag what changed; the next
     //   autosaveToFolder drains it. A slug in `reassets` reruns the expensive asset-copy + DZI-tiling
-    //   passes; `dirty`-only reruns just that exhibit's JSON/HTML (the note-edit hot path). —
+    //   passes. Any other mark only says a write is due: that write rewrites all JSON and HTML. So a change
+    //   to an image's BYTES must mark its assets, or the folder keeps the old image until the next Save. —
     // Re-marking a slug for WRITING cancels any pending EXHIBIT removal of it (a remove-then-recreate in one
     // drain must not both write and delete the exhibit) — the inverse of markExhibitRemoved's dEx.delete.
     // dRemovedObj is not purged here: object ids are minted fresh (mintObjectId, ADR-0026), so a re-add never
-    // reuses a removed id. Load-bearing invariant even if ids were reused: any asset-writing re-add sets `reassets` for the
-    // exhibit (markAssetsDirty), so in a single drain site.ts PRUNES the file then RE-COPIES it in the same
-    // asset pass — the tree ends consistent; across drains each drain is self-consistent (ISSUES.md Issue 25
-    // row (e), docs/state/MIRROR.md: two concurrently-live objects can never share an asset name, so the
-    // prune-vs-skip-asset-pass dangling manifest is not-reachable). The invariant is therefore "an
-    // asset-writing re-add always marks reassets" — if that ever stops holding, purge dRemovedObj by
-    // matching (slug, assetName) against live objects here.
-    /** A note edit / exhibit-metadata edit — rewrite that exhibit's JSON/HTML only (no byte passes). */
+    // reuses a removed id, and a re-add marks the exhibit's assets, so the prune is followed by a new copy. A
+    // removed object's file can still be a remaining object's file; `writeToFolder` checks for that.
+    /** A note edit / exhibit-metadata edit — a write is due, with no byte passes. */
     markExhibitDirty(slug: string) { dEx.add(slug); dRemovedEx = dRemovedEx.filter((x) => x !== slug); },
     /** An object added / an asset changed — also rerun that exhibit's asset-copy + tiling byte passes. */
     markAssetsDirty(slug: string) { dEx.add(slug); dAssets.add(slug); dRemovedEx = dRemovedEx.filter((x) => x !== slug); },
