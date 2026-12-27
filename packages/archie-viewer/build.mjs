@@ -102,7 +102,7 @@ async function build(outdir) {
 async function buildSingleFile(outfile) {
   rmSync(dirname(outfile), { recursive: true, force: true });
   mkdirSync(dirname(outfile), { recursive: true });
-  await esbuild.build({
+  return esbuild.build({
     entryPoints: [join(__dirname, "src", "index.ts")],
     bundle: true,
     minify: true,
@@ -110,9 +110,29 @@ async function buildSingleFile(outfile) {
     splitting: false,
     platform: "browser",
     outfile,
+    metafile: true,
     logLevel: "info",
     plugins: [archieTokens], // same shared token layer as the ESM target — the shadow root needs the bytes inline
   });
+}
+
+// The packages that DRAW notes. The embed only reads, so none of their code may reach any output (ADR-0019:
+// no PixiJS, no `unsafe-eval`). `@render/mount` exports both the drawing mount and the read-only one from
+// one barrel, and only its `"sideEffects": false` lets the bundler drop the first. Without that flag the
+// embed carried ~157KB gz of drawing code, in the lazy reader chunk, and no size number showed it as wrong.
+//
+// Read from the metafile, not from the bundle text: our own strings name Annotorious CSS classes (`a9s-`),
+// so a text search finds matches in a correct bundle.
+const DRAWING_PACKAGE = /node_modules\/(@annotorious|@pixi|pixi[^/]*)\//;
+function drawingInputs(metafile) {
+  const found = new Set();
+  for (const output of Object.values(metafile.outputs)) {
+    for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
+      const match = bytesInOutput > 0 && DRAWING_PACKAGE.exec(input);
+      if (match) found.add(match[1]);
+    }
+  }
+  return [...found].sort();
 }
 
 // The EAGER closure: every chunk reachable from the entry through STATIC (`import-statement`) edges
@@ -183,15 +203,23 @@ if (CHECK) rmSync(outdir, { recursive: true, force: true });
 const singleOut = CHECK
   ? join(mkdtempSync(join(tmpdir(), "archie-viewer-single-check-")), "archie-viewer.single.js")
   : join(SINGLE_OUTDIR, "archie-viewer.single.js");
-await buildSingleFile(singleOut);
+const singleResult = await buildSingleFile(singleOut);
 const singleBytes = readFileSync(singleOut);
 const single = { singleFileRawKB: rawKB(singleBytes), singleFileGzKB: gzKB(singleBytes) };
 if (CHECK) rmSync(dirname(singleOut), { recursive: true, force: true });
 
 if (CHECK) {
+  let failed = false;
+  for (const [label, { metafile }] of [["embed", result], ["single-file", singleResult]]) {
+    const found = drawingInputs(metafile);
+    failed ||= found.length > 0;
+    console.log(found.length > 0
+      ? `FAIL ${label} carries drawing code: ${found.join(", ")} — is "sideEffects": false still in packages/render-mount/package.json?`
+      : `ok   ${label} carries no drawing code`);
+  }
   if (!existsSync(BASELINE)) {
     console.warn(`no baseline at ${BASELINE} — run \`node build.mjs --update\` once to set it`);
-    process.exit(0);
+    process.exit(failed ? 1 : 0);
   }
   const base = JSON.parse(readFileSync(BASELINE, "utf8"));
   // Both metrics ratchet on the same max(10%, 10KB) shape as scripts/bundle-size.mjs. eagerGzKB is
@@ -203,7 +231,6 @@ if (CHECK) {
     { label: "total (object open)", cur: m.totalGzKB, base: base.totalGzKB },
     { label: "single-file (offline)", cur: single.singleFileGzKB, base: base.singleFileGzKB },
   ];
-  let failed = false;
   for (const g of gates) {
     if (typeof g.base !== "number") {
       console.warn(`no baseline for ${g.label} — run \`node build.mjs --update\` once to record it`);

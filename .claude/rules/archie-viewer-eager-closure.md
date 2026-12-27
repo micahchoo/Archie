@@ -10,7 +10,8 @@ source: hand-written
 
 `src/index.ts` is the bundle entry (importing it registers `<archie-viewer>`). Anything it reaches
 through a **static** edge is downloaded and parsed by every host on page load. `reader.ts` is the only
-importer of `@render/mount` (OpenSeadragon + pixi, ~231KB gz), and `element.ts:357` defers it with
+importer of `@render/mount` (OpenSeadragon; it also carried pixi until `@render/mount` declared
+`"sideEffects": false`, and `--check` now fails if pixi or Annotorious returns), and `element.ts:357` defers it with
 `await import("./reader.js")`.
 
 **This broke once, silently, and shipped** (found 2026-07-24). Two static references defeated the whole
