@@ -122,6 +122,16 @@ describe("exhibit-session — open() baseline (session/annDir/storeReady land to
   });
 });
 
+it("an author's exhibit with an example's slug opens with its own notes only", async () => {
+  const dir = await makeDir();
+  h.openDir = async () => dir;
+  const example = () => { const seeded = new AnnotationSession(alice); seeded.createNote({ target: TARGET }); return seeded; };
+  const s = createExhibitSession(makeDeps({ seedFor: () => example }));
+  await s.open("boot", { slug: "sampler", resolveAssets: async () => {} });
+  expect(s.session.notes()).toEqual([]);
+  expect((await readAnnotationsReport(dir, "working")).log).toEqual([]);
+});
+
 describe("exhibit-session — open() is atomic: no reader ever observes a mixed triple", () => {
   it("mid-transition reads (across BOTH internal awaits) see only the OLD triple; the swap lands together once open() settles", async () => {
     const dirA = await makeDir();

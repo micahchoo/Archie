@@ -138,8 +138,8 @@ const rightsOf = (m: RightsFields): RightsFields =>
   });
 
 /** Is this persisted exhibit a bundled EXAMPLE (a Playground template, mx-6c5c48)? Bundled defaults
- *  carry `seedVersion`; "Keep a copy" strips it (App.svelte fork) — so presence is the cold signal
- *  available to a reader WITHOUT the Studio's runtime template set. */
+ *  carry `seedVersion`. "Keep a copy" strips it, and so does Studio's start when an example has become the
+ *  author's (library-boot.ts). An author's exhibit can have an example's slug, so never ask the slug. */
 export const isBundledExample = (ex: WorkingExhibitMeta): boolean => ex.seedVersion !== undefined;
 
 export interface WorkingToLibraryOptions {
@@ -148,9 +148,6 @@ export interface WorkingToLibraryOptions {
   /** Include bundled EXAMPLE exhibits (a populated demo publish). Default false — a template is a
    *  Playground, not the author's content. */
   includeTemplates?: boolean;
-  /** Override the template test (the Studio passes its live `templateSlugs` set, which can RELEASE
-   *  a reclaimed sunset slug back to the user). Default: `isBundledExample`. */
-  isTemplate?: (ex: WorkingExhibitMeta) => boolean;
 }
 
 // EXHAUSTIVENESS GUARD (Issue 21): workingToLibrary must account for every WORKING field. `seedVersion`
@@ -172,8 +169,7 @@ const _workingObjectCarry = {
 /** Map the persisted working structure to the publishable `Library` (the pure half of the Studio's
  *  `buildFullLibrary`, extracted so the Viewer's live source and the Studio cannot drift). */
 export function workingToLibrary(meta: WorkingLibraryMeta, opts: WorkingToLibraryOptions = {}): Library {
-  const isTemplate = opts.isTemplate ?? isBundledExample;
-  const source = opts.includeTemplates ? meta.exhibits : meta.exhibits.filter((ex) => !isTemplate(ex));
+  const source = opts.includeTemplates ? meta.exhibits : meta.exhibits.filter((ex) => !isBundledExample(ex));
   const title = meta.title ?? opts.fallbackTitle;
   return {
     id: asLibraryId("demo"),

@@ -44,7 +44,7 @@ export interface SafetyStateInputs {
   /** Mirror stage: why autosave to a bound folder has stopped (binding-store.svelte.ts `stopped`). */
   bindingStopped: FolderStop | null;
   /** True once ANY exhibit has left template/seed status — real, user-authored content exists (App.svelte's
-   *  `templateSlugs`, seeded from seed-data.ts' DEFAULT_EXHIBITS). Only consulted while unbound: an
+   *  `isTemplate`). Only consulted while unbound: an
    *  untouched seed library is never "Action needed" (CONTEXT.md — "never for untouched seed/template
    *  content"). Use `hasRealWorkIn` to compute this from `exhibits` + `isTemplate`. */
   hasRealWork: boolean;

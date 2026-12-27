@@ -40,7 +40,7 @@
   import {
     AnnotationSession, asClientId, encodeLinkRef, stripMarkdown, onEpochChange,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
-    tagsOf, commentTextOf, workingToLibrary, resolveLayoutType,
+    tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     READING_PALETTE,
     DZI_TILE_SIZE,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
@@ -274,11 +274,9 @@
   // Per-exhibit Playground/Project: a bundled EXAMPLE is a template —
   // opening it is a playground (banner, nothing saved); a USER-CREATED exhibit is a project (saved, no
   // banner). One role per exhibit, one path in/out. "Keep a copy" forks an example into a saved exhibit.
-  // $state: the boot reconcile may RELEASE a slug back to the user (a reclaimed sunset slug that
-  // carries user annotations stays a user exhibit — see onMount), and save()'s isTemplate gate
-  // must see that release.
-  let templateSlugs = $state(new Set(DEFAULT_EXHIBITS.map((d) => d.slug)));
-  const isTemplate = (slug: string) => templateSlugs.has(slug);
+  // The stored seedVersion says which one it is: an author's exhibit can have the slug of an example.
+  const exampleSlugs = $derived(new Set(lib.meta.exhibits.filter(isBundledExample).map((e) => e.slug)));
+  const isTemplate = (slug: string) => exampleSlugs.has(slug);
   // SafetyState's "Action needed" input, shared by the editor + overview header mounts (Archie-c76d): true
   // once any exhibit is real (non-template) work OR library-level meta has been authored (title/summary/
   // credit — decision (d); extended app-locally in hasRealWorkIn, no model fields added).
@@ -456,10 +454,7 @@
     await roleSettled; // before anything reads the store
     startupFailure = await bootLibrary({
       defaults: DEFAULT_EXHIBITS,
-      install: (meta, userOwned) => {
-        if (userOwned.size > 0) templateSlugs = new Set([...templateSlugs].filter((s) => !userOwned.has(s)));
-        lib.setMeta(meta); // set-only: persist stays conditional
-      },
+      install: (meta) => lib.setMeta(meta), // set-only: persist stays conditional
       persist: () => lib.persist(),
     });
     if (startupFailure !== null) {
@@ -1795,13 +1790,10 @@
   function buildFullLibrary(opts: { includeTemplates?: boolean } = {}): Library {
     // Exclude bundled EXAMPLE exhibits by default (opt in via
     // `includeTemplates`) — a template is a Playground example, not the author's content. The mapping
-    // itself is core's workingToLibrary (Q-3: one mapper with the Viewer's live source, no drift);
-    // the Studio passes its LIVE template set — a reclaimed sunset slug can be RELEASED back to the
-    // user (onMount reconcile), which seedVersion presence alone can't see.
+    // itself is core's workingToLibrary (Q-3: one mapper with the Viewer's live source, no drift).
     return workingToLibrary(lib.meta, {
       fallbackTitle: PROJECT_TITLE,
       ...(opts.includeTemplates !== undefined ? { includeTemplates: opts.includeTemplates } : {}),
-      isTemplate: (ex: ExhibitMeta) => isTemplate(ex.slug),
     });
   }
   // Load EVERY exhibit's annotation log for publish, keyed by exhibit id (publishLibrary's getLog):
