@@ -18,7 +18,7 @@ import { folderSinkSupported, pickFolderBinding } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
-import { readAssetBlob, readOriginalBytes, readThumbBytes, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists } from "./store.js";
+import { assertLibraryStays, readAssetBlob, readOriginalBytes, readThumbBytes, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists } from "./store.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
 import {
   DEFAULT_TIER, applyTier, assetMime, capsFor, projectLibraryForTier, resetTierFallbacks, selectorScaleOf, tierDecision, tierFallbackCount,
@@ -574,6 +574,7 @@ export function createPublishFlows(deps: PublishDeps) {
     const fs = new MemoryFilesystem();
     const run = await tierRun(tier, deps.buildFullLibrary());
     const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: (slug: string, name: string) => readOriginalBytes(slug, name) } : {}) });
+    await assertLibraryStays(); // before anything is sent
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
     if (incompleteCanvases.length > 0) console.warn(`Publish: ${incompleteCanvases.length} image object(s) publishing with no width/height (IIIF Pres 3 §5.3)`, incompleteCanvases);
     if (missingAssets.length > 0) console.warn(`Publish: ${missingAssets.length} imported image(s) have no stored bytes — they publish as broken references`, missingAssets);
@@ -663,6 +664,7 @@ export function createPublishFlows(deps: PublishDeps) {
     const logs = await deps.loadAllLogs();
     const run = await tierRun(tier, libraryForZip(slugs));
     const result = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { ...publishOpts(run), ...extra(run.library) });
+    await assertLibraryStays(); // or images, notes and section history may be missing from it
     warnTier(run.rescaled, result.unscaledSelectors);
     return { ...result, tierFallbackReasons: run.tierFallbackReasons(), failedSteps: run.failedSteps() };
   }

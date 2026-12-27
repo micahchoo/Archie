@@ -1,7 +1,7 @@
 // What a start reads from the working store, and what it may change there. App.svelte settles the tab's
 // role first (writer-lock.svelte.ts). Only the writing tab migrates, replaces stale examples or stores
 // the defaults: another tab may be writing, and a second writer would undo its work.
-import { isBundledExample, NotAnArchieLibraryError } from "@render/core";
+import { isBundledExample, LostLibraryError, NotAnArchieLibraryError } from "@render/core";
 import { parkedLibrary } from "./parked-library.js";
 import { mayPersist } from "./save-queue.svelte.js";
 import { clearExhibitAnnotations, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
@@ -30,7 +30,7 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null>
   try {
     await migrateResidentStoreIds(undefined, !mayPersist());
   } catch (e) {
-    if (e instanceof NotAnArchieLibraryError) return e.message; // a newer Archie stored it
+    if (e instanceof NotAnArchieLibraryError || e instanceof LostLibraryError) return e.message; // a newer Archie stored it, or it cannot be found
     // Without the role: another tab took it in the middle. It runs the migration again; this one only reads.
     if (mayPersist()) {
       console.error("[migrate] object-id migration failed — refusing to boot the session", e);
@@ -41,6 +41,7 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null>
   try {
     meta = await loadLibraryMeta();
   } catch (e) {
+    if (e instanceof LostLibraryError) return e.message;
     console.error("[store] library.json could not be read — refusing to boot the session", e);
     return "Couldn't read your library, so Archie hasn't opened it. Nothing was changed. Reload to try again."; // booting on defaults would persist them over a library that is still there
   }

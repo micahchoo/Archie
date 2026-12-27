@@ -23,6 +23,7 @@ vi.mock("@render/core", async (original) => ({
 vi.mock("./store.js", async (original) => ({
   ...(await original<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null,
+  assertLibraryStays: async () => {},
   readAssetBlob: async (_slug: string, name: string) => {
     const held = h.heldRead;
     h.heldRead = null;

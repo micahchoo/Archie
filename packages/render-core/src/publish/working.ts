@@ -22,7 +22,7 @@ import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
 import type { Exhibit, AObject } from "../model/model.js";
 import type { CarryDisposition } from "../model/carry.js";
-import { openLibraryDir } from "./library-dir.js";
+import { assertNoLibraryYet, openLibraryDir } from "./library-dir.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 
 /** The Studio's working-store root directory name (one project per origin in v1). */
@@ -306,12 +306,15 @@ export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryO
   let projectDir: FsDirectory;
   let store: string | null;
   let meta: WorkingLibraryMeta;
+  let project: FsDirectory | null = null;
   try {
-    ({ dir: projectDir, store } = await openLibraryDir(await (await fs.root()).getDirectory(WORKING_PROJECT)));
+    project = await (await fs.root()).getDirectory(WORKING_PROJECT);
+    ({ dir: projectDir, store } = await openLibraryDir(project));
     const file = await projectDir.getFile("library.json");
     meta = JSON.parse(new TextDecoder().decode(await file.readable())) as WorkingLibraryMeta;
   } catch (error) {
     if (!isNotFound(error)) throw error;
+    if (project) await assertNoLibraryYet(project);
     return null; // no working store here (first run / different browser / cross-origin)
   }
   const library = workingToLibrary(meta, opts);

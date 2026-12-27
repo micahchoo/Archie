@@ -3,11 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AnnotationSession, MemoryFilesystem, appendNewSection, asClientId, asExhibitId, asLibraryId, asObjectId, collectFiles, copyTree,
-  loadLibrary, loadWorkingLibrary, publishLibrary, readStructureReport, sectionKey, writeStructure,
+  loadLibrary, loadWorkingLibrary, pointToLibrary, publishLibrary, workingToLibrary, readStructureReport, sectionKey, writeStructure,
   type Filesystem, type FsDirectory, type Library, type SectionLog,
 } from "@render/core";
 import { createIngestFlows } from "./ingest-flows.js";
 import { replaceCtx } from "./fake-ingest-context.js";
+import { publishDeps } from "./fake-publish-deps.js";
+import { createPublishFlows } from "./publish-flows.svelte.js";
 import { bootLibrary } from "./library-boot.js";
 import { removeOldLibraries } from "./library-swap.js";
 import { forgetLibraryForTests } from "./open-library.js";
@@ -115,7 +117,8 @@ beforeEach(() => {
   newPage();
   for (const level of ["warn", "info", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+// The clean-up after a replace runs on its own. It must end in the page of its own test.
+afterEach(async () => { on = () => {}; await settled(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe.each([
   ["a library in the first layout", async () => { await storeOld(); }],
@@ -203,13 +206,122 @@ it("a start puts nothing over a library whose directory is missing or whose mark
   const marker = await project.getFile("id-scheme.json"), good = await marker.readable();
   const fill = async (data: string | ArrayBuffer) => { const w = await marker.writable(); await w.write(data); await w.close(); };
   await fill("{ damaged");
-  expect(await start()).toMatch(/reload/i);
+  expect(await start()).toMatch(/still there/);
   await fill(good);
   expect(await start()).toBeNull();
   await project.remove(store!);
   expect(await start()).toMatch(/reload/i);
   expect(await libraries()).toEqual([]);
 });
+
+describe("the file that names the library is lost after a change", () => {
+  const projectDir = async () => (await disk.root()).getDirectory(PROJECT);
+  const put = async (dir: FsDirectory, name: string, text: string) => { const w = await (await dir.getFile(name, { create: true })).writable(); await w.write(text); await w.close(); };
+  const start = async () => {
+    newPage();
+    const persist = vi.fn(async () => { await saveLibraryMeta(OLD); });
+    const said = await bootLibrary({ defaults: [], install: () => {}, persist });
+    await removeOldLibraries().catch(() => {}); // App does not come here after a refusal; it must be safe alone too
+    return { said, stored: persist.mock.calls.length };
+  };
+
+  it.each([
+    ["absent", (dir: FsDirectory) => dir.remove("id-scheme.json")],
+    ["empty", (dir: FsDirectory) => put(dir, "id-scheme.json", "")],
+    ["damaged", (dir: FsDirectory) => put(dir, "id-scheme.json", "{ torn")],
+    ["one from before the change", (dir: FsDirectory) => put(dir, "id-scheme.json", `{"idScheme":2}`)],
+  ])("%s: two starts say that the work is there, and all of it is", async (_name, lose) => {
+    await storeOld();
+    await openLibrary(await savedLibrary()).done;
+    await settled();
+    const whole = await restart();
+    const dir = await projectDir(), marker = new TextDecoder().decode(await (await dir.getFile("id-scheme.json")).readable());
+    await lose(dir);
+    const files = await collectFiles(dir);
+    for (let i = 0; i < 2; i++) expect(await start()).toEqual({ said: expect.stringMatching(/still there/), stored: 0 });
+    expect(await collectFiles(dir)).toEqual(files);
+    await expect(loadWorkingLibrary(disk)).rejects.toThrow(/still there/); // the Viewer
+    await put(dir, "id-scheme.json", marker);
+    expect(await restart()).toEqual(whole);
+  });
+
+  it("the clean-up removes nothing while the named library is not whole", async () => {
+    await storeOld();
+    const dir = await projectDir();
+    await put(await dir.getDirectory("lib-other", { create: true }), "library.json", "{}");
+    await dir.remove("library.json");
+    const files = await collectFiles(dir);
+    await removeOldLibraries();
+    expect(await collectFiles(dir)).toEqual(files);
+  });
+
+  it("a start that finds no whole library does not say that the work is there", async () => {
+    await storeOld();
+    const dir = await projectDir();
+    await dir.getDirectory("lib-gutted", { create: true });
+    await pointToLibrary(dir, "lib-gutted");
+    const { said, stored } = await start();
+    expect({ said, stored }).toEqual({ said: expect.stringMatching(/can't find your library.*nothing was changed/i), stored: 0 });
+    expect(said).not.toMatch(/still there/);
+  });
+
+  it("a first start with an unfinished copy beside it is still a first start", async () => {
+    await (await (await (await disk.root()).getDirectory(PROJECT, { create: true })).getDirectory("lib-part", { create: true })).getDirectory("exhibits", { create: true });
+    expect(await start()).toEqual({ said: null, stored: 1 });
+    expect(await libraries()).toEqual(["library.json"]);
+  });
+});
+
+it("an export of a library that another tab replaces is whole, or fails: at every read in turn", async () => {
+  await storeOld();
+  await openLibrary(await savedLibrary()).done; // a library in its own directory; the first layout is the second round
+  await settled();
+  const second = new MemoryFilesystem();
+  await copyTree(disk, second);
+  for (const layout of ["first", "own directory"] as const) {
+    const make = async () => { if (layout === "first") { disk = new MemoryFilesystem(); newPage(); await storeOld(); } else { disk = new MemoryFilesystem(); await copyTree(second, disk); newPage(); } };
+    let at = -1, reads = 0;
+    /** What the other tab does to the disk: its marker first, then it removes the old library. */
+    const replace = async () => {
+      const dir = await (await disk.root()).getDirectory(PROJECT);
+      const names: string[] = [];
+      for await (const e of dir.entries()) names.push(e.name);
+      await pointToLibrary(dir, "lib-theirs");
+      const theirs = await (await dir.getDirectory("lib-theirs", { create: true })).getFile("library.json", { create: true });
+      const w = await theirs.writable(); await w.write("{}"); await w.close();
+      for (const name of names) if (name !== "id-scheme.json") await dir.remove(name);
+    };
+    const hook = async () => { if (reads++ === at) await replace(); };
+    const spy = (dir: FsDirectory): FsDirectory => ({
+      getDirectory: async (n, o) => { await hook(); return spy(await dir.getDirectory(n, o)); },
+      getFile: async (n, o) => { await hook(); const f = await dir.getFile(n, o); return { readable: async () => { await hook(); return f.readable(); }, getFile: async () => { await hook(); return f.getFile(); }, size: () => f.size(), writable: () => f.writable() }; },
+      remove: (n) => dir.remove(n),
+      entries: () => (async function* () { await hook(); yield* dir.entries(); })(),
+    });
+    const run = async () => {
+      await make();
+      const meta = (await loadLibraryMeta())!;
+      stubStore({ root: async () => spy(await disk.root()) });
+      reads = 0;
+      const out = new MemoryFilesystem();
+      await createPublishFlows(publishDeps(() => workingToLibrary(meta), {
+        loadAllLogs: async () => Object.fromEntries(await Promise.all(meta.exhibits.map(async (e) => [e.id, (await AnnotationSession.load((await openExhibitAnnotationsDir(e.slug))!, alice)).entries]))),
+      })).writeToFolder(out);
+      return Object.keys(await collectFiles(await out.root())).filter((p) => !p.endsWith("archie.json")).sort();
+    };
+    const whole = await run();
+    const total = reads;
+    expect(whole.filter((p) => p.includes("/assets/")).length).toBeGreaterThan(1);
+    expect(whole.filter((p) => p.includes("/structure/history/s1.json")).length).toBeGreaterThan(1);
+    let failed = 0;
+    for (at = 0; at < total; at++) {
+      const got = await run().catch((e: unknown) => { failed++; return e; });
+      if (Array.isArray(got)) expect(got, `${layout}: replaced at read ${at} of ${total}`).toEqual(whole);
+      else expect(String(got), `${layout}: ${at}`).toMatch(/different library|no such|missing/i);
+    }
+    expect(failed).toBe(total); // a replace before the last look is always seen
+  }
+}, 60_000);
 
 it("notes that were parked for the old library do not reach the new one when the page dies right after the change", async () => {
   await storeOld();
@@ -280,12 +392,11 @@ it("the Viewer's live source follows the change", async () => {
 it("a tab that still shows the old library reads nothing of the new one", async () => {
   await storeOld();
   setWriterGate(() => false); // this tab only reads; the other tab replaces the library
-  const { pointToLibrary } = await import("@render/core");
   const project = await (await disk.root()).getDirectory(PROJECT);
   await project.getDirectory("lib-other", { create: true });
   await pointToLibrary(project, "lib-other");
   await expect(openExhibitAnnotationsDir("shared")).rejects.toThrow(/different library/);
-  await expect(readAssetBlob("shared", "m.png")).rejects.toThrow(/different library/);
+  expect(await (await readAssetBlob("shared", "m.png"))!.text()).toBe("old shared"); // its own, while that is still there
   setWriterGate(null); // and nothing that it writes later lands there
   await expect(saveLibraryMeta(OLD)).rejects.toThrow(/different library/);
 });

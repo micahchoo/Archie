@@ -14,6 +14,7 @@
 // source reads the same format via loadWorkingLibrary). Re-exported under their original Studio
 // names so import sites stay stable; this module remains the WRITER of the layout.
 import {
+  assertNoLibraryYet,
   isNotFound,
   migrateLibraryObjectIds,
   type Filesystem,
@@ -31,13 +32,14 @@ import { unparkNotes } from "./parked-notes.js";
 import { assertMayPersist } from "./save-queue.svelte.js";
 // Archie-623e Phase 2 — the flip. The resident store is a native folder on desktop, OPFS on web; every
 // opener below routes through this ONE accessor instead of opening OPFS directly (web byte-identical).
-import { residentRootFs, residentProjectDir, residentProjectAtRoot, residentExternallyChanged, restampResident } from "./resident-store.js";
+import { residentRootFs, residentProjectDir, residentStoreRoot, residentProjectAtRoot, residentExternallyChanged, restampResident } from "./resident-store.js";
 
 const SAMPLE_SLUG = "sample";
 
 /** The stable identity of Studio's single OPFS working library — the fixed path all tabs of this origin
  *  share. Used as the cross-tab single-writer lock name (ISSUES.md Issue 22 / docs/state/TABS.md). */
 export const WORKING_STORE_ID = PROJECT;
+export { assertLibraryStays } from "./resident-store.js";
 
 /**
  * ADR-0026 object-id migration at the resident-store boundary (Archie-8439 — trigger 1 studio-open,
@@ -121,7 +123,7 @@ export async function openExhibitStructureDir(slug: string): Promise<FsDirectory
  * empty structure/ dir just because the library was published.
  */
 export async function openExhibitStructureDirIfExists(slug: string): Promise<FsDirectory | null> {
-  const project = await residentProjectDir();
+  const project = await residentProjectDir(false);
   // A folder save deletes the folder's history when this says null, so null must mean "looked, and found none".
   if (!project) throw new Error("this browser has no storage to read section history from");
   try {
@@ -164,6 +166,10 @@ export async function loadLibraryMeta(): Promise<LibraryMeta | null> {
   if (!project) return null;
   const text = await readLibraryText(project); // unreadable throws: null would let boot persist the defaults over it
   libraryIsStored(text);
+  if (!text) {
+    const root = await residentStoreRoot();
+    if (root) await assertNoLibraryYet(root);
+  }
   if (text === null) return null; // absent — first run
   try {
     return JSON.parse(text) as LibraryMeta;
@@ -235,7 +241,7 @@ const PENDING_FILE = "pending-notes.json";
 
 /** Read every exhibit's pending notes (slug → list). Empty map on first run / OPFS-unsupported. */
 export async function loadPendingNotes(): Promise<Record<string, PendingNote[]>> {
-  const project = await residentProjectDir();
+  const project = await residentProjectDir(false);
   if (!project) return {};
   let bytes: ArrayBuffer;
   try {

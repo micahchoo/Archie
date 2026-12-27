@@ -23,7 +23,7 @@ import { isTauri, defaultLibraryRoot, makeTauriFilesystem } from "./tauri-fs.js"
 import { PROJECT, type OpfsRoot } from "./opfs-project.js";
 import { migrateOpfsToFolder } from "./opfs-to-folder.js";
 import { createGenerationGuard } from "./generation-guard.js";
-import { assertSameLibrary } from "./open-library.js";
+import { assertSameLibrary, libraryIsKnown, openLibraryId } from "./open-library.js";
 import { writerDir } from "./writer-only-fs.js";
 
 /** The OPFS root as a Filesystem, or null where OPFS is unavailable (non-browser/headless). */
@@ -127,17 +127,37 @@ export async function residentStoreRoot(create = true): Promise<FsDirectory | nu
   return residentProjectAtRoot() ? root : root.getDirectory(PROJECT, { create });
 }
 
+let kept: { store: string; dir: FsDirectory } | null = null;
+
 /**
  * The directory of the library that this page has open, which both store.ts and asset-store.ts author into:
- * the store root, or the directory in it that a replace made (@render/core library-dir.ts). Asked at every
- * use, and it throws when another tab has opened another library since. Null as for `residentStoreRoot`.
+ * the store root, or the directory in it that a replace made (@render/core library-dir.ts). Null as for
+ * `residentStoreRoot`.
+ *
+ * With `create`, for a write, it looks at the marker first, and throws when another tab has opened another
+ * library since. Without, it does not look again: an export reads each image through here, and a look costs
+ * two trips to the store. The old library may then be gone while it is read, so what must be complete calls
+ * `assertLibraryStays` after its last read.
  */
 export async function residentProjectDir(create = true): Promise<FsDirectory | null> {
+  if (!create && libraryIsKnown()) {
+    const id = openLibraryId();
+    if (id === null) return residentStoreRoot(false);
+    if (kept?.store === id) return kept.dir;
+  }
   const root = await residentStoreRoot(create);
   if (!root) return null;
   const { dir, store } = await openLibraryDir(root);
   assertSameLibrary(store);
+  kept = store === null ? null : { store, dir };
   return dir;
+}
+
+/** Throws when another library is stored now. The change comes before the old library is removed, so when
+ *  this passes, everything that was read before it was there to be read. */
+export async function assertLibraryStays(): Promise<void> {
+  const root = await residentStoreRoot();
+  if (root) assertSameLibrary((await openLibraryDir(root)).store);
 }
 
 /**

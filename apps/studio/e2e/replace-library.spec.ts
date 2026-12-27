@@ -212,6 +212,43 @@ test("a reload in the middle of opening a library shows the old one, whole; the 
   expect(image).toBeGreaterThan(0);
 });
 
+test("the first screen does not wait for the removal of an old library, and that begins only after it", async ({ page }) => {
+  await page.goto("/studio/");
+  await started(page);
+  await page.evaluate(async () => {
+    const project = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
+    await project.getDirectoryHandle("lib-unfinished", { create: true });
+  });
+  await page.addInitScript(() => {
+    FileSystemDirectoryHandle.prototype.removeEntry = function (name: string) {
+      (window as any).__removing = { name, opening: document.body.innerText.includes("Opening the library") };
+      return new Promise(() => {}); // it never ends
+    };
+  });
+  await page.reload();
+  await libraryShown(page);
+  await expect.poll(() => page.evaluate(() => (window as any).__removing)).toEqual({ name: "lib-unfinished", opening: false });
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await expect(page.getByText("Start empty", { exact: true })).toBeVisible();
+});
+
+test("the start says that the work is still there when the file that names the library is lost", async ({ page }) => {
+  await page.goto("/studio/boot-error.js"); // Studio's origin and storage, none of its code
+  await page.evaluate(async () => {
+    const project = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project", { create: true });
+    const w = await (await (await project.getDirectoryHandle("lib-mine", { create: true })).getFileHandle("library.json", { create: true })).createWritable();
+    await w.write('{"title":"My own library","exhibits":[]}');
+    await w.close();
+  });
+  await page.goto("/studio/");
+  await expect(page.getByRole("alert")).toContainText('Your work is still there (in "lib-mine")');
+  expect(await page.evaluate(async () => {
+    const names: string[] = [];
+    for await (const name of (await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project") as any).keys()) names.push(name);
+    return names;
+  })).toEqual(["lib-mine"]);
+});
+
 test("a read-only tab starts again when the other tab opens another library", async ({ page, context }) => {
   await twoLibraries(page, "folder");
   const reader = await context.newPage();
