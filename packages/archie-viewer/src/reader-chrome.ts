@@ -86,6 +86,15 @@ export function positionLabel(index: number, total: number, unit: string): strin
   return `${unit} ${index + 1} of ${total}`;
 }
 
+/** Bring a row into the visible part of the pane, above the bar stuck to its foot; of a row that is taller,
+ *  the top. Not `scrollIntoView`: that scrolls every ancestor too, and the outermost one is the host's page. */
+export function revealRow(pane: HTMLElement, bar: HTMLElement, row: HTMLElement): void {
+  const at = row.getBoundingClientRect(), view = pane.getBoundingClientRect();
+  const up = at.top - view.top, down = at.bottom - Math.min(view.bottom, bar.getBoundingClientRect().top);
+  if (up < 0) pane.scrollTop += up;
+  else if (down > 0) pane.scrollTop += Math.min(up, down);
+}
+
 /** The list row's preview: the note's first plain-text content, capped. Mirrors the shell's
  *  `stripMarkdown(commentOf(it))` card preview — the SAME render-core strip the overlay's accessible
  *  name uses (reader.ts labelFromAnnotations), so a row and its mark announce the same words. */
@@ -525,16 +534,10 @@ export function mountReaderChrome(
       legend.append(p);
     }
     dock.append(legend);
+    // The row of Readings scrolls sideways, and a new one starts at its left end.
+    const on = opts_.querySelector('[aria-checked="true"]');
+    if (on) opts_.scrollLeft += Math.max(0, on.getBoundingClientRect().right - opts_.getBoundingClientRect().right);
   }
-
-  /** Bring a row into the visible part of the list: inside the pane, and above the bar stuck to its foot.
-   *  Not `scrollIntoView`: that scrolls every ancestor too, and the outermost one is the host's page. */
-  const reveal = (row: HTMLElement): void => {
-    const at = row.getBoundingClientRect(), view = aside.getBoundingClientRect();
-    const foot = Math.min(view.bottom, nav.getBoundingClientRect().top);
-    if (at.top < view.top) aside.scrollTop += at.top - view.top;
-    else if (at.bottom > foot) aside.scrollTop += at.bottom - foot;
-  };
 
   return {
     setSelected(id: string | null): void {
@@ -545,7 +548,7 @@ export function mountReaderChrome(
         row?.setAttribute("aria-current", "true");
         // A mark clicked on the canvas must find its row even when the list has scrolled past it —
         // otherwise the index answers "where am I" only in one direction.
-        if (row) reveal(row);
+        if (row) revealRow(aside, nav, row);
       }
     },
     destroy(): void {

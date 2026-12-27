@@ -16,7 +16,7 @@
 
 import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
 import { renderMarkdown, type PortableExhibit } from "@render/core";
-import { injectStyle, positionLabel } from "./reader-chrome.js";
+import { injectStyle, positionLabel, revealRow } from "./reader-chrome.js";
 
 export interface NarrativeOptions {
   resources?: ResourcePolicy;
@@ -145,6 +145,8 @@ export function mountNarrative(aside: HTMLElement, opts: NarrativeOptions): Narr
   }
   pane.append(foot);
   aside.append(pane);
+  const current = list.children[index];
+  if (current) revealRow(aside, foot, current as HTMLElement);
 
   return {
     destroy(): void {
