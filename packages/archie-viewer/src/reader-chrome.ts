@@ -170,7 +170,7 @@ export interface ReaderChromeOptions {
   onreading(id: string | null): void;
   onstep(objectId: string): void;
   onoverview(): void;
-  /** Resolve a search hit to its object, Reading and note, including hits on the current object. */
+  /** Go to a search hit: its object, its Reading and the note. It can be on the current object. */
   onfind(objectId: string, noteId: string): void;
 }
 
@@ -315,6 +315,7 @@ export function mountReaderChrome(
   pane.append(listHost);
 
   let rows = new Map<string, HTMLButtonElement>();
+  let selected: string | null = null;
 
   /** Build one row. `where` names the object when the row is a search hit from elsewhere. */
   const rowFor = (id: string, preview: string, where: string | null, onclick: () => void): HTMLLIElement => {
@@ -344,6 +345,7 @@ export function mountReaderChrome(
     const colour = colourById[id];
     if (colour) btn.style.borderLeftColor = colour;
     btn.addEventListener("click", onclick);
+    if (id === selected) btn.setAttribute("aria-current", "true"); // a search does not close the open note
     rows.set(id, btn);
     li.append(btn);
     return li;
@@ -390,7 +392,7 @@ export function mountReaderChrome(
     list.setAttribute("aria-label", "Search results");
     for (const h of hits) {
       list.append(rowFor(h.id, h.preview, h.objectLabel, () => {
-        // Same-object hits can belong to an inactive Reading; every hit needs complete arrival resolution.
+        // A hit on this object can belong to an inactive Reading, which only the caller can turn on.
         opts.onfind(h.objectId, h.id);
       }));
     }
@@ -532,7 +534,6 @@ export function mountReaderChrome(
     else if (at.bottom > foot) aside.scrollTop += at.bottom - foot;
   };
 
-  let selected: string | null = null;
   return {
     setSelected(id: string | null): void {
       if (selected !== null) rows.get(selected)?.removeAttribute("aria-current");
