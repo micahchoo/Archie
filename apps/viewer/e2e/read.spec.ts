@@ -55,6 +55,31 @@ test.describe("the read surface", () => {
     ).toBe(true);
   });
 
+  test("choosing a reading does not download the ornate display font", async ({ page }) => {
+    // The (i) beside the reading chips was the only text here set in Vinque Antique bold italic, so one
+    // letter cost a 724 kB font file.
+    const fonts: string[] = [];
+    page.on("request", (r) => { if (r.resourceType() === "font") fonts.push(r.url()); });
+
+    await goOffline(page);
+    await page.goto("./#/voynich");
+    await page.locator("button.object").first().click();
+    await page.locator('.legend .opt[role="radio"]').nth(1).click(); // [0] is "General notes"
+
+    const info = page.getByRole("button", { name: "About this reading", exact: true });
+    await expect(info).toBeVisible();
+    // Layout is what starts a font load, so let the button paint before asking whether loads are done:
+    // `fonts.ready` is already resolved if nothing has asked for a font yet.
+    await page.evaluate(async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      await document.fonts.ready;
+    });
+
+    // The recorder works: the UI font did load.
+    expect(fonts.filter((u) => u.includes("LARAZ-Regular"))).not.toEqual([]);
+    expect(fonts.filter((u) => u.includes("VinqueAntique"))).toEqual([]);
+  });
+
   test.describe("the filmstrip is one stop, not N (V27/V28)", () => {
     test.beforeEach(async ({ page }) => {
       await goOffline(page);
