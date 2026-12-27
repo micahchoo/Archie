@@ -829,6 +829,7 @@
     if (!s || !vs.OBJECTS.some((o) => o.id === s.objectId)) return;
     editingObjectId = null;
     vs.view = "editor";
+    showNarrative();
     navigateToSection(sectionId);
   }
   // STATE → URL. Runs after any SETTLED place change and pushes a NEW history entry (ADR-0024 #3 — including
@@ -962,6 +963,12 @@
   // count and expands to reveal the existing create-row + NarrativeEditor. Component state only, never routed
   // to the URL (ADR-0024 #6 — a panel's open/closed is not a place).
   let narrativeOpen = $state(false);
+  // For the two overview controls that ask for the narrative by name. Opening a media item leaves the row
+  // folded. A hidden sidebar comes back until the next reload; the stored preference does not change.
+  function showNarrative() {
+    narrativeOpen = true;
+    asideCollapsed = false;
+  }
 
   // Resizable / collapsible sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE
   // of the responsive clamp() default (null ⇒ default); persisted per the archie.*.v1 metadata idiom
@@ -2115,7 +2122,7 @@
       canWrite={canWriteNow}
       ingest={ingestActivity}
       onimportdismiss={() => (importNote = null)}
-      onstartnarrative={() => openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId)}
+      onstartnarrative={() => { openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId); showNarrative(); }}
       rights={rightsOf(vs.currentExhibit)}
       onrights={setExhibitRights}
       onmetadata={(metadata) => lib.patchExhibit(vs.currentSlug, { metadata })}
