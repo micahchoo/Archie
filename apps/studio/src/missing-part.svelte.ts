@@ -18,16 +18,23 @@ export function watchForMissingParts(): void {
   window.addEventListener("vite:preloadError", () => { missing = true; });
 }
 
-/** Reload, if nothing is lost by it. Otherwise stay, and return the reason to show.
- *  The page is asked for first, so that an edit made during that wait is still stored. */
-export async function reloadSafely(store: () => Promise<string | null>): Promise<string | null> {
+/** Ask for the page. Null when it answers; otherwise the reason to show. Offline, a reload loses Studio. */
+export async function whyNoReload(): Promise<string | null> {
   try {
     const page = await fetch(location.href, { cache: "reload", signal: AbortSignal.timeout(15_000) });
     if (!page.ok) throw new Error(`HTTP ${page.status}`);
+    return null;
   } catch (e) {
     console.error("The page could not be fetched, so Studio did not reload:", e);
     return "Archie can't be reached, so it didn't reload. Check your connection, then try again.";
   }
+}
+
+/** Reload, if nothing is lost by it. Otherwise stay, and return the reason to show.
+ *  The page is asked for first, so that an edit made during that wait is still stored. */
+export async function reloadSafely(store: () => Promise<string | null>): Promise<string | null> {
+  const unreachable = await whyNoReload();
+  if (unreachable !== null) return unreachable;
   const unsaved = await store();
   if (unsaved !== null) return `Archie didn't reload. ${unsaved}`;
   location.reload();

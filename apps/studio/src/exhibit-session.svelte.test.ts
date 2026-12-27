@@ -369,6 +369,9 @@ describe("parkPending — the page may be closing", () => {
     setWriterGate(() => false);
     c.s.parkPending();
     expect(hasParkedNotes("A")).toBe(false);
+    c.s.cancelPendingSave();
+    c.s.parkUnstored(); // the tab is about to take the role: now its notes are wanted
+    expect(hasParkedNotes("A")).toBe(true);
   });
 
   it("parks under the exhibit the edit belongs to, also while another one is opening", async () => {

@@ -2,23 +2,22 @@
 // two Studio tabs on the same library interleave writes over the same files — last-writer-wins, silent.
 // The browser ships the primitive to stop this: navigator.locks. The FIRST tab to open the library takes
 // an EXCLUSIVE Web Lock held for the tab's lifetime and becomes the WRITER; a second tab that can't get
-// the lock is a READER (read-only) until it explicitly TAKES OVER (steals the lock) or the writer closes
-// (the reader auto-promotes). Every persist routes through the save-queue, which consults `canWrite` — so
-// a reader tab physically cannot overwrite the writer's edits.
+// the lock is a READER (read-only). The store itself asks `canWrite` at every write (resident-store.ts), so a
+// reader tab cannot overwrite the writer's edits.
+//
+// A reader never becomes the writer in place: what it shows is from its own start, and its first save would
+// put that old copy over the writer's work. It RELOADS, and the new page claims the role with `steal` before
+// it reads the store. App does that when a person takes over, and when the writer closes (`onPromoted`).
 //
 // Where navigator.locks is absent (an older WebKitGTK / Tauri webview), a BroadcastChannel claim protocol
 // stands in: a newcomer asks "who holds it?"; a live holder answers, so the newcomer is a reader; the
-// holder heartbeats and, on close, says "bye". An existing reader is NOT auto-promoted here: it must take
-// over or reload. Same read-only/take-over shape, weaker guarantee (a lost heartbeat window), but far
+// holder heartbeats and, on close, says "bye". An existing reader is NOT told here when the writer closes: it
+// must take over or reload. Same read-only/take-over shape, weaker guarantee (a lost heartbeat window), but far
 // better than no coordination.
 //
 // A `.svelte.ts` rune module: the $state container is never reassigned, so `canWrite` reads live across
 // modules (cf. save-queue.svelte.ts). The lock providers are injected so the logic is headless-testable.
 
-// The one downward dependency (writer-lock → save-queue, acyclic — the queue never imports this module;
-// its gate is injected by App): becoming the writer must clear a lingering read-only refusal, or the
-// header shows a stale "⚠ Retry save" until the next write (UX-CRITIQUE O2 follow-up).
-import { clearReadOnlyRefusal } from "./save-queue.svelte.js";
 import { safeGet } from "./persisted.js";
 
 /** The subset of the Web Locks API this module uses (injected so tests can supply a fake or the real one). */
@@ -37,6 +36,10 @@ export interface WriterLockOptions {
   makeChannel?: (name: string) => BroadcastChannelLike | null;
   /** Heartbeat interval for the fallback, ms. Small in tests. */
   fallbackIntervalMs?: number;
+  /** The writer closed and this reader is next. It holds the lock and still may not write: reload it. */
+  onPromoted?: () => void;
+  /** This tab was the writer and another tab took the role. */
+  onDemoted?: () => void;
 }
 
 /** The BroadcastChannel surface the fallback needs (injectable for tests). */
@@ -85,23 +88,30 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
   const s = $state<{
     canWrite: boolean;
     otherTabActive: boolean;
+    promoted: boolean;
     usingFallback: boolean;
     otherName: string | null;
   }>({
     canWrite: false, // this tab may persist
-    otherTabActive: false, // another tab holds the writer role
+    otherTabActive: false, // another tab holds the writer role, or this one only shows its old copy
+    promoted: false, // a reader that holds the lock and waits for its reload
     usingFallback: false, // true when coordinating via BroadcastChannel (no Web Locks)
     otherName: null, // display name of the tab holding the writer role; null = unknown/anonymous
   });
 
   // — Web Locks path state —
   let releaseHeld: (() => void) | null = null; // resolves the held-promise → frees our lock
-  let readerWatch: AbortController | null = null; // the queued blocking request that auto-promotes a reader
+  let readerWatch: AbortController | null = null; // the queued blocking request that promotes a reader
 
-  function becomeWriter() { s.canWrite = true; s.otherTabActive = false; s.otherName = null; clearReadOnlyRefusal(); startPresenceHeartbeat(); }
-  function becomeReader() { s.canWrite = false; s.otherTabActive = true; stopPresenceHeartbeat(); }
+  function becomeWriter() { s.canWrite = true; s.otherTabActive = false; s.otherName = null; startPresenceHeartbeat(); }
+  function becomeReader() {
+    const wrote = s.canWrite;
+    s.canWrite = false; s.otherTabActive = true; s.promoted = false;
+    stopPresenceHeartbeat();
+    if (wrote) opts.onDemoted?.();
+  }
   /** Flip to read-only AND queue for the writer's release, so if the current writer later closes this
-   *  tab auto-promotes to writer (only one tab left → it should be able to save). */
+   *  tab is promoted (only one tab left → it should be able to save). */
   function demoteToReader() { becomeReader(); watchForRelease(); }
 
   /** Hold the lock (options decide ifAvailable / steal / queued). The returned promise resolves TRUE the
@@ -128,12 +138,12 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
     return acq;
   }
 
-  /** Reader auto-promotion: queue a blocking exclusive request; when the writer releases/closes, we get
-   *  the lock and become the writer. Aborted on take-over (we steal instead) or release. */
+  /** Reader promotion: queue a blocking exclusive request; when the writer releases/closes, we get the
+   *  lock, so that no other tab starts to write before this one has reloaded. Aborted on release. */
   function watchForRelease() {
     readerWatch?.abort();
     readerWatch = new AbortController();
-    void requestHold({ signal: readerWatch.signal }, becomeWriter, demoteToReader);
+    void requestHold({ signal: readerWatch.signal }, () => { s.promoted = true; opts.onPromoted?.(); }, demoteToReader);
   }
 
   // — BroadcastChannel fallback path —
@@ -162,9 +172,9 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
         settled();
         return;
       }
-      if (m.t === "takeover") { if (s.canWrite) { stopHeartbeat(); becomeReader(); s.otherName = m.name ?? null; } return; }
+      if (m.t === "takeover") { lastHolderBeat = Date.now(); stopHeartbeat(); becomeReader(); s.otherName = m.name ?? null; settled(); return; }
       // Holder left: if our claim window is still open, its timer promotes us. After that, only
-      // takeOver() or a reload does.
+      // a reload does.
       if (m.t === "bye") { lastHolderBeat = 0; s.otherName = null; }
     };
     if (steal) { ch.postMessage({ t: "takeover", from: tabId, name: readDisplayName() }); startWritingFallback(); settled(); return; }
@@ -221,34 +231,22 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
     get canWrite(): boolean { return s.canWrite; },
     /** Another tab holds the writer role → this tab is read-only. Drives the banner. */
     get otherTabActive(): boolean { return s.otherTabActive; },
+    /** The writer closed and this reader holds the lock, but it may write only after a reload. */
+    get promoted(): boolean { return s.promoted; },
     /** True when coordinating via the BroadcastChannel fallback (no Web Locks). */
     get usingFallback(): boolean { return s.usingFallback; },
     /** Display name of the tab holding the writer role (Archie-198c), or null when unknown/anonymous —
      *  callers fall back to impersonal copy in that case. Only meaningful while `otherTabActive`. */
     get otherName(): string | null { return s.otherName; },
 
-    /** Acquire the writer role if free, else become a read-only reader (with Web Locks, auto-promoting
-     *  if the writer later closes). With `steal`, take it from the tab that has it. Resolves when the role
+    /** Acquire the writer role if free, else become a read-only reader (with Web Locks, promoted if
+     *  the writer later closes). With `steal`, take it from the tab that has it. Resolves when the role
      *  is settled; read nothing from the store before that. Call once at library open. */
     async claim({ steal = false }: { steal?: boolean } = {}): Promise<void> {
       if (!locks) return new Promise((settled) => fallbackClaim(steal, settled));
       // ifAvailable: got it → writer; not got → reader, then queue for the writer's release. Awaiting the
       // resolved boolean makes the writer/reader decision deterministic (no microtask race).
       if (!(await requestHold(steal ? { steal } : { ifAvailable: true }, becomeWriter, demoteToReader))) demoteToReader();
-    },
-
-    /** Take over editing from the current writer: steal the lock (Web Locks) or broadcast a takeover
-     *  (fallback). The former writer flips to read-only. */
-    takeOver(): void {
-      if (!locks) {
-        if (!ch) { becomeWriter(); return; }
-        ch.postMessage({ t: "takeover", from: tabId, name: readDisplayName() });
-        startWritingFallback();
-        return;
-      }
-      readerWatch?.abort(); // drop the queued auto-promote; we're forcing it now
-      releaseHeld?.(); // release any hold we somehow have before re-holding
-      void requestHold({ steal: true }, becomeWriter, demoteToReader);
     },
 
     /** Give up the writer role (tab close / project close). */
@@ -262,6 +260,7 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
       if (s.usingFallback) { stopHeartbeat(); if (claimTimer) clearTimeout(claimTimer); ch?.postMessage({ t: "bye", from: tabId }); ch?.close(); ch = null; }
       s.canWrite = false;
       s.otherTabActive = false;
+      s.promoted = false;
       s.otherName = null;
     },
   };

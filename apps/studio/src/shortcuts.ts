@@ -57,7 +57,7 @@ export function matches(e: KeyboardEvent, keys: string): boolean {
 }
 
 /** True when focus is in a text field — bare-letter shortcuts (N/I/B) must NOT fire while typing. */
-export function typingInField(e: KeyboardEvent): boolean {
+export function typingInField(e: { target: EventTarget | null }): boolean {
   const t = e.target as HTMLElement | null;
   if (!t) return false;
   return t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable;

@@ -10,7 +10,7 @@
   // layers in the WADM form → publish to .archie.zip. Logic lives in core; this is the thin shell.
   import { onMount, tick } from "svelte";
   import { lazyComponent } from "./lazy.svelte.js";
-  import { missingPart, reloadSafely } from "./missing-part.svelte.js";
+  import { missingPart, reloadSafely, whyNoReload } from "./missing-part.svelte.js";
   import SafetyState from "./SafetyState.svelte";
   // Canvas is lazy-loaded (see CanvasLazy below) — it pulls OpenSeadragon + Annotorious, the studio's
   // largest dependency, and Studio boots into the library view that never mounts it. Keeping it out of
@@ -345,16 +345,21 @@
   const flushAuthoring = createAuthoringFlush(save, (slug) => structure.flush(slug), () => vs.currentSlug, () => lib.persist());
   let reloadProblem = $state<string | null>(null); // why the last Reload click kept this page
   let reloading = false;
-  async function reloadStudio() {
+  async function reloadAfter(store: () => Promise<string | null>) {
     if (reloading) return;
     reloading = true;
-    reloadProblem = await reloadSafely(async () => {
+    reloadProblem = await reloadSafely(store);
+    reloading = false;
+  }
+  function reloadStudio() {
+    return reloadAfter(async () => {
+      if (writerLock.promoted) prepareToWrite("promoted");
+      if (!writerLock.canWrite) return null; // nothing here can be stored, and the banner says so
       const flushed = await flushAuthoring().then(() => true, () => false);
       // A failed note save does not reject: it leaves the session dirty.
       if (flushed && !(sess.storeReady && sess.dirty)) return null;
       return saveStatus.error ?? "Your latest changes couldn't be stored. Try again.";
     });
-    reloading = false;
   }
   // Load the entered exhibit's structure log (once per slug; seeds from a pre-revlog `sections` array
   // on the first flag-on run). Reruns on meta changes but ensureLoaded no-ops once loaded.
@@ -385,7 +390,41 @@
   // Cross-tab single-writer (Issue 22 / ledgers/TABS.md): the first tab to open this working library holds
   // the Web Lock and may save; a second tab is read-only (the save-queue gate refuses its writes) until it
   // takes over. claimed + wired to the queue gate in onMount.
-  const writerLock = createWriterLock(WORKING_STORE_ID);
+  const writerLock = createWriterLock(WORKING_STORE_ID, {
+    onPromoted: () => void restartIfIdle(),
+    onDemoted: () => {
+      sess.parkUnstored(); // notes from the last moments of writing; the next start stores them
+      if (fallbackNotice === PROMOTED_NOTICE) fallbackNotice = null;
+    },
+  });
+  // A reader becomes the writer only by a reload (writer-lock.svelte.ts says why). This mark, in the tab's own
+  // sessionStorage, tells the next page to take the role: "asked" by a person, or "promoted".
+  const TAKE_OVER_KEY = "archie.takeOver";
+  const PROMOTED_NOTICE = "The other tab closed, so this tab reloaded with the latest version of your library. You can edit here now.";
+  function prepareToWrite(why: "asked" | "promoted") {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // a field gives its text to the note when it loses the focus
+    sess.parkUnstored();
+    try { sessionStorage.setItem(TAKE_OVER_KEY, why); } catch { /* storage denied: the next page asks for the role in the normal way */ }
+  }
+  const takeOverEditing = () => reloadAfter(async () => { prepareToWrite("asked"); return null; });
+  /** Reload a promoted tab, unless that would break into something. The banner then offers it instead. */
+  async function restartIfIdle() {
+    const idle = () => writerLock.promoted && !modality.hasScrim && !bnd.busy && importBusy === 0
+      && (document.hidden || !typingInField({ target: document.activeElement }));
+    if (reloading || !idle()) return;
+    reloading = true;
+    const problem = await whyNoReload();
+    reloading = false;
+    if (!idle()) return; // since then the person began to type, or another tab took the role
+    reloadProblem = problem;
+    if (problem === null) { prepareToWrite("promoted"); location.reload(); }
+  }
+  // The gate comes first: until the role is settled, and in a reader tab, the store refuses every write.
+  setWriterGate(() => writerLock.canWrite);
+  setWriterOtherName(() => writerLock.otherName); // Archie-198c: names the writer in the refusal message
+  let takeOver: string | null = null;
+  try { takeOver = sessionStorage.getItem(TAKE_OVER_KEY); sessionStorage.removeItem(TAKE_OVER_KEY); } catch { /* storage denied */ }
+  const roleSettled = writerLock.claim({ steal: takeOver !== null }); // asked now, answered while the page mounts
   // Archie-198c: name the other tab when we know it (rendered via plain text interpolation below, never
   // {@html} — the name is untrusted same-origin text). otherName is null when that tab is anonymous or
   // the name couldn't be learned (e.g. no BroadcastChannel) — falls back to the prior impersonal copy.
@@ -414,11 +453,7 @@
   let startupFailure = $state<string | null>(null);
   // Boot into the Library. library-boot.ts loads the authored library and brings it up to date.
   onMount(async () => {
-    // Issue 22: settle this tab's role before anything reads the store. The queue gate reads canWrite, so a
-    // reader tab cannot overwrite the writer's edits.
-    setWriterGate(() => writerLock.canWrite);
-    setWriterOtherName(() => writerLock.otherName); // Archie-198c: names the writer in the refusal message
-    await writerLock.claim();
+    await roleSettled; // before anything reads the store
     startupFailure = await bootLibrary({
       defaults: DEFAULT_EXHIBITS,
       install: (meta, userOwned) => {
@@ -436,8 +471,12 @@
     bnd.boot();
     // Park first: a tab without the lock parks nothing. A hidden page can be discarded with no further
     // event, so hiding parks too.
-    window.addEventListener("beforeunload", () => { sess.parkPending(); writerLock.release(); });
-    document.addEventListener("visibilitychange", () => { if (document.hidden) sess.parkPending(); });
+    window.addEventListener("beforeunload", () => sess.parkPending());
+    document.addEventListener("visibilitychange", () => { if (document.hidden) sess.parkPending(); void restartIfIdle(); });
+    // Give the role up only when the page really goes. A page that the browser kept and shows again has an
+    // old copy and no role, so it starts again.
+    window.addEventListener("pagehide", () => writerLock.release());
+    window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
     // Notes the last page parked while it closed go back into the store before anything reads it. Only the
     // writer tab may do that; a reader leaves them parked.
     if (writerLock.canWrite) for (const slug of lib.meta.exhibits.map((e) => e.slug)) {
@@ -462,6 +501,7 @@
     window.addEventListener("hashchange", onLocationChange);
     navReady = true;
     await applyPlace(isTauri() ? savedLastPlace : parsePlace(location.hash), "replace");
+    if (takeOver === "promoted" && writerLock.canWrite) fallbackNotice ??= PROMOTED_NOTICE;
   });
 
   // Open an exhibit: load its per-exhibit annotation log (seed the sample if empty) and land on its
@@ -1951,8 +1991,14 @@
        falling back to the impersonal phrasing when that tab is anonymous. -->
   <div class="playground-banner" role="status">
     <span class="pg-tag">Read-only</span>
-    <span class="pg-msg">{otherTabWho} in another tab — changes here won't be kept, to protect that tab's work.</span>
-    <button class="pg-keep" onclick={() => writerLock.takeOver()}>Take over editing</button>
+    {#if writerLock.promoted}
+      <!-- The reload waits while the person types or has a dialog open (restartIfIdle). -->
+      <span class="pg-msg">The other tab closed. This tab must reload before you can edit here. It keeps the notes you wrote.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
+      <button class="pg-keep" onclick={() => void takeOverEditing()}>Reload and edit</button>
+    {:else}
+      <span class="pg-msg">{otherTabWho} in another tab — changes here won't be kept, to protect that tab's work.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
+      <button class="pg-keep" onclick={() => void takeOverEditing()}>Take over editing</button>
+    {/if}
   </div>
 {/if}
 {#if fallbackNotice}

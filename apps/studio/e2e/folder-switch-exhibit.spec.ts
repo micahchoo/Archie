@@ -177,8 +177,9 @@ test("a Save before any exhibit was opened keeps the notes of the one Studio sta
   test.setTimeout(120_000);
   const libraryReady = async () => {
     await expect(page.getByRole("button", { name: "Open a library…" })).toBeVisible({ timeout: 20_000 });
-    // Studio takes the writer lock last. Until then it refuses to save.
+    // Until this tab has the writer role it refuses to save, and its first start then stores its own library.
     await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).held?.some((l) => l.name?.startsWith("archie.writer.")))).toBe(true);
+    await expectStored(page, '"exhibits"');
   };
   await page.goto("/studio/");
   await libraryReady();
@@ -204,6 +205,7 @@ test("a Save before any exhibit was opened keeps the notes of the one Studio sta
   }, { coreUrl: CORE_URL, note: NOTE_A });
   await page.reload();
   await libraryReady();
+  await expect(page.locator("button.card").filter({ hasText: "Mine" })).toBeVisible(); // the stored library is on screen
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderToken(page), { timeout: 30_000 }).not.toBe("");
   expect(await notesInFolder(page, [slug])).toEqual([{ page: [NOTE_A], data: [NOTE_A] }]);
