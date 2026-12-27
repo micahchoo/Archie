@@ -1,6 +1,10 @@
 // Keyring token custody (Q-12) — "stay signed in". The token persists only in the OS keyring, never
 // plaintext on disk (a declared kill criterion, PRFAQ). Store is keyed by a fixed service/user pair.
 
+use tauri::Manager;
+
+use super::last_publish::LastPublish;
+
 const KEYRING_SERVICE: &str = "digital.compost.archie";
 const KEYRING_USER: &str = "github";
 
@@ -49,10 +53,14 @@ pub async fn gh_token_load() -> Option<String> {
         .unwrap_or(None)
 }
 
-/// Forget the stored token (sign out). A no-op when nothing is stored.
+/// Forget the stored token (sign out), and what the last publishes left on this computer: it lists the
+/// file names of the author's sites. A no-op when nothing is stored.
 #[tauri::command]
-pub async fn gh_token_clear() {
-    let _ = tauri::async_runtime::spawn_blocking(|| {
+pub async fn gh_token_clear(app: tauri::AppHandle) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        if let Ok(cache_dir) = app.path().app_cache_dir() {
+            LastPublish::forget_all(&cache_dir);
+        }
         if let Ok(entry) = keyring_entry() {
             clear_in(&entry);
         }

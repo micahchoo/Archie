@@ -20,7 +20,8 @@ depends on the browser or desktop app. A static web host can serve that folder.
 Desktop Studio offers GitHub sign-in with a device code. **Continue with GitHub**
 starts the flow. Archie uses the OS keyring to retain the token for later visits.
 If the keyring is unavailable, Archie reports that it cannot keep you signed in.
-**Sign out** clears the stored credential.
+**Sign out** clears the stored credential and the list of published file names that
+Archie keeps to make the next publish faster.
 
 The desktop flow uploads the site and attempts to enable GitHub Pages. If GitHub needs manual setup, Archie shows the remaining
 steps and the site address.
