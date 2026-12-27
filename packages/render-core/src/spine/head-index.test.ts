@@ -17,9 +17,9 @@ const bob = asClientId("bob");
 function expectAgrees(ix: HeadIndex<AnnotationRecord>, log: AnnotationLog): void {
   expect(ix.heads()).toEqual(projectHeads(log));
   const byId = headsByLogicalId(log);
-  const expectedConflicts = [...byId].filter(([, h]) => h.length > 1).map(([id]) => id);
-  expect(ix.conflicts()).toEqual(expectedConflicts);
-  for (const id of byId.keys()) expect(ix.headsOf(id)).toEqual(headsOf(log, id));
+  const ids = [...byId.keys()];
+  expect(ix.conflicts()).toEqual(ids.filter((id) => byId.get(id)!.length > 1));
+  expect(ids.map((id) => ix.headsOf(id))).toEqual(ids.map((id) => headsOf(log, id)));
 }
 
 /** A deterministic PRNG so a failure is reproducible from its seed. */
@@ -70,31 +70,32 @@ describe("HeadIndex — agrees with the from-scratch projection", () => {
     expectAgrees(HeadIndex.from(log), log); // from() over many notes, not just one
   });
 
-  it("randomized create/edit/delete sequences agree at every step", () => {
-    for (const seed of [1, 7, 42, 1234, 99991]) {
-      const rand = rng(seed);
-      let log: AnnotationLog = [];
-      const ix = HeadIndex.from(log);
-      const live: LogicalId[] = [];
-      let clock = 1;
-      for (let step = 0; step < 200; step++) {
-        const roll = rand();
-        if (live.length === 0 || roll < 0.5) {
-          const r = appendNew(log, { target: `https://img/${step}.jpg`, body: { type: "TextualBody", value: `v${step}` }, lastEditor: alice, now: clock++ });
-          log = r.log; live.push(r.record.logicalId); ix.append(r.record);
-        } else if (roll < 0.85) {
-          const id = live[Math.floor(rand() * live.length)]!;
-          const r = appendEdit(log, id, { body: { type: "TextualBody", value: `e${step}` }, lastEditor: bob, now: clock++ });
-          log = r.log; ix.append(r.record);
-        } else {
-          const i = Math.floor(rand() * live.length);
-          const id = live[i]!;
-          live.splice(i, 1);
-          const r = appendDelete(log, id, { lastEditor: alice, now: clock++ });
-          log = r.log; ix.append(r.record);
-        }
-        expectAgrees(ix, log);
+  // One test per seed: a failure names its seed, and each sequence has its own time limit.
+  it.each([1, 7, 42, 1234, 99991])("a random create/edit/delete sequence agrees at every step (seed %i)", (seed) => {
+    const rand = rng(seed);
+    let log: AnnotationLog = [];
+    const ix = HeadIndex.from(log);
+    const live: LogicalId[] = [];
+    let clock = 1;
+    for (let step = 0; step < 200; step++) {
+      const roll = rand();
+      if (live.length === 0 || roll < 0.5) {
+        // The id comes from the seed too. A minted one starts with the time, so each note would sort last.
+        const logicalId = `id-${rand()}` as LogicalId;
+        const r = appendNew(log, { logicalId, target: `https://img/${step}.jpg`, body: { type: "TextualBody", value: `v${step}` }, lastEditor: alice, now: clock++ });
+        log = r.log; live.push(r.record.logicalId); ix.append(r.record);
+      } else if (roll < 0.85) {
+        const id = live[Math.floor(rand() * live.length)]!;
+        const r = appendEdit(log, id, { body: { type: "TextualBody", value: `e${step}` }, lastEditor: bob, now: clock++ });
+        log = r.log; ix.append(r.record);
+      } else {
+        const i = Math.floor(rand() * live.length);
+        const id = live[i]!;
+        live.splice(i, 1);
+        const r = appendDelete(log, id, { lastEditor: alice, now: clock++ });
+        log = r.log; ix.append(r.record);
       }
+      expectAgrees(ix, log);
     }
   });
 

@@ -18,27 +18,28 @@ class DeadWorker {
 }
 
 describe("bake-async when the worker script fails to load", () => {
-  beforeEach(() => {
+  // Loaded before each test: the limit of 1 s below is for a bake that hangs, not for reading the module.
+  let bake: typeof import("./bake-async.js");
+  beforeEach(async () => {
     vi.resetModules();
     DeadWorker.made = 0;
     vi.stubGlobal("Worker", DeadWorker);
     vi.stubGlobal("OffscreenCanvas", class {});
     vi.stubGlobal("navigator", { hardwareConcurrency: 2 });
+    bake = await import("./bake-async.js");
   });
   afterEach(() => vi.unstubAllGlobals());
 
   it("finishes every waiting bake through the DOM path instead of hanging", async () => {
-    const { bakeDisplayMasterAsync, bakeFallbackCount } = await import("./bake-async.js");
-    const results = await Promise.all([1, 2, 3].map(() => bakeDisplayMasterAsync(new Blob(["x"]))));
+    const results = await Promise.all([1, 2, 3].map(() => bake.bakeDisplayMasterAsync(new Blob(["x"]))));
     expect(results).toEqual([domMaster, domMaster, domMaster]);
-    expect(bakeFallbackCount()).toBe(3);
+    expect(bake.bakeFallbackCount()).toBe(3);
   }, 1000);
 
   it("does not start another pool for later images", async () => {
-    const { bakeDisplayMasterAsync } = await import("./bake-async.js");
-    await bakeDisplayMasterAsync(new Blob(["x"]));
+    await bake.bakeDisplayMasterAsync(new Blob(["x"]));
     const made = DeadWorker.made;
-    await bakeDisplayMasterAsync(new Blob(["y"]));
+    await bake.bakeDisplayMasterAsync(new Blob(["y"]));
     expect(DeadWorker.made).toBe(made);
   }, 1000);
 });
