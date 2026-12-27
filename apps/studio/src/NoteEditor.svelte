@@ -258,7 +258,15 @@
   </select>
  </label>
  <div class="wadm-actions">
-  <button type="button" class="save" onclick={closeNote}>Done</button>
+  <!-- The press leaves the focus in the field. Otherwise the field gives its text on the press, the note's
+         header grows, and Done moves away before the release: no click. closeNote takes the text. Not for
+         Delete: the text would then arrive after its note is gone. -->
+  <button
+   type="button"
+   class="save"
+   onmousedown={(e) => e.preventDefault()}
+   onclick={closeNote}>Done</button
+  >
   <button type="button" class="del" onclick={() => ondelete(editing)}
    >Delete note</button
   >

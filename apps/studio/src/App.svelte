@@ -3177,6 +3177,8 @@
   .note-opt.sel { border-left-color: var(--accent); background: var(--accent-muted); }
   .note-opt.sel[aria-expanded="true"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .comment { font-family: var(--font-body); font-size: var(--text-note); line-height: 1.6; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  /* The open note has its whole text in the form below. One line here, so that new text does not move the form. */
+  .note-opt.sel[aria-expanded="true"] .comment { -webkit-line-clamp: 1; line-clamp: 1; }
   .meta { margin-top: var(--space-2); display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
   .tag { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-2); }
   /* Geo-annotation: the pin's lng/lat readout in the note list (derived from its basemap position). */
