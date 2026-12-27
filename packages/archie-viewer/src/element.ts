@@ -134,6 +134,9 @@ const TEMPLATE_STYLES = `
   @media (max-width: 720px) { .reader { flex-direction: column; height: auto; } .reader-stage { height: 60vh; } .reader-aside { flex: none; max-height: 40vh; border-left: none; border-top: 1px solid var(--border-paper); } }
   .notice { padding: var(--space-8); text-align: center; color: var(--ink-canvas-secondary); }
   .reader-surface .notice { color: var(--ink-on-accent); }
+  /* Over the canvas, and never in its way. It comes in late, so an image that is there at once shows no flash. */
+  .reader-surface .loading { position: absolute; inset: 0; z-index: 1; margin: 0; display: grid; place-items: center; pointer-events: none; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-on-accent); animation: archie-loading .2s .3s backwards; }
+  @keyframes archie-loading { from { opacity: 0; } }
   .partial { margin: 0; padding: var(--space-2) var(--space-8); font-size: .85rem; color: var(--ink-canvas-secondary); }
   .err { padding: 0 var(--space-8); color: var(--semantic-error); }
   /* Credit line (V105) — apps/viewer Credit.svelte's idiom in plain DOM: one quiet mono line, plus an
@@ -577,6 +580,9 @@ export class ArchieViewerElement extends HTMLElement {
 
   /** The canvas half for an image. Resolves when the picture is open, rejects when it cannot be. */
   async #openImageObject(host: HTMLElement, object: AObject, resolved: ResolvedTarget | undefined, signal: AbortSignal): Promise<void> {
+    // Before the import: the script is a part of the wait. A failure needs no removal, for its notice takes
+    // the place of everything in the host.
+    host.innerHTML = `<p class="loading" role="status">Loading…</p>`;
     const { mountReader } = await import("./reader.js"); // LAZY: OSD weight deferred
     if (signal.aborted) return;
     const reading = this.#reading;
@@ -598,6 +604,7 @@ export class ArchieViewerElement extends HTMLElement {
       // The surface's own note card lives in the reader's note ROW (below the canvas — ADR-0019's
       // layout row); fall back to the surface host only if the row is somehow absent.
       noteCardHost: this.#root.querySelector<HTMLElement>(".reader-note") ?? host,
+      onFirstTile: () => host.querySelector(".loading")?.remove(),
     }));
     // ARRIVING AT A CITED NOTE MUST OPEN IT, not merely frame it: `openNote` is select + fit + the
     // surface's own card. `setSelected` on its own is a programmatic state set that does not re-enter
