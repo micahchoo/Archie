@@ -35,7 +35,7 @@ import { createImportRunTracker, type ImportTone, type IngestStatus } from "./in
 import { collabBreakdown, collabSummaryText } from "./collab.js";
 import { recordImportFreshness } from "./import-freshness.js";
 import { rectSel } from "./seed-data.js";
-import { enqueueSave } from "./save-queue.svelte.js";
+import { assertMayPersist, enqueueSave } from "./save-queue.svelte.js";
 import { reportStorageFailure, reportStorageOk, requestPersistence } from "./storage-quota.svelte.js";
 import type { LibraryStore } from "./library-meta.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
@@ -1219,7 +1219,9 @@ export function createIngestFlows(ctx: IngestContext) {
   // structure rev-log's history pages are not part of `loadLibrary`'s return shape, so the flag-ON
   // structure merge below re-reads them from the source tree. Absent (or flag OFF) the structure
   // stores are never touched — byte-identical to the pre-2a9a replace.
+  // Throws ReadOnlyTabError, with nothing replaced, in a tab without the writer role.
   async function replaceProjectFrom(loaded: Awaited<ReturnType<typeof loadLibrary>>, srcFs?: Filesystem) {
+    assertMayPersist();
     // ADR-0026 trigger 2 (adoption), STEP 1 — clear the OUTGOING library's id-scheme marker + pre-migration
     // snapshot BEFORE any incoming byte lands. This ordering is a crash-window fix (review of f344114): the
     // marker is the migration engine's commit point, so it must be absent for the whole window in which the
