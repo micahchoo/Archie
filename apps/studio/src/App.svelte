@@ -10,6 +10,7 @@
   // layers in the WADM form → publish to .archie.zip. Logic lives in core; this is the thin shell.
   import { onMount, tick } from "svelte";
   import { lazyComponent } from "./lazy.svelte.js";
+  import { missingPart, reloadSafely } from "./missing-part.svelte.js";
   import SafetyState from "./SafetyState.svelte";
   // Canvas is lazy-loaded (see CanvasLazy below) — it pulls OpenSeadragon + Annotorious, the studio's
   // largest dependency, and Studio boots into the library view that never mounts it. Keeping it out of
@@ -341,6 +342,19 @@
     isTemplate,
   });
   const flushAuthoring = createAuthoringFlush(save, (slug) => structure.flush(slug), () => vs.currentSlug, () => lib.persist());
+  let reloadProblem = $state<string | null>(null); // why the last Reload click kept this page
+  let reloading = false;
+  async function reloadStudio() {
+    if (reloading) return;
+    reloading = true;
+    reloadProblem = await reloadSafely(async () => {
+      const flushed = await flushAuthoring().then(() => true, () => false);
+      // A failed note save does not reject: it leaves the session dirty.
+      if (flushed && !(sess.storeReady && sess.dirty)) return null;
+      return saveStatus.error ?? "Your latest changes couldn't be stored. Try again.";
+    });
+    reloading = false;
+  }
   // Load the entered exhibit's structure log (once per slug; seeds from a pre-revlog `sections` array
   // on the first flag-on run). Reruns on meta changes but ensureLoaded no-ops once loaded.
   $effect(() => {
@@ -1961,6 +1975,12 @@
   onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) void openZipFile(f); el.value = ""; }} />
 
 <div class="app">
+{#if missingPart.missing}
+  <div class="playground-banner missing-part" role="alert">
+    <span class="pg-msg">{reloadProblem ?? "Part of Archie didn't load. Reload to continue."}</span>
+    <button class="pg-keep" onclick={() => void reloadStudio()}>Reload</button>
+  </div>
+{/if}
 {#if tabReadOnly}
   <!-- Issue 22 single-writer: this tab is read-only because another tab holds the writer lock. Editing
        here won't save (the save-queue gate refuses it) until the user takes over. Reuses the amber
@@ -2818,6 +2838,11 @@
   /* Playground banner — honest ephemerality. Warm clay-tinted card; the keep action stays a
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
   .playground-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); margin: var(--space-3) var(--space-5) 0; background: var(--accent-3-muted); border: none; border-radius: var(--radius-md); }
+
+  /* Stays in view: the control that failed can be far down a scrolled library. Below the modals (40). */
+  .missing-part { position: sticky; top: var(--space-3); z-index: 30; background: linear-gradient(var(--accent-3-muted), var(--accent-3-muted)), var(--surface-canvas); }
+  /* A long library runs past .app's 100vh, and sticky stops at the end of its parent. */
+  .app:has(> .missing-part):has(> :global(.library)) { height: auto; }
 
   /* ⑧ collaboration summary — warm transient card (the playground banner's tone, library scale). */
   .collab-note {
