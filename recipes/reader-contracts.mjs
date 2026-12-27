@@ -512,6 +512,31 @@ export async function runReaderContracts() {
       });
       assert.deepEqual(await look(), plain);
     });
+    await cases("the section and the Reading that are open can be seen in their own lists", async page => {
+      const { answer } = await slowPlate(page);
+      answer();
+      await mount(page);
+      await page.setViewportSize({ width: 360, height: 420 });
+      await target(page, "#/slow/s/near");
+      await page.locator('archie-viewer [data-section="0"]').waitFor();
+      for (const n of [1, 2, 1, 0]) {
+        await page.evaluate(n => el.shadowRoot.querySelector(`[data-section="${n}"]`).click(), n);
+        await page.locator(`archie-viewer [data-section="${n}"][aria-current="true"]`).waitFor();
+        await page.waitForFunction(() => {
+          const box = s => el.shadowRoot.querySelector(s).getBoundingClientRect();
+          const row = box('[data-section][aria-current="true"]'), pane = box(".reader-aside"), foot = box(".nr-foot");
+          return row.top >= pane.top - 1 && row.top < Math.min(pane.bottom, foot.top) - 30;
+        }, undefined, { timeout: 3000 }).catch(() => assert.fail(`section ${n} is out of view`));
+      }
+      await target(page, "#/slow/o/plate");
+      const radio = page.locator('archie-viewer [data-reading="layer"]');
+      await radio.waitFor();
+      await page.evaluate(() => { el.style.width = "220px"; });
+      await radio.evaluate(n => n.click());
+      await page.locator('archie-viewer [data-reading="layer"][aria-checked="true"]').waitFor();
+      assert.equal(await radio.evaluate(n => n.getBoundingClientRect().right <= n.parentElement.getBoundingClientRect().right + 1), true, "the Reading shows in the row");
+    });
+
     await cases("the controls at the foot of the reader keep to one line, inside the pane", async page => {
       const { answer } = await slowPlate(page);
       answer();
@@ -586,7 +611,7 @@ export async function runReaderContracts() {
       await notice.waitFor({ state: "detached" });
       assert.equal(await loading.count(), 0);
     });
-    console.log(`reader contracts: ${passed}/23 passed`);
+    console.log(`reader contracts: ${passed}/24 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

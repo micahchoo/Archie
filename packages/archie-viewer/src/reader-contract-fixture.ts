@@ -72,6 +72,7 @@ export async function readerContractFixture() {
       sections: [
         { id: "near", objectId: asObjectId("plate"), title: "Near", prose: "The near corner.", start: "xywh=100,100,100,80" },
         { id: "far", objectId: asObjectId("plate"), title: "Far", prose: "The far corner.", start: "xywh=800,620,100,80" },
+        { id: "spoken", objectId: asObjectId("tape"), title: "Spoken", prose: "The same, read aloud." },
       ],
     }, {
       id: asExhibitId("long"), slug: "long", title: "Long exhibit",
