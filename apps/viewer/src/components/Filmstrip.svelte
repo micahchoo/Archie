@@ -8,11 +8,13 @@
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import type { AObject } from "@render/core";
 
-  let { objects, currentId, collapsed, onjump, ontoggle }: {
+  let { objects, currentId, collapsed, thumbWidth, onjump, ontoggle }: {
     objects: AObject[];
     /** The object currently open in the reader (highlighted), or null when reading the narrative spine. */
     currentId: string | null;
     collapsed: boolean;
+    /** Width to ask an image service for. The host picks it, because it knows what is already cached. */
+    thumbWidth: number;
     onjump: (id: string) => void;
     ontoggle: () => void;
   } = $props();
@@ -73,7 +75,7 @@
             onclick={() => onjump(o.id)} title={o.label}
             aria-label={`${o.label ?? "Untitled"} — item ${i + 1} of ${objects.length}`}
             aria-current={o.id === currentId ? "true" : undefined}>
-            <MediaThumbnail object={o} />
+            <MediaThumbnail object={o} width={thumbWidth} />
           </button>
         </li>
       {/each}

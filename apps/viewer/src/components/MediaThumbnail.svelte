@@ -10,14 +10,18 @@
   import { thumbnailCandidates, type AObject } from "@render/core";
   import { thumbKind, videoPosterSrc } from "../lib/media-thumb.js";
 
-  let { object }: { object: AObject } = $props();
+  let { object, width = 480 }: {
+    object: AObject;
+    /** Width to ask an image service for. A baked thumbnail has one size and ignores it. */
+    width?: number;
+  } = $props();
 
   const kind = $derived(thumbKind(object));
   // The ordered candidate chain (thumbnail-mitigations gap 2): a remote/IIIF derive can 404 (level-0
   // hosts, misclassified extensionless URLs), so each onerror steps to the next candidate; only past
   // the end does the plate show the honest "couldn't load" card. Zero extra requests when the first
   // candidate renders.
-  const candidates = $derived(thumbnailCandidates(object, 480));
+  const candidates = $derived(thumbnailCandidates(object, width));
   // A baked poster if the object has one; otherwise nothing is fetched for this card (see below).
   const poster = $derived(videoPosterSrc(object));
 
