@@ -11,7 +11,7 @@
 #   Object.assign on               folder import threw TypeError in JavaScriptCore. Invisible because
 #   webkitRelativePath             jsdom AND Chromium-based Playwright both implement the permissive
 #                                  shape that WebKitGTK does not.
-#   scope refuses dot-paths        fs.exists(".bake-schema") refused; the asset job rejected AFTER its
+#   scope refuses dot-paths        fs.exists() on a hidden file refused; the asset job rejected AFTER its
 #                                  bytes landed and the UI blamed disk space. Invisible because the
 #                                  permission audit reads identifiers, never paths.
 #

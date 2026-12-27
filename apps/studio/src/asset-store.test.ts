@@ -9,10 +9,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   ASSET_PREFIX, isAsset,
-  saveAssetFile, saveOriginalFile,
+  saveAssetFile, saveOriginalFile, saveThumbFile,
   readAssetBlob, readOriginalBlob,
   readPeaks, savePeaks, type PeakCache,
-  assetSize, readAssetUrl, AssetReadFailedError,
+  assetSize, readAssetUrl,
 } from "./asset-store.js";
 import { PROJECT } from "./opfs-project.js";
 
@@ -131,26 +131,19 @@ describe("saveAssetFile / readAssetBlob round trip (display master)", () => {
   });
 });
 
-describe("the bake-schema marker decides staleness only when it can be read", () => {
-  const MARKER = ".bake-schema";
-
-  it("a marker that cannot be read fails the publish read, instead of reporting the asset absent", async () => {
+describe("a .bake-schema file that an earlier Archie left beside the images", () => {
+  it.each(['{"version":1}', '{"version":-1}', "", "{\"vers"])("does not hide an image, whatever it says (%j)", async (marker) => {
     await saveAssetFile("ex", "folio-1.jpg", new Blob(["master"]));
-    seedFile("ex", "assets", MARKER, "", new DOMException("denied", "NotAllowedError"));
-    await expect(readAssetBlob("ex", "folio-1.jpg")).rejects.toBeInstanceOf(AssetReadFailedError);
-  });
-
-  it.each(["", "{\"vers", "null", "{}"])("a torn marker (%j) does not hide the asset", async (torn) => {
-    await saveAssetFile("ex", "folio-1.jpg", new Blob(["master"]));
-    seedFile("ex", "assets", MARKER, torn);
+    seedFile("ex", "assets", ".bake-schema", marker);
     expect(await blobText((await readAssetBlob("ex", "folio-1.jpg"))!)).toBe("master");
   });
+});
 
-  it("a marker with a different version still reads as not stored", async () => {
-    await saveAssetFile("ex", "folio-1.jpg", new Blob(["master"]));
-    seedFile("ex", "assets", MARKER, JSON.stringify({ version: -1 }));
-    await expect(readAssetBlob("ex", "folio-1.jpg")).resolves.toBeNull();
-  });
+it("storing an image or its thumbnail writes that file and no other", async () => {
+  await saveAssetFile("ex", "folio-1.jpg", new Blob(["master"]));
+  await saveThumbFile("ex", "folio-1.jpg", new Blob(["thumb"]));
+  const ex = root.dirs.get(PROJECT)!.dirs.get("exhibits")!.dirs.get("ex")!;
+  expect([...ex.dirs].map(([sub, dir]) => [sub, [...dir.files.keys()]])).toEqual([["assets", ["folio-1.jpg"]], ["assets-thumb", ["folio-1.jpg"]]]);
 });
 
 describe("readAssetUrl restores the type the store drops", () => {
