@@ -7,6 +7,7 @@
 // binding seam stays on the App side — the store owns persistence, not binding state.
 import { saveLibraryMeta, type LibraryMeta, type ExhibitMeta, type ObjectMeta } from "./store";
 import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn, type ExhibitMetaPatch } from "./library-meta-reducers";
+import { parkLibrary, unparkLibrary } from "./parked-library";
 import { enqueueSave } from "./save-queue.svelte";
 import { LIVE_CHANNEL } from "@render/core";
 
@@ -32,13 +33,19 @@ export type LibraryDirt =
 
 export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?: () => void; onDirty?: (d: LibraryDirt) => void } = {}) {
   const s = $state<{ meta: LibraryMeta }>({ meta: initial });
+  let lastStored = s.meta; // unsaved = `s.meta` is not this one; every change makes a new object
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   // Routed through the save queue (worklist 0.1): writes to library.json serialize, and a failure
   // lands in saveStatus instead of vanishing into the `void persist()` sites below.
   async function persist(): Promise<boolean> {
     clearTimeout(saveTimer); // an explicit / awaitable persist supersedes any pending debounced write
-    const stored = await enqueueSave("library-meta", "Library details", () => saveLibraryMeta(s.meta));
-    if (stored) opts.onAfterPersist?.();
+    let meta = s.meta;
+    const stored = await enqueueSave("library-meta", "Library details", () => saveLibraryMeta((meta = s.meta)));
+    if (stored) {
+      lastStored = meta;
+      if (s.meta === meta) unparkLibrary(); // otherwise a newer edit may be parked over this save
+      opts.onAfterPersist?.();
+    }
     return stored;
   }
   // PERF: debounce the high-frequency metadata edits. Title/description inputs fire `oninput` → patch*
@@ -125,8 +132,11 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
      *  bnd.markObjectRemoved) BEFORE calling this, so no onDirty here (that channel is the App's). */
     async removeObjects(slug: string, ids: ReadonlySet<string> | readonly string[]) { s.meta = removeObjectsIn(s.meta, slug, ids); await persist(); },
 
-    // Set-only (NO auto-persist) — bulk rebuilds keep the caller's existing conditional persist timing.
-    setMeta(next: LibraryMeta) { s.meta = next; },
+    /** Show the library that the store holds, or that the caller stores next. Not an edit: it is not parked. */
+    setMeta(next: LibraryMeta) { s.meta = next; lastStored = s.meta; },
+    /** Park the library if it holds an edit that is not stored, because the page may be closing. Only for a
+     *  tab that may write: the edits of a read-only tab are not wanted. */
+    parkUnsaved() { if (s.meta !== lastStored) parkLibrary(s.meta); },
   };
 }
 export type LibraryStore = ReturnType<typeof createLibraryStore>;

@@ -25,6 +25,7 @@ import {
 } from "@render/core";
 export type { ObjectProvenance, ObjectMeta, ExhibitMeta, LibraryMeta };
 import { PROJECT } from "./opfs-project.js";
+import { libraryIsStored, storingLibrary } from "./parked-library.js";
 import { unparkNotes } from "./parked-notes.js";
 import { assertMayPersist } from "./save-queue.svelte.js";
 // Archie-623e Phase 2 — the flip. The resident store is a native folder on desktop, OPFS on web; every
@@ -87,6 +88,7 @@ export async function migrateResidentStoreIds(fs?: Filesystem, checkOnly = false
  * Best-effort: absent entries are fine (a fresh / never-migrated store has neither).
  */
 export async function resetIdSchemeState(): Promise<void> {
+  libraryIsStored(null); // from here on the stored library is neither the old one nor the new one
   const project = await residentProjectDir();
   if (!project) return;
   await project.remove(ID_SCHEME_MARKER_FILE).catch(() => {});
@@ -177,10 +179,13 @@ export async function loadLibraryMeta(): Promise<LibraryMeta | null> {
     bytes = await (await project.getFile("library.json")).readable();
   } catch (e) {
     if (!isNotFound(e)) throw e; // unreadable: null would let boot persist the defaults over it
+    libraryIsStored(null);
     return null; // absent — first run
   }
+  const text = new TextDecoder().decode(bytes);
+  libraryIsStored(text);
   try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as LibraryMeta;
+    return JSON.parse(text) as LibraryMeta;
   } catch {
     // Present but corrupt: do NOT silently treat as empty-and-clobber — the next save snapshots it
     // aside (snapshotIfUnparseable) so authored structure is never destroyed without a trace.
@@ -210,10 +215,12 @@ export async function saveLibraryMeta(meta: LibraryMeta): Promise<void> {
   // than blind-overwrite (surfaces via the normal save-error chrome; a reload re-baselines). Web: no-op.
   if (await residentExternallyChanged()) throw new ResidentExternalChangeError();
   await snapshotIfUnparseable(project, "library.json");
-  const file = await project.getFile("library.json", { create: true });
-  const w = await file.writable();
-  await w.write(JSON.stringify(meta, null, 2));
-  await w.close();
+  const text = JSON.stringify(meta, null, 2);
+  await storingLibrary(text, async () => {
+    const w = await (await project.getFile("library.json", { create: true })).writable();
+    await w.write(text);
+    await w.close();
+  });
   await restampResident(); // Archie reclaimed the folder — re-stamp so the next commit's check passes
 }
 
