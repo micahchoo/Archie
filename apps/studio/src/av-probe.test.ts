@@ -87,6 +87,29 @@ describe("probeAvFile — degrades, never throws", () => {
     expect(out.poster).toBeInstanceOf(Blob);
   });
 
+  it("video: copies the frame only after the browser has shown it", async () => {
+    // Copied sooner, the poster is black, whatever `readyState` and `seeked` say (e2e/av-poster.spec.ts).
+    let show: (() => void) | undefined;
+    const el = Object.assign(new FakeMedia(), {
+      duration: 12, videoWidth: 640, videoHeight: 360, requestVideoFrameCallback: (cb: () => void) => { show = cb; return 1; },
+    });
+    vi.stubGlobal("document", { hidden: false });
+    try {
+      const drawImage = vi.fn();
+      const p = probeAvFile(FILE, "video", deps(el, { getContext: () => ({ drawImage }) } as unknown as Partial<HTMLCanvasElement>));
+      el.dispatchEvent(new Event("loadedmetadata"));
+      await vi.waitFor(() => expect(show).toBeDefined());
+      el.dispatchEvent(new Event("seeked"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(drawImage).not.toHaveBeenCalled();
+      show!();
+      expect((await p).poster).toBeInstanceOf(Blob);
+      expect(drawImage).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("a non-finite duration is REFUSED, not stored", async () => {
     // A live stream / some VBR files report Infinity. Storing it would print "Infinity" at a reader.
     const el = new FakeMedia();

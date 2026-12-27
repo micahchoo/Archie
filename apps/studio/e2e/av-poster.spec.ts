@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 // Archie-0c7f — the ONE claim the unit suite structurally cannot make.
 //
@@ -7,46 +9,25 @@ import { test, expect } from "@playwright/test";
 // has ever seen a real frame. The ticket's whole point is "video plates render BLACK"; a gate that
 // cannot look at pixels cannot say the black plate is fixed.
 //
-// This drives the REAL module in a REAL Chromium against REALLY-DECODED media. No fixture file is
-// committed: the page paints a known colour onto a canvas, records it with MediaRecorder, and hands
-// the resulting Blob to probeAvFile. That keeps the repo free of a binary and makes the expected
-// pixel colour something the test itself chose, so "not black" is checkable rather than eyeballed.
+// This drives the REAL module in a REAL Chromium against REALLY-DECODED media: one second of one known
+// colour, so "not black" is checkable rather than eyeballed. The file carries no length, like the recordings
+// that a browser makes, so the probe takes its first frame without a seek. It is Full HD because a small
+// frame is ready so fast that a poster taken too early often passed. Made with ffmpeg 8.0.1:
+//   ffmpeg -f lavfi -i color=c=0xDC28A0:s=1920x1080:r=30:d=1 -c:v libvpx -deadline realtime -f webm pipe:1 > no-length-1080p.webm
+const CLIP = fileURLToPath(new URL("./media/no-length-1080p.webm", import.meta.url));
 
-const CANVAS_W = 320;
-const CANVAS_H = 180;
-/** The colour painted into every frame. Deliberately far from black in all three channels. */
+const CANVAS_W = 1920;
+const CANVAS_H = 1080;
+/** The colour of every frame. Deliberately far from black in all three channels. */
 const FILL = { r: 220, g: 40, b: 160 };
 
 test.describe("AV poster extraction against really-decoded media (Archie-0c7f)", () => {
   test("a real video yields a poster whose pixels are NOT black, plus dimensions", async ({ page }) => {
     await page.goto("./");
 
-    const result = await page.evaluate(async ({ w, h, fill }) => {
-      // ---- 1. make a real, decodable video in the page -------------------------------------------
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d")!;
-      const paint = () => {
-        ctx.fillStyle = `rgb(${fill.r}, ${fill.g}, ${fill.b})`;
-        ctx.fillRect(0, 0, w, h);
-      };
-      paint();
-
-      const stream = canvas.captureStream(30);
-      const chunks: Blob[] = [];
-      const rec = new MediaRecorder(stream);
-      rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-      const stopped = new Promise<void>((res) => { rec.onstop = () => res(); });
-      rec.start();
-      // Keep painting so the stream produces frames rather than a single static one.
-      const painter = setInterval(paint, 33);
-      await new Promise((res) => setTimeout(res, 700));
-      clearInterval(painter);
-      rec.stop();
-      await stopped;
-      const video = new Blob(chunks, { type: rec.mimeType || "video/webm" });
-      if (video.size === 0) return { error: "MediaRecorder produced no bytes" };
+    const result = await page.evaluate(async (base64) => {
+      // ---- 1. the clip, as the file that an author picks ------------------------------------------
+      const video = await (await fetch(`data:video/webm;base64,${base64}`)).blob();
 
       // ---- 2. run the REAL probe -----------------------------------------------------------------
       // The vite dev server serves the module graph, so this is the shipping module, not a copy.
@@ -85,7 +66,7 @@ test.describe("AV poster extraction against really-decoded media (Archie-0c7f)",
         mean: { r: Math.round(rSum / px), g: Math.round(gSum / px), b: Math.round(bSum / px) },
         darkFraction: dark / px,
       };
-    }, { w: CANVAS_W, h: CANVAS_H, fill: FILL });
+    }, readFileSync(CLIP, "base64"));
 
     // Print the subject, not just the verdict — a probe that cannot say what it measured has measured
     // nothing (.claude/rules/post-review-fixes-are-unreviewed.md).
@@ -105,7 +86,7 @@ test.describe("AV poster extraction against really-decoded media (Archie-0c7f)",
     expect(m.r, `mean red ${m.r} (painted ${FILL.r})`).toBeGreaterThan(120);
     expect(m.b, `mean blue ${m.b} (painted ${FILL.b})`).toBeGreaterThan(80);
 
-    // No particular duration is asserted, only that Infinity is not stored: a MediaRecorder webm carries
+    // No particular duration is asserted, only that Infinity is not stored: this clip carries
     // no container duration, so video.duration reads Infinity and the probe correctly REFUSES to store
     // it (storing it would print "Infinity" at a reader). A real muxed file does carry one. Recording
     // the reason so nobody later "fixes" this by asserting a duration and gets a confusing red.
