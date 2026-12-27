@@ -36,7 +36,7 @@
   import { isFolderUrl, previewFolder } from "./folder-listing.js";
   import type { CollectionPreview, CollectionImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest, TraverseSkip } from "./collection-import.js";
-  import type { ManifestPlan } from "./iiif-import.js";
+  import { leftOutNote, type LeftOut, type ManifestPlan } from "./iiif-import.js";
   import { summarizeFolderFiles, folderGroupCount, flattenedRelativePaths, type FolderSummary } from "./folder-import.js";
   import { receiveFolderDrop } from "./folder-drop.js";
   import { withRelativePath } from "./webkit-relative-path.js";
@@ -141,7 +141,7 @@
   let iiifUrl = $state("");
   let iiifStatus = $state<IiifStatus>("idle");
   let iiifMessage = $state("");
-  let iiifPreview = $state<{ title: string; canvases: number } | null>(null);
+  let iiifPreview = $state<{ title: string; canvases: number; leftOut: LeftOut | undefined } | null>(null);
   // The plan behind iiifPreview, handed to the import. Not $state: a deep proxy would wrap every page of the
   // manifest and then end up inside the created objects.
   let iiifPlan: ManifestPlan | undefined;
@@ -612,7 +612,7 @@
   function applyManifestResult(result: ManifestPreview) {
     if (result.status === "valid") {
       iiifStatus = "valid";
-      iiifPreview = { title: result.title, canvases: result.canvases };
+      iiifPreview = { title: result.title, canvases: result.canvases, leftOut: result.plan.leftOut };
       iiifPlan = result.plan;
       // Archie-46bf: prefill from the manifest's label — user edit wins (see applyFolderFiles).
       title = prefillTitle(title, result.title);
@@ -684,7 +684,7 @@
       // stick at "running" forever (an unclosable modal with a dead Cancel). Map any rejection to a fatal
       // summary the user can dismiss. The created slugs are unknown on a throw → empty (so no Undo offered).
       const message = e instanceof Error ? e.message : String(e);
-      importPhase = { kind: "done", summary: summarizeImport({ createdSlugs: [], skipped: [], cancelled: false, fatal: message }, total), createdSlugs: [] };
+      importPhase = { kind: "done", summary: summarizeImport({ createdSlugs: [], skipped: [], incomplete: [], cancelled: false, fatal: message }, total), createdSlugs: [] };
     }
   }
   // Cancel a running import — abort the batch's signal (it checks between jobs/commits, keeps the committed
@@ -770,11 +770,16 @@
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
     <p class="import-summary" class:is-error={s.tone === "fatal"}>{s.headline}</p>
-    {#if s.failures.length > 0}
+    {#snippet lineList(lines: string[], overflow: number)}
       <ul class="import-failures">
-        {#each s.failures as line}<li>{line}</li>{/each}
-        {#if s.overflow > 0}<li class="if-more">…and {s.overflow} more</li>{/if}
+        {#each lines as line}<li>{line}</li>{/each}
+        {#if overflow > 0}<li class="if-more">…and {overflow} more</li>{/if}
       </ul>
+    {/snippet}
+    {#if s.failures.length > 0}{@render lineList(s.failures, s.overflow)}{/if}
+    {#if s.leftOut}
+      <p class="import-summary">{s.leftOut.total}</p>
+      {@render lineList(s.leftOut.lines, s.leftOut.overflow)}
     {/if}
     <div class="path-actions">
       {#if s.createdCount > 0 && onundoimport}
@@ -927,6 +932,7 @@
               <span class="mp-count">{iiifPreview.canvases} canvas{iiifPreview.canvases === 1 ? "" : "es"}</span>
             </span>
           </div>
+          {#if iiifPreview.leftOut}<p class="collection-note">{leftOutNote(iiifPreview.leftOut)}</p>{/if}
         {:else if iiifStatus === "invalid" && iiifMessage}
           <div class="iiif-status invalid" role="alert">{iiifMessage}</div>
         {/if}

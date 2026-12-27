@@ -9,7 +9,7 @@
 // PREVIEW is a caller, so its fetch belongs here, not there). The fetch itself is ingest-flows.ts's
 // `fetchJsonCapped`, shared with the real import, but this never creates anything: a read-only check
 // the user can back out of for free.
-import { manifestToExhibit, ManifestImportError, type ManifestPlan } from "./iiif-import.js";
+import { leftOutNote, manifestToExhibit, ManifestImportError, type LeftOut, type ManifestPlan } from "./iiif-import.js";
 import { fetchJsonCapped, IiifTooLargeError, type CollectionPreview, type CollectionImportOutcome } from "./ingest-flows.js";
 import { urlSegment, type DiscoveredManifest, type TraverseSkip, type SkipReason } from "./collection-import.js";
 import type { PickedFile } from "./folder-import.js";
@@ -391,6 +391,8 @@ export interface ImportSummary {
   failures: string[];
   /** Failures beyond the cap, elided into an "…and N more" line (0 = nothing elided). */
   overflow: number;
+  /** What the created exhibits lack: the total, then one line per exhibit under the same cap. Null = nothing. */
+  leftOut: { total: string; lines: string[]; overflow: number } | null;
   /** Committed exhibits (createdSlugs.length) — the count Undo removes; Undo shows only when > 0. */
   createdCount: number;
 }
@@ -403,6 +405,18 @@ function failureLine(s: { id: string; label?: string; reason: string }): string 
   return `${name} — ${s.reason}`;
 }
 
+function summarizeLeftOut(incomplete: CollectionImportOutcome["incomplete"]): ImportSummary["leftOut"] {
+  if (incomplete.length === 0) return null;
+  const total: LeftOut = { canvases: 0, extras: 0, unadjusted: 0, notes: 0, noteLists: 0 };
+  for (const { leftOut } of incomplete) for (const k of Object.keys(total) as (keyof LeftOut)[]) total[k] += leftOut[k];
+  const lines = incomplete.slice(0, IMPORT_FAILURE_LIST_CAP).map((e) => `${e.title} — ${leftOutNote(e.leftOut)}`);
+  return {
+    total: `${incomplete.length} ${exhibitsWord(incomplete.length)} came in without everything. ${leftOutNote(total)}`,
+    lines,
+    overflow: incomplete.length - lines.length,
+  };
+}
+
 /** Map a finished import's outcome to its summary surface (PLAN §6). `total` is how many manifests the user
  *  selected (the outcome doesn't carry it — cancel abandons un-fetched slots without recording them). */
 export function summarizeImport(outcome: CollectionImportOutcome, total: number): ImportSummary {
@@ -410,6 +424,7 @@ export function summarizeImport(outcome: CollectionImportOutcome, total: number)
   const allFailures = outcome.skipped.map(failureLine);
   const failures = allFailures.slice(0, IMPORT_FAILURE_LIST_CAP);
   const overflow = allFailures.length - failures.length;
+  const leftOut = summarizeLeftOut(outcome.incomplete);
 
   // Precedence: a fatal storage stop is the most urgent thing to say, then a user cancel, then a
   // clean-but-partial result, else full success. fatal + cancelled can BOTH be set if an abort raced the
@@ -422,22 +437,22 @@ export function summarizeImport(outcome: CollectionImportOutcome, total: number)
       headline: created === 0
         ? "Couldn't save to this device — nothing was imported."
         : `Couldn't save to this device, so the import stopped. Kept the ${created} ${exhibitsWord(created)} that imported first.`,
-      failures, overflow, createdCount: created,
+      failures, overflow, leftOut, createdCount: created,
     };
   }
   if (outcome.cancelled) {
     return {
       tone: "cancelled",
       headline: `Imported ${created} of ${total} ${exhibitsWord(total)} before cancelling.`,
-      failures, overflow, createdCount: created,
+      failures, overflow, leftOut, createdCount: created,
     };
   }
   if (outcome.skipped.length > 0) {
     return {
       tone: "partial",
       headline: `Created ${created} ${exhibitsWord(created)}. ${outcome.skipped.length} couldn't be imported:`,
-      failures, overflow, createdCount: created,
+      failures, overflow, leftOut, createdCount: created,
     };
   }
-  return { tone: "success", headline: `Created ${created} ${exhibitsWord(created)}.`, failures: [], overflow: 0, createdCount: created };
+  return { tone: "success", headline: `Created ${created} ${exhibitsWord(created)}.`, failures: [], overflow: 0, leftOut, createdCount: created };
 }

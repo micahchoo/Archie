@@ -29,7 +29,7 @@ import { removeOldLibraries, stageLibrary, type StagedLibrary } from "./library-
 import { libraryIsStored, unparkLibrary } from "./parked-library.js";
 import { readIncomingStructure } from "./structure-import.js";
 import { inferredMime, planFolderImportGroups } from "./folder-import.js";
-import { manifestToExhibit, ManifestImportError, classifyIiifDocument, labelToString, type ManifestPlan } from "./iiif-import.js";
+import { manifestToExhibit, ManifestImportError, classifyIiifDocument, labelToString, leftOutNote, type LeftOut, type ManifestPlan } from "./iiif-import.js";
 import { traverseCollection, urlSegment, type DiscoveredManifest, type TraverseResult } from "./collection-import.js";
 import { planCsvImport, type CsvColumnMapping, type CsvPendingNote } from "./csv-import.js";
 import { planWadmImport } from "./wadm-import.js";
@@ -125,6 +125,8 @@ export type CollectionPreview =
 export type CollectionImportOutcome = {
   createdSlugs: string[];
   skipped: { id: string; label?: string; reason: string }[];
+  /** Exhibits that were created without everything their manifest holds. */
+  incomplete: { title: string; leftOut: LeftOut }[];
   cancelled: boolean;
   fatal: string | null;
 };
@@ -922,6 +924,10 @@ export function createIngestFlows(ctx: IngestContext) {
     await importManifestObjects(plan, slug);
     return slug;
   }
+  // Say what the finished single-manifest import did not bring, in the note the CSV and file imports use.
+  function reportLeftOut({ objects, leftOut }: ManifestPlan) {
+    if (leftOut) ctx.setImportNote(`Added ${objects.length} media item${objects.length === 1 ? "" : "s"}. ${leftOutNote(leftOut)}`, "problem");
+  }
   // `previewed`: the plan the dialog already fetched for this URL. The import takes it over (its `metadata`
   // arrays land on the created objects), so a caller must not pass the same plan twice.
   async function newExhibitFromManifest(url: string, title?: string, previewed?: ManifestPlan) {
@@ -934,6 +940,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // left partially populated (its committed prefix persisted durably); the alert tells the user to check.
     try {
       await createExhibitFromPlan(plan, title && title.trim() !== "" ? title.trim() : plan.title);
+      reportLeftOut(plan);
     } catch (e) {
       console.error("IIIF manifest import failed", e);
       ctx.alert("Couldn't finish importing that manifest to this device — some of it may not have been added. Check the save indicator.");
@@ -948,6 +955,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const plan = previewed ?? await fetchManifestPlan(url);
     if (!plan) return;
     await importManifestObjects(plan, targetSlug);
+    reportLeftOut(plan);
   }
   // Paste-time collection preview (PLAN §5, Archie-656a). Fetch + double-cap + parse the ROOT document
   // under the SAME IIIF_MANIFEST_MAX_BYTES discipline as a manifest, classify it, then:
@@ -1020,6 +1028,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const total = selected.length;
     const createdSlugs: string[] = [];
     const skipped: { id: string; label?: string; reason: string }[] = [];
+    const incomplete: CollectionImportOutcome["incomplete"] = [];
     // One slot per selected manifest: its resolved plan (null = skip, with the reason) once `settled`.
     const slots: { plan: ManifestPlan | null; reason: string; settled: boolean }[] =
       selected.map(() => ({ plan: null, reason: "", settled: false }));
@@ -1052,6 +1061,7 @@ export function createIngestFlows(ctx: IngestContext) {
             try {
               const slug = await createExhibitFromPlan(plan, plan.title, { summary: "From: " + ref.trail.join(" › "), onCreated: (s) => { mintedSlug = s; }, navigate: false });
               createdSlugs.push(slug);
+              if (plan.leftOut) incomplete.push({ title: plan.title, leftOut: plan.leftOut });
             } catch (e) {
               // The commit threw — a STORAGE-side failure, not a manifest-side one. ctx.newExhibit may have
               // ALREADY minted the exhibit before the append rejected, so this slot must NEVER be retried:
@@ -1104,7 +1114,7 @@ export function createIngestFlows(ctx: IngestContext) {
 
     await Promise.all(Array.from({ length: Math.min(4, total) }, () => worker()));
     await drainCommits(); // flush any tail the reentrancy guard deferred (a no-op if the pool already drained)
-    return { createdSlugs, skipped, cancelled, fatal };
+    return { createdSlugs, skipped, incomplete, cancelled, fatal };
   }
   // CSV → notes bulk import (contributor-broadening ⑥ sub-cycle A, Archie-79c0): authors who live in
   // Excel/Sheets annotate THERE (object,x,y,w,h,comment[,tags][,reading]) and bulk-load through the
