@@ -353,6 +353,21 @@ export async function runReaderContracts() {
 
     const find = (page, words) => page.locator("archie-viewer .rc-find").fill(words);
     const regions = page => page.locator('archie-viewer .reader-surface svg[id^="archie-region-"]');
+    const regionNames = page => regions(page).evaluateAll(marks => marks.map(m => m.getAttribute("aria-label")).sort());
+
+    await cases("the marks keep the words of their notes when the Reading changes", async page => {
+      const { answer } = await slowPlate(page);
+      answer();
+      await mount(page);
+      await target(page, "#/slow/o/plate");
+      await regions(page).nth(1).waitFor({ state: "attached" });
+      await page.locator('archie-viewer [data-reading="layer"]').click();
+      await regions(page).nth(2).waitFor({ state: "attached" });
+      assert.deepEqual(await regionNames(page), ["Far corner note", "Near corner note", "Note of the layer"]);
+      await page.locator('archie-viewer [data-reading=""]').click();
+      await regions(page).nth(2).waitFor({ state: "detached" });
+      assert.deepEqual(await regionNames(page), ["Far corner note", "Near corner note"]);
+    });
 
     // The embed is one box in somebody else's page. Side by side the list is beside the image; in a narrow
     // page it is below, so there a mark and its row are never on the screen together.
@@ -421,7 +436,7 @@ export async function runReaderContracts() {
         await still("the next section", partly, () => press('[data-act="next-section"]'), () => page.locator('archie-viewer [data-section="1"][aria-current="true"]').waitFor());
       });
     }
-    console.log(`reader contracts: ${passed}/17 passed`);
+    console.log(`reader contracts: ${passed}/18 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

@@ -88,6 +88,8 @@ export function mountReader(container: HTMLElement, opts: OpenObjectOptions): Em
   // The card resolves ids against the CURRENT projection — re-armed on every showAnnotations, so a
   // legend switch (the reading layer's setReading → showAnnotations) re-targets the card too.
   let current: W3CAnnotation[] = opts.annotations;
+  // The marks' words, for the same reason: a mark of another Reading is not in the first list.
+  let labelOf = labelFromAnnotations(current);
   let surface: ReadOnlyMountSurface | undefined;
   let failed = false;
   let destroyed = false;
@@ -121,7 +123,7 @@ export function mountReader(container: HTMLElement, opts: OpenObjectOptions): Em
         };
       },
       // Archie-9413: shapes announce the note's first comment line, not "annotation <rawULID>".
-      labelFor: labelFromAnnotations(opts.annotations),
+      labelFor: (id) => labelOf(id),
       // Archie-6f25: the locator mini-map, matching the full viewer (Reader.svelte passes `locator`
       // unconditionally too — read-mount mounts it auto-fading, so it stays quiet on small images).
       locator: true,
@@ -158,6 +160,7 @@ export function mountReader(container: HTMLElement, opts: OpenObjectOptions): Em
     // list, and the mount's style channel makes recolouring intrinsic to redrawing.
     showAnnotations(annotations): void {
       current = annotations;
+      labelOf = labelFromAnnotations(annotations);
       surface?.setAnnotations(annotations);
     },
     // The image half of the openNote contract: select (visual state) + fit (camera) + show the body
