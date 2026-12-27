@@ -1,6 +1,6 @@
 // Archie-a690 — publish-time torn ANNOTATION store surfacing, warn parity with the structure
 // side (structure-export-roundtrip.test.ts pins those). Publish ships what READS; these tests
-// pin that each collapse is LOUD at the seam the App's loadAllLogs feeds the helper from:
+// pin that each collapse is LOUD at the seam loadAllLogs feeds the helper from:
 // a real torn store read through AnnotationSession.load (loadCorruption is the input contract).
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { MemoryFilesystem, AnnotationSession, appendNew, writeAnnotations, asClientId } from "@render/core";
