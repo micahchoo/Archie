@@ -13,3 +13,18 @@ test('STU-NAR-001/003A/003B/003C narrative add edit reorder remove', async ({ pa
   await page.getByRole('button', { name: 'Keep' }).click(); await expect(page.getByRole('textbox', { name: 'Section title' })).toHaveCount(1);
   await page.getByRole('button', { name: 'Remove section' }).click(); await page.getByRole('button', { name: 'Remove', exact: true }).click(); await expect(page.getByText('Narrative cleared')).toBeVisible();
 });
+
+test('going to a section scrolls only the sidebar, and the top bar stays on screen', async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: /^Narrative/ }).click();
+  const add = page.getByRole('button', { name: 'Add a section' });
+  const titles = page.getByRole('textbox', { name: 'Section title' });
+  await add.click(); await expect(titles).toHaveCount(1);
+  await add.click(); await expect(titles).toHaveCount(2);
+
+  await page.getByRole('button', { name: /show this section|on this section/ }).last().click();
+  await expect(titles.last()).toBeInViewport();
+  // A page taller than its window is what let the whole app scroll with the section.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
+  await expect(page.getByRole('button', { name: 'Help' })).toBeInViewport({ ratio: 1 });
+});
