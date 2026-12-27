@@ -134,6 +134,19 @@ test("an unavailable destination is greyed WITH ITS REASON, and nothing is swapp
   expect(downloads).toEqual([]);
 });
 
+test("when GitHub sign-in cannot run in the browser, one press leads to the copies you can send", async ({ page }) => {
+  await seedIdentity(page);
+  const dialog = await openPublishOnAFork(page);
+  await dialog.locator('[data-destination="github-pages"]').getByRole("radio").check();
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog.getByText(/GitHub sign-in can't run safely from a browser tab/)).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Export a copy to send", exact: true }).click();
+
+  await expect(dialog.getByRole("heading", { name: "Export a copy", exact: true })).toBeVisible();
+  await expect(dialog.locator('[data-export="single-file"]')).toBeEnabled();
+});
+
 test("the embed snippet waits for a URL on the success panel, and a deposit copy is a real BagIt bag", async ({ page }) => {
   // The decided placement (Archie-c367, 2026-07-27): the snippet is meaningless until a URL exists.
   // The negative half is the load-bearing one — a snippet that also sat on the chooser would make the
