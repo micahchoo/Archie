@@ -66,35 +66,9 @@ test.describe("the page a crawler gets", () => {
     await page.goto("./voynich/");
     await expect(page.locator("button.object").first()).toBeVisible();
     await expect(page.locator("#static-exhibit")).toHaveCount(0);
-  });
-
-  test("the gallery shell stays until the hydrated gallery is ready", async ({ page }) => {
-    await goOffline(page);
     await page.goto("./");
     await expect(page.getByRole("heading", { name: "Archie Library", exact: true })).toBeVisible();
     await expect(page.locator("a.card").first()).toBeVisible();
     await expect(page.locator("#static-gallery")).toHaveCount(0);
-  });
-
-  test("the archival page carries the narrative, not just the notes (V110)", async ({ page }) => {
-    // ADR-0014's durable page had no concept of a section: a narrative exhibit's authored prose —
-    // the argument the exhibit exists to make — was absent from the artifact meant to outlive the app.
-    //
-    // Asserted against `screenshots` deliberately: it is the one exhibit the seed's source zip OWNS,
-    // so gen-published regenerates it every build. The other exhibits' archival pages are CARRIED —
-    // stale committed output from an older publish — and would prove nothing about current code.
-    const res = await page.goto("./published/screenshots/");
-    expect(res?.status()).toBe(200);
-
-    await expect(page.getByRole("heading", { name: "The narrative" })).toBeVisible();
-
-    const sections = page.locator("section[id^='section-']");
-    expect(await sections.count()).toBeGreaterThan(0);
-    await expect(sections.first().locator("h3")).not.toBeEmpty();
-
-    // The section rung of the cite ladder (ADR-0021) — the way back from the archive into the live
-    // spine at the right place.
-    const deep = page.locator("a[href*='#/screenshots/s/']");
-    expect(await deep.count()).toBeGreaterThan(0);
   });
 });

@@ -56,6 +56,7 @@ test.describe("dismissing a note (V62)", () => {
     await openFirstNote(page);
     await page.keyboard.press("Escape");
     await expect(page.locator(".note-pop")).toHaveCount(0);
+    await expect(page.locator(".reader")).toBeVisible(); // one step only: it did not also leave the object
     const a = await active(page);
     expect(a?.tag).toBe("button");
     expect(a?.cls).not.toContain("np-icon"); // back on the trigger, not left on a dead control

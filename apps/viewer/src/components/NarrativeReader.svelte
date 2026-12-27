@@ -662,7 +662,7 @@
                  has to look at the highlight and count. Every beat states its own position, in the
                  noun-and-position idiom `SidebarObjectNav` and Archie-01a6 already use ("Section 3 of
                  6", `navPosition`), so the answer is legible from whichever beat you are looking at.
-                 Its own element, deliberately OUTSIDE `.num`: narrative.spec.ts's V86 label assertions
+                 Its own element, deliberately OUTSIDE `.num`: the V86 label assertions in narrative-spine.test.ts
                  read `.num`'s first child text node and its `.obj` span, and a position string folded
                  in there would be read as part of the section title. -->
             <span class="beat-pos">{navPosition(i, sections.length, "section")}</span>

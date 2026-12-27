@@ -20,8 +20,8 @@
  *      (b) the same constant gates the nothing-to-do branch in `arm`, so at 0 a sub-pixel
  *          target arms an intent whose `scrollTo` may not move the column at all — and therefore may
  *          emit no scroll event, so nothing is ever there to notice the arrival.
- *    Pinned by "a sub-pixel arrival still ends the intent" in e2e/narrative-coupling.spec.ts: at 2 the
- *    highlight follows the column to the truth, at 0 it stays stuck on the activated beat. */
+ *    Pinned by "arrived() is the reached-or-passed predicate, pinned at the exact band edge" in
+ *    scroll-intent.test.ts, which fails at 0: the highlight would stay stuck on the activated beat. */
 export const ARRIVE_PX = 2;
 /** The backstop for an intent that never arrives — a target made unreachable by a reflow mid-flight
  *  (prose images landing, the pane toggle) is the realistic path. See the timer in `arm`. */

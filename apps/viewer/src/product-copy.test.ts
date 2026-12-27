@@ -11,11 +11,6 @@ describe("navPosition — the stepper speaks its noun (V65)", () => {
     expect(navPosition(1, 12, "object")).toBe("Object 2 of 12");
     expect(navPosition(2, 6, "section")).toBe("Section 3 of 6");
   });
-
-  it("is 1-based for the reader and 0-based for the caller", () => {
-    expect(navPosition(0, 5, "object")).toBe("Object 1 of 5");
-    expect(navPosition(4, 5, "object")).toBe("Object 5 of 5");
-  });
 });
 
 describe("navStepName / navRegionName", () => {

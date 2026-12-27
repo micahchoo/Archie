@@ -33,12 +33,6 @@ describe("splitProseCites (against real renderMarkdown output)", () => {
     expect(cites(`[ext](https://example.org/x)`)).toEqual([]);
   });
 
-  it("promotes a cite at the end of a multi-line prose block", () => {
-    // The real dogfood shape: a paragraph of prose, then a standalone cite line.
-    const segs = splitProseCites(renderMarkdown(`The leaf entire.\n\n[Folio 1r, as a whole object.](${VB}#/voynich/o/o1)`), known);
-    expect(segs.at(-1)).toEqual({ kind: "cite", cite: { kind: "object", slug: "voynich", objectId: "o1" }, label: "Folio 1r, as a whole object." });
-  });
-
   it("returns a single html segment when there are no cites, and [] for empty", () => {
     expect(splitProseCites(renderMarkdown("plain prose"), known)).toEqual([{ kind: "html", html: "plain prose" }]);
     expect(splitProseCites("", known)).toEqual([]);

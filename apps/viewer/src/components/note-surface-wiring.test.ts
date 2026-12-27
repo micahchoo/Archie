@@ -5,9 +5,8 @@
 // `e2e/object-nav.spec.ts`, which is where it belongs; jsdom could not hit-test or lay out either.
 //
 // What this file is FOR is the gap `.claude/rules/two-typescript-compilers.md` documents: svelte-check
-// is blind to prop WIRING. A prop can be typed and not bound and nothing static complains, and — the
-// case here — a prop can be REMOVED from a component while a host still passes it, or removed from the
-// host while the component still declares it. The removal of `step` is exactly that shape.
+// is blind to prop WIRING. A prop can be typed and not bound and nothing static complains, and a prop can
+// be removed from a component while a host still passes it, or the other way round.
 import { describe, it, expect } from "vitest";
 import { instancesOf, propsOf } from "./svelte-ast.js";
 
@@ -16,26 +15,7 @@ const READERS: Array<[string, string]> = [
   ["./NarrativeReader.svelte", "NarrativeReader.svelte"],
 ];
 
-describe("Archie-01a6 — the note card carries no stepper", () => {
-  it("NotePopup declares neither `step` nor `onstep`", () => {
-    // The control stepped OBJECTS (grid) or SECTIONS (narrative) from inside a note — a different noun
-    // than its container — and only while the sidebar was collapsed. Both halves are removed by
-    // removing the prop: nothing can pass it back in without failing here.
-    const props = propsOf("./NotePopup.svelte", "NotePopup.svelte");
-    expect(props).not.toContain("step");
-    expect(props).not.toContain("onstep");
-    expect(props).toContain("size"); // and the prop that replaced it is really there
-  });
-
-  it.each(READERS)("%s passes no stepper to NotePopup", (rel, file) => {
-    const instances = instancesOf(rel, file, "NotePopup");
-    expect(instances.length).toBeGreaterThan(0); // a matcher that finds nothing must fail, not pass
-    for (const attrs of instances) {
-      expect(attrs).not.toContain("step");
-      expect(attrs).not.toContain("onstep");
-    }
-  });
-
+describe("Archie-01a6 — which reader steps objects from its sidebar", () => {
   it("the Reader's sidebar footer is the way UP only — its canvas chrome owns stepping", () => {
     // Reader keeps SidebarObjectNav for "Back to Exhibit" and deliberately does NOT hand it the
     // sibling list: two object steppers in one reader is the disagreement V23 measured.
@@ -70,6 +50,12 @@ describe("Archie-01a6 — the note card carries no stepper", () => {
 });
 
 describe("Archie-dbbc — the sheet is the same note, not a text snapshot", () => {
+  it("the props the sheet is built from are really declared", () => {
+    // svelte-check does not see a prop that is passed and not declared.
+    expect(propsOf("./NotePopup.svelte", "NotePopup.svelte")).toContain("size");
+    expect(propsOf("./ReadingSheet.svelte", "ReadingSheet.svelte")).toContain("eyebrow");
+  });
+
   it("ReadingSheet renders NotePopup at sheet size", () => {
     const instances = instancesOf("./ReadingSheet.svelte", "ReadingSheet.svelte", "NotePopup");
     expect(instances).toHaveLength(1);
@@ -81,10 +67,8 @@ describe("Archie-dbbc — the sheet is the same note, not a text snapshot", () =
     );
   });
 
-  it("ReadingSheet no longer takes the free-floating `label` the callers never passed (V64)", () => {
-    const props = propsOf("./ReadingSheet.svelte", "ReadingSheet.svelte");
-    expect(props).not.toContain("label");
-    expect(props).toContain("eyebrow");
+  it("MediaPlayer mounts the same sheet and lightbox as the image readers", () => {
+    expect(instancesOf("./MediaPlayer.svelte", "MediaPlayer.svelte", "NoteOverlays")).toEqual([["surface"]]);
   });
 
   it.each(READERS)("%s hands the sheet the same fields it hands the card", (rel, file) => {

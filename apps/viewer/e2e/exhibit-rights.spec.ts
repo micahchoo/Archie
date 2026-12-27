@@ -13,6 +13,8 @@ import { goOffline } from "./offline.js";
 // `.claude/rules/two-typescript-compilers.md`: a green suite over a surface that carries nothing is
 // this repo's most-repeated failure. Everything below counts elements on the driven page.
 //
+// The narrative's credit and metadata are in narrative-header.spec.ts, the grid's in VIEW-054.
+//
 // Offline throughout — the credit block comes from the local manifest. If it ever needed a tile to
 // appear, that would itself be the regression.
 
@@ -41,45 +43,13 @@ test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
     // 3. The exhibit metadata run renders its rows. This is the count the ticket measured at ZERO.
     const pairs = page.locator(".reader dl.run .pair");
     await expect(pairs.first(), "exhibit metadata rows in the reader").toBeVisible();
-  });
-
-  test("both levels are NAMED when both are shown, so two credits can't read as one", async ({ page }) => {
-    await goOffline(page);
-    await page.goto("./#/voynich-rosettes");
-    await expect(page.locator(exhibitLine)).toBeVisible();
-
-    // The rosettes object carries its own credit distinct from the exhibit's, so both lines show —
-    // and an unnamed pair of credit sentences is indistinguishable from the same one printed twice.
+    // 4. The object has its own credit. Both lines say which level they are, and they are not the same
+    // sentence: an unnamed pair reads as one credit printed twice.
     await expect(page.locator(objectLine)).toHaveCount(1);
     await expect(page.locator(`${exhibitLine} .lvl`)).toHaveText("Exhibit");
     await expect(page.locator(`${objectLine} .lvl`)).toHaveText(/This /);
-    // The echo rule's whole point: when both are shown they are NOT the same sentence.
     const ex = ((await page.locator(exhibitLine).textContent()) ?? "").trim();
     const ob = ((await page.locator(objectLine).textContent()) ?? "").trim();
     expect(ex).not.toBe(ob);
-  });
-
-  test("the NARRATIVE reader carries the exhibit metadata run too", async ({ page }) => {
-    await goOffline(page);
-    // voynich-reading has sections ⇒ narrative. It already showed the exhibit CREDIT; the run was
-    // the missing half, and a narrative exhibit therefore dropped creator/date entirely.
-    await page.goto("./#/voynich-reading");
-    await expect(page.locator(".narrative, .reader").first()).toBeVisible();
-
-    await expect(page.locator(".credit .line").first()).toBeVisible();
-    const pairs = page.locator("dl.run .pair");
-    expect(await pairs.count(), "exhibit metadata rows in the narrative reader").toBeGreaterThan(0);
-  });
-
-  test("the GRID path is unchanged — one level, unnamed, no regression", async ({ page }) => {
-    await goOffline(page);
-    // The grid was never broken: ObjectGrid mounts both Credit and MetadataRun against the exhibit.
-    // With one level on screen there is nothing to disambiguate, so the level word must NOT appear —
-    // adding it everywhere would be chrome the placement decision explicitly refused.
-    await page.goto("./#/voynich");
-    await expect(page.locator("button.object").first()).toBeVisible();
-    await expect(page.locator(".credit .line").first()).toBeVisible();
-    await expect(page.locator(".credit .lvl")).toHaveCount(0);
-    expect(await page.locator("dl.run .pair").count()).toBeGreaterThan(0);
   });
 });

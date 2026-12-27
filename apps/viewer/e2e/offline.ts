@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { isWholeObjectFor, selectorOf, wholeObjectFlagOf } from "@render/core";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { isWholeObjectFor, mediaFragmentOfAnnotation, selectorOf, wholeObjectFlagOf } from "@render/core";
 import type { W3CAnnotation } from "@render/core";
 
 // Most bundled sample exhibits point at a remote image service (Yale IIIF, archive.org, OSM tiles).
@@ -14,8 +14,8 @@ import type { W3CAnnotation } from "@render/core";
 // that serves the app. Measured on this build with the route below installed: ZERO aborted remote
 // requests, ZERO responses >= 400, and an OpenSeadragon canvas carrying real ink (860x720, 660
 // distinct sampled colours). The exhibit is a NARRATIVE — it shows one object per section — so a
-// single arrival fetches ONE image; walking all 21 sections fetches 21 distinct local images. Both
-// figures are asserted, by two separate tests, in `canvas-offline.spec.ts`.
+// single arrival fetches ONE image. `canvas-offline.spec.ts` asserts that one, and asks the server for
+// the image of each of the 21 sections.
 //
 // That is what lets the canvas assertions — halo, frame, keyboard, the Escape ladder, and a REAL
 // mouse hit-test on a mark — live in this hermetic suite instead of in a human's hands. They were
@@ -85,6 +85,10 @@ export interface PublishedNote {
   halo: boolean;
   /** True when the app draws the object FRAME for it instead — no geometry to ring. */
   wholeObject: boolean;
+  /** The rectangle the note marks, in image pixels. null when it marks no rectangle. */
+  region: { x: number; y: number; w: number; h: number } | null;
+  /** The size of the image the note is on. */
+  image: { w: number; h: number };
 }
 
 /**
@@ -124,7 +128,12 @@ export async function screenshotNotes(baseURL: string): Promise<PublishedNote[]>
         const ann = raw as unknown as W3CAnnotation;
         const selector = selectorOf(ann);
         const whole = isWholeObjectFor(selector, canvas.width ?? 0, canvas.height ?? 0, wholeObjectFlagOf(ann));
-        notes.push({ ulid, text, halo: selector !== null && !whole, wholeObject: whole });
+        const box = mediaFragmentOfAnnotation(ann).box;
+        notes.push({
+          ulid, text, halo: selector !== null && !whole, wholeObject: whole,
+          region: box ? { x: box.x, y: box.y, w: box.w, h: box.h } : null,
+          image: { w: canvas.width ?? 0, h: canvas.height ?? 0 },
+        });
       }
     }
   }
@@ -160,9 +169,7 @@ export async function openFirstNote(page: Page): Promise<Locator> {
 
 /** Expand the open note card into the reading sheet. */
 export async function openSheet(page: Page): Promise<void> {
-  const expand = page.locator(".note-pop button.expand");
-  test.skip((await expand.count()) === 0, "this note has no expandable text");
-  await expand.click();
+  await page.locator(".note-pop button.expand").click();
   await expect(page.locator(".sheet")).toBeVisible();
 }
 
@@ -212,12 +219,14 @@ export const openPaintedNarrative = (page: Page) => openPainted(page, "screensho
  * This also covers the solid-colour-placeholder case for free, which an alpha or mean-luminance test
  * would not: a flat fill has ONE distinct colour, two orders of magnitude under the bar.
  */
-export async function canvasInk(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const c = document.querySelector(".openseadragon-canvas canvas") as HTMLCanvasElement | null;
-    if (!c) return -1;
-    const g = c.getContext("2d", { willReadFrequently: true });
-    if (!g) return -1;
+export const canvasInk = (page: Page): Promise<number> => inkOf(page.locator(".openseadragon-canvas canvas"));
+
+/** The same count for the first canvas `canvases` finds, inside an embed's shadow root too. -1 = no canvas. */
+export function inkOf(canvases: Locator): Promise<number> {
+  return canvases.evaluateAll((found) => {
+    const c = found[0] as HTMLCanvasElement | undefined;
+    const g = c?.getContext("2d", { willReadFrequently: true });
+    if (!c || !g || !c.width || !c.height) return -1;
     const d = g.getImageData(0, 0, c.width, c.height).data;
     const seen = new Set<string>();
     for (let i = 0; i < d.length; i += 4 * 97) seen.add(`${d[i]},${d[i + 1]},${d[i + 2]},${d[i + 3]}`);

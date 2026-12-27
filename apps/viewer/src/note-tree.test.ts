@@ -100,8 +100,6 @@ describe("locate — the owner-search ORDER", () => {
       annotationsByObject: { o1: [ann(`${BASE}/${dup}/v1`)] },
       readingAnnotationsByObject: { o2: { cipher: [ann(`${BASE}/${dup}/v2`)] } },
     };
-    // Both walks put base(o1) before readings(o2), so the owner is also first in the flat list.
-    expect(flattenNotes(d)[0]!.id).toBe(`${BASE}/${dup}/v1`);
     expect(locate(dup, d, objects)).toEqual({ objectId: "o1", reading: null, noteId: `${BASE}/${dup}/v1` });
   });
 

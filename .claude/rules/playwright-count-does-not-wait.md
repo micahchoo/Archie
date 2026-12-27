@@ -23,8 +23,8 @@ the test **passes without testing anything**, and reports success.
 action on an already-hydrated page is safe** — the action itself guarantees hydration.
 
 Measured 2026-07-26, and this is why the distinction is in the rule rather than a blanket ban: two
-sites that superficially match the shape (`object-nav.spec.ts:180`, `occlusion.spec.ts:60` — both
-`test.skip` driven by a raw `count()`) were attacked directly. Six trials each at 1x, 6x and **20x CPU
+sites that superficially match the shape (one in `object-nav.spec.ts`, one in `occlusion.spec.ts`, both
+`test.skip` driven by a raw `count()`, both since removed) were attacked directly. Six trials each at 1x, 6x and **20x CPU
 throttling**: `count()` read zero in **0 of 18 trials**, because a preceding `click()` had already
 forced hydration.
 
@@ -58,7 +58,7 @@ failed alongside and forced a second look.
 ## The general form
 
 This is the same failure class as `[[viewer-e2e-shared-port]]` (a run reusing a sibling's server),
-the vacuous `no halo before anything is selected` test (which ran on an exhibit where no overlay
+the vacuous first version of the "no halo before anything is selected" check (which ran on an exhibit where no overlay
 could ever draw), and the V48 sweep that passed against an injected defect because it happened to
 pick the one clearing note. Every one is **a measurement that looks valid and isn't** — and the
 false-green direction never prompts anyone to investigate.

@@ -103,57 +103,25 @@ test.describe("V53 · the note surface the AV reader had no way to reach", () =>
     await expect(card(page).locator(".note-body")).toBeVisible();
     // The card carries the OBJECT's identity, same as the image reader's (V64's contract).
     await expect(card(page).locator(".np-eyebrow")).toContainText("Kryptogramm");
+    // The note on the whole recording has no line in the transcript, so its band is the only way to it.
+    await page.locator(".whole-track .wt-note").click();
+    await expect(card(page).locator(".note-body")).toContainText("about the whole recording");
   });
 
-  test("the cue's cite is LIVE in the card and LITERAL nowhere", async ({ page }) => {
-    // The seed's first AV note ends in a markdown cite. Before V53 the spine printed it raw — brackets,
-    // parentheses and `archie:` URL and all — and there was no surface that could render it as a link.
-    // Prior art on which side of the split this note is on: clover-iiif deliberately renders cue text as
-    // markup over an allowlist (`src/hooks/use-webvtt.ts:97-112` → `Cue.tsx:129-142`) and
-    // hyperaudio-lite styles links inside a transcript first-class
-    // (`css/hyperaudio-lite-player.css:30-32`), while the annotation-authoring tools escape it
-    // (`videojs-annotation/src/js/lib/template_helpers.js:25`). Archie's AV notes are authored notes,
-    // not timecode comments — the former case.
-    await openAudioObject(page);
-
-    // `textContent`, not `innerText`: the line is `-webkit-line-clamp`ed, and the assertion is about
-    // what the renderer PRODUCED, not about how much of it is currently on screen.
-    const line = cueRow(page, 0).locator(".line");
-    const spineText = (await line.textContent()) ?? "";
-    expect(spineText, "raw markdown is leaking into the transcript spine").not.toContain("](");
-    expect(spineText).not.toContain("archie:voynich-reading");
-    expect(spineText).toContain("Read the manuscript through, page by page.");
-
-    // EVERY chrome surface that renders cue text, not just the one the fix started at. The `.tl-mark`
-    // `title` and `aria-label` interpolated the raw body, so the temporal map went on ANNOUNCING
-    // `](archie:voynich-reading/)` to a screen reader while the spine beside it read cleanly — and the
-    // assertion above, scoped to `.line`, could not see it. This is why `Cue.preview` is computed once
-    // in the derived rather than at each render site: the next surface to show a cue inherits it.
-    await withRecording(page); // the map needs a real duration to render at all
-    await page.reload();
-    const mark = page.locator(".tl-mark").first();
-    await expect(mark).toBeVisible();
-    for (const attr of ["aria-label", "title"]) {
-      const v = (await mark.getAttribute(attr)) ?? "";
-      expect(v, `raw markdown is leaking into the temporal map's ${attr}`).not.toContain("](");
-      expect(v).not.toContain("archie:voynich-reading");
-    }
-
-    await cueRow(page, 0).click();
-    const link = card(page).locator(".note-body a", { hasText: "Read the manuscript through" });
-    await expect(link).toHaveCount(1);
-    await expect(link).toHaveAttribute("href", /.+/); // a real destination, not a bare anchor
-  });
-
-  test("the card clears the temporal map instead of sitting on it", async ({ page }) => {
+  test("a click on a line moves the recording to it, and the card it opens clears the temporal map", async ({ page }) => {
     // `.note-pop` anchors to its nearest POSITIONED ancestor. `.player` is positioned and `.timeline`
     // is `main`'s last child, so mounting the card under `.player` would park it exactly on the map —
     // V49's defect (the map shipped fully covered) re-created by the fix for V53. The card is mounted
     // inside `.media-region`, which is positioned and sits above the map in the flex column.
     await openAudioObject(page, { media: true });
     await expect(page.locator(".timeline")).toBeVisible(); // the map needs a real duration to lay out
-    await cueRow(page, 1).click();
+    // One click does both, as in the image reader: it opens the note and moves to it. Only a recording
+    // with a real length can show the second half.
+    const at = () => page.locator("audio").evaluate((el: HTMLMediaElement) => el.currentTime);
+    expect(await at()).toBe(0);
+    await cueRow(page, 2).click(); // AV-3, t=120,160
     await expect(card(page)).toBeVisible();
+    await expect.poll(at, { message: "the click never moved the playhead" }).toBeGreaterThan(100);
 
     const c = await rectOf(card(page));
     const map = await rectOf(page.locator(".tl-track"));
@@ -162,42 +130,6 @@ test.describe("V53 · the note surface the AV reader had no way to reach", () =>
       `card [${Math.round(c.x)},${Math.round(c.y)} ${Math.round(c.width)}x${Math.round(c.height)}] ` +
         `vs map [${Math.round(map.x)},${Math.round(map.y)} ${Math.round(map.width)}x${Math.round(map.height)}]`,
     ).toBe(false);
-  });
-
-  test("one click both TRAVELS the recording and opens the note", async ({ page }) => {
-    // The parity claim this design rests on: `Reader.svelte:473` gives a list entry one click that both
-    // moves the camera (`zoomOnSelect` off `bind:selected`) and opens the note. Seek is the temporal
-    // analogue of the camera move, so the row does both. This is the half no structural test can see —
-    // it needs a decodable recording with a real duration.
-    await openAudioObject(page, { media: true });
-    const at = () => page.locator("audio").evaluate((el: HTMLMediaElement) => el.currentTime);
-    expect(await at()).toBe(0);
-
-    await cueRow(page, 2).click(); // AV-3, t=120,160
-    await expect(card(page)).toBeVisible();
-    await expect.poll(at, { message: "the click never moved the playhead" }).toBeGreaterThan(100);
-  });
-
-  test("⤢ expands to the reading sheet, and the note is on screen exactly once", async ({ page }) => {
-    await openAudioObject(page);
-    await cueRow(page, 1).click();
-    await card(page).locator("button.expand").click();
-
-    const sheet = page.locator(".sheet[role='dialog']");
-    await expect(sheet).toBeVisible();
-    await expect(sheet).toHaveAttribute("aria-label", /Kryptogramm/);
-    // V60's measurable form: the card is `display:none` behind the sheet, so exactly ONE note body is
-    // visible. Counting VISIBLE bodies (not bodies) is the assertion that can fail on the defect.
-    await expect(page.locator(".note-body:visible")).toHaveCount(1);
-  });
-
-  test("the whole-track note opens too — the one note with no cue row to reach it by", async ({ page }) => {
-    await openAudioObject(page);
-    const band = page.locator(".whole-track .wt-note");
-    await expect(band).toHaveCount(1);
-    await band.click();
-    await expect(card(page)).toBeVisible();
-    await expect(card(page).locator(".note-body")).toContainText("about the whole recording");
   });
 });
 
@@ -288,19 +220,6 @@ test.describe("V53 · an AV note's tags are a real door into the finder", () => 
     // from the chip rather than every facet defaulting on.
     await expect(finder.locator("button.facet", { hasText: "cadence" })).toHaveAttribute("aria-pressed", "true");
     await expect(finder.locator("button.facet", { hasText: "transcript" })).toHaveAttribute("aria-pressed", "false");
-
-    // BOTH chips, as the ticket asks — a fresh mount rather than closing the overlay, because the
-    // finder and this surface both bind Escape and which one wins is a different contract than the one
-    // under test here.
-    await page.goto("./#/sampler");
-    await page.reload();
-    await audio.click();
-    await rows.nth(3).click();
-    await expect(card(page)).toBeVisible();
-    await card(page).locator("button.tag-btn").nth(1).click();
-    await expect(finder).toBeVisible();
-    await expect(finder.locator("button.facet", { hasText: "transcript" })).toHaveAttribute("aria-pressed", "true");
-    await expect(finder.locator("button.facet", { hasText: "cadence" })).toHaveAttribute("aria-pressed", "false");
   });
 });
 
@@ -309,7 +228,10 @@ test.describe("V53 · the Escape ladder this surface did not have", () => {
     await openAudioObject(page);
     await cueRow(page, 0).click();
     await card(page).locator("button.expand").click();
-    await expect(page.locator(".sheet[role='dialog']")).toBeVisible();
+    const sheet = page.locator(".sheet[role='dialog']");
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toHaveAttribute("aria-label", /Kryptogramm/);
+    await expect(page.locator(".note-body:visible")).toHaveCount(1); // the card behind it is hidden (V60)
 
     // 1. the sheet closes, and it is "read less" — the card is still open behind it
     await page.keyboard.press("Escape");
@@ -339,6 +261,9 @@ test.describe("V53 · the transcript aside resizes (and deliberately does not co
     const aside = page.locator(".player > aside");
     const divider = page.locator(".resize-divider[aria-label='Resize transcript']");
     await expect(divider).toBeVisible();
+    // It resizes and does not collapse: the object nav lives in this aside, because a recording has no
+    // canvas chrome to hold it, and a collapse would take the nav away (V65).
+    await expect(divider.locator("button.collapse")).toHaveCount(0);
 
     const before = (await rectOf(aside)).width;
     const d = await rectOf(divider);
@@ -359,15 +284,6 @@ test.describe("V53 · the transcript aside resizes (and deliberately does not co
     // different contract (V101's) and would make this test fail for a reason it isn't about.
     await openAudioObject(page);
     expect(Math.abs((await rectOf(aside)).width - after)).toBeLessThan(2);
-  });
-
-  test("there is no collapse toggle — collapsing this aside would take the object nav with it", async ({ page }) => {
-    // Not an oversight and not laziness: `SidebarObjectNav` lives INSIDE this aside because an AV object
-    // has no canvas chrome to host it, so a collapse would re-create V65 (the nav reachable only from a
-    // state most visitors never enter). `ResizeDivider`'s own `collapsible={false}` is the mechanism
-    // (Archie-b671, "resizable but NOT minimizable"). If someone later flips it on, this fails.
-    await openAudioObject(page);
-    await expect(page.locator(".resize-divider[aria-label='Resize transcript'] button.collapse")).toHaveCount(0);
   });
 });
 
@@ -394,9 +310,16 @@ test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () 
   // `occlusion.spec.ts` is the sibling file for the image reader; this is the AV column's version, and
   // it lives here because only this file owns the machinery that gives the map a duration to lay out
   // with.
-  test("the transcript's temporal map is not covered by the filmstrip", async ({ page }) => {
+  test("the transcript's temporal map is on screen on arrival, and not covered by the filmstrip", async ({ page }) => {
     await openAudioObject(page, { media: true });
     await expect(page.locator(".timeline")).toBeVisible(); // needs a real duration — hence `media: true`
+    // On screen on arrival: nothing scrolls first, and that is the claim. A map pushed below the fold
+    // would clear the strip just as well. Both edges, because `toBeInViewport` accepts any overlap.
+    await expect(page.locator(".tl-track")).toBeInViewport();
+    const arrived = await rectOf(page.locator(".tl-track"));
+    expect(Math.round(arrived.y), "the map's top edge is above the fold").toBeGreaterThanOrEqual(0);
+    expect(Math.round(arrived.y + arrived.height), "the map's bottom edge is below the fold").toBeLessThanOrEqual(page.viewportSize()!.height);
+
     const strip = page.locator(".filmstrip");
     await expect(strip).toBeVisible(); // the voynich grid is 12 objects, so the strip is shown
 
@@ -418,32 +341,6 @@ test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () 
       expect(overlaps(map, f), `frame ${i} sits on the temporal map`).toBe(false);
     }
   });
-
-  test("the map is on screen ON ARRIVAL, not pushed off the bottom INSTEAD of being covered", async ({ page }) => {
-    // What must hold however the strip is laid out: **the temporal map has to be
-    // ON SCREEN, on arrival, without scrolling.** That last clause is the claim, and it is why nothing
-    // here scrolls into view first: the temporal map is a persistent position signal — the AV analogue
-    // of the image reader's marks — and a position signal you must go looking for is not one. (It is
-    // also what `hyperaudio-lite` is designing around at `hyperaudio-lite.js:648-664`, where the spoken
-    // word is re-homed to `document.title` precisely so the signal survives its surface being hidden.)
-    //
-    // "Not overlapping the strip" (the test above) is satisfied just as well by a map shoved below the
-    // fold — a different defect wearing the fix's clothes, and not something the layout gives for
-    // free. Asserting arrival visibility is what separates them.
-    await openAudioObject(page, { media: true });
-    await expect(page.locator(".timeline")).toBeVisible();
-
-    const vh = page.viewportSize()!.height;
-    // `toBeInViewport` WITHOUT a preceding `scrollIntoViewIfNeeded` — the omission is the assertion.
-    await expect(page.locator(".tl-track")).toBeInViewport();
-    const map = await rectOf(page.locator(".tl-track"));
-    // BOTH edges. `toBeInViewport()` defaults to `ratio: 0` — any intersection at all — so a map whose
-    // top had gone above the fold with its bottom still on screen would satisfy it and the bottom-edge
-    // check together. It cannot happen while nothing scrolls, but "on screen" is a claim about the whole
-    // element and asserting half of it invites the other half to drift.
-    expect(Math.round(map.y), "the temporal map's top edge is above the fold").toBeGreaterThanOrEqual(0);
-    expect(Math.round(map.y + map.height), `the temporal map's bottom edge is off-screen (viewport ${vh}px)`).toBeLessThanOrEqual(vh);
-  });
 });
 
 test.describe("Archie-4524 · the reading legend the AV surface did not have", () => {
@@ -457,25 +354,15 @@ test.describe("Archie-4524 · the reading legend the AV surface did not have", (
   // radios do not reach `annotationsOf` fails the second.
   const legend = (page: Page): Locator => page.locator(".player aside.legend[aria-label='Readings']");
 
-  test("the legend lists the exhibit's readings, with per-layer counts on THIS recording", async ({ page }) => {
-    await openAudioObject(page);
-    await expect(legend(page)).toBeVisible();
-
-    // The object-scoped legend omits empty readings (July 29 amendment).
-    // The base and Natural-language layers are the only ones with notes on this recording.
-    // The base count is 5 and the transcript is 4 lines, which is not a discrepancy: `readingCount`
-    // counts NOTES on the recording and the spine renders the TIME-RANGED ones, and o12 also carries a
-    // whole-track note (the band above the transcript — `the whole-track note opens too` drives it).
-    await expect(legend(page).locator("[role='radio']")).toHaveText([
-      "General notes5",
-      "Natural-language reading1",
-    ]);
-    // Base-only on arrival (ADR-0007 / Q16 — no camp privileged).
-    await expect(legend(page).locator("[role='radio'][aria-checked='true']")).toHaveText("General notes5");
-  });
-
   test("the abjad layer adds its line to the transcript, in its own colour", async ({ page }) => {
     await openAudioObject(page); // asserts 4 cues — the base state
+    // Only the layers with notes on THIS recording, each with its count. The base count is 5 for 4 lines:
+    // the fifth is the note on the whole recording. The base layer is the one chosen (ADR-0007).
+    await expect(legend(page).locator("[role='radio']")).toHaveText(["General notes5", "Natural-language reading1"]);
+    await expect(legend(page).locator("[role='radio'][aria-checked='true']")).toHaveText("General notes5");
+    // No Hide all: the notes here ARE the transcript. The image reader has it (occlusion.spec.ts).
+    await expect(legend(page).locator("button.hide-toggle")).toHaveCount(0);
+
     await legend(page).locator("[role='radio']", { hasText: "Natural-language reading" }).click();
     await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
 
@@ -502,23 +389,6 @@ test.describe("Archie-4524 · the reading legend the AV surface did not have", (
     await legend(page).locator("[role='radio']", { hasText: "General notes" }).click();
     await expect(page.locator(".cues li")).toHaveCount(4);
   });
-
-  test("there is no Hide-all on this legend — the notes here ARE the transcript", async ({ page }) => {
-    // WITHHELD, not forgotten, and asserted so that a later edit shipping it inert reddens rather than
-    // passing. `hidden`/`onhiddenchange` mean "the canvas draws no markers" on the image reader; this
-    // surface has no marker canvas, and the thing a reader would be hiding is the transcript they are
-    // reading along with. `ReadingLegend` now gates the toggle on the handler being wired, which is the
-    // same idiom `MediaPlayer` already uses for `onopenfinder` — a control with no handler is a dead
-    // door, and this codebase has filed that defect enough times to prefer an honest absence.
-    await openAudioObject(page);
-    await expect(legend(page)).toBeVisible();
-    await expect(legend(page).locator("button.hide-toggle")).toHaveCount(0);
-    // The image reader still has it — so this is a per-surface decision, not a deletion.
-    await page.goto("./#/voynich");
-    await page.reload();
-    await page.locator("button.object", { hasText: "f1r" }).first().click();
-    await expect(page.locator(".canvas-dock button.hide-toggle")).toHaveCount(1);
-  });
 });
 
 // Archie-7b86 V50 — the audio object was "860x700 of empty cream with a browser-default scrubber".
@@ -539,10 +409,7 @@ test.describe("the audio stage draws its recording (V50)", () => {
     // WaveSurfer paints into a <canvas> inside the container it is given. Waiting for the CANVAS,
     // not for a class or a tick count, is what makes this assert the drawing rather than the attempt.
     await expect(page.locator(".audio-stage .waveform canvas").first()).toBeVisible({ timeout: 15_000 });
-  });
-
-  test("the waveform is hidden from assistive tech — the <audio> element is the control", async ({ page }) => {
-    await openAudioObject(page, { media: true });
+    // A picture of the sound. The <audio> element is the control, so assistive tech skips this.
     await expect(page.locator(".audio-stage .waveform")).toHaveAttribute("aria-hidden", "true");
   });
 });

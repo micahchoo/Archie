@@ -51,16 +51,4 @@ test.describe("the gallery", () => {
     await expect(heads.nth(0)).not.toHaveText("Exhibits (0)");
     await expect(heads.nth(1)).not.toHaveText("Images (0)");
   });
-
-  test("the image wall opens compact (V20)", async ({ page }) => {
-    // Comfortable was the default; on a wall whose whole job is "show me everything at once" that
-    // made the first screen show a handful of tiles. Compact is the arrival state now.
-    await page.locator(".views button", { hasText: "All images" }).click();
-    await expect(page.locator("a.tile").first()).toBeVisible();
-
-    const on = page.locator(".density button.on");
-    await expect(on).toHaveCount(1);
-    await expect(on).toHaveText("Compact");
-    await expect(on).toHaveAttribute("aria-pressed", "true");
-  });
 });

@@ -1,0 +1,100 @@
+// @vitest-environment happy-dom
+//
+// The small components a reader browses with, mounted and clicked. Nothing here needs layout.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { asObjectId, metadataRows, readingMarkerStyle, type ExhibitsJson, type W3CAnnotation } from "@render/core";
+import Gallery from "./Gallery.svelte";
+import MediaThumbnail from "./MediaThumbnail.svelte";
+import MetadataList from "./MetadataList.svelte";
+import ReadingLegend from "./ReadingLegend.svelte";
+import SearchOverlay from "./SearchOverlay.svelte";
+import { all, click, failToLoad, hide, one, show, type } from "./mounted.js";
+
+vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
+
+afterEach(hide);
+
+describe("a picture that does not load", () => {
+  it("leaves the exhibit's title on its gallery card", () => {
+    const gallery: ExhibitsJson = {
+      library: { id: "L", title: "A library" },
+      exhibits: [{ id: "e1", slug: "alpha", title: "Alpha Exhibit", order: 0, cover: "https://example.org/gone.jpg" }],
+    } as unknown as ExhibitsJson;
+    show(Gallery, { gallery });
+    expect(document.querySelector(".cover-fallback")).toBeNull();
+    failToLoad("img.cover");
+    expect(one("a.card .cover-fallback").textContent).toBe("Alpha Exhibit");
+    expect(document.querySelector("img.cover")).toBeNull();
+  });
+
+  it("says so on an object's plate", () => {
+    show(MediaThumbnail, { object: { id: asObjectId("o1"), label: "A plate", source: "https://example.org/plate.png" } });
+    failToLoad("img.picture");
+    expect(one(".thumb .broken").textContent).toBe("Couldn’t load this image");
+  });
+});
+
+describe("the reading legend's swatches", () => {
+  it("draw the canvas's own mark, for General notes as well as for each reading", () => {
+    show(ReadingLegend, {
+      readings: [{ id: "r1", name: "Cipher", colour: "#4c5d8a" }, { id: "r2", name: "Hoax", colour: "#a03030" }],
+      active: null,
+      onselect: () => {},
+    });
+    const drawn = all(".opt svg.sw rect").map((r) => ({
+      fill: r.getAttribute("fill"),
+      fillOpacity: Number(r.getAttribute("fill-opacity")),
+      strokeOpacity: Number(r.getAttribute("stroke-opacity")),
+    }));
+    expect(drawn).toEqual(["var(--ink-canvas-muted)", "#4c5d8a", "#a03030"].map((colour) => {
+      const mark = readingMarkerStyle(colour, "normal");
+      return { fill: mark.fill, fillOpacity: mark.fillOpacity, strokeOpacity: mark.strokeOpacity };
+    }));
+    // A mark is an outline with a light fill. A solid chip would promise something the canvas never draws.
+    expect(drawn[0]!.fillOpacity).toBeLessThan(0.5);
+    expect(drawn[0]!.strokeOpacity).toBeGreaterThan(0.5);
+  });
+});
+
+describe("a long metadata value", () => {
+  it("opens and closes again", () => {
+    show(MetadataList, { rows: metadataRows({ metadata: [{ property: "dcterms:provenance", value: "A long history. ".repeat(30) }] }) });
+    const more = one(".more");
+    const state = () => [more.textContent, more.getAttribute("aria-expanded"), one(".v").classList.contains("clamped")];
+    expect(state()).toEqual(["Show more", "false", true]);
+    click(more);
+    expect(state()).toEqual(["Show less", "true", false]);
+    click(more);
+    expect(state()).toEqual(["Show more", "false", true]);
+  });
+});
+
+describe("the finder", () => {
+  it("adds up the chosen tags, and narrows them by the typed words", () => {
+    const note = (id: string, value: string, tag: string): W3CAnnotation => ({
+      id,
+      type: "Annotation",
+      motivation: "commenting",
+      target: "https://example.org/canvas/c1",
+      body: [{ type: "TextualBody", purpose: "commenting", value }, { type: "TextualBody", purpose: "tagging", value: tag }],
+    });
+    show(SearchOverlay, {
+      data: { annotationsByObject: { o1: [note("n1", "orchid", "red"), note("n2", "orchid", "blue"), note("n3", "fern", "red")] }, readingAnnotationsByObject: {} },
+      onselect: () => {},
+      onclose: () => {},
+    });
+    const facet = (tag: string) => all(".facet").find((f) => f.textContent === `#${tag}`)!;
+    const hits = () => all(".result").length;
+
+    click(facet("red"));
+    click(facet("blue"));
+    expect([facet("red"), facet("blue")].map((f) => f.getAttribute("aria-pressed"))).toEqual(["true", "true"]);
+    expect(hits()).toBe(3);
+    type(".finder-input", "orchid");
+    expect(hits()).toBe(2);
+    click(facet("blue"));
+    expect(hits()).toBe(1);
+    type(".finder-input", "");
+    expect(hits()).toBe(2);
+  });
+});

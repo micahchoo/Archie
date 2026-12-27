@@ -58,6 +58,7 @@ test.describe("the narrative aside's header (Archie-1474)", () => {
   test("the credit is always shown; only the metadata folds", async ({ page }) => {
     // The MUST-display half. This must be visible with no interaction at all.
     await expect(page.locator(".credit-row")).toBeVisible();
+    await expect(page.locator(".credit .line").first()).toBeVisible(); // the words, not only the row's (i) button
 
     const fold = page.locator(".meta-fold");
     await expect(fold).toBeVisible();

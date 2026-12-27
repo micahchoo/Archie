@@ -44,12 +44,12 @@ bug here" from a probe that is structurally incapable of reporting one.
 
 `neutraliseOverlayWrapper` is still called on the viewer and is still correct — a wrapper left at
 `auto` is a latent lid if the stacking ever changes — but the thing that *proves* it there is the
-**computed style** of `#overlay-wrapper-archie-selection-halo` (`apps/viewer/e2e/selection.spec.ts`, "the ring is decoration, and it does not shield what it points at"),
+**computed style** of `#overlay-wrapper-archie-selection-halo` (`apps/viewer/e2e/selection.spec.ts`, "a note is ringed, gives its height back when dismissed, and a REAL mouse click on its mark opens it again"),
 not a hit test. Making the GL layer itself `pointer-events: none` is likewise a no-op on the viewer:
 Annotorious binds to an ancestor and hit-tests in its own geometry model, so a real click still lands
 on the right mark. (Measured — an injection doing exactly that stayed green, correctly: it has no
 user-visible effect. What *does* go red when the click seam is genuinely cut is
-`selection.spec.ts`, "a REAL mouse click on a mark opens its note".)
+that same test's click.)
 
 So: **`recipes/smoke.mjs` for the embed, the wrapper's computed style for the viewer.**
 

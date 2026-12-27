@@ -19,9 +19,12 @@ test.describe("arrival is recoverable", () => {
 
   test("opening the chooser offers a way back (V1)", async ({ page }) => {
     const before = await page.locator("a.card").count();
+    await expect(page.locator(".topbar")).toBeVisible();
 
     await page.locator("button.open-another").click();
     await expect(page.getByRole("heading", { name: "Open a library" })).toBeVisible();
+    // A top bar that navigates the library you are about to replace would lie about where you are (V2).
+    await expect(page.locator(".topbar")).toHaveCount(0);
 
     // THE regression guard: a way out must RENDER, not merely be wired.
     const cancel = page.locator("button.cancel");
@@ -31,26 +34,14 @@ test.describe("arrival is recoverable", () => {
     await cancel.click();
     // The library was never torn down, so it comes back whole — not re-fetched, not empty.
     await expect(page.locator("a.card")).toHaveCount(before);
-  });
+    await expect(page.locator(".topbar")).toBeVisible();
 
-  test("Escape is the same door as Cancel", async ({ page }) => {
-    const before = await page.locator("a.card").count();
+    // Escape is the same way out.
     await page.locator("button.open-another").click();
-    await expect(page.locator("button.cancel")).toBeVisible();
-
+    await expect(cancel).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("a.card")).toHaveCount(before);
-    await expect(page.locator("button.cancel")).toHaveCount(0);
-  });
-
-  test("the library's chrome steps aside while choosing (V2)", async ({ page }) => {
-    await expect(page.locator(".topbar")).toBeVisible();
-    await page.locator("button.open-another").click();
-    // Showing a topbar that navigates a library you are in the middle of replacing is a lie about
-    // where you are; the shell hides it for the duration and restores it on cancel.
-    await expect(page.locator(".topbar")).toHaveCount(0);
-    await page.locator("button.cancel").click();
-    await expect(page.locator(".topbar")).toBeVisible();
+    await expect(cancel).toHaveCount(0);
   });
 
   test("a cold arrival has no way back, and offers none", async ({ context }) => {

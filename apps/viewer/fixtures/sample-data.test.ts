@@ -26,15 +26,9 @@ describe("buildVoynichLog — per-slug logicalIds (§258 dup-id SNAG)", () => {
     expect(narrative.size).toBeGreaterThan(0);
   });
 
-  it("voynich-rosettes and voynich share NO logicalIds", () => {
+  it("the three Voynich exhibits share NO logicalIds", () => {
     expect(intersect(rosettes, grid)).toEqual([]);
-  });
-
-  it("voynich-rosettes and voynich-reading share NO logicalIds", () => {
     expect(intersect(rosettes, narrative)).toEqual([]);
-  });
-
-  it("voynich and voynich-reading share NO logicalIds", () => {
     expect(intersect(grid, narrative)).toEqual([]);
   });
 });
