@@ -44,7 +44,7 @@ The hash applies to the entry file, not its imported chunks or library data.
 Each build has its own hash. This is the hash of `dist/archie-viewer.js` in the current source:
 
 ```html
-integrity="sha384-RwQOfmrdjC7Mh3aV/N6TvT/ehmEpxJeuvp3bczwkH866+4Qdh9wdrv6OS/OnD0OQ"
+integrity="sha384-AvpR8n2am1mRuUZrrCplsxNeOpdk/ThnKIq+gYSH4PSJ+SVR2ACJdZA3LzcyBgJG"
 ```
 
 For a self-hosted build, deploy all files from `packages/archie-viewer/dist/` together.

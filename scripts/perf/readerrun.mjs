@@ -126,9 +126,9 @@ for (const { path: route, ready } of ROUTES) {
   page.on("response", (r) => { if (/\.(js|mjs)$/.test(new URL(r.url()).pathname)) jsBytes += Number(r.headers()["content-length"] ?? 0); });
   await page.goto(`${BASE}/sampler`, { waitUntil: "load" }).catch(() => {});
   const beforeKB = jsBytes / 1024;
-  // An IMAGE object — the video/audio cards mount wavesurfer/<video>, not OpenSeadragon. The card
-  // labels prefix those with a glyph, so filter them out rather than trusting card order.
-  const card = page.locator("button.object").filter({ hasNotText: /[\u25B6\u266A]/ }).first();
+  // An IMAGE object — the video/audio cards mount wavesurfer/<video>, not OpenSeadragon. Those
+  // cards say their kind, so filter them out rather than trusting card order.
+  const card = page.locator("button.object").filter({ hasNot: page.locator(".badge") }).first();
   const t = Date.now();
   let canvasMs = null;
   try {

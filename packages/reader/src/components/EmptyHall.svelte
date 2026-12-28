@@ -113,9 +113,6 @@
     border: 1px dashed var(--accent-3-muted);
     border-radius: var(--radius-lg);
   }
-  /* .eyebrow is the global quiet tracked-mono eyebrow (Spline Sans Mono). Keep tracking local. */
-  .eyebrow {
-  }
   h1 {
     margin: var(--space-1) 0 var(--space-1);
     font-family: var(--font-heading); word-spacing: 0.08em;
