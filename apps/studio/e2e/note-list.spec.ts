@@ -41,7 +41,9 @@ test("notes from one CSV keep the order of the sheet after a reload, and a filte
   await expect(editor.getByRole("textbox").first()).toHaveValue("Rewritten");
   await editor.getByRole("button", { name: "Done" }).click();
   await expect(inspector(page)).toContainText("No notes match “cafe”.");
-  await filter.fill("");
+  await filter.press("Escape"); // clears the field; it must not leave the image, as Escape does elsewhere here
+  await expect(filter).toHaveValue("");
+  await expect(filter).toBeFocused();
   await expect(cards(page)).toHaveCount(12);
 });
 
@@ -84,6 +86,7 @@ test("a note that waits for a place is listed under its own image, above the not
   await inspector(page).getByRole("button", { name: "1 on cosmological" }).click();
   await expect(waiting).toContainText("Waits there");
   await expect(waiting).not.toContainText("Waits here");
+  await expect(waiting.getByRole("button", { name: "Place on image" })).toBeFocused(); // the line that was pressed is gone
   await waiting.getByRole("button", { name: "Place on image" }).click();
   await expect(waiting).toContainText("Draw its box");
 });

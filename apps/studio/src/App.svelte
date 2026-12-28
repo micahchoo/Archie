@@ -1789,11 +1789,18 @@
   // --- The note filter: narrows the LIST, and the notes to place, by text and tags, per item. The marks stay on the canvas. ---
   const FILTER_FROM = 8; // fewer notes than this fit on the screen
   let noteFilter = $state("");
+  let toPlaceEl = $state<HTMLElement | null>(null);
   $effect.pre(() => { void vs.canvasId; noteFilter = ""; });
   const filterFinds = (comment: string, tags: string[]) => matchesTitle([comment, ...tags.map((t) => `#${t}`)].join(" "), noteFilter);
   // The open note stays, or it would close under the author's hands when its new text no longer matches.
   const listedNotes = $derived(model.notes.filter((r) => r.logicalId === vs.editing || r.logicalId === vs.selected
     || filterFinds(stripMarkdown(commentOf(r)), tagsOf(r))));
+  // The pressed line leaves the list, so focus goes on to the first note to place there.
+  async function goToNotesToPlace(objId: string) {
+    goToObject(objId);
+    await tick();
+    toPlaceEl?.querySelector<HTMLElement>(".np-actions button")?.focus();
+  }
   // Where a note sits on a recording or a map; null on an image, where its box says it.
   function placeLabelOf(r: AnnotationRecord): string | null {
     if (isMapCurrent) { const g = geoLabelOf(r, xyzSource); return g && `📍 ${g}`; }
@@ -2762,7 +2769,8 @@
           <span class="panel-note" role="status">{#if listedNotes.length < model.objNotes.length}{listedNotes.length} of {model.objNotes.length} shown{:else if listedNotes.length === 1}1 note{:else}{listedNotes.length} notes{#if listedNotes.length > 1}, {isAvCurrent ? "by time" : "oldest first"}{/if}{/if}</span>
         </div>
         {#if model.notes.length >= FILTER_FROM || noteFilter}
-          <input type="search" class="note-filter" bind:value={noteFilter} placeholder="Filter notes" aria-label="Filter notes" autocomplete="off" />
+          <input type="search" class="note-filter" bind:value={noteFilter} placeholder="Filter notes" aria-label="Filter notes" autocomplete="off"
+            onkeydown={(e) => { if (e.key === "Escape" && noteFilter) { e.preventDefault(); e.stopPropagation(); noteFilter = ""; } }} />
         {/if}
       </div>
       <!-- Bulk on-ramps (⑥ CSV, ⑦ WADM) folded into ONE quiet disclosure — the import affordance travels with
@@ -2787,7 +2795,7 @@
       {#if notesToPlace.length > 0}
         <details class="to-place" open>
           <summary>To place<span class="count-badge">{notesToPlace.length}</span></summary>
-          <ul aria-label={`Notes to place on this ${isMapCurrent ? "map" : "image"}`}>
+          <ul bind:this={toPlaceEl} aria-label={`Notes to place on this ${isMapCurrent ? "map" : "image"}`}>
             {#each notesToPlace as p (p.id)}
               <li class="np-row" class:placing={p.id === placingPendingId}>
                 <p class="np-cmt">{p.comment}</p>
@@ -2810,7 +2818,7 @@
         <details class="to-place" open={toPlaceElsewhere.length <= 3}>
           <summary>To place on other items<span class="count-badge">{toPlaceElsewhere.reduce((n, o) => n + o.count, 0)}</span></summary>
           <ul>
-            {#each toPlaceElsewhere as o (o.id)}<li><button type="button" class="text-link csv-import" onclick={() => goToObject(o.id)}>{o.count} on {o.label}</button></li>{/each}
+            {#each toPlaceElsewhere as o (o.id)}<li><button type="button" class="text-link csv-import" onclick={() => void goToNotesToPlace(o.id)}>{o.count} on {o.label}</button></li>{/each}
           </ul>
         </details>
       {/if}
