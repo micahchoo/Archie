@@ -12,14 +12,14 @@
 //   - every other file stays, and the caller gets its name.
 import { isNotFound, type Filesystem, type FsDirectory, type FsFile, type FsWritable } from "../fs/seam.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
-import { dziPyramid } from "../geometry/dzi.js";
+import { dziPyramid, tileExt } from "../geometry/dzi.js";
 import { objectsFromManifest } from "../iiif/manifest.js";
 import type { IIIFManifest } from "../iiif/presentation.js";
 import { isOwnCitationFile } from "../cite/citation.js";
 import { parseFixityManifest } from "./fixity.js";
 import { classifyArchieMarker, type ArchieMarker } from "./marker.js";
 import { readerFontFiles, READER_FONTS_CSS } from "./reader-fonts.js";
-import { NOT_FOUND_PAGE, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_MARK, TREE_VIEWER_PAGE, isOwnNotFoundPage } from "./static-pages.js";
+import { NOT_FOUND_PAGE, PUBLISHED_WITH, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_MARK, TREE_VIEWER_PAGE, isOwnNotFoundPage } from "./static-pages.js";
 
 /** At the top of each tree. In a website it is public, so it has only the names of files that are public there too. */
 export const OWN_LIST_FILE = "archie-files.json";
@@ -67,11 +67,11 @@ const sizeOf = (data: string | Blob | ArrayBuffer): number =>
   typeof data === "string" ? new TextEncoder().encode(data).byteLength : data instanceof Blob ? data.size : data.byteLength;
 
 /** Is this the manifest of an exhibit that Archie wrote in the folder `slug`? Another program can have made one there
- *  too. Ours has the addresses that Archie makes. One without items says too little: its own address can be a chance. */
-function isOwnManifest(manifest: IIIFManifest | null, slug: string): manifest is IIIFManifest {
-  if (!manifest || typeof manifest.id !== "string" || !manifest.id.endsWith(`${slug}/manifest.json`) || !Array.isArray(manifest.items) || manifest.items.length === 0) return false;
+ *  too. Ours has the addresses that Archie makes. One without items says too little, so the page beside it must be ours. */
+function isOwnManifest(manifest: IIIFManifest | null, slug: string, page: string): manifest is IIIFManifest {
+  if (typeof manifest?.id !== "string" || !manifest.id.endsWith(`${slug}/manifest.json`) || !Array.isArray(manifest.items)) return false;
   const canvases = `${manifest.id.slice(0, -"manifest.json".length)}canvas/`;
-  return manifest.items.every((canvas) => typeof canvas?.id === "string" && canvas.id.startsWith(canvases));
+  return manifest.items.length === 0 ? page.includes(PUBLISHED_WITH) : manifest.items.every((canvas) => typeof canvas?.id === "string" && canvas.id.startsWith(canvases));
 }
 const SAYS_OURS: Record<string, (text: string) => boolean> = { [CITATION]: isOwnCitationFile, [NOT_FOUND_PAGE]: isOwnNotFoundPage };
 /** Checksums of a whole tree. The person's own bag has a file of this name too, for other files. */
@@ -132,6 +132,7 @@ export class OwnFiles implements Filesystem {
     if (adopts) await own.adopt();
     own.generation = marker?.generation;
     own.isToSave = adopts || next === "good";
+    await own.giveBack();
     if (ofArchie) await own.add(MARKER);
     await own.add(FIXITY, isOwnFixityManifest);
     return own;
@@ -177,17 +178,24 @@ export class OwnFiles implements Filesystem {
     const listed = new Set(Array.isArray(cards) ? cards.map((c) => c?.slug) : []), folders: string[] = [];
     for await (const { name, kind } of this.top.entries()) if (kind === "directory") folders.push(name);
     await mapLimit(folders, PUBLISH_CONCURRENCY, async (slug) => {
-      const manifest = await this.json(`${slug}/manifest.json`) as IIIFManifest | null | undefined ?? null;
-      if (!isOwnManifest(manifest, slug) && !listed.has(slug) && !this.folders.has(asDiskCompares(slug))) return;
+      const manifest = await this.json(`${slug}/manifest.json`) as IIIFManifest | null | undefined ?? null, page = await this.find(`${slug}/index.html`);
+      const isOwn = isOwnManifest(manifest, slug, page ? await textOf(page) : "");
+      if (!isOwn && !listed.has(slug)) return;
       this.folders.set(asDiskCompares(slug), slug);
       const names = new Set(["manifest.json", "index.html"]);
-      if (isOwnManifest(manifest, slug)) {
+      if (isOwn) {
         const base = manifest.id.slice(0, -"manifest.json".length);
         JSON.stringify(manifest, (key, value: unknown) => { if (key === "id" && typeof value === "string" && value.startsWith(base)) names.add(value.slice(base.length)); return value; });
         for (const { originalName, tileSource: t } of objectsFromManifest(manifest)) {
           if (originalName !== undefined) names.add(`assets-original/${originalName}`);
           if (t?.kind !== "dzi" || !t.filesPath.startsWith(base) || !(t.width > 0 && t.height > 0 && t.tileSize > 0)) continue;
-          this.putGrid(this.grids, `${slug}/${t.filesPath.slice(base.length)}/*.${t.format}`, Object.fromEntries(dziPyramid(t.width, t.height, t.tileSize, t.overlap).levels.map((l) => [l.level, [l.cols - 1, l.rows - 1]])));
+          this.putGrid(this.grids, `${slug}/${t.filesPath.slice(base.length)}/*.${tileExt(t.format)}`, Object.fromEntries(dziPyramid(t.width, t.height, t.tileSize, t.overlap).levels.map((l) => [l.level, [l.cols - 1, l.rows - 1]])));
+        }
+        // The manifest names the readings only on an item. Each has a page with its own address.
+        const readings = await this.json(`${slug}/readings.json`);
+        for (const { id } of (Array.isArray(readings) ? readings : []) as { id?: unknown }[]) {
+          const at = `annotations/readings/${String(id)}.json`, data = UNSAFE.test(at) ? null : await this.json(`${slug}/${at}`) as { id?: unknown } | null | undefined;
+          if (typeof data?.id === "string" && data.id.endsWith(`${slug}/${at}`)) names.add(at);
         }
         if ([...names].some((name) => name.startsWith("annotations/readings/"))) names.add("readings.json");
         if (manifest.structures?.length) names.add("section-prose.json");
@@ -198,6 +206,25 @@ export class OwnFiles implements Filesystem {
       }
       for (const name of names) if (!UNSAFE.test(name) && /\.\w+$/.test(name)) await this.add(`${slug}/${name}`);
     });
+  }
+  /** A person can delete the folder of an exhibit and make one of their own with that name. When files there have names of
+   *  the list, and not one of them is as Archie left it, nothing in the folder is Archie's any more. */
+  private async giveBack(): Promise<void> {
+    await mapLimit([...this.folders.keys()], PUBLISH_CONCURRENCY, async (key) => {
+      const inside = `${key}/`, sizes = [...this.sizes].filter(([k]) => k.startsWith(inside)), grids = [...this.grids].filter(([k]) => k.startsWith(inside));
+      let isTheirs = false;
+      for (const [, { path }] of sizes) {
+        const file = await this.find(path);
+        if (file && await this.mayDelete(path, file)) return;
+        isTheirs ||= file !== null;
+      }
+      if (!isTheirs) return;
+      for (const [, { path, grid }] of grids) for (const level of Object.keys(grid)) if (await this.find(path.replace("*", `${level}/0_0`))) return;
+      for (const [k] of sizes) this.sizes.delete(k);
+      for (const [k] of grids) this.grids.delete(k);
+      this.folders.delete(key);
+    });
+    this.findDirs();
   }
   /** Put a file that is there on the list, as it is now. */
   private async add(path: string, proves?: (text: string) => boolean): Promise<void> {
@@ -271,8 +298,7 @@ export class OwnFiles implements Filesystem {
   private async forgetWhatIsGone(): Promise<void> {
     await mapLimit([...this.sizes].filter(([key]) => !this.now.has(key)), PUBLISH_CONCURRENCY, async ([key, { path }]) => { if (!await this.find(path)) this.sizes.delete(key); });
     for (const [key, { path }] of this.grids) if (!this.gridsNow.has(key) && !await this.findDir(path.split("/").slice(0, -1))) this.grids.delete(key);
-    this.dirs.clear();
-    for (const key of [...this.sizes.keys(), ...this.grids.keys()]) this.addDirs(key);
+    this.findDirs();
   }
 
   // ——— The list ———
@@ -282,6 +308,10 @@ export class OwnFiles implements Filesystem {
     const key = asDiskCompares(pyramid);
     to.set(key, { path: pyramid, grid: joined(to.get(key)?.grid, grid) });
     this.addDirs(key);
+  }
+  private findDirs(): void {
+    this.dirs.clear();
+    for (const key of [...this.sizes.keys(), ...this.grids.keys()]) this.addDirs(key);
   }
   private addDirs(key: string): void {
     for (let i = key.lastIndexOf("/"); i > 0 && !this.dirs.has(key.slice(0, i)); i = key.lastIndexOf("/", i - 1)) this.dirs.add(key.slice(0, i));

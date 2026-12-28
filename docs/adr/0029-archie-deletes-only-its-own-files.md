@@ -37,8 +37,10 @@ proof. A new call cannot forget it.
   manifest of each exhibit, the index of each history, the page of the reader. All else stays. A name that only begins
   with an id of Archie's is no proof, because a file manager gives a copy such a name.
 - **The folder of an exhibit.** It is Archie's when the list has it, when `exhibits.json` of a tree with Archie's marker
-  has it, or when it has a manifest of Archie's with at least one item. A folder with other files is not taken: the
-  exhibit is left out of that copy, and the rest is written. A linked save then stays "not saved", says which folder to
+  has it, or when it has a manifest of Archie's with at least one item. A manifest without items is
+  enough when the page beside it is Archie's. A folder is not Archie's any more when files have names of the list and
+  not one of them is as Archie left it: the person deleted the folder and made one of their own. A folder with other
+  files is not taken: the exhibit is left out of that copy, and the rest is written. A linked save then stays "not saved", says which folder to
   rename, and does not try again by itself. A new exhibit gets another address when the linked folder has that name.
 - **What stays is said.** The finished screen of a website names the files in Archie's directories that have no proof,
   because they go online too. It also names the files that the person had changed and that Archie wrote again. For a
