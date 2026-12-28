@@ -1,0 +1,191 @@
+import { expect, test, type Page } from "@playwright/test";
+import { goOffline } from "./offline.js";
+
+// The Notes and About pages of an exhibit (ADR-0021, amendment of 2026-12-28).
+// `screenshots`: 21 items, a narrative, 87 notes, all in readings. `voynich-reading`: a narrative with general notes too.
+
+const link = (page: Page, name: string) => page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name, exact: true });
+const rows = (page: Page) => page.locator(".notes-page li");
+const found = (page: Page) => page.locator(".notes-page").getByRole("status");
+const list = (page: Page) => page.locator(".notes-page");
+const top = (page: Page) => list(page).evaluate((el) => el.scrollTop);
+
+test("an exhibit has its pages as links, each with an address, and none that has nothing on it", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/voynich-reading");
+  const names = page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link");
+  await expect(names).toHaveText(["Items", "Notes", "Narrative", "About"]);
+  await link(page, "Notes").click();
+  await expect(page).toHaveURL(/#\/voynich-reading\/notes$/);
+  await expect(link(page, "Notes")).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveTitle("Notes — Reading the Unreadable — Archie Library");
+  await link(page, "About").click();
+  await expect(page).toHaveTitle("About — Reading the Unreadable — Archie Library");
+  await expect(page).toHaveURL(/#\/voynich-reading\/about$/);
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(55);
+  await page.goBack();
+  await expect(page.locator(".sections")).toBeVisible();
+
+  // No narrative, so no such page, and its address opens the exhibit.
+  await page.goto("./#/voynich/narrative");
+  await expect(names).toHaveText(["Items", "Notes", "About"]);
+  await expect(page.locator("button.object").first()).toBeVisible();
+});
+
+test("the notes are found by their words and tags, and by their reading", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/voynich-reading/notes");
+  await expect(rows(page)).toHaveCount(55);
+  await expect(found(page)).toHaveText("55");
+
+  await page.getByLabel("Show notes of").selectOption({ label: "Hoax reading" });
+  await expect(found(page)).toHaveText(/^\d+ of 55$/);
+  const inHoax = await rows(page).count();
+  expect(inHoax).toBeGreaterThan(0);
+  expect(inHoax).toBeLessThan(55);
+  await expect(rows(page).locator(".name", { hasNotText: "Hoax reading" })).toHaveCount(0);
+
+  // The keys of the search go to the field, because the search is on this page.
+  await page.locator("h1").click();
+  await page.keyboard.press("/");
+  const field = page.getByRole("searchbox", { name: "Search notes and tags" });
+  await expect(field).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await field.fill("no note has these words");
+  await expect(rows(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Show all notes" }).click();
+  await expect(rows(page)).toHaveCount(55);
+  await expect(field).toBeFocused();
+});
+
+test("a note opens on its item, and Back leads to its row: same search, same place", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/screenshots/notes");
+  await expect(rows(page)).toHaveCount(87);
+  await page.getByRole("searchbox").fill("the");
+  await expect(found(page)).toHaveText(/ of 87$/);
+  const row = rows(page).nth(20).getByRole("link");
+  await row.scrollIntoViewIfNeeded();
+  const before = await top(page);
+  expect(before).toBeGreaterThan(200);
+  const words = (await row.locator(".text").innerText()).slice(0, 25);
+  await row.click();
+  await expect(page.locator(".open-note")).toContainText(words);
+  await expect(page).toHaveURL(/#\/screenshots\/a\//);
+
+  for (const back of ["Back", "Escape", "the link of the page", "Back after a reload"] as const) {
+    if (back === "Escape") { await page.keyboard.press("Escape"); await expect(page.locator(".open-note")).toHaveCount(0); await page.keyboard.press("Escape"); }
+    else if (back === "the link of the page") await link(page, "Notes").click();
+    else {
+      if (back === "Back after a reload") { await page.reload(); await expect(page.locator(".open-note")).toBeVisible(); }
+      await page.goBack();
+    }
+    await expect(page, back).toHaveURL(/\/notes$/);
+    await expect(row, back).toBeFocused();
+    expect(Math.abs((await top(page)) - before), back).toBeLessThan(2);
+    await row.click();
+    await expect(page.locator(".open-note")).toBeVisible();
+  }
+});
+
+test("a search stays through a reload, before and after a note was opened", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/screenshots/notes");
+  const field = page.getByRole("searchbox");
+  await field.fill("the");
+  await expect.poll(() => page.evaluate(() => history.state?.notes?.query)).toBe("the");
+  await page.reload();
+  await expect(field).toHaveValue("the");
+  await expect(found(page)).toHaveText(/ of 87$/);
+  await rows(page).nth(3).getByRole("link").click();
+  await expect(page.locator(".open-note")).toBeVisible();
+  await page.goBack();
+  await expect(field).toHaveValue("the");
+  await page.reload();
+  await expect(field).toHaveValue("the");
+});
+
+test("on paper Notes and About are whole", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/screenshots/notes");
+  await expect(rows(page)).toHaveCount(87);
+  const sheets = async () => (await page.pdf({ format: "A4" })).toString("latin1").match(/\/Type\s*\/Page\b/g)!.length;
+  const many = await sheets();
+  expect(many).toBeGreaterThan(5);
+  await page.getByRole("searchbox").fill("no note has these words");
+  await expect(rows(page)).toHaveCount(0);
+  expect(await sheets()).toBe(1);
+  await page.goto("./#/voynich/about");
+  await page.locator(".about-page .summary").evaluate((el) => { el.textContent = "Long words. ".repeat(3000); });
+  expect(await sheets()).toBeGreaterThan(3);
+});
+
+test("the list keeps its place through a reload and a visit to another page", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/screenshots/notes");
+  await expect(rows(page)).toHaveCount(87);
+  await list(page).evaluate((el) => { el.scrollTop = 2000; });
+  await expect.poll(() => page.evaluate(() => history.state?.notes?.top)).toBe(2000);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(87);
+  await expect.poll(() => top(page)).toBe(2000);
+  await link(page, "About").click();
+  await expect(page.locator(".about-page")).toBeVisible();
+  await page.goBack();
+  await expect.poll(() => top(page)).toBe(2000);
+});
+
+test("an exhibit with one item: its notes and its facts have pages, and the item is between them", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/voynich-rosettes");
+  await expect(page.locator(".reader")).toBeVisible();
+  await expect(link(page, "Item")).toHaveAttribute("aria-current", "page");
+  await link(page, "Notes").click();
+  await expect(rows(page)).toHaveCount(6);
+  await rows(page).nth(1).getByRole("link").click();
+  await expect(page.locator(".open-note")).toBeVisible();
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(6);
+  await link(page, "Item").click();
+  await expect(page.locator(".reader")).toBeVisible();
+  await expect(page.locator("button.object")).toHaveCount(0);
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(6);
+});
+
+test("About tells the description, the credit and the facts", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/voynich/about");
+  const about = page.locator(".about-page");
+  await expect(about.getByRole("heading", { level: 1 })).toHaveText("The Whole Manuscript");
+  await expect(about.locator(".summary")).toContainText("eleven folios");
+  await expect(about.locator(".credit")).toContainText("Beinecke");
+  await expect(about.locator("dl .row")).toHaveCount(3);
+});
+
+for (const width of [701, 720, 800, 960, 961, 1440]) {
+  test(`the words of a note have the most room in a list ${width} px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await goOffline(page);
+    await page.goto("./#/voynich/notes");
+    const parts = await rows(page).first().evaluate((row) => [row, ...row.querySelectorAll(".words, .item")].map((el) => el.getBoundingClientRect().width));
+    expect(parts[1]!).toBeGreaterThan(280);
+    expect(parts[1]!).toBeGreaterThan(parts[2]!);
+  });
+}
+
+for (const [width, height] of [[390, 844], [880, 430], [1440, 900]] as const) {
+  test(`Notes and About fit ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await goOffline(page);
+    for (const at of ["notes", "about"]) {
+      await page.goto(`./#/voynich/${at}`);
+      await expect(page.locator(`.${at}-page`)).toBeVisible();
+      expect(await page.locator(`.${at}-page`).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    }
+    await page.goto("./#/voynich/notes");
+    const first = (await rows(page).first().boundingBox())!;
+    expect(first.y + first.height, "the first note is on the screen").toBeLessThan(height / 2);
+  });
+}

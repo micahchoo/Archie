@@ -3,7 +3,7 @@
 // up from page-local `#/a/<id>` (deeplink.ts, when each exhibit had its own page) to:
 //   `#/`                          → the Library Gallery
 //   `#/<slug>`                    → an Exhibit, at the page it opens with
-//   `#/<slug>/items`              → its Items page (`/narrative` likewise). An id never stands here: ids follow
+//   `#/<slug>/items`              → its Items page (`/notes`, `/narrative` and `/about` likewise). An id never stands here: ids follow
 //                                   a letter of their own, below. A reader that does not know a page opens the exhibit.
 //   `#/<slug>/o/<objectId>`       → an Exhibit, landing on a whole Object (cite ladder, ADR-0018)
 //   `#/<slug>/s/<sectionId>`      → an Exhibit, landing on a Section (cite ladder, ADR-0021)
@@ -15,8 +15,8 @@
 // Pure + corpus-tested here; the shell (apps/viewer ViewerShell) consumes it.
 
 /** A page of an exhibit that has an address of its own. */
-export type ExhibitPage = "items" | "narrative";
-const PAGES: readonly string[] = ["items", "narrative"] satisfies ExhibitPage[];
+export type ExhibitPage = "items" | "notes" | "narrative" | "about";
+const PAGES: readonly string[] = ["items", "notes", "narrative", "about"] satisfies ExhibitPage[];
 
 export type ViewerRoute =
   | { view: "gallery"; src?: string }

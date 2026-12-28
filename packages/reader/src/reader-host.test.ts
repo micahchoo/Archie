@@ -49,7 +49,7 @@ describe("an exhibit's place", () => {
     const one = exhibitPlace(memory()), other = exhibitPlace(memory());
     one.keepGrid({ query: "leaf" });
     other.keepGrid({ query: "root" });
-    one.addItemEntry("leaf");
+    one.addItemEntry("items", "leaf");
     expect(one.itemFrom()).toBe("leaf");
     expect(other.itemFrom()).toBeUndefined();
     expect(other.gridHere()).toEqual({ query: "root" });

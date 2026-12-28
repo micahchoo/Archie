@@ -30,7 +30,7 @@ describe("parseRoute", () => {
   });
 
   it("#/<slug>/<page> → that page of the exhibit, and back to the same address", () => {
-    for (const page of ["items", "narrative"] as const) {
+    for (const page of ["items", "notes", "narrative", "about"] as const) {
       const route: ViewerRoute = { view: "exhibit", slug: "voynich", page };
       expect(parseRoute(`#/voynich/${page}`)).toEqual(route);
       expect(routeToHash(route)).toBe(`#/voynich/${page}`);

@@ -9,7 +9,7 @@
   import Status from "@render/svelte/Status.svelte";
   import type { MarkerStyle, FrameOverlay } from "@render/svelte";
   import { untrack } from "svelte";
-  import { metadataRows, transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
+  import { transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { focusedIn, originOf } from "../lib/focus.js";
   import { noteGroups, opensTogether, recordingGroups } from "../note-list.js";
   import { ownerObjectOf, arrivalSectionIndex } from "../narrative-landing.js";
@@ -22,7 +22,6 @@
   import { OFFLINE_ITEM } from "../status-copy.js";
   import CanvasStepper, { type Steps } from "./CanvasStepper.svelte";
   import Credit from "./Credit.svelte";
-  import Facts from "./Facts.svelte";
   import MarksToggle from "./MarksToggle.svelte";
   import MediaStage from "./MediaStage.svelte";
   import NoteControls from "./NoteControls.svelte";
@@ -502,9 +501,8 @@
       <NoteList {groups} {surface} {readings} pins={!isAV} {now} onnotehover={(id) => (session.hoverNote = id)} />
     {/if}
     <section class="facts-row">
-      <!-- Outside the fold: a credit is a IIIF requiredStatement, which must be displayed. -->
+      <!-- A credit is a IIIF requiredStatement, which must be displayed. The other facts are on the About page. -->
       <p class="credit-row"><Credit {rights} tone="paper" /></p>
-      <Facts heading="About this exhibit" groups={[{ name: "Exhibit", rows: metadataRows(rights) }]} />
     </section>
   </Panel>
 </div>

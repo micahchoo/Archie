@@ -598,4 +598,13 @@
   /* The gallery's ground is the paper's, and the links on it take the ink that is tuned for it. */
   .topbar.on-paper .open-another { color: var(--accent-2-paper); }
   .topbar.on-paper .open-another:hover { color: var(--accent-2-paper-hover); }
+
+  /* On paper nothing scrolls, and a browser cannot break a box that does: it prints what fits on one sheet. So a page of
+     words stands in the flow at its whole length. A picture keeps the height of the reader. */
+  @media print {
+    .shell:has(:global(:is(.notes-page, .about-page))) { display: block; height: auto; container-type: inline-size; contain: none; }
+    .shell:has(:global(:is(.notes-page, .about-page))) .route { overflow: visible; }
+    .shell:has(:global(:is(.notes-page, .about-page))) .topbar { display: none; }
+    .route :global(.exhibit:has(> :is(.notes-page, .about-page))) { display: block; height: auto; }
+  }
 </style>
