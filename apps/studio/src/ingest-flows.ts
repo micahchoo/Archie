@@ -156,6 +156,10 @@ export type CollectionImportOutcome = {
 type AddFileRefusal = "unsupported" | "unreadable" | "undecodable" | "storage";
 type AddFileResult = { added: boolean; note?: string; reason?: AddFileRefusal };
 
+// What the two note imports say when nothing came of a file.
+const NONE_ADDED = "No notes were added.";
+const alreadyHere = (n: number) => `${n} ${n === 1 ? "is" : "are"} already here.`;
+
 /** One clause per reason, in both numbers — so a batch that loses 200 files reads as ONE sentence naming
  *  the cause, not 200 stacked notes. Exactly one file gets NAMED (identifying, and short); two or more
  *  collapse to a count, because listing them is the wall of text the band can't show. */
@@ -253,7 +257,7 @@ export interface IngestContext {
    *  tone from "did the promise reject?" painted the refusal with a ✓ — these flows compose a failure
    *  note and RESOLVE, so rejection is not the signal. Only the producer knows. */
   setImportNote: (s: string, tone?: ImportTone) => void;
-  /** Stage coordinate-free CSV rows for "Set area" placement (Archie-79c0 sub-cycle B). Returns how many
+  /** Stage coordinate-free CSV rows for "Place on image" (Archie-79c0 sub-cycle B). Returns how many
    *  were NEWLY staged after dedup, so importNotesCsv can report all three buckets (placed/pending/skipped). */
   addPendingNotes: (notes: CsvPendingNote[]) => number;
   setCollabNote: (s: string | null) => void;
@@ -1261,14 +1265,16 @@ export function createIngestFlows(ctx: IngestContext) {
     }
     });
     if (imported > 0) ctx.bump(); // rev + dirty + scheduleSave (a template stays playground-only per save()'s gate)
-    // Coordinate-free rows (no x,y,w,h) stage for "Set area" instead of importing — they can't enter the
+    // Coordinate-free rows (no x,y,w,h) stage for "Place on image" instead of importing — they can't enter the
     // log without geometry (session.ts). addPendingNotes dedups + persists, returning the NEW count.
     const staged = ctx.addPendingNotes(plan.pending);
+    dup += plan.pending.length - staged;
     // Compose ONE message across the three buckets (mirrors addFiles' parts idiom) so a mixed CSV reads cleanly.
     const parts: string[] = [];
     if (imported > 0) parts.push(`Added ${imported} note${imported === 1 ? "" : "s"} from your CSV.`);
-    if (dup > 0) parts.push(`${dup} already added.`);
-    if (staged > 0) parts.push(`${staged} need${staged === 1 ? "s" : ""} a region — pick “Set area” to draw ${staged === 1 ? "it" : "them"}.`);
+    else if (staged === 0 && dup + plan.skipped.length > 0) parts.push(NONE_ADDED);
+    if (dup > 0) parts.push(alreadyHere(dup));
+    if (staged > 0) parts.push(`${staged} note${staged === 1 ? " waits" : "s wait"} under “To place” until you draw ${staged === 1 ? "its region" : "their regions"}.`);
     if (plan.skipped.length > 0) parts.push(`Skipped ${plan.skipped.length}: ${plan.skipped.slice(0, 3).map((s) => `line ${s.row}: ${s.reason}`).join("; ")}${plan.skipped.length > 3 ? "; …" : ""}`);
     // Skipped rows, or a CSV that yielded nothing at all, are outcomes the user needs to act on — not ✓.
     ctx.setImportNote(parts.length > 0 ? parts.join(" ") : "That CSV had no notes to add.",
@@ -1305,8 +1311,8 @@ export function createIngestFlows(ctx: IngestContext) {
     }
     });
     if (imported > 0) ctx.bump();
-    const head = `Added ${imported} note${imported === 1 ? "" : "s"}.`;
-    const dupNote = dup > 0 ? ` ${dup} already added.` : "";
+    const head = imported === 0 ? NONE_ADDED : `Added ${imported} note${imported === 1 ? "" : "s"}.`;
+    const dupNote = dup > 0 ? ` ${alreadyHere(dup)}` : "";
     ctx.setImportNote(plan.skipped.length > 0
       ? `${head}${dupNote} Skipped ${plan.skipped.length}: ${plan.skipped.slice(0, 3).map((s) => `#${s.index}: ${s.reason}`).join("; ")}${plan.skipped.length > 3 ? "; …" : ""}`
       : head + dupNote,

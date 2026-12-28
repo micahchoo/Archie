@@ -98,3 +98,15 @@ test("a note that waits for a place is listed under its own image, above the not
   await waiting.getByRole("button", { name: "Place on image" }).click();
   await expect(waiting).toContainText("Draw its box");
 });
+
+test("the result of a CSV names the list where notes wait, and says when no note was added", async ({ page }) => {
+  await openLocalArticle(page);
+  const sheet = ["article,Placed,5,5,20,20,", "article,Waits here,,,,,"];
+  await importCsv(page, sheet);
+  await expect(page.getByText("Added 1 note from your CSV. 1 note waits under “To place” until you draw its region.")).toBeVisible();
+  await expect(inspector(page).locator("summary", { hasText: "To place" })).toBeVisible();
+  await importCsv(page, sheet);
+  await expect(page.getByText("No notes were added. 2 are already here.")).toBeVisible();
+  await importCsv(page, ["No such image,Lost,5,5,20,20,"]);
+  await expect(page.getByText(/^No notes were added\. Skipped 1: line 2: /)).toBeVisible();
+});
