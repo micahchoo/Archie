@@ -1,4 +1,4 @@
-// Takes the place where a photo or a video was taken out of a copy that goes to other people. Only metadata
+// Takes private data out of the photos, films and recordings in a copy that goes to other people. Only metadata
 // bytes change: the picture is never encoded again, and the author's own file is only read.
 import { mimeFromName } from "@render/core";
 import { blobSource, bytesSource, Findings, type Source } from "./bytes.js";
@@ -29,13 +29,13 @@ function readLater(name: string, size: number, read: () => Promise<Uint8Array<Ar
 }
 
 /**
- * `file` without its place. A file that has none comes back as it is.
+ * `file` without its private data (what-stays.ts). A file that has none comes back as it is.
  *
- * `onUnsure` = this copy may still say where it was taken: the file is damaged or of an unknown kind, or its
- * place is stored in a way that Archie can see but not take out. It is called before the bytes can be read
+ * `onUnsure` = this copy may still hold private data: the file is damaged or of an unknown kind, or its
+ * data is stored in a way that Archie can see but not take out. It is called before the bytes can be read
  * from the result, or while they are read.
  */
-export async function withoutLocation(file: Blob, name: string, onUnsure: () => void): Promise<Blob> {
+export async function withoutPrivateData(file: Blob, name: string, onUnsure: () => void): Promise<Blob> {
   let sliceable = true;
   try { file.slice(0, 0); } catch { sliceable = false; }
   if (sliceable) {

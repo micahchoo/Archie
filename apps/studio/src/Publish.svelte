@@ -219,7 +219,7 @@
     leftExhibits?: LeftExhibit[];
     /** Original photos that the last working copy was asked to carry, and that could not be read. */
     missingOriginals?: MissingAsset[];
-    /** Files of the last publish or export that may still say where they were taken. */
+    /** Files of the last publish or export that may still hold private data. */
     placeDoubts?: PlaceDoubt[];
     /** Files the last publish could not shrink, by cause. Each result screen states them. */
     tierFallbackReasons?: TierFallbacks;
@@ -731,13 +731,13 @@
     </div>
   {/if}
 {/snippet}
-<!-- What Archie could not take the place out of. The token form shows it before the publish and the result
+<!-- What Archie could not take all private data out of. The token form shows it before the publish and the result
      screens show it after, so the words must be true at either time. -->
 {#snippet placeNotice()}
   {#if placeDoubts.length > 0}
     <div class="broken" role="status">
-      <p class="b-head">{placeDoubts.length} {placeDoubts.length === 1 ? "file" : "files"} may show where {placeDoubts.length === 1 ? "it was" : "they were"} taken</p>
-      <p class="b-sub">Archie takes that out of a photo or video before it leaves your library, but couldn't be sure here. If it matters, clear the location in another app and add the {placeDoubts.length === 1 ? "file" : "files"} again.</p>
+      <p class="b-head">{placeDoubts.length} {placeDoubts.length === 1 ? "file" : "files"} may still hold private data</p>
+      <p class="b-sub">Archie takes out where a file was made and whose camera it was before the file leaves your library, but couldn't be sure here. If it matters, clean the {placeDoubts.length === 1 ? "file" : "files"} in another app and add {placeDoubts.length === 1 ? "it" : "them"} again.</p>
       {@render cappedList(placeDoubts, placeDoubtRow)}
     </div>
   {/if}
@@ -755,7 +755,7 @@
 {/snippet}
 <!-- One text for both places that offer the originals. -->
 {#snippet originalsText()}
-  <span class="cb-text">Include your original photos <span class="cb-sub">— the files from before Archie turned them upright. Archie takes out the place where a photo was taken, here and in every copy that you publish or export.</span></span>
+  <span class="cb-text">Include your original photos <span class="cb-sub">— the files from before Archie turned them upright. Archie takes the private data out of these too, so they are not exact copies. The name in “Creator” stays.</span></span>
 {/snippet}
 {#snippet brokenLinkRow(b: BrokenLink)}in {titleOf(b.exhibitSlug)}, to {titleOf(b.target.exhibitSlug)}{#if citedPart(b)} · {citedPart(b)}{/if}{/snippet}
 {#snippet placeDoubtRow(d: PlaceDoubt)}{titleOf(d.exhibitSlug)} · {fileName(d.name)}{/snippet}
@@ -1009,9 +1009,9 @@
         <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, add their notes, and send it back. When you open their copy here, it takes the place of your library, so do not change yours in the meantime.</p>
         {#if missingOriginals.length > 0}<div class="broken" role="status"><p class="b-sub">{missingOriginalsText(missingOriginals)}</p></div>{/if}
         {#if exportOriginals}
-          <p class="line">For your own backup, use Save. It keeps the places where your photos were taken, which this copy leaves out.</p>
+          <p class="line">For your own backup, use Save. It keeps your photos exactly as you added them, with the private data that this copy leaves out.</p>
         {:else}
-          <p class="line">For your own backup, use Save. It also holds your original photos and the places where they were taken, which this copy leaves out.</p>
+          <p class="line">For your own backup, use Save. It also holds your original photos, with the private data that this copy leaves out.</p>
         {/if}
         <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL below. Anyone with the link can also get the earlier versions and deleted notes in the file.</p>
         <input class="share-url" type="url" placeholder="https://…/my-library.archie.zip" bind:value={zipUrl} aria-label="Public URL of the uploaded .archie.zip" />

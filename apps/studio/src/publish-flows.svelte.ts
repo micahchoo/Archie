@@ -75,7 +75,7 @@ export interface FolderWritePlan {
  *  `history`: "all" = earlier versions and deleted notes too, for a copy that somebody works on or keeps. It has the
  *  places of the marks on the full-size pictures, so such a copy is never made smaller: the type says so.
  *  "present" = only what a visitor can see (ADR-0028).
- *  `forOthers`: it goes to other people, so it does not say where a photo or a video was taken. */
+ *  `forOthers`: it goes to other people, so its files hold no private data (location/what-stays.ts). */
 type CopyKind = { history: "all"; tier: "archival"; forOthers: boolean } | { history: "present"; tier: QualityTier; forOthers: true };
 /** The author's library itself. A save always writes this, byte for byte, whatever Publish has selected. */
 const OWN_COPY: CopyKind = { history: "all", tier: "archival", forOthers: false };
@@ -552,9 +552,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const itemDone = forOthers ? countItems(lib) : () => {};
     const doubts = new Map<string, PlaceDoubt>(); // one entry per file, however often it is read
     // Loaded on the first publish: a save never needs it.
-    const withoutLocation = forOthers ? (await neededPart(import("./location/without-location.js"))).withoutLocation : null;
-    const outgoing = async (file: Blob, slug: string, name: string): Promise<Blob> => withoutLocation
-      ? withoutLocation(file, name, () => doubts.set(`${slug}/${name}`, { exhibitSlug: slug, name }))
+    const withoutPrivateData = forOthers ? (await neededPart(import("./location/without-private-data.js"))).withoutPrivateData : null;
+    const outgoing = async (file: Blob, slug: string, name: string): Promise<Blob> => withoutPrivateData
+      ? withoutPrivateData(file, name, () => doubts.set(`${slug}/${name}`, { exhibitSlug: slug, name }))
       : file;
     // ASYNC only because video capability is. The probe is skipped entirely at the archival tier —
     // today's default — so the ordinary publish pays nothing for a question it never asks. Resolving

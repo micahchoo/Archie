@@ -50,7 +50,7 @@ desktop app. A linked file needs an explicit **Save** after further edits.
 
 A save holds your photos exactly as you added them, so it is also your backup. To send a copy to
 someone else, use **Export…** → **A working copy**. That `.archie.zip` leaves out
-the places where your photos were taken. Neither one includes media from remote sources. If you clear site data, browser storage can disappear.
+the [private data in your files](06-publish.md#private-data-in-your-files). Neither one includes media from remote sources. If you clear site data, browser storage can disappear.
 
 If somebody sent you such a file, drop it on the library page, or choose **Open a library file…**. Archie asks
 before it replaces a library of your own. At your first note in it, Archie asks which name your notes get.

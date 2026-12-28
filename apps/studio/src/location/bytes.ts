@@ -1,5 +1,6 @@
 // Reading a file in small parts, and noting which bytes to replace. The file itself is never changed, and a
 // video is never read whole.
+import { hasSigns } from "./what-stays.js";
 
 /** A file, or a part of one. `base` is where it starts in the whole file. */
 export interface Source {
@@ -58,10 +59,10 @@ export function fromLatin1(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** What a walk through one file found: the bytes to replace, and whether a place may be left. */
+/** What a walk through one file found: the bytes to replace, and whether private data may be left. */
 export class Findings {
   private readonly edits: Edit[] = [];
-  /** A part could not be read or understood, or holds a place that Archie cannot take out. */
+  /** A part could not be read or understood, or holds private data that Archie cannot take out. */
   unsure = false;
 
   replace(src: Source, at: number, bytes: Uint8Array<ArrayBuffer>, length = bytes.length): void {
@@ -83,6 +84,13 @@ export class Findings {
     }
   }
 
+  /** Where the replacement that holds the byte `at` of `src` ends, or null. */
+  replacedTo(src: Source, at: number): number | null {
+    const edit = this.edits.find((e) => e.at <= src.base + at && src.base + at < e.at + e.length);
+    return edit ? edit.at + edit.length - src.base : null;
+  }
+
+  get count(): number { return this.edits.length; }
   get found(): boolean { return this.edits.length > 0; }
 
   /** In file order. Two replacements of the same bytes: only a damaged file has them. */
@@ -132,6 +140,15 @@ export async function cleanBytes(bytes: Uint8Array<ArrayBuffer>, walk: Walk, fin
   return out;
 }
 
+/** The same, for bytes that have a fixed space in their file. What gets shorter is filled with zeros. */
+export async function cleanInPlace(bytes: Uint8Array<ArrayBuffer>, walk: Walk, find: Findings): Promise<Uint8Array<ArrayBuffer> | null> {
+  const space = bytes.length;
+  const cleaned = await cleanBytes(bytes, walk, find);
+  if (!cleaned || cleaned.length === space) return cleaned;
+  if (cleaned.length > space) { find.unsure = true; return null; }
+  return join([cleaned, new Uint8Array(space - cleaned.length)]);
+}
+
 /** Clean one block of metadata that the file keeps in several pieces. The length does not change. */
 export async function cleanPieces(src: Source, pieces: { at: number; length: number }[], walk: Walk, find: Findings): Promise<void> {
   if (pieces.reduce((n, p) => n + p.length, 0) > MAX_BLOCK) { find.unsure = true; return; }
@@ -141,7 +158,7 @@ export async function cleanPieces(src: Source, pieces: { at: number; length: num
     if (bytes.length < p.length) find.unsure = true; // the file is cut short here
     read.push(bytes.slice());
   }
-  const cleaned = await cleanBytes(join(read), walk, find);
+  const cleaned = await cleanInPlace(join(read), walk, find);
   if (!cleaned) return;
   let from = 0;
   for (const [i, p] of pieces.entries()) {
@@ -157,11 +174,7 @@ export function join(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Text that a place is written with. For data that Archie does not take apart, so it asks for enough letters
- *  that chance alone does not make them. */
-const SIGNS = /GPS(?:Lat|Lon|Info|Pos|Coord|[59LU])|GPS ?\(|gps_?[Ll](?:at|on)|[Gg]eo_?[Ll]ocation|location\.ISO6709|[Ll]atitude|[-+]\d{1,2}\.\d{3,}[-+]\d{1,3}\.\d{3,}/;
-export const hasSigns = (text: string): boolean => SIGNS.test(text);
-/** Look for a place in data that Archie cannot clean, from `at` to the end or for `length` bytes. */
+/** Look for private data where Archie cannot clean it, from `at` to the end or for `length` bytes. */
 export async function lookForSigns(src: Source, find: Findings, at = 0, length = MAX_BLOCK): Promise<void> {
   if (hasSigns(latin1(await src.read(at, length)))) find.unsure = true;
 }

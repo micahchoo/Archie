@@ -1,6 +1,6 @@
 import type { MissingAsset } from "@render/core";
 
-/** A file in a copy for others that may still say where it was taken. */
+/** A file in a copy for others that may still say where it was taken, or whose camera it was. */
 export type PlaceDoubt = Pick<MissingAsset, "exhibitSlug" | "name">;
 
 /** The names the author knows: import puts the object's id in front of the file's own name. */

@@ -187,6 +187,9 @@ export const SITE_DESTINATIONS: readonly DestinationId[] = ROW_ORDER.filter((id)
 // Object storage: the hand-off command
 // ---------------------------------------------------------------------------------------------
 
+/** On every screen that sends a copy to other people. What goes and what stays: location/what-stays.ts. */
+export const FILES_LOSE = "Archie takes private data out of your files: where they were made, whose camera it was, comments and contact details. The name in “Creator” stays in them, with the copyright and the caption, and people can read it.";
+
 /** Before a deposit and after it: many archives make a deposit public. */
 export const DEPOSIT_HOLDS = "It holds earlier versions and deleted notes too, and an archive may make them public.";
 

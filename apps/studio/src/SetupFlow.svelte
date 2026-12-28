@@ -9,7 +9,7 @@
   import * as icon from "@render/svelte/icons";
   import type { ArchiveProbe, DestinationId, QualityTier } from "./archive-probe.js";
   import { humanBytes } from "./archive-probe.js";
-  import { SITE_DESTINATIONS } from "./export-surface.js";
+  import { FILES_LOSE, SITE_DESTINATIONS } from "./export-surface.js";
   import type { DestinationRow } from "./export-surface.js";
   import QualityChoice from "./QualityChoice.svelte";
   import Spinner from "./Spinner.svelte";
@@ -115,6 +115,7 @@
       </label>
     {/each}
   </fieldset>
+  <p class="note">{FILES_LOSE}</p>
   {#if probe}<div class="quality-line"><QualityChoice {probe} {tier} {unscaledSelectors} {onselecttier} /></div>{/if}
 {:else}
   <!-- No probe seam at all (a host that did not wire one). A stated absence, not a fake menu. -->

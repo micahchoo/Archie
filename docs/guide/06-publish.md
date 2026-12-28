@@ -91,26 +91,41 @@ To give to somebody:
 
 To keep:
 
-- **A backup of everything** is the same as **Save**. It holds your original photos and the places where they were taken.
+- **A backup of everything** is the same as **Save**. It holds your original photos and all the private data in them.
 - **A deposit copy** is for an archive. It includes checksums in a BagIt archive layout.
 
 Export keeps the remembered publish destination. Local assets travel with the
 appropriate copy. Remote media still depends on its source. The Viewer can open
 a working copy, but the archive alone does not contain the Viewer application.
 
-## Where a photo was taken
+## Private data in your files
 
-A phone writes the place into each photo and video. Archie takes it out of every
-copy that you publish or export. It also takes out the camera maker's own notes,
-because they can hold a place. The picture, author, copyright and date stay.
+A phone or a camera writes more than the picture into a file, and so do programs.
+Archie takes this out of every copy that you publish or export:
+
+- the place where a photo or video was taken
+- the owner's name and the serial numbers of the camera and the lens
+- comments, and the camera maker's own notes
+- e-mail addresses, telephone numbers and street addresses
+- names of people that a program put on faces
+- file names and folders on your computer, and the history of the edits
+- small previews, which can show what you cut off, and the hidden layers of a TIFF
+
+These stay in the file, and people can read them: the name in “Creator” or “Artist”,
+the credit, the copyright, the web address for permission, the title, the caption,
+the keywords, the date and the camera model. If you do not want your name in a file,
+take it out before you add the file.
+
+The picture and the sound do not change. Content Credentials go too: they are signed
+for the first file, and they hold names and edits.
 
 Your own library and your saves keep everything. For a backup, use a save.
 
 If Archie cannot be sure about a file, the copy is still made, and Archie names the
-file. This happens with a damaged file, or with some action camera and WebM videos.
+file. This happens with a damaged file, or with videos of some action cameras.
 Archie does not change words that you wrote, such as a title, a note or a file name.
 
-A site that you published before this version can still hold the places. Publish it
+A site that you published before this version can still hold private data. Publish it
 again to replace the files. On GitHub, the branch keeps its older versions.
 
 ## Credit the sources

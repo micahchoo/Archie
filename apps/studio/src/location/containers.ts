@@ -1,9 +1,21 @@
 // The files that Archie takes in, each walked to the metadata inside it. The bytes of the picture, the sound
 // and the film are stepped over.
-import { cleanBytes, cleanPieces, fromLatin1, hasSigns, join, latin1, lookForSigns, part, view, MAX_BLOCK, type Findings, type Source, type Walk } from "./bytes.js";
-import { exif, iptc, isPlaceName, jpegHeader, photoshop, xmp } from "./metadata.js";
+import { cleanBytes, cleanPieces, fromLatin1, join, latin1, lookForSigns, part, view, MAX_BLOCK, type Findings, type Source, type Walk } from "./bytes.js";
+import { matroska } from "./matroska.js";
+import { exif, iptc, jpegHeader, photoshop, tiff, xmp } from "./metadata.js";
+import { flac, id3, ogg, tagged } from "./sound.js";
+import { FILM_FIELD, hasSigns, staysByName, WAV_FIELD } from "./what-stays.js";
 
 const STEP = 256 * 1024;
+/** A field of a film or a recording that goes. */
+const MAX_FIELD = 4 * 1024 * 1024;
+
+/** A picture inside another file, such as the cover of a recording. */
+const picture: Walk = async (src, find) => {
+  const walk = walkFor(await src.read(0, 16));
+  if (walk) await walk(src, find);
+  else find.unsure = true;
+};
 
 // — JPEG —
 
@@ -38,6 +50,8 @@ async function trailer(src: Source, from: number, find: Findings): Promise<void>
       at += bytes.length - 40; // a name can lie across the join
       continue;
     }
+    const gone = find.replacedTo(src, at + next.index); // a preview that the header named
+    if (gone !== null) { at = gone; continue; }
     const inner = part(src, at + next.index);
     const walk = next[0].length === 3 ? jpegImage : boxes;
     let length = 0;
@@ -49,6 +63,8 @@ async function trailer(src: Source, from: number, find: Findings): Promise<void>
 // — PNG —
 
 const PNG_HEAD = 8;
+/** Content Credentials, and what Fireworks keeps for itself: a preview and the layers. */
+const PNG_PRIVATE = new Set(["caBX", "prVW", "mkBF", "mkBS", "mkBT", "mkTS"]);
 
 const png: Walk = async (src, find) => {
   let at = PNG_HEAD;
@@ -63,18 +79,20 @@ const png: Walk = async (src, find) => {
       const old = (await src.read(data, length)).slice();
       const cleaned = type === "eXIf" ? await cleanBytes(old, exif, find) : await pngText(type, old, find);
       if (cleaned) find.replace(src, at, cleaned.length === 0 ? cleaned : pngChunk(type, cleaned), length + 12);
+    } else if (PNG_PRIVATE.has(type)) {
+      if (data + length > src.size) { find.unsure = true; return; }
+      find.replace(src, at, new Uint8Array(0), length + 12);
     } else if (!/^(?:IHDR|PLTE|IDAT|fdAT|iCCP)$/.test(type)) await lookForSigns(part(src, data, Math.min(length, STEP)), find);
     at = data + length + 4;
   }
 };
 
-/** The cleaned chunk, or null when it holds no place. No bytes at all = the whole chunk goes. */
+/** The cleaned chunk, or null when it holds nothing private. No bytes at all = the whole chunk goes. */
 async function pngText(type: string, data: Uint8Array<ArrayBuffer>, find: Findings): Promise<Uint8Array<ArrayBuffer> | null> {
   const keyEnd = data.indexOf(0);
   const key = latin1(data.subarray(0, Math.max(0, keyEnd)));
-  if (isPlaceName(key)) return new Uint8Array(0);
   const raw = /^Raw profile type (exif|APP1|xmp|iptc|8bim)$/i.exec(key)?.[1]?.toLowerCase();
-  if (!raw && key !== "XML:com.adobe.xmp") return null;
+  if (!raw && key !== "XML:com.adobe.xmp") return staysByName(key) || /^Raw profile type ic[cm]$/i.test(key) ? null : new Uint8Array(0);
   let from = keyEnd + 1;
   let packed = type === "zTXt";
   if (packed) from++; // the method
@@ -160,12 +178,32 @@ const riff: Walk = async (src, find) => {
     const type = latin1(head.subarray(0, 4));
     const inner = part(src, at + 8, length);
     if (type === "EXIF") await find.attempt(async () => exif(part(inner, latin1(await inner.read(0, 6)) === "Exif\0\0" ? 6 : 0), find));
-    else if (/^(?:XMP |_PMX|iXML)$/.test(type)) await cleanPieces(src, [{ at: at + 8, length }], xmp, find);
+    else if (/^(?:XMP |_PMX|aXML)$/.test(type)) await cleanPieces(src, [{ at: at + 8, length }], xmp, find);
+    else if (/^id3 $/i.test(type)) await find.attempt(async () => { await id3(inner, 0, find, picture); });
+    else if (type === "bext") for (const [from, size] of BEXT_PRIVATE) find.wipe(inner, from, Math.max(0, Math.min(size, inner.size - from)), MAX_FIELD);
+    // Content Credentials; and a recorder's own notes: its number, its user, the names of the files.
+    else if (type === "C2PA" || type === "iXML") {
+      find.replace(src, at, fromLatin1("JUNK"));
+      find.wipe(inner, 0, length, MAX_FIELD);
+    } else if (type === "LIST" && latin1(await inner.read(0, 4)) === "INFO") await find.attempt(() => infoList(inner, find));
     else if (!/^(?:VP8.|ALPH|ANIM|ANMF|ICCP|data|fmt )$/.test(type)) await lookForSigns(inner, find, 0, STEP);
     at += 8 + length + (length & 1);
   }
   await trailer(src, end, find);
 };
+
+/** Broadcast WAV: the recorder's reference, which has its serial number, the UMID, which has its network address, and
+ *  the history of the coding. The description, the originator, the date and the time stay. */
+const BEXT_PRIVATE = [[288, 32], [348, 64], [602, Infinity]] as const;
+
+async function infoList(src: Source, find: Findings): Promise<void> {
+  for (let at = 4; at + 8 <= src.size;) {
+    const head = await src.read(at, 8);
+    const length = view(head).getUint32(4, true);
+    if (!WAV_FIELD.test(latin1(head.subarray(0, 4)))) find.wipe(src, at + 8, length, MAX_FIELD);
+    at += 8 + length + (length & 1);
+  }
+}
 
 // — GIF —
 
@@ -185,6 +223,9 @@ const gif: Walk = async (src, find) => {
       const end = await blocksEnd(at + 2);
       // XMP lies here as plain text. A space is also a step that a GIF reader can take through it.
       if (latin1(await src.read(at + 3, 11)) === "XMP DataXMP") await cleanPieces(src, [{ at: at + 14, length: end - at - 14 }], xmp, find);
+      else if (await byte(at + 1) === 0xfe) {
+        for (let k = at + 2, n = await byte(k); n > 0; k += 1 + n, n = await byte(k)) find.replace(src, k + 1, new Uint8Array(n).fill(0x20)); // a comment
+      }
       at = end;
     } else { find.unsure = true; return; }
   }
@@ -194,8 +235,11 @@ const gif: Walk = async (src, find) => {
 
 const HOLDERS = new Set(["moov", "trak", "mdia", "minf", "udta"]);
 /** Known boxes with no place in them. The names in `keys` can say "location", but the values are elsewhere. */
-const PLAIN_BOX = /^(?:free|skip|hdlr|keys|iinf|iloc|iprp|iref|idat|pitm|mvhd|tkhd|mdhd|edts|dinf)$/;
-const PLACE_BOXES = new Set(["\xa9xyz", "loci", "gps "]);
+const PLAIN_BOX = /^(?:hdlr|keys|iinf|iloc|iprp|iref|idat|pitm|mvhd|tkhd|mdhd|edts|dinf)$/;
+/** Also outside the user data: places, an ID3 tag, and Content Credentials. */
+const PRIVATE_BOXES = new Set(["\xa9xyz", "loci", "gps ", "ID32", "jumb"]);
+/** What Canon and Sony write about the camera, and Content Credentials. */
+const PRIVATE_UUIDS = new Set(["\x85\xc0\xb6\x87\x82\x0f\x11\xe0\x81\x11\xf4\xce\x46\x2b\x6a\x48", "USMT\x21\xd2\x4f\xce\xbb\x88\x69\x5c\xfa\xc9\xc7\x40", "\xd8\xfe\xc3\xd6\x1b\x0e\x48\x3c\x92\x97\x58\x28\x87\x7e\xc4\x81"]);
 const XMP_UUID = "\xbe\x7a\xcf\xcb\x97\xa9\x42\xe8\x9c\x71\x99\x94\x91\xe3\xaf\xac";
 /** Tracks of sensor data that carry a place for every moment. Archie cannot take it out of them. */
 const SENSOR_TRACKS = /^(?:gpmd|camm|rtmd)$/;
@@ -247,23 +291,35 @@ async function boxes(src: Source, find: Findings): Promise<number> {
 const film: Walk = async (src, find) => trailer(src, await boxes(src, find), find);
 
 /** `file` is where the positions in the boxes count from. */
-async function walkBoxes(src: Source, find: Findings, file: Source, depth: number, placeKeys?: ReadonlySet<number>): Promise<void> {
+async function walkBoxes(src: Source, find: Findings, file: Source, depth: number, privateKeys?: ReadonlySet<number>, userData = false): Promise<void> {
   if (depth > 12) { find.unsure = true; return; }
   const { list } = await boxList(src, 0, find);
   for (const b of list) {
     const inner = part(src, b.data, b.end - b.data);
-    if (PLACE_BOXES.has(b.type)) emptyBox(src, b, find);
+    if (PRIVATE_BOXES.has(b.type) || (userData && !/^(?:meta|ilst|XMP_|uuid|free|skip)$/.test(b.type) && !FILM_FIELD.test(b.type))) emptyBox(src, b, find);
     else if (b.type === "ilst") {
       for (const item of (await boxList(inner, 0, find)).list) {
-        const number = view(fromLatin1(item.type)).getUint32(0);
-        if (PLACE_BOXES.has(item.type) || placeKeys?.has(number) || (item.type === "----" && await namesPlace(part(inner, item.data, item.end - item.data)))) emptyBox(inner, item, find);
+        const value = part(inner, item.data, item.end - item.data);
+        const number = view(fromLatin1(item.type)).getUint32(0); // a place in the list of keys, or four letters
+        const stays = number < 0x10000 ? privateKeys !== undefined && !privateKeys.has(number)
+          : item.type === "----" ? await itemStays(value) : FILM_FIELD.test(item.type);
+        if (!stays) emptyBox(inner, item, find);
+        else if (item.type === "covr") await find.attempt(async () => {
+          for (const d of (await boxList(value, 0, find)).list) if (d.end > d.data + 8) await cleanPieces(value, [{ at: d.data + 8, length: d.end - d.data - 8 }], picture, find);
+        });
       }
     } else if (b.type === "mpvd") await boxes(inner, find);
-    else if (HOLDERS.has(b.type)) await walkBoxes(inner, find, file, depth + 1);
+    else if (HOLDERS.has(b.type)) await walkBoxes(inner, find, file, depth + 1, undefined, b.type === "udta");
     else if (b.type === "meta") await find.attempt(() => meta(inner, find, file, depth));
     else if (b.type === "stbl") await find.attempt(() => sampleTable(inner, find, file));
-    else if (b.type === "XMP_") await cleanPieces(src, [{ at: b.data, length: inner.size }], xmp, find);
-    else if (b.type === "uuid" && latin1(await inner.read(0, 16)) === XMP_UUID) await cleanPieces(src, [{ at: b.data + 16, length: inner.size - 16 }], xmp, find);
+    // Sony cameras write XML of their own, with the number of the camera.
+    else if (b.type === "XMP_" || b.type === "xml ") await cleanPieces(src, [{ at: b.data, length: inner.size }], xmp, find);
+    else if (b.type === "uuid") {
+      const id = latin1(await inner.read(0, 16));
+      if (id === XMP_UUID) await cleanPieces(src, [{ at: b.data + 16, length: inner.size - 16 }], xmp, find);
+      else if (PRIVATE_UUIDS.has(id)) emptyBox(src, b, find);
+      else await lookForSigns(inner, find, 0, STEP);
+    }
     else if (b.type === "cmov") find.unsure = true; // the whole list is packed
     else if (!PLAIN_BOX.test(b.type)) await lookForSigns(inner, find, 0, STEP);
   }
@@ -272,31 +328,36 @@ async function walkBoxes(src: Source, find: Findings, file: Source, depth: numbe
 /** Every reader steps over a box with this name. */
 function emptyBox(src: Source, b: Box, find: Findings): void {
   find.replace(src, b.at + 4, fromLatin1("free"));
-  find.wipe(src, b.data, b.end - b.data, STEP);
+  find.wipe(src, b.data, b.end - b.data, MAX_FIELD);
 }
 
-const namesPlace = async (item: Source) => /location|gps|latitude|longitude/i.test(latin1(await item.read(0, 1024)));
+/** An iTunes item with a name in words: `mean`, `name` and `data`, one after the other. */
+async function itemStays(item: Source): Promise<boolean> {
+  const name = /name\0{4}([^\0]*)\0/.exec(latin1(await item.read(0, 1024)))?.[1];
+  return name !== undefined && staysByName(name);
+}
 
 /** Names in one list and values in another (Apple), or the parts of a picture (AVIF, HEIC). */
 async function meta(src: Source, find: Findings, file: Source, depth: number): Promise<void> {
   const inner = part(src, latin1(await src.read(4, 4)) === "hdlr" ? 0 : 4); // QuickTime leaves the version out
   const { list } = await boxList(inner, 0, find);
   const box = (type: string) => { const b = list.find((x) => x.type === type); return b && part(inner, b.data, b.end - b.data); };
-  const placeKeys = new Set<number>();
+  let privateKeys: Set<number> | undefined;
   const keys = box("keys");
   if (keys) {
     const bytes = await keys.read(0, Math.min(keys.size, STEP));
     const v = view(bytes);
+    privateKeys = new Set();
     for (let at = 8, i = 1; at + 8 <= bytes.length; i++) {
       const length = v.getUint32(at);
       if (length < 8 || at + length > bytes.length) throw new RangeError("not a key");
-      if (/location|gps|latitude|longitude/i.test(latin1(bytes.subarray(at + 8, at + length)))) placeKeys.add(i);
+      if (!staysByName(latin1(bytes.subarray(at + 8, at + length)))) privateKeys.add(i);
       at += length;
     }
   }
   const info = box("iinf"), where = box("iloc");
   if (info && where) await pictureItems(info, where, box("idat"), file, find);
-  await walkBoxes(inner, find, file, depth + 1, placeKeys);
+  await walkBoxes(inner, find, file, depth + 1, privateKeys);
 }
 
 async function pictureItems(info: Source, where: Source, idat: Source | undefined, file: Source, find: Findings): Promise<void> {
@@ -362,7 +423,7 @@ const svg: Walk = async (src, find) => {
   await xmp(src, find);
   if (src.size <= MAX_BLOCK && /data:image\/(?:jpe?g|png|webp|tiff|avif|heic)/i.test(latin1(await src.read(0, src.size)))) find.unsure = true;
 };
-/** Archie does not take these apart. A place in one is written as text, near the start or the end. */
+/** Archie does not take these apart. Private data in one is written as text, near the start or the end. */
 const other: Walk = async (src, find) => {
   await lookForSigns(src, find, 0, STEP);
   if (src.size > STEP) await lookForSigns(src, find, src.size - STEP, STEP);
@@ -375,10 +436,13 @@ export function walkFor(head: Uint8Array): Walk | null {
   if (s.startsWith("\x89PNG")) return png;
   if (/^RIFF[^]{4}(?:WEBP|WAVE)/.test(s)) return riff;
   if (s.startsWith("GIF8")) return gif;
-  if (/^(?:II\*\0|MM\0\*)/.test(s)) return exif;
+  if (/^(?:II\*\0|MM\0\*)/.test(s)) return tiff;
   if (/^[^]{4}(?:ftyp|moov|mdat|wide|free|skip|pnot)/.test(s)) return film;
   if (/^(?:\xef\xbb\xbf)?\s*<(?:[?!]|svg)/i.test(s)) return svg;
-  // BMP, WebM, MP3, AAC, FLAC and Ogg.
-  if (/^(?:BM|\x1aE\xdf\xa3|ID3|\xff[\xe0-\xff]|fLaC|OggS)/.test(s)) return other;
+  if (s.startsWith("\x1aE\xdf\xa3")) return matroska(picture);
+  if (/^(?:ID3|\xff[\xe0-\xff])/.test(s)) return tagged(picture); // MP3 and AAC
+  if (s.startsWith("fLaC")) return flac(picture);
+  if (s.startsWith("OggS")) return ogg(picture);
+  if (s.startsWith("BM")) return other;
   return null;
 }

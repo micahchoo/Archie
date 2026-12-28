@@ -13,7 +13,7 @@
   //
   // This component only chooses; publish-flows does the work (downloadProjectZip / exportSelfContained /
   // writeToFolder / depositBag).
-  import { DEPOSIT_HOLDS } from "./export-surface.js";
+  import { DEPOSIT_HOLDS, FILES_LOSE } from "./export-surface.js";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import { humanBytes } from "./archive-probe.js";
@@ -87,6 +87,7 @@
   <p class="eyebrow">{purpose ? "Publish" : "Export"}</p>
   <h2>{purpose === "give" ? "Give it to somebody" : purpose === "keep" ? "Keep a copy" : "Export a copy"}</h2>
   <p class="lede">Archie makes the copy on this computer and sends it nowhere. None of these changes your website.</p>
+  <p class="lede">{FILES_LOSE}{#if purpose !== "give" && onsave}{" "}A backup keeps everything.{/if}</p>
 </header>
 
 {#if purpose !== "keep"}
@@ -121,7 +122,7 @@
     {#if onsave}
       <button type="button" class="x-btn" data-export="save" onclick={onsave}>
         <span class="x-title">A backup of everything: save the library</span>
-        <span class="x-desc">Your whole library, with your original photos and the places where they were taken. This is the same as Save. For a second copy, copy the saved file or folder to another disk.</span>
+        <span class="x-desc">Your whole library, with your original photos and all the private data in them. This is the same as Save. For a second copy, copy the saved file or folder to another disk.</span>
       </button>
     {/if}
     {#if ondeposit}
