@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Download, type Page, type TestInfo } from "@playwright/test";
+import { chooseFolder } from "./from-computer.js";
 
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
@@ -30,8 +31,7 @@ async function importPhoto(page: Page, info: TestInfo): Promise<Buffer> {
   await page.goto("/studio/");
   const { dir, bytes } = await phonePhoto(page, info);
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles(dir);
+  await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await expect(page.getByRole("button", { name: "Details — turned", exact: true })).toBeVisible({ timeout: 30_000 });
   return bytes;

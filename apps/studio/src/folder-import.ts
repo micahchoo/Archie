@@ -92,7 +92,10 @@ export function planFolderImportGroups<T extends PickedFile>(files: T[]): Folder
  *  dialog's (Archie-8482/Archie-51cc) folder-path summary card, shown before the user has made any
  *  subfolder-grouping choice. */
 export interface FolderSummary {
+  /** The folder's name, or a lone file's name without its extension. "" when neither names the whole pick. */
   name: string;
+  /** False when the files were picked or dropped loose, without one folder around them. */
+  fromFolder: boolean;
   total: number;
   images: number;
   audio: number;
@@ -107,7 +110,11 @@ export function summarizeFolderFiles<T extends PickedFile>(files: T[]): FolderSu
     else if (m.startsWith("audio/")) counts.audio++;
     else if (m.startsWith("video/")) counts.video++;
   }
-  return { name: folderNameFrom(files), total: media.length, ...counts };
+  // A folder pick puts one root in front of every path. Loose files have no root, and a mixed drop has several.
+  const roots = new Set(files.map((f) => (f.relativePath.includes("/") ? f.relativePath.split("/")[0] : "")));
+  const fromFolder = roots.size === 1 && !roots.has("");
+  const name = fromFolder ? folderNameFrom(files) : media.length === 1 ? media[0]!.name.replace(/\.[^.]+$/, "") : "";
+  return { name, fromFolder, total: media.length, ...counts };
 }
 
 /** How many exhibits `planFolderImportGroups` would create from this folder today — 1 for a folder

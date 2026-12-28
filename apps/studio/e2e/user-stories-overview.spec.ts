@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { expectStored, storedExhibits } from './stored-text.js';
+import { chooseFolder } from './from-computer.js';
 
 async function local(page: import('@playwright/test').Page) {
   await page.goto('/studio/');
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
-  await page.getByText('From a media folder', { exact: true }).click();
-  await page.getByLabel('Choose a folder of media').setInputFiles(resolve(process.cwd(), 'public/voynich'));
+  await chooseFolder(page, resolve(process.cwd(), 'public/voynich'));
   await expect(page.getByText(/\d+ image/).first()).toBeVisible({ timeout: 15000 });
   const create = page.getByRole('button', { name: /Create exhibit/ });
   await expect(create).toBeEnabled();

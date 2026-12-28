@@ -19,7 +19,11 @@ To create an empty exhibit:
 3. Enter an exhibit title.
 4. Select **Create exhibit**.
 
-The same dialog also offers imports from a media folder or a IIIF link.
+To start with your own files, select **From this computer** instead of **Start empty**.
+Choose images, audio, or video, or choose a whole folder. Then enter a title and create the exhibit.
+Archie suggests the folder's name as the title. For several separate files, you give the title.
+
+The same dialog also offers an import from a IIIF link.
 
 Your own exhibits save automatically. Browser Studio keeps its working library
 in browser storage. Desktop Studio keeps its working library in a resident folder.
