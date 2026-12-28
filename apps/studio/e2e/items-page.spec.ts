@@ -244,8 +244,9 @@ async function giveDetails(page: Page, columns: string, lines: string[]) {
   await expect(dialog).toHaveCount(0);
 }
 const find = (page: Page) => page.getByRole("searchbox", { name: "Search items" });
+const sort = (page: Page) => page.getByRole("combobox", { name: "Sort media items" });
 
-test("the search reads the description and the details", async ({ page }) => {
+test("the search reads the description and the details, and the date gives an order", async ({ page }) => {
   await exhibitOf(page, 5);
   await giveDetails(page, "Description,Date", ["A letter,undated", "The old mill,3 May 1887", ",c. 1890", "A letter,", ",1887"]);
   await find(page).fill("mill");
@@ -253,7 +254,8 @@ test("the search reads the description and the details", async ({ page }) => {
   await expect(page.locator("main [data-row]")).toContainText("The old mill");
   await find(page).fill("1887");
   await expect.poll(() => order(page)).toEqual(["scan_02", "scan_05"]);
-});
+  await find(page).fill("");
+  await sort(page).selectOption({ label: "Date" });
   await expect.poll(() => order(page)).toEqual(["scan_05", "scan_02", "scan_03", "scan_01", "scan_04"]);
   await expect(page.locator("main [data-row]").nth(1)).toContainText("3 May 1887"); // the order explains itself
   await expect(page.locator("main [data-row]").nth(4)).toContainText("No date");

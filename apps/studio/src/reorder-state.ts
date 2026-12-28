@@ -5,7 +5,7 @@
 // persistent "reordering is off" hint share ONE definition instead of two copies of the same
 // two-part condition drifting apart.
 
-export type OverviewSortMode = "reading" | "name" | "recent";
+export type OverviewSortMode = "reading" | "name" | "date" | "recent";
 
 /** True when a plate/row drag actually reorders the canonical array — reading-order sort, no search text. */
 export function isReorderable(sortMode: OverviewSortMode, search: string, filtered = false): boolean {

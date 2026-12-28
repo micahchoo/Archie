@@ -20,6 +20,7 @@
   import { foldForSearch, itemWords, searchIn, type LayoutType, type Section } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import type { DetailsPatches } from "./details-edits.js";
+  import { byDate, dateOf } from "./item-date.js";
   import { foundLine } from "./found-line.js";
   import { coverOf } from "./gallery-data.js";
   import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
@@ -207,6 +208,7 @@
     let shown = search.trim() ? objects.filter((_, i) => found.finds(words[i]!)) : objects;
     if (lack !== "all") shown = shown.filter(LACKS[lack].has);
     if (sortMode === "name") return [...shown].sort((a, b) => byName.compare(a.label, b.label));
+    if (sortMode === "date") return byDate(shown);
     if (sortMode === "recent") return [...shown].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // "" (none) sorts last
     return shown; // reading order = canonical
   });
@@ -270,7 +272,7 @@
   // Archie-3b9f: turn the active sort INTO the reading order.
   const commitSortAvailable = $derived(canWrite && canCommitSort(sortMode, search, lack !== "all"));
   const commitSortReason = $derived(canWrite ? commitSortBlockedMessage(sortMode, search, lack !== "all") : READ_ONLY_MSG);
-  const ORDERED_BY: Record<OverviewSortMode, string> = { reading: "reading", name: "their names", recent: "their newest notes" };
+  const ORDERED_BY: Record<OverviewSortMode, string> = { reading: "reading", name: "their names", date: "their dates", recent: "their newest notes" };
   function commitSortAsReadingOrder(): void {
     if (!commitSortAvailable) return;
     const next = displayObjects.map((o) => o.id);
@@ -458,6 +460,7 @@
     <select bind:value={sortMode} onchange={fromStart} aria-label="Sort media items">
       <option value="reading">Reading order</option>
       <option value="name">Name</option>
+      <option value="date">Date</option>
       <option value="recent">Recently annotated</option>
     </select>
   </label>
@@ -511,6 +514,7 @@
   {#if mediaWord(o.mediaType)}<span class="sr-only">{mediaWord(o.mediaType)}</span>{" "}{/if}
   {#if n > 0}<span class="notes">{n} {n === 1 ? "note" : "notes"}</span>{" "}{/if}
   {#if o.id === coverId}<span class="none" title="The library shows this picture for the exhibit">Cover</span>{" "}{/if}
+  {#if sortMode === "date"}{@const date = dateOf(o)}<span class="date" class:none={!date} dir="auto">{date || "No date"}</span>{" "}{/if}
   {#if searching}{@const why = foundLine(o, search, found)}{#if why}<span class="none why" dir="auto">{why}</span>{" "}{/if}{/if}
 {/snippet}
 
@@ -737,7 +741,7 @@
   .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
   .order { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
   .facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); min-height: 1.75rem; align-items: center; padding-right: 2rem; }
-  .notes, .use { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
+  .notes, .date, .use { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
   .none { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .why { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .name.none { font-style: italic; }
