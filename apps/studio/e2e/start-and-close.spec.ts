@@ -81,7 +81,7 @@ test("an image imported just before the page closes is there at the next start",
   await chooseFolder(page, resolve(process.cwd(), "public/voynich"));
   await page.evaluate(() => { (window as any).holdImport = true; });
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  const image = page.getByRole("button", { name: /^1 article$/ });
+  const image = page.getByRole("button", { name: /^1 article\b/ });
   await expect(image).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as any).writeIsHeld)).toBe(true);
   expect(await stored(page), "the write was not held").not.toContain('"article"');

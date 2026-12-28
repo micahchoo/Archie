@@ -69,6 +69,51 @@ describe("asset-urls — eager thumb wave (resolveThumbs)", () => {
   });
 });
 
+describe("asset-urls — an exhibit with many items", () => {
+  const many = Array.from({ length: 200 }, (_, i) => asset(`o${i}`, `n${i}`));
+  const baked = new Set(many.map((_, i) => `s/n${i}`));
+  const later = () => new Promise((r) => setTimeout(r, 20));
+
+  it("opens with the first plates, and the others follow", async () => {
+    const a = createAssetUrls(makeDeps(baked).deps);
+    await a.resolveThumbs("s", many);
+    expect(a.thumbFor("o0")).not.toBe("");
+    expect(a.thumbFor("o199")).toBe(""); // the open did not wait for it
+    await later();
+    expect(many.filter((o) => a.thumbFor(o.id) === "")).toEqual([]);
+  });
+
+  it("stops when the exhibit is left, and keeps nothing", async () => {
+    const { deps, live } = makeDeps(baked);
+    const a = createAssetUrls(deps);
+    await a.resolveThumbs("s", many);
+    a.revokeAll();
+    await later();
+    expect(live.size).toBe(0);
+    expect(a.thumbFor("o199")).toBe("");
+  });
+
+  it("keeps the plate that an import set while they were read", async () => {
+    const { deps, live } = makeDeps(baked);
+    const a = createAssetUrls(deps);
+    await a.resolveThumbs("s", many);
+    live.add("mine");
+    a.setPlate("o199", "mine");
+    await later();
+    expect(a.thumbFor("o199")).toBe("mine");
+    expect(live.size).toBe(200);
+  });
+
+  it("says that a picture is missing only when the store has neither", async () => {
+    const { deps } = makeDeps(new Set(["s/a"]));
+    const a = createAssetUrls({ ...deps, readMaster: async (slug, name) => (name === "gone" ? null : deps.readMaster(slug, name)) });
+    await a.resolveThumbs("s", [asset("o1", "a"), asset("o2", "b"), asset("o3", "gone"), asset("o4", "gone", "sound"), remote("o5", "https://iiif/x")]);
+    expect(["o1", "o2", "o3", "o4", "o5"].filter(a.isMissing)).toEqual(["o3"]);
+    a.setPlate("o3", "new");
+    expect(a.isMissing("o3")).toBe(false);
+  });
+});
+
 describe("asset-urls — on-demand master (ensureMaster / canvasSource / sourceReadyFor)", () => {
   it("mints the current asset's master; canvasSource + sourceReadyFor reflect the slot", async () => {
     const { deps } = makeDeps();

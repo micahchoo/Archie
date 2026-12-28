@@ -30,7 +30,7 @@ async function openAv(page: Page, kind: 'audio' | 'video', bytes?: Buffer) {
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
   await chooseFolder(page, fixtureDir);
   await page.getByRole('button', { name: /Create exhibit/ }).click();
-  const label = /^1 clip$/;
+  const label = /^1 clip\b/;
   await expect(page.getByRole('button', { name: label })).toBeVisible({ timeout: 15000 });
   await page.getByRole('button', { name: label }).click();
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 15000 });
@@ -187,7 +187,7 @@ test('a recording still plays when it is opened again and again from the overvie
   await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
   for (let i = 0; i < 2; i++) { // from the second time on, the waveform comes from the store
     await page.getByRole('link', { name: /^Items/ }).click();
-    await page.getByRole('button', { name: /^1 clip$/ }).click();
+    await page.getByRole('button', { name: /^1 clip\b/ }).click();
     await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
   }
   await page.getByRole('button', { name: 'Play' }).click();

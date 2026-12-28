@@ -51,15 +51,13 @@ const galleryViewPref = persistedString<GalleryView>(GALLERY_VIEW_KEY, ["wall"],
 const librarySortPref = persistedString<LibrarySort>(LIBRARY_SORT_KEY, ["library", "name", "items"], "recent");
 const examplesHiddenPref = persistedFlag(EXAMPLES_HIDDEN_KEY);
 
-/** The overview grid metrics for a density: `minCol` feeds `minmax(<minCol>, 1fr)` (the flex-wrap plate
- *  width), `intrinsic` feeds `contain-intrinsic-size: auto <intrinsic>` (the off-screen height estimate the
- *  content-visibility virtualization reserves). They move in lockstep — a plate's real rendered height
- *  tracks its width, so a narrower Compact column needs a shorter intrinsic estimate or the scrollbar
- *  jumps. Comfortable matches the retired canvas plate's 12.5rem width. */
+/** The Items grid's metrics for a density: `minCol` is the least width of a tile, `intrinsic` the estimate of its height
+ *  that content-visibility reserves off the screen. They go together: the picture's height follows its width, and a
+ *  wrong estimate makes the scrollbar jump. */
 export function overviewDensityMetrics(d: OverviewDensity): { minCol: string; intrinsic: string } {
   return d === "compact"
-    ? { minCol: "9rem", intrinsic: "12rem" }
-    : { minCol: "12.5rem", intrinsic: "15.5rem" };
+    ? { minCol: "9rem", intrinsic: "11rem" }
+    : { minCol: "12.5rem", intrinsic: "14rem" };
 }
 function loadInspectorWidth(): number | null {
   const v = safeGet(INSPECTOR_WIDTH_KEY) ?? safeGet(LEGACY_DOCK_WIDTH_KEY);

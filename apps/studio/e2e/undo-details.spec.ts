@@ -30,6 +30,7 @@ test("one Undo takes back a spreadsheet that went to the wrong fields", async ({
   const before = await names(page);
   const were = await stored(page);
   const ids = await plates(page).evaluateAll((all) => all.map((p) => p.getAttribute("data-plate-id")));
+  await page.getByRole("button", { name: "Add media" }).click();
   await page.getByRole("button", { name: "Import metadata…" }).click();
   const dialog = drawer(page, "Import metadata");
   await dialog.locator("input[type=file]").setInputFiles({ name: "catalogue.csv", mimeType: "text/csv",

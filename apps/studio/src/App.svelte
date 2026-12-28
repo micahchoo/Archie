@@ -35,7 +35,8 @@
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
   import { modality } from "./modality.svelte";
-  import { applyClick, selectAll as selectAllIds, type ClickMods } from "./overview-selection.js";
+  import { applyClick, inOrderOf, selectAll as selectAllIds, type ClickMods } from "./overview-selection.js";
+  import type { Lack } from "./item-lacks.js";
   import type { OverviewSortMode } from "./reorder-state.js";
   import { copyOfExample, storeCopy } from "./keep-copy.js";
   import { teardownAndRemoveExhibits } from "./exhibit-teardown.js";
@@ -127,9 +128,9 @@
   // The library is Studio's entry surface. Keep overview-only UI and closed dialogs out of its
   // critical path; each loader starts once, at the first render that can actually show the component.
   const ExhibitOverviewLazy = lazyComponent(() => import("./ExhibitOverview.svelte"));
-  const PropsDrawerLazy = lazyComponent(() => import("./PropsDrawer.svelte"));
+  const ItemDetailsLazy = lazyComponent(() => import("./ItemDetails.svelte"));
   const DetailsEditorLazy = lazyComponent(() => import("./DetailsEditor.svelte"));
-  $effect(() => { if (editingObjectId) { PropsDrawerLazy.preload(); DetailsEditorLazy.preload(); } }); // both at once, not one after the other
+  $effect(() => { if (vs.view === "overview") ItemDetailsLazy.preload(); });
   const MetadataImportLazy = lazyComponent(() => import("./MetadataImport.svelte"));
   const AnnotationCsvImportLazy = lazyComponent(() => import("./AnnotationCsvImport.svelte"));
   const ReadingsModalLazy = lazyComponent(() => import("./ReadingsModal.svelte"));
@@ -245,15 +246,17 @@
   let ovScrollSlug = ""; // the exhibit the CURRENT overview grid belongs to — the map key for its scroll writes
   let gallerySearch = $state("");
   let libraryPlace = $state.raw<LibraryPlace>(); // where the library page was left, and by which exhibit
-  // The overview's search and sort last from the overview to an item and back, no longer: a filter that the
+  // The overview's search, sort and filter last from the overview to an item and back, no longer: a filter that the
   // author has forgotten makes media look lost. Opening an exhibit and adding media both show all of it.
   let overviewSearch = $state("");
   let overviewSort = $state<OverviewSortMode>("reading");
+  let overviewLack = $state<Lack | "all">("all");
+  let itemLeft = $state<string>(); // the item in the editor, when Back leads to the overview
   // The same for the page of all notes, for as long as the exhibit is open.
   const newNotesLook = (): NotesLook => ({ search: "", reading: "", itemId: "", order: "newest", top: 0, opened: null });
   let notesLook = $state(newNotesLook());
-  let cameFromNotes = $state(false); // the item in the editor was opened by one of its notes there
-  function showAllMedia() { overviewSearch = ""; overviewSort = "reading"; }
+  let itemFrom = $state<"Items" | "Notes" | "Exhibits">("Items"); // the page that led to the item in the editor
+  function showAllMedia() { overviewSearch = ""; overviewSort = "reading"; overviewLack = "all"; }
   // Lazy deep-zoom canvas (OpenSeadragon + Annotorious — the largest dep). Loaded the moment the user
   // enters an exhibit (overview or editor), so it's warm by the time an object opens, while staying OUT
   // of the startup bundle (the library landing parses less JS). The editor's existing "Loading…" branch
@@ -614,6 +617,7 @@
   // mode + density are persisted view preferences read live by the child; scroll is the transient here.)
   function enterOverview(slug: string) {
     restoreOverviewScroll(slug);
+    itemLeft = vs.view === "editor" && vs.currentSlug === slug ? vs.currentObjectId : undefined;
     vs.view = "overview";
   }
   async function backToLibrary() {
@@ -626,7 +630,7 @@
   }
   // Overview ↔ object (invention #1): descend from a plate into close annotation, then climb back. Going
   // back to the overview KEEPS the resolved thumbnails (unlike backToLibrary, which frees them).
-  function openObject(objId: string) { editingObjectId = null; cameFromNotes = false; vs.switchObject(objId); vs.view = "editor"; }
+  function openObject(objId: string) { editingObjectId = null; itemFrom = "Items"; vs.switchObject(objId); vs.view = "editor"; }
   function openNarrative(sectionId: string | null = null) { editingObjectId = null; clearSel(); vs.sectionId = sectionId; vs.view = "narrative"; }
   // The view moves first: that is what hands over the text that is being typed (view-state's onLeave).
   function openNotes() { editingObjectId = null; clearSel(); vs.view = "notes"; closeNote(); }
@@ -637,7 +641,7 @@
     const item = note && vs.OBJECTS.find((o) => vs.canvasIdOf(o.id) === srcOf(note.target));
     if (!item) return;
     openObject(item.id);
-    cameFromNotes = true;
+    itemFrom = "Notes";
     if (!rdg.noteVisible(note)) rdg.toggle(note.reading ?? "base");
     model.editorFilter = "all";
     vs.selected = id;
@@ -649,14 +653,17 @@
   // slug whose SESSION isn't installed, so a same-slug shortcut would open an editor with blank rails.
   // The card path already re-opens same-slug via openExhibit — pay the same (cheap) cost.
   async function openObjectInExhibit(slug: string, objId: string) {
-    if (!(await openExhibit(slug))) return;
-    if (libraryPlace) libraryPlace = { ...libraryPlace, objectId: objId };
-    openObject(objId);
+    await openExhibit(slug, () => { // straight to the item: Back takes one step to the wall
+      if (libraryPlace) libraryPlace = { ...libraryPlace, objectId: objId };
+      openObject(objId);
+      itemFrom = "Exhibits";
+    });
   }
   async function backToOverview() { editingObjectId = null; await save(); enterOverview(vs.currentSlug); }
   /** From an item to the page that led to it. */
   async function leaveItem() {
-    if (!cameFromNotes) return backToOverview();
+    if (itemFrom === "Exhibits") return backToLibrary();
+    if (itemFrom === "Items") return backToOverview();
     await save();
     openNotes();
   }
@@ -1010,14 +1017,22 @@
   // Reorder the current exhibit's objects to a new id sequence (the overview's drag-reorder). Object array
   // ORDER is the canonical reading order (Grid display order / Narrative sequence; ADR model.ts) — the
   // published projection derives from it, so this is real structure, settable nowhere else in the app.
-  function reorderObjects(orderedIds: string[]) {
+  function reorderObjects(orderedIds: string[], moved: { id: string; message: string }) {
     const ex = vs.currentExhibit;
     if (!ex) return;
     const byId = new Map(ex.objects.map((o) => [o.id, o]));
     const next: ObjectMeta[] = [];
     for (const id of orderedIds) { const o = byId.get(id); if (o) next.push(o); }
     for (const o of ex.objects) if (!orderedIds.includes(o.id)) next.push(o); // safety: keep any unlisted
-    lib.patchExhibit(ex.slug, { objects: next });
+    const before = ex.objects, slug = ex.slug;
+    lib.patchExhibit(slug, { objects: next });
+    offerUndo({
+      message: () => (inOrderOf(vs.OBJECTS, before).every((o, i) => o.id === vs.OBJECTS[i]!.id) ? null : moved.message),
+      undo: () => {
+        lib.patchExhibit(slug, { objects: inOrderOf(vs.OBJECTS, before) });
+        focusOn(`[data-plate-id="${CSS.escape(moved.id)}"]`);
+      },
+    });
   }
 
   // --- Overview multi-select (SCALE-GALLERY Phase 2). Selection lives HERE, not in ExhibitOverview: bulk
@@ -1318,6 +1333,7 @@
   // The overview pencil's edit target (pencil-CRUD, Archie-79be) — a transient cursor independent of
   // currentObjectId, so editing a plate's details opens a drawer WITHOUT navigating into the object.
   let editingObjectId = $state<string | null>(null);
+  let editingIds = $state.raw<string[]>([]); // what the overview showed when the drawer opened: its next and previous
   const editingObject = $derived(vs.currentExhibit?.objects.find((o) => o.id === editingObjectId) ?? null);
   // AV objects (sound/video) get the temporal AvEditor instead of the OSD Canvas (draw tools too).
   const isAvCurrent = $derived(vs.current?.mediaType === "sound" || vs.current?.mediaType === "video");
@@ -2255,11 +2271,12 @@
       {noteCount}
       noteCountOf={model.noteCountOf}
       thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
+      pictureMissing={assets.isMissing}
       sections={vs.currentExhibit.sections ?? []}
       onopenobject={(objId) => { goOn(); openObject(objId); }}
-      oneditobject={(objId) => (editingObjectId = objId)}
+      oneditobject={(objId) => { editingIds = visibleIds; editingObjectId = objId; }}
       onaddobject={() => (addMediaOpen = true)}
-      onimportmetadata={canWriteNow ? () => (metadataImportOpen = true) : undefined}
+      onfiles={canWriteNow ? (files) => void addFiles(files) : undefined}
       onback={() => { goOn(); void backToLibrary(); }}
       onreorder={reorderObjects}
       lastAnnotatedOf={model.lastAnnotatedOf}
@@ -2277,6 +2294,8 @@
       onvisible={(ids) => (visibleIds = ids)}
       bind:search={overviewSearch}
       bind:sortMode={overviewSort}
+      bind:lack={overviewLack}
+      cameFrom={itemLeft}
       scrollTop={ovScrollInitial}
       onscrolled={rememberOverviewScroll}
       onscrollflush={flushOverviewScroll}
@@ -2291,28 +2310,23 @@
     <!-- Object pencil-CRUD drawer (Archie-79be): edit ANY plate's details (title/description/rights) +
          remove, without descending into the object. App-owned because it holds the full ObjectMeta + the
          object mutation wrappers; the overview only signals which object via oneditobject. -->
-    {#if editingObject && PropsDrawerLazy.current && DetailsEditorLazy.current}
-    <PropsDrawerLazy.current open={true} title="Media details" onclose={() => (editingObjectId = null)}>
-        <!-- Read-only (UX-CRITIQUE O1/B3), same treatment as the exhibit drawer: fields disabled with a
-             reason line, remove withheld — viewing stays legitimate. -->
-        <DetailsEditorLazy.current
-          title={editingObject.label}
-          summary={editingObject.summary ?? ""}
-          rights={rightsOf(editingObject)}
-          scope="object"
-          ontitle={(v) => renameObject(editingObject!.id, v)}
-          onsummary={(v) => editObject(editingObject!.id, { summary: v })}
-          onrights={(next) => editObject(editingObject!.id, creditAndLicense(next))}
-          onmetadata={(metadata) => editObject(editingObject!.id, { metadata })}
-          removeWarning={sectionsLosingItems(new Set([editingObject.id]))}
-          onremove={canWriteNow ? () => { const id = editingObject!.id; editingObjectId = null; void removeItems(new Set([id]), "That item"); } : undefined}
-          readonly={!canWriteNow}
-        />
-    </PropsDrawerLazy.current>
+    {#if editingObject && ItemDetailsLazy.current}
+      <!-- Read-only (UX-CRITIQUE O1/B3): fields disabled with a reason line, remove withheld. Viewing stays legitimate. -->
+      <ItemDetailsLazy.current
+        item={editingObject} ids={editingIds} readonly={!canWriteNow}
+        thumb={editingObject.mediaType && editingObject.mediaType !== "image" ? "" : thumbSrc(editingObject)}
+        onitem={(id) => (editingObjectId = id)}
+        onclose={() => (editingObjectId = null)}
+        ontitle={(v) => renameObject(editingObject!.id, v)}
+        onsummary={(v) => editObject(editingObject!.id, { summary: v })}
+        onrights={(next) => editObject(editingObject!.id, creditAndLicense(next))}
+        onmetadata={(metadata) => editObject(editingObject!.id, { metadata })}
+        removeWarning={sectionsLosingItems(new Set([editingObject.id]))}
+        onremove={canWriteNow ? () => { const id = editingObject!.id; editingObjectId = null; void removeItems(new Set([id]), "That item"); } : undefined}
+      />
     {/if}
     <!-- Bulk metadata import (Archie-3754) — the catalogue-spreadsheet door, at the EXHIBIT level because
-         one sheet describes many media items. Its trigger is the overview toolbar's "Import metadata…"
-         (onimportmetadata above); the notes CSV on-ramp stays in the inspector beside the notes it makes. -->
+         one sheet describes many media items. Its trigger is in the Add media dialog; the notes CSV on-ramp stays in the inspector beside the notes it makes. -->
     {#if metadataImportOpen && MetadataImportLazy.current}
     <MetadataImportLazy.current
       open={metadataImportOpen}
@@ -2377,7 +2391,7 @@
     {@render loading(AboutPageLazy)}
   {/if}
 {:else}
-  <ExhibitHeader page={null} up={{ label: cameFromNotes ? "Notes" : "Items", go: () => { goOn(); void leaveItem(); } }} slug={vs.currentSlug} title={vs.currentExhibit?.title ?? ""}
+  <ExhibitHeader page={null} up={{ label: itemFrom, go: () => { goOn(); void leaveItem(); } }} slug={vs.currentSlug} title={vs.currentExhibit?.title ?? ""}
     itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit?.sections?.length ?? 0} onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions} />
 
   {#if readingsOpen && ReadingsModalLazy.current}
@@ -2617,6 +2631,7 @@
     onaddmap={(m) => addMedia((flows) => flows.addMapObject(m), "Couldn't add that map — nothing was added. Try again.")}
     onaddlink={(source, label) => addMedia((flows) => flows.addObject(source, label), "Couldn't add that link — nothing was added. Check the address, and try again.")}
     onaddlinks={(links) => addMedia((flows) => flows.addUrlObjects(links), "Couldn't finish adding those linked images — the import stopped part-way. Anything already added is in the grid; try the rest again.")}
+    onimportmetadata={vs.view === "overview" && vs.OBJECTS.length > 0 && canWriteNow ? () => { addMediaOpen = false; metadataImportOpen = true; } : undefined}
     onclose={() => (addMediaOpen = false)}
   />
 {/if}

@@ -134,7 +134,7 @@ test("the preview asks for a picture that is on another server, and says so when
     await page.locator("#linkUrl").fill(`http://127.0.0.1:${(server.address() as AddressInfo).port}/leaf.jpg`);
     await page.locator("#linkLabel").fill("leaf");
     await page.locator(".dialog").getByRole("button", { name: "Add to exhibit", exact: true }).click();
-    await page.getByRole("button", { name: /^1 leaf$/ }).click();
+    await page.getByRole("button", { name: /^1 leaf\b/ }).click();
     await expect(page.locator(".canvas-plate").first()).toBeVisible({ timeout: 15_000 });
 
     const reader = page.locator("archie-viewer");

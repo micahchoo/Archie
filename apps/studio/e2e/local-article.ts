@@ -16,7 +16,7 @@ export async function createLocalArticle(page: Page, title?: string): Promise<vo
   if (title) await page.getByLabel('Exhibit title').fill(title);
   await page.getByRole('button', { name: /Create exhibit/ }).click();
   await expect(page.getByRole('group', { name: 'Media items — reading order' })).toBeVisible({ timeout: 15000 });
-  await page.getByRole('button', { name: /^1 article$/ }).click();
+  await page.getByRole('button', { name: /^1 article\b/ }).click();
   await expect(page.getByLabel('This item and its notes')).toBeVisible();
   await expect(page.locator('.canvas-plate').first()).toBeVisible({ timeout: 15000 });
 }

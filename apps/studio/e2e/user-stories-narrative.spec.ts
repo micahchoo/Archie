@@ -541,7 +541,7 @@ test('from a recording to an image and back, neither is opened in the viewer of 
 test('a section whose item was removed keeps its text and takes another item', async ({ page }) => {
   await openNarrative(page, ['Opening']);
   await page.getByRole('link', { name: /^Items/ }).click();
-  await page.getByRole('button', { name: /^Section 1 article/ }).click();
+  await page.getByRole('button', { name: /^article .*Section 1$/ }).click();
   await page.getByRole('button', { name: 'Remove from exhibit' }).click();
   await page.getByRole('button', { name: 'Remove it anyway' }).click();
   await toNarrative(page);
@@ -551,7 +551,7 @@ test('a section whose item was removed keeps its text and takes another item', a
   await expect(stage(page)).not.toContainText('Media item removed');
   expect(await titles(page)).toEqual(['Opening']);
   await page.getByRole('link', { name: /^Items/ }).click();
-  await expect(page.getByRole('group', { name: 'Media items — reading order' }).getByRole('button', { name: /^Section 1 herbal/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Media items — reading order' }).getByRole('button', { name: /^herbal .*Section 1$/ })).toBeVisible();
 });
 
 test('with many items, the chooser starts at the one that is shown and finds another by its title', async ({ page }) => {

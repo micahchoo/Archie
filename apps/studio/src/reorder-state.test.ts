@@ -83,3 +83,12 @@ describe("canCommitSort / commitSortBlockedMessage (Archie-3b9f)", () => {
     expect(commitSortBlockedMessage("reading", "")).toMatch(/already IS the reading order/);
   });
 });
+
+describe("only some items are shown", () => {
+  it("nothing can be moved, and the reason is given", () => {
+    expect(isReorderable("reading", "", true)).toBe(false);
+    expect(canCommitSort("name", "", true)).toBe(false);
+    expect(reorderBlockedMessage("reading", "", true)).toContain("show all items");
+    expect(commitSortBlockedMessage("name", "", true)).toContain("Show all items first");
+  });
+});

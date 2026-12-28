@@ -1,29 +1,35 @@
+<script lang="ts" module>
+  /** The item that was opened last, and how far it was from the top of the window: Back puts it there again. */
+  let opened: { slug: string; id: string; top: number } | undefined;
+</script>
+
 <script lang="ts">
 /**
  * @surface canvas
- * @composes overview-selection, view-prefs, reorder-state
+ * @composes CollectionBar, SelectionBar, overview-selection, order-drag, view-prefs, reorder-state
  * @variants grid, list
- * @constraint plates virtualized with content-visibility; spatial-canvas mode retired (SCALE-GALLERY)
+ * @constraint the page scrolls as a whole; tiles virtualized with content-visibility; spatial-canvas mode retired (SCALE-GALLERY)
  */
-  // Exhibit overview — the exhibit's OTHER scale: its Objects laid out as plates in reading order, arranged
-  // and browsed. Two modes: a plain scrollable GRID (default) and an explicit LIST, toggled in the header.
-  // Click a plate → open that Object. The spatial-canvas mode (a pan/zoom viewport over a CSS-transformed
-  // tableau) was RETIRED (SCALE-GALLERY): it persisted NO spatial data — no x/y in the model, tx/ty/z were
-  // in-memory session state — and eagerly rendered every plate under one transform, deterring use above
-  // ~100 objects. The grid keeps every durable thing the canvas set (reading order via drag-reorder, shared
-  // with list) and adds real virtualization (content-visibility per plate) + a scrollbar instead of pan.
-  // Narrative SECTION authoring lives on the narrative page, not here — this overview is
-  // the zoomed-OUT viewing/arranging scale only.
-  import type { Snippet } from "svelte";
-  import { tick } from "svelte";
+  // The exhibit's Items page: every media item in reading order, with its number of notes and what it still lacks.
+  // Opening one goes to the editor. ADR-0009: the order here is the canonical reading order, so this is a real
+  // authoring act and not only a view.
+  import { onMount, tick, type Snippet } from "svelte";
   import type { LayoutType, RightsFields, Section } from "@render/core";
-  import { moveBlock, marqueeHits, START, END, type ClickMods, type PlateRect } from "./overview-selection.js";
-  import { viewPrefs, overviewDensityMetrics, type OverviewDensity } from "./view-prefs.svelte.js";
+  import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
+  import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
   import { sectionUse } from "./section-use.js";
+  import CollectionBar from "./CollectionBar.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
+  import SelectionBar from "./SelectionBar.svelte";
+  import UndoLine from "./UndoLine.svelte";
+  import ViewSelect from "./ViewSelect.svelte";
+  import { receiveFolderDrop } from "./folder-drop.js";
+  import { lacksName, type Lack } from "./item-lacks.js";
+  import { createOrderDrag } from "./order-drag.svelte.js";
   import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage, type OverviewSortMode } from "./reorder-state.js";
-  import { isIdentifierTitle, midEllipsis, splitForMidTruncation } from "./mid-ellipsis.js";
+  import MediaSign from "./MediaSign.svelte";
+  import { mediaWord } from "./media-word.js";
   import type { IngestActivity } from "./ingest-activity.js";
   import ImportNote from "./ImportNote.svelte";
   import Spinner from "./Spinner.svelte";
@@ -38,20 +44,6 @@
 
   type OverviewObject = RightsFields & { id: string; label: string; source: string; mediaType?: "image" | "sound" | "video" };
 
-  /** The no-thumb plate glyph, by the object's ACTUAL media type: video ▶, sound ♪, and image (or
-   *  absent mediaType, which means image) ▣ — the app's existing whole-IMAGE glyph (App.svelte's
-   *  "Whole image" note tool), so an image whose thumb failed to resolve never wears the sound glyph. */
-  const typeGlyph = (mediaType?: OverviewObject["mediaType"]): string =>
-    mediaType === "video" ? "▶" : mediaType === "sound" ? "♪" : "▣";
-
-  /** Broken-thumb fallback (thumbnail-mitigations gap 8; port of the viewer's Gallery.svelte pattern):
-   *  a CSS background-image can't fire onerror, so a dead thumb URL painted a silent blank box. The
-   *  plates render a real <img> instead; on error the object joins `failed` and the plate falls back
-   *  to the same typeGlyph a thumb-less object wears. Keyed by object id — one miss covers both the
-   *  grid plate and the list row (same URL feeds both). */
-  let failed = $state(new Set<string>());
-  const markFailed = (id: string) => { failed.add(id); failed = new Set(failed); };
-
   let {
     slug,
     title,
@@ -62,10 +54,11 @@
     noteCountOf,
     lastAnnotatedOf,
     thumbFor,
+    pictureMissing,
     onopenobject,
     oneditobject,
     onaddobject,
-    onimportmetadata,
+    onfiles,
     onback,
     onreorder,
     onstartnarrative,
@@ -85,6 +78,8 @@
     actions,
     search = $bindable(""),
     sortMode = $bindable("reading"),
+    lack = $bindable("all"),
+    cameFrom,
     scrollTop = 0,
     onscrolled,
     onscrollflush,
@@ -101,210 +96,116 @@
     /** All notes of the exhibit. */
     noteCount: number;
     noteCountOf: (objId: string) => number;
-    /** Most-recent note timestamp per object (ISO string; "" = none) — the recently-annotated sort key (Phase 2). */
+    /** Most-recent note timestamp per object (ISO string; "" = none): the recently-annotated sort key. */
     lastAnnotatedOf: (objId: string) => string;
-    /** Resolve an object's thumbnail URL ("" if none — AV/extensionless → placeholder plate). */
+    /** Resolve an object's thumbnail URL ("" if none, or not read yet). */
     thumbFor: (obj: OverviewObject) => string;
+    /** The store has no picture for it. */
+    pictureMissing: (objId: string) => boolean;
     onopenobject: (objId: string) => void;
-    /** Per-plate/per-row pencil CRUD (Archie-79be): open the App-owned object details drawer (title /
-     *  description / credit / remove) WITHOUT descending into the object editor. */
+    /** Open the App-owned details drawer of an item (Archie-79be) without going into the editor. */
     oneditobject: (objId: string) => void;
     onaddobject: () => void;
-    /** Open the bulk metadata import (Archie-3754). OPTIONAL: a host that can't write omits it and the
-     *  control is absent rather than inert. Both halves of this prop matter — the type annotation AND the
-     *  destructuring above; a prop typed but not destructured renders nothing and no gate says so
-     *  (.claude/rules/two-typescript-compilers.md). */
-    onimportmetadata?: () => void;
+    /** Files that were dropped on the page. Absent in a tab that only reads. */
+    onfiles?: ((files: File[]) => void) | undefined;
     onback: () => void;
-    /** New reading order, by object id — the overview's reason to exist (Grid/Narrative sequence). */
-    onreorder: (orderedIds: string[]) => void;
+    /** New reading order, by object id, with what moved and the sentence for its Undo. */
+    onreorder: (orderedIds: string[], moved: { id: string; message: string }) => void;
     /** Start the narrative on its own page. Shown only when there are 0 sections. */
     onstartnarrative?: () => void;
-    // --- Multi-select (Phase 2). Selection state is App-owned (bulk delete / keyboard / future bulk-move);
-    // this component reflects it + emits pointer intents. ---
     /** The App-owned selected object ids. */
     selection: Set<string>;
-    /** Select-mode ON = checkboxes + click-toggles + background marquee; OFF = click opens, background inert. */
+    /** ON = checkboxes, a click toggles, a drag on the background selects. OFF = a click opens. */
     selectMode: boolean;
     /** Toggle select-mode (App owns it so the Esc ladder can exit it). */
     onselectmode: () => void;
-    /** A plate click intent (App runs the pure reducer over the canonical order). */
+    /** A click that selects (App runs the pure reducer over the visible order). */
     onselect: (id: string, mods: ClickMods) => void;
-    /** A marquee result — the ids the rubber-band covered. */
+    /** Select exactly these. */
     onmarquee: (ids: string[]) => void;
-    /** Clear the selection (the "Clear" action + a background click). */
     onclear: () => void;
     /** Request bulk delete of the selection (it asks first when a section shows an item of it). */
     onbulkdelete: () => void;
-    /** The bulk-delete confirm is armed (second click / Delete commits) — App-owned so keyboard + button share it. */
-    /** The removal is armed: it takes items out of these sections. Null = not armed. */
+    /** The removal is armed: it takes items out of these sections. Null = not armed. App-owned so keyboard + button share it. */
     bulkWarning: string | null;
-    /** What was just removed or changed, with its Undo. */
+    /** What was just removed, moved or changed, with its Undo. */
     undoNote?: Snippet | undefined;
     /** The example's "Keep a copy". */
     banner?: Snippet | undefined;
     /** Give every selected item the same license or credit. */
     onbulkrights: (patch: RightsFieldsPatch) => void;
-    /** Report the current VISIBLE (filtered/sorted) object order UP to App, so shift-range and ⌘A operate on
-     *  what's on screen — never on filtered-out objects a bulk delete would then remove unseen. */
+    /** Report what is on the screen, in its order, UP to App, so shift-range and ⌘A never take an item that a filter
+     *  hides, which a bulk delete would then remove unseen. */
     onvisible: (orderedIds: string[]) => void;
-    /** The shared SafetyState indicator (Archie-c76d) — App owns the save/binding wiring and passes it as a
-     *  snippet so it mounts in this header's one save slot, identical to the editor + library headers. */
+    /** The shared SafetyState indicator (Archie-c76d), in this header's one save slot. */
     safety?: Snippet;
     /** Preview, Publish, Export and Help: the group that ends every header. */
     actions?: Snippet;
-    /** The title search and the sort. Bindable, so App keeps them while an item is open in the editor. */
+    /** The title search, the sort and the filter. Bindable, so App keeps them while an item is open in the editor. */
     search?: string;
     sortMode?: OverviewSortMode;
-    // --- Transient screen state (ADR-0024 #6). The GRID's scroll offset is "how the place looks" beyond its
-    // address; App remembers it per exhibit within the session and restores it on return (a fresh load
-    // resets to 0). This replaces the retired canvas's tx/ty/z pan restore: the grid persists no pan/zoom,
-    // but scroll-to-object-200 → open → back must not land at the top. Deliberately NOT a two-way bind — a
-    // scroll position bound both ways feedback-loops (restoring writes the DOM, which fires a scroll event,
-    // which writes back the possibly-clamped value). Instead `scrollTop` is a ONE-WAY restore target that
-    // changes only when App enters an exhibit, and `onscrolled` reports the live offset UP. (Grid/List mode
-    // + density are PERSISTED view preferences owned in view-prefs — not transients.) ---
-    /** The grid's vertical scroll offset to restore on enter (grid mode). */
+    /** Show only the items that still lack this. */
+    lack?: Lack | "all";
+    /** The item that the author comes back from. */
+    cameFrom?: string | undefined;
+    /** How far the page was scrolled when it was left. */
     scrollTop?: number;
-    /** Report the live grid scroll offset (native scroll event) so App can remember it per slug. */
+    /** Report the live scroll offset, so App can remember it per slug. */
     onscrolled?: (top: number) => void;
-    /** Flush the final grid scroll offset synchronously on unmount — the correctness backstop for the live
-     *  report, which can be lost when scrollTop is set programmatically / wheel events are coalesced (no
-     *  synchronous 'scroll' before teardown). App writes this UNGUARDED (it fires inside a suspended nav). */
+    /** The last offset, synchronously on unmount: a report can still be on its way when the page goes. App writes this
+     *  UNGUARDED (it fires inside a suspended nav). */
     onscrollflush?: (top: number) => void;
-    /** The writer-lock gate (UX-CRITIQUE O1): false = another tab holds editing and the store refuses
-     *  writes, so every MUTATING affordance here goes visibly inert (aria-disabled + muted, layout
-     *  unchanged) instead of inviting work the store will drop. Viewing stays fully live — search, sort,
-     *  density, mode toggle, opening plates/details all keep working. */
+    /** The writer-lock gate (UX-CRITIQUE O1): false = another tab holds editing and the store refuses writes, so every
+     *  MUTATING affordance here goes visibly inert. Viewing stays fully live. */
     canWrite?: boolean;
-    /** Live ingest feedback, folded by ingest-activity.ts from App's run count + per-item tick + terminal
-     *  note. */
+    /** Live ingest feedback, folded by ingest-activity.ts from App's run count + per-item tick + terminal note. */
     ingest?: IngestActivity | null;
-    /** Dismiss the settled outcome line. Absent → the line renders without its ✕ (App owns the note). */
+    /** Dismiss the settled outcome line. */
     onimportdismiss?: () => void;
   } = $props();
 
-  // Without a narrative this page invites to one. With one, visitors come to these items after it.
-  const hasNarrative = $derived(sections.length > 0);
-  const use = $derived(sectionUse(sections));
-  const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? "Media item removed";
-
-  // Reading intent per derived reading-mode (Archie-1f0e): name what the VISITOR experiences, not the
-  // feature. The eyebrow's last segment; an empty exhibit has none. `layout` is the DERIVED LayoutType — now
-  // the canonical render-core resolveLayoutType result (ADR-0016 single source), display-only here. The
-  // exhaustive Record over the unchanged LayoutType union keeps this total.
+  // App's banner is where editing is taken over; this names that act.
+  const READ_ONLY_MSG = "Read-only — take over editing (banner above) to make changes.";
   const LAYOUT_INTENT: Record<LayoutType, string> = {
     single: "full attention",
     grid: "a wall of media to browse",
     narrative: "a guided sequence led by your writing",
   };
 
-  // Grid ↔ List — a persisted VIEW PREFERENCE (CONTEXT.md Navigation § "View preference"), not transient
-  // screen state: last choice wins and survives app restarts. Read through the shared view-prefs store so
-  // it's the SAME preference everywhere it's set (this menu and the library's View menu write it; LibraryHome's
-  // Exhibits/All-images lens is the other reader/writer of that module). A legacy "canvas" value migrates
-  // to "grid" inside view-prefs' loader, so `mode` is only ever "grid" | "list" here.
+  const byId = $derived(new Map(objects.map((o) => [o.id, o] as const)));
+  const nameOf = (id: string) => byId.get(id)?.label.trim() || "The item";
+  const hasNarrative = $derived(sections.length > 0);
+  const use = $derived(sectionUse(sections));
   const mode = $derived(viewPrefs.overviewMode);
-  let gridScroll = $state<HTMLDivElement | null>(null); // grid-mode scroll container — roving-focus + marquee root
-  let listRoot = $state<HTMLElement | null>(null); // list-mode's grid — the roving-focus query root there
+  const metrics = $derived(overviewDensityMetrics(viewPrefs.overviewDensity));
 
-  // Grid density (SCALE-GALLERY) — a persisted 2-step preference (Comfortable / Compact), read through the
-  // shared view-prefs store. The metrics drive the plate min-width AND the content-visibility intrinsic-size
-  // estimate together (overviewDensityMetrics returns both, so virtualization can't jank). Applied to GRID
-  // mode only; list keeps its one fixed row height (Archie-a9fc: the overview settled on fixed sizes when
-  // the old density slider was removed — the View menu is the grid's lighter replacement).
-  const density = $derived(viewPrefs.overviewDensity);
-  const densityMetrics = $derived(overviewDensityMetrics(density));
-  function setView(e: Event) {
-    const v = (e.currentTarget as HTMLSelectElement).value as "list" | OverviewDensity;
-    viewPrefs.setOverviewMode(v === "list" ? "list" : "grid");
-    if (v !== "list") viewPrefs.setOverviewDensity(v);
-  }
+  let items = $state<HTMLElement | null>(null); // the grid or the list: where the arrow keys and a drag look for an item
+  let bar = $state<CollectionBar>();
+  const fromStart = () => void tick().then(() => bar?.showFromStart());
 
-  // First-use-only "click to open" hint (canvas-first-use.ts): teaches the open gesture once, then hides
-  // permanently after the first plate open. Seeded once at mount from the persisted flag, same idiom as
-  // App.svelte's FIRST_ADD_KEY local $state seed. (The pan/zoom legend it used to sit beside was retired
-  // with the spatial canvas.)
-  let showHint = $state(!hintSeen());
-
-  // --- Toolbar: search / sort (Phase 2): the bound `search` and `sortMode` props. VIEW-only — these never
-  // touch the canonical `objects` array (sort is a view, never a reorder — plan :21). `displayObjects`
-  // folds filter→sort ONCE; both render blocks iterate it. ---
-  // Reorder is meaningless outside canonical order — a drop index in a filtered/sorted view ≠ canonical
-  // index. So drag is live ONLY in reading order with no active search; otherwise the grip/legend say why.
-  // Pure predicates live in reorder-state.ts (tested headless) — this $derived is its only caller here,
-  // plus the one hint line AND the list grip's title share reorderMessage below.
-  // The writer lock joins the same gate (O1): read-only makes drag/move-mode inert through the ONE
-  // predicate every drag/lift path already consults, and the read-only reason rides the SAME message
-  // channel the search/sort block reasons use (hint line, grip title) — not a parallel one.
-  const READ_ONLY_MSG = "Read-only — take over editing (banner above) to make changes.";
-  const reorderable = $derived(canWrite && isReorderable(sortMode, search));
-  // "" while reorderable; otherwise the ACCURATE reason (read-only outranks search/sort — clearing a
-  // search wouldn't help a locked-out tab; search-only / sort-only / both — review follow-up: the old
-  // fixed "Clear search & sort to reorder" wrongly told a search-only user to also clear a sort they'd
-  // never touched).
-  const reorderMessage = $derived(canWrite ? reorderBlockedMessage(sortMode, search) : READ_ONLY_MSG);
-
-  // The one line above the media. It gives an instruction only when the person can follow it.
-  const hint = $derived.by(() => {
-    if (objects.length === 0) return canWrite ? "" : READ_ONLY_MSG; // a sort left on has no control to turn it off
-    if (reorderMessage) return reorderMessage;
-    if (showHint && !selectMode) return "Click a media item to open it and add notes."; // in select-mode a click selects
-    if (objects.length < 2) return "";
-    if (hasNarrative) return `Visitors see your narrative first, then all items in this order. Drag ${mode === "grid" ? "an item" : "a row by its ⠿ handle"} to change it.`;
-    return mode === "grid" ? "Drag a media item to set the reading order." : "Drag a row by its ⠿ handle to set the reading order.";
-  });
-
-  // The narrative is optional (ADR-0016), so its invitation is quiet, and it makes way for an import, a search
-  // and a sort.
-  const inviteNarrative = $derived(objects.length > 0 && !hasNarrative && !ingest && isReorderable(sortMode, search));
-
-  // Archie-3b9f — "Set as reading order". Sort was deliberately scoped as a pure VIEW
-  // (see the toolbar comment above), which left no way to say "this arrangement IS the order" without
-  // dragging ~100 plates by hand. This is the explicit COMMIT that scoping left out, and it stays explicit: nothing about changing a sort
-  // touches the canonical array, exactly as before.
-  //
-  // Offered only when a sort is active and NO search is filtering — a filtered view is a subset, and
-  // committing it would have to invent a rule for the objects you can't see. `canCommitSort` states
-  // that alongside `isReorderable`, so both live in one place.
-  const commitSortAvailable = $derived(canWrite && canCommitSort(sortMode, search));
-  const commitSortReason = $derived(canWrite ? commitSortBlockedMessage(sortMode, search) : READ_ONLY_MSG);
-  // The order this REPLACED, kept so the commit is reversible. An authored reading order can represent
-  // real work, and there is no confirm dialog in this component to model an "are you sure" on — an undo
-  // the author can see and reach is the better trade, and it costs one array.
-  let undoOrder = $state<string[] | null>(null);
-  function commitSortAsReadingOrder(): void {
-    if (!commitSortAvailable) return;
-    undoOrder = objects.map((o) => o.id);
-    onreorder(displayObjects.map((o) => o.id)); // the SAME commit channel a drag drop uses
-    sortMode = "reading"; // the view and the canonical order are now the same thing
-  }
-  function undoCommitSort(): void {
-    if (!undoOrder) return;
-    onreorder(undoOrder);
-    undoOrder = null;
-  }
-  // The plate/row NUMBER is the canonical reading-order position — stable even when the view is sorted by
-  // name/recency (sort is a view, never a reorder), so a sorted plate still shows where it reads.
+  // --- What is shown: search, filter and sort make a VIEW, never a new order (SCALE-GALLERY Phase 2). ---
+  let failed = $state.raw(new Set<string>()); // pictures that the browser could not load
+  const noPicture = (o: OverviewObject) => failed.has(o.id) || pictureMissing(o.id);
+  const LACKS: Record<Lack, { has: (o: OverviewObject) => boolean; option: string; none: string }> = {
+    notes: { has: (o) => noteCountOf(o.id) === 0, option: "No notes", none: "Every item has notes." },
+    name: { has: (o) => lacksName(o.label), option: "No name", none: "Every item has a name." },
+    picture: { has: noPicture, option: "Picture does not load", none: "Every picture loads." },
+  };
+  const lacking = $derived((Object.keys(LACKS) as Lack[]).map((id) => ({ id, option: LACKS[id].option, n: objects.filter(LACKS[id].has).length })));
   const orderIndexOf = $derived(new Map(objects.map((o, i) => [o.id, i])));
+  const byName = new Intl.Collator(undefined, { numeric: true }); // "Plate 2" before "Plate 10", as in the library
   const displayObjects = $derived.by(() => {
     const q = search.trim().toLowerCase();
-    const filtered = q ? objects.filter((o) => o.label.toLowerCase().includes(q)) : objects;
-    if (sortMode === "name") return [...filtered].sort((a, b) => a.label.localeCompare(b.label));
-    if (sortMode === "recent") return [...filtered].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // MAX modifiedAt desc; "" (none) sorts last
-    return filtered; // reading order = canonical
+    let shown = q ? objects.filter((o) => o.label.toLowerCase().includes(q)) : objects;
+    if (lack !== "all") shown = shown.filter(LACKS[lack].has);
+    if (sortMode === "name") return [...shown].sort((a, b) => byName.compare(a.label, b.label));
+    if (sortMode === "recent") return [...shown].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // "" (none) sorts last
+    return shown; // reading order = canonical
   });
   const searching = $derived(search.trim() !== "");
-  let searchInput = $state<HTMLInputElement>();
-  function clearSearch() { search = ""; searchInput?.focus(); } // the button that was pressed goes away
-  // The search field is hidden when the exhibit has no media, so a search must not outlive the last item.
-  $effect(() => { if (objects.length === 0) search = ""; });
-  const noMatch = $derived(searching && displayObjects.length === 0);
-  const BulkRightsDialogLazy = lazyComponent(() => import("./BulkRightsDialog.svelte"));
-  let bulkRightsOpen = $state(false);
-  // Keep App's copy of the visible order current (drives shift-range + ⌘A over what's actually on screen).
-  // Report ONLY on a real change: onvisible is a fresh arrow each App render, so an unguarded call would
-  // loop (report → App re-render → new arrow → effect re-runs → report …). The id-equality guard stops it.
+  const narrowed = $derived(searching || lack !== "all");
+  // Without media there is no field and no menu, so what was typed or chosen there must not hide the next media.
+  $effect(() => { if (objects.length === 0) { search = ""; lack = "all"; } });
   let lastReported: string[] | null = null; // null: an exhibit with no media still makes its first report
   $effect(() => {
     const ids = displayObjects.map((o) => o.id);
@@ -313,910 +214,579 @@
     onvisible(ids);
   });
 
-  // Opening a media item (the plate click / dbl-click gesture the hint teaches) — first successful open
-  // dismisses the hint permanently (canvas-first-use.ts). A single choke point so every open call site
-  // (plain click, dbl-click, grid + list) shares one dismissal.
-  function openPlate(id: string) {
+  // --- Order. A drag, the ⠿ grip with the keys, and "Move to place" for what is selected end in the same `reorder`. ---
+  // Reordering is honest ONLY in reading order with nothing hidden: a drop on a part of the items would persist an order
+  // that the author did not see. So every handler stops on this.
+  const reorderable = $derived(canWrite && isReorderable(sortMode, search, lack !== "all"));
+  const reorderMessage = $derived(canWrite ? reorderBlockedMessage(sortMode, search, lack !== "all") : READ_ONLY_MSG);
+  const ids = $derived(objects.map((o) => o.id));
+  const sameOrder = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+  function reorder(next: string[], moving: ReadonlySet<string>) {
+    if (sameOrder(ids, next)) return; // no spurious persist + folder mirror
+    const at = next.findIndex((id) => moving.has(id)), id = next[at]!;
+    onreorder(next, { id, message: `${moving.size === 1 ? `“${nameOf(id)}”` : `${moving.size} items`} moved to place ${at + 1}.` });
+  }
+  /** What travels: the selection if the item is in it, else only the item. */
+  const block = (id: string): ReadonlySet<string> => (selection.has(id) ? selection : new Set([id]));
+  const drag = createOrderDrag({
+    items: () => items,
+    across: () => mode === "grid",
+    top: () => bar?.bottom() ?? 0,
+    ondrop: (id, before) => reorder(moveBlock(ids, block(id), before), block(id)),
+  });
+  $effect(() => { if (!reorderable) drag.stop(); });
+  $effect(() => drag.stop); // the page goes during a drag
+  const dragPlace = $derived.by(() => {
+    if (!drag.now) return "";
+    const moving = block(drag.now.id), next = moveBlock(ids, moving, drag.now.before);
+    return `${moving.size > 1 ? `${moving.size} items to place` : "Place"} ${next.findIndex((id) => moving.has(id)) + 1}`;
+  });
+  /** By touch a drag starts at the ⠿ grip only: on a tile the finger scrolls. */
+  function onTileDown(e: PointerEvent, id: string) {
+    e.stopPropagation(); // not a marquee
+    if (reorderable && e.pointerType !== "touch") drag.down(e, id);
+  }
+
+  let place = $state<number | null>(null);
+  function moveSelection(e: SubmitEvent) {
+    e.preventDefault();
+    if (!place || !reorderable) return;
+    const first = moveToPlace(ids, selection, place).find((id) => selection.has(id));
+    reorder(moveToPlace(ids, selection, place), selection);
+    place = null;
+    void tick().then(() => { if (first) itemEl(first)?.scrollIntoView({ block: "center" }); });
+  }
+
+  // Archie-3b9f: turn the active sort INTO the reading order.
+  const commitSortAvailable = $derived(canWrite && canCommitSort(sortMode, search, lack !== "all"));
+  const commitSortReason = $derived(canWrite ? commitSortBlockedMessage(sortMode, search, lack !== "all") : READ_ONLY_MSG);
+  function commitSortAsReadingOrder(): void {
+    if (!commitSortAvailable) return;
+    const next = displayObjects.map((o) => o.id);
+    if (!sameOrder(ids, next)) onreorder(next, { id: next[0]!, message: `The items are in the order of ${sortMode === "name" ? "their names" : "their newest notes"}.` });
+    sortMode = "reading"; // the view and the canonical order are now the same thing
+  }
+
+  // --- The ⠿ grip with the keyboard (Archie-f260, docs/research/a11y-interactions.md §1): Enter lifts the row, arrows
+  // move it, Home/End jump, Enter drops, Escape cancels. The list renders the working order while a row is lifted, and
+  // only a drop writes. ---
+  let lifted = $state<MoveState | null>(null);
+  let announce = $state(""); // the live-region text; the region stays mounted, text toggles
+  const rows = $derived(lifted ? lifted.order.flatMap((id) => byId.get(id) ?? []) : displayObjects);
+  async function keepOnGrip(id: string) {
+    await tick();
+    const grip = items?.querySelector<HTMLElement>(`[data-grip-id="${CSS.escape(id)}"]`);
+    grip?.focus({ preventScroll: true });
+    grip?.scrollIntoView({ block: "nearest" });
+  }
+  function onGripKeyDown(e: KeyboardEvent, id: string) {
+    const press = e.key === " " || e.key === "Enter";
+    if (!lifted) {
+      if (!press || !reorderable) return;
+      lifted = liftRow(ids, id);
+      if (lifted) announce = liftAnnouncement(nameOf(id), lifted);
+    } else if (press) {
+      announce = dropAnnouncement(nameOf(id), lifted);
+      reorder(lifted.order, new Set([id]));
+      lifted = null;
+    } else if (e.key === "Escape") {
+      cancelLift();
+    } else {
+      const next = e.key === "ArrowUp" || e.key === "ArrowLeft" ? moveRow(lifted, -1)
+        : e.key === "ArrowDown" || e.key === "ArrowRight" ? moveRow(lifted, 1)
+        : e.key === "Home" ? moveRowTo(lifted, 0)
+        : e.key === "End" ? moveRowTo(lifted, ids.length - 1)
+        : null;
+      if (!next) return;
+      // A move that hit an end did nothing, and the same text again would be silent.
+      announce = indexOfMoving(next) === indexOfMoving(lifted) ? boundaryAnnouncement(next) : moveAnnouncement(next);
+      lifted = next;
+    }
+    e.preventDefault();
+    e.stopPropagation(); // the arrows of select mode, and the page's own Escape
+    void keepOnGrip(id);
+  }
+  // A row that moves in the page loses the focus for a moment and gets it back. When it does not come back, the
+  // author has left, and the lift is given up.
+  function onGripBlur(e: FocusEvent) {
+    const grip = e.currentTarget;
+    setTimeout(() => { if (document.activeElement !== grip) cancelLift(); });
+  }
+  function cancelLift() {
+    if (!lifted) return;
+    announce = cancelAnnouncement(nameOf(lifted.movingId), lifted);
+    lifted = null;
+  }
+  // The surface changed underneath it: a silent discard, never a stranded lifted row.
+  $effect(() => { if (lifted && (mode !== "list" || !reorderable || !byId.has(lifted.movingId))) lifted = null; });
+
+  // --- Open an item, and come back to it. ---
+  let showHint = $state(!hintSeen()); // teaches the open gesture once
+  const itemEl = (id: string) => items?.querySelector<HTMLElement>(`[data-plate-id="${CSS.escape(id)}"]`) ?? null;
+  function openItem(id: string) {
     if (showHint) { showHint = false; markHintSeen(); }
+    opened = { slug, id, top: itemEl(id)?.getBoundingClientRect().top ?? 0 };
     onopenobject(id);
   }
+  let lastTop = 0; // shadows the offset: when the page goes, the window has already moved
+  function onScroll() { lastTop = scrollY; onscrolled?.(lastTop); }
+  onMount(() => () => onscrollflush?.(lastTop));
+  // Tracks only `scrollTop`, which App changes when an exhibit is entered, never a scroll of the author.
+  $effect(() => {
+    const top = scrollTop;
+    lastTop = top;
+    if (!cameFrom && top === 0 && scrollY === 0) return;
+    void goBackTo(top);
+  });
+  async function goBackTo(top: number) {
+    const before = opened?.slug === slug ? opened : undefined;
+    // By the item, not only by a number: a tile takes its real height only when it comes into view, so each pass brings
+    // tiles into view and the next one corrects for them, until nothing moves. (The visitor's page: ObjectGrid.svelte.)
+    for (let pass = 0, still = 0; pass < 12 && still < 2; pass++) {
+      await tick();
+      if (!items) return; // the author has already gone on
+      if (pass === 0) scrollTo(0, top);
+      const was = scrollY;
+      const same = cameFrom !== undefined && before ? itemEl(before.id) : null;
+      if (same) scrollBy(0, same.getBoundingClientRect().top - before!.top);
+      const target = (cameFrom === undefined ? null : itemEl(cameFrom)) ?? same;
+      if (pass === 0) target?.focus({ preventScroll: true });
+      if (target !== same) target?.scrollIntoView({ block: "nearest" });
+      still = Math.abs(scrollY - was) < 1 ? still + 1 : 0;
+      await new Promise(requestAnimationFrame);
+    }
+    lastTop = scrollY;
+  }
 
-  // Plate click routing (spike-0003 §1/§2). Select-mode: click TOGGLES (checkbox), shift ranges, dbl-click
-  // opens. Off-mode: the primary gesture is UNBROKEN — plain click opens; ctrl/shift-click is the power
-  // path that selects without entering select-mode.
+  // Click routing: ⌘/shift-click selects; a plain click opens. In select-mode a plain click toggles.
   function onPlateClick(e: MouseEvent, id: string) {
     const mods: ClickMods = { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey };
-    if (selectMode) { onselect(id, { meta: !mods.shift, shift: mods.shift }); return; } // plain → toggle, shift → range
-    if (mods.meta || mods.shift) { onselect(id, mods); return; }
-    openPlate(id);
+    if (selectMode) onselect(id, { meta: !mods.shift, shift: mods.shift });
+    else if (mods.meta || mods.shift) onselect(id, mods);
+    else openItem(id);
   }
 
-  // --- Keyboard range-select while selection mode is active (Archie-3b03 requirement 4, applying
-  // docs/research/a11y-interactions.md §1 "Multi-select without marquee" — the WAI-ARIA APG Grid
-  // pattern's row-selection keys: Shift+Arrow extends, bare Space toggles without moving focus,
-  // roving tabindex so exactly ONE plate sits in the page Tab sequence and arrow keys move between
-  // them without leaving the grid). Ctrl/Cmd+A is already wired app-wide in App.svelte's
-  // onGlobalKey (unconditional on selectMode, guarded by typingInField) — not duplicated here.
-  // Space needs NO new code: a plate is a real <button>, so native Space/Enter activation already
-  // fires onPlateClick, whose selectMode branch above already treats a plain click as a toggle
-  // (`meta: !mods.shift`) — roving tabindex just makes sure that activation lands on the FOCUSED
-  // plate. The listener lives on the grid container (.grid / .list), a sibling of the toolbar's
-  // search field, not an ancestor of it — so it structurally never sees keys typed there; no
-  // typingInField() guard needed. ---
+  // --- Roving tabindex in select mode (docs/research/a11y-interactions.md §1): one Tab stop, arrows move,
+  // Shift+Arrow extends. Out of select-mode every item keeps its own tab stop. ---
   let roveId = $state<string | null>(null);
   $effect(() => {
-    if (!selectMode) { roveId = null; return; } // roving tabindex only applies during selection mode
-    if (roveId && displayObjects.some((o) => o.id === roveId)) return; // still on-screen — leave it
-    roveId = displayObjects[0]?.id ?? null; // just entered select-mode, or the roved plate got filtered out
+    if (!selectMode) { roveId = null; return; }
+    if (roveId && displayObjects.some((o) => o.id === roveId)) return;
+    roveId = displayObjects[0]?.id ?? null;
   });
-  function plateEl(id: string): HTMLElement | null {
-    const root = mode === "grid" ? gridScroll : listRoot;
-    return root?.querySelector<HTMLElement>(`[data-plate-id="${CSS.escape(id)}"]`) ?? null;
-  }
-  // Arrow moves the roving focus by one step in DISPLAY order (the same visible/filtered sequence
-  // onvisible reports up — never the canonical order, so keyboard nav can't range over
-  // filtered-out plates either). Shift held: also fold this id into the selection via the SAME
-  // reducer path a literal shift-click uses (onselect's shift branch, applyClick in
-  // overview-selection.ts) — one range implementation, not a second copy for the keyboard.
-  function moveRove(delta: 1 | -1, extend: boolean) {
-    const ids = displayObjects.map((o) => o.id);
-    if (ids.length === 0) return;
-    const at = roveId ? ids.indexOf(roveId) : -1;
-    const next = ids[Math.min(ids.length - 1, Math.max(0, (at === -1 ? 0 : at) + delta))]!;
-    roveId = next;
-    if (extend) onselect(next, { meta: false, shift: true });
-    plateEl(next)?.focus();
-  }
-  function onGridKeyDown(e: KeyboardEvent) {
+  function onItemsKeyDown(e: KeyboardEvent) {
     if (!selectMode) return;
-    const forward = e.key === "ArrowDown" || e.key === "ArrowRight";
-    const backward = e.key === "ArrowUp" || e.key === "ArrowLeft";
-    if (!forward && !backward) return;
+    const by = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!by || displayObjects.length === 0) return;
     e.preventDefault();
-    moveRove(forward ? 1 : -1, e.shiftKey);
-  }
-  // Keep the roving cursor in sync when focus lands on a plate some OTHER way (a mouse click — some
-  // browsers focus a clicked button, some don't; either way this is the single source of truth so
-  // a following arrow-key press always continues from wherever focus actually is).
-  function onPlateFocus(id: string) {
-    if (selectMode) roveId = id;
+    const at = displayObjects.findIndex((o) => o.id === roveId);
+    const next = displayObjects[Math.min(displayObjects.length - 1, Math.max(0, Math.max(0, at) + by))]!.id;
+    roveId = next;
+    if (e.shiftKey) onselect(next, { meta: false, shift: true });
+    itemEl(next)?.focus();
   }
 
-  // Background drag on the grid draws a MARQUEE in select-mode (§2). Pan is gone — the grid scrolls
-  // natively — so a background drag has exactly one job now, and only in select-mode (the toggle
-  // disambiguates; off-mode the background is inert). Plates handle their own clicks/drags; this fires only
-  // on the empty grid background. The rubber-band endpoints are stored in CLIENT coords (getBoundingClientRect
-  // space), so marqueeHits — pure, geometry-agnostic — needs no change from the retired canvas: only the
-  // overlay's positioning math (which used to subtract the fixed viewport rect) becomes scroll-aware below.
-  let marquee = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null); // client coords
+  // --- Marquee: in select mode a drag on the background selects what it touches. Not by touch: there it scrolls. ---
+  let marquee = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null); // in the window
   function onBgPointerDown(e: PointerEvent) {
-    if (mode !== "grid" || !selectMode) return;
+    if (!selectMode || e.pointerType === "touch" || e.button !== 0) return;
     marquee = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
   function onBgPointerMove(e: PointerEvent) {
-    if (!marquee) return;
-    marquee = { ...marquee, x1: e.clientX, y1: e.clientY };
+    if (marquee) marquee = { ...marquee, x1: e.clientX, y1: e.clientY };
   }
-  function onBgPointerUp(e: PointerEvent) {
-    if (!marquee) return;
-    commitMarquee();
-    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-  }
-  // Hit-test the rubber-band against live plate rects (the pure geometry is marqueeHits; the DOM read stays
-  // here). Both the band endpoints and each plate rect are client-space, so scroll position is already baked
-  // into the getBoundingClientRect reads — a plate scrolled half out of view hit-tests against its real
-  // on-screen box. A near-zero drag (a bare background click in select-mode) clears the selection instead.
-  function commitMarquee() {
+  function onBgPointerUp() {
     const m = marquee; marquee = null;
-    if (!m || !gridScroll) return;
-    if (Math.abs(m.x1 - m.x0) < 4 && Math.abs(m.y1 - m.y0) < 4) { onclear(); return; }
-    const rects: PlateRect[] = [...gridScroll.querySelectorAll<HTMLElement>("[data-plate-id]")].map((el) => {
+    if (!m || !items) return;
+    if (Math.abs(m.x1 - m.x0) < 4 && Math.abs(m.y1 - m.y0) < 4) { onclear(); return; } // a click, not a drag
+    const rects: PlateRect[] = [...items.querySelectorAll<HTMLElement>("[data-plate-id]")].map((el) => {
       const r = el.getBoundingClientRect();
       return { id: el.dataset.plateId!, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
     });
     onmarquee(marqueeHits(rects, m));
   }
-  // The marquee rectangle in the grid's CONTENT coords (for the overlay). The overlay is an absolute child
-  // of the scroll container, so it scrolls WITH the plates — its position must be measured from the content
-  // origin, i.e. (client coord − container top-left) + current scroll offset. Contrast the retired canvas,
-  // whose viewport never scrolled (it panned via transform), so a plain client−rect sufficed there.
-  const marqueeRect = $derived.by(() => {
-    if (!marquee || !gridScroll) return null;
-    const cr = gridScroll.getBoundingClientRect();
-    return {
-      left: Math.min(marquee.x0, marquee.x1) - cr.left + gridScroll.scrollLeft,
-      top: Math.min(marquee.y0, marquee.y1) - cr.top + gridScroll.scrollTop,
-      width: Math.abs(marquee.x1 - marquee.x0),
-      height: Math.abs(marquee.y1 - marquee.y0),
-    };
-  });
 
-  // Grid scroll offset (transient screen state, ADR-0024 #6). Decoupled into one-way channels so a scroll
-  // position — which produces a DOM event when written — can't feedback-loop the way a two-way bind would.
-  // `lastScrollTop` shadows the live offset (updated by BOTH user scroll and the programmatic restore) so
-  // the unmount backstop has a value to flush WITHOUT re-reading the DOM at teardown — the browser has
-  // already zeroed a scroll container's scrollTop by the time the cleanup runs (proven: a teardown-time
-  // el.scrollTop read returns 0 and would clobber the good live value).
-  let lastScrollTop = 0;
-  //  • report: onscroll → onscrolled(top) reports the live offset UP; App writes it into its per-slug map.
-  function onGridScroll() { if (gridScroll) { lastScrollTop = gridScroll.scrollTop; onscrolled?.(lastScrollTop); } }
-  //  • restore: the effect applies the `scrollTop` restore target DOWN into the DOM. It tracks ONLY
-  //    `scrollTop` (which App changes solely on enter), never a user scroll — so applying never fights an
-  //    active scroll and a user scroll never re-triggers a restore. The rAF defers the write until after
-  //    layout settles: a freshly-mounted grid whose plates haven't laid out yet would clamp the target to 0.
-  //    contain-intrinsic-size keeps scrollHeight stable so the offset sticks; lastScrollTop then mirrors the
-  //    applied value so an immediate leave-without-scrolling still flushes the restored offset, not 0.
-  $effect(() => {
-    const top = scrollTop; // re-applies ONLY when App hands us a new restore target (an exhibit enter)
-    if (mode !== "grid" || !gridScroll) return; // list owns its own scroll; nothing to restore into
-    const el = gridScroll;
-    requestAnimationFrame(() => {
-      if (el.isConnected && Math.abs(el.scrollTop - top) > 1) el.scrollTop = top;
-      lastScrollTop = el.isConnected ? el.scrollTop : top;
-    });
-  });
-  //  • backstop: the report path can miss a FINAL offset — setting scrollTop programmatically doesn't
-  //    dispatch 'scroll' at all, and real wheel/trackpad scrolling coalesces, so the last event before a
-  //    fast scroll-then-open can be dropped (or its live write suspend-guarded during the nav). This cleanup
-  //    runs synchronously on unmount (and on a mode switch) and flushes lastScrollTop — the last OBSERVED
-  //    offset, NOT a teardown-time DOM read (which is already 0). App writes it UNGUARDED (it fires inside
-  //    the suspended nav) — see flushOverviewScroll.
-  $effect(() => {
-    if (mode !== "grid" || !gridScroll) return;
-    return () => onscrollflush?.(lastScrollTop);
-  });
+  const BulkRightsDialogLazy = lazyComponent(() => import("./BulkRightsDialog.svelte"));
+  let bulkRightsOpen = $state(false); // transient, like the selection itself
 
-  // Drag-to-reorder reading order — the overview's REASON TO EXIST (the published Grid display order /
-  // Narrative sequence, settable nowhere else; the object rail only navigates). Native HTML5 DnD, working
-  // identically in grid + list modes. Emits the new id order; App reorders the canonical objects[] array.
-  // Future: section grouping reuses this primitive.
-  // START/END sentinels + moveBlock live in overview-selection.ts now (ONE definition, shared with the
-  // pure tests). A drag moves the WHOLE selection when the grabbed plate is selected, else just that plate
-  // (a 1-element block) — moveBlock preserves canonical relative order and subsumes the old first-position
-  // edge case. Drag is inert unless `reorderable` (canonical order, no filter): the handlers guard on it.
-  let dragId = $state<string | null>(null);
-  let overId = $state<string | null>(null); // drop target — insert BEFORE it; END = append; START = prepend
-  function onPlateDragStart(e: DragEvent, id: string) {
-    if (!reorderable) { e.preventDefault(); return; }
-    dragId = id;
-    if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", id); }
-  }
-  function onPlateDragOver(e: DragEvent, id: string) {
-    if (!dragId || id === dragId) return;
+  // --- Files dropped on the page go into this exhibit, as they make a new one in the library. ---
+  let filesOver = $state(false);
+  function onFilesOver(e: DragEvent) {
+    if (!onfiles || !e.dataTransfer?.types.includes("Files")) return;
     e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-    overId = id;
+    filesOver = true;
   }
-  // The block that travels with the drag: the selection if the grabbed plate is in it, else just it.
-  const movingIds = () => (dragId && selection.has(dragId) ? selection : new Set(dragId ? [dragId] : []));
-  const sameOrder = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
-  function commit(before: string) {
-    if (!dragId) { overId = null; return; }
-    const cur = objects.map((o) => o.id);
-    const next = moveBlock(cur, movingIds(), before);
-    dragId = null; overId = null;
-    if (!sameOrder(cur, next)) {
-      onreorder(next); // skip a no-op drop — no spurious persist + folder mirror
-    }
+  function onFilesDrop(e: DragEvent) {
+    if (!filesOver) return;
+    e.preventDefault();
+    filesOver = false;
+    void receiveFolderDrop(e, onfiles!);
   }
-  function onDragEnd() { dragId = null; overId = null; }
 
-  // --- Keyboard "move mode" reorder (Archie-f260, docs/research/a11y-interactions.md §1 — the WAI-ARIA APG
-  // Grid pattern's rearrangeable-row grammar: the ⠿ grip toggles move mode, arrows move the row, Home/End
-  // jump it to an end, Enter/Space drops, Escape cancels — the keyboard twin of the pointer drag above, and
-  // its ONLY keyboard path (grid reorder stays mouse/touch-primary per Archie-a9fc, so this is list-mode only).
-  // The pure reducer + announcement grammar live in overview-move-mode.ts (headless-tested). A lift snapshots
-  // the canonical order into moveState.order (the list renders THAT while lifted); arrows re-index within the
-  // copy so Escape is a pure discard and only a Drop reaches onreorder — same single commit channel the drag
-  // uses. The announcement text feeds the sr-only status region at the top of <main>. ---
-  let moveState = $state<MoveState | null>(null);
-  let announce = $state(""); // the live-region text (position announcements); the region stays mounted, text toggles
-  const byId = $derived(new Map(objects.map((o) => [o.id, o] as const)));
-  // The rows the LIST renders: the working move order while a row is lifted, else the normal display order.
-  // (Move mode only ever enters in reading order with no filter — reorderable — so the working order and the
-  // display order carry the same set; mapping through byId just re-sequences them.)
-  const listRows = $derived(
-    moveState ? moveState.order.map((id) => byId.get(id)).filter((o): o is OverviewObject => !!o) : displayObjects,
-  );
-  async function refocusGrip(id: string) {
-    await tick(); // let the reordered rows re-render, then keep focus on the moving row's grip
-    listRoot?.querySelector<HTMLElement>(`[data-grip-id="${CSS.escape(id)}"]`)?.focus();
-  }
-  function dropMove(id: string) {
-    if (!moveState) return;
-    const dropped = dropAnnouncement(objectLabel(id), moveState);
-    const next = moveState.order;
-    const cur = objects.map((o) => o.id);
-    if (!sameOrder(cur, next)) { onreorder(next); } // same commit path as a drag drop
-    moveState = null;
-    announce = dropped;
-    void refocusGrip(id);
-  }
-  function cancelMove(id: string, refocus = true) {
-    if (!moveState) return;
-    announce = cancelAnnouncement(objectLabel(id), moveState); // ORIGIN position — canonical order never changed
-    moveState = null;
-    if (refocus) void refocusGrip(id); // a blur-driven cancel (focus already leaving) must NOT yank focus back
-  }
-  // Apply a move, announcing the new position — or, when the move hit an end and did nothing, a DISTINCT
-  // "At the top/bottom" so the screen reader still speaks (identical "Moved to position 1" text is silent).
-  function applyMove(id: string, next: MoveState) {
-    const before = indexOfMoving(moveState!);
-    moveState = next;
-    announce = indexOfMoving(next) === before ? boundaryAnnouncement(next) : moveAnnouncement(next);
-    void refocusGrip(id);
-  }
-  function onGripKeyDown(e: KeyboardEvent, id: string) {
-    if (moveState && moveState.movingId === id) {
-      // Lifted: arrows move the row, Home/End jump it, Enter/Space drops, Escape cancels. stopPropagation so
-      // the grid container's select-mode roving handler (onGridKeyDown) never also acts on these keys.
-      if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); applyMove(id, moveRow(moveState, -1)); return; }
-      if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); applyMove(id, moveRow(moveState, 1)); return; }
-      if (e.key === "Home") { e.preventDefault(); e.stopPropagation(); applyMove(id, moveRowTo(moveState, 0)); return; }
-      if (e.key === "End") { e.preventDefault(); e.stopPropagation(); applyMove(id, moveRowTo(moveState, moveState.order.length - 1)); return; }
-      if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); dropMove(id); return; }
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelMove(id); return; }
-      return;
-    }
-    // Not lifted: Enter/Space lifts (enters move mode) — only when a drag WOULD reorder (reading order, no filter).
-    if (e.key === " " || e.key === "Enter") {
-      if (!reorderable) return;
-      const s = liftRow(objects.map((o) => o.id), id);
-      if (!s) return;
-      e.preventDefault(); e.stopPropagation();
-      // Lifting a DIFFERENT grip while one is already lifted must never silently drop the first lift on the
-      // floor: cancel it first (restores its row, announces the cancel), then lift this one.
-      if (moveState && moveState.movingId !== id) cancelMove(moveState.movingId, false);
-      moveState = s;
-      announce = liftAnnouncement(objectLabel(id), s);
-      void refocusGrip(id);
-    }
-  }
-  // Focus leaving the grid entirely while a row is lifted (Tab away, click the row pencil, click outside) is an
-  // abandon: cancel move mode with its announcement rather than stranding an uncommitted working order on screen.
-  // relatedTarget still inside the grid (moving between the grip and its neighbours) is NOT a leave.
-  function onGridFocusOut(e: FocusEvent) {
-    if (!moveState) return;
-    const to = e.relatedTarget as Node | null;
-    if (to && listRoot?.contains(to)) return;
-    cancelMove(moveState.movingId, false);
-  }
-  // Exit move mode if the surface changes underneath it (mode switch to grid, a search/sort that turns
-  // reordering off, or the lifted object disappearing) — a silent discard, never a stranded lifted row.
-  $effect(() => {
-    if (moveState && (mode !== "list" || !reorderable || !objects.some((o) => o.id === moveState!.movingId))) {
-      moveState = null;
-    }
-  });
   // The first import takes away the empty exhibit, and with it the Add media button that had the focus. The
-  // toolbar's Add media is the same button in its new place, so the keyboard goes on from there.
+  // bar's Add media is the same button in its new place, so the keyboard goes on from there.
   $effect.pre(() => {
     if (objects.length === 0 || !document.activeElement?.closest(".no-media")) return;
-    void tick().then(() => document.querySelector<HTMLElement>(".toolbar .add-media")?.focus());
+    void tick().then(() => document.querySelector<HTMLElement>("main .add-media")?.focus());
   });
 </script>
 
-<!-- The one filled button of the screen: in the toolbar, or in the empty exhibit, never in both. -->
+<svelte:window onscroll={onScroll} />
+
+<!-- The one filled button of the screen: in the bar, or in the empty exhibit, never in both. -->
 {#snippet addMedia()}
-  <button type="button" class="btn btn-primary add-media" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
+  <button type="button" class="add-media" aria-disabled={!canWrite || undefined}
     onclick={() => { if (canWrite) onaddobject(); }}
-    title={canWrite ? "Add media to this exhibit" : READ_ONLY_MSG}>
-    <span aria-hidden="true">＋</span> Add media
-  </button>
+    title={canWrite ? "Add media to this exhibit" : READ_ONLY_MSG}>Add media</button>
 {/snippet}
 
-<main class="overview">
-  <!-- One mounted polite live region for keyboard move-mode position announcements (docs §1). Stays in the
-       DOM always (text-toggled, never {#if}-mounted) so AT reliably announces each change (some AT only
-       announce a CHANGE to existing content, not a region that appears already-populated). Visually hidden. -->
+{#snippet tools()}
+  <label class="sort-field">
+    <select bind:value={sortMode} onchange={fromStart} aria-label="Sort media items">
+      <option value="reading">Reading order</option>
+      <option value="name">Name</option>
+      <option value="recent">Recently annotated</option>
+    </select>
+  </label>
+  <ViewSelect label="View media items as" onview={fromStart} />
+  {#if lack !== "all" || lacking.some((l) => l.n > 0)}
+    <label class="sort-field">
+      <select class="show" class:on={lack !== "all"} bind:value={lack} onchange={fromStart} aria-label="Show media items">
+        <option value="all">All items</option>
+        {#each lacking as l (l.id)}{#if l.n > 0 || lack === l.id}<option value={l.id}>{l.option} ({l.n})</option>{/if}{/each}
+      </select>
+    </label>
+  {/if}
+  <!-- Read-only (O1): ENTERING select-mode is inert (its acts are refused), but a tab already IN it when the lock flips
+       can still leave it. -->
+  <button type="button" aria-pressed={selectMode} aria-disabled={(!canWrite && !selectMode) || undefined}
+    onclick={() => { if (canWrite || selectMode) onselectmode(); }}
+    title={canWrite || selectMode ? "Select several media items to credit, move or remove together" : READ_ONLY_MSG}>{selectMode ? "Done" : "Select"}</button>
+{/snippet}
+
+<!-- An import that was started here. In the bar it stays in sight at any depth; the first import has no bar yet. -->
+{#snippet importing()}
+  {#if ingest}
+    <div class="ingest-bar" class:problem={ingest.kind === "done" && !ingest.ok} role={ingest.kind === "done" ? "status" : undefined}>
+      {#if ingest.kind === "running"}
+        <!-- role="status" on the TEXT only: the live region says the sentence, <progress> has the value. -->
+        <p class="ib-line" role="status">
+          <span class="ib-what">Importing <strong>{ingest.name}</strong></span>
+          <span class="ib-count">{ingest.done} of {ingest.total}</span>
+        </p>
+        <progress class="ib-track" value={ingest.done} max={ingest.total}></progress>
+      {:else if ingest.kind === "preparing"}
+        <!-- The total is not known yet, so a spinner and not an empty bar (Tropy's `hasProgressBar = progress > 0`, activity.js:17). -->
+        <p class="ib-line" role="status"><Spinner size={13} /> <span class="ib-what">Reading what you added…</span></p>
+      {:else}
+        <!-- It stays until it is dismissed (a success also goes when the author goes on, App's goOn). -->
+        <ImportNote message={ingest.message} ok={ingest.ok} ondismiss={onimportdismiss} />
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet name(o: OverviewObject)}
+  {#if lacksName(o.label)}<span class="name none">No name</span>
+  {:else if /\s/.test(o.label.trim())}<span class="name" dir="auto">{o.label}</span>
+  {:else}<span class="name" dir="auto">{#each o.label.split(/(?<=[_.-])/) as part}{part}<wbr />{/each}</span>{/if}
+{/snippet}
+
+{#snippet notes(o: OverviewObject)}
+  {@const n = noteCountOf(o.id)}
+  {#if mediaWord(o.mediaType)}<span class="sr-only">{mediaWord(o.mediaType)}</span>{/if}
+  <span class="notes" class:none={n === 0}>{n === 0 ? "No notes" : `${n} ${n === 1 ? "note" : "notes"}`}</span>
+{/snippet}
+
+{#snippet picture(o: OverviewObject)}
+  {@const thumb = thumbFor(o)}
+  {#if noPicture(o)}<span class="missing">Picture does not load</span>
+  {:else if thumb}<img src={thumb} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => (failed = new Set(failed).add(o.id))} />
+  {:else}<MediaSign mediaType={o.mediaType} />{/if}
+{/snippet}
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<main class="overview" class:files-over={filesOver} ondragover={onFilesOver} ondragleave={(e) => { if (e.target === e.currentTarget) filesOver = false; }} ondrop={onFilesDrop}>
+  <!-- One mounted polite live region for the moves of the grip (docs §1): some AT only announce a CHANGE to existing content. -->
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
   <ExhibitHeader page="items" {slug} {title} itemCount={objects.length} {noteCount} sectionCount={sections.length}
     eyebrow={objects.length > 0 ? LAYOUT_INTENT[layout] : ""} {onback} {safety} {actions} />
   {@render banner?.()}
 
-  <!-- Organizing toolbar (Phase 2): find (search titles) · sort (a VIEW, never a reorder) · view · select-mode toggle.
-       When something's selected, a distinct tray carries the bulk actions. -->
-  {#if objects.length > 0}
-    <div class="toolbar">
-      <div class="search-field">
-        <label>
-          <span class="glass" aria-hidden="true">⌕</span>
-          <input type="search" placeholder="Search titles" bind:this={searchInput} bind:value={search} aria-label="Search media titles" />
-        </label>
-        <span class="tb-count" role="status">{searching ? `${displayObjects.length} of ${objects.length}` : ""}</span>
-        {#if search}<button type="button" class="clear" onclick={clearSearch} aria-label="Clear search" title="Clear search">✕</button>{/if}
-      </div>
-      <label class="sort-field">
-        <span>Sort</span>
-        <select bind:value={sortMode} aria-label="Sort media items">
-          <option value="reading">Reading order</option>
-          <option value="name">Name</option>
-          <option value="recent">Recently annotated</option>
-        </select>
-      </label>
-      <!-- One menu for grid, compact grid and list, the same as the library has. -->
-      <label class="sort-field">
-        <span>View</span>
-        <select value={mode === "list" ? "list" : density} onchange={setView} aria-label="View media items as">
-          <option value="comfortable">Comfortable</option>
-          <option value="compact">Compact</option>
-          <option value="list">List</option>
-        </select>
-      </label>
-      <!-- The catalogue-spreadsheet door (Archie-3754), in the toolbar with Add media because both grow this exhibit:
-           one adds the pictures, the other adds what is known about them. Absent when the host offers no
-           handler (read-only tabs), so it is never an inert control. -->
-      {#if onimportmetadata}
-        <button type="button" class="chip" onclick={() => onimportmetadata?.()}
-          title="Add titles, dates, creators and rights to these media items from a spreadsheet">
-          Import metadata…
-        </button>
-      {/if}
-      <!-- Select toggle only — the row itself NEVER morphs (decision Archie-315e / audit W10: the old
-           inline "N selected · Remove N · Clear" used to grow here beside Size/Sort). Entering select-mode
-           now slides in a DISTINCT bottom tray (.selection-tray below) that carries the bulk actions;
-           search/sort/this toggle keep their fixed home regardless of selection state. -->
-      <!-- Read-only (O1): ENTERING select-mode is inert (its bulk actions, Rights and Remove, are refused), but a
-           tab already IN select-mode when the lock flips can still leave it — never trap the user. -->
-      <button type="button" class="tb-select" class:on={selectMode} class:ro={!canWrite && !selectMode}
-        aria-disabled={(!canWrite && !selectMode) || undefined}
-        onclick={() => { if (canWrite || selectMode) onselectmode(); }} aria-pressed={selectMode}
-        title={canWrite || selectMode ? "Select several media items to credit, reorder or remove together" : READ_ONLY_MSG}>
-        Select
-      </button>
-      <!-- Persistent add (O7): the growth action stays reachable at 52 items. Last, at the right, where the
-           library has New exhibit. -->
-      {@render addMedia()}
-    </div>
-  {/if}
-
-  <!-- Ingest feedback for an import started from THIS screen's Add media button (onaddobject). App's status
-       strip says the same in the editor.
-       Deliberately a real flex child, NOT a modal and NOT an overlay: `.overview` is a fixed-height flex
-       column whose only scrolling descendant is `.grid-scroll` / `.list`, so a band here is structurally
-       PINNED (it can never scroll away) and takes its height out of the scroller's share rather than
-       covering live plates — the same call `.selection-tray` makes and documents below, after an earlier
-       position:absolute version covered the last plate row.
-       Placed directly under the toolbar for proximity to the ＋ Add media button that started the run, and
-       OUTSIDE the `objects.length > 0` gates gating the toolbar and narrative: the first import into
-       an EMPTY exhibit is the longest one a user ever runs, and it is exactly when both of those are absent. -->
-  {#if undoNote}<div class="ingest-bar settled" role="status">{@render undoNote()}</div>{/if}
-  {#if ingest}
-    <div class="ingest-bar" class:settled={ingest.kind === "done"} class:problem={ingest.kind === "done" && !ingest.ok} role={ingest.kind === "done" ? "status" : undefined}>
-      {#if ingest.kind === "running"}
-        <!-- role="status" on the TEXT row only, matching the house pattern (CreateExhibitDialog's
-             .import-progress, Publish's advanced-publish progress note): the live region announces
-             the human sentence while <progress> carries the machine-readable value, so AT reads a count
-             it can also poll rather than a re-announced band. -->
-        <p class="ib-line" role="status">
-          <span class="ib-what">Adding “{ingest.name}”…</span>
-          <span class="ib-count">{ingest.index} of {ingest.total}</span>
-        </p>
-        <!-- Native <progress>, per Tropy's activity pane (../tropy/src/components/activity.js:36 — the
-             closest peer app, and the only prior art in the corpus with a real non-modal determinate bar):
-             role="progressbar", aria-valuenow and aria-valuemax come from the platform, so there is no
-             authored ARIA here to drift out of sync with `value`. This is the FIRST determinate bar in
-             this codebase — every existing progress affordance is a ring spinner + counted text, so there
-             was no internal geometry to match, only the accent/track pairing (Spinner.svelte). -->
-        <progress class="ib-track" value={ingest.done} max={ingest.total}></progress>
-      {:else if ingest.kind === "preparing"}
-        <!-- Total not known yet — the silent discovery phases (manifest fetch, collection walk, EXIF
-             pre-pass). Spinner, NOT an empty bar: Tropy's `hasProgressBar = progress > 0` switch
-             (activity.js:17). A determinate track sitting at zero would claim a measurement we don't have. -->
-        <p class="ib-line" role="status">
-          <Spinner size={13} />
-          <span class="ib-what">Reading what you added…</span>
-        </p>
-      {:else}
-        <!-- Settled. The band PERSISTS rather than vanishing: importStatus alone has no terminal state, so
-             a bar that simply disappeared would leave someone who looked away during a 400-file import
-             with no idea whether it worked. Dismissed by hand;
-             a success also leaves when the author goes on (App's goOn). -->
-        <ImportNote message={ingest.message} ok={ingest.ok} ondismiss={onimportdismiss} />
-      {/if}
-    </div>
-  {/if}
-
-  <!-- One line above the media: the search found nothing, or a hint that can be followed. -->
-  {#if noMatch}
-    <div class="above-media">
-      <p class="no-match">No titles match “{search.trim()}”. <button type="button" class="text-link" onclick={clearSearch}>Clear search</button></p>
-    </div>
-  {:else if hint || inviteNarrative || (undoOrder && objects.length > 0)}
-    <div class="above-media">
-      <div class="am-hint">
-        {#if hint}<p>{hint}</p>{/if}
-        <!-- Archie-3b9f: turn the current sort INTO the reading order. Disabled (with the reason as its
-             title) rather than hidden, so the affordance is discoverable from the sorted view where you
-             actually want it — and so "why can't I?" is answerable without guessing. -->
-        {#if undoOrder && objects.length > 0}
-          <button type="button" class="tb-commit" onclick={undoCommitSort}>Undo reading order</button>
-        {:else if sortMode !== "reading" && objects.length > 0}
-          <button
-            type="button"
-            class="tb-commit"
-            disabled={!commitSortAvailable}
-            title={commitSortReason}
-            onclick={commitSortAsReadingOrder}
-          >Set as reading order</button>
-        {/if}
-      </div>
-      {#if inviteNarrative}
-        <p>Guide visitors through the media with your writing.
-          <button type="button" class="text-link" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
-            title={canWrite ? undefined : READ_ONLY_MSG}
-            onclick={() => { if (canWrite) onstartnarrative?.(); }}>Start the narrative</button></p>
-      {/if}
-    </div>
-  {/if}
-
   {#if objects.length === 0}
+    {@render importing()}
     <!-- The dashed frame of the viewer's empty hall: one invitation, one action. -->
     <div class="no-media">
       <div class="no-media-frame">
         <h2>No media yet</h2>
-        <p>Add images, sound or video from a folder or a link, or add a map.</p>
+        <p>{canWrite ? "Add images, sound or video from a folder or a link, or add a map." : READ_ONLY_MSG}</p>
         {@render addMedia()}
+        {#if onfiles}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
       </div>
     </div>
-  {:else if mode === "grid"}
-    <!-- Scrollable, virtualized grid (SCALE-GALLERY): a normal overflow-y scroll region, NOT a pan/zoom
-         viewport. The container carries only the marquee pointer handlers (select-mode background
-         rubber-band) + the scroll-position report; the roving-tabindex keydown lives on the plate BUTTONS
-         (real interactive elements), so the APG Grid role stays scoped to the LIST (docs §1).
-         role="group" (NOT application): docs/research/a11y-interactions.md condemns role="application" here
-         — it would suppress the screen-reader browse mode over the whole plate grid (the primary content
-         surface) at all times. A group is an honest labelled container of the plate buttons. The marquee
-         has a keyboard equivalent (Shift+Arrow range-select on the plates), so its pointer-only handlers are
-         the ignore-able case the codebase treats as such, not a restructure — the targeted svelte-ignore
-         below is scoped to exactly this element. -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="grid-scroll" bind:this={gridScroll}
-      role="group" aria-label="Media items — reading order"
-      onscroll={onGridScroll}
-      onpointerdown={onBgPointerDown}
-      onpointermove={onBgPointerMove}
-      onpointerup={onBgPointerUp}
-      onpointercancel={onBgPointerUp}>
-      <div class="grid" style:--plate-w={densityMetrics.minCol} style:--plate-intrinsic={densityMetrics.intrinsic}>
-        <!-- Leading drop zone: the ONLY way to express "insert before the first object" (Archie-1933).
-             Inert unless a drag is active and the dragged plate isn't already first. Deliberately OUTSIDE
-             the content-visibility scope (a reserved-height sentinel would break the insert-line). -->
-        <div class="dropstart" class:armed={dragId && objects[0]?.id !== dragId} class:over={overId === START}
-          ondragover={(e) => { if (dragId && objects[0]?.id !== dragId) { e.preventDefault(); overId = START; } }}
-          ondrop={(e) => { e.preventDefault(); commit(START); }}
-          ondragleave={() => { if (overId === START) overId = null; }}
-          role="presentation" aria-hidden="true"></div>
-        {#each displayObjects as o (o.id)}
-          {@const thumb = thumbFor(o)}
-          {@const lbl = isIdentifierTitle(o.label) ? splitForMidTruncation(o.label) : null}
-          <div class="plate-wrap" class:dragging={dragId === o.id} class:selected={selection.has(o.id)}>
-            <button class="plate" class:over={overId === o.id} class:sel-on={selectMode}
-              data-plate-id={o.id}
-              draggable={reorderable}
-              ondragstart={(e) => onPlateDragStart(e, o.id)}
-              ondragover={(e) => onPlateDragOver(e, o.id)}
-              ondrop={(e) => { e.preventDefault(); commit(o.id); }}
-              ondragend={onDragEnd}
-              onpointerdown={(e) => e.stopPropagation()}
-              onclick={(e) => onPlateClick(e, o.id)}
-              ondblclick={() => openPlate(o.id)}
-              onfocus={() => onPlateFocus(o.id)}
-              onkeydown={onGridKeyDown}
-              tabindex={selectMode ? (o.id === roveId ? 0 : -1) : undefined}
-              aria-pressed={selectMode ? selection.has(o.id) : undefined}
-              title={o.label}>
-              {#if selectMode}<span class="checkbox" class:checked={selection.has(o.id)} aria-hidden="true"></span>{/if}
-              <!-- With a narrative, a bare number here would read as a section number, so it gives way to one. -->
-              <span class="order">{hasNarrative ? (use.get(o.id) ?? "") : (orderIndexOf.get(o.id) ?? 0) + 1}</span>
-              <span class="frame">
-                {#if thumb && !failed.has(o.id)}<img class="img" src={thumb} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => markFailed(o.id)} />{:else}<span class="glyph" aria-hidden="true">{typeGlyph(o.mediaType)}</span>{/if}
-              </span>
-              <!-- Caption legibility at scale (O3): WIDTH-ADAPTIVE middle truncation keeps a filename
-                   title's distinguishing SUFFIX visible (…07a vs …07b — end-truncation amputated it).
-                   Two spans, no character budget: the head shrinks under CSS end-ellipsis with the plate
-                   width (density-dependent), the tail (last 7 code points) never shrinks — a fixed-max
-                   midEllipsis string would just get RE-truncated by the CSS ellipsis at compact widths.
-                   Head/tail spans must stay ADJACENT (no whitespace) or the gap becomes a wrap point.
-                   Full title stays in the plate's title tooltip above. "0 notes" ×52 is noise — the
-                   count renders only when real. -->
-              <span class="caption">
-                <span class="lbl" class:authored={!lbl}>{#if lbl}<span class="lbl-head">{lbl.head}</span><span class="lbl-tail">{lbl.tail}</span>{:else}{o.label}{/if}</span>
-                {#if noteCountOf(o.id) > 0}<span class="cnt">{noteCountOf(o.id)} {noteCountOf(o.id) === 1 ? "note" : "notes"}</span>{/if}
-              </span>
-            </button>
-            <!-- Per-plate pencil (Archie-79be): edit this media item's details without opening it. A SIBLING
-                 of the plate button (no button-in-button); stops pointerdown/click so it neither starts a
-                 marquee nor opens the object. The ONE "Details" affordance (Archie-3e0a / Archie-ebf4): tight
-                 space, so pencil-alone, visible tooltip always "Details" — .details-pencil (atmosphere.css)
-                 is the shared look every card/plate/row pencil uses — but aria-label carries the per-item
-                 scope (label-in-name: starts with "Details", then the item) so a grid full of plates stays
-                 distinguishable to screen-reader users. -->
-            <button class="plate-edit details-pencil" title="Details" aria-label={`Details — ${o.label}`}
-              onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); oneditobject(o.id); }}>✎</button>
-          </div>
-        {/each}
-        <!-- The end drop zone is there only during a drag, so at rest nothing looks like one more item. -->
-        {#if dragId}
-          <div class="plate move-end" class:over={overId === END}
-            ondragover={(e) => { e.preventDefault(); overId = END; }}
-            ondrop={(e) => { e.preventDefault(); commit(END); }}
-            ondragleave={() => { if (overId === END) overId = null; }}
-            role="presentation" aria-hidden="true">↧ Move to end</div>
+  {:else}
+  <div class="page">
+    <CollectionBar bind:this={bar} {search} onsearch={(text) => (search = text)} searchLabel="Search media titles" placeholder="Search titles"
+      count={narrowed ? `${displayObjects.length} of ${objects.length}` : ""} selecting={selectMode || selection.size > 0} {tools} main={addMedia}>
+      <!-- selectMode OR a live off-mode selection (⌘A / ctrl-click power path): this is the only place of that warning. -->
+      {#if selectMode || selection.size > 0}
+        <SelectionBar label="Selection actions" count={selection.size} all={displayObjects.length} allChosen={displayObjects.every((o) => selection.has(o.id))}
+          onall={() => onmarquee(displayObjects.map((o) => o.id))} {onclear} warning={bulkWarning}>
+          {#if objects.length > 1}
+            <!-- A place by its number is the way over a long distance, and the way by touch and by keys (WCAG 2.2, 2.5.7). -->
+            <form onsubmit={moveSelection}>
+              <label><span class="to">Move</span> to place <input type="number" min="1" max={objects.length} bind:value={place} disabled={!reorderable} title={reorderMessage || undefined} /></label>
+              <button type="submit" disabled={!reorderable || !place} title={reorderMessage || undefined}>Move</button>
+            </form>
+          {/if}
+          <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={!canWrite}
+            title={canWrite ? "Set one credit and license on the selected media items" : READ_ONLY_MSG}>Rights…</button>
+          <button type="button" class="danger" class:confirming={bulkWarning} onclick={onbulkdelete} disabled={!canWrite}
+            title={canWrite ? undefined : READ_ONLY_MSG}>{bulkWarning ? `Remove ${selection.size} anyway` : `Remove ${selection.size}`}</button>
+        </SelectionBar>
+      {/if}
+      {@render importing()}
+    </CollectionBar>
+
+    {#if displayObjects.length === 0}
+      <p class="above-media">
+        {#if searching}No titles match “{search.trim()}”.
+        {:else if lack !== "all"}{LACKS[lack].none} <button type="button" class="text-link" onclick={() => (lack = "all")}>Show all items</button>{/if}
+      </p>
+    {:else if reorderMessage || sortMode !== "reading" || (showHint && !selectMode)}
+      <div class="above-media">
+        <p>{reorderMessage || "Click a media item to open it and add notes."}</p>
+        <!-- Disabled with the reason, not hidden, so that "why can't I?" has an answer where it is asked. -->
+        {#if sortMode !== "reading"}
+          <button type="button" class="text-link" disabled={!commitSortAvailable} title={commitSortReason} onclick={commitSortAsReadingOrder}>Set as reading order</button>
         {/if}
       </div>
+    {/if}
 
-      <!-- Marquee rubber-band (select-mode background drag). Content-space coords (scrolls with the plates);
-           pointer-events off so it never eats the drag it visualizes. -->
-      {#if marqueeRect}
-        <div class="marquee" aria-hidden="true" style={`left:${marqueeRect.left}px; top:${marqueeRect.top}px; width:${marqueeRect.width}px; height:${marqueeRect.height}px;`}></div>
-      {/if}
-    </div>
-  {:else if !noMatch}
-    <!-- List mode: the same media in a single vertical column — the most legible place to set sequence, and
-         the home of the keyboard move-mode grip. Same drag-to-reorder as the grid. -->
-    <!-- The honest APG Grid triple (docs/research/a11y-interactions.md §1): rows-with-interactive-children
-         are a Grid, not a Listbox — this container is role="grid", each media row is role="row", and its
-         grip / open-button / pencil sit in role="gridcell" cells. It's a <div> (not <ul>): svelte-a11y
-         won't allow the widget role 'grid' on a <ul>, and a grid IS the honest structure here anyway (the
-         list semantics are subsumed by the grid). `grid` is a widget role, so the roving-tabindex keydown
-         (select-mode arrow nav) is honest — retiring the old svelte-ignore. aria-multiselectable + per-row
-         aria-selected expose the multi-select state to AT while select-mode is on. -->
-    <div class="list" role="grid" aria-label="Media items — reading order"
-      aria-multiselectable={selectMode ? true : undefined}
-      tabindex="-1"
-      bind:this={listRoot} onkeydown={onGridKeyDown} onfocusout={onGridFocusOut}>
-      <div class="dropstart-row" class:armed={dragId && objects[0]?.id !== dragId} class:over={overId === START}
-        ondragover={(e) => { if (dragId && objects[0]?.id !== dragId) { e.preventDefault(); overId = START; } }}
-        ondrop={(e) => { e.preventDefault(); commit(START); }}
-        ondragleave={() => { if (overId === START) overId = null; }}
-        role="presentation" aria-hidden="true"></div>
-      {#each listRows as o (o.id)}
-        <div role="row" tabindex="-1" class:dragging={dragId === o.id} class:over={overId === o.id} class:selected={selection.has(o.id)}
-          class:moving={moveState?.movingId === o.id}
-          aria-selected={selectMode ? selection.has(o.id) : undefined}
-          ondragover={(e) => onPlateDragOver(e, o.id)}
-          ondrop={(e) => { e.preventDefault(); commit(o.id); }}>
-          <!-- The reorder handle (docs §1 grip spec): drag with a pointer, OR Enter/Space to enter keyboard
-               move mode, then arrows to move, Enter/Space to drop, Escape to cancel — announced by position
-               in the sr-only status region at the top of <main>. aria-roledescription names it a reorder
-               handle; aria-pressed reflects the lifted state. -->
-          <span role="gridcell" class="cell-grip">
-            <button type="button" class="grip" class:off={!reorderable} class:lifted={moveState?.movingId === o.id}
-              data-grip-id={o.id}
-              draggable={reorderable && !moveState} ondragstart={(e) => onPlateDragStart(e, o.id)} ondragend={onDragEnd}
-              onkeydown={(e) => onGripKeyDown(e, o.id)}
-              aria-roledescription="Reorder handle"
-              aria-pressed={moveState?.movingId === o.id}
-              aria-disabled={!reorderable || undefined}
-              title={reorderable ? "Drag, or press Enter to move with the keyboard" : reorderMessage}
-              aria-label={moveState?.movingId === o.id
-                ? `Moving ${o.label} — arrow keys to move, Enter to drop, Escape to cancel`
-                : `Reorder ${o.label}`}>⠿</button>
-          </span>
-          <span role="gridcell" class="cell-main">
-            <!-- Row legibility at scale (O3), same treatment as the grid caption: middle-ellipsis keeps a
-                 filename title's distinguishing suffix, title= carries the full name, zero counts stay quiet. -->
-            <button data-plate-id={o.id} onclick={(e) => onPlateClick(e, o.id)} ondblclick={() => openPlate(o.id)}
-              onfocus={() => onPlateFocus(o.id)}
+    {#if mode === "grid"}
+      <!-- role="group" (NOT application): docs/research/a11y-interactions.md condemns role="application" here. The marquee
+           has a keyboard equivalent (Shift+Arrow on the tiles). -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="grid {viewPrefs.overviewDensity}" role="group" aria-label="Media items — reading order" bind:this={items}
+        style:--tile-w={metrics.minCol} style:--tile-h={metrics.intrinsic}
+        onpointerdown={onBgPointerDown} onpointermove={onBgPointerMove} onpointerup={onBgPointerUp} onpointercancel={() => (marquee = null)}>
+        {#each displayObjects as o (o.id)}
+          <div class="tile" data-row={o.id} class:dragging={drag.now?.id === o.id} class:selected={selection.has(o.id)}>
+            <button class="plate" data-plate-id={o.id} title={o.label}
+              onpointerdown={(e) => onTileDown(e, o.id)}
+              onclick={(e) => onPlateClick(e, o.id)}
+              ondblclick={() => openItem(o.id)}
+              onfocus={() => { if (selectMode) roveId = o.id; }}
+              onkeydown={onItemsKeyDown}
               tabindex={selectMode ? (o.id === roveId ? 0 : -1) : undefined}
-              aria-pressed={selectMode ? selection.has(o.id) : undefined}
-              title={o.label}>
+              aria-pressed={selectMode ? selection.has(o.id) : undefined}>
               {#if selectMode}<span class="checkbox" class:checked={selection.has(o.id)} aria-hidden="true"></span>{/if}
-              <span class="li-order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>
-              <span class="li-thumb">{#if thumbFor(o) && !failed.has(o.id)}<img src={thumbFor(o)} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => markFailed(o.id)} />{:else}<span class="glyph" aria-hidden="true">{typeGlyph(o.mediaType)}</span>{/if}</span>
-              <span class="li-lbl" class:authored={!isIdentifierTitle(o.label)}>{isIdentifierTitle(o.label) ? midEllipsis(o.label, 40) : o.label}</span>
-              {#if use.has(o.id)}<span class="li-cnt">{use.get(o.id)}</span>{/if}
-              {#if noteCountOf(o.id) > 0}<span class="li-cnt">{noteCountOf(o.id)} {noteCountOf(o.id) === 1 ? "note" : "notes"}</span>{/if}
+              <span class="frame">{@render picture(o)}</span>
+              <!-- With a narrative, a bare number here would read as a section number, so it gives way to one. -->
+              <span class="caption" class:title={/\s/.test(o.label.trim())}>{#if !hasNarrative}<span class="order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>{" "}{/if}{@render name(o)}</span>
+              {" "}<span class="facts">{@render notes(o)}{#if use.has(o.id)}{" "}<span class="use">{use.get(o.id)}</span>{/if}</span>
             </button>
-          </span>
-          <!-- Per-row pencil (Archie-79be): edit this media item's details without opening it. The ONE
-               "Details" affordance (Archie-3e0a / Archie-ebf4): tight space, so pencil-alone, visible
-               tooltip always "Details" — .details-pencil (atmosphere.css) is the shared look every
-               card/plate/row pencil uses — but aria-label carries the per-item scope (label-in-name:
-               starts with "Details", then the item) so a list of rows stays distinguishable to
-               screen-reader users tabbing through it. -->
-          <span role="gridcell" class="cell-edit">
-            <button class="row-edit details-pencil" title="Details" aria-label={`Details — ${o.label}`}
-              onclick={(e) => { e.stopPropagation(); oneditobject(o.id); }}>✎</button>
-          </span>
-        </div>
-      {/each}
-      <!-- As in the grid: the end drop zone is there only during a drag. -->
-      {#if dragId}
-        <div class="move-end" class:over={overId === END}
-          ondragover={(e) => { e.preventDefault(); overId = END; }}
-          ondrop={(e) => { e.preventDefault(); commit(END); }}
-          ondragleave={() => { if (overId === END) overId = null; }}
-          role="presentation" aria-hidden="true">↧ Move to end</div>
+            <!-- A SIBLING of the open button (no button in a button). The label carries the item, so that a page full of
+                 pencils stays distinguishable to screen-reader users (Archie-3e0a / Archie-ebf4). -->
+            <button class="details-pencil" title="Details" aria-label={`Details — ${o.label}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => oneditobject(o.id)}>✎</button>
+          </div>
+        {/each}
+      </div>
+      {#if marquee}
+        <div class="marquee" aria-hidden="true" style:left="{Math.min(marquee.x0, marquee.x1)}px" style:top="{Math.min(marquee.y0, marquee.y1)}px"
+          style:width="{Math.abs(marquee.x1 - marquee.x0)}px" style:height="{Math.abs(marquee.y1 - marquee.y0)}px"></div>
       {/if}
-    </div>
+    {:else if displayObjects.length > 0}
+      <!-- The APG Grid triple (docs/research/a11y-interactions.md §1): rows with controls in them are a Grid, not a Listbox. -->
+      <div class="list" class:selecting={selectMode} role="grid" aria-label="Media items — reading order" aria-multiselectable={selectMode ? true : undefined} tabindex="-1"
+        bind:this={items} onkeydown={onItemsKeyDown}>
+        {#each rows as o (o.id)}
+          <div class="row" role="row" tabindex="-1" data-row={o.id} class:dragging={drag.now?.id === o.id} class:selected={selection.has(o.id)}
+            class:moving={lifted?.movingId === o.id} aria-selected={selectMode ? selection.has(o.id) : undefined}>
+            <span role="gridcell" class="cell-grip">
+              <button type="button" class="grip" class:off={!reorderable} data-grip-id={o.id}
+                onpointerdown={(e) => { if (reorderable && !lifted) drag.down(e, o.id); }}
+                onkeydown={(e) => onGripKeyDown(e, o.id)} onblur={onGripBlur}
+                aria-roledescription="Reorder handle" aria-pressed={lifted?.movingId === o.id} aria-disabled={!reorderable || undefined}
+                title={reorderable ? "Drag, or press Enter to move with the keyboard" : reorderMessage}
+                aria-label={lifted?.movingId === o.id
+                  ? `Moving ${o.label} — arrow keys to move, Enter to drop, Escape to cancel`
+                  : `Reorder ${o.label}`}>⠿</button>
+            </span>
+            <span role="gridcell" class="cell-main">
+              <button class="open" data-plate-id={o.id} title={o.label}
+                onclick={(e) => onPlateClick(e, o.id)} ondblclick={() => openItem(o.id)}
+                onfocus={() => { if (selectMode) roveId = o.id; }}
+                tabindex={selectMode ? (o.id === roveId ? 0 : -1) : undefined}
+                aria-pressed={selectMode ? selection.has(o.id) : undefined}>
+                {#if selectMode}<span class="checkbox" class:checked={selection.has(o.id)} aria-hidden="true"></span>{/if}
+                <span class="order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>
+                <span class="frame">{@render picture(o)}</span>
+                {@render name(o)}
+                {#if hasNarrative}<span class="use">{use.get(o.id) ?? ""}</span>{/if}
+                {@render notes(o)}
+              </button>
+            </span>
+            <span role="gridcell" class="cell-edit">
+              <button class="details-pencil" title="Details" aria-label={`Details — ${o.label}`} onclick={() => oneditobject(o.id)}>✎</button>
+            </span>
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    <!-- What can be done next, after the items and not before them. -->
+    {#if !narrowed && ingest?.kind !== "running" && canWrite && sortMode === "reading"}
+      <div class="below-media">
+        {#if objects.length > 1}<p>Drag {mode === "grid" ? "a media item" : "a row by its ⠿ handle"} to set the reading order, or select it and give its place.</p>{/if}
+        {#if !hasNarrative}
+          <p>Guide visitors through the media with your writing. <button type="button" class="text-link" onclick={() => onstartnarrative?.()}>Start the narrative</button></p>
+        {/if}
+      </div>
+    {/if}
+  </div>
   {/if}
 
-  <!-- Selection tray (decision Archie-315e, closes audit W10). The toolbar above NEVER morphs — this is a
-       DISTINCT surface that slides in only while select-mode is on or something is selected
-       ("appears-when-real": the element itself is mount/unmount via {#if}, not just opacity-toggled —
-       unlike the always-mounted sr-only status region at the top of <main>, a toolbar doesn't need that
-       live-region nuance). Entering select-mode (the toolbar toggle, OR starting a
-       marquee — background-drag-to-marquee only fires once already in select-mode, so it lands here too)
-       shows the tray; Done (same onselectmode as the toolbar toggle) or the app's Esc ladder
-       (App.svelte onGlobalKey "Phase 2 rungs": clears the selection first, THEN exits select-mode) leaves
-       it. Remove acts at once, because it has an Undo; it asks first only when a section shows an item of the
-       selection (the warning is App-owned, so the keyboard ⌫ path shares it). role="toolbar" — a labelled control
-       group, not a status announcement (the live count uses aria-live on its own span). -->
-  <!-- selectMode OR a live off-mode selection (⌘A / ctrl-click power path): the tray is the
-       only place of that warning. -->
-  {#if selectMode || selection.size > 0}
-    <div class="selection-tray" role="toolbar" aria-label="Selection actions">
-      {#if bulkWarning}<p class="tray-warning" role="alert">{bulkWarning}</p>{/if}
-      <span class="tray-count" aria-live="polite">{selection.size} selected</span>
-      <button type="button" class="tray-quiet" onclick={() => onmarquee(displayObjects.map((o) => o.id))}
-        disabled={displayObjects.every((o) => selection.has(o.id))}>Select all ({displayObjects.length})</button>
-      <button type="button" class="tray-quiet" onclick={onclear} disabled={selection.size === 0}>Clear</button>
-      <button type="button" class="tray-act" onclick={() => (bulkRightsOpen = true)}
-        disabled={selection.size === 0 || !canWrite}
-        title={canWrite ? "Set one credit and license on the selected media items" : READ_ONLY_MSG}>Rights…</button>
-      <!-- Read-only (O1): Remove joins the existing disabled channel (native disabled — this button already
-           used it for the empty-selection case, so the muted :disabled styling and layout hold). -->
-      <button type="button" class="tray-act remove" class:confirming={bulkWarning} onclick={onbulkdelete}
-        disabled={selection.size === 0 || !canWrite}
-        title={canWrite ? undefined : READ_ONLY_MSG}>
-        {bulkWarning ? `Remove ${selection.size} anyway` : `Remove ${selection.size}`}
-      </button>
-      <!-- Off-mode (⌘A / ctrl-click) the tray shows without selectMode: Done then means
-           "dismiss this selection" (clear), not "toggle select mode ON". -->
-      <button type="button" class="tray-done" onclick={() => (selectMode ? onselectmode() : onclear())}>Done</button>
-    </div>
+  {#if drag.now}
+    <div class="drop-mark" aria-hidden="true" style:left="{drag.now.mark.left}px" style:top="{drag.now.mark.top}px" style:width="{drag.now.mark.width}px" style:height="{drag.now.mark.height}px"></div>
+    <div class="drag-label" aria-hidden="true" style:left="{drag.now.x + 14}px" style:top="{drag.now.y + 14}px">{dragPlace}</div>
   {/if}
+  <UndoLine note={undoNote} />
   {#if bulkRightsOpen && canWrite && BulkRightsDialogLazy.current}
     <BulkRightsDialogLazy.current
       selected={objects.filter((o) => selection.has(o.id)).map(rightsOf)}
       noun="media item"
-      onapply={onbulkrights}
+      onapply={(patch) => { onbulkrights(patch); bulkRightsOpen = false; }}
       onclose={() => (bulkRightsOpen = false)}
     />
   {/if}
 </main>
 
 <style>
-  /* The exhibit at the overview scale — plates as soft warm paper on the atmospheric ground (Soft Static). */
-  /* A minimum, not a height: where the bars above the media take most of a small screen, the media keep 18rem
-     (.grid-scroll, .list) and the page scrolls. */
-  .overview { display: flex; flex-direction: column; min-height: max(100vh, 36rem); width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
+  .overview { display: flex; flex-direction: column; min-height: 100vh; width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); --edge: var(--space-6); }
+  .files-over { outline: 2px dashed var(--accent); outline-offset: calc(-1 * var(--space-3)); }
+  .page { flex: 1; padding: 0 var(--edge) var(--space-12); }
 
-  /* Ingest band — a pinned chrome band in the same family as .toolbar: full-bleed,
-     --space-6 gutter, one hairline separator. min-height is set to the TALLEST state (the two-row running
-     variant) so the preparing → running → done transitions don't jog the grid below; the band's appearance
-     and dismissal are the only two reflows, and both are user-initiated. */
-  .ingest-bar { flex: none; display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); min-height: 3.25rem; padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); }
-  /* Settled: the accent channel goes quiet — it's a record of what happened, not something in flight. */
-  .ingest-bar.settled { box-shadow: inset 3px 0 0 var(--border-canvas-emphasis); }
+  /* min-height is the TALLEST state (the two-row running one), so the media below do not jog between the states. */
+  .ingest-bar { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); min-height: 3.25rem; padding: var(--space-2) var(--space-3); box-shadow: inset 3px 0 0 var(--accent); }
+  .ingest-bar[role="status"] { box-shadow: inset 3px 0 0 var(--border-canvas-emphasis); }
   .ingest-bar.problem { box-shadow: inset 3px 0 0 var(--semantic-warning); }
-  .ib-line { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); }
+  .ib-line { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; }
   /* The filename is the flexible part and can be arbitrarily long; the count must never wrap or shift. */
   .ib-what { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .ib-count { flex: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); letter-spacing: 0.08em; color: var(--ink-canvas-muted); }
-  /* The determinate track. appearance:none + BOTH engine pseudo-elements — a native <progress> ignores
-     background/color on the element itself, so styling only one engine silently leaves the other default. */
+  /* appearance:none + BOTH engine pseudo-elements: a native <progress> ignores background/color on the element itself. */
   .ib-track { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 4px; border: none; border-radius: var(--radius-sm); background: var(--accent-muted); color: var(--accent); }
   .ib-track::-webkit-progress-bar { background: var(--accent-muted); border-radius: var(--radius-sm); }
   .ib-track::-webkit-progress-value { background: var(--accent); border-radius: var(--radius-sm); transition: width 200ms ease; }
   .ib-track::-moz-progress-bar { background: var(--accent); border-radius: var(--radius-sm); }
-  /* (The indeterminate lead-in ring is the shared <Spinner> primitive — Spinner.svelte — whose
-     --accent-muted track deliberately matches .ib-track above: spinner and bar are the same signal at
-     two levels of knowledge, so they share one track colour.) */
-  @media (prefers-reduced-motion: reduce) {
-    .ib-track::-webkit-progress-value { transition: none; }
-  }
+  @media (prefers-reduced-motion: reduce) { .ib-track::-webkit-progress-value { transition: none; } }
 
-  /* One quiet chip family; the filled button stays rationed to Add media. */
-  .chip { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
-  .chip:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
-  /* The two-step segmented control of the toolbar: Grid/List and Comfortable/Compact. */
-
-  /* Grid mode: a plain scrollable region (NOT a pan/zoom viewport) holding plates that flow, wrap, and
-     scroll vertically. content-visibility per plate (below) virtualizes off-screen plates so large exhibits
-     stay cheap — the retired canvas rendered every plate eagerly under one CSS transform. */
-  /* overflow-anchor: none — the plates are content-visibility:auto, so their real heights only finalize as
-     they paint; the browser's scroll anchoring would otherwise nudge scrollTop by the estimate error right
-     after a restore (measured ~15px), fighting the exact offset we just set. Turning it off keeps the
-     restored (and user's) scrollTop stable as off-screen plates settle. */
-  /* No --focal-bloom here (O10): the raw green radial painted through the card gaps, tinting central
-     plates as a false selection/freshness signal that also drifted with scroll — decorative gradients
-     don't pass through content cards. The .overview surface shows through instead. */
-  .grid-scroll { position: relative; flex: 1 1 0px; min-height: 18rem; overflow-y: auto; overflow-anchor: none; padding: var(--space-4) var(--space-6) var(--space-12); }
-  /* Flex-wrap of fixed-width plates; --plate-w (density) sets the width, so a Compact column packs more per
-     row. flex-start (not centre) reads as a browsable grid, not a small centred cluster. */
-  .grid { display: flex; flex-wrap: wrap; gap: var(--space-6); align-content: flex-start; }
-  /* The one line above the media: the hint, and the invitation to a narrative. INSTRUCTION voice (O8): sentence
-     case in body face, a step up from the caps metadata-label voice (eyebrows, counts) — guidance styled as a
-     label doesn't get read. */
-  .above-media { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-1) var(--space-6); padding: var(--space-3) var(--space-6) 0; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
-  .above-media p { margin: 0; }
-  .no-match { color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
-  .am-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-height: 1.5rem; } /* the height of the button, so the media do not move when it comes */
+  .above-media, .below-media { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .above-media { margin: calc(-1 * var(--space-2)) 0 var(--space-3); overflow-wrap: anywhere; }
+  .below-media { justify-content: space-between; margin-top: var(--space-8); }
+  .above-media p, .below-media p { margin: 0; }
   .no-media { flex: 1; display: grid; place-items: center; padding: var(--space-6); }
   .no-media-frame { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); max-width: 30rem; box-sizing: border-box; padding: var(--space-10) var(--space-8); text-align: center; border: 1.5px dashed var(--border-canvas-emphasis); border-radius: var(--radius-lg); }
   .no-media h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.75rem; line-height: 1.1; }
-  .no-media .add-media { margin: 0; }
   .no-media p { margin: 0; font-family: var(--font-body); font-size: 1rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .no-media .add-media { height: 2.5rem; padding: 0 var(--space-6); cursor: pointer; font-family: var(--font-ui); font-size: 1rem; font-weight: 600; background: var(--accent); color: var(--ink-on-accent); border: 0; border-radius: var(--radius-sm); }
+  .no-media .add-media:hover:not([aria-disabled]) { background: var(--accent-hover); }
+  .no-media .add-media[aria-disabled] { opacity: 0.45; cursor: default; }
+  @media not ((hover: hover) and (pointer: fine)) { .no-media .drop-hint { display: none; } } /* a finger has nothing to drop */
 
-  .plate { position: relative; display: flex; flex-direction: column; gap: var(--space-2); width: var(--plate-w, 12.5rem); cursor: pointer; text-align: left; padding: var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-md); transition: background 160ms ease; }
-  /* No lift: a plate sits ON the overview, it does not float. The raised fill separates it at rest;
-     a darker fill is the hover affordance. (Archie-1244 / 5c1d Option C) */
-  .plate:hover { background: var(--surface-canvas-overlay); }
-  .plate .order { min-height: 1lh; font-family: var(--font-mono); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-canvas-muted); }
-  .frame { position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-canvas-overlay); display: flex; align-items: center; justify-content: center; }
-  /* A real <img> (gap 8, was a background-image span): absolute inset + explicit 100% fill because an
-     absolutely-positioned replaced element keeps its intrinsic size; object-fit replaces the old
-     background-size/position cover so the crop is pixel-identical. */
-  .frame .img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-  .frame .glyph { font-size: 2rem; color: var(--accent-2); }
-  .caption { display: flex; flex-direction: column; gap: 2px; }
-  /* Width-adaptive middle truncation (O3): the label is a nowrap flex row — the HEAD shrinks under
-     end-ellipsis, the TAIL keeps its intrinsic width (flex:none) so the suffix survives any plate
-     width. min-width:0 lets the head actually shrink below its content; overflow:hidden on .lbl is
-     the backstop for a pathological tail wider than the plate. The tail-less short-label case renders
-     as plain text under the same nowrap/ellipsis. */
-  .caption .lbl { display: flex; min-width: 0; font-family: var(--font-display); font-size: 1.2rem; font-weight: 400; line-height: 1.15; color: var(--ink-canvas-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .caption .lbl .lbl-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .caption .lbl .lbl-tail { flex: none; white-space: nowrap; }
-  .caption .lbl.authored, .li-lbl.authored { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; }
-  .caption .cnt { font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-canvas-muted); }
-  .move-end { box-sizing: border-box; align-items: center; justify-content: center; font-family: var(--font-body); color: var(--ink-canvas-secondary); background: transparent; border: 1px dashed var(--border-canvas-emphasis); border-radius: var(--radius-md); }
-  .plate[draggable="true"] { cursor: grab; }
-  .plate[draggable="true"]:active { cursor: grabbing; }
-  /* Drag-to-reorder feedback (grid): dragged plate dims; drop target shows a quiet signal insert-before bar. */
-  .plate-wrap.dragging { opacity: 0.4; } /* dim the whole wrapper (plate + pencil) while it's the drag source */
-  /* Drag-over: the -4px accent bar is the DROP INDICATOR and is the whole point of this rule — only
-     the lift layered beside it goes. (Archie-1244) */
-  .plate.over { box-shadow: -4px 0 0 var(--accent); }
-  /* Per-plate pencil (Archie-79be): a quiet glyph over the plate's top-right corner. The wrapper is both the
-     flex/drag child AND the positioning context. Faint at rest (still visible on touch), bright on hover/focus.
-     PERF (SCALE-GALLERY): content-visibility skips layout/paint/decode of off-screen plates in a large grid —
-     the same treatment the list rows and GalleryWall's `.wall > li` use. Explicit width (from --plate-w) keeps
-     wrapping stable while skipped; contain-intrinsic-size reserves the plate height (--plate-intrinsic) so the
-     scrollbar never jumps. Both come from the density metrics IN LOCKSTEP (view-prefs), so a narrower Compact
-     column always pairs with a shorter estimate. content-visibility also clips at the wrapper's edge; the
-     clip margin lets the plate's selection ring, focus ring and drop bar show. */
-  .plate-wrap { position: relative; width: var(--plate-w, 12.5rem); content-visibility: auto; contain-intrinsic-size: auto var(--plate-intrinsic, 15.5rem); overflow-clip-margin: 4px; }
-  /* Position only — the pencil's own look is the shared .details-pencil
-     (atmosphere.css), so it's identical to the LibraryHome card pencil and the list-row pencil below. */
-  .plate-edit {
-    position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1;
-  }
-  .move-end.over { border-color: var(--accent); border-style: solid; color: var(--accent); }
-  /* Leading "insert before first" drop zone (grid): it lies in the grid's left padding, and its negative
-     margins cancel its width and its gap, so no plate moves for it. Shows the same accent insert bar as a
-     plate's .over state. Not virtualized (no content-visibility) — a reserved-height sentinel would break
-     the insert-line. */
-  .dropstart { width: var(--space-6); margin-inline: calc(-1 * var(--space-6)); box-sizing: border-box; border-radius: var(--radius-sm); }
-  .dropstart.armed { border: 1px dashed var(--border-canvas-emphasis); }
-  .dropstart.over { border-color: var(--accent); border-style: solid; box-shadow: inset -4px 0 0 var(--accent); }
+  .show { max-width: 9rem; } /* its longest option is much longer than the one that is mostly there */
+  form { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
+  form label { white-space: nowrap; }
+  form input { box-sizing: border-box; width: 4.5rem; height: 2rem; padding: 0 var(--space-2); font: inherit; font-variant-numeric: tabular-nums; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
 
-  /* List mode. */
-  .list { list-style: none; margin: 0; padding: var(--space-4) var(--space-6) var(--space-12); overflow-y: auto; flex: 1 1 0px; min-height: 18rem; max-width: 48rem; }
-  .list > div { position: relative; display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); } /* relative: anchors the overlaid .cell-edit (O9) */
-  /* PERF (SCALE-GALLERY Phase 1.3): skip layout/paint/decode of off-screen rows in a large list — the
-     same treatment the Viewer's ObjectGrid uses (ObjectGrid.svelte). `auto` remembers each row's real
-     height after first render so the scrollbar never jumps; the fixed estimate covers never-seen rows.
-     Scoped OFF the drop zones (dropstart-row / move-end) — reserving a row's height for them
-     would break the insert-line affordance. */
-  /* One fixed row height (Archie-a9fc chrome trim retired the density slider that used to feed this via
-     --row-h; 3.3rem is the former slider's midpoint value). */
-  .list > div:not(.dropstart-row):not(.move-end) { content-visibility: auto; contain-intrinsic-size: auto 3.3rem; overflow-clip-margin: 4px; }
-  /* :not(.row-edit) — the row-open button gets the fixed row height, but the trailing Details pencil
-     must stay the shared .details-pencil 1.85rem square (review fix: min-height was beating its height). */
-  .list > div:not(.dropstart-row):not(.move-end) button:not(.row-edit) { min-height: 3.3rem; box-sizing: border-box; }
-  .list > div.dragging { opacity: 0.4; }
-  .list > div.over { box-shadow: 0 -3px 0 var(--accent); } /* insert-before line */
-  /* Leading "insert before first" drop zone (list): collapsed until a drag is active. */
-  .list > div.dropstart-row { height: 0; margin: 0; padding: 0; border-radius: var(--radius-sm); transition: height 120ms ease; }
-  .list > div.dropstart-row.armed { height: var(--space-4); }
-  .list > div.dropstart-row.over { box-shadow: 0 3px 0 var(--accent); }
-  /* APG Grid triple (Archie-f260): the grip / open / pencil buttons now sit in role="gridcell" span cells.
-     The cells carry the row's flex layout (the open cell grows, the grip + pencil cells size to content) so
-     the inner buttons keep their existing looks unchanged — this is structure/ARIA only, not a redesign. */
-  .list > div .cell-main { display: flex; flex: 1 1 auto; min-width: 0; }
-  .list > div .cell-grip, .list > div .cell-edit { display: inline-flex; flex: 0 0 auto; align-items: center; }
-  .list .grip { cursor: grab; user-select: none; color: var(--ink-canvas-muted); font-size: 1.15rem; padding: 0 var(--space-2); background: none; border: none; line-height: 1; transition: color 160ms ease; }
-  .list .grip:hover { color: var(--ink-canvas-secondary); }
-  .list .grip:active { cursor: grabbing; }
-  /* Keyboard move-mode (Archie-f260, docs §1): the grip glows accent while lifted, and the whole row carries
-     a visible accent outline so a sighted keyboard user sees which row is travelling. Static (no transition)
-     so there's nothing for prefers-reduced-motion to suppress. */
-  .list .grip.lifted { color: var(--accent); }
-  .list > div.moving { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-md); }
-  .list > div button { display: flex; flex: 1; align-items: center; gap: var(--space-4); text-align: left; cursor: pointer; padding: var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-md); color: inherit; transition: transform 180ms ease; }
-  .list > div button:hover { transform: translateY(-2px); }
-  .list > div.move-end { padding: var(--space-3); }
-  .li-order { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.14em; color: var(--ink-canvas-muted); min-width: 1.5rem; }
-  /* A real <img> child now (gap 8) — overflow:hidden clips it to the radius (a background clipped to
-     the border-box for free; a child element doesn't), object-fit keeps the old center/cover crop. */
-  .li-thumb { width: 3rem; height: 2.25rem; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-canvas-overlay); display: flex; align-items: center; justify-content: center; }
-  .li-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
-  .li-thumb .glyph { color: var(--accent-2); }
-  .li-lbl { flex: 1; font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; color: var(--ink-canvas-primary); }
-  .li-cnt { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-canvas-muted); }
-  /* Per-row pencil (Archie-79be): a trailing quiet glyph — the shared .details-pencil (atmosphere.css)
-     look, same as the grid plate's pencil and the LibraryHome card's. Selector outspecifies
-     `.list > div button` (which sets flex:1) so flex:none holds and the open-button keeps the row width;
-     `.list > div button:hover` also matches this (it's a button), so transform is explicitly cancelled.
-     Review fix: `.list > div .row-edit` (0,2,1) still beats the GLOBAL `.details-pencil` (0,1,0) on every
-     property they both set (padding, border-radius, color, transition) and `.list > div .row-edit:hover`
-     (0,3,1) beats `.details-pencil:hover` (0,2,0) too — so those contested properties are re-asserted
-     here instead of assumed inherited from the shared class, or the row pencil silently reverts to the
-     plain list-button look. */
-  .list > div .row-edit {
-    flex: 0 0 auto; margin-left: var(--space-1);
-    padding: 0; min-height: 0; border-radius: var(--radius-sm); color: var(--ink-canvas-secondary);
-    transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease;
-  }
-  .list > div .row-edit:hover { color: var(--accent); border-color: var(--accent); transform: none; }
+  /* --- An item: its picture, its name, and its notes. No frame: the picture has its own edge, as in the library. --- */
+  /* Of equal width, so that the row is full. --tile-w and --tile-h (view-prefs) go together: the height is the estimate
+     for a tile that was not drawn yet. content-visibility skips the layout and paint of what is off the screen; it also
+     clips at the tile's edge, so the margin lets the ring show. */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile-w), 1fr)); gap: var(--space-5) var(--space-4); align-items: start; }
+  .grid.compact { gap: var(--space-4) var(--space-3); }
+  .tile { position: relative; content-visibility: auto; contain-intrinsic-size: auto var(--tile-h); overflow-clip-margin: 5px; }
+  .plate { position: relative; display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0; cursor: pointer; text-align: left; color: inherit; background: none; border: 0; border-radius: var(--radius-sm); -webkit-user-drag: none; user-select: none; }
+  .plate:hover .name, .open:hover .name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+  .plate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .frame { display: flex; align-items: center; justify-content: center; flex: none; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
+  .frame img { width: 100%; height: 100%; object-fit: cover; }
+  .missing { padding: var(--space-2); text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.3; color: var(--ink-canvas-secondary); }
+  /* A file name is whole, because look-alikes often differ at the end only. A written title stops after three lines. */
+  .caption { margin-top: var(--space-1); font-family: var(--font-body); font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
+  .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .order { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
+  .facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); min-height: 1.75rem; align-items: center; padding-right: 2rem; }
+  .notes, .use { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
+  .none { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
+  .name.none { font-style: italic; }
+  .compact .caption { font-size: 0.9rem; }
+  /* Quiet: a sign without a box, on the line of the notes. The hit area is larger than the sign. */
+  .details-pencil { background: none; border-color: transparent; }
+  .details-pencil:hover { border-color: var(--accent); }
+  .details-pencil::after { content: ""; position: absolute; inset: -0.45rem; }
+  .tile .details-pencil { position: absolute; right: 0; bottom: 0; }
 
-  /* --- Organizing toolbar (Phase 2) — one quiet row under the header: find · sort · select. --- */
-  .toolbar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); flex-wrap: wrap; }
-  .tb-count { flex: none; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
-  /* Archie-3b9f: same visual weight as the toolbar's other controls — this is a deliberate action, not
-     a primary call to action, so it must not out-shout the sort it sits beside. */
-  .tb-commit { font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); cursor: pointer; white-space: nowrap; }
-  .tb-commit:hover:not(:disabled) { background: var(--surface-canvas); }
-  .tb-commit:disabled { opacity: 0.5; cursor: not-allowed; }
-  .add-media { margin-left: auto; }
-  .tb-select { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease, background 160ms ease; }
-  .tb-select:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
-  .tb-select.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
-
-  /* Selection tray: a real flex child of .overview, NOT an absolute overlay. .grid-scroll/.list are flex:1,
-     so its height comes out of their share; an earlier overlay version covered the last plate row. */
-  .selection-tray { position: sticky; bottom: var(--space-3); z-index: 21; align-self: center; max-width: min(44rem, 100% - 2 * var(--space-4)); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
-  @keyframes tray-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-  .tray-warning { flex-basis: 100%; margin: 0; text-align: center; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
-  .tray-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-canvas-secondary); white-space: nowrap; }
-  /* What happens to the selection. Remove takes the semantic-error fill under the pointer and when it asks. */
-  .tray-act { font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-overlay); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: color 160ms ease, background 160ms ease, border-color 160ms ease; white-space: nowrap; }
-  .tray-act:hover:not(:disabled) { color: var(--ink-canvas-primary); border-color: var(--accent); }
-  .tray-act.remove:hover:not(:disabled) { background: var(--semantic-error); color: var(--ink-on-accent); border-color: transparent; }
-  .tray-act.confirming { background: var(--semantic-error); color: var(--ink-on-accent); border-color: transparent; font-weight: 600; }
-  .tray-act:disabled { opacity: 0.4; cursor: default; }
-  .tray-quiet { font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: var(--space-2) var(--space-2); background: none; border: none; color: var(--ink-canvas-muted); transition: color 160ms ease; }
-  .tray-quiet:hover:not(:disabled) { color: var(--accent-2); }
-  .tray-quiet:disabled { opacity: 0.4; cursor: default; }
-  .tray-done { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--accent-muted); color: var(--ink-canvas-primary); border: 1px solid var(--accent); border-radius: var(--radius-sm); transition: background 160ms ease; }
-  .tray-done:hover { background: var(--accent); color: var(--ink-on-accent); }
-
-  /* Selected state — a rationed accent ring on the plate/row; the checkbox corner appears in select-mode. */
-  .plate-wrap.selected .plate, .list > div.selected button:not(.grip):not(.row-edit) { box-shadow: 0 0 0 2px var(--accent); }
+  .selected .plate .frame { outline: 3px solid var(--accent); }
   .checkbox { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; width: 1.15rem; height: 1.15rem; border-radius: var(--radius-sm); border: 2px solid var(--border-canvas-emphasis); background: var(--surface-canvas-raised); }
   .checkbox.checked { background: var(--accent); border-color: var(--accent); }
   .checkbox.checked::after { content: "✓"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; color: var(--ink-on-accent); }
-  .list > div button { position: relative; } /* anchor the row checkbox */
-  .plate.sel-on { cursor: default; } /* in select-mode a click toggles, not opens — signal it's not the open gesture */
+
+  /* --- List: one line for each item, the same line as in the library. --- */
+  .row { position: relative; display: flex; align-items: stretch; min-height: 2.875rem; border-bottom: 1px solid var(--border-canvas); content-visibility: auto; contain-intrinsic-size: auto 2.875rem; overflow-clip-margin: 4px; }
+  .row:hover { background: var(--surface-canvas-raised); }
+  .row.selected { background: var(--accent-muted); }
+  .row.moving { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .cell-main { display: flex; flex: 1; min-width: 0; }
+  .cell-grip, .cell-edit { display: flex; flex: none; align-items: center; }
+  .cell-edit { position: relative; padding: 0 var(--space-2); }
+  .cell-edit .details-pencil { position: relative; }
+  .grip { width: 2rem; align-self: stretch; padding: 0; cursor: grab; touch-action: none; user-select: none; font-size: 1.15rem; line-height: 1; color: var(--ink-canvas-secondary); background: none; border: 0; }
+  .grip:hover { color: var(--ink-canvas-primary); }
+  .grip[aria-pressed="true"] { color: var(--accent); }
   .grip.off { opacity: 0.3; cursor: default; }
+  .open { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-4); padding: var(--space-1) 0; cursor: pointer; text-align: left; color: inherit; background: none; border: 0; }
+  .open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; } /* outside, the next row covers it */
+  .open .order { flex: none; min-width: 2.25rem; text-align: right; }
+  .open .frame { width: 2.5rem; }
+  .open .frame :global(.word) { display: none; } /* no room */
+  .open .missing { padding: 0; font-size: 0; }
+  .open .missing::before { content: "✕"; font-size: 0.9rem; }
+  .open .name { flex: 1; min-width: 0; font-family: var(--font-body); font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .open .name.none { font-size: var(--text-ui-sm); }
+  .open .use { flex: none; width: 9rem; }
+  .open .notes { flex: none; width: 5rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .selecting .open { padding-left: 1.75rem; }
+  .open .checkbox { top: calc(50% - 0.575rem); left: 0.25rem; }
 
-  /* --- ≥44px effective hit targets (O9, extends the W24 a11y cross-cut): grow the HIT area with an
-     ::after overlay, never the visual glyph. Pencils: 1.85rem + 2×0.45rem = 2.75rem = 44px. The grip's
-     row is already 3.3rem tall, so its overlay only widens. All three anchors are already positioned
-     (.plate-edit absolute; list buttons via the `.list > div button` position:relative rule). --- */
-  .plate-edit::after, .list > div .row-edit::after { content: ""; position: absolute; inset: -0.45rem; }
-  .list .grip::after { content: ""; position: absolute; inset: 0 -0.35rem; }
+  /* --- A drag: what moves is dim, a mark shows where it lands, and its new number goes with the pointer. --- */
+  .dragging { opacity: 0.4; }
+  .drop-mark { position: fixed; z-index: 11; pointer-events: none; background: var(--accent); border-radius: 2px; }
+  .drag-label { position: fixed; z-index: 30; pointer-events: none; padding: var(--space-1) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-on-accent); background: var(--accent); border-radius: var(--radius-sm); }
+  .marquee { position: fixed; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: var(--accent-muted); border-radius: 2px; }
 
-  /* O9, list pencil association: the pencil overlays INSIDE the row capsule, right-aligned, instead of
-     floating orphaned outside it. Visual-only — the gridcell remains a DOM child of its role="row", so
-     the APG Grid structure and tab order are untouched. The open button reserves right padding so the
-     note count never underlaps the pencil. */
-  .list > div .cell-edit { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); }
-  .list > div .cell-main button { padding-right: 3.25rem; }
-
-  /* --- Read-only (O1, writer lock): mutating affordances stay VISIBLE but inert — muted, unresponsive to
-     hover, layout unchanged (never hidden: the user should still see what taking over editing restores).
-     Click handlers guard on canWrite; aria-disabled carries the state to AT; the per-control cancels
-     below out-specify each live hover rule so an inert control doesn't beckon. --- */
-  .ro, .ro:hover { opacity: 0.45; cursor: default; }
-  .add-media.ro:hover { background: var(--accent); }
-  .tb-select.ro:hover { color: var(--ink-canvas-secondary); border-color: var(--border-canvas); }
-
-  /* Marquee rubber-band — a faint accent-tinted rectangle over the grid while background-dragging in select-mode. */
-  .marquee { position: absolute; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: var(--accent-muted); border-radius: 2px; }
+  @media (pointer: coarse) { .grip { width: 2.75rem; } }
+  @media (max-width: 49rem) {
+    /* The notes below the name, so that a name has the width of the row. */
+    .open { display: grid; grid-template-columns: 1.5rem 2.5rem minmax(0, 1fr); gap: 0 var(--space-3); }
+    .open .order, .open .frame { grid-row: 1 / 3; }
+    .open .name { grid-column: 3; align-self: end; }
+    .open .order { min-width: 1.5rem; }
+    .open .use { display: none; }
+    .open .notes { grid-column: 3; align-self: start; width: auto; text-align: left; }
+    .open .name { -webkit-line-clamp: 3; line-clamp: 3; }
+    form { gap: var(--space-1); }
+    form input { width: 2.9rem; padding: 0 var(--space-1); }
+    /* All acts in one row. The button next to it says the rest. */
+    form .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  @media (max-width: 600px) {
+    .overview { --edge: var(--space-4); }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-3); }
+    .tile { contain-intrinsic-size: auto 12.5rem; }
+    .grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .compact .tile { contain-intrinsic-size: auto 10rem; }
+  }
 </style>

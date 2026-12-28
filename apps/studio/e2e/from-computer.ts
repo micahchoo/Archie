@@ -12,7 +12,7 @@ export async function chooseFolder(page: Page, dir: string): Promise<void> {
 }
 
 /** Pick loose files there. */
-export async function chooseFiles(page: Page, files: string[]): Promise<void> {
+export async function chooseFiles(page: Page, files: Parameters<ReturnType<Page["getByLabel"]>["setInputFiles"]>[0]): Promise<void> {
   await openFromComputer(page);
   await page.getByLabel("Choose images", { exact: true }).setInputFiles(files);
 }

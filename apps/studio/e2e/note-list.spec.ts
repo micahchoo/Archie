@@ -62,7 +62,7 @@ test("notes on a recording run in time order, and each card says when", async ({
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await page.getByRole("button", { name: /^1 clip$/ }).click();
+  await page.getByRole("button", { name: /^1 clip\b/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
   const captions = page.locator('.import input[type="file"]');

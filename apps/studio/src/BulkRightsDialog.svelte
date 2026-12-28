@@ -101,7 +101,7 @@
     </label>
     <label class="control">
       <span class="field-head">License</span>
-      <select bind:value={form.license} disabled={!form.changeLicense} aria-describedby="bulk-license-spread">
+      <select bind:value={form.license} onchange={() => (form.changeLicense = true)} aria-describedby="bulk-license-spread">
         {#each LICENSES as opt (opt.uri)}
           <option value={opt.uri}>{opt.label}</option>
         {/each}
@@ -120,7 +120,7 @@
       <textarea
         rows="2"
         bind:value={form.credit}
-        disabled={!form.changeCredit}
+        oninput={() => (form.changeCredit = true)}
         placeholder="Who to credit when these {noun} are shown or shared"
         aria-describedby="bulk-credit-spread bulk-credit-note"
       ></textarea>

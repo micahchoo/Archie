@@ -34,7 +34,7 @@ test("an import that ends while an author has an item open does not move them to
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, resolve(process.cwd(), "public/voynich"));
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await page.getByRole("button", { name: /^1 article$/ }).click();
+  await page.getByRole("button", { name: /^1 article\b/ }).click();
   await expect(itemInView(page)).toHaveValue("article");
   const item = new URL(page.url()).hash.split("/").at(-1);
   await wholeImageNote(page, "Before the import ended");
