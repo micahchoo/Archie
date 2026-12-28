@@ -14,13 +14,16 @@ type Read = (name: string) => Promise<ArrayBuffer>;
 
 /** The licence of FOP VHS forbids that a site gives its file on, so there a title has the next face of its list. */
 const facesOf = (css: string): string[] => (css.match(/@font-face\s*\{[^}]*\}/g) ?? []).filter((face) => !face.includes("FOP VHS"));
-const fileOf = (face: string): string => /url\(\.\/([\w.-]+)\)/.exec(face)![1]!;
-const filesOf = (faces: string[]): string[] => [...new Set(faces.map(fileOf))];
+/** Its file. A face that gives a font of the visitor's device the measures of ours has none. */
+const fileOf = (face: string): string | undefined => /url\(\.\/([\w.-]+)\)/.exec(face)?.[1];
+const filesOf = (faces: string[]): string[] => [...new Set(faces.flatMap((face) => fileOf(face) ?? []))];
 async function ownFaces(read: Read): Promise<string[]> {
   const faces = facesOf(new TextDecoder().decode(await read(READER_FONTS_CSS)));
   if (faces.length === 0) throw new Error(`${READER_FONTS_CSS} declares no font`); // else a site would go out without one, and nobody would know
   return faces;
 }
+/** "Arial for UI", "Source Sans for Heading": it shows the text until the font itself has come. */
+const isStandIn = (face: string): boolean => /font-family:"[^"]+ for \w+"/.test(face);
 const readAll = async (names: string[], read: Read) => new Map(await Promise.all(names.map(async (name) => [name, await read(name)] as const)));
 
 /** What goes into `_viewer/` beside the scripts: the fonts, their licences and the declarations. The mark on those tells
@@ -40,9 +43,10 @@ export const readerFontFiles = (css: string): string[] => [...filesOf(facesOf(cs
 export const fontsForPage = (css: string): string => facesOf(css).join("").replaceAll("url(./", `url(./${TREE_VIEWER_DIR}/`);
 
 /** Declarations that hold their fonts, for a page that is one file: only the upright Latin faces, or it would grow by
- *  0.8 MB. Other letters are then in the visitor's own font, and the browser slants the upright ones for italics. */
+ *  0.8 MB. Other letters are then in the visitor's own font, and the browser slants the upright ones for italics. The
+ *  fonts come with the page, so nothing stands in for them. */
 export async function singleFileFonts(read: Read): Promise<string> {
-  const faces = (await ownFaces(read)).filter((face) => /-latin-wght-normal|LARAZ/.test(fileOf(face)));
+  const faces = (await ownFaces(read)).filter((face) => !isStandIn(face) && /-latin-wght-normal|LARAZ/.test(fileOf(face) ?? ""));
   const files = await readAll(filesOf(faces), read);
-  return faces.map((face) => face.replace(/url\([^)]*\)/, `url(data:font/woff2;base64,${toBase64(new Uint8Array(files.get(fileOf(face))!))})`)).join("\n");
+  return faces.map((face) => face.replace(/url\([^)]*\)/, `url(data:font/woff2;base64,${toBase64(new Uint8Array(files.get(fileOf(face)!)!))})`)).join("\n");
 }

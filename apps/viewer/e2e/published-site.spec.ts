@@ -1,12 +1,13 @@
 // viewer.html of a published site, in a subfolder of a server: the page that publishing writes, and the reader's files.
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Page } from "@playwright/test";
 import { asLibraryId, fontsForPage } from "@render/core";
 import { viewerShellHtml } from "../../../packages/render-core/src/publish/static-pages.js";
 import { FONTS, PACKAGE } from "./element.js";
 import { goOffline } from "./offline.js";
 
-async function openSite(page: Page, hash = ""): Promise<string[]> {
+/** `laraz` holds the font of the headings back until it resolves. */
+async function openSite(page: Page, hash = "", laraz: Promise<void> = Promise.resolve()): Promise<string[]> {
   await goOffline(page);
   const missing: string[] = [];
   page.on("response", (r) => { if (r.status() === 404) missing.push(r.url()); });
@@ -15,10 +16,11 @@ async function openSite(page: Page, hash = ""): Promise<string[]> {
   }));
   await page.route("**/published/_viewer/*", async (route) => {
     const name = new URL(route.request().url()).pathname.split("/").pop()!;
+    if (name.startsWith("LARAZ")) await laraz;
     if (name.endsWith(".woff2")) return route.fulfill({ contentType: "font/woff2", body: await readFile(FONTS + name) });
     await route.fulfill({ contentType: "text/javascript", body: await readFile(`${PACKAGE}dist/${name}`) });
   });
-  await page.goto(`./published/viewer.html${hash}`);
+  await page.goto(`./published/viewer.html${hash}`, { waitUntil: "commit" }); // a font that is held back holds the load event too
   return missing;
 }
 
@@ -62,4 +64,43 @@ test("its letters have the sizes of the Viewer", async ({ page }) => {
   await page.goto("./");
   expect(site).toEqual(await sizes());
   expect(site[0]).toBe("32px");
+});
+
+// A page moves when a line breaks at another word in the font that the text waits in. The heights of the titles are compared and not
+// the browser's layout-shift score, because that one arrives at a time of its own. The waiting font has the right widths on
+// average, so a title that only just fits can still break elsewhere: hence many titles, and a limit.
+const TITLES = [
+  "Letters, Maps and Portraits of the Early Botanical Illustrators", "The Rosettes Foldout and Its Many Possible Interpretations", "The Whole Manuscript, Page by Page and Line by Line",
+  "Reading the Unreadable: Three Centuries of Failed Solutions", "Where Languages Go Silent", "A Sampler of Recordings, Photographs and Moving Pictures", "Women at Work in the Harbour, 1890 to 1925",
+  "A History of the Town in Forty Photographs", "Birds of the Northern Coast and the Islands", "Quilts, Kites and Paper Flowers", "The Fire of 1871 and the City That Followed", "Postcards from Abroad",
+  "Voices of the Community Archive", "How the River Was Moved", "Family Albums from the Second World War", "The Lost Gardens of the Old Hospital", "Signs, Shopfronts and Painted Walls",
+  "Drawings Made by Children in the Camp", "Tools of the Bookbinder", "A Year in the Life of a Lighthouse Keeper",
+];
+for (const [screen, viewport] of [["a phone", devices["Pixel 5"].viewport], ["a desktop", { width: 1280, height: 800 }]] as const) {
+  test(`on ${screen} the titles keep their lines when their font comes`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.route("**/published/images.json*", (route) => route.abort());
+    await page.route("**/published/exhibits.json*", async (route) => {
+      const { library } = await (await route.fetch()).json();
+      await route.fulfill({ json: { library: { ...library, title: "The Library of Undeciphered Manuscripts and Silent Languages" }, exhibits: TITLES.map((title, order) => ({ slug: `title-${order}`, title, order })) } });
+    });
+    let release!: () => void;
+    await openSite(page, "", new Promise((resolve) => { release = resolve; }));
+    await expect(page.locator("a.card")).toHaveCount(TITLES.length);
+    const loading = () => page.evaluate(() => [...document.fonts].filter((f) => f.status === "loading").map((f) => `${f.family} ${f.unicodeRange.slice(0, 7)}`));
+    await expect.poll(loading).toEqual([expect.stringMatching(/Archie Heading.* U\+20-2B/)]); // only LARAZ is not there
+    const heights = () => page.evaluate(() => [...document.querySelector("archie-viewer")!.shadowRoot!.querySelectorAll(".gallery h1, .gallery .c-title")]
+      .map((e) => `${e.textContent!.trim()}: ${e.getBoundingClientRect().height.toFixed(1)}`));
+    const waiting = await heights();
+    release();
+    await expect.poll(loading).toEqual([]);
+    const moved = (await heights()).filter((title, i) => title !== waiting[i]);
+    expect(moved.length, moved.join("\n")).toBeLessThanOrEqual(3);
+  });
+}
+
+test("each font that a text waits in is declared, and has a place in a token", async () => {
+  const css = await readFile(`${FONTS}fonts.css`, "utf8"), tokens = await readFile(new URL("../../../packages/render-core/src/tokens.css", import.meta.url), "utf8");
+  const standIns = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!).sort();
+  expect(standIns(tokens.replace(/\/\*.*?\*\//gs, ""), /"([^"]+ for \w+)"/g)).toEqual(standIns(css, /font-family:"([^"]+ for \w+)"/g));
 });
