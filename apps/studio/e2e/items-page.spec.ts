@@ -242,7 +242,7 @@ async function giveDetails(page: Page, columns: string, lines: string[]) {
   const dialog = page.getByRole("dialog", { name: "Import metadata" });
   await dialog.locator("input[type=file]").setInputFiles({ name: "details.csv", mimeType: "text/csv",
     buffer: Buffer.from([`archie_id,${columns}`, ...lines.map((line, i) => `${ids[i]},${line}`)].join("\n")) });
-  await dialog.getByRole("button", { name: /^Import \d+ media items?$/ }).click();
+  await dialog.getByRole("button", { name: /^Import \d+ items?$/ }).click();
   await expect(dialog).toHaveCount(0);
 }
 const find = (page: Page) => page.getByRole("searchbox", { name: "Search items" });
