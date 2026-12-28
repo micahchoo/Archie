@@ -25,7 +25,7 @@ export interface NoteMediaItem {
 export interface NoteContent {
   /** Media items in (roughly) document order. */
   media: NoteMediaItem[];
-  /** The body with media references removed — the note's prose for the strip's text / the modal. */
+  /** The note's prose: the body without its media, but with the names that its sentences give them. */
   text: string;
 }
 
@@ -89,13 +89,17 @@ export function splitNoteMedia(markdown: string): NoteContent {
     return "";
   });
   // Markdown links — only those pointing at a (safe) media file (others, e.g. web pages, stay as prose).
-  // A media link's LABEL is the author describing it, same as an image's alt.
-  text = text.replace(MD_LINK, (m, label: string, url: string) => {
-    const k = kindOf(url);
-    if (!k || !isSafeMediaUrl(url)) return m;
-    media.push({ kind: k, url, ...altOf(label) });
-    return "";
-  });
+  // A media link's LABEL is the author describing it, same as an image's alt. It is also a word of the sentence that
+  // it stands in, so it stays there; on a line of nothing but media it would only repeat the tile.
+  text = text.split("\n").map((line) => {
+    const rest = line.replace(MD_LINK, (m, label: string, url: string) => {
+      const k = kindOf(url);
+      if (!k || !isSafeMediaUrl(url)) return m;
+      media.push({ kind: k, url, ...altOf(label) });
+      return "";
+    });
+    return rest.trim() ? line.replace(MD_LINK, (m, label: string, url: string) => (kindOf(url) && isSafeMediaUrl(url) ? label : m)) : "";
+  }).join("\n");
 
   return { media, text: text.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim() };
 }
