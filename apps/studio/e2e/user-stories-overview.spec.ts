@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expectStored, storedExhibits } from './stored-text.js';
 
@@ -189,5 +190,92 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
     await fits();
     expect((await canvas.boundingBox())!.width).toBe(size.width); // the picture is not a strip between two panels
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  }
+});
+
+/** One small picture in a folder of its own, for the folder input of the Add media dialog. */
+async function addPicture(page: import('@playwright/test').Page, name: string) {
+  await page.getByRole('button', { name: 'Add media' }).click();
+  await page.getByRole('dialog').getByText('From a media folder', { exact: true }).click();
+  const folder = test.info().outputPath(name);
+  mkdirSync(folder, { recursive: true });
+  copyFileSync(resolve(process.cwd(), 'public/voynich/script.jpg'), resolve(folder, `${name}.jpg`));
+  await page.getByLabel('Choose a folder of media').setInputFiles(folder);
+  await page.getByRole('dialog').getByRole('button', { name: /^Add/ }).click();
+  await expect(page.locator(`[data-plate-id][title="${name}"]`)).toBeVisible({ timeout: 15_000 });
+}
+
+test('the overview gives an instruction only when it can be followed', async ({ page }) => {
+  const addMedia = page.getByRole('button', { name: 'Add media' });
+  const clickHint = page.getByText(/^Click a media item to open/);
+  const dragHint = page.getByText(/^Drag a .* to set the reading order/);
+  await page.goto('/studio/');
+  await page.getByRole('button', { name: /New exhibit/ }).first().click();
+  await page.getByText('Start empty', { exact: true }).click();
+  await page.getByRole('dialog').getByRole('textbox').first().fill('Hints');
+  await page.getByRole('dialog').getByRole('button', { name: /^Create/ }).click();
+
+  // Nothing to click, drag or arrange: one sentence and one button.
+  await expect(page.getByRole('heading', { name: 'No media yet' })).toBeVisible();
+  await expect(addMedia).toHaveCount(1);
+  await expect(page.getByText(/one media item/i)).toHaveCount(0);
+  await expect(clickHint).toHaveCount(0);
+  await expect(dragHint).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Overview mode' })).toHaveCount(0);
+
+  // One item: it can be opened, but there is no order to set.
+  await addPicture(page, 'first');
+  await expect(clickHint).toBeVisible();
+  await expect(dragHint).toHaveCount(0);
+  await expect(addMedia).toHaveCount(1);
+  await page.getByRole('button', { name: 'Select', exact: true }).click(); // now a click selects
+  await expect(clickHint).toHaveCount(0);
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.locator('[data-plate-id][title="first"]').click();
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(page.locator('[data-plate-id]')).toHaveCount(1);
+  await expect(clickHint).toHaveCount(0);
+  await expect(dragHint).toHaveCount(0);
+
+  await addPicture(page, 'second');
+  await expect(dragHint).toBeVisible();
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(dragHint).toHaveText(/handle/);
+  await page.getByRole('combobox', { name: 'Sort media items' }).selectOption('name');
+  await expect(dragHint).toHaveCount(0);
+  await expect(page.getByText(/^Reordering is off/)).toBeVisible();
+});
+
+test('the media come first, and the place to drop at the end shows only during a drag', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await local(page);
+  const plates = page.locator('[data-plate-id]');
+  const order = () => plates.evaluateAll((all) => all.map((p) => p.getAttribute('title')));
+  const end = page.getByText('Move to end');
+  const top = async () => (await plates.first().boundingBox())!.y;
+  expect(await top()).toBeLessThan(225); // a quarter of the window
+  const start = await top();
+  await page.getByRole('combobox', { name: 'Sort media items' }).selectOption('name');
+  await expect(page.getByRole('button', { name: 'Set as reading order' })).toBeVisible();
+  expect(await top()).toBe(start);
+  await page.getByRole('combobox', { name: 'Sort media items' }).selectOption('reading');
+
+  for (const view of ['Grid', 'List']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Add media' })).toHaveCount(1);
+    await expect(end).toHaveCount(0);
+    const before = await order();
+    const handle = (await (view === 'Grid' ? plates : page.locator('.grip')).first().boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2 + 20, handle.y + handle.height / 2 + 10, { steps: 4 });
+    await expect(end).toBeVisible();
+    await end.scrollIntoViewIfNeeded();
+    const target = (await end.boundingBox())!;
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 6 });
+    await page.mouse.move(target.x + target.width / 2 + 2, target.y + target.height / 2);
+    await page.mouse.up();
+    await expect.poll(order).toEqual([...before.slice(1), before[0]]);
+    await expect(end).toHaveCount(0);
   }
 });

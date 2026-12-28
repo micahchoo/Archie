@@ -2,8 +2,8 @@
 //
 // WHY THIS EXISTS: `importStatus` (App) is written by the four ticking ingest flows (ingest-flows.ts
 // addUrlObjects/addFiles/newExhibitFromFolder/importManifestObjects) and cleared in their `finally` blocks — but its only renderer lived inside App's
-// editor-branch status strip, so an import started from the OVERVIEW's own Add-media affordances
-// (ExhibitOverview `.tb-add` / `.plate.add` / `.li-add` → onaddobject) showed the user nothing at all.
+// editor-branch status strip, so an import started from the OVERVIEW's own Add media button
+// (ExhibitOverview → onaddobject) showed the user nothing at all.
 // This module folds App's three separate signals — in-flight run count, the per-item tick, and the
 // terminal `importNote` — into ONE discriminated union the overview band renders directly.
 //

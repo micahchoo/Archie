@@ -64,7 +64,7 @@
     onclose,
   }: {
     /** Archie-beb6's scope parameter. "new-exhibit" (LibraryHome) mints a new exhibit; "add-to-exhibit"
-     *  (Archie-56cf: overview Add-media plate + editor "+ Add media") adds into an existing one and
+     *  (Archie-56cf: overview + editor "+ Add media") adds into an existing one and
      *  reveals the Map path. */
     scope?: CreateSurfaceScope;
     /** Page-level folder drop (LibraryHome's drop target) hands the picked files straight in — the
