@@ -39,6 +39,12 @@ export async function readMirrorToken(fs: Filesystem): Promise<string | null> {
   }
 }
 
+/** The text of the folder's `archie.json`, which names the content of the last whole write. Null = absent or unreadable. */
+export async function readFolderMarker(fs: Filesystem): Promise<string | null> {
+  // `readable`, not `getFile().text()`: a desktop file's bytes are only behind the seam's own read.
+  try { return new TextDecoder().decode(await (await (await fs.root()).getFile("archie.json")).readable()); } catch { return null; }
+}
+
 /** Write the generation token into the bound folder. False = the folder did not take it (a backend without a
  *  writable root file, or a transient); the mirror itself is unaffected, and the folder keeps its old token. */
 export async function writeMirrorToken(fs: Filesystem, token: string): Promise<boolean> {

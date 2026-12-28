@@ -730,15 +730,19 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // Orphan pruning (spike-0002) — BEFORE the write loop, so a remove-then-recreate in one publish deletes
   // the old tree first, then the loop rewrites the fresh exhibit (post-loop pruning would delete that write).
   // Decoupled from `incremental`: runs on full writes too (a full republish overwrites but never removes).
-  // Removing a MISSING entry is a no-op.
-  for (const slug of opts.removedExhibits ?? []) await removeExhibit(root, slug);
+  // Removing a MISSING entry is a no-op. A list of removals can be older than the library, and the write below may
+  // be unable to read a file again: so what the library has stays.
+  for (const slug of opts.removedExhibits ?? []) if (!library.exhibits.some((e) => e.slug === slug)) await removeExhibit(root, slug);
   for (const r of opts.removedObjects ?? []) {
     const exDir = await getDirOptional(root, r.slug);
     if (!exDir) continue;
-    const canvasDir = await getDirOptional(exDir, "canvas");
-    if (canvasDir) await removeIfExists(canvasDir, r.objId);
-    await removeIfExists(exDir, `${r.objId}_files`); // remote-baked DZI pyramid (tileRemote keys by objId)
-    if (r.assetName) {
+    const kept = library.exhibits.find((e) => e.slug === r.slug)?.objects ?? [];
+    if (!kept.some((o) => o.id === r.objId)) {
+      const canvasDir = await getDirOptional(exDir, "canvas");
+      if (canvasDir) await removeIfExists(canvasDir, r.objId);
+      await removeIfExists(exDir, `${r.objId}_files`); // remote-baked DZI pyramid (tileRemote keys by objId)
+    }
+    if (r.assetName && !kept.some((o) => o.source === `${ASSET_PREFIX}${r.assetName}`)) {
       const assetsDir = await getDirOptional(exDir, "assets");
       if (assetsDir) await removeIfExists(assetsDir, r.assetName);
       const thumbDir = await getDirOptional(exDir, "assets-thumb");
@@ -746,10 +750,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       if (thumbDir) for (const name of new Set([r.assetName, thumbFileName(r.assetName)])) await removeIfExists(thumbDir, name);
       await removeIfExists(exDir, `${r.assetName}_files`); // publish-time-tiled imported asset (keys by name)
     }
-    // Unlike the files above, this one is never made again. So it stays while any object uses it: the write
-    // below may be unable to read it.
     const { originalName } = r;
-    if (originalName && !library.exhibits.some((e) => e.slug === r.slug && e.objects.some((o) => o.originalName === originalName))) {
+    if (originalName && !kept.some((o) => o.id === r.objId || o.originalName === originalName)) {
       const originals = await getDirOptional(exDir, "assets-original");
       if (originals) await removeIfExists(originals, originalName);
     }

@@ -748,6 +748,32 @@ describe("publishLibrary — incremental scope (spike-0002)", () => {
     expect(Object.keys(await collectFiles(await fs.root())).some((k) => k.startsWith("r/r1_files/"))).toBe(false);
   });
 
+  // A list of removals can be older than the library. The folder can then hold the last good copy.
+  it("removes nothing that the library has, also when the write cannot read it again", async () => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, libPQ, logsFor(log0), fullOpts());
+    const under = async (dir: string) => Object.keys(await collectFiles(await fs.root())).filter((k) => k.startsWith(dir)).sort();
+    const before = await under("p/");
+    await publishLibrary(fs, libPQ, logsFor(log0), {
+      ...fullOpts(), getAsset: async () => null, getThumbnail: async () => null, tileObject: async () => null,
+      removedExhibits: ["p"], removedObjects: [{ slug: "p", objId: "p1", assetName: "photo.jpg" }],
+    });
+    expect(await under("p/")).toEqual(before);
+  });
+
+  it("removes the old file of an item that has another one now, and keeps a file that another item uses", async () => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, libPQ, logsFor(log0), fullOpts());
+    const p1 = exP.objects[0]!;
+    const withObjects = (...objects: AObject[]): Library => ({ ...libPQ, exhibits: [{ ...exP, objects }, exQ] });
+    const removedObjects = [{ slug: "p", objId: "p1", assetName: "photo.jpg" }];
+    const photo = async () => (await collectFiles(await fs.root()))["p/assets/photo.jpg"];
+    await publishLibrary(fs, withObjects({ ...p1, id: asObjectId("p2") }), () => [], { ...fullOpts(), getAsset: async () => null, removedObjects });
+    expect(await photo()).toBeDefined();
+    await publishLibrary(fs, withObjects({ ...p1, source: "/assets/new.jpg" }), () => [], { ...fullOpts(), removedObjects });
+    expect(await photo()).toBeUndefined();
+  });
+
   it("a JSON-only pass over a JUST-ADDED asset object emits NO ref to a file it never wrote (Archie-19d7)", async () => {
     // The live defect: a repeating 404 on `{slug}/assets-thumb/{name}`. Its shape is why the two
     // neighbouring tests above could not see it — one covers "full pass, no bytes → stripped", the other
