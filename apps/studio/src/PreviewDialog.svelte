@@ -20,10 +20,6 @@
 <div class="canvas-dialog dialog" role="dialog" aria-modal="true" aria-label="Preview" tabindex="-1"
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
   <ViewerPreview {previewtree} target={slug ? `#/${slug}` : "#/"}
-    lede={`This is your site, opened at ${slug ? "this exhibit" : "its front page"}, with your latest changes. A preview publishes nothing.`}
+    lede="With your latest changes. Nothing is published."
     backlabel="Close" onback={onclose} />
 </div>
-
-<style>
-  .dialog { width: min(68rem, calc(100vw - var(--space-8))); }
-</style>

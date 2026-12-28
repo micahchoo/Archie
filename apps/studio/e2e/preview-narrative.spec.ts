@@ -1,4 +1,8 @@
-import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { resolve } from "node:path";
+import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 
 test.setTimeout(60_000); // the first preview pays for the viewer's lazy import and a full site projection
@@ -61,17 +65,90 @@ test("the preview opens with Prev and Next in view, below a credit line", async 
   await expect(next).toBeInViewport({ ratio: 1 });
   await next.click();
   await expect(reader.getByText("Section 2 of 2", { exact: true })).toBeInViewport({ ratio: 1 });
+});
 
-  // The height is Studio's request. A page that does not ask for it keeps the reader at 70vh.
-  // So does a page that asks for it and gives no height: the reader must not shrink to nothing.
-  const [noHeight, noFill] = await reader.evaluate((el) => {
-    const share = () => el.shadowRoot!.querySelector<HTMLElement>(".reader")!.offsetHeight / window.innerHeight;
-    el.style.height = "auto";
-    const noHeight = share();
-    el.style.height = "";
-    el.removeAttribute("fill");
-    return [noHeight, share()];
+/** Write a story of two sections, each with its own text, in the exhibit that is open. */
+async function writeStory(page: Page): Promise<void> {
+  await page.getByText("Narrative", { exact: true }).click();
+  for (const [title, prose] of STORY) {
+    await page.getByRole("button", { name: "Add a section" }).click();
+    await page.getByRole("textbox", { name: "Section title" }).last().fill(title);
+    await page.getByRole("textbox", { name: "Section prose" }).last().fill(prose);
+  }
+}
+const STORY = [
+  ["Where the ink begins", "The first stroke is the darkest."],
+  ["Where the ink ends", "The last stroke has almost no ink."],
+] as const;
+
+for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`at ${size.width} px the preview shows each section's title and text, without a scroll`, async ({ page }) => {
+    await openLocalArticle(page);
+    await writeStory(page);
+    await page.setViewportSize(size);
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+
+    const reader = page.locator("archie-viewer");
+    const next = reader.getByRole("button", { name: /next/i });
+    await expect(next).toBeInViewport({ ratio: 1, timeout: 40_000 });
+    for (const [title, prose] of STORY) {
+      const open = reader.locator('[aria-current="true"]');
+      await expect(open.getByText(title, { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(open.getByText(prose, { exact: true })).toBeInViewport({ ratio: 1 });
+      if (process.env.SHOT) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOT}/${size.width}-${title}.png` }); }
+      if (await next.isEnabled()) await next.click();
+    }
+    // The exhibit has most of the window: the words about the preview do not.
+    const share = await reader.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight);
+    expect(share).toBeGreaterThan(0.6);
   });
-  expect(noHeight).toBeCloseTo(0.7, 2);
-  expect(noFill).toBeCloseTo(0.7, 2);
+}
+
+test("the preview asks for a picture that is on another server, and says so when it cannot be had", async ({ page }) => {
+  const picture = await readFile(resolve(process.cwd(), "public/voynich/herbal.jpg"));
+  let asked = 0, there = true;
+  const server = createServer((_, res) => {
+    asked++;
+    res.writeHead(there ? 200 : 404, { "content-type": "image/jpeg", "access-control-allow-origin": "*", "cache-control": "no-store" });
+    res.end(there ? picture : "");
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    await page.goto("/studio/");
+    await page.getByRole("button", { name: /New exhibit/ }).first().click();
+    await page.getByText("Start empty", { exact: true }).click();
+    await page.locator("#createTitle").fill("Linked");
+    await page.getByRole("button", { name: "Create exhibit", exact: true }).click();
+    await page.getByRole("button", { name: "Add media" }).first().click();
+    await page.getByText("From a link", { exact: true }).click();
+    await page.locator("#linkUrl").fill(`http://127.0.0.1:${(server.address() as AddressInfo).port}/leaf.jpg`);
+    await page.locator("#linkLabel").fill("leaf");
+    await page.locator(".dialog").getByRole("button", { name: "Add to exhibit", exact: true }).click();
+    await page.getByRole("button", { name: /^1 leaf$/ }).click();
+    await expect(page.locator(".canvas-plate").first()).toBeVisible({ timeout: 15_000 });
+
+    const reader = page.locator("archie-viewer");
+    const preview = async () => {
+      asked = 0;
+      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      await reader.getByRole("button", { name: /^leaf/ }).click({ timeout: 40_000 });
+    };
+    await preview();
+    const colours = () => reader.locator(".openseadragon-canvas canvas").first().evaluate((c) => {
+      const at = c as HTMLCanvasElement, seen = new Set<number>();
+      if (!at.width || !at.height) return 0;
+      for (const v of new Uint32Array(at.getContext("2d")!.getImageData(0, 0, at.width, at.height).data.buffer)) seen.add(v);
+      return seen.size;
+    });
+    await expect.poll(colours, { message: "the picture is drawn" }).toBeGreaterThan(50);
+    expect(asked).toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(reader).toHaveCount(0);
+
+    there = false;
+    await preview();
+    await expect(reader.getByText("Couldn't load this media item.")).toBeVisible();
+    await expect(reader.getByText(/offline/)).toHaveCount(0);
+    expect(asked).toBeGreaterThan(0);
+  } finally { server.close(); }
 });

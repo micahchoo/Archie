@@ -1035,8 +1035,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      * EAGER_ZIP_CEILING_BYTES abort — neither of which a preview has any reason to pay.
      *
      * Originals are excluded (`withOriginals: false`): a preview reads, it does not archive.
+     *
+     * No web address (`""`, as for a library that was never published): an image whose bytes are gone would
+     * otherwise load from the site that is online now, and the preview would hide what the next publish breaks.
      */
-    previewTree: () => projectSite(false, chosenTier()),
+    previewTree: () => projectSite(false, chosenTier(), ""),
 
     /**
      * The SELF-CONTAINED export (archie-linkability Q-3): one .html file holding the viewer and the
