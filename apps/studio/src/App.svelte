@@ -1581,7 +1581,7 @@
     const slug = vs.currentSlug;
     return {
       many: "media items",
-      get: (id) => lib.meta.exhibits.find((e) => e.slug === slug)?.objects.find((o) => o.id === id),
+      now: () => new Map(lib.meta.exhibits.find((e) => e.slug === slug)?.objects.map((o) => [o.id, o])),
       put: (patches) => lib.patchObjects(slug, patches),
       offer: offerUndo,
       show: (ids) => {
@@ -1594,14 +1594,14 @@
     const inLibrary = vs.view === "library";
     return {
       many: "exhibits",
-      get: (slug) => lib.meta.exhibits.find((e) => e.slug === slug),
+      now: () => new Map(lib.meta.exhibits.map((e) => [e.slug, e])),
       put: (patches) => lib.patchExhibits(patches),
       offer: inLibrary ? libraryActs.offer : offerUndo,
       show: (slugs) => focusOn(inLibrary ? slugs.map((s) => `[data-exhibit="${CSS.escape(s)}"]`).join() : "[data-own-details]"),
     };
   }
   const libraryDetails: DetailsOf = {
-    get: () => lib.meta,
+    now: () => new Map([["", lib.meta]]),
     put: (patches) => { for (const patch of patches.values()) lib.patchLibrary(patch); },
     offer: libraryActs.offer,
     show: () => focusOn("[data-own-details]"),

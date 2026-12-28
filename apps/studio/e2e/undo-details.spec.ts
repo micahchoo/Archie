@@ -111,6 +111,23 @@ test("in the editor each field comes back on its own, and the line does not move
   await expect(undo(page)).toHaveCount(0);
 });
 
+// The line pushes the tools down, so it must not come between the press and the click. A finger sends its mouse
+// events after it is lifted, so both ways are tried.
+for (const how of ["click", "tap"] as const) {
+  test.describe(`with a ${how}`, () => {
+    test.use({ hasTouch: how === "tap" });
+    for (const field of ["Object label", "Description"]) {
+      test(`a ${how} on a note tool right after typing in “${field}” makes the note`, async ({ page }) => {
+        await openLocalArticle(page);
+        await page.getByRole("textbox", { name: field }).fill("Harbour, 1948");
+        await page.getByRole("button", { name: /Whole image/ })[how]();
+        await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toBeVisible();
+        await expect(undo(page)).toBeVisible();
+      });
+    }
+  });
+}
+
 test("in the library: the rights of many exhibits, and the details of one", async ({ page }) => {
   await openLocalArticle(page);
   await toOverview(page);

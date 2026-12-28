@@ -9,7 +9,12 @@ export interface Act {
 
 export function createUndoLine(canWrite: () => boolean) {
   let acts = $state.raw<Act[]>([]);
-  const newest = $derived(canWrite() ? acts.filter((a) => a.message() !== null).at(-1) : undefined);
+  // Newest first, and stop there: an older act on many items is slow to ask, and this runs at every change.
+  const newest = $derived.by(() => {
+    if (!canWrite()) return undefined;
+    for (let i = acts.length - 1; i >= 0; i--) if (acts[i]!.message() !== null) return acts[i];
+    return undefined;
+  });
   return {
     get message(): string | null { return newest?.message() ?? null; },
     offer(act: Act) { acts = [...acts, act]; },

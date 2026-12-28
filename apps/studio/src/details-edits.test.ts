@@ -5,14 +5,15 @@ const CC = "http://creativecommons.org/licenses/by/4.0/";
 function media(start: Record<string, DetailsPatch>) {
   const things = new Map(Object.entries(start));
   let shown: readonly string[] = [];
+  let reads = 0;
   const of: DetailsOf = {
     many: "media items",
-    get: (id) => things.get(id),
+    now: () => { reads++; return things; },
     put: (patches) => { for (const [id, patch] of patches) things.set(id, { ...things.get(id), ...patch }); },
     offer: () => {},
     show: (ids) => { shown = ids; },
   };
-  return { of, things, shown: () => shown };
+  return { of, things, shown: () => shown, reads: () => reads };
 }
 
 describe("detailsAct", () => {
@@ -45,5 +46,15 @@ describe("detailsAct", () => {
   it("is no act when an empty field stays empty", () => {
     const { of } = media({ a: { label: "A", summary: "" } });
     expect(detailsAct(of, new Map([["a", { summary: undefined }]]))).toBeNull();
+  });
+
+  it("reads the list a fixed number of times, however many things change", () => {
+    const ids = Array.from({ length: 500 }, (_, i) => `m${i}`);
+    const { of, reads } = media(Object.fromEntries(ids.map((id) => [id, { rights: "new" }])));
+    const act = detailsAct(of, new Map(ids.map((id) => [id, { rights: CC }])))!;
+    of.put(new Map(ids.map((id) => [id, { rights: "newer" }])));
+    expect(act.message()).toBeNull();
+    void act.undo();
+    expect(reads()).toBeLessThanOrEqual(3);
   });
 });
