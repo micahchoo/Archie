@@ -26,17 +26,18 @@
 }
 
 /* `.stacked` (stacked.ts): the stage on top at full width, the panel below it. The picture keeps its
-   share of the screen while there is room, so an open note takes its height from the panel. */
-.stacked.stacked { flex-direction: column; }
-.stacked.stacked > :is(.stage, main) { flex: 0 1 auto; }
-.stacked.stacked > .stage > main { flex: 0 1 42dvh; }
-.stacked.stacked :is(.note-dock, .note-slot) { flex: 0 1 auto; max-height: 22dvh; }
-.stacked.stacked > aside {
+   share of the screen while there is room, so an open note takes its height from the panel. The readers
+   are named because the credit line (Credit.svelte) has a `.stacked` of its own. */
+:is(.reader, .narrative, .player).stacked { flex-direction: column; }
+:is(.reader, .narrative, .player).stacked > :is(.stage, main) { flex: 0 1 auto; }
+:is(.reader, .narrative, .player).stacked > .stage > main { flex: 0 1 42dvh; }
+:is(.reader, .narrative, .player).stacked :is(.note-dock, .note-slot) { flex: 0 1 auto; max-height: 22dvh; }
+:is(.reader, .narrative, .player).stacked > aside {
   flex: 1 0 4rem; width: auto; min-width: 0; min-height: 0;
   border-left: 0; border-top: 1px solid var(--border-canvas);
 }
 /* The path at the top already leads back to the exhibit, so this row can scroll with the panel. */
-.stacked.stacked .object-nav { position: static; }
+:is(.reader, .narrative, .player).stacked .object-nav { position: static; }
 /* A recording inside a story has the picture's place. The story's Notes list already holds its notes. */
-.stacked.stacked .stacked > aside,
-.stacked.stacked .player.player .waveform { display: none; }
+:is(.reader, .narrative, .player).stacked .stacked > aside,
+:is(.reader, .narrative, .player).stacked .player.player .waveform { display: none; }

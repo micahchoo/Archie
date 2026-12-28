@@ -22,6 +22,13 @@ const unreachable = (page: Page) => page.evaluate(() =>
     })
     .map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? el.tagName));
 
+/** The loading veil lies over the player until the file's metadata arrives. */
+async function openRecording(page: Page) {
+  await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+  await expect(page.locator(".player audio")).toBeVisible();
+  await expect(page.locator(".media-loading")).toHaveCount(0);
+}
+
 async function expectStacked(page: Page, stage: string, panel: string) {
   const width = page.viewportSize()!.width;
   await expect.poll(async () => (await boxOf(page, stage)).width).toBeGreaterThan(width * 0.8);
@@ -44,6 +51,9 @@ test.describe("the readers on a phone", () => {
     await expectStacked(page, canvas, ".reader > aside");
     const before = await boxOf(page, canvas);
     expect(before.height).toBeGreaterThan(300);
+    // The credit line has a `.stacked` of its own: its button stays beside the text, not below it.
+    const credit = await boxOf(page, ".reader .credit .lines");
+    expect((await boxOf(page, ".reader .credit .info")).y).toBeLessThan(credit.y + credit.height / 2);
 
     await page.locator(".reader > aside li button").first().click();
     const note = await boxOf(page, ".note-pop");
@@ -72,7 +82,7 @@ test.describe("the readers on a phone", () => {
     await goOffline(page);
     await withRecording(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+    await openRecording(page);
     await expectStacked(page, ".player audio", ".player > aside");
   });
 
@@ -97,7 +107,7 @@ test("at 200% zoom on a small laptop the controls beside the panel stay on the s
   await boxOf(page, ".narrative .stage > main");
   expect(await unreachable(page)).toEqual([]);
   await page.goto("./#/voynich");
-  await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+  await openRecording(page);
   await expect(page.locator(".timeline")).toBeVisible();
   expect(await unreachable(page)).toEqual([]);
 });
