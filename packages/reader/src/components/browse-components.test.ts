@@ -201,6 +201,50 @@ describe("the finder", () => {
   });
 });
 
+describe("what the finder says of its results", () => {
+  const note = (id: string, value: string, reading?: string) => ({
+    id, type: "Annotation", motivation: "commenting", target: "c", body: [{ type: "TextualBody", purpose: "commenting", value }], ...(reading ? { "archie:reading": reading } : {}),
+  }) as unknown as W3CAnnotation;
+  const readings = [{ id: "r1", name: "Cipher", colour: "#4c5d8a" }];
+  const open = (more: object) => show(SearchOverlay, {
+    data: { annotationsByObject: { o1: [note("n1", "a star")] }, readingAnnotationsByObject: { o1: { r1: [note("n2", "a star chart", "r1")] } } },
+    onselect: () => {}, onclose: () => {}, ...more,
+  });
+
+  it("how many notes it found, and the reading of each", () => {
+    open({ readings });
+    expect(one(".finder-count").textContent).toBe("2 notes");
+    type(".finder-input", "chart");
+    expect(one(".finder-count").textContent).toBe("1 note");
+    expect(all(".locus-reading").map((r) => r.textContent!.trim())).toEqual(["Cipher"]);
+    type(".finder-input", "star");
+    expect(all(".locus-reading").map((r) => r.textContent!.trim())).toEqual(["General notes", "Cipher"]);
+    type(".finder-input", "zeppelin");
+    expect(one(".finder-count").textContent).toBe(""); // the sentence below says it
+  });
+
+  it("no reading where the exhibit has none", () => {
+    open({});
+    expect(all(".locus-reading")).toEqual([]);
+  });
+});
+
+describe("a licence that the credit names too", () => {
+  const cc = "http://creativecommons.org/licenses/by/3.0/";
+  const shown = (value: string, rights = cc) => {
+    show(Credit, { rights: { rights, requiredStatement: { label: "", value } } });
+    return [one(".credit").textContent!.replace(/\s+/g, " ").trim(), all(".credit a").map((a) => `${a.textContent} ${a.getAttribute("href")}`)];
+  };
+  it("is said once, and is the link to its terms", () => {
+    expect(shown("Big Buck Bunny, Blender Foundation, CC BY 3.0.")).toEqual(["Big Buck Bunny, Blender Foundation, CC BY 3.0.", [`CC BY 3.0 ${cc}`]]);
+  });
+  it("is said beside a credit that names another one", () => {
+    expect(shown("Photo, CC BY 3.0 NL")[0]).toBe("Photo, CC BY 3.0 NL · CC BY 3.0");
+    void hide();
+    expect(shown("Photo, CC BY-SA 3.0")[0]).toBe("Photo, CC BY-SA 3.0 · CC BY 3.0");
+  });
+});
+
 describe("web addresses in what a curator wrote", () => {
   it("a credit names its licence once, as a link, and links an address without the full stop", () => {
     show(Credit, { rights: {

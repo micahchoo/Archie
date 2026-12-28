@@ -600,7 +600,7 @@
           {/if}
         {/key}
       {:else if ReaderLazy.current}
-        <ReaderLazy.current {slug} object={item} canvasId={canvasIdOf(item.id)} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
+        <ReaderLazy.current bind:this={picture} {slug} object={item} canvasId={canvasIdOf(item.id)} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
           rights={objectRightsOf(item.id)} items={steps} {arriving} initialSelected={arrivedNote} initialRegion={arrivedRegion}
           onlocus={(l) => { locusNote = l.noteId; locusRegion = l.xywh; locusTime = null; }} onsettled={stripWaits ? drawStrip : undefined}
           onup={over ? leaveItem : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
@@ -666,6 +666,7 @@
     {/if}
   {/if}
 {/if}
+        readings={data.readings}
 </div>
 
 <style>
