@@ -12,7 +12,8 @@ export type SelectionId = string;
  *  surface (Box/Outline + geo-truth); there is NO point/pin tool (2026-06-18 grilling, Q4). */
 export type DrawTool = "rectangle" | "polygon";
 
-/** Per-marker draw style (maps to Annotorious DrawingStyle) — used to colour a marker by its Reading (ADR-0007). */
+/** Per-marker draw style (maps to Annotorious DrawingStyle, and to SVG attributes in the read-only mount) — used
+ *  to colour a marker by its Reading (ADR-0007). */
 export interface MarkerStyle {
   fill?: string;
   fillOpacity?: number;
@@ -22,15 +23,15 @@ export interface MarkerStyle {
 }
 
 /** A canvas-wide coverage border (7e1f) — frames the WHOLE media (image/OSD only) when a single mark
- *  covers the object. Distinct from per-shape MarkerStyle: Annotorious styles individual shapes; this
- *  is a NEW overlay mechanism over the OSD container. `onActivate` fires when the border is
+ *  covers the object. Distinct from per-shape MarkerStyle: it is an overlay of its own over the OSD container. `onActivate` fires when the border is
  *  clicked (the centre stays unobstructed for normal pan/zoom). */
 export interface FrameOverlay {
   colour: string;
   onActivate: () => void;
 }
 
-export interface MountSurface {
+/** What a host drives to SHOW notes on an image. Both mounts give it: the read-only one gives only this. */
+export interface ReadSurface {
   /** Load (replace) the WADM annotations rendered on the surface — e.g. a canvas heads page. */
   setAnnotations(annotations: W3CAnnotation[]): void;
   /** Style markers per-annotation (by id) — e.g. colour each marker by its Reading (ADR-0007). Return
@@ -54,10 +55,6 @@ export interface MountSurface {
    *  (navigator) is off. Pass an empty array to clear; re-calling reconciles to the new set. Decorative
    *  (aria-hidden) — the navigator is a spatial overview, not a keyboard surface. */
   setNavigatorDots(dots: NavigatorDot[]): void;
-  /** Toggle drawing mode (off = pan/select). */
-  setDrawingEnabled(enabled: boolean): void;
-  /** Pick the active drawing tool (rect or polygon — the v1 vocab). */
-  setDrawingTool(tool: DrawTool): void;
   /** ALL requested markers' on-screen rects (viewport px: element coords + the container's page offset,
    *  for position:fixed anchoring — ADR-0006) in ONE pass over the annotation list + ONE
    *  container-offset read — the per-frame input to the marginalia layout (worklist 2.1).
@@ -72,10 +69,18 @@ export interface MountSurface {
    *  resolves) — callers format it with `formatZoomRatio` (zoom-cue.ts), which owns the degrade-to-"1×"
    *  policy, the same division of labour zoomBand already uses. Recompute via onViewportChange. */
   getZoomRatio(): number;
-  /** Tear down OSD + Annotorious instances and release listeners. */
+  /** Tear down the OSD viewer and everything drawn over it, and release listeners. */
   destroy(): void;
   /** Subscribe to user selection on the surface. Returns an unsubscribe fn. */
   onSelect(cb: (id: SelectionId | null) => void): () => void;
+}
+
+/** The drawing surface (Studio): it shows the notes, and the author draws and edits them on it. */
+export interface MountSurface extends ReadSurface {
+  /** Toggle drawing mode (off = pan/select). */
+  setDrawingEnabled(enabled: boolean): void;
+  /** Pick the active drawing tool (rect or polygon — the v1 vocab). */
+  setDrawingTool(tool: DrawTool): void;
   /** Subscribe to a newly-drawn annotation (the create path). Returns unsubscribe. */
   onCreate(cb: (annotation: W3CAnnotation) => void): () => void;
   /** Subscribe to an edited annotation (geometry change on canvas). Returns unsubscribe. */

@@ -97,7 +97,7 @@ export function revealRow(pane: HTMLElement, bar: HTMLElement, row: HTMLElement)
 
 /** The list row's preview: the note's first plain-text content, capped. Mirrors the shell's
  *  `stripMarkdown(commentOf(it))` card preview — the SAME render-core strip the overlay's accessible
- *  name uses (reader.ts labelFromAnnotations), so a row and its mark announce the same words. */
+ *  name uses (render-mount read-overlay.ts markLabel), so a row and its mark announce the same words. */
 export function previewOf(ann: W3CAnnotation): string {
   const text = stripMarkdown(commentOfAnnotation(ann));
   if (text.length === 0) return "Untitled note";

@@ -20,8 +20,8 @@
   import Gallery from "./Gallery.svelte";
   import { galleryStart } from "../gallery-view.js";
   // ExhibitView is imported LAZILY in the exhibit-route block below — its subtree (Reader/NarrativeReader →
-  // @render/svelte → @render/mount) pulls OpenSeadragon + Annotorious (~1 MB), none of which the gallery
-  // landing needs. Static-importing it here forced that chunk onto the highest-traffic page.
+  // @render/svelte → @render/mount/read) pulls OpenSeadragon, which the gallery landing does not need.
+  // Static-importing it here forced that chunk onto the highest-traffic page.
   import Status from "@render/svelte/Status.svelte";
   import { EXHIBIT_FAILED, OPENING_EXHIBIT, RELOAD } from "../status-copy.js";
   import EmptyHall from "./EmptyHall.svelte";
@@ -170,7 +170,7 @@
     activeSource = route.src;
     // The exhibit's code does not depend on the library, so it does not wait for it. The exhibit block
     // below imports it again, gets this same module, and is the one that tells the reader of a failure.
-    if (route.view === "exhibit") import("../exhibit-entry.js").catch(() => {});
+    if (route.view === "exhibit") import("./ExhibitView.svelte").catch(() => {});
     // Live source (Q-3): probe the same-origin Studio working store BEFORE the gallery load so an
     // authored exhibit appears with no publish step. Quiet no-op everywhere it can't apply.
     if (!activeSource) rememberOwnLibrary(await initLiveSource());
@@ -406,11 +406,11 @@
 {:else if phase === "error"}
   <Status error text={errorMsg} action={RELOAD} />
 {:else if route.view === "exhibit"}
-  <!-- Lazy ExhibitView: its subtree pulls OpenSeadragon + Annotorious (~1 MB), so it's fetched only on the
+  <!-- Lazy ExhibitView: its subtree pulls OpenSeadragon, so it's fetched only on the
        exhibit route, not the gallery landing. The {#key} sits inside :then so switching object/exhibit
        remounts the resolved component WITHOUT re-importing (the dynamic import resolves from cache).
        Canvas/OSD mount is browser-verify-owed. -->
-  {#await import("../exhibit-entry.js")}
+  {#await import("./ExhibitView.svelte")}
     <Status text={OPENING_EXHIBIT} />
   {:then { default: ExhibitView }}
     <!-- Thread the URL-level sub-region/time/section precision (route.ts parses xywh + t + sectionId) so it

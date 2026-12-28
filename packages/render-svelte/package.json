@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./Canvas.svelte": "./src/Canvas.svelte",
+    "./ReadCanvas.svelte": "./src/ReadCanvas.svelte",
     "./Status.svelte": "./src/Status.svelte",
     "./ResizeDivider.svelte": "./src/ResizeDivider.svelte"
   },

@@ -63,6 +63,13 @@ already-pure `render-core` selectors (`geometry/selector.ts`), reusing the in-re
   (`scripts/sync-dist.mjs`) to resync the root copy, and `pnpm sync-dist:check` to verify it before
   release — it diffs both trees and exits 1 on drift.
 
+- **Amendment (2026-12-27): the Viewer shows notes this way too.** A visitor never draws, so the Viewer now uses
+  the same read-only mount as the embed (`@render/mount/read`, through `@render/svelte/ReadCanvas.svelte`), and
+  Annotorious is in Studio only. The marks are one `<svg>` with one camera transform, not one OSD overlay per
+  mark. Measured in the Viewer with 300 notes: an overlay per mark needed twice the work of Annotorious in each
+  frame and showed frames of 50 ms; the one transform needs less than Annotorious and shows none. The builds of
+  the embed and of the Viewer both fail if a drawing package comes back.
+
 ## Capability contract (amendment 2026-07-25, Archie-f90d / Archie-52a9)
 
 The Decision above says "a thin shell over the SAME `@render/core` — one engine, not a fork", and it
@@ -111,7 +118,7 @@ missing — a bug by definition; no row may sit here).
 | narrative spine (ADR-0005) | `NarrativeReader.svelte` | `narrative.ts` (lazy, and only for an exhibit WITH sections) | ADAPT (sections + prose + stepper; no resize divider, no per-section note pane) | **MUST** | smoke — the exhibit opens on it (ADR-0016), section count matches the manifest's Ranges, prose renders, the stepper advances |
 | design language (V9/V31/V69) | `tokens.css` | the SAME file, read as text into the shadow root (`tokens.ts`) | PORT | **MUST** | smoke — a token's value in the shadow root compared against the canonical file fetched from the same tree |
 | deep zoom | OpenSeadragon | OpenSeadragon (lazy) | PORT | MUST | smoke, INDIRECTLY — a headless WebGL canvas is too flaky to assert on directly, so `canvasMounted` stays best-effort; but every region/halo/V55 assertion below only exists when it mounted, and the completeness check makes a missing assertion a failure. A canvas that never mounts fails by absence. |
-| region marks + selection | Annotorious → PixiJS WebGL | geometry-only DOM-SVG overlay (`read-overlay.ts`) | **DONE-differently** | MUST | smoke — a REAL driven mouse click on a region opens its note (V68); `eagerGzKB` for the weight claim |
+| region marks + selection | the same DOM-SVG layer (`read-overlay.ts`; until 2026-12-27 Annotorious → PixiJS WebGL) | DOM-SVG layer (`read-overlay.ts`) | PORT | MUST | smoke — a REAL driven mouse click on a region opens its note (V68); `eagerGzKB` for the weight claim |
 | note body | `NotePopup.svelte` | `note-card.ts` (text only) | ADAPT | MUST | smoke (the click assertion above asserts the card opens) |
 | AV playback | `MediaPlayer.svelte` | `av-player.ts` (lazy) | ADAPT | MUST | smoke — the drive opens the exhibit's audio object, then asserts a TIMED row travels the recording to its cue and opens it, and an UNCUED whole-recording row shows ITS OWN body without moving the playhead |
 | cite / share | `CitePanel.svelte`, `CiteCard` | `currentContentState()` — the codec, no UI | ADAPT | SHOULD | unit (`content-state.test.ts`) |
@@ -121,7 +128,7 @@ missing — a bug by definition; no row may sit here).
 | full-text search | `SearchOverlay.svelte` + minisearch | `reader-chrome.ts` `searchExhibit` + the pane's `.rc-find` filter (lazy) | **DONE-differently** — the weight objection dissolved rather than being paid. minisearch exists because the shell's finder is a library-scale browse surface; the embed already holds the exhibit's whole note tree in memory when the exhibit opens, so an exact substring scan over it needs NO index and NO dependency (`eagerGzKB` unmoved at 39.1, +0.7 KB lazy). It is a filter over the pane's existing note index rather than a modal over the canvas — no scrim, no second focus trap, and it never covers the image. Prefix/fuzzy deliberately not ported: an exact match is a promise the embed can keep | **MUST** | smoke — the hit count is compared against the notes carrying the query in the PUBLISHED tree (12 across 8 objects, where the open object held 2), EVERY hit is asserted to name its object, and a driven click on a hit elsewhere must land with the note CARD OPEN, not merely on the right object |
 | **layout: chrome docks OUT of the canvas** | `ViewerShell` topbar · `Reader`/`NarrativeReader` `.canvas-dock` + `.note-dock` · `ExhibitView` `.chrome-dock` | `element.ts` `.reader-dock` / `.reader-note` (`reader-chrome.ts` legend, `note-card.ts`) | PORT | **MUST** | smoke — every docked chrome element's box is measured against the canvas's box: zero intersection, AND `elementFromPoint` at the canvas centre is not a chrome node |
 | authoring / drawing | Studio | — | DROP-justified | — | the element is read-only by definition (ADR-0020 owns the round-trip) |
-| `@annotorious/openseadragon` + `@annotorious/plugin-tools` + PixiJS | Studio and the shell | — | DROP-justified — ~194 KB gz and the `script-src 'unsafe-eval'` grant, for an edit capability a read-only embed does not have | — | `eagerGzKB` in `build.mjs --check` (metafile), **and** smoke (wire): every `/dist/*.js` fetched before the first object open is read, scanned for OpenSeadragon **and PixiJS and Annotorious** — the row names all three, and a PixiJS-only leak contains no `openseadragon` string at all — and its byte total held under a ceiling |
+| `@annotorious/openseadragon` + `@annotorious/plugin-tools` + PixiJS | Studio only (the shell also, until 2026-12-27) | — | DROP-justified — ~194 KB gz and the `script-src 'unsafe-eval'` grant, for an edit capability a read-only embed does not have | — | `eagerGzKB` in `build.mjs --check` (metafile), **and** smoke (wire): every `/dist/*.js` fetched before the first object open is read, scanned for OpenSeadragon **and PixiJS and Annotorious** — the row names all three, and a PixiJS-only leak contains no `openseadragon` string at all — and its byte total held under a ceiling |
 
 ### The layout row, in full (amendment 2026-07-26, human ruling)
 

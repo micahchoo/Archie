@@ -8,7 +8,7 @@ import NarrativeReader from "./NarrativeReader.svelte";
 import { all, click, hide, one, show } from "./mounted.js";
 
 vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
-vi.mock("@render/svelte/Canvas.svelte", () => ({ default: () => ({}) }));
+vi.mock("@render/svelte/ReadCanvas.svelte", () => ({ default: () => ({}) }));
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 afterEach(hide);
@@ -20,7 +20,6 @@ const narrative = () => show(NarrativeReader, {
   slug: "x",
   objects: [object("o1", "f1r — Herbal"), object("o2", "The foldout")],
   sections: [section("s1", "Herbal", "o1"), section("s2", "Astronomy", "o2")],
-  canvasIdOf: (id: string) => id,
   annotationsOf: () => [],
   readingCountOf: () => () => 0,
 });

@@ -21,7 +21,7 @@ export {
 // keeps the public API byte-identical to callers (it was already async) while deferring that weight.
 export { isRemoteSource, OfflineRemoteBlockedError, type OpenObjectOptions } from "./reader-guards.js";
 
-import type { ReadOnlyMountSurface } from "@render/mount";
+import type { ReadSurface } from "@render/mount/read";
 import type { OpenObjectOptions } from "./reader-guards.js";
 
 /**
@@ -40,7 +40,7 @@ import type { OpenObjectOptions } from "./reader-guards.js";
 export async function openObject(
   container: HTMLElement,
   opts: OpenObjectOptions,
-): Promise<ReadOnlyMountSurface> {
+): Promise<ReadSurface> {
   const { openObject: open } = await import("./reader.js");
   return open(container, opts);
 }

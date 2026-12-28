@@ -6,23 +6,14 @@ import { CANVAS, FRAME, HALO, aHaloNote, aWholeObjectNote, boxOf, goOffline, ope
 // These run on `screenshots`, whose images are local (see offline.ts);
 // `canvas-offline.spec.ts` asserts that premise.
 //
-// The embed's OTHER renderer (the DOM-overlay `read-mount`, not the viewer's Annotorious/WebGL
-// `createMount`) is still covered by `recipes/smoke.mjs` against the built bundle. Both are needed:
-// they are different code paths that fail differently, which is the V45 finding.
+// The embed draws with the same code, and `recipes/smoke.mjs` drives it in the built bundle. What a mark does
+// as a control (stacked marks, a drag, a finger, the keyboard) is in read-canvas.spec.ts.
 
 test.describe("the selection ring means something (V43)", () => {
   test("a note is ringed, gives its height back when dismissed, and a REAL mouse click on its mark opens it again", async ({ page, baseURL }) => {
     // The hit test, driven with a real pointer. Keyboard Enter and a synthetic
     // `el.dispatchEvent(new MouseEvent("click"))` BOTH succeed against code where a real mouse click
     // does nothing (.claude/rules/osd-overlay-wrapper.md's table) — so neither is written here.
-    //
-    // ALREADY INVESTIGATED, DON'T REDO IT: making the GL canvas `pointer-events: none` does NOT break
-    // this test, and that is correct rather than a hole. Measured — with the canvas verifiably out of
-    // the hit stack (`elementFromPoint` became `DIV.openseadragon-canvas`), a real click still opened
-    // the right note, because Annotorious binds to an ANCESTOR and hit-tests in its own geometry
-    // model, so that element's `pointer-events` is inert on this renderer. A change with no
-    // user-visible effect failing to turn a test red is the test behaving. The click path IS gated:
-    // cutting the canvas→app selection seam turns this red, and it is position-sensitive.
     //
     // THE PIXEL IS RE-DERIVED AFTER THE DISMISSAL, and that is the whole of the 2026-07-26 change.
     // This used to measure the halo, press Escape, and click the REMEMBERED pixel, on the premise that

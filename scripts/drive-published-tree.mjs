@@ -133,7 +133,7 @@ async function main() {
     let regions = 0;
     if (canvas) {
       await page.waitForTimeout(1000);
-      regions = await page.evaluate(q('svg[id^="archie-region-"]'));
+      regions = await page.evaluate(q('[id^="archie-region-"]'));
     }
     console.log(`\nannotation FINDING — ${regions} region overlay(s) on this object. A click assertion needs a non-empty subject; with 0 published heads there is nothing to click and a "pass" here would measure nothing.`);
 

@@ -1,260 +1,55 @@
 <script lang="ts">
-  // Thin Svelte 5 shell over @render/mount (ADR-0002 / Q-2). Binding/edit LOGIC lives in
-  // createCanvasController + createDotLayer + the @render/core AnnotationSession (all headless-
-  // tested); this component only wires the surface to $state, drawing props, and lifecycle
-  // callbacks.
-  // NOT in the tsc/test gate (real OSD render = browser verification).
-  import { onMount, onDestroy, tick } from "svelte";
-  import { createMount, rectCenter, type ZoomBand, type ScreenRect, type MountSurface, type DrawTool, type MarkerStyle, type FrameOverlay, type NativeFetch } from "@render/mount";
-  import { dotsVisibleForBand, type W3CAnnotation, type TileSourceDescriptor } from "@render/core";
-  import Status from "./Status.svelte";
-  import { createCanvasController, createDotLayer, type CanvasController, type DotLayer } from "./controller.js";
+  // The canvas an author draws on (Studio): CanvasView over the Annotorious mount, plus what drawing needs.
+  // Everything else is a prop of CanvasView and passes through.
+  import { tick, type ComponentProps } from "svelte";
+  import { createMount, type DrawTool, type MountSurface, type NativeFetch } from "@render/mount";
+  import type { W3CAnnotation } from "@render/core";
+  import CanvasView from "./CanvasView.svelte";
 
   let {
-    zoomOnSelect = false,
-    locator = false,
-    source,
-    tileSource,
-    canvasId,
-    annotations = [],
     selected = $bindable<string | null>(null),
-    focus = null,
+    canvasId,
     tool = "rectangle",
     drawing = false,
     oncreate,
     onupdate,
     ondelete,
-    rectIds,
-    onmarkerrects,
-    styleOf,
-    frame,
-    onzoom,
-    onfail,
-    dots,
     nativeFetch,
-  }: {
-    /** Reader UX: clicking a marker on the canvas zooms to it (controller option). */
-    zoomOnSelect?: boolean;
-    /** Worklist 1.1: show the locator mini-map (OSD navigator) — viewport-within-image. */
-    locator?: boolean;
-    source: string;
-    /** A structured tile-source descriptor (geo-annotation extension) — when set, mounts a slippy-map
-     *  basemap surface instead of the `source` image/IIIF string. Annotations still target `canvasId`. */
-    tileSource?: TileSourceDescriptor;
+    ...view
+  }: Omit<ComponentProps<typeof CanvasView>, "mount" | "keepView"> & {
+    /** The canvas IRI that a new note targets. */
     canvasId?: string;
-    annotations?: W3CAnnotation[];
-    selected?: string | null;
-    /** A region fragment to fit the viewport to, independent of selection — a narrative Section's camera
-     *  target (ADR-0005). `xywh=...` fits the region; `t=...` no-ops on this spatial canvas. */
-    focus?: string | null;
     tool?: DrawTool;
     drawing?: boolean;
     oncreate?: (a: W3CAnnotation) => void;
     onupdate?: (a: W3CAnnotation) => void;
     ondelete?: (id: string) => void;
-    /** Worklist 2.1 (marginalia): which markers to stream rects for (usually every listed note). */
-    rectIds?: string[];
-    /** Batched rect stream — ALL `rectIds` rects per viewport frame (rAF-throttled), the
-     *  marginalia rail's input. Unresolvable ids map to null. */
-    onmarkerrects?: (rects: Record<string, { left: number; top: number; right: number; bottom: number } | null>) => void;
-    /** Per-marker style by annotation id — colours a marker by its Reading (ADR-0007). Undefined = default. */
-    styleOf?: (id: string) => MarkerStyle | undefined;
-    /** A canvas-wide coverage border framing the whole object (7e1f). null clears; undefined = leave as-is. */
-    frame?: FrameOverlay | null;
-    /** Live zoom-magnitude readout (Archie-93fd scale cue) — fired once the surface is ready and again
-     *  on every viewport change, with the SAME raw ratio (current zoom / home zoom) that zoomBand
-     *  (@render/core) bands.
-     *  The host formats it with `formatZoomRatio` (@render/mount) and renders its own chrome — this
-     *  component stays free of app-specific chrome placement (studio's a9fc "nothing floats over the
-     *  artefact" vs. the viewer's canvas-corner overlays are contradictory idioms; see App.svelte /
-     *  Reader.svelte for where each surface actually renders the cue). */
-    onzoom?: (ratio: number) => void;
-    /** The media could not be opened. The canvas says so itself; this is for a host that waits for it. */
-    onfail?: () => void;
-    /** LOD reading aid (Archie-c1d9): a location dot per note. At the FAR band a small dot is drawn at
-     *  each marker's on-screen centre (a region outline is near-invisible at fit-width); the dots hide in
-     *  mid/near where the real marks carry the signal. The SAME set is plotted inside the OSD navigator
-     *  (locator) as note-position dots. `colour` = the note's Reading hue; `label` = its accessible name
-     *  (the note's prose snippet). Undefined/empty = no dot layer. Clicking a dot selects (bind:selected). */
-    dots?: { id: string; colour: string; label: string }[];
-    /** Desktop-only (Tauri) native-fetch escape hatch, threaded to the mount so a remote image / IIIF
-     *  info.json opens on CORS-restricted / redirecting hosts. The studio passes it only when isTauri();
-     *  the web viewer never sets it, so behavior there is byte-identical (see @render/mount NativeFetch). */
+    /** Desktop-only (Tauri) native-fetch escape hatch, so a remote image / IIIF info.json opens on
+     *  CORS-restricted / redirecting hosts. The studio passes it only when isTauri() (see @render/mount NativeFetch). */
     nativeFetch?: NativeFetch;
   } = $props();
 
-  // Batched stream for the marginalia column (worklist 2.1) — rAF-throttled so a pan emits at most
-  // one batched read per frame regardless of how often OSD fires update-viewport.
-  let rectsRaf = 0;
-  function emitRects() {
-    if (!surface || !onmarkerrects || !rectIds || rectsRaf) return;
-    rectsRaf = requestAnimationFrame(() => {
-      rectsRaf = 0;
-      if (surface && onmarkerrects && rectIds) onmarkerrects(surface.markerScreenRects(rectIds));
-    });
-  }
-  // Scale cue (Archie-93fd) — OSD re-derives the ratio itself (getZoomRatio), so this just re-reads,
-  // same shape as emitRects. Not rAF-throttled: it's a single division, and the host only ever renders
-  // the ROUNDED text (formatZoomRatio), so an extra call between two identical-looking frames is free.
-  function emitZoom() {
-    if (surface && onzoom) onzoom(surface.getZoomRatio());
-  }
-
-  // Far-band dots (Archie-c1d9): createDotLayer (controller.ts) solves them; only the rendered $state lives here.
-  //
-  // These dots ARE the marker-level a11y contract now (Archie-3e12): each is a real, positioned,
-  // clickable <button> carrying the note's aria-label (its prose snippet) but tabindex="-1" — OUT of
-  // the tab order. Annotorious 3 paints marks to WebGL, so a mark has no node of its own to label. The
-  // INDEX (note cards / section beats) remains the PRIMARY keyboard surface — dots are a mouse
-  // hit-target + a screen-reader label at fit-width, not a tab maze through off-screen marks.
-  let dotBand = $state<ZoomBand>("far");
-  let dotRects = $state<Record<string, ScreenRect | null>>({});
-  let dotLayer: DotLayer | undefined;
-  let offDots: (() => void) | undefined;
-  // Navigator note-dots (Archie-c1d9): plotted inside the OSD navigator by the mount (setNavigatorDots),
-  // which owns that DOM. Only the id+colour cross the seam; the mount resolves each note's image-space
-  // position and maps it into navigator px. No-op when the locator is off.
-  function syncNavDots() {
-    if (surface) surface.setNavigatorDots(dots && locator ? dots.map((d) => ({ id: d.id, colour: d.colour })) : []);
-  }
-
-  let el: HTMLDivElement;
   let surface: MountSurface | undefined;
-  let controller: CanvasController | undefined;
   let drawn = false; // the host selects the mark that the author has just drawn: the view must not move under the hand
-  let offViewport: (() => void) | undefined; // unsubscribe from OSD pan/zoom (marginalia rects, zoom cue, dots)
-  // Set in onDestroy. The mount is async, so a {#key canvasId} remount can unmount THIS instance before
-  // createMount resolves — at which point `controller` (the normal teardown, controller.destroy() →
-  // surface.destroy()) is still undefined, so onDestroy's controller?.destroy() no-ops and the
-  // eventually-resolved surface (its OSD viewer AND any native-fetched image blob) would orphan. The
-  // onMount continuation checks this flag and tears the surface down itself.
-  let destroyed = false;
-  let status = $state<"loading" | "ready" | "error">("loading");
-  const what = $derived(tileSource ? "map" : "image");
 
-  onMount(open);
-  async function open() {
-    status = "loading";
-    try {
-      surface = await createMount(el, { source, ...(tileSource ? { tileSource } : {}), ...(canvasId ? { canvasId } : {}), ...(locator ? { locator } : {}), ...(nativeFetch ? { nativeFetch } : {}) });
-      if (destroyed) { surface.destroy(); surface = undefined; return; } // unmounted mid-mount (remount race) — tear down here; onDestroy's controller was still undefined
-      surface.setAnnotations(annotations);
-      if (styleOf) surface.setStyle(styleOf);
-      if (frame !== undefined) surface.setFrame(frame);
-      if (oncreate) surface.onCreate((a) => {
-        drawn = true;
-        oncreate(a);
-        void tick().then(() => { drawn = false; });
-      });
-      if (onupdate) surface.onUpdate(onupdate);
-      if (ondelete) surface.onDelete(ondelete);
-      controller = createCanvasController(surface, { zoomOnSurfaceSelect: zoomOnSelect });
-      controller.onSelectChange((id) => {
-        selected = id;
-      });
-      // Far-band dot solver: solved frames (band + rects) flow into the template's $state.
-      dotLayer = createDotLayer(surface, () => dots);
-      offDots = dotLayer.onSolve(({ band, rects }) => { dotBand = band; dotRects = rects; });
-      if (selected !== null) controller.select(selected);
-      // Apply the CURRENT drawing state now that surface exists — the $effects below only
-      // re-run on tool/drawing CHANGES, so a state set during the async mount gap would be lost.
-      surface.setDrawingTool(tool);
-      surface.setDrawingEnabled(drawing);
-      // Same mount-gap catch-up for the focus region (a narrative Section.start, ADR-0005): the focus
-      // $effect below only fires on focus CHANGES, but a REMOUNT (switching objects via {#key canvasId}) sets
-      // `focus` BEFORE this async mount resolves — surface was undefined when the effect first ran, and it
-      // is not reactive, so it never re-fires. Fit it once here, or a cross-object navigate (studio's
-      // narrative card → another object, and the viewer's cross-object section) never frames its region.
-      if (focus) surface.fitRegion(focus);
-      // Re-read everything that depends on the viewport as it moves: marginalia rects, zoom cue, far-band dots.
-      offViewport = surface.onViewportChange(() => { emitRects(); emitZoom(); dotLayer?.requestSolve(); });
-      emitRects();
-      emitZoom();
-      syncNavDots();
-      dotLayer.requestSolve();
-      status = "ready";
-    } catch (e) {
-      console.error("Archie: the canvas could not open —", e);
-      status = "error";
-      onfail?.();
-    }
-  }
+  const mount: ComponentProps<typeof CanvasView>["mount"] = async (el, opts) => {
+    surface = await createMount(el, { ...opts, ...(canvasId ? { canvasId } : {}), ...(nativeFetch ? { nativeFetch } : {}) });
+    if (oncreate) surface.onCreate((a) => {
+      drawn = true;
+      oncreate(a);
+      void tick().then(() => { drawn = false; });
+    });
+    if (onupdate) surface.onUpdate(onupdate);
+    if (ondelete) surface.onDelete(ondelete);
+    // The effects below run on CHANGES only: a state set while the image was opening would be lost.
+    surface.setDrawingTool(tool);
+    surface.setDrawingEnabled(drawing);
+    return surface;
+  };
 
-  // Read the reactive props FIRST, before any `surface?.`/`if (surface)` guard — otherwise the
-  // optional-chain short-circuits on the (async) initially-undefined surface and the effect never
-  // subscribes to the prop, so it never re-runs when the prop changes (Svelte 5 dep-tracking gotcha).
-  $effect(() => { const a = annotations; if (surface) { surface.setAnnotations(a); } });
-  $effect(() => { void rectIds; void annotations; if (surface) emitRects(); });
-  // Far-band dots ride the marker rect stream; re-solve when the dot set or annotations change.
-  $effect(() => { void dots; void annotations; if (surface) dotLayer?.requestSolve(); });
-  // Navigator note-dots: re-sync when the dot set (or locator) changes — the mount reconciles the DOM.
-  $effect(() => { void dots; void locator; if (surface) syncNavDots(); });
-  $effect(() => { const sf = styleOf; if (surface) surface.setStyle(sf); });
-  // Coverage border (7e1f) — read `frame` first (dep-tracking gotcha); undefined = leave as-is, null clears.
-  $effect(() => { const fr = frame; if (surface && fr !== undefined) surface.setFrame(fr); });
-  $effect(() => { const t = tool; if (surface) surface.setDrawingTool(t); });
-  $effect(() => { const d = drawing; if (surface) surface.setDrawingEnabled(d); });
-  $effect(() => { const s = selected; if (controller && s !== controller.selected) controller.select(s, { fit: !drawn }); });
-  // A Section's camera target (not an annotation) → fit the region. Read `focus` first (dep-tracking gotcha).
-  $effect(() => { const f = focus; if (f && surface) surface.fitRegion(f); });
-
-  onDestroy(() => { destroyed = true; if (rectsRaf) cancelAnimationFrame(rectsRaf); offDots?.(); dotLayer?.destroy(); offViewport?.(); controller?.destroy(); });
+  // Read the prop first: `surface` is not reactive (see CanvasView).
+  $effect(() => { const t = tool; surface?.setDrawingTool(t); });
+  $effect(() => { const d = drawing; surface?.setDrawingEnabled(d); });
 </script>
 
-<div class="archie-canvas-wrap">
-  <div bind:this={el} class="archie-canvas"></div>
-  <!-- LOD far-band dots (Archie-c1d9): a location dot per note at fit-width, hidden in mid/near.
-       Each dot is position:fixed at the marker's viewport-space centre (from
-       markerScreenRects), so there is NO covering layer to intercept
-       pointer events between dots. Real, clickable, aria-labelled buttons — the marker-level a11y home. -->
-  {#if dots && dots.length > 0 && status === "ready" && dotsVisibleForBand(dotBand)}
-    {#each dots as d (d.id)}
-      {@const r = dotRects[d.id]}
-      {#if r}
-        {@const c = rectCenter(r)}
-        <button
-          type="button"
-          class="marker-dot"
-          style={`left:${c.x}px;top:${c.y}px;--dot-colour:${d.colour}`}
-          aria-label={d.label}
-          tabindex="-1"
-          onclick={() => (selected = d.id)}
-        ></button>
-      {/if}
-    {/each}
-  {/if}
-  {#if status !== "ready"}
-    <div class="overlay">
-      {#if status === "loading"}
-        <Status text={`Loading the ${what}…`} />
-      {:else}
-        <Status error text={`This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`} action={{ label: "Try again", run: open }} />
-      {/if}
-    </div>
-  {/if}
-</div>
-
-<style>
-  .archie-canvas-wrap { position: relative; width: 100%; height: 100%; }
-  .archie-canvas { width: 100%; height: 100%; }
-  /* LOD far-band dot (Archie-c1d9): a small, quiet location mark — filled with the note's Reading hue,
-     a hairline ring for contrast on any tile, centred on its marker. Fixed-positioned (viewport coords
-     from markerScreenRects); only the dot itself is a pointer target (no covering layer). No label. */
-  .marker-dot {
-    position: fixed;
-    width: 9px; height: 9px; padding: 0;
-    transform: translate(-50%, -50%);
-    border-radius: 50%;
-    background: var(--dot-colour, #3a8c5d);
-    border: 1px solid rgba(0, 0, 0, 0.55);
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
-    cursor: pointer;
-    z-index: 35; /* above canvas overlays (25/30), below the studio modal scrim band (40) — review nit */
-    opacity: 0.9;
-    transition: transform 120ms ease, opacity 120ms ease;
-  }
-  .marker-dot:hover { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
-  .marker-dot:focus-visible { outline: 2px solid var(--accent, #d98a2b); outline-offset: 2px; }
-  @media (prefers-reduced-motion: reduce) { .marker-dot { transition: none; } }
-  .overlay { position: absolute; inset: 0; }
-</style>
+<CanvasView {...view} {mount} keepView={() => drawn} bind:selected />

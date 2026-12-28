@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { createCanvasController, createDotLayer, type DotLayerSolved } from "./controller.js";
-import type { MountSurface, ScreenRect, SelectionId } from "@render/mount";
+import type { ReadSurface, ScreenRect, SelectionId } from "@render/mount/read";
 
 // The adapter's binding LOGIC (the spike module-1 inversion), as plain TS so it is testable
-// with a mock MountSurface — no real OSD. Canvas.svelte is a thin reactive shell over this.
+// with a mock ReadSurface — no real OSD. CanvasView.svelte is a thin reactive shell over this.
 
 function mockSurface() {
   let emit: (id: SelectionId | null) => void = () => {};
@@ -11,7 +11,7 @@ function mockSurface() {
   const fitBounds = vi.fn<(id: SelectionId) => void>();
   const destroy = vi.fn();
   const noop = (): (() => void) => () => {};
-  const surface: MountSurface = {
+  const surface: ReadSurface = {
     setAnnotations: vi.fn(),
     setStyle: vi.fn(),
     setSelected,
@@ -19,8 +19,6 @@ function mockSurface() {
     fitRegion: vi.fn(),
     setFrame: vi.fn(),
     setNavigatorDots: vi.fn(),
-    setDrawingEnabled: vi.fn(),
-    setDrawingTool: vi.fn(),
     markerScreenRects: vi.fn(() => ({})),
     onViewportChange: noop,
     getZoomRatio: vi.fn(() => 1),
@@ -31,9 +29,6 @@ function mockSurface() {
         emit = () => {};
       };
     },
-    onCreate: noop,
-    onUpdate: noop,
-    onDelete: noop,
   };
   return { surface, setSelected, fitBounds, destroy, userSelects: (id: SelectionId | null) => emit(id) };
 }
@@ -118,7 +113,7 @@ describe("zoomOnSurfaceSelect (reader UX) — a marker click zooms, without the 
 });
 
 describe("createDotLayer — the far-band dot solver (Archie-c1d9), headless", () => {
-  // The layer solves against the SAME MountSurface seam (getZoomRatio + markerScreenRects) with an
+  // The layer solves against the SAME ReadSurface seam (getZoomRatio + markerScreenRects) with an
   // injected frame scheduler, so the rAF throttle is unit-testable without requestAnimationFrame.
   // zoomBand thresholds (render-core): ≤1.25 = far, ≤4 = mid, beyond = near.
   const RECT: ScreenRect = { left: 1, top: 2, right: 9, bottom: 8 };

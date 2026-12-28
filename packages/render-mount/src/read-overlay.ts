@@ -1,236 +1,326 @@
-// ReadOnlyOverlay — a DOM-SVG annotation overlay layer (ADR-0019: read-only, no Annotorious/PixiJS,
-// no unsafe-eval). Per-annotation region shapes drawn with `document.createElementNS` + `setAttribute`
-// ONLY — NEVER `innerHTML`/`DOMParser` (ADR-0019 §Consequences security bullet; the standing §5.2
-// assertion). Donor: frame-overlay.ts (the `*ViewerLike` minimal surface, the createElementNS rect
-// build, `viewer.addOverlay({element,location})`, closure-held elements, the `addOnceHandler("open")`
-// queue). Phase 0 generalized frame-overlay's ONE whole-object border to PER-annotation region shapes.
+// ReadOnlyOverlay — the marks of the read-only mount, as DOM SVG (ADR-0019: no Annotorious/PixiJS, no
+// unsafe-eval). Built with `document.createElementNS` + `setAttribute` ONLY — NEVER `innerHTML`/`DOMParser`
+// (ADR-0019 §Consequences security bullet; the standing §5.2 assertion).
 //
-// A CONTENT BUILDER over overlay-core.ts (which owns the draw lifecycle): shape → SVG children + the
-// region set's roving-tabindex keyboard wiring. `styleFor` styles each shape inside the builder, at
-// draw time, so a draw queued until `open` styles the same as a sync one. Without it: transparent
-// fill, `stroke="currentColor"`, width 1.5, no opacity attributes.
+// ONE <svg> over the canvas holds every mark, in one <g> whose transform is the camera. A camera frame then
+// writes one attribute, whatever the number of notes. One OSD overlay per mark made OSD write four style
+// properties per mark per frame, and the browser lay all of them out again: at 300 notes that was twice the
+// work of the drawing engine it replaces, with frames of 50 ms.
 //
-// Geometry is pure (render-core/geometry/selector.ts): parseFragmentXYWH / parsePolygonPoints /
-// polygonBBox / selectorOf — selector VALUES reach the parsers ONLY (they extract numbers), so the raw
-// SvgSelector string never touches the DOM as markup. The v1-shape vocab gate (rect+polygon only,
-// `isV1Shape`) is applied by `overlayShapeFor` (overlay-shape.ts): a non-rect/polygon selector → null.
+// Geometry is pure (render-core/geometry/selector.ts): selector VALUES reach the parsers ONLY (they extract
+// numbers), so the raw SvgSelector string never touches the DOM as markup. The v1-shape vocab gate
+// (rect+polygon only) is applied by `overlayShapeFor` (overlay-shape.ts): anything else → null.
 
-import { createOverlayLayer, makeClickable, overlayBBox, shapeElement, capLabel, NS, type OverlayViewerLike } from "./overlay-core.js";
+import { overlayBBox, shapeElement, capLabel, isFocusVisible, NS } from "./overlay-core.js";
 import { overlayShapeFor, type OverlayShape } from "./overlay-shape.js";
+import type { MarkerStyle } from "./surface.js";
 import {
+  commentOfAnnotation,
   selectorOf,
-  type Box,
-  type W3CAnnotation,
+  stripMarkdown,
   type AnnotationLike,
+  type Box,
+  type Point,
+  type W3CAnnotation,
 } from "@render/core";
 
-/** Arrow/Home/End → a step within the roving region set (V45). Both axes move, because the regions
- *  are scattered over an image rather than laid out in a line — a reader pressing Down on a picture
- *  means "the next one", and guessing at spatial order would be worse than honest sequence order. */
+/** Arrow keys → a step within the roving mark set (V45). Both axes move, because the marks are scattered over
+ *  an image rather than laid out in a line — a reader pressing Down on a picture means "the next one", and
+ *  guessing at spatial order would be worse than honest sequence order. */
 const ROVE_KEYS: Record<string, number | undefined> = {
   ArrowRight: 1, ArrowDown: 1,
   ArrowLeft: -1, ArrowUp: -1,
 };
 
-/** A label source for a shape's accessible name (P0-6) — id in, human label out. No DOM read. */
-export type LabelFor = (annotationId: string) => string;
+/** Per-annotation style: annotation id + the annotation itself (per-note emphasis lives there) → the mark's
+ *  style, or undefined for the default look. */
+export type StyleFor = (annotationId: string, annotation: W3CAnnotation) => MarkerStyle | undefined;
 
-/** Concrete per-annotation SVG style numbers, applied at draw time (setAttribute-only, ADR-0019).
- *  The caller decides the grammar (the embed derives these from render-core's readingMarkerStyle via
- *  `readingMarkerStyle(colour, emphasisOf(annotation))`); this module only applies what it is given. */
-export interface OverlayShapeStyle {
-  /** The mark's hue — lands on the shape svg's `color` so the geometry's `stroke="currentColor"`
-   *  and any future descendant (the halo) inherit it. */
-  stroke: string;
-  fill: string;
-  fillOpacity: string;
-  strokeOpacity: string;
-  strokeWidth: string;
+/** The picture under the marks: where its pixels are on screen, and what a pointer does on it. */
+export interface OverlayView {
+  /** The element that shows the picture. The marks go into it, so a drag or a wheel on a mark reaches it too. */
+  element: HTMLElement;
+  /** An image pixel's place in `element`, now. */
+  toScreen(x: number, y: number): Point;
+  /** Called in each frame in which the picture was drawn. */
+  onChange(cb: () => void): void;
+  /** Called for a press and release in one place, in `element` px. `slack` = how far off a finger or a mouse may be. */
+  onTap(cb: (at: Point, slack: number) => void): void;
 }
 
-/** The per-annotation style channel (Phase 7): annotation id + the annotation itself (per-note
- *  emphasis lives there) → concrete SVG style numbers, or undefined for the overlay's default
- *  styling. Applied inside the builder at draw time — a drawn shape is styled in the SAME pass it is
- *  created, so there is no second pass to forget, pair by DOM order, or retry after a deferred draw.
- *
- *  THE LOUD CONTRACT survives here: a record the overlay cannot style is a record with no v1 region
- *  geometry, which setAnnotations skips with a LOUD warn (below). */
-export type StyleFor = (annotationId: string, annotation: W3CAnnotation) => OverlayShapeStyle | undefined;
-
 export interface ReadOnlyOverlayController {
-  /** Replace the rendered region shapes with those of `annotations` (degenerate → skipped LOUDLY). */
+  /** Replace the drawn marks with those of `annotations` (degenerate → skipped LOUDLY). A mark that stays keeps
+   *  its element, and so the keyboard focus. */
   setAnnotations(annotations: W3CAnnotation[]): void;
-  /** Subscribe to user selection: a shape click, Enter or Space, always with that shape's id. Returns unsubscribe. */
+  /** Style the marks, those drawn now and later. Undefined → the default look. */
+  setStyle(styleFor: StyleFor | undefined): void;
+  /** Subscribe to user selection: a tap, Enter or Space. Null = a tap beside every mark. Returns unsubscribe. */
   onSelect(cb: (id: string | null) => void): () => void;
-  /** Remove all drawn shapes. */
+  /** Remove all drawn marks. */
   clear(): void;
 }
 
 export interface ReadOnlyOverlayOptions {
-  /** Accessible-name source for a shape (P0-6). Falls back to `"annotation <id>"` when absent. */
-  labelFor?: LabelFor;
-  /** Per-annotation style resolver (Phase 7 — the reading-marks post-pass seam). Absent → today's
-   *  identical default styling. See StyleFor for the draw-time contract. */
+  /** The style of the marks from the first draw on. See `setStyle`. */
   styleFor?: StyleFor;
   /** The arrow keys moved the focus to this mark. The focus itself scrolls nothing (see `rove`), so the
    *  caller, who owns the camera, brings a mark that is outside the picture's frame into it. */
-  onRove?: (annotationId: string, mark: SVGSVGElement) => void;
+  onRove?: (annotationId: string, mark: SVGElement) => void;
 }
 
 /**
- * Create a read-only DOM-SVG overlay bound to an OSD-like `viewer`. State (the roving
- * set, the subscribers) lives in this closure — ONE writer. `setAnnotations` clears prior
- * shapes, then per annotation: `selectorOf` → `overlayShapeFor`; null is skipped with a LOUD warn
- * (mirroring mount.ts, so a legacy degenerate record diverges visibly, never silently). The draw
- * lifecycle itself is the core's (overlay-core.ts).
+ * A mark's accessible name (Archie-9413): the FIRST line of the note whose PLAIN text is non-empty, so a mark
+ * announces a human name. "First non-empty AFTER stripping" matters: a note that OPENS with a markdown-only
+ * line (an image, say) still announces its real text below. NEVER from selector values. A note with no plain
+ * text falls back to its id.
  */
-export function createReadOnlyOverlay(
-  viewer: OverlayViewerLike,
-  options: ReadOnlyOverlayOptions = {},
-): ReadOnlyOverlayController {
-  const labelFor = options.labelFor;
+export function markLabel(annotation: W3CAnnotation): string {
+  for (const line of commentOfAnnotation(annotation).split("\n")) {
+    const label = stripMarkdown(line);
+    if (label.length > 0) return capLabel(label);
+  }
+  return capLabel(`annotation ${String((annotation as AnnotationLike).id ?? "")}`);
+}
+
+/** Twice the signed area of a polygon, from its corners. */
+const doubleArea = (points: readonly Point[]): number =>
+  points.reduce((sum, p, i) => {
+    const q = points[(i + 1) % points.length]!;
+    return sum + p.x * q.y - q.x * p.y;
+  }, 0);
+
+/** True when `at` is inside the shape, or closer to it than `slack` (all in image pixels). */
+export function shapeContains(shape: OverlayShape, at: Point, slack: number): boolean {
+  const box = overlayBBox(shape);
+  if (at.x < box.x - slack || at.x > box.x + box.w + slack || at.y < box.y - slack || at.y > box.y + box.h + slack) return false;
+  if (shape.kind === "rect") return true;
+  let inside = false;
+  for (let i = 0; i < shape.points.length; i++) {
+    const p = shape.points[i]!, q = shape.points[(i + 1) % shape.points.length]!;
+    if (p.y > at.y !== q.y > at.y && at.x < ((q.x - p.x) * (at.y - p.y)) / (q.y - p.y) + p.x) inside = !inside;
+    const dx = q.x - p.x, dy = q.y - p.y;
+    const t = Math.min(1, Math.max(0, ((at.x - p.x) * dx + (at.y - p.y) * dy) / (dx * dx + dy * dy || 1)));
+    if (Math.hypot(at.x - p.x - t * dx, at.y - p.y - t * dy) <= slack) return true;
+  }
+  return inside;
+}
+
+interface Mark {
+  key: string;
+  id: string;
+  annotation: W3CAnnotation;
+  shape: OverlayShape;
+  box: Box;
+  area: number;
+  el: SVGElement;
+  style: MarkerStyle | undefined;
+}
+
+const STROKE_WIDTH = 1.5;
+
+/**
+ * Create the marks layer over `view`. State (the marks, the subscribers) lives in this closure — ONE writer.
+ */
+export function createReadOnlyOverlay(view: OverlayView, options: ReadOnlyOverlayOptions = {}): ReadOnlyOverlayController {
+  let styleFor = options.styleFor;
   let seq = 0;
+  let marks: Mark[] = []; // in the order of the notes: "next" means the next note as authored
+  let focused: Mark | undefined;
   const selectSubs = new Set<(id: string | null) => void>();
-  // The roving set, in draw order — insertion-ordered because Map is, so "next" means the next
-  // region as authored rather than the next one in DOM paint order.
-  const tabbable = new Map<SVGSVGElement, string>();
-
-  /** Move focus by `step` within the roving set, wrapping, and hand the tab stop to the new element. */
-  const rove = (from: SVGSVGElement, step: number): void => {
-    const els = [...tabbable.keys()];
-    if (els.length < 2) return;
-    const i = els.indexOf(from);
-    if (i < 0) return;
-    const next = els[(i + step + els.length) % els.length]!;
-    for (const el of els) el.setAttribute("tabindex", el === next ? "0" : "-1");
-    // A plain focus() scrolls every ancestor to show the mark: the page that holds the embed, and OSD's own
-    // clipped box, which then stays shifted against its camera.
-    next.focus({ preventScroll: true });
-    options.onRove?.(tabbable.get(next)!, next);
-  };
-
   const emitSelect = (id: string | null): void => {
     for (const cb of selectSubs) cb(id);
   };
 
-  // The draw input carries the ANNOTATION (not just its id + shape) so the style resolver can read
-  // per-note emphasis — the id alone cannot express it.
-  const layer = createOverlayLayer<{ id: string; shape: OverlayShape; annotation: W3CAnnotation }>(viewer, {
-    id: "archie-region", // every builder sets a unique `archie-region-<n>` id; this is the fallback
-    focusable: true,
-    shapeOf: (input) => input.shape,
-    a11y: {
-      role: "button",
-      label: (input) => capLabel(labelFor ? labelFor(input.id) : `annotation ${input.id}`),
-    },
-    build: (input) => buildOverlaySvg(input.id, input.shape, input.annotation),
+  const svg = document.createElementNS(NS, "svg");
+  Object.assign(svg.style, {
+    position: "absolute", left: "0", top: "0", width: "100%", height: "100%", overflow: "hidden",
+    pointerEvents: "none", // only the marks are in the hit path: the pointer cursor, and assistive technology
+  } as Partial<CSSStyleDeclaration>);
+  const camera = document.createElementNS(NS, "g");
+  // The keyboard's ring, round the mark's box in SCREEN px: a CSS outline would be scaled with the camera. A
+  // bright line on a dark one stays legible on any tile, and no host page can reset it (Archie-09a0).
+  const ring = document.createElementNS(NS, "g");
+  ring.setAttribute("class", "archie-mark-focus");
+  ring.setAttribute("aria-hidden", "true");
+  for (const [stroke, width] of [["rgba(0,0,0,0.55)", "6"], ["#fff", "2"]] as const) {
+    const line = document.createElementNS(NS, "rect");
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", stroke);
+    line.setAttribute("stroke-width", width);
+    ring.append(line);
+  }
+  svg.append(camera);
+  view.element.append(svg);
+
+  /** The camera as an SVG matrix. From three points, so that OSD's rotate key works as well. */
+  const matrix = (): [a: number, b: number, c: number, d: number, e: number, f: number] => {
+    const o = view.toScreen(0, 0), x = view.toScreen(1000, 0), y = view.toScreen(0, 1000);
+    return [(x.x - o.x) / 1000, (x.y - o.y) / 1000, (y.x - o.x) / 1000, (y.y - o.y) / 1000, o.x, o.y];
+  };
+
+  const placeRing = (): void => {
+    if (!focused) { ring.remove(); return; }
+    const [a, b, c, d, e, f] = matrix();
+    const { x, y, w, h } = focused.box;
+    const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => ({ x: a * px! + c * py! + e, y: b * px! + d * py! + f }));
+    const left = Math.min(...corners.map((p) => p.x)) - 3, top = Math.min(...corners.map((p) => p.y)) - 3;
+    for (const line of ring.children) {
+      line.setAttribute("x", String(left));
+      line.setAttribute("y", String(top));
+      line.setAttribute("width", String(Math.max(...corners.map((p) => p.x)) + 3 - left));
+      line.setAttribute("height", String(Math.max(...corners.map((p) => p.y)) + 3 - top));
+    }
+    if (!ring.isConnected) svg.append(ring);
+  };
+
+  let placed = "";
+  const place = (): void => {
+    const next = `matrix(${matrix().join(" ")})`;
+    if (next === placed) return; // a tile arrived; the camera did not move
+    placed = next;
+    camera.setAttribute("transform", next);
+    if (focused) placeRing();
+  };
+  view.onChange(place);
+
+  view.onTap((at, slack) => {
+    const [a, b, c, d, e, f] = matrix();
+    const det = a * d - b * c;
+    if (!det) return;
+    const p = { x: (d * (at.x - e) - c * (at.y - f)) / det, y: (a * (at.y - f) - b * (at.x - e)) / det };
+    const margin = slack / Math.sqrt(Math.abs(det));
+    // Of the marks under one tap the SMALLEST wins: a detail inside a larger region is reachable, whatever the
+    // order of the notes. The drawing engine follows the same rule.
+    let hit: Mark | undefined;
+    for (const m of marks) if ((!hit || m.area < hit.area) && shapeContains(m.shape, p, margin)) hit = m;
+    emitSelect(hit?.id ?? null);
   });
 
-  const clear = (): void => {
-    layer.clear();
-    tabbable.clear(); // else the rove set holds detached elements and the tab stop lands on nothing
+  /** Move the focus by `step` within the marks, wrapping, and hand the tab stop to the new one. */
+  const rove = (from: Mark, step: number): void => {
+    if (marks.length < 2) return;
+    const next = marks[(marks.indexOf(from) + step + marks.length) % marks.length]!;
+    for (const m of marks) m.el.setAttribute("tabindex", m === next ? "0" : "-1");
+    // A plain focus() scrolls every ancestor to show the mark: the page that holds the embed, and OSD's own
+    // clipped box, which then stays shifted against its camera.
+    next.el.focus({ preventScroll: true });
+    options.onRove?.(next.id, next.el);
   };
 
-  /** Build the geometry child for a shape, in the svg's bbox-local user space, and make it the hit
-   *  target: transparent fill (the interior stays clickable), currentColor stroke, and the V68
-   *  click routing (makeClickable owns the pointer-capture workaround). When a per-annotation style
-   *  is in play its numbers override the defaults AT DRAW TIME. `stroke` stays "currentColor" either way (the hue rides the
-   *  svg's `color`, set by buildOverlaySvg, so the halo and future descendants inherit it). */
-  const buildGeometry = (shape: OverlayShape, bbox: Box, id: string, style?: OverlayShapeStyle): SVGElement => {
-    const geom = shapeElement(shape, bbox);
-    geom.setAttribute("fill", style?.fill ?? "rgba(0,0,0,0)"); // transparent fill keeps the interior a hit target
-    geom.setAttribute("stroke", "currentColor");
-    geom.setAttribute("stroke-width", style?.strokeWidth ?? "1.5");
-    if (style) {
-      geom.setAttribute("fill-opacity", style.fillOpacity);
-      geom.setAttribute("stroke-opacity", style.strokeOpacity);
-    }
-    geom.setAttribute("vector-effect", "non-scaling-stroke");
-    geom.style.pointerEvents = "all"; // region is the hit target
-    geom.style.cursor = "pointer";
-    makeClickable(geom, () => emitSelect(id));
-    return geom;
+  const applyStyle = (mark: Mark): void => {
+    const style = styleFor?.(mark.id, mark.annotation);
+    const was = mark.style;
+    if (style && was && style.fill === was.fill && style.fillOpacity === was.fillOpacity && style.stroke === was.stroke
+      && style.strokeOpacity === was.strokeOpacity && style.strokeWidth === was.strokeWidth) return;
+    mark.style = style;
+    const { el } = mark;
+    // The hue rides on `color`, so that a mark without a style of its own takes the host's.
+    el.style.color = style?.stroke ?? "";
+    el.setAttribute("stroke", "currentColor");
+    el.setAttribute("stroke-width", String(style?.strokeWidth ?? STROKE_WIDTH));
+    el.setAttribute("stroke-opacity", String(style?.strokeOpacity ?? 1));
+    el.setAttribute("fill", style?.fill ?? "none");
+    el.setAttribute("fill-opacity", String(style?.fillOpacity ?? 1));
   };
 
-  /** Build the <svg> wrapper anchored to a shape's image-space bbox, with the geometry child appended. */
-  const buildOverlaySvg = (id: string, shape: OverlayShape, annotation: W3CAnnotation): SVGSVGElement => {
-    const bbox = overlayBBox(shape);
-    // Phase 7 style channel — resolved at draw time, before the geometry is built. The hue lands on
-    // the svg's `color`; the geometry (and any future descendant like the halo) inherits it via
-    // `stroke="currentColor"`.
-    const style = options.styleFor?.(id, annotation);
-    const svg = document.createElementNS(NS, "svg");
-    // A DOM-safe unique id, so OSD's wrapper is named `overlay-wrapper-archie-region-N` instead of
-    // colliding on the bare literal. Ordinal, not the annotation id — those are full URLs here.
-    svg.id = `archie-region-${seq++}`;
-    // A local 0..w / 0..h user space so the geometry's image-pixel coords map directly; OSD stretches
-    // the SVG to the bbox's viewport Rect (preserveAspectRatio="none"), so 1 unit == 1 image pixel here.
-    svg.setAttribute("viewBox", `0 0 ${bbox.w} ${bbox.h}`);
-    svg.setAttribute("preserveAspectRatio", "none");
-    // P0-6 + Archie-9413: accessible name AND keyboard operability. role="button" + the aria-label
-    // come from the core's a11y options; the tabindex is ROVING (V45) and self-managed here. Label
-    // NEVER from the selector value — only from labelFor or the id fallback, capped at the shared
-    // chokepoint (overlay-core capLabel), and setAttribute-only (the header's no-markup rule stands).
-    svg.setAttribute("tabindex", tabbable.size === 0 ? "0" : "-1");
-    tabbable.set(svg, id);
-    // V45 (Archie-3d55) — ROVING tabindex, not one stop per region.
-    //
-    // The audit found the two consumers disagreeing: the shell exposes no individual region (its
-    // marks are WebGL, with no per-shape node to focus — that is a hard fact, not a choice), while
-    // the embed exposed EVERY region as its own tab stop. Neither extreme is right. N stops does not
-    // scale: a 60-note page is 60 presses to tab past the image, which is the same wall V27 found on
-    // the filmstrip and the repo already ratified the answer for there — one stop in the sequence,
-    // arrows to move within (docs/research/a11y-interactions.md; Filmstrip.svelte, Archie-c831).
-    //
-    // So both consumers now give the same GUARANTEE by different mechanisms: every note is reachable
-    // and named. The shell's route is the notes list (DOM, ordered, named — and per Archie-c982 the
-    // list is the INDEX, which is exactly this job). The embed has no list, so the regions carry it.
-    svg.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault(); // Space must select, not scroll the host page
-        e.stopPropagation();
-        emitSelect(id);
-        return;
-      }
+  const createMark = (key: string, id: string, shape: OverlayShape, annotation: W3CAnnotation): Mark => {
+    const box = overlayBBox(shape);
+    // The geometry has its origin at the corner of its own box, and a transform puts it on the image. The browser
+    // multiplies the transforms with full precision, but paints with 32-bit floats: the pixels of a world map
+    // are too many for those.
+    const el = shapeElement(shape, box);
+    el.id = `archie-region-${seq++}`;
+    el.setAttribute("transform", `translate(${box.x} ${box.y})`);
+    el.setAttribute("vector-effect", "non-scaling-stroke");
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", markLabel(annotation));
+    el.setAttribute("tabindex", "-1");
+    el.style.pointerEvents = "all";
+    el.style.cursor = "pointer";
+    el.style.outline = "none"; // the ring above takes its place
+    const mark: Mark = { key, id, annotation, shape, box, area: shape.kind === "rect" ? box.w * box.h : Math.abs(doubleArea(shape.points)) / 2, el, style: undefined };
+    // V45 (Archie-3d55) — a ROVING tabindex, not one stop per mark: a 60-note page would be 60 presses to tab
+    // past the image. One stop in the sequence, arrows to move within (Filmstrip.svelte, Archie-c831).
+    el.addEventListener("keydown", (e) => {
       const step = ROVE_KEYS[e.key];
-      if (step === undefined) return;
-      e.preventDefault(); // arrows would otherwise pan OSD out from under the reader
+      if (step === undefined && e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault(); // Space must select, not scroll the host page; arrows would otherwise pan the image
       e.stopPropagation();
-      rove(svg, step);
+      if (step === undefined) emitSelect(mark.id);
+      else rove(mark, step);
     });
-    if (style) svg.style.color = style.stroke;
-    svg.append(buildGeometry(shape, bbox, id, style));
-    return svg;
-  };
-
-  const drawShape = (id: string, shape: OverlayShape, annotation: W3CAnnotation): void => {
-    // The core queues the draw until the image opens and replays it when it does. The roving
-    // bookkeeping and the style resolver run inside the BUILDER, so a queued replay records and
-    // styles itself identically to a sync draw.
-    layer.draw({ id, shape, annotation });
+    el.addEventListener("focus", () => {
+      if (!isFocusVisible(el)) return;
+      focused = mark;
+      placeRing();
+    });
+    el.addEventListener("blur", () => {
+      if (focused !== mark) return;
+      focused = undefined;
+      placeRing();
+    });
+    // A pointer's press goes to the picture, which reports it as a tap; a browser that sends this click as well
+    // must not select a second time. Assistive technology activates a button with a click and no press.
+    el.addEventListener("click", (e) => {
+      if ((e as MouseEvent).detail > 0) return;
+      e.stopPropagation();
+      emitSelect(mark.id);
+    });
+    return mark;
   };
 
   return {
     setAnnotations(annotations: W3CAnnotation[]): void {
-      clear();
+      const kept = new Map(marks.map((m) => [m.key, m]));
+      const before = marks;
+      marks = [];
       for (const ann of annotations) {
         const id = String((ann as AnnotationLike).id ?? "");
         const sel = selectorOf(ann as AnnotationLike);
-        const shape = sel ? overlayShapeFor(sel) : null;
-        if (!shape) {
-          // Degenerate / non-v1 geometry — skip LOUDLY (mirrors the editor mount). This is the ONLY
-          // way a style cannot be applied (no shape exists to hold it): a visible divergence beats a
-          // silent one. The host's list still shows the note (it reads the log).
-          console.warn(`[@render/mount] read-only overlay: record ${id} has no v1 region geometry — shape not rendered`, ann);
-          continue;
+        const key = `${id}\n${sel?.type}\n${sel?.value}`;
+        let mark = kept.get(key);
+        if (mark) {
+          kept.delete(key);
+          if (mark.annotation !== ann) {
+            mark.annotation = ann;
+            mark.el.setAttribute("aria-label", markLabel(ann));
+          }
+        } else {
+          const shape = sel ? overlayShapeFor(sel) : null;
+          if (!shape) {
+            // Degenerate / non-v1 geometry — skip LOUDLY (mirrors the drawing mount): a visible divergence
+            // beats a silent one. The host's list still shows the note.
+            console.warn(`[@render/mount] read-only overlay: record ${id} has no v1 region geometry — shape not rendered`, ann);
+            continue;
+          }
+          mark = createMark(key, id, shape, ann);
         }
-        drawShape(id, shape, ann);
+        marks.push(mark);
+        applyStyle(mark);
       }
+      if (marks.length !== before.length || marks.some((m, i) => m !== before[i])) {
+        const held = focused;
+        camera.replaceChildren(...marks.map((m) => m.el)); // drops the focus, also of a mark that stays
+        const stop = marks.find((m) => m.el.getAttribute("tabindex") === "0") ?? marks[0];
+        for (const m of marks) m.el.setAttribute("tabindex", m === stop ? "0" : "-1");
+        if (held && marks.includes(held)) held.el.focus({ preventScroll: true });
+        else if (held) { focused = undefined; placeRing(); }
+      }
+      place();
+    },
+    setStyle(next): void {
+      styleFor = next;
+      for (const m of marks) applyStyle(m);
     },
     onSelect(cb: (id: string | null) => void): () => void {
       selectSubs.add(cb);
       return () => selectSubs.delete(cb);
     },
-    clear,
+    clear(): void {
+      marks = [];
+      focused = undefined;
+      camera.replaceChildren();
+      placeRing();
+    },
   };
 }

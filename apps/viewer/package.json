@@ -21,8 +21,6 @@
     "e2e": "playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
-    "@annotorious/openseadragon": "^3.8.2",
-    "@annotorious/plugin-tools": "^1.6.0",
     "@render/core": "workspace:*",
     "@render/svelte": "workspace:*",
     "fflate": "^0.8.2",

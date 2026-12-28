@@ -1,178 +1,192 @@
-// P0-2/P0-3/P0-6 — createReadOnlyOverlay draws per-annotation region shapes as DOM-SVG overlays
-// (createElementNS only), hit-tests them to onSelect, and labels them for a11y. happy-dom gives a
-// real createElementNS; a fake viewer (fake-overlay-viewer.ts) captures overlays/removed/
-// openHandlers + a fake viewport. No live OSD (memory: leave real-render visuals to the human).
-// Phase 6: the fake drives the ONE shared duck type (overlay-core.ts) the lifecycle now owns.
+// The marks layer: one SVG over the picture, driven through a fake `OverlayView` (fake-overlay-view.ts) — a
+// camera, a tap, a frame. happy-dom gives a real createElementNS. What needs a real layout and a real pointer is
+// in recipes/smoke.mjs and in the Viewer's browser specs.
 import { describe, it, expect, vi } from "vitest";
-import { createReadOnlyOverlay } from "./read-overlay.js";
-import type { OverlayShapeStyle } from "./read-overlay.js";
-import { fakeViewer } from "./fake-overlay-viewer.js";
+import { createReadOnlyOverlay, markLabel, shapeContains } from "./read-overlay.js";
+import type { MarkerStyle } from "./surface.js";
+import { fakeView } from "./fake-overlay-view.js";
 import type { W3CAnnotation } from "@render/core";
 
 const rectAnn = (id: string, value = "xywh=pixel:100,50,200,80"): W3CAnnotation =>
   ({ id, target: { type: "SpecificResource", source: "c1", selector: { type: "FragmentSelector", value } } }) as unknown as W3CAnnotation;
 const polyAnn = (id: string, value = "<svg><polygon points='10,10 110,10 60,90'/></svg>"): W3CAnnotation =>
   ({ id, target: { type: "SpecificResource", source: "c1", selector: { type: "SvgSelector", value } } }) as unknown as W3CAnnotation;
+const withText = (ann: W3CAnnotation, text: string): W3CAnnotation =>
+  ({ ...ann, body: [{ type: "TextualBody", value: text, purpose: "commenting" }] }) as unknown as W3CAnnotation;
 const degenerateAnn = (id: string): W3CAnnotation =>
   ({ id, target: { type: "SpecificResource", source: "c1", selector: { type: "SvgSelector", value: "<svg><polygon points='NaN'/></svg>" } } }) as unknown as W3CAnnotation;
 
 describe("createReadOnlyOverlay.setAnnotations — draw", () => {
-  it("a rect annotation → one <rect> with width/height of the box", () => {
-    const v = fakeViewer();
+  it("draws a box with its own size, placed on the image, with a line that keeps its width at any zoom", () => {
+    const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([rectAnn("r")]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    const rects = svg.querySelectorAll("rect");
-    expect(rects).toHaveLength(1);
-    expect(rects[0]!.getAttribute("width")).toBe("200");
-    expect(rects[0]!.getAttribute("height")).toBe("80");
-    expect(rects[0]!.getAttribute("vector-effect")).toBe("non-scaling-stroke");
-    // Anchored to the box's image-space bbox via the viewport.
-    expect(v.overlays[0]!.location).toEqual({ x: 100, y: 50, w: 200, h: 80 });
+    const [mark] = v.marks();
+    expect(mark!.tagName).toBe("rect");
+    expect(mark!.getAttribute("width")).toBe("200");
+    expect(mark!.getAttribute("height")).toBe("80");
+    expect(mark!.getAttribute("transform")).toBe("translate(100 50)");
+    expect(mark!.getAttribute("vector-effect")).toBe("non-scaling-stroke");
   });
 
-  it("a polygon annotation → one <polygon> whose points attribute = bbox-local coords", () => {
-    const v = fakeViewer();
+  it("draws an outline from the numbers of its points, relative to its own corner", () => {
+    const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([polyAnn("p")]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    const polys = svg.querySelectorAll("polygon");
-    expect(polys).toHaveLength(1);
-    // bbox of (10,10),(110,10),(60,90) = x10 y10 w100 h80 → local: (0,0),(100,0),(50,80)
-    expect(polys[0]!.getAttribute("points")).toBe("0,0 100,0 50,80");
-    expect(v.overlays[0]!.location).toEqual({ x: 10, y: 10, w: 100, h: 80 });
+    const [mark] = v.marks();
+    expect(mark!.tagName).toBe("polygon");
+    expect(mark!.getAttribute("points")).toBe("0,0 100,0 50,80");
+    expect(mark!.getAttribute("transform")).toBe("translate(10 10)");
   });
 
-  it("a degenerate annotation is skipped (excluded from overlay count) and warns LOUDLY", () => {
-    const v = fakeViewer();
+  it("a degenerate annotation is skipped and warns LOUDLY", () => {
+    const v = fakeView();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     createReadOnlyOverlay(v).setAnnotations([rectAnn("r"), degenerateAnn("bad")]);
-    expect(v.overlays).toHaveLength(1);
+    expect(v.marks()).toHaveLength(1);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 
-  it("setAnnotations replaces: a second call clears the first set", () => {
-    const v = fakeViewer();
+  it("replaces the set in the order of the notes, and a mark that stays keeps its element and the keyboard", () => {
+    const v = fakeView();
+    document.body.append(v.element);
     const o = createReadOnlyOverlay(v);
-    o.setAnnotations([rectAnn("r")]);
-    o.setAnnotations([polyAnn("p"), rectAnn("r2")]);
-    expect(v.removed).toHaveLength(1); // first rect removed
-    expect(v.overlays).toHaveLength(3); // 1 + 2 added
+    o.setAnnotations([rectAnn("gone"), polyAnn("stays")]);
+    const stays = v.marks()[1]!;
+    stays.focus();
+    o.setAnnotations([rectAnn("new"), polyAnn("stays")]);
+    expect(v.marks()).toHaveLength(2);
+    expect(v.marks()[1]).toBe(stays);
+    expect(document.activeElement).toBe(stays);
+    v.element.remove();
   });
 
-  it("queues on 'open' when the image isn't painted, then draws", () => {
-    const v = fakeViewer({ hasItem: false });
-    createReadOnlyOverlay(v).setAnnotations([rectAnn("r")]);
-    expect(v.overlays).toHaveLength(0);
-    expect(v.openHandlers).toHaveLength(1);
-    Object.assign(v.world, fakeViewer().world);
-    v.openHandlers[0]!();
-    expect(v.overlays).toHaveLength(1);
-  });
-});
-
-describe("createReadOnlyOverlay — per-annotation style channel (Phase 7, the reading-marks seam)", () => {
-  const spec = (stroke: string): OverlayShapeStyle => ({
-    stroke, fill: stroke, fillOpacity: "0.18", strokeOpacity: "0.95", strokeWidth: "2",
-  });
-
-  it("applies each shape's style AT DRAW TIME: the hue on the svg, the numbers on the geometry", () => {
-    const v = fakeViewer();
-    createReadOnlyOverlay(v, { styleFor: (id) => spec(id === "r" ? "#3a6b4c" : "#a3553a") })
-      .setAnnotations([rectAnn("r"), rectAnn("q", "xywh=pixel:0,0,10,10")]);
-    const [a, b] = v.overlays.map((o) => o.element as SVGSVGElement) as [SVGSVGElement, SVGSVGElement];
-    // The hue lands on the svg's `color` — the geometry strokes currentColor, so the halo and any
-    // future descendant inherit it (the reading-marks halo rule, preserved at the new seam).
-    expect(a.style.color).toBe("#3a6b4c");
-    expect(b.style.color).toBe("#a3553a");
-    const geomA = a.querySelector("rect")!;
-    expect(geomA.getAttribute("fill")).toBe("#3a6b4c");
-    expect(geomA.getAttribute("fill-opacity")).toBe("0.18");
-    expect(geomA.getAttribute("stroke-opacity")).toBe("0.95");
-    expect(geomA.getAttribute("stroke-width")).toBe("2");
-    expect(geomA.getAttribute("stroke")).toBe("currentColor");
-  });
-
-  it("the resolver receives the ANNOTATION (per-note emphasis lives there), not just the id", () => {
-    const v = fakeViewer();
-    const ann = rectAnn("r");
-    const styleFor = vi.fn((_id: string, _ann: W3CAnnotation) => spec("#000"));
-    createReadOnlyOverlay(v, { styleFor }).setAnnotations([ann]);
-    expect(styleFor).toHaveBeenCalledTimes(1);
-    const [id, received] = styleFor.mock.calls[0]!;
-    expect(id).toBe("r");
-    expect(received).toBe(ann); // identity: a stripped copy would lose the emphasis
-  });
-
-  it("absent styleFor leaves today's identical default styling (no opacity attributes, host colour)", () => {
-    const v = fakeViewer();
-    createReadOnlyOverlay(v).setAnnotations([rectAnn("r")]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    const rect = svg.querySelector("rect")!;
-    expect(rect.getAttribute("fill")).toBe("rgba(0,0,0,0)");
-    expect(rect.getAttribute("stroke")).toBe("currentColor");
-    expect(rect.getAttribute("stroke-width")).toBe("1.5");
-    expect(rect.getAttribute("fill-opacity")).toBeNull();
-    expect(rect.getAttribute("stroke-opacity")).toBeNull();
-    expect(svg.style.color).toBe(""); // no hue forced — the host's inherited color shows through
-  });
-
-  it("a QUEUED draw (image not painted yet) styles identically to a sync draw — the retry race is gone", () => {
-    const v = fakeViewer({ hasItem: false });
-    createReadOnlyOverlay(v, { styleFor: () => spec("#3a6b4c") }).setAnnotations([rectAnn("r")]);
-    expect(v.overlays).toHaveLength(0); // deferred to `open`
-    Object.assign(v.world, fakeViewer().world);
-    v.openHandlers[0]!();
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    expect(svg.style.color).toBe("#3a6b4c"); // styled in the replay, not by a later post-pass
-    expect(svg.querySelector("rect")!.getAttribute("fill-opacity")).toBe("0.18");
-  });
-});
-
-describe("createReadOnlyOverlay.clear", () => {
-  it("removes all shapes; no-op when nothing drawn", () => {
-    const v = fakeViewer();
+  it("clear removes every mark", () => {
+    const v = fakeView();
     const o = createReadOnlyOverlay(v);
     o.clear();
-    expect(v.removed).toHaveLength(0);
     o.setAnnotations([rectAnn("r"), polyAnn("p")]);
     o.clear();
-    expect(v.removed).toHaveLength(2);
+    expect(v.marks()).toHaveLength(0);
   });
 });
 
-describe("createReadOnlyOverlay.onSelect — hit-test (P0-3)", () => {
-  it("clicking a rect shape fires onSelect once with its id", () => {
-    const v = fakeViewer();
-    const o = createReadOnlyOverlay(v);
-    const cb = vi.fn();
-    o.onSelect(cb);
+describe("createReadOnlyOverlay — the camera", () => {
+  it("one frame of the camera writes to one element, whatever the number of marks", () => {
+    const v = fakeView();
+    createReadOnlyOverlay(v).setAnnotations([rectAnn("a"), rectAnn("b"), polyAnn("c")]);
+    const writes = vi.spyOn(Element.prototype, "setAttribute");
+    v.move({ scale: 0.5, x: 30, y: 40 });
+    expect(writes.mock.calls).toEqual([["transform", "matrix(0.5 0 0 0.5 30 40)"]]);
+    v.move({ scale: 0.5, x: 30, y: 40 }); // a tile arrived; nothing moved
+    expect(writes).toHaveBeenCalledTimes(1);
+    writes.mockRestore();
+  });
+});
+
+describe("createReadOnlyOverlay — style", () => {
+  const spec = (stroke: string): MarkerStyle => ({ stroke, fill: stroke, fillOpacity: 0.18, strokeOpacity: 0.95, strokeWidth: 2 });
+
+  it("a mark is styled as it is drawn, from its id and its note", () => {
+    const v = fakeView();
+    const styleFor = vi.fn((id: string) => spec(id === "r" ? "#c0ffee" : "#beefed"));
+    const notes = [rectAnn("r"), polyAnn("p")];
+    createReadOnlyOverlay(v, { styleFor }).setAnnotations(notes);
+    expect(v.marks().map((m) => m.style.color)).toEqual(["#c0ffee", "#beefed"]);
+    const [mark] = v.marks();
+    expect(mark!.getAttribute("stroke")).toBe("currentColor");
+    expect(mark!.getAttribute("fill")).toBe("#c0ffee");
+    expect(mark!.getAttribute("fill-opacity")).toBe("0.18");
+    expect(mark!.getAttribute("stroke-opacity")).toBe("0.95");
+    expect(mark!.getAttribute("stroke-width")).toBe("2");
+    expect(styleFor).toHaveBeenCalledWith("p", notes[1]); // per-note emphasis is on the note
+  });
+
+  it("without a style the mark takes the host's colour and no fill", () => {
+    const v = fakeView();
+    createReadOnlyOverlay(v).setAnnotations([rectAnn("r")]);
+    const [mark] = v.marks();
+    expect(mark!.style.color).toBe("");
+    expect(mark!.getAttribute("stroke")).toBe("currentColor");
+    expect(mark!.getAttribute("fill")).toBe("none");
+  });
+
+  it("setStyle recolours the marks that are there, and does not draw them again", () => {
+    const v = fakeView();
+    const o = createReadOnlyOverlay(v, { styleFor: () => spec("#111111") });
     o.setAnnotations([rectAnn("r")]);
-    const geom = (v.overlays[0]!.element as SVGSVGElement).querySelector("rect")!;
-    geom.dispatchEvent(new Event("click"));
-    expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb).toHaveBeenCalledWith("r");
+    const [mark] = v.marks();
+    o.setStyle(() => spec("#222222"));
+    expect(v.marks()[0]).toBe(mark);
+    expect(mark!.style.color).toBe("#222222");
+    o.setAnnotations([rectAnn("r"), polyAnn("later")]);
+    expect(v.marks()[1]!.style.color).toBe("#222222");
   });
+});
 
-  it("clicking the second shape selects the second id", () => {
-    const v = fakeViewer();
-    const o = createReadOnlyOverlay(v);
-    const cb = vi.fn();
-    o.onSelect(cb);
-    o.setAnnotations([rectAnn("r"), polyAnn("p")]);
-    const geom = (v.overlays[1]!.element as SVGSVGElement).querySelector("polygon")!;
-    geom.dispatchEvent(new Event("click"));
-    expect(cb).toHaveBeenLastCalledWith("p");
-  });
-
-  it("unsubscribe stops further calls", () => {
-    const v = fakeViewer();
+describe("createReadOnlyOverlay.onSelect — a tap on the picture", () => {
+  const setup = (notes: W3CAnnotation[]) => {
+    const v = fakeView();
     const o = createReadOnlyOverlay(v);
     const cb = vi.fn();
     const off = o.onSelect(cb);
-    o.setAnnotations([rectAnn("r")]);
-    off();
-    (v.overlays[0]!.element as SVGSVGElement).querySelector("rect")!.dispatchEvent(new Event("click"));
+    o.setAnnotations(notes);
+    return { v, cb, off };
+  };
+
+  it("selects the mark under the tap, where the camera shows it; beside every mark it selects none", () => {
+    const { v, cb } = setup([rectAnn("r"), polyAnn("p")]);
+    v.move({ scale: 2, x: -100, y: 0 });
+    v.tap({ x: 2 * 250 - 100, y: 2 * 100 });
+    expect(cb).toHaveBeenLastCalledWith("r");
+    v.tap({ x: 2 * 500 - 100, y: 2 * 400 });
+    expect(cb).toHaveBeenLastCalledWith(null);
+  });
+
+  it("of the marks under one tap the smallest is selected, whatever the order of the notes", () => {
+    const small = rectAnn("small", "xywh=pixel:150,70,20,20"), large = rectAnn("large");
+    for (const notes of [[small, large], [large, small]]) {
+      const { v, cb } = setup(notes);
+      v.tap({ x: 160, y: 80 });
+      expect(cb).toHaveBeenLastCalledWith("small");
+      v.tap({ x: 280, y: 120 });
+      expect(cb).toHaveBeenLastCalledWith("large");
+    }
+  });
+
+  it("a finger may be off by its slack on the SCREEN, at any zoom", () => {
+    const { v, cb } = setup([rectAnn("r")]);
+    v.move({ scale: 0.1, x: 0, y: 0 }); // the box spans 10..30 x 5..13 px
+    v.tap({ x: 38, y: 9 }, 10);
+    expect(cb).toHaveBeenLastCalledWith("r");
+    v.tap({ x: 38, y: 9 }, 2);
+    expect(cb).toHaveBeenLastCalledWith(null);
+  });
+
+  it("assistive technology selects with a click that has no press; the click after a real press is not a second one", () => {
+    const { v, cb } = setup([rectAnn("r")]);
+    v.marks()[0]!.dispatchEvent(new MouseEvent("click", { detail: 1 }));
     expect(cb).not.toHaveBeenCalled();
+    v.marks()[0]!.dispatchEvent(new MouseEvent("click", { detail: 0 }));
+    expect(cb).toHaveBeenCalledExactlyOnceWith("r");
+  });
+
+  it("unsubscribe stops further calls", () => {
+    const { v, cb, off } = setup([rectAnn("r")]);
+    off();
+    v.tap({ x: 150, y: 80 });
+    expect(cb).not.toHaveBeenCalled();
+  });
+});
+
+describe("shapeContains", () => {
+  const triangle = { kind: "polygon" as const, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 100 }] };
+  it("a corner of the box that the outline leaves out is outside", () => {
+    expect(shapeContains(triangle, { x: 20, y: 20 }, 0)).toBe(true);
+    expect(shapeContains(triangle, { x: 90, y: 90 }, 0)).toBe(false);
+  });
+  it("the slack is a distance to the line", () => {
+    expect(shapeContains(triangle, { x: 52, y: 52 }, 2)).toBe(false); // 2.8 away
+    expect(shapeContains(triangle, { x: 52, y: 52 }, 3)).toBe(true);
   });
 });
 
@@ -182,170 +196,148 @@ describe("createReadOnlyOverlay — keyboard activation (Archie-9413)", () => {
     // audit measured and reported: a 60-note page was 60 tab stops to get past the image — the same
     // wall V27 found on the filmstrip, where the repo already ratified roving tabindex as the answer.
     // Every region is still individually focusable (-1) and still named; arrows move between them.
-    const v = fakeViewer();
+    const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([rectAnn("r"), polyAnn("p")]);
-    const svgs = v.overlays.map((o) => o.element as SVGSVGElement);
-    expect(svgs).toHaveLength(2);
-    for (const svg of svgs) {
-      expect(svg.getAttribute("role")).toBe("button");
-      expect(svg.getAttribute("aria-label")).toBeTruthy();
-      expect(svg.hasAttribute("tabindex")).toBe(true); // focusable either way
+    const marks = v.marks();
+    expect(marks).toHaveLength(2);
+    for (const mark of marks) {
+      expect(mark.getAttribute("role")).toBe("button");
+      expect(mark.getAttribute("aria-label")).toBeTruthy();
+      expect(mark.hasAttribute("tabindex")).toBe(true); // focusable either way
     }
-    expect(svgs.filter((s) => s.getAttribute("tabindex") === "0")).toHaveLength(1);
+    expect(marks.filter((s) => s.getAttribute("tabindex") === "0")).toHaveLength(1);
   });
 
   it("arrow keys rove the tab stop between regions, wrapping", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([rectAnn("a"), rectAnn("b", "xywh=pixel:0,0,10,10"), polyAnn("c")]);
-    const svgs = v.overlays.map((o) => o.element as SVGSVGElement);
-    const stopAt = () => svgs.findIndex((s) => s.getAttribute("tabindex") === "0");
+    const marks = v.marks();
+    const stopAt = () => marks.findIndex((s) => s.getAttribute("tabindex") === "0");
     expect(stopAt()).toBe(0);
 
-    svgs[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    marks[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     expect(stopAt()).toBe(1);
-    svgs[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    marks[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(stopAt()).toBe(2);
     // Wraps rather than dead-ending — the set is a ring, like the filmstrip's.
-    svgs[2]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    marks[2]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     expect(stopAt()).toBe(0);
-    svgs[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    marks[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     expect(stopAt()).toBe(2);
   });
 
   it("a single region is still the one tab stop, and arrows do nothing", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([rectAnn("only")]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    expect(svg.getAttribute("tabindex")).toBe("0");
-    svg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    expect(svg.getAttribute("tabindex")).toBe("0"); // nowhere to rove to
+    const mark = v.marks()[0]!;
+    expect(mark.getAttribute("tabindex")).toBe("0");
+    mark.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(mark.getAttribute("tabindex")).toBe("0"); // nowhere to rove to
   });
 
   it("redrawing resets the rove set — a stale stop would land on a detached element", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     const o = createReadOnlyOverlay(v);
     o.setAnnotations([rectAnn("a"), rectAnn("b", "xywh=pixel:0,0,10,10")]);
     o.setAnnotations([rectAnn("c"), rectAnn("d", "xywh=pixel:5,5,10,10")]);
-    const fresh = v.overlays.slice(2).map((x) => x.element as SVGSVGElement);
+    const fresh = v.marks();
     expect(fresh.filter((s) => s.getAttribute("tabindex") === "0")).toHaveLength(1);
   });
 
   it("Enter on a shape fires onSelect with its id — same path as click", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     const o = createReadOnlyOverlay(v);
     const cb = vi.fn();
     o.onSelect(cb);
     o.setAnnotations([rectAnn("r")]);
-    (v.overlays[0]!.element as SVGSVGElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    v.marks()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     expect(cb).toHaveBeenCalledTimes(1);
     expect(cb).toHaveBeenCalledWith("r");
   });
 
   it("Space on the second shape selects the second id", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     const o = createReadOnlyOverlay(v);
     const cb = vi.fn();
     o.onSelect(cb);
     o.setAnnotations([rectAnn("r"), polyAnn("p")]);
-    (v.overlays[1]!.element as SVGSVGElement).dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+    v.marks()[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
     expect(cb).toHaveBeenLastCalledWith("p");
   });
 
   it("a non-activation key (Tab/Escape) does NOT select", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     const o = createReadOnlyOverlay(v);
     const cb = vi.fn();
     o.onSelect(cb);
     o.setAnnotations([rectAnn("r")]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    svg.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
-    svg.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    const mark = v.marks()[0]!;
+    mark.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+    mark.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(cb).not.toHaveBeenCalled();
   });
 
   it("activation prevents the default (Space must select, not scroll the host page)", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     const o = createReadOnlyOverlay(v);
     o.onSelect(vi.fn());
     o.setAnnotations([rectAnn("r")]);
     const e = new KeyboardEvent("keydown", { key: " ", cancelable: true });
-    (v.overlays[0]!.element as SVGSVGElement).dispatchEvent(e);
+    v.marks()[0]!.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(true);
   });
 });
 
-describe("createReadOnlyOverlay — a11y marker-label (P0-6)", () => {
-  it("a drawn shape carries role + the aria-label from labelFor", () => {
-    const v = fakeViewer();
-    createReadOnlyOverlay(v, { labelFor: (id) => `Note: ${id}` }).setAnnotations([rectAnn("r")]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    expect(svg.getAttribute("role")).toBe("button");
-    expect(svg.getAttribute("aria-label")).toBe("Note: r");
+describe("markLabel — the name a screen reader gives a mark (Archie-9413)", () => {
+  const label = (text: string) => markLabel(withText(rectAnn("a1"), text));
+
+  it("is the note's first line as plain text", () => {
+    expect(label("**Sun face** in the margin\nSecond line detail")).toBe("Sun face in the margin");
+    expect(label("\n\n# Heading note\nbody")).toBe("Heading note");
   });
 
-  it("absent labelFor → the fallback label", () => {
-    const v = fakeViewer();
-    createReadOnlyOverlay(v).setAnnotations([rectAnn("r")]);
-    expect((v.overlays[0]!.element as SVGSVGElement).getAttribute("aria-label")).toBe("annotation r");
+  it("skips a line that is markdown only, such as an image", () => {
+    expect(label("![figure](url)\nThe sun face")).toBe("The sun face");
   });
 
-  it("an oversized labelFor result is capped at the setAttribute chokepoint (hostile-content AT DoS)", () => {
-    const v = fakeViewer();
-    createReadOnlyOverlay(v, { labelFor: () => "x".repeat(5000) }).setAnnotations([rectAnn("r")]);
-    const label = (v.overlays[0]!.element as SVGSVGElement).getAttribute("aria-label")!;
-    expect(label).toHaveLength(161); // 160 chars + the ellipsis
-    expect(label.endsWith("…")).toBe(true);
+  it("is the id when there is no plain text, and (untitled) when there is no text at all", () => {
+    expect(label("   \n  ")).toBe("annotation a1");
+    expect(label("![](x)")).toBe("annotation a1");
+    expect(markLabel(rectAnn("a1"))).toBe("(untitled)");
   });
 
-  it("an oversized id is capped on the fallback path too (same chokepoint)", () => {
-    const v = fakeViewer();
-    createReadOnlyOverlay(v).setAnnotations([rectAnn("i".repeat(9000))]);
-    const label = (v.overlays[0]!.element as SVGSVGElement).getAttribute("aria-label")!;
-    expect(label).toHaveLength(161);
-    expect(label.startsWith("annotation i")).toBe(true);
-    expect(label.endsWith("…")).toBe(true);
+  it("is cut at 160 characters: a screen reader reads all of it on every focus (hostile-content DoS)", () => {
+    expect(label("x".repeat(5000))).toBe(`${"x".repeat(160)}…`);
+    expect(label("y".repeat(160))).toBe("y".repeat(160));
+    expect(markLabel(withText(rectAnn("i".repeat(9000)), " "))).toBe(`annotation ${"i".repeat(149)}…`);
+    // The cut falls on an emoji, two UTF-16 units: it stays whole.
+    expect(label(`${"a".repeat(159)}🎉b`).endsWith("🎉…")).toBe(true);
   });
 
-  it("a label at/under the cap passes through untruncated", () => {
-    const v = fakeViewer();
-    const exact = "y".repeat(160);
-    createReadOnlyOverlay(v, { labelFor: () => exact }).setAnnotations([rectAnn("r")]);
-    expect((v.overlays[0]!.element as SVGSVGElement).getAttribute("aria-label")).toBe(exact);
-  });
-
-  it("the label NEVER comes from the selector value (hostile-string proof)", () => {
-    const v = fakeViewer();
-    createReadOnlyOverlay(v).setAnnotations([polyAnn("p", "<svg><polygon points='10,10 110,10 60,90'/><script>x</script></svg>")]);
-    const label = (v.overlays[0]!.element as SVGSVGElement).getAttribute("aria-label")!;
-    expect(label).toBe("annotation p");
-    expect(label).not.toContain("<");
-  });
-
-  it("an emoji at the truncation boundary is kept whole, not split into a lone surrogate (Archie-09a0)", () => {
-    const v = fakeViewer();
-    // 159 'a's + one outside-BMP emoji (a surrogate PAIR — 2 UTF-16 units, 1 code point) + a
-    // trailing 'b': 161 code points total, so the 160-cap's cut lands exactly at the emoji. A
-    // UTF-16-unit `slice` (the old bug) would cut BETWEEN the emoji's two surrogate halves.
-    const label = `${"a".repeat(159)}🎉b`;
-    createReadOnlyOverlay(v, { labelFor: () => label }).setAnnotations([rectAnn("r")]);
-    const aria = (v.overlays[0]!.element as SVGSVGElement).getAttribute("aria-label")!;
-    expect(aria.endsWith("🎉…")).toBe(true); // whole emoji retained, immediately followed by the ellipsis
-    expect(Array.from(aria)).toHaveLength(161); // 159 a's + the emoji + the ellipsis, each ONE code point
+  it("changes on the mark when the note's text changes", () => {
+    const v = fakeView();
+    const o = createReadOnlyOverlay(v);
+    o.setAnnotations([withText(rectAnn("r"), "before")]);
+    expect(v.marks()[0]!.getAttribute("role")).toBe("button");
+    expect(v.marks()[0]!.getAttribute("aria-label")).toBe("before");
+    o.setAnnotations([withText(rectAnn("r"), "after")]);
+    expect(v.marks()[0]!.getAttribute("aria-label")).toBe("after");
   });
 });
 
-describe("createReadOnlyOverlay — explicit focus-visible ring (Archie-09a0)", () => {
-  it("keyboard-focusing a shape paints an explicit ring beyond the UA default outline", () => {
-    const v = fakeViewer();
+describe("createReadOnlyOverlay — the keyboard's ring (Archie-09a0)", () => {
+  it("shows round the mark in screen px, follows the camera, and goes with the focus", () => {
+    const v = fakeView();
+    document.body.append(v.element); // happy-dom only flips real focus state for an attached node
     createReadOnlyOverlay(v).setAnnotations([rectAnn("r")]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    document.body.appendChild(svg); // happy-dom only flips real focus state for an attached node
-    try {
-      svg.focus();
-      expect(svg.style.outline).not.toBe("");
-      expect(svg.style.boxShadow).not.toBe("");
-    } finally {
-      svg.remove();
-    }
+    const ring = () => v.element.querySelector(".archie-mark-focus rect");
+    expect(ring()).toBeNull();
+    v.marks()[0]!.focus();
+    expect(ring()!.getAttribute("width")).toBe("206"); // 200 and 3 on each side
+    v.move({ scale: 0.5, x: 0, y: 0 });
+    expect(ring()!.getAttribute("width")).toBe("106");
+    v.marks()[0]!.blur();
+    expect(ring()).toBeNull();
+    v.element.remove();
   });
 });
