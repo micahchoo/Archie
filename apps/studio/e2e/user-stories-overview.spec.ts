@@ -18,15 +18,20 @@ async function local(page: import('@playwright/test').Page) {
 
 test('STU-VIEW-001/002/003 list and density survive a reload, and search filters', async ({ page }) => {
   await local(page);
-  const compact = page.getByRole('button', { name: 'Compact', exact: true }); // in grid view only
-  await compact.click();
-  await expect(compact).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'List', exact: true }).click();
+  const view = page.getByRole('combobox', { name: 'View media items as' });
+  await view.selectOption('compact');
+  const plate = page.locator('.plate').first();
+  const compactWidth = (await plate.boundingBox())!.width;
+  await view.selectOption('comfortable');
+  expect((await plate.boundingBox())!.width).toBeGreaterThan(compactWidth);
+  await page.getByRole('combobox', { name: 'View media items as' }).selectOption('list');
   await expect(page.locator('.list')).toBeVisible();
   await page.reload();
   await expect(page.locator('.list')).toBeVisible();
-  await page.getByRole('button', { name: 'Grid', exact: true }).click();
-  await expect(compact).toHaveAttribute('aria-pressed', 'true');
+  await expect(view).toHaveValue('list');
+  await view.selectOption('compact');
+  await page.reload();
+  await expect(view).toHaveValue('compact');
 
   const search = page.getByRole('searchbox', { name: 'Search media titles' });
   await search.fill('article');
@@ -122,6 +127,16 @@ test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ pag
   await expect(reopened.locator('input.value')).toHaveValue('Metadata probe');
 });
 
+test('the controls above the media stay in one row in a window of 1280 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await local(page);
+  const middle = async (name: string) => {
+    const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  expect(Math.abs(await middle('Add media') - await middle('Select'))).toBeLessThan(6);
+});
+
 test('search counts its matches, and select all takes only what is shown', async ({ page }) => {
   await local(page);
   const plates = page.locator('[data-plate-id]');
@@ -132,8 +147,8 @@ test('search counts its matches, and select all takes only what is shown', async
   const selected = (n: number) => page.getByRole('toolbar', { name: 'Selection actions' }).getByText(`${n} selected`, { exact: true });
   const selectAll = async () => { await field.blur(); await page.keyboard.press('Control+a'); };
 
-  for (const view of ['Grid', 'List']) {
-    await page.getByRole('button', { name: view, exact: true }).click();
+  for (const view of ['comfortable', 'list']) {
+    await page.getByRole('combobox', { name: 'View media items as' }).selectOption(view);
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await field.fill('zebra');
     await expect(plates).toHaveCount(0);
@@ -235,7 +250,7 @@ test('cards, plates and rows have designed edges, one left edge, and an open slo
   expect((await strip()).equals(unselected)).toBe(false);
   await page.getByRole('button', { name: 'Select', exact: true }).click();
 
-  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await page.getByRole('combobox', { name: 'View media items as' }).selectOption('list');
   await expect(page.locator('.list')).toBeVisible();
   expect(await rawButtons()).toEqual([]);
 
@@ -270,10 +285,10 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
     expect((await page.getByRole('button', { name: /Exhibits/ }).boundingBox())!.y + await page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(8); // nothing is cut at the top
     // The bars above the media do not squeeze them out: a whole row of media still shows.
     expect((await page.getByRole('group', { name: 'Media items — reading order' }).boundingBox())!.height).toBeGreaterThan(200);
-    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await page.getByRole('combobox', { name: 'View media items as' }).selectOption('list');
     await expect(page.locator('.list')).toBeVisible();
     await fits();
-    await page.getByRole('button', { name: 'Grid', exact: true }).click();
+    await page.getByRole('combobox', { name: 'View media items as' }).selectOption('comfortable');
 
     // The question before a removal is the longest text in the bar for selected media.
     await page.getByRole('button', { name: 'Select', exact: true }).click();
@@ -328,7 +343,7 @@ test('the overview gives an instruction only when it can be followed', async ({ 
   await expect(page.getByText(/one media item/i)).toHaveCount(0);
   await expect(clickHint).toHaveCount(0);
   await expect(dragHint).toHaveCount(0);
-  await expect(page.getByRole('group', { name: 'Overview mode' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'View media items as' })).toHaveCount(0);
 
   // One item: it can be opened, but there is no order to set.
   await addPicture(page, 'first');
@@ -347,7 +362,7 @@ test('the overview gives an instruction only when it can be followed', async ({ 
 
   await addPicture(page, 'second');
   await expect(dragHint).toBeVisible();
-  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await page.getByRole('combobox', { name: 'View media items as' }).selectOption('list');
   await expect(dragHint).toHaveText(/handle/);
   await page.getByRole('combobox', { name: 'Sort media items' }).selectOption('name');
   await expect(dragHint).toHaveCount(0);
@@ -368,12 +383,12 @@ test('the media come first, and the place to drop at the end shows only during a
   expect(await top()).toBe(start);
   await page.getByRole('combobox', { name: 'Sort media items' }).selectOption('reading');
 
-  for (const view of ['Grid', 'List']) {
-    await page.getByRole('button', { name: view, exact: true }).click();
+  for (const view of ['comfortable', 'list']) {
+    await page.getByRole('combobox', { name: 'View media items as' }).selectOption(view);
     await expect(page.getByRole('button', { name: 'Add media' })).toHaveCount(1);
     await expect(end).toHaveCount(0);
     const before = await order();
-    const handle = (await (view === 'Grid' ? plates : page.locator('.grip')).first().boundingBox())!;
+    const handle = (await (view === 'comfortable' ? plates : page.locator('.grip')).first().boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
     await page.mouse.move(handle.x + handle.width / 2 + 20, handle.y + handle.height / 2 + 10, { steps: 4 });

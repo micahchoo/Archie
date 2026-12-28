@@ -6,7 +6,7 @@ import { chooseFolder } from "./from-computer.js";
 
 const PHOTOS = resolve(import.meta.dirname, "../public/voynich");
 const rail = (page: Page) => page.getByRole("navigation", { name: "Exhibit objects" });
-const overview = (page: Page) => page.getByRole("group", { name: "Overview mode" });
+const overview = (page: Page) => page.getByRole("combobox", { name: "View media items as" });
 
 /** A folder with these photos, and with a file that only has the name of a photo if `torn` is given. */
 async function photoFolder(info: TestInfo, photos: string[], torn?: string): Promise<string> {
@@ -38,7 +38,7 @@ test("what was added is said until the author goes on, and then leaves by itself
   const added = page.getByText(/^Added 2 files to “Field notes”\./);
   await addFolder(page, folder);
   await expect(added).toBeVisible();
-  await overview(page).getByRole("button", { name: "List" }).click(); // the same screen: nobody has gone on
+  await overview(page).selectOption("list"); // the same screen: nobody has gone on
   await expect(added).toBeVisible();
 
   await page.getByRole("button", { name: /^1 / }).first().click();

@@ -20,7 +20,7 @@
   import DetailsEditor from "./DetailsEditor.svelte";
   import PropsDrawer from "./PropsDrawer.svelte";
   import { moveBlock, marqueeHits, START, END, type ClickMods, type PlateRect } from "./overview-selection.js";
-  import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
+  import { viewPrefs, overviewDensityMetrics, type OverviewDensity } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
   import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage, type OverviewSortMode } from "./reorder-state.js";
   import { isIdentifierTitle, midEllipsis, splitForMidTruncation } from "./mid-ellipsis.js";
@@ -216,7 +216,7 @@
 
   // Grid ↔ List — a persisted VIEW PREFERENCE (CONTEXT.md Navigation § "View preference"), not transient
   // screen state: last choice wins and survives app restarts. Read through the shared view-prefs store so
-  // it's the SAME preference everywhere it's set (this toggle is the only writer today; LibraryHome's
+  // it's the SAME preference everywhere it's set (this menu and the library's View menu write it; LibraryHome's
   // Exhibits/All-images lens is the other reader/writer of that module). A legacy "canvas" value migrates
   // to "grid" inside view-prefs' loader, so `mode` is only ever "grid" | "list" here.
   const mode = $derived(viewPrefs.overviewMode);
@@ -227,9 +227,14 @@
   // shared view-prefs store. The metrics drive the plate min-width AND the content-visibility intrinsic-size
   // estimate together (overviewDensityMetrics returns both, so virtualization can't jank). Applied to GRID
   // mode only; list keeps its one fixed row height (Archie-a9fc: the overview settled on fixed sizes when
-  // the old density slider was removed — this discrete toggle is the grid's lighter replacement).
+  // the old density slider was removed — the View menu is the grid's lighter replacement).
   const density = $derived(viewPrefs.overviewDensity);
   const densityMetrics = $derived(overviewDensityMetrics(density));
+  function setView(e: Event) {
+    const v = (e.currentTarget as HTMLSelectElement).value as "list" | OverviewDensity;
+    viewPrefs.setOverviewMode(v === "list" ? "list" : "grid");
+    if (v !== "list") viewPrefs.setOverviewDensity(v);
+  }
 
   // First-use-only "click to open" hint (canvas-first-use.ts): teaches the open gesture once, then hides
   // permanently after the first plate open. Seeded once at mount from the persisted flag, same idiom as
@@ -649,10 +654,8 @@
     <DetailsEditor title={title} summary={summary ?? ""} rights={rights} scope="exhibit" ontitle={ontitle} onsummary={onsummary} onrights={onrights} {onmetadata} {unlisted} {onunlisted} onremove={canWrite ? onremove : undefined} readonly={!canWrite} />
   </PropsDrawer>
 
-  <!-- Organizing toolbar (Phase 2): find (search titles) · sort (a VIEW, never a reorder) · grid or list · density
-       (grid mode only) · select-mode toggle. When something's selected, a distinct tray carries the bulk actions.
-       The density toggle is the 2-step Comfortable/Compact control (SCALE-GALLERY, mirroring the viewer
-       gallery wall) that replaced Archie-a9fc's removed "Size" slider — a discrete choice, not a slider. -->
+  <!-- Organizing toolbar (Phase 2): find (search titles) · sort (a VIEW, never a reorder) · view · select-mode toggle.
+       When something's selected, a distinct tray carries the bulk actions. -->
   {#if objects.length > 0}
     <div class="toolbar">
       <div class="tb-search">
@@ -671,19 +674,15 @@
           <option value="recent">Recently annotated</option>
         </select>
       </label>
-      <div class="tb-seg" role="group" aria-label="Overview mode">
-        <button type="button" class:on={mode === "grid"} aria-pressed={mode === "grid"} onclick={() => viewPrefs.setOverviewMode("grid")} title="Scrollable grid">Grid</button>
-        <button type="button" class:on={mode === "list"} aria-pressed={mode === "list"} onclick={() => viewPrefs.setOverviewMode("list")} title="Plain list">List</button>
-      </div>
-      {#if mode === "grid"}
-        <!-- Density (grid only): a per-device preference driving the plate min-width AND the virtualization
-             intrinsic-size in lockstep (view-prefs overviewDensityMetrics). List mode keeps one fixed row
-             height, so it hides this control (same as the viewer wall showing density only in wall view). -->
-        <div class="tb-seg" role="group" aria-label="Grid density">
-          <button type="button" class:on={density === "comfortable"} aria-pressed={density === "comfortable"} onclick={() => viewPrefs.setOverviewDensity("comfortable")}>Comfortable</button>
-          <button type="button" class:on={density === "compact"} aria-pressed={density === "compact"} onclick={() => viewPrefs.setOverviewDensity("compact")}>Compact</button>
-        </div>
-      {/if}
+      <!-- One menu for grid, compact grid and list, the same as the library has. -->
+      <label class="sort-field">
+        <span>View</span>
+        <select value={mode === "list" ? "list" : density} onchange={setView} aria-label="View media items as">
+          <option value="comfortable">Comfortable</option>
+          <option value="compact">Compact</option>
+          <option value="list">List</option>
+        </select>
+      </label>
       <!-- The catalogue-spreadsheet door (Archie-3754), in the toolbar with Add media because both grow this exhibit:
            one adds the pictures, the other adds what is known about them. Absent when the host offers no
            handler (read-only tabs), so it is never an inert control. -->
@@ -1119,9 +1118,6 @@
   .chip.rights.set { border-color: var(--accent-2-muted); }
   .chip.rights .dot { color: var(--accent-2); font-size: 0.55rem; }
   /* The two-step segmented control of the toolbar: Grid/List and Comfortable/Compact. */
-  .tb-seg { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
-  .tb-seg button { font-family: var(--font-ui); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.12em; cursor: pointer; padding: 6px var(--space-3); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; }
-  .tb-seg button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
 
   /* Grid mode: a plain scrollable region (NOT a pan/zoom viewport) holding plates that flow, wrap, and
      scroll vertically. content-visibility per plate (below) virtualizes off-screen plates so large exhibits
