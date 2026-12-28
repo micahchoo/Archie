@@ -75,6 +75,8 @@
   } = $props();
 
   const uid = `de${(instances += 1)}`;
+  /** The word that a person reads. "Object" is the name in the code. */
+  const noun = $derived(scope === "object" ? "item" : scope);
 
   // Inline two-step confirm (3f4c): the button morphs in place to a vermillion guard; the SECOND click
   // commits. No window.confirm (off-brand for the study). Blur / leaving the field cancels the arm.
@@ -131,7 +133,7 @@
     <p class="ro-note">{readonlyWhy}</p>
   {/if}
   {#if !inPlace}
-  <div class="tabs" role="tablist" aria-label="{scope} details">
+  <div class="tabs" role="tablist" aria-label="{noun} details">
     {#each TABS as t, i (t.id)}
       <button
         type="button" role="tab" id="{uid}-tab-{t.id}"
@@ -162,14 +164,14 @@
     {#if showTitle}
       <label class="field">
         <span class="field-head">Title</span>
-        {#key undone.turn}<input value={title} placeholder="Name this {scope}" oninput={(e) => ontitle?.((e.currentTarget as HTMLInputElement).value)} />{/key}
+        {#key undone.turn}<input value={title} placeholder="Name this {noun}" oninput={(e) => ontitle?.((e.currentTarget as HTMLInputElement).value)} />{/key}
       </label>
     {/if}
     <label class="field">
       <span class="field-head">Description</span>
-      {#key undone.turn}<textarea rows="3" value={summary} placeholder="A short description of this {scope}" oninput={(e) => onsummary((e.currentTarget as HTMLTextAreaElement).value)}></textarea>{/key}
+      {#key undone.turn}<textarea rows="3" value={summary} placeholder="A short description of this {noun}" oninput={(e) => onsummary((e.currentTarget as HTMLTextAreaElement).value)}></textarea>{/key}
     </label>
-    <RightsEditor value={rights} {scope} onchange={onrights} />
+    <RightsEditor value={rights} scope={noun} onchange={onrights} />
     {#if onunlisted}
       <!-- Gallery visibility (Archie-bdc0): an exhibit-only lever, so it renders only where a host wires
            onunlisted. Copy leads with what it does for the curator; the mechanic (still reachable by link)
@@ -177,7 +179,7 @@
       <label class="field visibility">
         <span class="cb-row">
           <input type="checkbox" checked={unlisted} onchange={(e) => onunlisted((e.currentTarget as HTMLInputElement).checked)} />
-          <span class="cb-text">Hide this {scope} from the public gallery</span>
+          <span class="cb-text">Hide this {noun} from the public gallery</span>
         </span>
         <span class="hint">People with the direct link can still open it — it just won’t appear in the gallery, the all-images wall, or the sitemap.</span>
       </label>
@@ -194,7 +196,7 @@
   >
     {#if inPlace}<h2 id="{uid}-tab-metadata">Metadata</h2>{/if}
     <fieldset class="fields" disabled={readonly}>
-      <MetadataEditor {entries} {scope} level={levelOf(scope)} onchange={onmetadata} />
+      <MetadataEditor {entries} scope={noun} level={levelOf(scope)} onchange={onmetadata} />
     </fieldset>
   </div>
   {#if inPlace}{@render danger()}{/if}

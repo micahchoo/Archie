@@ -28,6 +28,7 @@
   //
   // All logic lives in metadata-rows.ts (unit-tested); this file is the shell + the focus/keyboard work.
   import { tick, untrack } from "svelte";
+  import { floating } from "./modality.svelte";
   import type { MetadataEntry } from "@render/core";
   import {
     addCustom,
@@ -59,7 +60,7 @@
     entries?: readonly MetadataEntry[];
     /** Which default field set to seed from. */
     level: MetadataLevel;
-    /** Curator noun for this level ("object" / "exhibit" / "library"), used in field copy. */
+    /** Curator noun for this level ("item" / "exhibit" / "library"), used in field copy. */
     scope: string;
     /** Emit the sanitized entries on every edit — the host merges + persists through the SAME
      *  patch/autosave path as title/description/rights (no new save vocabulary). */
@@ -111,6 +112,7 @@
     void focusValue(next.index);
   }
   function onMove(i: number, delta: -1 | 1) {
+    closeMenu();
     const next = moveRow(rows, i, delta);
     if (!next) return;
     commit(next.rows);
@@ -145,11 +147,12 @@
   // --- the row overflow menu ---
   let menuId = $state<string | null>(null);
   const closeMenu = () => (menuId = null);
-  function onMenuKeydown(e: KeyboardEvent, i: number) {
-    if (e.key !== "Escape") return;
-    e.preventDefault();
+  // Escape comes from the app's one ladder (modality.svelte.ts), which closes the top menu only. A key handler here
+  // closed the menu, and then the ladder found none and closed the drawer.
+  function backToRow(id: string) {
     closeMenu();
-    void tick().then(() => menuButtons[rows[i]?.id ?? ""]?.focus());
+    relabelId = null;
+    void tick().then(() => menuButtons[id]?.focus());
   }
   const menuButtons: Record<string, HTMLButtonElement | undefined> = {};
 
@@ -213,9 +216,6 @@
       const hit = items[active];
       if (hit) pick(hit.property);
       else void pickCustom();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      void closePicker(true);
     }
   }
   // Keep the highlighted option in view when the arrow keys walk past the scroll edge.
@@ -256,7 +256,7 @@
                 onchange={() => commitRelabel(i)}
                 onkeydown={(e) => {
                   if (e.key === "Enter") { e.preventDefault(); commitRelabel(i); void focusValue(i); }
-                  else if (e.key === "Escape") { e.preventDefault(); relabelId = null; }
+                  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); backToRow(row.id); }
                 }}
               />
             {:else}
@@ -270,6 +270,7 @@
             {/if}
           </div>
 
+          <div class="line">
           <input
             class="value"
             type="text"
@@ -285,21 +286,19 @@
             }}
           />
 
-          <!-- The actions FLOAT over the value's trailing edge (they appear on hover / focus-within):
-               at drawer width a reserved column would cost the value field a third of its room. -->
+          <!-- Always there, beside the field: a finger has no hover. Two, so that the value keeps its room; to move a
+               row is in the menu, as on the Narrative page (and Alt with an arrow does it from the field). -->
           <div class="actions">
             <button type="button" class="rbtn" title="Add another {label.toLowerCase()}"
               aria-label="Add another {label.toLowerCase()}" onclick={() => onRepeat(i)}><Icon of={icon.plus} /></button>
-            <button type="button" class="rbtn" title="Move up (Alt+↑)" aria-label="Move {label} up"
-              disabled={!canMove(rows, i, -1)} onclick={() => onMove(i, -1)}><Icon of={icon.arrowUp} /></button>
-            <button type="button" class="rbtn" title="Move down (Alt+↓)" aria-label="Move {label} down"
-              disabled={!canMove(rows, i, 1)} onclick={() => onMove(i, 1)}><Icon of={icon.arrowDown} /></button>
             <button type="button" class="rbtn rbtn-more" bind:this={menuButtons[row.id]}
               aria-label="More actions for {label}" aria-haspopup="menu" aria-expanded={menuId === row.id}
               onclick={() => (menuId = menuId === row.id ? null : row.id)}><Icon of={icon.ellipsis} /></button>
 
             {#if menuId === row.id}
-              <div class="row-menu" role="menu" tabindex="-1" aria-label="{label} actions" onkeydown={(e) => onMenuKeydown(e, i)}>
+              <div class="row-menu" role="menu" tabindex="-1" aria-label="{label} actions" use:floating={{ onClose: () => backToRow(row.id) }}>
+                <button type="button" role="menuitem" title="Alt+↑" disabled={!canMove(rows, i, -1)} onclick={() => onMove(i, -1)}>Move up</button>
+                <button type="button" role="menuitem" title="Alt+↓" disabled={!canMove(rows, i, 1)} onclick={() => onMove(i, 1)}>Move down</button>
                 <button type="button" role="menuitem" onclick={() => startRelabel(i)}>Rename field…</button>
                 {#if isRelabelled(row)}
                   <button type="button" role="menuitem" onclick={() => onResetLabel(i)}>Restore “{row.property ? displayLabelOf({ property: row.property }) : label}”</button>
@@ -307,6 +306,7 @@
                 <button type="button" role="menuitem" class="danger" onclick={() => onRemove(i)}>Remove field</button>
               </div>
             {/if}
+          </div>
           </div>
         </div>
       {/each}
@@ -320,7 +320,7 @@
     </button>
 
     {#if pickerOpen}
-      <div class="picker">
+      <div class="picker" use:floating={{ onClose: () => void closePicker(true) }}>
         <input
           class="picker-search"
           data-scratch
@@ -428,23 +428,17 @@
     padding: 2px var(--space-2);
   }
 
-  /* Quiet until wanted: the actions fade in on hover or when anything in the row takes focus, so the
-     keyboard reaches them exactly when the mouse does. */
-  .actions {
-    position: absolute; right: var(--space-1); bottom: 4px;
-    display: flex; align-items: center; gap: 1px;
-    opacity: 0; transition: opacity 140ms ease;
-  }
-  .mrow:hover .actions, .mrow:focus-within .actions { opacity: 1; }
+  .line { display: flex; align-items: center; gap: var(--space-1); }
+  .value { flex: 1; min-width: 0; }
+  .actions { position: relative; flex: none; display: flex; }
   .rbtn {
-    border: none; background: var(--surface-paper-card); cursor: pointer;
-    width: 1.35rem; height: 1.35rem; line-height: 1; border-radius: var(--radius-sm);
-    font-family: var(--font-ui); font-size: var(--text-ui-xs);
+    display: grid; place-items: center; padding: 0; border: none; background: none; cursor: pointer;
+    width: 1.75rem; height: 2rem; line-height: 1; border-radius: var(--radius-sm); font-size: var(--text-note);
     color: var(--ink-paper-secondary);
     transition: color 140ms ease, background 140ms ease;
   }
   .rbtn:hover:not(:disabled) { color: var(--accent); background: var(--surface-paper-hover); }
-  .rbtn:disabled { opacity: 0.25; cursor: default; }
+  @media (pointer: coarse) { .rbtn { width: 2.25rem; height: 2.75rem; } }
 
   .row-menu {
     position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; min-width: 11rem;
@@ -458,7 +452,8 @@
     font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem);
     color: var(--ink-paper-primary);
   }
-  .row-menu button:hover, .row-menu button:focus-visible { background: var(--surface-paper-hover); color: var(--accent); outline: none; }
+  .row-menu button:disabled { opacity: 0.45; cursor: default; }
+  .row-menu button:hover:not(:disabled), .row-menu button:focus-visible { background: var(--surface-paper-hover); color: var(--accent); outline: none; }
   .row-menu button.danger { color: var(--semantic-error); }
   .row-menu button.danger:hover, .row-menu button.danger:focus-visible { color: var(--semantic-error); }
 

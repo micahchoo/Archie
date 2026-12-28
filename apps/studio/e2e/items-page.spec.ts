@@ -134,7 +134,7 @@ test("Back puts the item where it was, in the grid and in the list; after Next i
 test("a folder of scans gets its names one after another", async ({ page }) => {
   await exhibitOf(page, 5);
   await page.getByRole("button", { name: "Details — scan_01" }).click();
-  const drawer = page.getByRole("dialog", { name: "Media details" }), title = drawer.getByPlaceholder("Name this object");
+  const drawer = page.getByRole("dialog", { name: "Media details" }), title = drawer.getByPlaceholder("Name this item");
   await expect(title).toBeFocused();
   for (const name of ["Harbour", "Market", "Church"]) {
     await page.keyboard.type(name);
@@ -229,4 +229,42 @@ test("a recording says what it is", async ({ page }) => {
   await expect(page.locator('[data-row]:has([title="talk"]) .frame')).toHaveText("Audio");
   await item(page, "scan_01").click();
   await expect(page.getByRole("navigation", { name: "All items" }).locator("[title=talk] .thumb")).toHaveText("Audio");
+});
+
+/** Details from a spreadsheet: one line for each item, in the order of the page. */
+async function giveDetails(page: Page, columns: string, lines: string[]) {
+  const ids = await items(page).evaluateAll((all) => all.map((i) => i.getAttribute("data-plate-id")!));
+  await page.getByRole("button", { name: "Add media" }).click();
+  await page.getByRole("button", { name: "Import metadata…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import metadata" });
+  await dialog.locator("input[type=file]").setInputFiles({ name: "details.csv", mimeType: "text/csv",
+    buffer: Buffer.from([`archie_id,${columns}`, ...lines.map((line, i) => `${ids[i]},${line}`)].join("\n")) });
+  await dialog.getByRole("button", { name: /^Import \d+ media items?$/ }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+test("Escape in a small menu of the details closes only that menu", async ({ page }) => {
+  await exhibitOf(page, 2);
+  await giveDetails(page, "Creator,Rights", ["Anna,https://opendatacommons.org/licenses/odbl/1-0/"]);
+  await page.getByRole("button", { name: "Details — scan_01" }).click();
+  const drawer = page.getByRole("dialog", { name: "Media details" });
+  await expect(drawer.getByRole("combobox", { name: "License" }).locator("option:checked")).toHaveText("ODbL 1.0"); // not in the menu's own list
+  await expect(drawer.getByPlaceholder("A short description of this item")).toBeVisible();
+  await drawer.getByRole("tab", { name: /Metadata/ }).click();
+  await drawer.getByRole("button", { name: "Add a field" }).click();
+  await expect(drawer.getByRole("option", { name: /^Subject \(tags\)/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer.getByRole("listbox")).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Add a field" })).toBeFocused();
+  await drawer.getByRole("button", { name: "More actions for Creator" }).click();
+  await page.keyboard.press("Escape");
+  await expect(drawer.getByRole("menu")).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "More actions for Creator" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await drawer.getByRole("menuitem", { name: "Rename field…" }).click();
+  await page.keyboard.press("Escape");
+  await expect(drawer.getByRole("textbox", { name: "Field name" })).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
 });

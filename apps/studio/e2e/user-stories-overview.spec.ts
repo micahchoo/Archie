@@ -97,8 +97,8 @@ test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ pag
   await page.getByRole('button', { name: 'Details — article' }).click();
   const drawer = page.getByRole('dialog', { name: 'Media details' });
   await expect(drawer).toBeVisible();
-  await drawer.getByPlaceholder('A short description of this object').fill('A local article description');
-  await drawer.getByPlaceholder('Who to credit when this object is shown or shared').fill('Test curator');
+  await drawer.getByPlaceholder('A short description of this item').fill('A local article description');
+  await drawer.getByPlaceholder('Who to credit when this item is shown or shared').fill('Test curator');
   await drawer.getByRole('combobox', { name: 'License' }).selectOption({ label: 'CC BY 4.0' });
   await drawer.getByRole('tab', { name: 'Metadata' }).click();
   const metadata = drawer.getByRole('tabpanel', { name: 'Metadata' });
@@ -122,8 +122,8 @@ test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ pag
   await page.getByRole('link', { name: /^Items/ }).click();
   await page.getByRole('button', { name: 'Details — Renamed article' }).click();
   const reopened = page.getByRole('dialog', { name: 'Media details' });
-  await expect(reopened.getByPlaceholder('A short description of this object')).toHaveValue('A local article description');
-  await expect(reopened.getByPlaceholder('Who to credit when this object is shown or shared')).toHaveValue('Test curator');
+  await expect(reopened.getByPlaceholder('A short description of this item')).toHaveValue('A local article description');
+  await expect(reopened.getByPlaceholder('Who to credit when this item is shown or shared')).toHaveValue('Test curator');
   await expect(reopened.getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);
   await reopened.getByRole('tab', { name: 'Metadata' }).click();
   await expect(reopened.locator('input.value')).toHaveValue('Metadata probe');
