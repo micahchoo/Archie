@@ -159,7 +159,7 @@ test('the keyboard keeps its place in a scrolled library: a bar control does not
   // On a phone the view row has scrolled away. The keyboard still reaches it, in view.
   const allImages = page.getByRole('button', { name: 'All images', exact: true });
   await expect(allImages).not.toBeInViewport();
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab'); // Select, View, Sort, All images
   await expect(allImages).toBeFocused();
   await expect(allImages).toBeInViewport({ ratio: 1 });
   expect(await scrollY()).toBe(start);
@@ -212,7 +212,7 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
 
   // Sort takes room in the bar. At no width does New exhibit fall to a row of its own.
   const top = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!.y;
-  for (const width of [1041, 1040, 1020, 834, 390]) {
+  for (const width of [1217, 1180, 1041, 1040, 1020, 834, 700, 390]) {
     await page.setViewportSize({ width, height: 720 });
     const gap = (await top(page.getByRole('button', { name: /New exhibit/ }))) - (await top(page.getByRole('searchbox', { name: 'Search exhibits and media' })));
     expect(Math.abs(gap), `at ${width} px`).toBeLessThan(12);
@@ -291,4 +291,58 @@ test('the library page shows the author\'s own work first, and each card says on
   await page.getByRole('searchbox', { name: 'Search exhibits and media' }).fill('e');
   await expect(page.locator('.results .card .title').first()).toHaveText(long);
   await expect(page.locator('.results .card').filter({ hasText: 'The Rosettes' })).toContainText('Example');
+});
+
+test('the library shows many exhibits at once: more columns on a wide screen, and a list or compact view that is kept', async ({ page }) => {
+  const view = page.getByRole('combobox', { name: 'View exhibits as' });
+  const cards = page.locator('main > ul .card');
+  const inFirstRow = () => cards.evaluateAll((all) => all.filter((c) => Math.round(c.getBoundingClientRect().top) === Math.round(all[0]!.getBoundingClientRect().top)).length);
+
+  await page.goto('/studio/');
+  await createEmpty(page, 'Alpha');
+  await expect(view).toHaveCount(0); // one exhibit: nothing to scan
+  await createEmpty(page, 'Beta');
+  await createEmpty(page, 'Gamma');
+  await createEmpty(page, 'Delta');
+  await expect(view).toHaveValue('comfortable');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await inFirstRow()).toBe(4);
+
+  await page.getByRole('button', { name: 'Details — Gamma' }).click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: /Hide this exhibit/ }).check();
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  // On a phone, compact puts two side by side.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await inFirstRow()).toBe(1);
+  await view.selectOption({ label: 'Compact' });
+  await expect.poll(inFirstRow).toBe(2);
+
+  await view.selectOption({ label: 'List' });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(inFirstRow, `at ${width} px`).toBe(1);
+    for (const box of await cards.evaluateAll((all) => all.map((c) => c.getBoundingClientRect().height))) {
+      expect(box, `row height at ${width} px`).toBeGreaterThanOrEqual(44);
+      expect(box, `row height at ${width} px`).toBeLessThanOrEqual(48);
+    }
+    const meta = card(page, 'Gamma').locator('.meta'); // the longest text in a row does not go under the pencil
+    await expect(meta).toContainText('Hidden');
+    expect(await meta.evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width} px`).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${width} px`).toBeLessThanOrEqual(0);
+  }
+
+  // It is one preference with the exhibit's own page, and it survives a reload. Every row still opens and selects.
+  await page.reload();
+  await expect(view).toHaveValue('list');
+  await page.getByRole('button', { name: 'Details — Beta' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await card(page, 'Beta').click();
+  await expect(card(page, 'Beta')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await card(page, 'Beta').click();
+  await expect(page.getByRole('heading', { name: 'Beta' })).toBeVisible();
+  await expect(page.locator('.viewtoggle .on')).toHaveText('List');
 });
