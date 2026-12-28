@@ -101,6 +101,10 @@ test.describe("a finder result says where it lives (V106)", () => {
       await expect(page.locator(`.finder-results ${part}`)).toHaveCount(total);
     }
 
+    // The long list of results does not crush the tags: they keep their full share, a fifth of the window.
+    const tags = (await page.locator(".finder-facets").boundingBox())!;
+    expect(tags.height).toBeCloseTo(page.viewportSize()!.height / 5);
+
     const snippet = probe.text.replace(/\s+/g, " ").slice(0, 40);
     await page.locator("input.finder-input").fill(snippet);
     const row = page.locator(".finder-results li").filter({ hasText: snippet }).first();

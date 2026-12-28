@@ -124,6 +124,87 @@ test.describe("a gallery of many exhibits", () => {
   });
 });
 
+// An exhibit can hold a whole folder of photographs. The bundled ones hold at most 21 items, so these tests
+// make the published manifest of one of them longer on its way to the page.
+test.describe("an exhibit of many items", () => {
+  const items = (page: Page) => page.locator("button.object");
+  const search = (page: Page) => page.getByRole("searchbox", { name: "Search this exhibit by title" });
+  const findNote = (page: Page) => page.getByRole("button", { name: /Find a note/ });
+
+  async function open(page: Page, slug: string, count: number, notes: boolean) {
+    await goOffline(page);
+    await page.route(new RegExp(`/published/${slug}/manifest\\.json`), async (route) => {
+      const response = await route.fetch();
+      const manifest = await response.json();
+      const first = manifest.items.slice(0, 12);
+      manifest.items = Array.from({ length: count }, (_, i) => {
+        const canvas = structuredClone(first[i % first.length]);
+        if (i >= first.length) { canvas.id += `-${i}`; canvas.label = { none: [`Harbour ${i}`] }; }
+        if (!notes || i > 0) for (const annotations of canvas.annotations) annotations.items = [];
+        return canvas;
+      });
+      await route.fulfill({ response, json: manifest });
+    });
+    await page.goto(`./#/${slug}`);
+  }
+
+  test("is searched by title, from any depth, and keeps the search while an item is open", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await open(page, "voynich", 60, false);
+    await expect(items(page)).toHaveCount(60);
+    await page.locator("main.overview").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(search(page)).toBeInViewport({ ratio: 1 });
+
+    await search(page).fill("HARBOUR 3");
+    await expect(items(page)).toHaveCount(10);
+    await expect(page.getByRole("status")).toHaveText("10 of 60 items");
+    // The results start at the first one, clear of the bar that holds the search.
+    const bar = (await page.locator(".toolbar").boundingBox())!;
+    expect((await items(page).first().boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+
+    await items(page).first().click();
+    await expect(page.locator(".reader")).toBeVisible();
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByText("The Whole Manuscript").click();
+    await expect(search(page)).toHaveValue("HARBOUR 3");
+    await expect(items(page)).toHaveCount(10);
+
+    await search(page).fill("no such title");
+    await expect(page.getByText("No items match “no such title”.")).toBeVisible();
+    await search(page).fill("");
+    await expect(items(page)).toHaveCount(60);
+  });
+
+  test("is searched in the item list of a story too, below the way back to the story", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await open(page, "voynich-reading", 60, false);
+    await page.locator("button.to-index").click();
+    await page.locator("main.overview").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await search(page).click();
+    await search(page).fill("Harbour 59");
+    await expect(items(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "Back to the reading" }).click();
+    await expect(page.locator("button.to-index")).toBeVisible();
+  });
+
+  test("has no search when a person can see all the items", async ({ page }) => {
+    await open(page, "voynich", 24, true);
+    await expect(items(page)).toHaveCount(24);
+    await expect(search(page)).toHaveCount(0);
+    // One item has notes, and only that one says a number.
+    await expect(page.locator("button.object .count")).toHaveText([/^\d+ notes$/]);
+    await expect(findNote(page)).toBeVisible();
+  });
+
+  test("offers to find a note only when it has notes", async ({ page }) => {
+    await open(page, "voynich", 24, false);
+    await expect(items(page)).toHaveCount(24);
+    await expect(findNote(page)).toHaveCount(0);
+    await page.keyboard.press("/");
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
 // A visitor opens one exhibit after another, so the way back must lead to the place they left. The test
 // moves only with the visitor's own controls: a page load would start the gallery again.
 test.describe("coming back to the gallery", () => {
