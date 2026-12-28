@@ -1153,8 +1153,7 @@
     (document.activeElement as HTMLElement | null)?.blur();
     keeping = document.body.inert = true;
     try {
-      const isStored = await addressesInStore(`${ex.slug}-copy`);
-      const copy = copyOfExample(ex, undoWire.notes(), (slug) => isStored(slug) || lib.meta.exhibits.some((e) => e.slug === slug));
+      const copy = copyOfExample(ex, undoWire.notes(), await takenAddresses(`${ex.slug}-copy`));
       const address = committedUrl, stored = await storeCopy(copy, () => author, lib.addExhibit);
       if (stored && committedUrl !== address) return; // Back was pressed: the copy waits in the library
       const from = vs.view;
@@ -1171,17 +1170,23 @@
       keeping = document.body.inert = false;
     }
   }
+  /** Which addresses like `base` are in use. All places are asked first, so the pick and lib.addExhibit are one step,
+   *  and an exhibit that is made at the same moment gets another address. */
+  async function takenAddresses(base: string): Promise<(slug: string) => boolean> {
+    const [isStored, isInFolder] = await Promise.all([addressesInStore(base), bnd.namesInFolder()]);
+    return (slug) => isStored(slug) || isInFolder(slug) || lib.meta.exhibits.some((e) => e.slug === slug);
+  }
   // Create an exhibit in the library and return its slug — WITHOUT navigating into it. The shared core of
   // newExhibit (which then opens it) and the collection-import batch (which must NOT open each of N exhibits:
   // opening 520 editors would thrash sess.open/thumb resolution AND unmount the create dialog that hosts the
   // import's progress/summary, since LibraryHome only renders at `view === "library"`). Archie-cbf6.
   async function createExhibitInLibrary(title: string, content: Partial<ExhibitMeta> = {}): Promise<string> {
-    const base = slugify(title, "exhibit"), isStored = await addressesInStore(base);
+    const base = slugify(title, "exhibit"), isTaken = await takenAddresses(base);
     // "sample" is RESERVED (Issue 19e): openExhibitAnnotationsDir special-cases that slug to the LEGACY
     // top-level {project}/annotations/ dir (the pre-multi-exhibit SAMPLE_SLUG path), so a user exhibit
     // slugged "sample" would silently alias any legacy data there. Skip it like a taken slug → "sample-2".
     let slug = base, n = 2;
-    while (slug === "sample" || isStored(slug) || lib.meta.exhibits.some((e) => e.slug === slug) || await bnd.hasFolderEntry(slug)) slug = `${base}-${n++}`;
+    while (slug === "sample" || isTaken(slug)) slug = `${base}-${n++}`;
     // No `layout` written (ADR-0016): the leading surface is DERIVED from content by resolveLayout
     // (sections → narrative, >1 object → grid, else single). The field is deprecated; Studio never writes it.
     await lib.addExhibit({ objects: [], ...content, id: `ex-${slug}`, slug, title: title.trim() || "Untitled exhibit" });

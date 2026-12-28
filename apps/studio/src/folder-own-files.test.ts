@@ -9,10 +9,10 @@ import { diskBridge } from "./fake-tauri-disk.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 
 const stored = stubLocalStorage();
-let folder: Filesystem, dir: string;
+let folder: Filesystem, dir: string, reopened: () => Promise<{ fs: Filesystem; name: string; key: string } | null>;
 vi.mock("./folder-backend.js", () => ({
   placeIn: async (chosen: unknown) => chosen, folderSinkSupported: () => true, forgetFolderBinding: async () => {}, isSameFolder: async () => false,
-  pickFolderBinding: async () => ({ fs: folder, name: "Papers", key: "k" }), reopenFolderBinding: async () => ({ fs: folder, name: "Papers", key: "k" }),
+  pickFolderBinding: async () => ({ fs: folder, name: "Papers", key: "k" }), reopenFolderBinding: () => reopened(),
 }));
 
 const ONE = "01KX0000000000000000000001", TWO = "01KX0000000000000000000002";
@@ -21,22 +21,23 @@ const library = (...exhibits: object[]) => ({ id: "lib", title: "L", exhibits })
 const put = async (files: Record<string, string>) => { for (const [path, text] of Object.entries(files)) { await mkdir(dirname(join(dir, path)), { recursive: true }); await writeFile(join(dir, path), text); } };
 const text = (path: string) => readFile(join(dir, path), "utf8").catch(() => null);
 
-async function start(lib: Library) {
+/** `save` = false: the page was loaded again, and nothing is written yet. */
+async function start(lib: Library, save = true) {
   vi.resetModules();
   (await import("./save-queue.svelte.js")).setWriterGate(() => true);
   const { createBindingStore } = await import("./binding-store.svelte.js");
-  const page = { lib, writes: 0, plans: [] as unknown[], told: [] as string[] };
+  const page = { lib, writes: 0, plans: [] as unknown[], told: [] as string[], during: () => {} };
   const store = createBindingStore({
     flushExhibit: async () => {},
     writeToFolder: async (fs, plan) => {
-      page.writes++; page.plans.push(plan?.reuse?.reassets);
+      page.writes++; const lib = page.lib; page.during(); page.plans.push(plan?.reuse?.reassets);
       const { reuse: _, ...removals } = plan ?? {};
-      return { ...await publishLibrary(fs, page.lib, () => [], { getAsset: async () => new Blob(["img"]), ...removals }), receipt: { base: "", fullWrites: 1, marker: "" } };
+      return { ...await publishLibrary(fs, lib, () => [], { getAsset: async () => new Blob(["img"]), ...removals }), receipt: { base: "", fullWrites: 1, marker: "" } };
     },
     downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }), openFile: async () => {}, library: () => page.lib, zipName: () => "l", confirmReplace: async () => true, tell: (message) => { page.told.push(message); },
   });
   store.boot();
-  await store.saveProject();
+  if (save) await store.saveProject();
   return Object.assign(page, { store });
 }
 
@@ -45,6 +46,7 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   dir = await mkdtemp(join(tmpdir(), "archie-linked-"));
   folder = new TauriFilesystem(diskBridge(), dir);
+  reopened = async () => ({ fs: folder, name: "Papers", key: "k" });
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
@@ -64,7 +66,7 @@ it("an exhibit whose folder is the person's own is not written there; the rest i
   const page = await start(library(exhibit("map", ONE)));
   const mine = { "letters/index.html": "MINE", "letters/readings.json": "MINE", "letters/assets/pic.jpg": "MINE" };
   await put(mine);
-  expect([await page.store.hasFolderEntry("letters"), await page.store.hasFolderEntry("LETTERS"), await page.store.hasFolderEntry("ferry")]).toEqual([true, true, false]);
+  expect(["letters", "LETTERS", "ferry"].map(await page.store.namesInFolder())).toEqual([true, true, false]);
   page.lib = library({ ...exhibit("map", ONE), title: "New title" }, exhibit("letters", TWO));
   page.store.markExhibitDirty("letters");
   const before = page.writes;
@@ -90,4 +92,52 @@ it("a picture that the person changed in the folder is written again by Save, an
   expect(await text(`map/assets/${ONE}-a.jpg`)).toBe("img");
   expect(page.told).toEqual([expect.stringMatching(/^In the folder “Papers” you had changed map\/assets\/.*-a\.jpg\. Archie wrote it again/)]);
   expect([page.store.dirty, page.store.error]).toEqual([false, null]);
+});
+
+const THREE = "01KX0000000000000000000003";
+it("an exhibit that is deleted during a write that leaves another one out goes from the folder too", async () => {
+  const page = await start(library(exhibit("map", ONE), exhibit("b", TWO)));
+  await put({ "letters/index.html": "MINE" });
+  page.lib = library(exhibit("map", ONE), exhibit("b", TWO), exhibit("letters", THREE));
+  page.store.markExhibitDirty("letters");
+  const before = page.writes;
+  page.during = () => {
+    page.during = () => {};
+    page.lib = library(exhibit("map", ONE), exhibit("letters", THREE));
+    page.store.markExhibitRemoved("b");
+    void page.store.autosaveToFolder(); // it finds the other one running
+  };
+  await page.store.autosaveToFolder();
+  await vi.waitFor(async () => expect(await text("b/manifest.json")).toBeNull());
+  await new Promise((done) => setTimeout(done, 50));
+  expect(page.writes - before).toBe(2); // one for each edit, and no more
+  expect(page.store.error).toContain("“Letters” is not there");
+});
+
+it("knows the names in the folder also before the first write of a session", async () => {
+  await start(library(exhibit("map", ONE)));
+  await put({ "plans/mine.txt": "MINE" });
+  const page = await start(library(exhibit("map", ONE)), false);
+  const inFolder = await page.store.namesInFolder();
+  expect(["plans", "PLANS", "map", "ferry"].map(inFolder)).toEqual([true, true, true, false]);
+});
+
+it("a folder that nobody may read, or that does not answer, stops no new exhibit", async () => {
+  await start(library(exhibit("map", ONE)));
+  await put({ "plans/mine.txt": "MINE" });
+  reopened = async () => null;
+  expect((await (await start(library(exhibit("map", ONE)), false)).store.namesInFolder())("plans")).toBe(false);
+
+  let answer = () => {};
+  reopened = () => new Promise((done) => { answer = () => done({ fs: folder, name: "Papers", key: "k" }); });
+  const { store } = await start(library(exhibit("map", ONE)), false);
+  vi.useFakeTimers();
+  try {
+    const asked = store.namesInFolder();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect((await asked)("plans")).toBe(false);
+    expect((await store.namesInFolder())("plans")).toBe(false); // with no second wait: an import makes hundreds
+  } finally { vi.useRealTimers(); }
+  answer();
+  await vi.waitFor(async () => expect((await store.namesInFolder())("plans")).toBe(true));
 });

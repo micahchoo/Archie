@@ -120,3 +120,38 @@ test("the person makes the folder while the exhibit waits: it is not saved there
   await expectMine(page, "linked", ["old-mill/index.html"]);
   if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
 });
+
+test("after a reload the first new exhibit does not take the name of the person's folder; while one is left out, a deleted one still goes", async ({ page }) => {
+  test.setTimeout(120_000);
+  await choose(page, "linked");
+  const has = (path: string) => expect.poll(async () => path in await files(page, "linked"), { timeout: 20_000 });
+  const toLibrary = () => page.getByRole("button", { name: /Exhibits/ }).first().click();
+  await page.goto("/studio/");
+  await createLocalArticle(page, "Old mill");
+  await page.keyboard.press("Control+s");
+  await has(".archie-mirror.json").toBe(true);
+  await toLibrary();
+  await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 20_000 });
+  await put(page, "linked", ["plans/mine.txt"]);
+  await page.reload();
+  await createLocalArticle(page, "Plans");
+  expect(page.url()).toContain("#/plans-2");
+  await has("plans-2/manifest.json").toBe(true);
+  await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 20_000 });
+
+  // The person deletes Archie's folder and makes one of that name.
+  await page.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle("linked")).removeEntry("plans-2", { recursive: true }));
+  await put(page, "linked", ["plans-2/index.html"]);
+  await toLibrary();
+  await createLocalArticle(page, "Third");
+  await has("third/manifest.json").toBe(true);
+  await toLibrary();
+  await expect(page.getByText(/“Plans” is not there, because the folder plans-2/).first()).toBeVisible({ timeout: 20_000 });
+  await page.reload(); // the start writes the folder, and the deletion comes during that write
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: /^Old mill 5 items/i }).click();
+  await page.getByRole("button", { name: "Delete 1…" }).click();
+  await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
+  await has("old-mill/manifest.json").toBe(false);
+  await expectMine(page, "linked", ["plans/mine.txt", "plans-2/index.html"]);
+});
