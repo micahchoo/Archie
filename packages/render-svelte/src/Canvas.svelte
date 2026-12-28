@@ -16,6 +16,8 @@
     onupdate,
     ondelete,
     nativeFetch,
+    onmeasured,
+    annotations = [],
     ...view
   }: Omit<ComponentProps<typeof CanvasView>, "mount" | "keepView"> & {
     /** The canvas IRI that a new note targets. */
@@ -30,9 +32,22 @@
     /** Desktop-only (Tauri) native-fetch escape hatch, so a remote image / IIIF info.json opens on
      *  CORS-restricted / redirecting hosts. The studio passes it only when isTauri() (see @render/mount NativeFetch). */
     nativeFetch?: NativeFetch;
+    /** Whether a place on the canvas is known to be that place on the picture: not yet while only its small copy is here. */
+    onmeasured?: (known: boolean) => void;
   } = $props();
 
   let surface: MountSurface | undefined;
+  // The small copy has the size that the manifest says. A mark is in the picture's own pixels, and so is what the author
+  // draws, so both wait for the picture to tell its size.
+  let measured = $state(false);
+  $effect(() => onmeasured?.(measured));
+  async function onSize() {
+    measured = true;
+    await tick(); // now the marks are there
+    if (selected === null || !surface) return;
+    surface.setSelected(selected);
+    surface.fitBounds(selected);
+  }
   let drawn = false; // the host selects the mark that the author has just drawn: the view must not move under the hand
   let shell: CanvasView | undefined;
   export const viewRegion = (): string | null => shell?.viewRegion() ?? null;
@@ -41,7 +56,8 @@
   export const fitAll = (): void => surface?.fitAll();
 
   const mount: ComponentProps<typeof CanvasView>["mount"] = async (el, opts) => {
-    surface = await createMount(el, { ...opts, ...(canvasId ? { canvasId } : {}), ...(nativeFetch ? { nativeFetch } : {}) });
+    measured = false;
+    surface = await createMount(el, { ...opts, onSize, ...(canvasId ? { canvasId } : {}), ...(nativeFetch ? { nativeFetch } : {}) });
     if (oncreate) surface.onCreate((a) => {
       drawn = true;
       oncreate(a);
@@ -51,15 +67,22 @@
     if (ondelete) surface.onDelete(ondelete);
     // The effects below run on CHANGES only: a state set while the image was opening would be lost.
     surface.setDrawingTool(tool);
-    surface.setDrawingEnabled(drawing);
+    if (!opts.small) measured = true;
+    surface.setDrawingEnabled(drawing && measured);
     surface.setOutlineEditable(editable);
     return surface;
   };
 
   // Read the prop first: `surface` is not reactive (see CanvasView).
   $effect(() => { const t = tool; surface?.setDrawingTool(t); });
-  $effect(() => { const d = drawing; surface?.setDrawingEnabled(d); });
+  $effect(() => { const d = drawing && measured; surface?.setDrawingEnabled(d); });
   $effect(() => { const e = editable; surface?.setOutlineEditable(e); });
 </script>
 
-<CanvasView bind:this={shell} {...view} {mount} keepView={() => drawn} bind:selected />
+<CanvasView bind:this={shell} {...view} annotations={measured ? annotations : []} {mount} keepView={() => drawn} bind:selected />
+
+<style>
+  /* Nothing lies over the picture that an author works on. While the small copy is there, "Loading the image…" is only
+     for a screen reader; without the copy it stands in the picture's empty place, as before. */
+  :global(.archie-canvas-wrap .overlay.quiet) { inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); animation: none; }
+</style>

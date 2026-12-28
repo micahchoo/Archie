@@ -47,7 +47,7 @@
   import type { CorruptLogFinding } from "./publish-warnings.js";
   import {
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
-    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, importTranscript, thumbnailUrl,
+    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, importTranscript, smallPicture, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     DZI_TILE_SIZE, shownKeys,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
@@ -1388,6 +1388,11 @@
     o.tileSource ? thumbnailUrl(o.tileSource, 240) // a Map → its z0 world tile (thumbnailUrl handles the descriptor)
     : isAsset(o.source) ? assets.thumbFor(o.id) : thumbnailUrl(o.source, 240)
   );
+  // What the canvas shows until the picture is here: the thumbnail that the columns have, and no other size.
+  const currentSmall = $derived.by(() => {
+    const o = vs.current, thumbnail = o && assets.bakedThumbFor(o.id);
+    return !o || isAvCurrent || (isAsset(o.source) && !thumbnail) ? undefined : smallPicture({ ...o, thumbnail }, 240);
+  });
   // --- pending notes (coordinate-free imports → "Place on image"; Archie-79c0 sub-cycle B) ---
   const newPendingId = () => `p-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
   // Persist the current exhibit's pending list into the slug-keyed sidecar (whole-map I/O; single writer).
@@ -2423,7 +2428,7 @@
       <NarrativePageLazy.current
         slug={vs.currentSlug} title={vs.currentExhibit.title} sections={vs.currentExhibit.sections ?? []} objects={vs.OBJECTS} {noteCount}
         sectionId={vs.sectionId} onsection={(id) => { goOn(); fallbackNotice = null; vs.sectionId = id; }} store={sectionStoreOf(vs.currentSlug, libraryTurn)}
-        media={{ objectId: vs.currentObjectId, ready: assets.sourceReadyFor(vs.currentSlug, vs.current), source: currentSource, canvasId: vs.canvasId, annotations: model.canvasAnnotations, marks: model.dotItems, styleOf: model.styleOfLive, nativeFetch }}
+        media={{ objectId: vs.currentObjectId, ready: assets.sourceReadyFor(vs.currentSlug, vs.current), source: currentSource, small: currentSmall, canvasId: vs.canvasId, annotations: model.canvasAnnotations, marks: model.dotItems, styleOf: model.styleOfLive, nativeFetch }}
         thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
         canWrite={canWriteNow} conflictedIds={model.conflictedSectionIds}
         hasNotes={narrativeNotes.length > 0} onpicknote={requestNote} onrequestcite={requestCite}
@@ -2589,7 +2594,7 @@
         {:else if vs.current && assets.sourceReadyFor(vs.currentSlug, vs.current)}
           {#key vs.canvasId}
             {#if CanvasLazy.current}
-              <CanvasLazy.current bind:this={canvas} source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator editable={canWriteNow && !!model.sel} dots={model.dotItems} bind:selected={() => vs.selected, chooseNote} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} nativeFetch={nativeFetch} />
+              <CanvasLazy.current bind:this={canvas} source={currentSource} tileSource={currentTileSource} small={currentSmall} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator editable={canWriteNow && !!model.sel} dots={model.dotItems} bind:selected={() => vs.selected, chooseNote} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} nativeFetch={nativeFetch} />
             {:else}
               {@render loading(CanvasLazy)}
             {/if}

@@ -8,7 +8,7 @@
   // The item that the section at work shows, as a visitor sees it, and the controls that change it.
   import { tick, untrack } from "svelte";
   import { formatClock, fragmentSelector, mediaFragmentValue, parseTimeFragment, timeFragmentValue, type Section, type W3CAnnotation } from "@render/core";
-  import type { MarkerStyle, NativeFetch } from "@render/mount";
+  import type { MarkerStyle, NativeFetch, SmallPicture } from "@render/mount";
   import type { ObjectMeta } from "./store.js";
   import { isAsset, ASSET_PREFIX } from "./store.js";
   import { lazyComponent } from "./lazy.svelte.js";
@@ -19,6 +19,8 @@
     objectId: string;
     ready: boolean;
     source: string;
+    /** What the canvas shows until the picture is here. */
+    small: SmallPicture | undefined;
     canvasId: string;
     annotations: W3CAnnotation[];
     marks: { id: string; colour: string; label: string }[];
@@ -106,6 +108,7 @@
   const HIDDEN: MarkerStyle = { fillOpacity: 0, strokeOpacity: 0, strokeWidth: 0 };
   const styleOf = $derived((id: string) => (id === VIEW ? HIDDEN : media.styleOf(id)));
   let picture = $state(false);
+  let measured = $state(false); // what is on the screen is a known part of the picture
   let mediaBox = $state<HTMLElement>();
   let frame = $state<{ left: number; top: number; width: number; height: number } | null>(null);
   function onRects(rects: Record<string, { left: number; top: number; right: number; bottom: number } | null>) {
@@ -124,7 +127,7 @@
     {#if setting}
       <p class="ask" role="status">{isAv ? "Mark the part that this section plays." : "Drag a box around what this section shows."}</p>
       {#if !isAv}
-        <button type="button" class="act" onclick={() => set(canvas?.viewRegion())}>Use what is on screen</button>
+        <button type="button" class="act" disabled={!measured} onclick={() => set(canvas?.viewRegion())}>Use what is on screen</button>
       {/if}
       <button type="button" class="act quiet" data-stop-setting onclick={stopSetting}>Cancel</button>
     {:else}
@@ -164,7 +167,7 @@
     {:else}
       {#key media.canvasId}
         {#if CanvasLazy.current}
-          <CanvasLazy.current bind:this={canvas} source={media.source} canvasId={media.canvasId} {annotations} {focus} {styleOf} rectIds={[VIEW]} onmarkerrects={onRects} onpicture={(here) => (picture = here)}
+          <CanvasLazy.current bind:this={canvas} source={media.source} small={media.small} canvasId={media.canvasId} {annotations} {focus} {styleOf} rectIds={[VIEW]} onmarkerrects={onRects} onpicture={(here) => (picture = here)} onmeasured={(known) => (measured = known)}
             {...item.tileSource ? { tileSource: item.tileSource } : {}} {...media.nativeFetch ? { nativeFetch: media.nativeFetch } : {}}
             drawing={setting} oncreate={(a) => set((a.target as { selector?: { value?: string } }).selector?.value)} />
         {:else}{@render loading(CanvasLazy)}{/if}
@@ -186,7 +189,8 @@
   a.name { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
   .view { margin-left: var(--space-2); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .act { flex: none; min-height: 32px; cursor: pointer; padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: border-color 120ms ease; }
-  .act:hover { border-color: var(--accent-2); }
+  .act:disabled { opacity: 0.5; cursor: default; }
+  .act:not(:disabled):hover { border-color: var(--accent-2); }
   .act.quiet { padding-inline: var(--space-1); background: none; border-color: transparent; text-decoration: underline; text-underline-offset: 0.2em; }
   .media { position: relative; flex: 1; min-height: 0; }
   .media.setting { outline: 3px solid var(--accent-2); outline-offset: -3px; }
