@@ -114,7 +114,7 @@ test("a link that fails says so, and Try again opens the recording once the file
   await expect(page.getByRole("button", { name: "Play" })).toBeDisabled();
   await page.unroute(LINK);
   await page.route(LINK, (route) => route.fulfill({ status: 200, contentType: "audio/wav", headers: { "Access-Control-Allow-Origin": "*" }, body: file }));
-  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: "Try again" }).press("Space"); // Space plays a recording, but there is none yet
   await waveformShown(page);
   await expect(message).toHaveCount(0);
 });

@@ -86,6 +86,8 @@
     let cancelled = false;
     status = "loading";
     duration = 0;
+    currentTime = 0;
+    isPlaying = false;
     resolved = "";
     void (async () => {
       let url = src;
@@ -334,7 +336,8 @@
     // don't let Space/←/→/I/N play media, step markers, or ADD a note behind the scrim (Archie-5968).
     if (modality.hasScrim) return;
     if (typingInField(e)) return;
-    if (matches(e, "Space")) { e.preventDefault(); togglePlay(); }
+    // With nothing to play, Space stays with the button that has the focus, such as Try again.
+    if (matches(e, "Space")) { if (status === "ready") { e.preventDefault(); togglePlay(); } }
     else if (matches(e, "←")) { e.preventDefault(); stepMarker(-1); }
     else if (matches(e, "→")) { e.preventDefault(); stepMarker(1); }
     else if (matches(e, "I")) { e.preventDefault(); setIn(); }
