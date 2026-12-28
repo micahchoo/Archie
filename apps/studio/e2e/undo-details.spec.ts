@@ -35,7 +35,7 @@ test("one Undo takes back a spreadsheet that went to the wrong fields", async ({
   const dialog = drawer(page, "Import metadata");
   await dialog.locator("input[type=file]").setInputFiles({ name: "catalogue.csv", mimeType: "text/csv",
     buffer: Buffer.from(`archie_id,Title,Creator\n${ids.map((id, i) => `${id},Wrong ${i + 1},A. Curator`).join("\n")}\n`) });
-  await dialog.getByRole("button", { name: "Import 5 media items" }).click();
+  await dialog.getByRole("button", { name: "Import 5 items" }).click();
   await expect(page.getByText("Updated 5 media items from your spreadsheet.")).toBeVisible();
   await expect.poll(() => names(page)).toEqual(["Wrong 1", "Wrong 2", "Wrong 3", "Wrong 4", "Wrong 5"]);
   await expectStored(page, "A. Curator");

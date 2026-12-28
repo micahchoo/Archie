@@ -391,7 +391,7 @@ export function planMetadataImport(source: string | readonly (readonly string[])
   if (rows.length === 0) return { ...empty, refusal: "That file is empty." };
   const header = rows[0]!;
   if (mapping.matchColumn < 0 || mapping.matchColumn >= header.length) {
-    return { ...empty, refusal: "Pick the column that says which media item each row is about." };
+    return { ...empty, refusal: "Pick the column that says which item each row is about." };
   }
   const targets = mapping.targets;
   const mapped = targets.some((t) => t.kind !== "ignore");
@@ -416,11 +416,11 @@ export function planMetadataImport(source: string | readonly (readonly string[])
     const match = matchRow(index, cell(mapping.matchColumn));
     if (match.kind === "none") {
       const raw = cell(mapping.matchColumn);
-      skipped.push({ row: line, reason: raw === "" ? "no media item named in the match column" : `no media item matches “${raw}”` });
+      skipped.push({ row: line, reason: raw === "" ? "no item named in the match column" : `no item matches “${raw}”` });
       continue;
     }
     if (match.kind === "ambiguous") {
-      skipped.push({ row: line, reason: `“${cell(mapping.matchColumn)}” matches ${match.count} media items — pick a column that names each one once` });
+      skipped.push({ row: line, reason: `“${cell(mapping.matchColumn)}” matches ${match.count} items — pick a column that names each one once` });
       continue;
     }
     const object = byId.get(match.objectId)!;

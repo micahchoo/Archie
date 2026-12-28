@@ -11,7 +11,7 @@ test('STU-UX-001/002/007 Help lists the shortcuts, Escape returns focus to it, a
   await page.getByRole('menuitem', { name: /Keyboard shortcuts/ }).click();
   const shortcuts = page.getByRole('dialog', { name: /Keyboard shortcuts|Shortcuts/ });
   await expect(shortcuts).toContainText('Cite a note or exhibit');
-  await expect(shortcuts).toContainText('Select all media items');
+  await expect(shortcuts).toContainText('Select all items');
   await page.keyboard.press('Escape');
   await expect(shortcuts).toHaveCount(0);
   await expect(help).toBeFocused();

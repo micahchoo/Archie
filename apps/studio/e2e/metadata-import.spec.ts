@@ -53,8 +53,8 @@ test.describe("bulk metadata import", () => {
     // an unscoped match would pass on the mapping table alone — proving nothing about the preview.
     await expect(dialog.locator("table.preview").getByRole("cell", { name: "A Catalogued Plate" })).toBeVisible();
     await expect(dialog.locator("table.preview").getByRole("cell", { name: "Title" })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Import 1 media item" })).toBeEnabled();
-    await dialog.getByRole("button", { name: "Import 1 media item" }).click();
+    await expect(dialog.getByRole("button", { name: "Import 1 item" })).toBeEnabled();
+    await dialog.getByRole("button", { name: "Import 1 item" }).click();
     await expect(dialog).toBeHidden();
     await expectStored(page, "A Catalogued Plate");
     await page.reload();
@@ -92,7 +92,7 @@ test.describe("the list, however a person has it", () => {
     await expect(dialog.getByRole("button", { name: "Use another list" })).toBeFocused();
     await expect(dialog.locator("table.preview").getByRole("cell", { name: "05/03/1951", exact: true })).toBeVisible();
     await shot(page, "excel");
-    await dialog.getByRole("button", { name: "Import 4 media items" }).click();
+    await dialog.getByRole("button", { name: "Import 4 items" }).click();
     await updated(page);
     for (const stored of ["Baptême, “page 1”", "05/03/1951", "5. März 1951", "05/03/1851", "00123"]) await expectStored(page, stored);
   });
@@ -102,7 +102,7 @@ test.describe("the list, however a person has it", () => {
     await dialog.locator("input[type=file]").setInputFiles(real("semicolon-1252.csv"));
     await expect(dialog.locator("table.preview").getByRole("cell", { name: "Baptême, “page 1”" })).toBeVisible();
     await shot(page, "semicolon");
-    await dialog.getByRole("button", { name: "Import 4 media items" }).click();
+    await dialog.getByRole("button", { name: "Import 4 items" }).click();
     await updated(page);
   });
 
@@ -119,7 +119,7 @@ test.describe("the list, however a person has it", () => {
     await dialog.getByRole("button", { name: "Use another list" }).click();
     await expect(dialog.getByLabel(/Paste your table/)).toBeFocused();
     await paste(page, "", "File\tTitle\tDate\nherbal\tThe bell\t1851");
-    await dialog.getByRole("button", { name: "Import 1 media item" }).click();
+    await dialog.getByRole("button", { name: "Import 1 item" }).click();
     await expectStored(page, "The bell");
   });
 });

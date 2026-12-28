@@ -182,11 +182,11 @@
     onpaste={onPaste}
   >
     <DialogHead id="metadata-import-title" title="Import metadata" {onclose} />
-    <p class="lede">
-      Add titles, dates, creators and rights to the media items in {exhibitName} from a list that you have.
+    {#if !table}<p class="lede">
+      Add titles, dates, creators and rights to the items in {exhibitName} from a list that you have.
       You say what each column means. Archie only changes the fields you point at, and nothing is written
       until you choose Import.
-    </p>
+    </p>{/if}
 
     {#if table}
       <div class="field" role="status">
@@ -215,7 +215,7 @@
           Download a starter spreadsheet for this exhibit
         </button>
         <span class="note">
-          It already lists this exhibit's media items with their ids, so filling it in and adding it back
+          It already lists this exhibit's items with their ids, so filling it in and adding it back
           matches every row exactly. Its columns are {METADATA_TEMPLATE_COLUMNS.join(", ")}.
         </span>
       </div>
@@ -223,7 +223,7 @@
 
     {#if header.length > 0}
       <div class="field">
-        <span class="field-head">Match rows to media items by</span>
+        <span class="field-head">Match rows to items by</span>
         <div class="match-row">
           <label class="control">
             <span class="sr-only">What to match on</span>
@@ -261,7 +261,7 @@
       <div class="field">
         <span class="field-head">Preview</span>
         {#if plan.refusal}
-          <p class="refusal">{plan.refusal}</p>
+          <p class="note">{plan.refusal}</p>
         {:else}
           <p class="spread">
             {plan.updates.length} to update · {plan.unchanged} already match · {plan.skipped.length} skipped
@@ -269,7 +269,7 @@
           {#if preview.length > 0}
             <table class="preview">
               <thead>
-                <tr><th scope="col">Media item</th><th scope="col">Field</th><th scope="col">Now</th><th scope="col">After</th></tr>
+                <tr><th scope="col">Item</th><th scope="col">Field</th><th scope="col">Now</th><th scope="col">After</th></tr>
               </thead>
               <tbody>
                 {#each preview as u (u.objectId)}
@@ -307,7 +307,7 @@
     <div class="actions">
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
       <button type="button" class="btn btn-primary" disabled={!canImport} onclick={importNow}>
-        {plan && plan.updates.length > 0 ? `Import ${plan.updates.length} media item${plan.updates.length === 1 ? "" : "s"}` : "Import"}
+        {plan && plan.updates.length > 0 ? `Import ${plan.updates.length} item${plan.updates.length === 1 ? "" : "s"}` : "Import"}
       </button>
     </div>
   </div>

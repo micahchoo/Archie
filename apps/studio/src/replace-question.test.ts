@@ -12,7 +12,7 @@ it("counts what goes, and says nothing of the difference when the two are not th
   const mine = new AnnotationSession(ben);
   mine.createNote(note("A hand"));
   const q = replaceQuestion({ title: "Lagos", exhibits: [exhibit("a", mine, 3), exhibit("b", new AnnotationSession(ben), 1)] }, file(["z"], {}), "z.archie.zip", ben);
-  expect(q).toEqual({ library: "“Lagos”", opening: "z.archie.zip", holds: "2 exhibits, 4 media items and 1 note", onlyHere: null });
+  expect(q).toEqual({ library: "“Lagos”", opening: "z.archie.zip", holds: "2 exhibits, 4 items and 1 note", onlyHere: null });
 });
 
 it("names the notes and exhibits that another version of this library lacks, a note with newer text included", () => {

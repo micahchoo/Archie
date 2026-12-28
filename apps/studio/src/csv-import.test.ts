@@ -83,7 +83,7 @@ describe("planCsvImport — the dialect", () => {
     const plan = planCsvImport(csv, CTX);
     expect(plan.notes).toHaveLength(1);
     expect(plan.skipped.map((s) => s.row)).toEqual([2, 3, 4]); // spreadsheet line numbers (header = 1)
-    expect(plan.skipped[0]!.reason).toMatch(/no media item named/);
+    expect(plan.skipped[0]!.reason).toMatch(/no item named/);
   });
   it("a blank coordinate cell skips — Number('') must not place a note at the origin", () => {
     const plan = planCsvImport("object,x,y,w,h,comment\no1,,10,30,40,blank x", CTX);
@@ -244,8 +244,8 @@ describe("csvHeaderConforms / csvRoleMapping — the routing gate and the mapper
 });
 
 describe("the mapping dialog's prefill and gate (Archie-96e6 door wiring)", () => {
-  it("suggestRoleGrid prefills EXACT dialect names (the planner's own match) — first occurrence wins", () => {
-    expect(suggestRoleGrid(["COMMENT", "item", "tags", "w"])).toEqual(["comment", "", "tags", "w"]);
+  it("suggestRoleGrid prefills Archie's own names — first occurrence wins", () => {
+    expect(suggestRoleGrid(["COMMENT", "plate", "tags", "w"])).toEqual(["comment", "", "tags", "w"]);
     expect(suggestRoleGrid(["comment", "comment"])).toEqual(["comment", ""]); // a role is claimed once
     expect(suggestRoleGrid(["banana", ""])).toEqual(["", ""]);               // unknown names stay unmapped
   });
@@ -262,5 +262,15 @@ describe("the mapping dialog's prefill and gate (Archie-96e6 door wiring)", () =
     expect(csvRegionPartiallyPointed(["who", "note"], ["object", "comment"])).toBe(false);          // none
     expect(csvRegionPartiallyPointed(["x", "y", "w", "h", "c"], ["", "", "", "", "comment"])).toBe(false); // all four by name
     expect(csvRegionPartiallyPointed(["x", "y", "w", "note"], ["", "", "", "comment"])).toBe(true);  // w by name, h missing
+  });
+});
+
+describe("suggestRoleGrid with the everyday names of the columns", () => {
+  it("finds a column by the name that the menu shows, in any case", () => {
+    expect(suggestRoleGrid(["MEDIA ITEM", "note text", "Region X", "region width", "Tags"])).toEqual(["object", "comment", "x", "w", "tags"]);
+    expect(suggestRoleGrid([" Item ", "Note"])).toEqual(["object", "comment"]);
+  });
+  it("gives a role to one column: the one with Archie's own name for it, else the first", () => {
+    expect(suggestRoleGrid(["Note", "comment", "Item", "Image"])).toEqual(["", "comment", "object", ""]);
   });
 });

@@ -40,7 +40,7 @@ const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "
  *  library saves to by itself, so the files go from there too, and an author who saved must not take it for a backup. */
 export function deletionQuestion(exhibits: readonly ExhibitMeta[], all: boolean, folder: string | null = null): { title: string; takes: string; button: string } {
   const n = exhibits.length, items = exhibits.reduce((sum, e) => sum + e.objects.length, 0);
-  const media = items === 0 ? "" : `${count(items, "media item")} and all notes`;
+  const media = items === 0 ? "" : `${count(items, "item")} and all notes`;
   const names = exhibits.map((e) => e.title);
   const there = folder === null ? "" : ` ${n === 1 ? "It also goes" : "They also go"} from your folder “${folder}”. To keep a copy, cancel and copy that folder first.`;
   if (n === 1) return { title: `Delete ${quoted(names)}?`, takes: `${media && `It goes with its ${media}.`}${there}`.trim(), button: "Delete exhibit" };
@@ -52,10 +52,10 @@ export function deletionQuestion(exhibits: readonly ExhibitMeta[], all: boolean,
   };
 }
 
-/** What went: “Deleted “Star charts” and its 3 media items.” */
+/** What went: “Deleted “Star charts” and its 3 items.” */
 export function deletedExhibitsMessage(exhibits: readonly ExhibitMeta[]): string {
   if (exhibits.length > 1) return `Deleted ${exhibits.length} exhibits.`;
   const { title, objects } = exhibits[0]!;
   const name = title.length > 50 ? `${title.slice(0, 48).trimEnd()}…` : title; // the line lies over the cards
-  return `Deleted “${name}”${objects.length === 0 ? "" : ` and its ${count(objects.length, "media item")}`}.`;
+  return `Deleted “${name}”${objects.length === 0 ? "" : ` and its ${count(objects.length, "item")}`}.`;
 }

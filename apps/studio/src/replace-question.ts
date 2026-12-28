@@ -8,7 +8,7 @@ export interface ReplaceQuestion {
   library: string;
   /** The file or folder that is being opened. */
   opening: string;
-  /** "60 exhibits, 195 media items and 12 notes", or "its title and details" */
+  /** "60 exhibits, 195 items and 12 notes", or "its title and details" */
   holds: string;
   /** What only this library has. Null when that is nothing, or when the two are different works: then it is all. */
   onlyHere: string | null;
@@ -47,7 +47,7 @@ export function replaceQuestion(here: LibraryHere, there: LibraryThere, opening:
     opening,
     holds: here.exhibits.length === 0 ? "its title and details" : joined([
       count(here.exhibits.length, "exhibit"),
-      ...(items > 0 ? [count(items, "media item")] : []),
+      ...(items > 0 ? [count(items, "item")] : []),
       ...(notes.length > 0 ? [count(notes.length, "note")] : []),
     ]),
     onlyHere: !sameWork ? null : joined([

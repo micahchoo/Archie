@@ -329,20 +329,20 @@ describe("a bad row is skipped and reported — never a whole-file refusal", () 
     );
     expect(plan.updates.map((u) => u.objectId)).toEqual(["o1", "o2"]);
     // spreadsheet line number: the header is line 1
-    expect(plan.skipped).toEqual([{ row: 3, reason: "no media item matches “not-a-plate”" }]);
+    expect(plan.skipped).toEqual([{ row: 3, reason: "no item matches “not-a-plate”" }]);
   });
 
   it("an ambiguous row names the count instead of guessing", () => {
     const twins = [obj({ id: "a", label: "plate.tif" }), obj({ id: "b", label: "plate.jpg" })];
     const plan = planMetadataImport("file,Object Title\nplate,Which one?\n", mapping, { objects: twins });
     expect(plan.updates).toHaveLength(0);
-    expect(plan.skipped[0]!.reason).toContain("matches 2 media items");
+    expect(plan.skipped[0]!.reason).toContain("matches 2 items");
   });
 
   it("a blank match cell is a skip, not a match against the first object", () => {
     const plan = planMetadataImport("file,Object Title\n,Nameless\n", mapping, { objects: OBJECTS });
     expect(plan.updates).toHaveLength(0);
-    expect(plan.skipped).toEqual([{ row: 2, reason: "no media item named in the match column" }]);
+    expect(plan.skipped).toEqual([{ row: 2, reason: "no item named in the match column" }]);
   });
 
   it("an unusable license skips its row and says what a usable one looks like", () => {
@@ -374,7 +374,7 @@ describe("the two whole-file refusals — the cases where no row could be read e
   });
   it("a match column that isn't in the sheet", () => {
     const plan = planMetadataImport("file,Title\nplate-01,x\n", map([IGNORE, { kind: "native", field: "label" }], -1, "filename"), { objects: OBJECTS });
-    expect(plan.refusal).toContain("which media item");
+    expect(plan.refusal).toContain("which item");
   });
   it("nothing mapped at all", () => {
     const plan = planMetadataImport("file,Title\nplate-01,x\n", map([IGNORE, IGNORE], 0, "filename"), { objects: OBJECTS });

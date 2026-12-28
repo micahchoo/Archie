@@ -72,10 +72,10 @@ test("an open exhibit comes back with its note, its section and its place, also 
   await toPage(page, "About");
   await page.getByRole("button", { name: "Delete exhibit…" }).click();
   const question = page.getByRole("alertdialog", { name: "Delete “voynich”?" });
-  await expect(question).toContainText("It goes with its 5 media items and all notes.");
+  await expect(question).toContainText("It goes with its 5 items and all notes.");
   await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
   await question.getByRole("button", { name: "Delete exhibit" }).click();
-  await expect(page.getByText("Deleted “voynich” and its 5 media items.")).toBeVisible();
+  await expect(page.getByText("Deleted “voynich” and its 5 items.")).toBeVisible();
   await expect(own(page)).toHaveText(["Another"]);
   await expect.poll(async () => (await folderFiles(page)).filter((p) => p.startsWith(`${slug}/`)), { timeout: 20_000 }).toEqual([]);
 
