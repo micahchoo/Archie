@@ -6,7 +6,7 @@
    signal. Studio previously styled focus for form fields ONLY, leaving 215 buttons on the
    browser default — present, but undesigned and inconsistent with the viewer. :focus-visible so
    a mouse click never paints a ring. */
-a:focus-visible, button:focus-visible, [tabindex]:focus-visible,
+a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible,
 input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent-2);
   outline-offset: 2px;
@@ -125,6 +125,15 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
   font-size: var(--text-ui-sm);
   font-weight: 500;
   color: var(--ink-paper-secondary);
+}
+
+/* The action row of a dialog that can scroll: it stays at the bottom edge, over the dialog's own
+   --space-6 padding. The dialog keeps focused fields clear of it with scroll-padding-bottom. */
+.action-dock {
+  position: sticky; bottom: calc(-1 * var(--space-6)); z-index: 1;
+  background: var(--surface-canvas-raised);
+  padding-block: var(--space-2) var(--space-6);
+  margin-inline: calc(-1 * var(--space-6)); margin-bottom: calc(-1 * var(--space-6)); padding-inline: var(--space-6);
 }
 
 /* Dialog footer actions: one filled primary beside quiet ghosts. */

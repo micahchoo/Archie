@@ -780,26 +780,29 @@
 
     {:else if menuPhase === "zip-options"}
       <header>
-        <p class="eyebrow">Publish</p>
+        <p class="eyebrow">Export</p>
         <h2>Share a working copy</h2>
         <p class="lede">Name the file and choose what goes in it.</p>
       </header>
       <div class="body">
         <ZipExportFields {exhibits} bind:name={exportBase} bind:selected={exportSel}
-          subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy." />
-        <label class="cb"><input type="checkbox" bind:checked={exportOriginals} />{@render originalsText()}</label>
-        {#if destErrorMsg}<p class="err">⚠ {destErrorMsg}</p>{/if}
-        <div class="actions">
-          <button type="button" class="ghost" onclick={backToChooser}>← Back</button>
-          <!-- Stay here until the save actually happens (the OS picker is modal anyway) — done-download
-               must never claim a save the user cancelled. -->
-          <button class="primary" disabled={exporting || !canExportNow} onclick={saveWorkingCopy}>{exporting ? "Saving…" : "Save copy"}</button>
-        </div>
+          subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy.">
+          <label class="cb"><input type="checkbox" bind:checked={exportOriginals} />{@render originalsText()}</label>
+          {#snippet actions()}
+            {#if destErrorMsg}<p class="err">⚠ {destErrorMsg}</p>{/if}
+            <div class="actions">
+              <button type="button" class="ghost" onclick={backToChooser}>← Back</button>
+              <!-- Stay here until the save actually happens (the OS picker is modal anyway) — done-download
+                   must never claim a save the user cancelled. -->
+              <button class="primary" disabled={exporting || !canExportNow} onclick={saveWorkingCopy}>{exporting ? "Saving…" : "Save copy"}</button>
+            </div>
+          {/snippet}
+        </ZipExportFields>
       </div>
 
     {:else if menuPhase === "done-download"}
       <header>
-        <p class="eyebrow">Publish</p>
+        <p class="eyebrow">Export</p>
         <h2>Share a working copy</h2>
         <p class="lede">A copy of your library, ready to hand off — someone else can open it, add their own notes, and send it back to you.</p>
       </header>
@@ -1315,7 +1318,7 @@
        merely off-screen. Latent since the surface was built; the chooser crossed the threshold when
        it grew a fourth destination card. Caught by e2e/preview.spec.ts ("element is outside of the
        viewport" with scroll-into-view already attempted), which is the only gate that could see it. */
-    max-height: calc(100vh - var(--space-8)); overflow-y: auto; overscroll-behavior: contain;
+    max-height: calc(100vh - var(--space-8)); overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 10rem;
   }
   header { margin-bottom: var(--space-5); }
   .eyebrow { color: var(--ink-paper-muted); }

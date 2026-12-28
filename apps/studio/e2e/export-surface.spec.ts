@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { forkExample } from "./fork-example.js";
 
 // The export surface (Archie-c367) — driven, because the thing under test is prop WIRING and hit
@@ -234,4 +234,64 @@ test("the embed snippet waits for a URL on the success panel, and a deposit copy
   await expect(dialog.getByRole("heading", { name: /deposit copy is saved/i })).toBeVisible();
   await expect(dialog.getByText(/BagIt bag/)).toBeVisible();
   await expect(dialog.getByText(/manifest-sha256\.txt/)).toBeVisible();
+});
+
+test("in a large library, Export and Save keep their button in view, and one exhibit takes a filter and a tick", async ({ page }, info) => {
+  await seedIdentity(page);
+  await removeFolderPicker(page);
+  await page.addInitScript(() => {
+    // @ts-expect-error non-optional in the lib types, deletable at runtime.
+    delete window.showSaveFilePicker;
+  });
+  page.on("dialog", (d) => void d.accept()); // "Added 12 files to 12 exhibits."
+  await page.setViewportSize({ width: 390, height: 700 });
+  const folder = info.outputPath("archive");
+  for (let i = 1; i <= 12; i++) {
+    const dir = join(folder, i === 7 ? "Harbour Maps" : `Album ${String(i).padStart(2, "0")}`);
+    mkdirSync(dir, { recursive: true });
+    cpSync(resolve(process.cwd(), "public/voynich/script.jpg"), join(dir, `scan-${i}.jpg`));
+  }
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("From a media folder", { exact: true }).click();
+  await page.getByLabel("Choose a folder of media").setInputFiles(folder);
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.locator("button.card").filter({ hasText: "Album 01" }).first().click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "1 scan-1", exact: true }).click();
+
+  await page.locator('[data-action="export-a-copy"]').click();
+  await page.locator('[data-export="zip"]').click();
+  const dialog = page.getByRole("dialog");
+  const saveCopy = dialog.getByRole("button", { name: "Save copy" });
+  await expect(saveCopy).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByText("All 12 exhibits", { exact: true })).toBeVisible();
+
+  await dialog.getByText("Choose exhibits", { exact: true }).click();
+  const filter = dialog.getByRole("textbox", { name: "Filter exhibits by title" });
+  const row = (name: string) => dialog.getByRole("checkbox", { name, exact: true });
+  await filter.fill("harbour");
+  await expect(row("Album 01")).toHaveCount(0);
+  // Select none also clears the rows that the filter hides; Select all takes only the rows it shows.
+  await dialog.getByRole("button", { name: "Select none", exact: true }).click();
+  await expect(dialog.getByText("0 of 12 exhibits", { exact: true })).toBeVisible();
+  await expect(saveCopy).toBeDisabled();
+  await dialog.getByRole("button", { name: "Select all (1)", exact: true }).click();
+  await filter.fill("");
+  await expect(dialog.getByText("1 of 12 exhibits", { exact: true })).toBeVisible();
+  await expect(row("Harbour Maps")).toBeChecked();
+  await expect(row("Album 01")).not.toBeChecked();
+  await expect(saveCopy).toBeInViewport({ ratio: 1 });
+  const [copy] = await Promise.all([page.waitForEvent("download"), saveCopy.click()]);
+  const listing = execFileSync("unzip", ["-Z1", await copy.path()], { encoding: "utf8" });
+  expect(listing).toContain("harbour-maps");
+  expect(listing).not.toContain("album-01");
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.press("Control+s");
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await dialog.getByText("Choose exhibits", { exact: true }).click();
+  await row("Album 02").uncheck();
+  // The one place that says a partial file replaces the library: in view with the button, not below the list.
+  await expect(dialog.getByText(/opening it later replaces your library/)).toBeInViewport({ ratio: 1 });
+  await expect(save).toBeInViewport({ ratio: 1 });
 });
