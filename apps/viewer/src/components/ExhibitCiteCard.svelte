@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { useViewerAddress } from "../viewer-address-context.js";
-  const address = useViewerAddress();
+  import { useReader } from "../reader.svelte.js";
+  const { address } = useReader();
   // A rich preview of a cited exhibit (the "mini version of the image/media/map" — dogfood feedback).
   // Cover + title + summary come from the gallery index (exhibits.json), already in memory — no fetch.
-  // Links via the hash router (#/<slug>) so a click routes in-app (ViewerShell listens on hashchange).
+  // Links via the hash router (#/<slug>) so a click routes in-app (ViewerShell follows it).
   // Falls back to the cite's own label when the slug isn't in the gallery (cross-library / pre-load).
   import type { ExhibitsJson } from "@render/core";
 

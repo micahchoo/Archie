@@ -3,18 +3,31 @@
 // A test file that imports this must carry the happy-dom pragma and mock `svelte` with its client build
 // (see note-tags.test.ts): vitest resolves the bare import to the server build, which cannot mount.
 import { flushSync, mount, unmount, type Component } from "svelte";
+import { memoryHost } from "../memory-host.js";
+import { createReader, provideReader, type Reader } from "../reader.svelte.js";
 
 let app: Record<string, unknown> | undefined;
+let frame: { destroy(): void } | undefined;
 
-export function show<P extends Record<string, unknown>>(component: Component<P>, props: P): void {
-  app = mount(component, { target: document.body, props });
+/** Mounts it in a reader of its own, and returns that reader. */
+export function show<P extends Record<string, unknown>>(component: Component<P>, props: P): Reader {
+  const reader = createReader(memoryHost("", () => {}));
+  const inReader: Component<P> = (...args) => {
+    provideReader(reader);
+    return component(...args);
+  };
+  frame = reader.frame(document.body);
+  app = mount(inReader, { target: document.body, props });
   flushSync();
+  return reader;
 }
 
 /** Call this in `afterEach`. */
 export async function hide(): Promise<void> {
   if (app) await unmount(app);
   app = undefined;
+  frame?.destroy();
+  frame = undefined;
   document.body.innerHTML = "";
 }
 

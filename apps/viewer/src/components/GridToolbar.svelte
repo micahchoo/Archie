@@ -58,8 +58,8 @@
     /* Wider than the grid by its own padding, so that the field and the cards have one left edge. */
     margin: 0 calc(-1 * var(--space-2)) var(--space-4); padding: var(--space-2); background: var(--surface-paper); border-radius: 0 0 var(--radius-md) var(--radius-md);
   }
-  /* Not on a very short screen (a phone on its side, a high zoom): there the bar would take the cards' room. */
-  @media (min-height: 25rem) {
+  /* Not in a very short reader (a phone on its side, a high zoom): there the bar would take the cards' room. */
+  @container reader (min-height: 25rem) {
     .stays { position: sticky; top: 0; z-index: 1; }
     /* A focused card is scrolled clear of the bar, never under it. */
     .stays ~ :global(* :is(a, button)) { scroll-margin-top: 8rem; }
@@ -92,9 +92,9 @@
   }
 
   /* The switches are at the far end, away from the field and what it found. */
-  @media (min-width: 601px) { .toolbar :global(:not(.switch) + .switch) { margin-left: auto; } }
+  @container reader (min-width: 601px) { .toolbar :global(:not(.switch) + .switch) { margin-left: auto; } }
 
-  @media (max-width: 600px) {
+  @container reader (max-width: 600px) {
     /* The bar takes the page's full width: search on one row, the rest on the next. */
     .toolbar { margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter); border-radius: 0; justify-content: space-between; }
     .search { flex-basis: 100%; max-width: none; }

@@ -16,7 +16,7 @@
   import Credit from "./Credit.svelte";
   import Facts from "./Facts.svelte";
   import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
-  import { stacked } from "../stacked.js";
+  import { useReader } from "../reader.svelte.js";
   import { noteGroups } from "../note-list.js";
   import { metadataRows } from "@render/core";
   import type { MarkerStyle } from "@render/svelte";
@@ -107,12 +107,13 @@
     /** Reopen the active reading's wall text — threaded to the legend's (i) (gated on the handler there). */
     onreadinginfo?: () => void;
   } = $props();
+  const reader = useReader();
 
   // svelte-ignore state_referenced_locally -- the slug is fixed for a mounted reader
-  const collapsedKey = scopedKey(ASIDE_COLLAPSED_KEY, slug);
+  const collapsedKey = scopedKey(ASIDE_COLLAPSED_KEY, reader.exhibitKey(slug));
   let asideCollapsed = $state<boolean>(loadSessionCollapsed(collapsedKey));
   // Stacked, the panel has no divider to bring it back, so a collapse chosen on a wide screen waits.
-  const asideHidden = $derived(asideCollapsed && !stacked.current);
+  const asideHidden = $derived(asideCollapsed && !reader.stacked);
   function setCollapsed(v: boolean) {
     asideCollapsed = v;
     saveSessionCollapsed(collapsedKey, v);
@@ -324,9 +325,9 @@
   let mainEl = $state<HTMLElement | undefined>(undefined);
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={reader.keys(onkey)} />
 
-<div class="reader" class:stacked={stacked.current}>
+<div class="reader" class:stacked={reader.stacked}>
   <!-- THE STAGE (ADR-0019 layout row). A flex COLUMN: the canvas chrome bar · the canvas · the open
        note. Every one of those used to be `position: absolute` over `main`; now the canvas is one row
        among siblings and nothing can be on top of it. The nearest corpus shape is clover-iiif's
@@ -425,7 +426,7 @@
 
   <!-- min/max match the aside's responsive clamp(320px … 560px) so a resize can't escape the designed
        reading-measure (#14) — the floor and ceiling are the same numbers the CSS clamp uses. -->
-  {#if !stacked.current}
+  {#if !reader.stacked}
   <ResizeDivider side="right" label="notes" min={320} max={560} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={(s: AsideState) => { saveAsideWidth(ASIDE_W_KEY, s.width); setCollapsed(s.collapsed); }} />
   {/if}
   <!-- Collapsed = the docked note row is the sole note surface (the items are stepped from
@@ -521,7 +522,7 @@
      hair-thin warm border, not a hard rule. */
   aside {
     /* Width = a token: responsive by default (clamp), drag-resizable via --reader-aside-w (Phase 2). */
-    width: var(--reader-aside-w, clamp(320px, 27vw, 560px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
+    width: var(--reader-aside-w, clamp(320px, 27cqw, 560px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
     /* Plain padding: the top bar is docked, so there is no fixed band overhead to reserve against. */
     padding: var(--space-5) var(--space-5) var(--space-6);
     background: var(--surface-paper); color: var(--ink-paper-primary);

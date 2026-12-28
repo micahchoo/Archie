@@ -2,10 +2,14 @@
   // The empty hall (ADR-0008 portable mode) — shown when the Viewer holds no library yet. The warm
   // gallery wall (system.md §Surfaces: Gallery), vacant, with ONE framed invitation to open an Archie
   // library: a dashed empty frame (rhymes with the Studio's "+Object" dashed affordance — the same
-  // "bring something in" gesture). Open by file-pick OR drag-drop anywhere on the page. Curator voice:
+  // "bring something in" gesture). Open by file-pick OR drag-drop anywhere in the reader. Curator voice:
   // name the action + what it produces, never file-format jargon. The open LOGIC lives in published.ts
   // (tested); this is presentation + file capture — it emits the chosen file via `onfile`.
+  import { on } from "svelte/events";
   import Status from "@render/svelte/Status.svelte";
+  import { useReader } from "../reader.svelte.js";
+
+  const reader = useReader();
   let {
     onfile,
     cold = false,
@@ -52,12 +56,16 @@
     e.preventDefault();
     dragging = true;
   }
+  // On the reader and not on the hall: a file that is let go over the top bar would else replace the page.
+  $effect(() => {
+    const root = reader.root!;
+    const off = [on(root, "dragover", onDragOver), on(root, "drop", onDrop), on(root, "dragleave", onDragLeave)];
+    return () => { for (const stop of off) stop(); };
+  });
   function onDragLeave(e: DragEvent) {
-    if (e.relatedTarget === null) dragging = false; // only clear when the cursor leaves the window
+    if (!reader.root!.contains(e.relatedTarget as Node | null)) dragging = false; // not when it only moves to another part
   }
 </script>
-
-<svelte:window ondragover={onDragOver} ondrop={onDrop} ondragleave={onDragLeave} />
 
 <main class="hall">
   <div class="frame">
@@ -86,7 +94,7 @@
   /* The vacant gallery wall (Soft Static §Surfaces: Gallery = warm blush). One framed invitation,
      centered. A soft dashed-clay empty frame on the warm wall — the "bring something in" gesture. */
   .hall {
-    min-height: 100vh;
+    min-height: 100cqh;
     display: grid;
     place-items: center;
     padding: var(--space-8);
@@ -165,7 +173,7 @@
     text-underline-offset: 3px;
   }
   .cancel:hover { color: var(--ink-canvas-primary); }
-  /* Drag anywhere: the whole window is the drop target — the wall lifts with a soft warm wash. */
+  /* Drag anywhere: the whole reader is the drop target — the wall lifts with a soft warm wash. */
   .wash {
     position: fixed;
     inset: 0;

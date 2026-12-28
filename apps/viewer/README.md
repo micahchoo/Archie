@@ -50,11 +50,14 @@ source. Breadcrumbs let visitors return to the exhibit or library.
 |------|------|
 | `src/pages/index.astro` | Viewer landing page |
 | `src/pages/[slug].astro` | Generated exhibit pages |
-| `src/components/ViewerShell.svelte` | Source loading, routes, and navigation shell |
+| `src/components/AppWindow.svelte` | The reader as this app: it fills the window and owns its address and title |
+| `src/components/ViewerShell.svelte` | One reader: source loading, routes, and navigation shell |
 | `src/components/ExhibitView.svelte` | Exhibit context and reading modes |
 | `src/components/Reader.svelte` | Canvas and note reader |
 | `src/components/NarrativeReader.svelte` | Narrative layout |
 | `src/components/MediaPlayer.svelte` | Audio/video playback and transcript cues |
+| `src/reader.svelte.ts` | What belongs to one reader and not to the page: library, address, size, keys |
+| `src/reader-host.ts`, `src/memory-host.ts` | What a reader needs from the page around it, in the app and in someone's page |
 | `src/published.ts` | Published and working library sources |
 | `src/viewer-address.ts` | Addresses that preserve the source |
 | `scripts/gen-published.mts` | Static data generation |

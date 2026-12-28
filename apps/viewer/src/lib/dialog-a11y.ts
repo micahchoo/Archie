@@ -56,13 +56,14 @@ export function dialog(node: HTMLElement, opts: DialogOptions) {
 
   // Move focus INTO the dialog: prefer an explicit `[data-dialog-autofocus]` (e.g. a search input), else
   // the first focusable, else the dialog root (made programmatically focusable) so a screen reader lands
-  // inside the modal rather than on the page behind it.
+  // inside the modal rather than on the page behind it. The dialog lies over the reader, so nothing has to
+  // scroll to it; without `preventScroll` the browser moves the page that the reader is in.
   const initial =
     node.querySelector<HTMLElement>("[data-dialog-autofocus]") ?? node.querySelector<HTMLElement>(FOCUSABLE);
-  if (initial) initial.focus();
+  if (initial) initial.focus({ preventScroll: true });
   else {
     node.tabIndex = -1;
-    node.focus();
+    node.focus({ preventScroll: true });
   }
 
   function onkeydown(e: KeyboardEvent) {

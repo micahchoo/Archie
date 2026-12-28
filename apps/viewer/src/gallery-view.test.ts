@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { hasWall, filterByTitle, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks } from "./gallery-view.js";
-import { loadImageIndex } from "./published.js";
+import { createOpenLibrary } from "./published.js";
 import type { ImageIndex } from "@render/core";
+
+const { loadImageIndex } = createOpenLibrary();
 
 const idx: ImageIndex = {
   images: [

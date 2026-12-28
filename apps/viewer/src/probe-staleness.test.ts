@@ -1,7 +1,9 @@
 // PROBE (Issues 23/24) — characterizes the hosted viewer's read/staleness behavior via a mocked fetch.
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { loadImageIndex, loadPublishedExhibit, loadGallery } from "./published.js";
+import { createOpenLibrary } from "./published.js";
 import { BASE as CANONICAL_BASE } from "./published-base.js";
+
+const { loadImageIndex, loadPublishedExhibit, loadGallery } = createOpenLibrary();
 
 afterEach(() => vi.unstubAllGlobals());
 

@@ -1,29 +1,10 @@
 // PV-2a — the hosted/portable data seam (ADR-0008 / ADR-0010). Verifies that opening a `.archie.zip`
 // switches the Viewer's read path to the in-memory Filesystem (core's loadPortableExhibit) with media
 // resolved to blob URLs, and that the open/close/isPortable state machine behaves.
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
-import {
-  openPortableLibrary, closePortableLibrary, isPortable, loadGallery, loadImageIndex, loadPublishedExhibit,
-  modeFromProbe, probeViewerMode, bootErrorMessage, openLibraryFromFile, openLibraryFromSrc, mergeGalleries, toServingOrigin, publishedAssetUrl,
-  setHostedTreeBase, hostedTreeBase } from "./published.js";
+import { createOpenLibrary, modeFromProbe, bootErrorMessage, mergeGalleries } from "./published.js";
 import { BASE as CANONICAL_BASE } from "./published-base.js";
-
-// Hosted rebase (ADR-0010 portable read seam, tend Issue 16): the published manifest bakes asset URLs
-// against the canonical origin (ADR-0013); a fork / localhost / any re-host serves the same tree from a
-// DIFFERENT origin and must rebase those URLs onto its own, or every local image 404s.
-describe("toServingOrigin — canonical asset URLs → serving origin", () => {
-  it("rebases a canonical-BASE asset URL off the canonical origin (fork/localhost can then serve it)", () => {
-    const out = toServingOrigin(`${CANONICAL_BASE}screenshots/assets/o1-e1-embed.png`);
-    expect(out.startsWith(CANONICAL_BASE)).toBe(false); // canonical origin stripped
-    expect(out.endsWith("screenshots/assets/o1-e1-embed.png")).toBe(true); // asset path preserved
-  });
-  it("passes remote IIIF / data / blob URLs through untouched (only canonical BASE URLs rebase)", () => {
-    for (const url of ["https://collections.library.yale.edu/iiif/2/1006076", "data:image/png;base64,AAAA", "blob:http://x/y"]) {
-      expect(toServingOrigin(url)).toBe(url);
-    }
-  });
-});
 
 const BASE = "https://u.gh.io/lib/";
 const SLUG = "voynich";
@@ -48,16 +29,46 @@ async function buildArchiveBytes(): Promise<Uint8Array> {
   });
   return fs.toZip();
 }
-const openZip = async () => openPortableLibrary(ZipFilesystem.fromZip(await buildArchiveBytes()));
+const zipFile = async () => new Blob([(await buildArchiveBytes()).slice().buffer]);
 
-afterEach(() => { closePortableLibrary(); vi.unstubAllGlobals(); }); // reset module state + any fetch stub
+let {
+  closePortableLibrary, isPortable, loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode,
+  openLibraryFromFile, openLibraryFromSrc, publishedAssetUrl,
+} = createOpenLibrary();
+const openZip = async () => openLibraryFromFile(await zipFile());
+
+afterEach(() => { closePortableLibrary(); vi.unstubAllGlobals(); });
+// Nothing outside a library remembers it, so a new one is a clean start.
+beforeEach(() => {
+  ({
+    closePortableLibrary, isPortable, loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode,
+    openLibraryFromFile, openLibraryFromSrc, publishedAssetUrl,
+  } = createOpenLibrary());
+});
+
+describe("two open libraries", () => {
+  it("opening, reading and closing one leaves the other as it was", async () => {
+    const one = createOpenLibrary();
+    const other = createOpenLibrary();
+    await one.openLibraryFromFile(await zipFile());
+    await other.openLibraryFromFile(await zipFile());
+    const mine = (await one.loadPublishedExhibit(SLUG)).objects[0]!.source;
+    await other.loadPublishedExhibit(SLUG);
+    other.dispose();
+    expect(other.isPortable()).toBe(false);
+    expect(one.isPortable()).toBe(true);
+    expect(new Uint8Array(await (await fetch(mine)).arrayBuffer())).toEqual(PNG_BYTES);
+    one.dispose();
+    await expect(fetch(mine)).rejects.toThrow(); // and it gives its own pictures back
+  });
+});
 
 describe("published.ts hosted/portable seam (PV-2a)", () => {
   it("defaults to hosted (not portable)", () => {
     expect(isPortable()).toBe(false);
   });
 
-  it("openPortableLibrary → portable; loadGallery + loadPublishedExhibit read the zip", async () => {
+  it("an opened file → portable; loadGallery + loadPublishedExhibit read the zip", async () => {
     await openZip();
     expect(isPortable()).toBe(true);
 
@@ -136,7 +147,7 @@ describe("probeViewerMode (fetch + classify the four+ outcomes)", () => {
     }));
 
   it("short-circuits to portable when a zip is already open (no fetch needed)", async () => {
-    openPortableLibrary(ZipFilesystem.fromZip(await buildArchiveBytes()));
+    await openZip();
     stubFetch({ status: 200, json: { library: {}, exhibits: [] } });
     expect(await probeViewerMode()).toBe("portable");
   });
@@ -213,7 +224,7 @@ describe("entry vectors (file + ?src=)", () => {
     await w.close();
     const bytes = fs.toZip();
     await expect(openLibraryFromFile(new Blob([new Uint8Array(bytes)]))).rejects.toThrow(/isn't an archie library/i);
-    expect(isPortable()).toBe(false); // rejected by the marker gate before openPortableLibrary
+    expect(isPortable()).toBe(false); // rejected by the marker gate before it opens
   });
 
   it("ADR-0020 lenient-on-absent: ACCEPTS an UNMARKED real export (exhibits.json, no archie.json)", async () => {
@@ -287,22 +298,21 @@ describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
     });
   }
 
-  afterEach(() => { setHostedTreeBase(null); closePortableLibrary(); });
-
   it("a non-.zip src repoints the hosted reader at that tree — and does NOT enter portable mode", async () => {
     vi.stubGlobal("fetch", serveTree(TREE));
     await openLibraryFromSrc(TREE);
-    expect(hostedTreeBase()).toBe(TREE);
     expect(isPortable()).toBe(false); // a tree is read lazily over HTTP, not pulled down as one payload
     expect((await loadGallery()).library.title).toBe("Foreign");
   });
 
   // "" = a library that was never deployed from Studio: its tree has relative refs.
+  const REMOTE = "https://collections.library.yale.edu/iiif/2/1006076";
   it.each([CANONICAL_BASE, ""])("reads an exhibit's image, thumbnail and tile directory from the serving tree, when it was published for %j", async (baseUrl) => {
     const fs = new MemoryFilesystem();
     const imported: Library = {
       id: asLibraryId("L"), title: "Lib",
-      exhibits: [{ id: asExhibitId("e1"), slug: "rebased", title: "R", objects: [{ id: asObjectId("o1"), source: "/assets/pic.jpg", thumbnail: "/assets/pic.jpg", label: "Big" }] }],
+      exhibits: [{ id: asExhibitId("e1"), slug: "rebased", title: "R", objects: [{ id: asObjectId("o1"), source: "/assets/pic.jpg", thumbnail: "/assets/pic.jpg", label: "Big" },
+        { id: asObjectId("o2"), source: REMOTE, label: "Elsewhere" }] }],
     };
     await publishLibrary(fs, imported, () => [], {
       baseUrl,
@@ -317,19 +327,20 @@ describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
       const file = await tryResolveFile(fs, String(input).slice(TREE.length + 1).split("?")[0]!.split("/"));
       return file ? new Response(await file.readable()) : new Response("", { status: 404 });
     }));
-    setHostedTreeBase(TREE);
+    await openLibraryFromSrc(TREE);
     const { objects } = await loadPublishedExhibit("rebased");
     expect(objects[0]).toMatchObject({
       source: `${TREE}/rebased/assets/pic.jpg`,
       thumbnail: `${TREE}/rebased/assets-thumb/pic.jpg`,
       tileSource: { kind: "dzi", filesPath: `${TREE}/rebased/pic.jpg_files` },
     });
+    expect(objects[1]!.source).toBe(REMOTE); // never on this tree
   });
 
   it("a trailing slash is normalised, so the tree's own links work either way", async () => {
     vi.stubGlobal("fetch", serveTree(TREE));
     await openLibraryFromSrc(`${TREE}/`);
-    expect(hostedTreeBase()).toBe(TREE);
+    expect(publishedAssetUrl("a.png")).toBe(`${TREE}/a.png`);
   });
 
   it("a URL that is merely a WEBSITE fails, and does not strand the viewer on a dead tree", async () => {
@@ -337,13 +348,13 @@ describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
     await expect(openLibraryFromSrc("https://example.com/blog")).rejects.toThrow();
     // The base must be restored — otherwise every subsequent hosted read would 404 against the
     // failed URL and the viewer would look permanently broken rather than having refused one src.
-    expect(hostedTreeBase()).not.toBe("https://example.com/blog");
+    expect(publishedAssetUrl("a.png")).not.toContain("example.com");
   });
 
   it("a WRONG-SCHEMA marker is refused (the ADR-0020 gate applies to a foreign tree too)", async () => {
     vi.stubGlobal("fetch", serveTree(TREE, { marker: { format: "not-archie", version: 1 } }));
     await expect(openLibraryFromSrc(TREE)).rejects.toThrow();
-    expect(hostedTreeBase()).not.toBe(TREE);
+    expect(publishedAssetUrl("a.png")).not.toContain(TREE);
   });
 
   it("a .zip-LESS url that actually serves zip bytes still opens as a zip (the embed's fallback)", async () => {

@@ -130,7 +130,7 @@
   .overview { height: 100%; overflow-y: auto; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); --page-gutter: var(--space-8); padding: 0 var(--page-gutter) var(--space-12); }
   /* The top space is the header's, not the scroller's: the sticky toolbar would stop below it, with cards above. */
   header { max-width: 60rem; margin: 0 auto var(--space-6); padding-top: var(--space-6); }
-  h1 { font-family: var(--font-display); font-weight: 300; font-size: clamp(2rem, 7vw, 3rem); line-height: 1.1; margin: var(--space-2) 0 var(--space-3); color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
+  h1 { font-family: var(--font-display); font-weight: 300; font-size: clamp(2rem, 7cqw, 3rem); line-height: 1.1; margin: var(--space-2) 0 var(--space-3); color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
   .summary { font-family: var(--font-body); font-size: var(--text-lede); line-height: 1.6; color: var(--ink-canvas-secondary); margin: 0; max-width: 48rem; }
 
   .items { max-width: 60rem; margin: 0 auto; }
@@ -163,7 +163,7 @@
   /* Empty state on warm paper */
   .empty { max-width: 60rem; margin: 0 auto; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); padding: var(--space-6); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-inset-fog); }
 
-  @media (max-width: 600px) {
+  @container reader (max-width: 600px) {
     .grid.compact { gap: var(--space-3); }
   }
 </style>

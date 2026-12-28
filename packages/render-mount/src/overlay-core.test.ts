@@ -256,8 +256,8 @@ describe("createOverlayLayer — shared base style, a11y attributes, focus ring"
     const v = fakeViewer();
     const bare = document.createElementNS(NS, "svg"); // no id set by the builder
     createOverlayLayer<OverlayShape>(v, { id: "archie-layer", shapeOf: (s) => s, build: () => bare }).draw(RECT);
-    expect(bare.id).toBe("archie-layer");
-    expect(bare.parentElement!.id).toBe("overlay-wrapper-archie-layer");
+    expect(bare.id).toMatch(/^archie-layer-\d+$/);
+    expect(bare.parentElement!.id).toBe(`overlay-wrapper-${bare.id}`);
   });
 });
 

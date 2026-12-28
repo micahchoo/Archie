@@ -87,7 +87,7 @@ export interface SelectionHaloController {
  */
 export function createSelectionHalo(viewer: OverlayViewerLike): SelectionHaloController {
   const layer = createOverlayLayer<{ shape: OverlayShape; colour?: string | undefined }>(viewer, {
-    id: "archie-selection-halo", // also names OSD's wrapper: overlay-wrapper-archie-selection-halo
+    id: "archie-selection-halo", // also names OSD's wrapper: overlay-wrapper-archie-selection-halo-<n>
     // One ring at a time — show replaces (even across a queued wait for first paint).
     single: true,
     shapeOf: (input) => input.shape,

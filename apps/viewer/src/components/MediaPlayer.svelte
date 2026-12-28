@@ -26,7 +26,7 @@
   import { mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, transcriptTextOf, wholeTrackNotesOf, metadataRows, stripMarkdown, type Reading, type RightsFields, type W3CAnnotation, type TimeRange } from "@render/core";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import { loadAsideWidth, saveAsideWidth, type AsideState } from "../aside-persistence.js";
-  import { stacked } from "../stacked.js";
+  import { useReader } from "../reader.svelte.js";
   import { readingColourOf } from "../reading-colour.js";
   import Status from "@render/svelte/Status.svelte";
   import Credit from "./Credit.svelte";
@@ -102,6 +102,7 @@
     /** Per-layer note count on THIS recording (null = base/General). Omitted ⇒ no counts render. */
     readingCount?: (id: string | null) => number;
   } = $props();
+  const reader = useReader();
 
   // The recording's own facts and the exhibit's, in one fold.
   const recordingFacts = $derived(metadataRows(rights));
@@ -347,9 +348,9 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={reader.keys(onkey)} />
 
-<div class="player" class:video={isVideo} class:stacked={stacked.current}>
+<div class="player" class:video={isVideo} class:stacked={reader.stacked}>
   <main>
     <!-- Escape-out (ADR-0016 §137/§223): an AV object opened from the narrative index returns to that
          index. A row of the media column, present only when the caller wires onback (single AV /
@@ -475,7 +476,7 @@
        designed reading measure. `collapsible={false}` — see the
        ASIDE_W_KEY block in the script. -->
   {#if hasPanel}
-  {#if !stacked.current}
+  {#if !reader.stacked}
   <ResizeDivider side="right" label="transcript" min={320} max={560} collapsible={false}
     bind:width={asideWidth} oncommit={(s: AsideState) => saveAsideWidth(ASIDE_W_KEY, s.width)} />
   {/if}
@@ -648,7 +649,7 @@
   .media-notice { margin: 0 0 var(--space-3); max-width: 32rem; font-family: var(--font-body); font-size: 0.9375rem; line-height: 1.5; color: var(--ink-canvas-secondary); text-align: center; }
   /* The wrap hugs the rendered video so the overlay aligns with the frame (boxes are % of the frame). */
   .video-wrap { position: relative; display: inline-block; max-width: 100%; max-height: 100%; line-height: 0; }
-  .video-wrap video { display: block; max-width: 100%; max-height: 84vh; border-radius: var(--radius-md); }
+  .video-wrap video { display: block; max-width: 100%; max-height: 84cqh; border-radius: var(--radius-md); }
   .box-overlay { position: absolute; inset: 0; pointer-events: none; }
   .rbox { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent-3); background: var(--accent-3-muted); border-radius: var(--radius-sm); }
   .rbox.active { border-color: var(--accent); background: var(--accent-muted); box-shadow: var(--shadow-signal-glow); }
