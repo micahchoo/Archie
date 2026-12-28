@@ -49,11 +49,14 @@
     <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file. It holds your photos exactly as you added them, so they can show where they were taken. To send a copy to someone, use “Export a copy…” instead: it leaves that out.</p>
   </header>
   <ZipExportFields {exhibits} bind:name bind:selected
-    subsetWarning="This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use Publish → Share a working copy instead." />
-  <div class="actions">
-    <button type="button" class="ghost" onclick={oncancel}>Cancel</button>
-    <button type="button" class="primary" disabled={busy || !canSave} onclick={() => onsave(exportOpts(name, selected, exhibits))}>{busy ? "Saving…" : "Save"}</button>
-  </div>
+    subsetWarning="This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use Publish → Share a working copy instead.">
+    {#snippet actions()}
+      <div class="actions">
+        <button type="button" class="ghost" onclick={oncancel}>Cancel</button>
+        <button type="button" class="primary" disabled={busy || !canSave} onclick={() => onsave(exportOpts(name, selected, exhibits))}>{busy ? "Saving…" : "Save"}</button>
+      </div>
+    {/snippet}
+  </ZipExportFields>
 </div>
 
 <style>
@@ -62,7 +65,7 @@
   .dialog {
     position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: min(30rem, calc(100vw - var(--space-8))); box-sizing: border-box;
-    max-height: min(85vh, 44rem); overflow-y: auto;
+    max-height: min(85vh, 44rem); overflow-y: auto; scroll-padding-bottom: 10rem;
     background: var(--surface-canvas-raised); color: var(--ink-paper-primary);
     border-radius: var(--radius-lg); box-shadow: var(--shadow-lift-mid); padding: var(--space-6);
   }

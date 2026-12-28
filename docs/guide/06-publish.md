@@ -38,6 +38,7 @@ completion, failure, or dismissal.
 3. Choose the copy that fits your task.
 
 - **A working copy** produces a `.archie.zip` for exchange, or for later editing in Studio.
+  It holds every exhibit. To send only some of a large library, select **Choose exhibits**, then **Select none**, and tick the ones to send.
 - **One `.html` file** includes a reader for direct opening, subject to the size limit in the dialog.
 - **A folder with the reader built in** produces a site for static hosting.
 - **A deposit copy** includes checksums in a BagIt archive layout.
