@@ -6,7 +6,7 @@
    signal. Studio previously styled focus for form fields ONLY, leaving 215 buttons on the
    browser default — present, but undesigned and inconsistent with the viewer. :focus-visible so
    a mouse click never paints a ring. */
-a:focus-visible, button:focus-visible, [tabindex]:focus-visible,
+a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible,
 input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent-2);
   outline-offset: 2px;
@@ -123,6 +123,24 @@ button { border: 0; }
   margin-top: var(--space-2);
 }
 
+/* The name of a form field, in every form. The ink token is the only dim: opacity on top of it drops the
+   text below 4.5:1. */
+.field-head {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui-sm);
+  font-weight: 500;
+  color: var(--ink-paper-secondary);
+}
+
+/* The action row of a dialog that can scroll: it stays at the bottom edge, over the dialog's own
+   --space-6 padding. The dialog keeps focused fields clear of it with scroll-padding-bottom. */
+.action-dock {
+  position: sticky; bottom: calc(-1 * var(--space-6)); z-index: 1;
+  background: var(--surface-canvas-raised);
+  padding-block: var(--space-2) var(--space-6);
+  margin-inline: calc(-1 * var(--space-6)); margin-bottom: calc(-1 * var(--space-6)); padding-inline: var(--space-6);
+}
+
 /* Dialog footer actions: one filled primary beside quiet ghosts. */
 .btn {
   font-family: var(--font-ui);
@@ -158,6 +176,30 @@ button { border: 0; }
 /* Visually hidden, still read by assistive technology. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
+/* The sort control, one look in the library and in the exhibit overview: a quiet label and a native select. */
+.sort-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sort-field span {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ink-canvas-muted);
+}
+.sort-field select {
+  background: var(--surface-canvas-raised);
+  color: var(--ink-canvas-primary);
+  border: 1px solid var(--border-canvas);
+  border-radius: var(--radius-sm);
+  padding: 4px var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui-sm);
+  cursor: pointer;
+}
+
 /* Clickable TEXT — the inline counterpart to .soft-btn, for a <button> or <a> that sits in a run of
    prose and must read as actionable without becoming a box.
 
@@ -185,8 +227,7 @@ button { border: 0; }
 /* One "Details" affordance, everywhere it appears as a bare glyph (decision Archie-3e0a, ticket
    Archie-ebf4): the ✎ pencil that opens DetailsEditor for a card/plate/row is ALWAYS this look —
    a library card's pencil must be indistinguishable from an overview plate's or a list row's.
-   Position (absolute-over-corner vs inline-trailing) and idle-visibility (fade-in-on-hover vs
-   always-shown) stay local to each surface's layout; only the glyph's own visual identity lives
+   Position (absolute-over-corner vs inline-trailing) stays local to each surface's layout; only the glyph's own visual identity lives
    here. See LibraryHome .edit-meta, ExhibitOverview .plate-edit/.row-edit. */
 .details-pencil {
   display: inline-flex; align-items: center; justify-content: center;

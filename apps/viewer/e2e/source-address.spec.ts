@@ -20,6 +20,7 @@ test("foreign source survives reader address updates, reload, links, and Back", 
   expect(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("src")).toBe(source);
   await page.reload();
   await expect(foreign).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).locator("[aria-current=page]")).toHaveText("FOREIGN ROSETTES");
   // Every shell breadcrumb is already a shareable source-qualified link.
   for (const href of await page.locator('a[href^="#/"]').evaluateAll(links => links.map(a => a.getAttribute("href")!))) {
     expect(new URLSearchParams(href.split("?")[1]).get("src")).toBe(source);

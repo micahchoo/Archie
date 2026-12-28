@@ -31,7 +31,7 @@ test("while an exhibit opens, the library says so and starts nothing that would 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await release(page);
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Slow to open" })).toBeVisible();
 });
 
 test("the details drawer asks for both of its parts at once", async ({ page }) => {
