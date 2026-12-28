@@ -79,7 +79,7 @@ export function createBindingStore(deps: BindingDeps) {
 
   // Issue 25 row (c): the recovery copy when the bound folder was written by something other than Archie.
   const EXTERNAL_CHANGE_MSG =
-    "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. You can overwrite the folder with your current library. Or open the folder again to load its version, which replaces your library in this browser.";
+    "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. You can overwrite the folder with your current library. What you deleted here stays in the folder, because it may be someone else's now. Or open the folder again to load its version, which replaces your library in this browser.";
 
   /** Store the binding for the next start. Every tab shares this record, so only the writing tab may set it. */
   function keepBinding() {
@@ -184,6 +184,8 @@ export function createBindingStore(deps: BindingDeps) {
       }
     }
     await deps.flushExhibit(); // it can count as an edit, so read the count after it
+    // Somebody else wrote it. What has the name of something deleted here can be theirs, so it stays.
+    if (onDisk !== null && onDisk !== s.binding.mirrorToken) m.removals = [];
     if (m.owed.length > 0) {
       const asWeLeftIt = onDisk !== null && onDisk === s.binding.mirrorToken && m.marker !== null && m.marker === await readFolderMarker(fs);
       if (!asWeLeftIt) m.owed = [];
