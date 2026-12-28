@@ -3,6 +3,7 @@
    in the app's help section (fills its container, no full-window assumptions).
    Navigation: on-screen Back/Next, ←/→ keys, and progress dots. At the deck's
    edges, Back/Next flow to the previous/next step via data-prev / data-next.
+   Done and Escape ask the page that holds the frame to close it (TutorialModal.svelte).
 
    Markup:
      <div class="deck" data-prev="0001-…html" data-next="0003-…html">
@@ -26,7 +27,7 @@
     var dotsBox = deck.querySelector(".dots");
     var prevStep = deck.getAttribute("data-prev") || "";
     var nextStep = deck.getAttribute("data-next") || "";
-    var i = 0;
+    var i = location.hash === "#last" ? slides.length - 1 : 0; // Back from the step after this one
 
     var dots = slides.map(function (_, n) {
       var d = document.createElement("button");
@@ -41,30 +42,32 @@
       slides.forEach(function (s, n) { s.classList.toggle("active", n === i); });
       dots.forEach(function (d, n) { d.classList.toggle("on", n === i); });
 
-      if (i > 0) { prevBtn.textContent = "‹ Back"; prevBtn.disabled = false; }
-      else if (prevStep) { prevBtn.textContent = "‹ Previous step"; prevBtn.disabled = false; }
-      else { prevBtn.textContent = "‹ Back"; prevBtn.disabled = true; }
-
-      if (i < slides.length - 1) { nextBtn.textContent = "Next ›"; nextBtn.disabled = false; }
-      else if (nextStep) { nextBtn.textContent = "Next step ›"; nextBtn.disabled = false; }
-      else { nextBtn.textContent = "Done"; nextBtn.disabled = true; }
+      prevBtn.disabled = i === 0 && !prevStep;
+      nextBtn.textContent = atEnd() ? "Done" : "Next ›";
     }
 
+    function atEnd() { return i === slides.length - 1 && !nextStep; }
     function go(n) { i = Math.max(0, Math.min(slides.length - 1, n)); render(); }
+    // The holder checks who sent this. "*" because a desktop webview may give its pages no origin to name.
+    function close() { window.parent.postMessage("archie-learn:close", "*"); }
 
     prevBtn.addEventListener("click", function () {
       if (i > 0) go(i - 1);
-      else if (prevStep) location.href = prevStep;
+      else if (prevStep) location.href = prevStep + "#last";
     });
     nextBtn.addEventListener("click", function () {
       if (i < slides.length - 1) go(i + 1);
       else if (nextStep) location.href = nextStep;
+      else if (window.parent !== window) close();
+      else location.href = "../"; // opened as a page of its own: Studio is one folder up
     });
     document.addEventListener("keydown", function (e) {
-      if (e.key === "ArrowRight") nextBtn.click();
+      if (e.key === "ArrowRight" && !atEnd()) nextBtn.click();
       else if (e.key === "ArrowLeft") prevBtn.click();
+      else if (e.key === "Escape" && !e.defaultPrevented) close();
     });
 
+    prevBtn.textContent = "‹ Back";
     render();
   }
 

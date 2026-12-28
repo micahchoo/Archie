@@ -44,9 +44,9 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    // `vite` (not the `dev` script) — sync-learn only stages tutorial assets, irrelevant to navigation,
-    // and skipping it keeps startup lean. --strictPort makes a port clash fail loudly, not silently drift.
-    command: `pnpm exec vite --port ${PORT} --strictPort`,
+    // The `dev` script, not bare `vite`: it copies the tutorial's slides in first. Without them the tutorial
+    // frame loads Studio's own page. --strictPort makes a port clash fail loudly, not silently drift.
+    command: `pnpm run dev --port ${PORT} --strictPort`,
     cwd: STUDIO_DIR,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,

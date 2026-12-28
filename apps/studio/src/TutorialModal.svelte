@@ -15,16 +15,28 @@
   // public/learn is served under the app's base ( /studio/ in build, configured base in dev ).
   const base = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
   const src = `${base}learn/0001-the-archie-journey.html`;
+
+  let frame = $state<HTMLIFrameElement>();
+  let closeButton: HTMLButtonElement;
+  // A key pressed in the frame never reaches App's keydown, so deck.js sends Done and Escape here.
+  function onmessage(e: MessageEvent) {
+    if (e.source === frame?.contentWindow && e.data === "archie-learn:close") onclose();
+  }
 </script>
+
+<svelte:window {onmessage} />
 
 <div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
   <div class="panel" role="dialog" aria-modal="true" aria-label="Archie tutorial" tabindex="-1"
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
     <header>
       <h2>Tutorial</h2>
-      <button class="close" onclick={onclose} aria-label="Close tutorial">✕</button>
+      <button bind:this={closeButton} class="close" onclick={onclose} aria-label="Close tutorial">✕</button>
     </header>
-    <iframe class="frame" src={src} title="Archie onboarding tutorial"></iframe>
+    <iframe bind:this={frame} class="frame" src={src} title="Archie onboarding tutorial"></iframe>
+    <!-- trapFocus cannot see a Tab pressed in the frame. This stop comes after the frame and sends focus around. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <span tabindex="0" onfocus={() => closeButton.focus()}></span>
   </div>
 </div>
 
