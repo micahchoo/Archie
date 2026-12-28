@@ -10,7 +10,7 @@
   // This component only chooses; publish-flows does the work (downloadProjectZip / exportSelfContained /
   // writeToFolder / depositBag).
   import { humanBytes } from "./archive-probe.js";
-  import type { ArchiveProbe } from "./archive-probe.js";
+  import type { ArchiveProbe, QualityTier } from "./archive-probe.js";
   import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";
 
   /** Stated in the row rather than discovered on refusal — the cap is a fact about the format, and
@@ -19,6 +19,7 @@
 
   let {
     probe = null,
+    tier = "archival",
     canFolder = false,
     depositing = false,
     onzip,
@@ -30,6 +31,8 @@
     /** What the library weighs, for the facts on each row. Null ⇒ facts are simply not shown; a row
      *  never invents a number. */
     probe?: ArchiveProbe | null;
+    /** The quality that the working copy is made at. */
+    tier?: QualityTier;
     /** Whether this browser can write to a folder at all (folder-backend's `folderSinkSupported`). */
     canFolder?: boolean;
     /** True while the deposit bag is being built (the only row with a long in-place action). */
@@ -60,8 +63,8 @@
    * The folder row IS greyed, and that is not the same call: `canFolder` is a capability
    * (`folderSinkSupported()`), not an estimate. It cannot be wrong about itself.
    */
-  /** The working copy at full quality: `zipBytes`, because a zip has no tiles and a website does. */
-  const totalBytes = $derived(probe?.tiers?.archival?.zipBytes ?? null);
+  /** The working copy at the chosen quality: `zipBytes`, because a zip has no tiles and a website does. */
+  const totalBytes = $derived(probe?.tiers?.[tier]?.zipBytes ?? null);
 </script>
 
 <header>
