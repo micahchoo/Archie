@@ -321,7 +321,6 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-canvas
   transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 .details-pencil:hover { color: var(--accent); border-color: var(--accent); }
-.details-pencil:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* A finger needs 44 px (WCAG 2.5.5). A link inside a sentence, and what lies on a picture, keep their size. */
 @media (pointer: coarse) {

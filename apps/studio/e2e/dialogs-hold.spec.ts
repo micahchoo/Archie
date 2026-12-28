@@ -76,7 +76,8 @@ async function expectOneHead(page: Page, name: string | RegExp, held?: string | 
   await expect(dialog.getByRole("heading", { level: 2 })).toHaveCount(1);
   const close = dialog.getByRole("button", { name: "Close", exact: true });
   await expect(close).toHaveCount(1);
-  const at = await dialog.evaluate((d) => { // in one look, because a drawer slides in
+  await dialog.evaluate((d) => Promise.allSettled(d.getAnimations().map((a) => a.finished))); // a drawer slides in
+  const at = await dialog.evaluate((d) => {
     const [t, c, w] = [d.querySelector("h2")!, d.querySelector('[aria-label="Close"]')!, d].map((e) => e.getBoundingClientRect());
     return { afterTitle: c!.left - t!.right, fromRight: w!.right - c!.right, fromTop: c!.top - w!.top };
   });
