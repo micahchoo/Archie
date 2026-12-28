@@ -2,6 +2,8 @@
   // The one row at the picture: how a new note gets its place, and what is needed while it is drawn. It stands above
   // the picture and never over it, and keeps its height, so the picture does not move when a tool is taken.
   // On a recording the player has these acts (AvEditor).
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import type { Snippet } from "svelte";
   import { formatZoomRatio, type DrawTool } from "@render/mount";
   import { readingLook, type Reading } from "@render/core";
@@ -27,20 +29,20 @@
     oninto: (reading: string) => void;
   } = $props();
 
-  const TOOLS = [["rectangle", "Box", "▭"], ["polygon", "Outline", "⬠"]] as const;
+  const TOOLS = [["rectangle", "Box", icon.square], ["polygon", "Outline", icon.pentagon]] as const;
 </script>
 
 <div class="mark-tools">
   <span class="lead">{redrawing === null ? "New note" : "New place"}</span>
   {#each TOOLS as [id, name, sign] (id)}
     <button type="button" class="tool" aria-pressed={tool === id} onclick={() => ontool(tool === id ? null : id)}
-      title={id === "rectangle" ? `Draw a box on the ${medium}` : `Trace an outline on the ${medium}`}><span class="sign" aria-hidden="true">{sign}</span> {name}</button>
+      title={id === "rectangle" ? `Draw a box on the ${medium}` : `Trace an outline on the ${medium}`}><span class="sign" aria-hidden="true"><Icon of={sign} /></span> {name}</button>
   {/each}
   {#if tool}
     <span class="say" role="status">Draw {tool === "rectangle" ? "a box" : "an outline"} on the {medium} for {redrawing === null ? "your new note" : `“${redrawing}”`}.</span>
     <button type="button" class="cancel" onclick={() => ontool(null)}>Cancel <kbd>Esc</kbd></button>
   {:else}
-    <button type="button" class="tool" onclick={onwhole} title={`A note on all of the ${medium}, without a mark`}><span class="sign" aria-hidden="true">▣</span> Whole {medium}</button>
+    <button type="button" class="tool" onclick={onwhole} title={`A note on all of the ${medium}, without a mark`}><span class="sign" aria-hidden="true"><Icon of={icon.scan} /></span> Whole {medium}</button>
     {#if readings.length > 0}
       <label class="into" title="New notes go to this reading"><span class="in">in</span> <NoteMark look={readingLook(into, readings)} />
         <select aria-label="New notes go to" value={into} onchange={(e) => oninto(e.currentTarget.value)}>
@@ -83,6 +85,10 @@
   @container mark-tools (max-width: 44rem) { .zoom, .sign { display: none; } }
   @container mark-tools (max-width: 34rem) {
     .lead, .in { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    /* No room for a name that can be read: the shape alone, and the menu lies over it. */
+    .into { position: relative; flex: none; justify-content: center; width: 40px; height: 32px; border-radius: var(--radius); }
+    .into select { position: absolute; inset: 0; width: 100%; min-width: 0; opacity: 0; }
+    .into:has(:focus-visible) { outline: 2px solid var(--accent-2); outline-offset: 1px; }
     .cancel { margin-left: auto; }
     .say { font-size: var(--text-ui-sm); }
   }

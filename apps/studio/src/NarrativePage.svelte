@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface paper
  * @composes ExhibitHeader, SectionList, PassageField, SectionStage, ItemChooser, Menu
@@ -238,7 +240,7 @@
 
 <!-- One control. It asks only when there is a choice. -->
 {#snippet addHere(place: number, label: string, look: string)}
-  {#snippet face()}<span aria-hidden="true">＋</span>{#if look === "add-last"}{" "}{label}{/if}{/snippet}
+  {#snippet face()}<Icon of={icon.plus} />{#if look === "add-last"}{" "}{label}{/if}{/snippet}
   {#if hasNotes}
     <Menu {label} from="left" class={look} acts={[{ label: "Empty section", run: () => add(place) }, { label: "From a note…", run: () => addFromNote(place) }]}>{@render face()}</Menu>
   {:else}
@@ -293,7 +295,7 @@
             <p><span>{i + 1}</span> {item?.label ?? "Media item removed"}</p>
             {#if !locked && !none}
               <button type="button" class="cite" onclick={() => passages[s.id]?.cite()} title={`Link to a note, an item or an exhibit (${shownKeys("⌘K")})`}>Cite <kbd>{shownKeys("⌘K")}</kbd></button>
-              <Menu label={`Section ${i + 1}: move or remove`} class="section-menu" acts={actsOn(s, i)}><span aria-hidden="true">⋯</span></Menu>
+              <Menu label={`Section ${i + 1}: move or remove`} class="section-menu" acts={actsOn(s, i)}><Icon of={icon.ellipsis} /></Menu>
             {/if}
           </div>
           {#if conflicted}<p class="conflict" role="status">Edited in two places at once — editing is paused until the versions are reconciled.</p>{/if}
@@ -327,7 +329,7 @@
     {@const item = itemOf(staged)}
     {#if stageOver}
       <div class="over" role="dialog" aria-label={`What section ${shown.indexOf(staged) + 1} shows`}>
-        <button type="button" class="close" onclick={closeImage}><span aria-hidden="true">←</span> Back to the text</button>
+        <button type="button" class="close" onclick={closeImage}><Icon of={icon.arrowLeft} /> Back to the text</button>
         {#if status}<div class="status" role="status">{@render status()}</div>{/if}
         <div class="over-stage">{@render theStage()}</div>
       </div>
@@ -356,11 +358,11 @@
   .list { min-height: 0; display: flex; flex-direction: column; padding: var(--space-5) var(--space-3); border-right: 1px solid var(--border-canvas); }
 
   .text { position: relative; min-width: 0; overflow-y: auto; background: var(--surface-paper); color: var(--ink-paper-primary); padding: var(--space-5) var(--space-6) 30vh; scroll-padding-top: 3rem; }
-  .lead { margin: 0 0 var(--space-5); font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); }
+  .lead { margin: 0 0 var(--space-5); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-paper-secondary); }
   article { position: relative; padding-bottom: var(--space-2); scroll-margin: var(--space-5); outline: none; }
   article:not(:has(> .gap)) + article { margin-top: var(--space-5); }
   /* The section whose item is on the stage. It also marks where the keyboard is when the section itself has the focus. */
-  article::before { content: ""; position: absolute; left: calc(-1 * var(--space-4)); bottom: var(--space-2); top: 0; width: 3px; border-radius: 2px; background: transparent; transition: background 120ms ease; }
+  article::before { content: ""; position: absolute; left: calc(-1 * var(--space-4)); bottom: var(--space-2); top: 0; width: 3px; border-radius: var(--radius); background: transparent; transition: background 120ms ease; }
   article:has(> .gap)::before { top: 3.5rem; }
   article.here::before { background: var(--accent); }
   article:focus-visible { outline: none; }
@@ -370,13 +372,13 @@
   .n p { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .n p span { margin-right: var(--space-1); font-weight: 600; color: var(--ink-paper-primary); font-variant-numeric: tabular-nums; }
   .title { display: grid; }
-  .title textarea, .title::after { grid-area: 1 / 1; min-width: 0; padding: 0; font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
+  .title textarea, .title::after { grid-area: 1 / 1; min-width: 0; padding: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.75rem; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
   .title textarea { resize: none; overflow: hidden; color: inherit; background: none; border: none; outline: none; box-shadow: none; } /* the caret and the mark of the section say where the keyboard is */
   .title textarea::placeholder { color: var(--ink-paper-secondary); opacity: 0.7; }
   .title textarea:disabled { opacity: 1; }
   .title::after { content: attr(data-text) " "; visibility: hidden; white-space: pre-wrap; }
   .title { margin-bottom: var(--space-2); }
-  .conflict { margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); font-family: var(--font-body); font-size: 0.9rem; line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-radius: var(--radius-sm); }
+  .conflict { margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-radius: var(--radius-sm); }
 
   .cite, .n :global(.section-menu) { flex: none; min-height: 32px; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--accent-2); background: none; border: none; border-radius: var(--radius-sm); }
   .n :global(.section-menu) { min-width: 32px; margin-right: calc(-1 * var(--space-2)); font-size: 1.25rem; line-height: 1; color: var(--ink-paper-secondary); }
@@ -387,10 +389,10 @@
 
   .gap { display: flex; align-items: center; gap: var(--space-2); height: 3.5rem; margin-left: calc(-1 * var(--space-2)); }
   .gap::after { content: ""; flex: 1; height: 1px; background: var(--border-paper); }
-  .gap :global(.add) { width: 32px; height: 32px; padding: 0; cursor: pointer; font-size: 1.1rem; line-height: 1; color: var(--accent-2); background: none; border: none; border-radius: 50%; }
+  .gap :global(.add) { width: 32px; height: 32px; padding: 0; cursor: pointer; font-size: var(--text-lede); line-height: 1; color: var(--accent-2); background: none; border: none; border-radius: 50%; }
   .gap :global(.add:hover), .gap :global(.add[aria-expanded="true"]) { background: var(--surface-paper-hover); }
   .end { display: flex; margin-top: var(--space-5); }
-  .end :global(.add-last) { min-height: 40px; padding: 0 var(--space-4); cursor: pointer; font-family: var(--font-ui); font-size: 1rem; color: var(--accent-2); background: none; border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
+  .end :global(.add-last) { min-height: 40px; padding: 0 var(--space-4); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); color: var(--accent-2); background: none; border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
   .end :global(.add-last:hover) { background: var(--surface-paper-hover); }
 
   .contents { margin-bottom: var(--space-5); padding: var(--space-2) var(--space-3); background: var(--surface-canvas); border-radius: var(--radius-md); }
@@ -404,11 +406,12 @@
     .here .n { top: 0; }
     .status { padding-inline: var(--space-4); }
     .columns, .columns:not(:has(> .list)), .columns.alone { display: block; flex: 1 0 auto; }
-    .text { overflow: visible; min-height: 60vh; padding: var(--space-4) var(--space-5) 8rem; }
+    .text { overflow: visible; min-height: 60vh; padding: var(--space-2) var(--space-5) 8rem; }
+    .contents { margin-bottom: var(--space-2); padding: 0; }
     .open-image { position: fixed; inset: auto 0 0 0; z-index: 20; display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 64px; padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom)); cursor: pointer; text-align: left; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: none; border-top: 1px solid var(--border-canvas-emphasis); }
     .thumb { flex: none; width: 64px; height: 48px; border-radius: var(--radius-sm); background: var(--surface-canvas) center / cover no-repeat; }
-    .open-name { flex: 1; min-width: 0; font-family: var(--font-body); font-size: 1rem; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
-    .open-verb { flex: none; font-family: var(--font-ui); font-size: 1rem; color: var(--accent-2); text-decoration: underline; text-underline-offset: 0.2em; }
+    .open-name { flex: 1; min-width: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+    .open-verb { flex: none; font-family: var(--font-ui); font-size: var(--text-note); color: var(--accent-2); text-decoration: underline; text-underline-offset: 0.2em; }
     .over { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--surface-canvas); }
     .over-stage { flex: 1; min-height: 0; }
     .close { flex: none; min-height: 48px; padding: 0 var(--space-4); cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: 1rem; color: var(--ink-canvas-primary); background: none; border: none; }

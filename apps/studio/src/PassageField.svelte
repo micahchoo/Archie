@@ -157,7 +157,7 @@
   onblur={onBlur} onchange={store}></div>
 
 <style>
-  .passage { position: relative; min-height: 1.6em; outline: none; white-space: pre-wrap; overflow-wrap: break-word; cursor: text; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; }
+  .passage { position: relative; min-height: 1.6em; outline: none; white-space: pre-wrap; overflow-wrap: break-word; cursor: text; font-family: var(--font-reading); font-size: var(--text-lede); line-height: 1.6; }
   .empty::before { content: attr(data-placeholder); position: absolute; pointer-events: none; color: var(--ink-paper-secondary); }
   .passage :global(a) { color: var(--accent-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
 </style>

@@ -267,13 +267,13 @@
 </form>
 
 <style>
- .wadm { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-primary); }
+ .wadm { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); }
  textarea, select, input {
   box-sizing: border-box; font: inherit; color: inherit; background: var(--surface-paper-card);
   border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm);
  }
  /* The text is what the author came for: it has the size of a visitor's note, and grows with its words up to 40vh. */
- textarea { width: 100%; field-sizing: content; min-height: 6.5rem; max-height: 40vh; margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3); resize: vertical; font-family: var(--font-body); font-size: 1rem; line-height: 1.5; }
+ textarea { width: 100%; field-sizing: content; min-height: 6.5rem; max-height: 40vh; margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3); resize: vertical; font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.5; }
  textarea:focus, select:focus, input:focus { outline: none; border-color: var(--accent-2); }
  /* One quiet row each: what it is, then what it says now. The field shows its box when it is wanted. */
  .row { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; min-height: 32px; }
@@ -287,7 +287,7 @@
  kbd { font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-paper-secondary); }
  .time { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-1); padding: 0; border: 0; }
  .time label { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
- .time input { width: 5rem; min-height: 32px; padding: 0 var(--space-2); font-size: var(--text-ui-md); font-variant-numeric: tabular-nums; color: var(--ink-paper-primary); }
+ .time input { width: 5rem; min-height: 32px; padding: 0 var(--space-2); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--ink-paper-primary); }
  .time p { flex-basis: 100%; margin: 0; font-size: var(--text-ui-sm); color: var(--semantic-error); }
  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
  /* Done and Delete stay at the bottom edge while the form is longer than the panel. */
