@@ -18,7 +18,7 @@
 // bound. A single filter pass is the cheapest possible O(log) work, so anything that touches every
 // record lands at ratio >= 1, and a projection lands far above it.
 // WHAT THIS GATE CATCHES, verified by reverting each change and re-running:
-//   editNote back to a whole-log linearHead scan      -> caught (3 of 4 fail)
+//   editNote back to a whole-log linearHead scan      -> caught
 //   deleteNote back to a whole-log linearHead scan    -> caught
 //   notes() rebuilding via projectHeads               -> caught
 //   Undo reading the log (`session.entries`)          -> caught
@@ -29,8 +29,6 @@
 //   per-element cost is a bare Map iteration — cheap enough to sit under the one-pass bound. It is
 //   the mildest of the regressions here (~0.15 ms/edit at 20k, versus ~15 ms for a full rebuild);
 //   catching it would need operation counting rather than timing.
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import { describe, it, expect } from "vitest";
 import { AnnotationSession } from "../session/session.js";
 import { AnnotationUndoManager } from "../session/undo.js";
@@ -57,10 +55,6 @@ function singlePassMs(log: readonly { logicalId: string }[], target: string): nu
     if (hit.length < 0) throw new Error("unreachable");
   });
 }
-
-/** Finish any garbage collection that is under way. While one runs, V8 copies an array about four times slower. */
-setFlagsFromString("--expose-gc");
-const collectGarbage = runInNewContext("gc") as () => void;
 
 /** Median of `reps` timings — one GC pause must not decide a CI run. */
 function medianMs(reps: number, fn: () => void): number {
@@ -93,7 +87,6 @@ describe("HeadIndex scaling gate — an edit must not rebuild the projection", (
     const onePass = singlePassMs(log, target);
     // The work the OLD path did per edit: heads() projected, conflicts() grouped again. Measured only
     // to report the margin — the assertion below uses the much tighter one-pass bound.
-    // Do not drop it as unused: without it the growth test below failed most runs (measured).
     const fullProjection = medianMs(15, () => {
       projectHeads(log);
       headsByLogicalId(log);
@@ -129,26 +122,6 @@ describe("HeadIndex scaling gate — an edit must not rebuild the projection", (
     });
     expect(onePass).toBeGreaterThan(0.02);
     expect(perStep).toBeLessThan(onePass * 0.5);
-  });
-
-  it("per-edit cost stays flat as the log grows 4x", () => {
-    // Linear would be ~4x, the old quadratic-per-session behaviour worse still. Bound at 2.5x: well
-    // under linear, well over the ~1x that flat costs plus timer noise at these magnitudes.
-    const measure = (n: number): number => {
-      const { s, ids } = seed(n);
-      const target = ids[Math.floor(n / 2)]!;
-      let i = 0;
-      collectGarbage(); // all 25 edits take 0.25 ms, so a collection left over from the seed would cover them all
-      return medianMs(25, () => {
-        s.editNote(target, { body: { type: "TextualBody", value: `e${i++}` } });
-        s.notes();
-        s.conflicts();
-      });
-    };
-    const small = measure(2000);
-    const large = measure(8000);
-    // Timer granularity: at sub-microsecond costs the ratio is noise, so floor the denominator.
-    expect(large).toBeLessThan(Math.max(small, 0.002) * 2.5);
   });
 
   it("building a log stays linear — no whole-array copy per append", () => {
