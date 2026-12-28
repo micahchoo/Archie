@@ -4,9 +4,8 @@
 One module script registers the element for the page.
 Each element owns its library and navigation state.
 
-This reference describes the current source, which the next release carries.
-The CDN examples name the last release, `v1.2` (2026-12-27).
-[From v1.2 to the next release](#from-v12-to-the-next-release) lists what differs.
+This reference describes the last release, `v1.3` (2026-12-28), which the CDN examples name.
+[From v1.2 to v1.3](#from-v12-to-v13) lists what differs.
 [The recipe index](README.md) provides the current build procedure and runnable examples.
 
 ## Install
@@ -16,7 +15,7 @@ Add the module script once per page:
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.2/dist/archie-viewer.js"
+  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.3/dist/archie-viewer.js"
   crossorigin="anonymous"></script>
 
 <archie-viewer
@@ -26,26 +25,22 @@ Add the module script once per page:
 
 Replace the sample `src` with your published-tree base URL or hosted `.archie.zip` URL.
 
-The script URL pins the `v1.2` git tag, so your page keeps that version until you change the URL.
+The script URL pins the `v1.3` git tag, so your page keeps that version until you change the URL.
 Subresource Integrity (SRI) is optional in these examples.
 The script shown here has no `integrity` attribute.
 
 For SRI, add this attribute to that script:
 
 ```html
-integrity="sha384-/6h07P+8NyYWVlw6R1g89HWDlCpeRmdEmc7FHg+jeNC95ErB6VWxQyShWiFVT86U"
+integrity="sha384-AvpR8n2am1mRuUZrrCplsxNeOpdk/ThnKIq+gYSH4PSJ+SVR2ACJdZA3LzcyBgJG"
 ```
 
 Keep `crossorigin="anonymous"` with cross-origin SRI.
 
-This SHA-384 matches `dist/archie-viewer.js` from the `v1.2` git tag.
-On 2026-12-27 every file in `dist/` came from the CDN with the bytes of that tag.
+This SHA-384 matches `dist/archie-viewer.js` from the `v1.3` git tag.
+On 2026-12-28 every file in `dist/` came from the CDN with the bytes of that tag.
 The hash applies to the entry file, not its imported chunks or library data.
-Each build has its own hash. This is the hash of `dist/archie-viewer.js` in the current source:
-
-```html
-integrity="sha384-AvpR8n2am1mRuUZrrCplsxNeOpdk/ThnKIq+gYSH4PSJ+SVR2ACJdZA3LzcyBgJG"
-```
+Each build has its own hash, so a build of your own needs another one.
 
 For a self-hosted build, deploy all files from `packages/archie-viewer/dist/` together.
 The entry module imports the files beside it, the first of them at once and the rest when a visitor needs them.
@@ -231,10 +226,10 @@ Same-origin reads do not require CORS permission.
 Configure the host page's Content Security Policy to permit the runtime and the resources your library needs.
 An iframe also requires the parent and embedded page to permit that framing arrangement.
 
-## From v1.2 to the next release
+## From v1.2 to v1.3
 
 A page that names `v1.2` stays as it is: a release on the CDN does not change.
-When you change the URL to the next release, the attributes, target routes, methods and height messages work as before.
+When you change the URL to `v1.3`, the attributes, target routes, methods and height messages work as before.
 These things differ:
 
 - The viewer is the one that the Archie Viewer and published sites have, with pages for the story, items, notes and details of an exhibit.
@@ -242,4 +237,5 @@ These things differ:
 - The `font-size` of your `html` element no longer changes the size of the viewer's text.
 - A viewer in a narrow column has the layout for a phone, also in a wide window.
 - The module no longer exports functions that this reference did not name, such as `openObject`. Use the methods of the element.
+- The first visit is faster: the viewer asks for its code at once, not step by step.
 - A script that reads the viewer's `shadowRoot` finds other elements there.
