@@ -79,6 +79,28 @@ test("a note that could not be stored: Try again stores it, also after the autho
   await expect(status(page)).toHaveText("Saved · only in this browser");
 });
 
+test("a note that could not be stored is there when the author comes back to the exhibit, and after a reload", async ({ page }) => {
+  await openLocalArticle(page);
+  await addNote(page, "Stored at once");
+  await expectStored(page, "Stored at once");
+  await deviceFull(page, true);
+  await addNote(page, "Written on a full disk");
+  await expect(problem(page)).toHaveCount(1);
+  const place = page.url();
+  await toLibrary(page);
+  await page.getByRole("button", { name: /^Examples/ }).click();
+  await page.locator('[data-exhibit="voynich-rosettes"]').click();
+  await expect(page).toHaveURL(/voynich-rosettes/);
+  await page.evaluate((url) => { location.hash = new URL(url).hash; }, place);
+  const notes = page.getByRole("list", { name: "Notes on this object" });
+  await expect(notes.getByText("Written on a full disk")).toBeVisible();
+  await expect(problem(page)).toHaveCount(1);
+  await page.reload(); // which also gives the device its space back
+  await expect(notes.getByText("Written on a full disk")).toBeVisible();
+  await expect(notes.getByText("Stored at once")).toBeVisible();
+  await expectStored(page, "Written on a full disk");
+});
+
 test("deleting the exhibit whose notes could not be stored ends the message", async ({ page }) => {
   await openLocalArticle(page);
   await addNote(page, "Stored at once");
@@ -120,6 +142,7 @@ test("a folder that failed is not spoken of after Archie stopped saving there", 
   await page.locator(".edit-meta").first().click();
   await page.getByRole("dialog").getByRole("textbox").first().fill("A newer title");
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("Your work is safe in this browser", { timeout: 30_000 });
   await page.getByRole("button", { name: "Stop saving to this folder" }).click();
   await expect(status(page)).toHaveText("Saved · only in this browser");

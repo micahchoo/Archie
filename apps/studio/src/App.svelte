@@ -381,6 +381,7 @@
       const flushed = await flushAuthoring().then(() => true, () => false);
       // A failed note save does not reject: it leaves the session dirty.
       if (flushed && !(sess.storeReady && sess.dirty)) return null;
+      if (saveStatus.unstored) return "Your last changes are not stored yet."; // SaveProblem says why
       return saveStatus.error ?? "Your latest changes couldn't be stored. Try again.";
     });
   }
@@ -3074,9 +3075,6 @@
 {#if tutorialOpen && TutorialModalLazy.current}
   <TutorialModalLazy.current onclose={() => (tutorialOpen = false)} />
 {/if}
-<!-- Storage is full: said in the corner here, and in the status strip in the editor. Only after a WITNESSED
-     write failure (ingest-flows' persistAsset seam), never from estimate().quota, which is a privacy
-     constant (docs/research/browser-storage-quota.md). -->
 </div>
 {/if}
 

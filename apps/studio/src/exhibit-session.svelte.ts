@@ -17,7 +17,7 @@
 import { AnnotationSession, type FsDirectory, type ClientId, type CorruptAnnotationPage } from "@render/core";
 import { openExhibitAnnotationsDir } from "./store.js";
 import { openLibraryId } from "./open-library.js";
-import { parkNotes, unparkNotes } from "./parked-notes.js";
+import { parkNotes, parkedNotes, unparkNotes } from "./parked-notes.js";
 import { enqueueSave, mayPersist } from "./save-queue.svelte.js";
 
 export interface ExhibitSessionDeps {
@@ -78,13 +78,16 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     if (unstored().length > 0) {
       const dir = annDir, sess = s.session, log = sess.entries;
       running += 1;
-      const ok = await enqueueSave(`ann:${currentSlug}`, "Notes", () => sess.save(dir, { baseUrl: deps.baseUrl }));
+      // All of it in the job, because Try again runs only the job, also when another exhibit is open by then.
+      const ok = await enqueueSave(`ann:${currentSlug}`, "Notes", async () => {
+        await sess.save(dir, { baseUrl: deps.baseUrl });
+        const nowStored = new Set<string>(log.map((r) => r.rev));
+        if (sess === s.session) storedRevs = nowStored;
+        unparkNotes(currentSlug, nowStored);
+        deps.markExhibitDirty(currentSlug);
+      });
       running -= 1;
       if (!ok) return;
-      const nowStored = new Set<string>(log.map((r) => r.rev));
-      if (sess === s.session) storedRevs = nowStored;
-      unparkNotes(currentSlug, nowStored);
-      deps.markExhibitDirty(currentSlug);
     }
     s.dirty = false;
     deps.autosaveToFolder();
@@ -148,12 +151,13 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       const library = openLibraryId();
       cancelPendingSave();
       await save(prevSlug);
+      if (mayPersist()) parkUnstored(); // that save can fail, and this session is about to go
       // 2) Resolve the incoming exhibit's eager thumbs (App owns the assets store; awaited so the overview
       //    paints resolved plates — the current object's master is minted on-demand, separately).
       await req.resolveAssets();
       // 3) Compute the incoming session + dir into LOCALS — all awaits happen here, BEFORE any state write.
       let nextDir: FsDirectory | null = null;
-      let nextSession: AnnotationSession;
+      let nextSession: AnnotationSession, nextStored: Set<string> | undefined;
       if (deps.isTemplate(req.slug)) {
         // Example = playground: in-memory only — never touch OPFS, always seed fresh (no leak from a
         // prior session's persisted notes).
@@ -164,6 +168,12 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
         // Torn store (Issue 19): keep whatever pages survived, and say so. Otherwise the exhibit would only
         // look as if it had fewer notes.
         if (nextSession.loadCorruption.length > 0) deps.onLoadCorruption?.(req.slug, nextSession.loadCorruption);
+        else if (nextDir && mayPersist()) {
+          // What an earlier visit could not store. Without it here, the next save would drop it for good.
+          const parked = parkedNotes(req.slug);
+          nextStored = new Set(nextSession.entries.map((r) => r.rev));
+          if (parked.length > 0) nextSession.importChanges(parked);
+        }
       }
       if (openLibraryId() !== library) return; // another library was opened meanwhile: this exhibit is not in it
       // 4) THE SWAP — one synchronous batch, no await between writes. annDir (non-reactive) + the
@@ -171,9 +181,10 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       annDir = nextDir;
       openSlug = req.slug;
       s.session = nextSession;
-      storedRevs = new Set(nextSession.entries.map((r) => r.rev));
+      storedRevs = nextStored ?? new Set(nextSession.entries.map((r) => r.rev));
       s.storeReady = nextDir !== null;
-      s.dirty = false;
+      s.dirty = unstored().length > 0;
+      if (s.dirty) scheduleSave(req.slug);
     },
   };
 }

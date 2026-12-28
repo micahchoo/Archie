@@ -79,7 +79,8 @@ try {
   await page.getByRole("button", { name: /Whole image/ }).click();
   await page.locator(".note-editor-region").getByRole("textbox").first().fill("Written just before the reload");
   await reload.click();
-  await alert("couldn't be stored").waitFor();
+  await alert("Archie didn't reload. Your last changes are not stored yet.").waitFor();
+  await alert("couldn't be stored").waitFor(); // the save problem says why
   assert.ok(await samePage(), "the page reloaded over an edit that was not stored");
   await page.evaluate(() => window.__restoreWrites());
   console.log("  [PASS] a failed save keeps the page and says why");
