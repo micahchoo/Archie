@@ -23,6 +23,7 @@
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
   import LibraryActions from "./LibraryActions.svelte";
+  import type { MenuAct } from "./Menu.svelte";
   import HeaderActions from "./HeaderActions.svelte";
   // About this app's diagnostics — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
@@ -2239,9 +2240,9 @@
     <button class="pg-keep" onclick={() => void keepCopy()} disabled={keeping}>{keeping ? "Keeping…" : "Keep a copy"}</button>
   </div>
 {/snippet}
-{#snippet libraryActions()}
+{#snippet libraryActions(library?: readonly MenuAct[])}
   {@const slug = vs.view === "library" ? null : vs.currentSlug}
-  <LibraryActions
+  <LibraryActions {library}
     onpreview={exportableExhibits.length > 0 && !(slug && isTemplate(slug)) ? () => (previewing = { slug }) : undefined}
     onpublish={() => void ensurePub().then((p) => p.openMenu("publish"))}
     onexport={() => void ensurePub().then((p) => p.openMenu("export"))}
@@ -2259,11 +2260,7 @@
       <button type="button" class="cn-x" onclick={() => (collabNote = null)} aria-label="Dismiss">✕</button>
     </div>
   {/if}
-  <header>
-    <span class="wordmark">Archie</span><span class="sub">Studio</span>
-    <span class="opening" role="status">{#if opening}<span><Spinner size={12} /> Opening “{opening.title}”…</span>{/if}</span>
-    <div class="hdr-actions" inert={opening !== null}><HeaderActions>{@render libraryActions()}</HeaderActions></div>
-  </header>
+  <span class="opening" role="status">{#if opening}<span><Spinner size={12} /> Opening “{opening.title}”…</span>{/if}</span>
   <LibraryHome
     exhibits={lib.meta.exhibits}
     freshness={exhibitFreshness}
@@ -2286,6 +2283,7 @@
     binding={bnd.binding}
     bindingBusy={bnd.busy}
     safety={safetyState}
+    actions={libraryActions}
     opening={opening !== null}
     recents={bnd.recents}
     onopenproject={openProject}
@@ -3021,7 +3019,6 @@
     .place > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .place h1 { flex: none; max-width: 60%; } /* a long item title must not squeeze out the exhibit's name */
   }
-  .hdr-actions { display: contents; }
   /* Wordmark / title → Fraunces, low weight, sentence case (no uppercase, no text-shadow) */
   .wordmark { font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--ink-canvas-primary); letter-spacing: 0; margin: 0; }
   /* Fixed: the author may have scrolled far down to the card that opens. */
@@ -3029,7 +3026,6 @@
   .opening > span { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); animation: opening-late 0.2s 0.3s both; } /* most exhibits open sooner, with no flash of this */
   @keyframes opening-late { from { opacity: 0; } }
   h1.wordmark { font-weight: 300; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
-  .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); margin-right: auto; }
   .overview-stage { flex: none; min-height: 100vh; display: flex; background: var(--surface-canvas); }
   .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
   .exhibit-back:hover { color: var(--accent-2); }

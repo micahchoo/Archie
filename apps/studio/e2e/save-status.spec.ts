@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { expectStored } from "./stored-text.js";
+import { libraryMenu, toPage } from "./exhibit-pages.js";
 
 test.setTimeout(90_000);
 const native: string[] = [];
@@ -115,7 +116,8 @@ test("deleting the exhibit whose notes could not be stored ends the message", as
   await expect(problem(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Exhibits", exact: true }).click();
   await deviceFull(page, false);
-  await page.locator(".edit-meta").first().click();
+  await page.locator(".card").first().click();
+  await toPage(page, "About");
   await page.getByRole("button", { name: /Delete exhibit/ }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete exhibit" }).click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
@@ -139,11 +141,12 @@ test("a folder that failed is not spoken of after Archie stopped saving there", 
       return open.apply(this, args);
     };
   });
-  await page.locator(".edit-meta").first().click();
+  await page.locator(".card").first().click();
+  await toPage(page, "About");
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("A newer title");
   await page.getByRole("button", { name: "Exhibits", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Your work is safe in this browser", { timeout: 30_000 });
-  await page.getByRole("button", { name: "Stop saving to this folder" }).click();
+  await libraryMenu(page, "Stop saving to this folder");
   await expect(status(page)).toHaveText("Saved · only in this browser");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });

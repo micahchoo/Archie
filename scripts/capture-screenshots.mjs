@@ -299,14 +299,12 @@ async function openStudioEditor(browser, viewport) {
 
 // ---- Studio NEW states: readings · narrative · video · map · cite · meta · ingest · publish · shortcuts ----
 async function captureStudioStates(browser, viewport) {
-  // studio-meta — exhibit metadata + rights. The LibraryHome per-card pencil (`button.edit-meta`,
-  // aria-label "Edit details for …") opens the shared DetailsEditor + RightsEditor drawer.
+  // studio-meta — the facts of an exhibit, on its About page.
   await studioOne(browser, viewport, "studio-meta", async (page) => {
     await gotoOk(page, STUDIO);
     await settle(page, 1800);
-    const pencil = page.locator("button.edit-meta").first();
-    if (!(await pencil.count())) throw new Error("library per-card edit-meta pencil not found");
-    await pencil.click();
+    await page.locator("[data-exhibit]").first().click();
+    await page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name: "About" }).click();
     await page.waitForTimeout(700);
   });
 

@@ -7,6 +7,7 @@ import { persistedTargets } from "./persisted-targets.js";
 import { expectStored, readStored } from "./stored-text.js";
 import { chooseFolder } from "./from-computer.js";
 import { answerReplace } from "./replace-answer.js";
+import { libraryButton, libraryMenu } from "./exhibit-pages.js";
 import { passageOf, titleOf, toNarrative, writeSection } from "./narrative-page.js";
 
 test.setTimeout(90_000);
@@ -23,7 +24,7 @@ const stored = (page: Page, folder = "archie-demo-project", file = "library.json
   return (await (await dir.getFileHandle(file!)).getFile()).text();
 }, [folder, file]));
 const exhibits = (page: Page) => page.getByRole("button", { name: /Exhibits/ }).first();
-const libraryDetails = (page: Page) => page.getByRole("button", { name: /^Details — .*Library/ });
+const libraryDetails = (page: Page) => libraryMenu(page, "Library details…");
 
 test("an author's exhibit named like a bundled example keeps its notes and stays after a reload", async ({ page }, info) => {
   await openLocalArticle(page);
@@ -108,7 +109,7 @@ test("a library name and description typed just before the page closes are kept"
   await page.goto("/studio/");
   await expectStored(page, '"exhibits"');
   await stopClock(page);
-  await libraryDetails(page).click();
+  await libraryDetails(page);
   await page.getByPlaceholder("Name this library").fill("Typed at the end");
   await page.getByPlaceholder("A short description of this library").pressSequentially("The last words");
 
@@ -142,7 +143,7 @@ test("library text typed just before another tab takes over is in that tab", asy
   const b = await context.newPage();
   await b.goto("/studio/");
   await stopClock(a);
-  await libraryDetails(a).click();
+  await libraryDetails(a);
   await a.getByPlaceholder("Name this library").fill("Last words in A");
   await a.evaluate(() => window.dispatchEvent(new Event("blur"))); // the person goes to the other window; Playwright keeps both focused
   await b.getByRole("button", { name: "Take over editing" }).click();
@@ -151,7 +152,7 @@ test("library text typed just before another tab takes over is in that tab", asy
   await b.clock.resume();
 
   // What B writes from now on is newer. Nothing that A held may come back over it.
-  await libraryDetails(b).or(b.getByRole("button", { name: /^Details —/ })).first().click();
+  await libraryDetails(b);
   await b.getByPlaceholder("Name this library").fill("Newer in B");
   await expectStored(b, "Newer in B");
   await a.close({ runBeforeUnload: true });
@@ -173,10 +174,10 @@ test("text typed just before the page closes also reaches the linked folder at t
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await exhibits(page).click();
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("archie.activeBinding.v1")!).saved ?? false);
-  await expect(libraryDetails(page)).toBeVisible();
+  await expect(libraryButton(page)).toBeVisible();
   expect(await saved()).toBe(true); // leaving the exhibit was not an edit
   await stopClock(page);
-  await libraryDetails(page).click();
+  await libraryDetails(page);
   await page.getByPlaceholder("Name this library").fill("For the folder too");
   expect(await saved()).toBe(false); // or the next start would leave the folder alone
 

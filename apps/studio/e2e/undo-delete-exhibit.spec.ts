@@ -113,14 +113,14 @@ test("a double click on Delete deletes nothing, and the whole library comes back
     await expect(page.getByRole("alertdialog", { name: "Delete all 3 exhibits?" })).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    await expect(own(page)).toHaveText(["Alpha", "Beta", "Gamma"]);
+    await expect(own(page)).toHaveText(["Gamma", "Beta", "Alpha"]);
   }
   await page.getByRole("button", { name: "Delete 3…" }).click();
   await page.getByRole("button", { name: "Delete 3 exhibits" }).click();
   await expect(page.getByText("Deleted 3 exhibits.")).toBeVisible();
   await expect(own(page)).toHaveCount(0);
   await undo(page).click();
-  await expect(own(page)).toHaveText(["Alpha", "Beta", "Gamma"]);
+  await expect(own(page)).toHaveText(["Gamma", "Beta", "Alpha"]); // each at its place, by the date of its last change
   await expect.poll(async () => (await storedExhibits(page)).map((e) => e.title)).toEqual(expect.arrayContaining(["Alpha", "Beta", "Gamma"]));
 });
 

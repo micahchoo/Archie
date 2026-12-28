@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { forkExample } from "./fork-example.js";
 import { answerReplace } from "./replace-answer.js";
+import { libraryButton, libraryMenu, openExport } from "./exhibit-pages.js";
 
 // THE SPLIT ENTRY POINT (Q-15) — one header control, two verbs.
 //
@@ -24,7 +25,7 @@ test("the two entries are independent — each visit honours the button that ope
   // first looked perfect. Both orders, in one test, because that is the failure this catches.
   const dialog = page.getByRole("dialog", { name: "Publish" });
 
-  await page.locator('[data-action="export-a-copy"]').click();
+  await openExport(page);
   await expect(dialog.getByRole("heading", { name: /export a copy/i })).toBeVisible();
   await expect(dialog.locator('[data-export="zip"]')).toBeVisible();
   // Not the site question: an ignored `intent` prop lands on the destination screen, which would still
@@ -49,7 +50,7 @@ test("the two entries are independent — each visit honours the button that ope
   await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
 
   await page.keyboard.press("Escape");
-  await page.locator('[data-action="export-a-copy"]').click();
+  await openExport(page);
   await expect(dialog.getByRole("heading", { name: /export a copy/i })).toBeVisible();
 });
 
@@ -58,11 +59,10 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
   const surface = page.getByRole("dialog", { name: "Publish" });
   const preview = page.getByRole("button", { name: "Preview", exact: true });
   const publish = page.getByRole("button", { name: "Publish library", exact: true });
-  const exportCopy = page.getByRole("button", { name: "Export…", exact: true });
   const reader = page.getByRole("dialog", { name: "Preview" }).locator("archie-viewer");
 
   for (const [place, onScreen, readerHeading] of [
-    ["#/", "Open a library…", "Archie Library"],
+    ["#/", "New exhibit", "Archie Library"],
     ["#/voynich-rosettes-copy", "Exhibits", "The Rosettes"],
     ["#/voynich-rosettes-copy/o/ex-voynich.o9", "Overview", "The Rosettes"],
   ] as const) {
@@ -73,7 +73,7 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
     await expect(surface.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(publish).toBeFocused();
-    await exportCopy.click();
+    await openExport(page);
     await expect(surface.getByRole("heading", { name: "Export a copy" })).toBeVisible();
     await page.keyboard.press("Escape");
 
@@ -95,7 +95,7 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
     await open.click();
     await expect(dialog).toBeVisible();
     await page.goBack();
-    await expect(page.getByRole("button", { name: "Open a library…" })).toBeVisible();
+    await expect(libraryButton(page)).toBeVisible();
     await expect(dialog).toHaveCount(0);
   }
 });
@@ -103,7 +103,6 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
 test("only a working copy asks for a name; another person's library also does", async ({ page }) => {
   const ask = page.getByRole("dialog", { name: "Your display name" });
   const surface = page.getByRole("dialog", { name: "Publish" });
-  const exportCopy = page.locator('[data-action="export-a-copy"]');
   const name = surface.getByRole("textbox", { name: "Your name" });
   const saveCopy = async () => {
     const [saved] = await Promise.all([page.waitForEvent("download"), surface.getByRole("button", { name: "Save copy" }).click()]);
@@ -115,7 +114,7 @@ test("only a working copy asks for a name; another person's library also does", 
   });
 
   await forkExample(page);
-  await exportCopy.click();
+  await openExport(page);
   await surface.locator('[data-export="zip"]').click();
   await expect(surface.getByRole("textbox")).not.toHaveCount(0);
   await name.fill("Ada");
@@ -128,7 +127,7 @@ test("only a working copy asks for a name; another person's library also does", 
   await page.getByRole("button", { name: "Whole image" }).click();
   await page.getByRole("textbox", { name: "Comment" }).fill("Seen by Ada");
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await exportCopy.click();
+  await openExport(page);
   await surface.locator('[data-export="zip"]').click();
   await expect(name).toHaveCount(0);
   const adasLibrary = await saveCopy();
@@ -138,7 +137,7 @@ test("only a working copy asks for a name; another person's library also does", 
   await page.evaluate((key) => localStorage.removeItem(key), IDENTITY_KEY);
   await page.goto("/studio/#/");
   await page.reload();
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a library…" }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library…")]);
   await chooser.setFiles({ name: "ada.archie.zip", mimeType: "application/zip", buffer: adasLibrary });
   await answerReplace(page);
   await expect(ask).toBeVisible({ timeout: 60_000 });
@@ -146,7 +145,7 @@ test("only a working copy asks for a name; another person's library also does", 
   await expect(ask).toHaveCount(0);
 
   // The skip is not an answer for good: the next working copy still offers the field, and can go without it.
-  await exportCopy.click();
+  await openExport(page);
   await surface.locator('[data-export="zip"]').click();
   await expect(name).toBeVisible();
   await saveCopy();

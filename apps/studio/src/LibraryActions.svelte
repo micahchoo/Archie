@@ -1,15 +1,19 @@
 <script lang="ts">
 /**
  * @surface {chrome}
- * @composes {HelpMenu}
- * @variants {with Preview, without Preview (an example is on screen, or there is nothing to publish)}
+ * @composes {HelpMenu, Menu}
+ * @variants {with Preview, without Preview (an example is on screen, or there is nothing to publish); on the library page, with its menu}
  * @constraint {last in the header of the library, the exhibit page and the editor; every button quiet, because each screen has its own filled button}
  */
   // What an author does with the library as a whole, at the same place on every screen.
   // Publish and Export are two verbs on one surface (Q-15): a site that stays updated, or a file to keep.
+  import { MediaQuery } from "svelte/reactivity";
   import HelpMenu from "./HelpMenu.svelte";
+  import Menu, { type MenuAct } from "./Menu.svelte";
 
-  let { onpreview, onpublish, onexport, ontutorial, onshortcuts, onabout }: {
+  let { library, onpreview, onpublish, onexport, ontutorial, onshortcuts, onabout }: {
+    /** The other acts on the whole library, which only its own page has. Export then goes with them, into one menu. */
+    library?: readonly MenuAct[] | undefined;
     /** Absent: a visitor would see nothing of what is on screen, so there is nothing to preview. */
     onpreview: (() => void) | undefined;
     onpublish: () => void;
@@ -18,26 +22,37 @@
     onshortcuts: () => void;
     onabout: () => void;
   } = $props();
+
+  const inMenu = $derived<readonly MenuAct[]>([{ label: "Export…", run: onexport }, ...(library ?? [])]);
+  // There these controls are in a menu already (HeaderActions), and a menu in a menu is one press too many.
+  const narrow = new MediaQuery("(max-width: 600px)", false);
 </script>
 
 <div class="library-actions">
   {#if onpreview}<button type="button" data-action="preview" onclick={onpreview}>Preview</button>{/if}
   <button type="button" class="publish-signal" onclick={onpublish}>Publish library</button>
-  <button type="button" data-action="export-a-copy" onclick={onexport}>Export…</button>
+  {#if !library}
+    <button type="button" data-action="export-a-copy" onclick={onexport}>Export…</button>
+  {:else if narrow.current}
+    {#each inMenu as act (act.label)}<button type="button" disabled={act.disabled} onclick={act.run}>{act.label}</button>{/each}
+  {:else}
+    <Menu label="Library" class="library-menu" acts={inMenu} data-own-details>Library <span aria-hidden="true">▾</span></Menu>
+  {/if}
   <HelpMenu {ontutorial} {onshortcuts} {onabout} />
 </div>
 
 <style>
   .library-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-  .library-actions > button {
+  .library-actions > button, .library-actions :global(.library-menu) {
     min-height: 1.9rem; padding: var(--space-1) var(--space-3); cursor: pointer; white-space: nowrap;
     font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.2; letter-spacing: 0.02em;
     background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
     border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm);
     transition: background 160ms ease;
   }
-  .library-actions > button:hover { background: var(--surface-canvas-overlay); }
-  @media (max-width: 35rem) { .library-actions > button { padding-inline: var(--space-2); } } /* one row on a phone */
+  .library-actions > button:hover:not(:disabled), .library-actions :global(.library-menu:hover) { background: var(--surface-canvas-overlay); }
+  .library-actions > button:disabled { opacity: 0.5; cursor: default; }
+  @media (max-width: 35rem) { .library-actions > button, .library-actions :global(.library-menu) { padding-inline: var(--space-2); } } /* one row on a phone */
   /* The one that others see the result of. Marked, not filled. */
   .library-actions > button.publish-signal { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 </style>

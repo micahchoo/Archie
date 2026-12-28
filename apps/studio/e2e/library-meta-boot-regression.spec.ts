@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { expectStored } from './stored-text.js';
+import { libraryButton, libraryMenu } from './exhibit-pages.js';
 
 test('STU-LIB-006/011 library details and your name survive Studio boot reconciliation', async ({ page }) => {
   await page.goto('/studio/');
@@ -12,9 +13,8 @@ test('STU-LIB-006/011 library details and your name survive Studio boot reconcil
   // The title is on the library screen as well, and so is an "Exhibits" button. Wait for what only one screen has.
   await expect(page.getByRole('heading', { level: 1, name: ownedTitle })).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: /Exhibits/ }).first().click();
-  await expect(page.getByRole('button', { name: 'Open a library…' })).toBeVisible({ timeout: 10000 });
-  const details = page.locator('header').getByRole('button', { name: /Details —/ });
-  await details.click();
+  await expect(libraryButton(page)).toBeVisible({ timeout: 10000 });
+  await libraryMenu(page, 'Library details…');
   const drawer = page.getByRole('dialog', { name: 'Library details' });
   await expect(drawer).toBeVisible();
   await drawer.getByRole('textbox', { name: 'Your name' }).fill('Identity tester');
@@ -32,7 +32,7 @@ test('STU-LIB-006/011 library details and your name survive Studio boot reconcil
 
   await page.reload();
   await expect(page.locator('h1')).toHaveText('Boot-preserved library');
-  await page.getByRole('button', { name: /Details — Boot-preserved library/ }).click();
+  await libraryMenu(page, 'Library details…');
   const reopened = page.getByRole('dialog', { name: 'Library details' });
   await expect(reopened.getByPlaceholder('Name this library')).toHaveValue('Boot-preserved library');
   await expect(reopened.getByPlaceholder('A short description of this library')).toHaveValue('Boot summary survives reconciliation');
@@ -46,7 +46,7 @@ test('STU-LIB-006/011 library details and your name survive Studio boot reconcil
   await expect(reopened.locator('input.value')).toHaveValue('Boot metadata survives reconciliation');
   await reopened.getByRole('button', { name: 'Close' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('archie.displayName.v1') ?? '')).toBe('');
-  await page.getByRole('button', { name: /Details — Boot-preserved library/ }).click();
+  await libraryMenu(page, 'Library details…');
   await expect(identity).toHaveValue('');
   await reopened.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByText(ownedTitle, { exact: true })).toBeVisible();
@@ -73,7 +73,7 @@ test('STU-LIB-006 preserves library details when saved exhibits are empty', asyn
   expect(storedTitle).toBe('Empty-store title');
   await page.reload();
   await expect(page.locator('h1')).toHaveText('Empty-store title');
-  await page.getByRole('button', { name: /Details — Empty-store title/ }).click();
+  await libraryMenu(page, 'Library details…');
   const drawer = page.getByRole('dialog', { name: 'Library details' });
   await expect(drawer.getByPlaceholder('A short description of this library')).toHaveValue('Empty-store summary');
   await expect(drawer.getByPlaceholder('Who to credit when this library is shown or shared')).toHaveValue('Empty-store credit');

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
 import { chooseFiles } from "./from-computer.js";
+import { openExport } from "./exhibit-pages.js";
 
 // Publishing to GitHub from a browser, with a pasted token. GitHub is answered here: nothing reaches the
 // network, and the token is not a real one.
@@ -151,7 +152,7 @@ test("a file that stops the publish is named alone, with the reason at the butto
 
 test("a copy of a library with no name of its own is named after its only exhibit", async ({ page }) => {
   await ownExhibit(page);
-  await page.getByRole("button", { name: "Export…" }).click();
+  await openExport(page);
   const dialog = page.getByRole("dialog", { name: "Publish" });
   await dialog.locator('[data-export="zip"]').click();
   await expect(dialog.getByLabel(/^File name/)).toHaveValue("family-letters");

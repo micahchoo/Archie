@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { forkExample } from "./fork-example.js";
 import { chooseFolder } from "./from-computer.js";
 import { outputFolder } from "./output-folder.js";
+import { openExport } from "./exhibit-pages.js";
 
 // The export surface (Archie-c367) — driven, because the thing under test is prop WIRING and hit
 // targets, which svelte-check is structurally blind to (.claude/rules/two-typescript-compilers.md:
@@ -202,7 +203,7 @@ test("the embed snippet waits for a URL on the success panel, and a deposit copy
   // drives the control and reads the artifact.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await page.locator('[data-action="export-a-copy"]').click();
+  await openExport(page);
   await expect(dialog.getByRole("heading", { name: /export a copy/i })).toBeVisible();
 
   // Addressed by `data-export`, not by accessible name: the button's name is its title AND its
@@ -274,7 +275,7 @@ test("in a large library, Export and Save keep their button in view, and one exh
   await page.getByRole("button", { name: "1 scan-1", exact: true }).click();
 
   await page.getByRole("button", { name: "More", exact: true }).click(); // a phone
-  await page.locator('[data-action="export-a-copy"]').click();
+  await openExport(page);
   await page.locator('[data-export="zip"]').click();
   const dialog = page.getByRole("dialog");
   const saveCopy = dialog.getByRole("button", { name: "Save copy" });

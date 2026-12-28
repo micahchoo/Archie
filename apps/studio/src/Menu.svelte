@@ -15,7 +15,7 @@
     disabled?: boolean;
     kbd?: string;
   }
-  let { label, title = label, acts, from = "right", class: look = "", children }: {
+  let { label, title = label, acts, from = "right", class: look = "", children, ...rest }: {
     /** What the button is called. */
     label: string;
     title?: string;
@@ -25,6 +25,7 @@
     class?: string;
     /** What the button shows. */
     children: Snippet;
+    [data: `data-${string}`]: unknown;
   } = $props();
 
   let open = $state(false);
@@ -51,7 +52,7 @@
 </script>
 
 <div class="wrap">
-  <button bind:this={button} type="button" class={look} onclick={() => (open = !open)} {title} aria-label={label} aria-haspopup="menu" aria-expanded={open}>{@render children()}</button>
+  <button {...rest} bind:this={button} type="button" class={look} onclick={() => (open = !open)} {title} aria-label={label} aria-haspopup="menu" aria-expanded={open}>{@render children()}</button>
   {#if open}
     <div class="backdrop" role="presentation" onclick={close}></div>
     <div class="menu {from}" role="menu" tabindex="-1" aria-label={label} onkeydown={onKey} use:place use:floating={{ onClose: close }}>

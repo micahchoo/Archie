@@ -61,6 +61,8 @@ describe("library-meta store (rune wrapper)", () => {
     }
     const lib = createLibraryStore(two());
     lib.patchLibrary({ title: "L" });
+    await lib.restoreExhibits(two().exhibits, ["a"]); // Undo of a deletion gives back what was there, with its date
+    expect(lib.meta.exhibits.some((e) => e.changedAt)).toBe(false);
     lib.setMeta(two());
     expect(lib.meta.exhibits.some((e) => e.changedAt)).toBe(false);
   });

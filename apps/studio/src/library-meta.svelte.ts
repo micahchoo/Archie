@@ -166,10 +166,11 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
       signalLibraryChanged();
     },
     /** Undo of a deletion: all exhibits, with those of `slugs` in place again. The bound folder may have deleted
-     *  their directories, so it copies their media once more. */
+     *  their directories, so it copies their media once more. Not an edit: each keeps the date of its last change,
+     *  and with it its place among the recently changed. */
     async restoreExhibits(exhibits: ExhibitMeta[], slugs: readonly string[]) {
       s.meta = { ...s.meta, exhibits };
-      for (const slug of slugs) opts.onDirty?.({ kind: "exhibit-assets", slug });
+      for (const slug of slugs) hooks.onDirty?.({ kind: "exhibit-assets", slug });
       await persist();
       signalLibraryChanged();
     },
