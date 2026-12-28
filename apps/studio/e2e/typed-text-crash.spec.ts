@@ -166,6 +166,58 @@ test("Undo and Redo of a later edit keep the words that came back, and words tha
   await expect(lost(page)).toHaveCount(0);
 });
 
+test("words that Undo took back stay away when the page goes at once; typed again after it, they come back", async ({ page: first, context }) => {
+  test.setTimeout(120_000);
+  let page = first;
+  await openLocalArticle(page);
+  const item = page.url();
+  const label = (p: Page) => p.getByRole("textbox", { name: "Object label" });
+  const name = await label(page).inputValue();
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  let comment = editor(page).getByRole("textbox").first();
+  await comment.fill("One");
+  await comment.blur();
+  await expect.poll(async () => JSON.stringify(await revisions(page))).toContain("One");
+  await expect.poll(() => file(page)).toBeNull();
+  const ends = {
+    "a reload": () => page.reload(),
+    "a close": async () => { await page.close({ runBeforeUnload: true }); page = await context.newPage(); await page.goto(item); },
+    "a crash": async () => { await expect.poll(() => status(page).textContent(), { intervals: [10] }).toMatch(/^Saved/); await crash(page); page = await context.newPage(); await page.goto(item); },
+  };
+  for (const [end, go] of Object.entries(ends)) {
+    await comment.click();
+    await comment.press("Control+End");
+    await comment.pressSequentially(" wrong", { delay: 20 });
+    await comment.blur(); // nothing can be undone after a start until the field is left
+    await page.getByRole("button", { name: "Undo note change" }).click();
+    await expect(comment).toHaveValue("One");
+    await go();
+    await expect(status(page)).toHaveText(/^Saved/);
+    comment = await openNote(page);
+    await expect(comment, end).toHaveValue("One");
+    await expect(lost(page), end).toHaveCount(0);
+  }
+  await label(page).click();
+  await label(page).press("Control+End");
+  await label(page).pressSequentially(" wrong");
+  await label(page).blur();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(label(page)).toHaveValue(name);
+  await page.reload();
+  await expect(status(page)).toHaveText(/^Saved/);
+  await expect(label(page)).toHaveValue(name);
+
+  comment = await openNote(page);
+  await typeInto(comment, " wrong");
+  await comment.blur();
+  await page.getByRole("button", { name: "Undo note change" }).click();
+  await expect(comment).toHaveValue("One");
+  await typeInto(comment, " wrong");
+  await crash(page);
+  page = await startAgain(context, item);
+  await expect(await openNote(page)).toHaveValue("One wrong");
+});
+
 test("words whose text was changed since are shown until the person copies them", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openLocalArticle(page);

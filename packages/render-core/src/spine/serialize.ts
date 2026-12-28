@@ -175,11 +175,9 @@ void _workingAnnotationCarry; // zero-runtime: exists only to break the build on
 /**
  * WORKING projection: records → the W3CAnnotation surface the editing surface draws, keyed by the
  * stable LOGICAL id (so selection survives version bumps — distinct from the versioned citation ids
- * of the publish projection, toHeadsPage). Shared by `AnnotationSession` (over its head records) and
- * `AnnotationUndoManager` (over its undo-aware composition); the carry sentinel above guards
- * THIS single definition for both. Each caller picks its own head source: the session projects
- * `this.heads()`, the undo manager projects `this.notes()` so an undone delete re-shows the
- * reinstated record.
+ * of the publish projection, toHeadsPage). Shared by `AnnotationSession` (over its live
+ * notes) and Studio's undo-wire.ts (over the same notes, each in a reading that the exhibit still has); the carry
+ * sentinel above guards THIS single definition for both.
  */
 export function recordsToWorking(records: AnnotationRecord[]): W3CAnnotation[] {
   return records.map((record) => withExtensions(recordToAnnotation(record, record.logicalId), record));

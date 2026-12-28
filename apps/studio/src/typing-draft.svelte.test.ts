@@ -241,6 +241,36 @@ it("the last text of a field that was left is noted at once, until newer words a
   expect([file(), noted()]).toEqual([null, []]);
 });
 
+it("after Undo and Redo the file has what the field has then, until the store has it too", async () => {
+  page = await setUp();
+  const noted = () => (JSON.parse(localStorage.getItem("archie.typed") ?? "[]") as { text: string }[]).map((d) => d.text);
+  const comment = page.field("note n1 comment", "One"), other = page.field("section s1 prose o1", "Text");
+  page.state.stored = false;
+  other.type(" more");
+  other.leave();
+  comment.type(" wrong");
+  comment.leave();
+  await pass(10);
+  const follow = (now: string | null) => page.typed.follow((field) => (field.startsWith("note") ? now : undefined));
+  const seen = async (now: string | null) => { follow(now); const at = noted(); await pass(10); return [at, file()!.map((d) => d.text)]; };
+  expect(await seen("One")).toEqual([["Text more", "One"], ["Text more", "One"]]);
+  expect(file()![1]!.over).toEqual(["One", "One wrong"]); // the store can have either
+  expect(await seen("One wrong")).toEqual([["Text more", "One wrong"], ["Text more", "One wrong"]]);
+  expect(await seen(null)).toEqual([["Text more"], ["Text more"]]); // the note itself is taken back
+  expect(await seen("One wrong")).toEqual([["Text more", "One wrong"], ["Text more", "One wrong"]]);
+  await seen("One");
+  comment.type(" wrong"); // the same words again, and not left
+  await pass(600);
+  expect(file()![1]!.text).toBe(comment.el.value);
+  follow("One"); // an Undo elsewhere takes nothing from a field in use
+  await pass(10);
+  expect(file()![1]!.text).toBe(comment.el.value);
+  comment.leave();
+  page.state.stored = true;
+  await pass(600);
+  expect([file(), noted()]).toEqual([null, []]);
+});
+
 it("the file and the note of a left field tell which is newer, also when the clock was set back", async () => {
   page = await setUp();
   const at = (): number => JSON.parse(localStorage.getItem("archie.typed")!)[0].at, inFile = () => (file() as unknown as { at: number }[])[0]!.at;
