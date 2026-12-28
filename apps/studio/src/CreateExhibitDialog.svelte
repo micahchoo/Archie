@@ -1194,7 +1194,6 @@
   .path-card:hover,
   .path-card:focus-visible {
     border-color: var(--accent);
-    transform: translateY(-1px);
   }
   .path-card .glyph {
     width: 2rem;
