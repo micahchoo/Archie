@@ -15,7 +15,7 @@
   //
   // SURFACE THE SCALE (the IA the rework exists for): this is the EXHIBIT-level spine — it PERSISTS as you
   // switch objects on the rail, while the object-local notes SWAP. Each card NAMES its target object; the
-  // card(s) targeting the object you're viewing are lit, the rest dimmed — teaching that sections reach
+  // card(s) targeting the object you're viewing are marked — teaching that sections reach
   // across the whole exhibit. The card is ALSO the navigation control (onnavigate): clicking its "Go to [object]"
   // line jumps the rail to that section's object and FOCUSES its framed region on the canvas — the editor
   // counterpart of the viewer's focus={activeSection.start} (NarrativeReader.svelte). A section is bound to
@@ -175,7 +175,7 @@
   {#if objects.length === 0}
     <p class="empty">Add a media item to the exhibit first — every section is shown with one.</p>
   {:else if onBeatlessObject}
-    <!-- Item-switch cue (staging spec §5): every card below is dimmed because none belong to the item now in
+    <!-- Item-switch cue (staging spec §5): no card below is marked, because none belongs to the item now in
          view. Teach that the spine reaches across items, and how to bring a beat here. -->
     <p class="item-switch-cue">These sections belong to other media items — click one to jump to it, or add a new one here.</p>
   {/if}
@@ -260,9 +260,8 @@
   /* Recessed (empty) spine: a quiet hairline strip with tighter padding,
      so a not-yet-started narrative stays subordinate to the object Notes list below (staging spec §2). */
   .spine.recessed { background: transparent; border: 1px solid var(--border-paper); padding: var(--space-2) var(--space-3); gap: var(--space-2); }
-  .spine.recessed .eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.55; color: var(--ink-paper-secondary); }
-  .spine.recessed .empty { font-size: 0.82rem; line-height: 1.55; opacity: 0.9; }
-  .spine > header .eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.6; color: var(--ink-paper-secondary); }
+  .spine.recessed .empty { font-size: 0.82rem; line-height: 1.55; }
+  .spine .eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-paper-secondary); }
   .spine > header .lede { margin: var(--space-1) 0 0; font-family: var(--font-body); font-size: 0.85rem; line-height: 1.6; color: var(--ink-paper-secondary); }
   /* The folded lede's disclosure (usability pass 2026-07-18) — quiet, eyebrow-adjacent dress. */
   .about { margin: var(--space-1) 0 0; }
@@ -272,7 +271,7 @@
   .about > summary::before { content: "▸ "; font-size: 0.7rem; }
   .about[open] > summary::before { content: "▾ "; }
   .empty { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; }
-  /* Item-switch cue — a quiet teaching line above the (all-dimmed) cards; reads as guidance, not an error.
+  /* Item-switch cue — a quiet teaching line above the cards; reads as guidance, not an error.
      The accent left-rule ties it to the spine without shouting. */
   .item-switch-cue { margin: 0; padding: var(--space-2) var(--space-3); font-family: var(--font-body); font-size: 0.82rem; line-height: 1.55; color: var(--ink-paper-secondary); background: var(--surface-paper); border-left: 2px solid var(--accent-2); border-radius: var(--radius-sm); }
   /* Path preview — a quiet caption under the cards naming the walked route; mono ordinals read as a sequence. */
@@ -281,15 +280,15 @@
   /* The spine scrolls inside the panel (max 50vh) so a long narrative never pushes the notes + WADM form
      below the fold of the sidebar. */
   .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); max-height: 50vh; overflow-y: auto; }
-  /* A beat dims when it targets another object; lights when it targets the one you're viewing (scale cue).
-     The lit state is a quiet signal: a subtle accent left-rule + full opacity, not a loud fill. */
-  .card { display: flex; gap: var(--space-2); padding: var(--space-2); background: var(--surface-paper); border: none; border-left: 2px solid transparent; border-radius: var(--radius-md); opacity: 0.55; transition: opacity 160ms ease, border-color 160ms ease; }
-  .card.here { opacity: 1; border-left-color: var(--accent); }
+  /* The accent left-rule and the sage fill mark a beat that targets the object you're viewing (scale cue). The other beats
+     are live fields too, so they are not dimmed. */
+  .card { display: flex; gap: var(--space-2); padding: var(--space-2); background: var(--surface-paper); border: none; border-left: 2px solid transparent; border-radius: var(--radius-md); transition: border-color 160ms ease; }
+  .card.here { background: var(--surface-paper-hover); border-left-color: var(--accent); }
   /* Active = the card whose frame is CURRENTLY shown on the canvas (App.focusSectionId). The amber (--accent-2)
      rule (matching the nav glyph) marks the ONE navigated-to section apart from its object-siblings, which
      also light via .here (emerald). Source-ordered after .here so it wins the left-rule colour when both apply. */
-  .card.active { opacity: 1; border-left-color: var(--accent-2); }
-  .card.framing { opacity: 1; border-left-color: var(--accent); }
+  .card.active { border-left-color: var(--accent-2); }
+  .card.framing { border-left-color: var(--accent); }
   /* A one-shot arrival pulse (Archie-696d): an expanding-then-fading outline RING on top of the persistent
      .active left-rule — geometry (offset growing, width shrinking), not just color, per the "not color
      alone" requirement. Never persisted; cleared 1.2s after landing (see NarrativeEditor's pulseId effect). */
@@ -318,23 +317,23 @@
      (amber, --accent-2), never the rationed emerald. The ◎/↗ glyph signals "show me this section's view / go there". */
   .go-to { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0; margin: 0; padding: var(--space-1) var(--space-2); cursor: pointer; text-align: left; background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }
   .go-to:hover { border-color: var(--accent-2); background: var(--surface-paper-hover); }
-  .go-to .go-glyph { font-size: 0.8rem; line-height: 1; color: var(--accent-2); opacity: 0.85; }
-  .go-to:hover .on-obj { color: var(--accent-2); opacity: 1; }
+  .go-to .go-glyph { font-size: 0.8rem; line-height: 1; color: var(--accent-2); }
+  .go-to:hover .on-obj { color: var(--accent-2); }
   /* The object NAME is the descriptive content now (it leads the label), so render it natural-case — not the
      shouting uppercase eyebrow treatment; a proper item name like "Folio 1r" must read as a name. The "Go to" /
      "Showing" verb is sentence-case before it. Stays visually subordinate to the section Title above it. */
-  .on-obj { font-family: var(--font-ui); font-size: 0.78rem; font-weight: 500; letter-spacing: 0.01em; min-width: 0; overflow-wrap: anywhere; opacity: 0.7; color: var(--ink-paper-secondary); transition: color 120ms ease, opacity 120ms ease; }
+  .on-obj { font-family: var(--font-ui); font-size: 0.78rem; font-weight: 500; letter-spacing: 0.01em; min-width: 0; overflow-wrap: anywhere; color: var(--ink-paper-secondary); transition: color 120ms ease; }
   .prose-wrap { display: flex; flex-direction: column; gap: var(--space-1); }
   /* ¶ Cite — the SAME affordance the note Comment has; cites a note/exhibit into the prose (ADR-0005 bridge). */
-  .prose-wrap .cite { align-self: flex-end; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; background: none; border: none; padding: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; color: var(--accent-2); transition: opacity 120ms ease, color 120ms ease; }
-  .prose-wrap .cite:hover { opacity: 1; color: var(--accent-2); }
+  .prose-wrap .cite { align-self: flex-end; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; background: none; border: none; padding: 0; min-height: 24px; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-2); }
+  .prose-wrap .cite:hover { color: var(--accent-2-hover); }
   .prose-wrap .cite kbd { font-family: var(--font-mono); font-size: 0.6rem; color: var(--ink-paper-muted); background: var(--surface-paper-hover); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
   .prose { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; padding: var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-paper-primary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); resize: vertical; }
   .title:focus, .prose:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 3px var(--accent-2-muted); }
 
   .camera { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-  .cam { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.06em; opacity: 0.62; color: var(--ink-paper-muted); }
-  .cam.set { opacity: 1; color: var(--ink-paper-secondary); }
+  .cam { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.06em; color: var(--ink-paper-muted); }
+  .cam.set { color: var(--ink-paper-secondary); }
   .framing-now { font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-2); }
   /* Frame / Cancel — both quiet secondary controls (the rationed emerald is reserved for Add). */
   .set-cam, .cancel { cursor: pointer; font-family: var(--font-ui); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px var(--space-2); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease; }

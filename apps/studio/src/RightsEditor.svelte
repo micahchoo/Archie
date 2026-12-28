@@ -71,11 +71,6 @@
 <style>
   .rights { display: flex; flex-direction: column; gap: var(--space-3); }
   .field { display: flex; flex-direction: column; gap: var(--space-1); }
-  .field-head {
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs, 0.7rem); font-weight: 500;
-    text-transform: uppercase; letter-spacing: 0.18em; color: var(--ink-paper-muted, var(--ink-paper-secondary));
-    opacity: 0.6;
-  }
   textarea, select {
     font-family: var(--font-body), serif; font-size: 0.85rem; color: var(--ink-paper-primary);
     background: var(--surface-paper-card); border: 1px solid var(--border-paper);

@@ -29,7 +29,7 @@
 </script>
 
 <div class="fields">
-  <label>File name
+  <label class="field-head">File name
     <span class="zip-name">
       <input bind:value={name} autocomplete="off" spellcheck="false" aria-label="File name (the .archie.zip ending is added for you)" />
       <span class="zip-ext">.archie.zip</span>
@@ -39,7 +39,7 @@
        rather than shown empty above a note the reader can't act on. -->
   {#if exhibits.length > 0}
     <fieldset class="ex-list">
-      <legend>Exhibits to include</legend>
+      <legend class="field-head">Exhibits to include</legend>
       {#each exhibits as ex (ex.slug)}
         <label class="cb"><input type="checkbox" bind:checked={selected[ex.slug]} /><span class="cb-text">{ex.title}</span></label>
       {/each}
@@ -56,7 +56,7 @@
   /* Mirrors the Publish dialog's form chrome (label/input/cb) so the cluster reads the same on
      every surface it appears in. */
   .fields { display: flex; flex-direction: column; }
-  label { display: flex; flex-direction: column; gap: var(--space-1); font-family: var(--font-ui); font-size: 0.7rem; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-paper-muted); }
+  label { display: flex; flex-direction: column; gap: var(--space-1); }
   input {
     font-family: var(--font-body); font-size: 1rem; padding: var(--space-2) var(--space-3);
     background: var(--surface-paper-card); color: var(--ink-paper-primary);
@@ -67,8 +67,8 @@
   .zip-name input { flex: 1; min-width: 0; }
   .zip-ext { font-family: var(--font-mono); font-size: 0.85rem; color: var(--ink-paper-muted); }
   .ex-list { border: 0; margin: var(--space-4) 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-  .ex-list legend { font-family: var(--font-ui); font-size: 0.7rem; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-paper-muted); margin-bottom: var(--space-2); padding: 0; }
-  .cb { flex-direction: row; align-items: flex-start; gap: var(--space-2); text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .ex-list legend { margin-bottom: var(--space-2); padding: 0; }
+  .cb { flex-direction: row; align-items: flex-start; gap: var(--space-2); }
   .cb input { margin-top: 2px; accent-color: var(--accent-2); padding: 0; }
   .cb-text { font-family: var(--font-body); font-size: 0.8125rem; color: var(--ink-paper-primary); }
   .note { font-family: var(--font-body); font-size: 0.78rem; line-height: 1.6; color: var(--ink-paper-muted); margin: 0; }

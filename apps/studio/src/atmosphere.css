@@ -118,6 +118,15 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
   margin-top: var(--space-2);
 }
 
+/* The name of a form field, in every form. The ink token is the only dim: opacity on top of it drops the
+   text below 4.5:1. */
+.field-head {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui-sm);
+  font-weight: 500;
+  color: var(--ink-paper-secondary);
+}
+
 /* Dialog footer actions: one filled primary beside quiet ghosts. */
 .btn {
   font-family: var(--font-ui);
@@ -180,8 +189,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 /* One "Details" affordance, everywhere it appears as a bare glyph (decision Archie-3e0a, ticket
    Archie-ebf4): the ✎ pencil that opens DetailsEditor for a card/plate/row is ALWAYS this look —
    a library card's pencil must be indistinguishable from an overview plate's or a list row's.
-   Position (absolute-over-corner vs inline-trailing) and idle-visibility (fade-in-on-hover vs
-   always-shown) stay local to each surface's layout; only the glyph's own visual identity lives
+   Position (absolute-over-corner vs inline-trailing) stays local to each surface's layout; only the glyph's own visual identity lives
    here. See LibraryHome .edit-meta, ExhibitOverview .plate-edit/.row-edit. */
 .details-pencil {
   display: inline-flex; align-items: center; justify-content: center;

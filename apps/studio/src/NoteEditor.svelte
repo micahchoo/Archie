@@ -139,7 +139,7 @@
   </div>
  {/if}
  <label>
-  <span class="field-head"
+  <span class="field-head comment-head"
    >Comment<button
     type="button"
     class="cite"
@@ -158,8 +158,8 @@
  </label>
  {#if trange}
   <fieldset class="time">
-   <legend>Time (m:ss)</legend>
-   <label
+   <legend class="field-head">Time (m:ss)</legend>
+   <label class="field-head"
     >Start<input
      type="text"
      inputmode="numeric"
@@ -172,7 +172,7 @@
       )}
     /></label
    >
-   <label
+   <label class="field-head"
     >End<input
      type="text"
      inputmode="numeric"
@@ -223,14 +223,14 @@
    {/if}
   </div>
  </div>
- <label
+ <label class="field-head"
   >Tags (comma-separated)<input
    value={tags}
    onchange={(e) =>
     applyForm(comment, (e.currentTarget as HTMLInputElement).value)}
   /></label
  >
- <label
+ <label class="field-head"
   >Reading
   <select
    value={reading ?? ""}
@@ -244,7 +244,7 @@
     >{/each}
   </select>
  </label>
- <label
+ <label class="field-head"
   >Emphasis
   <select
    value={emphasis}
@@ -266,7 +266,7 @@
 </form>
 
 <style>
- /* WADM form — editing on paper. Labels are quiet mono eyebrows; the one focal action (Done) is the signal. */
+ /* WADM form — editing on paper. The one focal action (Done) is the signal. */
  .wadm {
   margin-top: var(--space-5);
   border-top: 1px solid var(--border-paper);
@@ -275,20 +275,11 @@
   flex-direction: column;
   gap: var(--space-3);
  }
- /* Scope control — eyebrow label (matching the other fields) over a read-out + contextual actions (ADR-0018).
-     The `.field-head` here is NOT inside a <label>, so it needs the eyebrow type explicitly. */
+ /* Scope control — a label over a read-out + contextual actions (ADR-0018). */
  .scope-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
- }
- .scope-field .field-head {
-  font-family: var(--font-ui);
-  font-size: 0.7rem;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-paper-muted);
  }
  .scope-row {
   display: flex;
@@ -299,9 +290,7 @@
  .scope-row .scope-now {
   font-family: var(--font-body);
   font-size: 0.9rem;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--ink-paper-secondary);
+  color: var(--ink-paper-primary);
  }
  /* Stacked-note stepper — reach notes whose hitboxes overlap (can't be separated by clicking the canvas). */
  .stack-nav {
@@ -355,15 +344,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  font-family: var(--font-ui);
-  font-size: 0.7rem;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-paper-muted);
  }
  /* Comment field header: label + the ⌘K "Cite" link affordance (amber link tone). */
- .wadm .field-head {
+ .comment-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -380,7 +363,6 @@
   font-size: var(--text-ui-xs);
   font-weight: 500;
   letter-spacing: 0.03em;
-  text-transform: none;
   color: var(--accent-2);
  }
  .wadm .cite:hover {
@@ -438,12 +420,6 @@
   border-color: var(--accent-2);
  }
  .wadm legend {
-  font-family: var(--font-ui);
-  font-size: 0.65rem;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-paper-muted);
   padding: 0 var(--space-1);
  }
  /* Delete = a quiet destructive-toned soft button (not emerald — the signal is reserved for Done). */

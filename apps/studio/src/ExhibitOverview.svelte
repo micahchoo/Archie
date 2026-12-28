@@ -1158,14 +1158,11 @@
      scrollbar never jumps. Both come from the density metrics IN LOCKSTEP (view-prefs), so a narrower Compact
      column always pairs with a shorter estimate. */
   .plate-wrap { position: relative; width: var(--plate-w, 12.5rem); content-visibility: auto; contain-intrinsic-size: auto var(--plate-intrinsic, 15.5rem); }
-  /* Position + idle-visibility only — the pencil's own look is the shared .details-pencil
+  /* Position only — the pencil's own look is the shared .details-pencil
      (atmosphere.css), so it's identical to the LibraryHome card pencil and the list-row pencil below. */
   .plate-edit {
     position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1;
-    opacity: 0.5;
   }
-  .plate-wrap:hover .plate-edit, .plate-wrap:focus-within .plate-edit { opacity: 1; }
-  .plate-edit:focus-visible { opacity: 1; }
   .plate.add.over { border-color: var(--accent); border-style: solid; color: var(--accent); }
   /* Leading "insert before first" drop zone (grid): a thin column that only takes space while armed; shows
      the same accent insert bar as a plate's .over state. Not virtualized (no content-visibility) — a

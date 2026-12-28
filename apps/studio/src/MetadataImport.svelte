@@ -296,14 +296,6 @@
     flex-direction: column;
     gap: var(--space-1);
   }
-  .field-head {
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-xs, 0.7rem);
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.18em;
-    color: var(--ink-canvas-muted);
-  }
   select,
   input[type="file"] {
     width: 100%;

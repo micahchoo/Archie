@@ -182,7 +182,10 @@
   /* The disabled-propagation fieldset is layout-invisible: it takes over .details' column flow (browser
      default fieldset chrome reset), so the form renders identically to the pre-fieldset markup. */
   .fields { display: flex; flex-direction: column; gap: var(--space-3); border: 0; padding: 0; margin: 0; min-width: 0; }
-  .fields:disabled { opacity: 0.6; }
+  /* Read-only: the values stay at full strength, because they are there to be read. The fields lose their
+     fill, and only the actions dim. */
+  .fields:disabled :global(:is(input, textarea, select)) { background: transparent; opacity: 1; }
+  .fields:disabled :global(button) { opacity: 0.6; }
   .panel { min-width: 0; }
   .panel[hidden] { display: none; }
 
@@ -198,15 +201,10 @@
   .tabs button:hover { color: var(--ink-paper-primary); }
   .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
   /* How many fields are actually set — the tab carries the same "Set" signal the drawer triggers do. */
-  .tab-count { margin-left: var(--space-1); font-size: 0.62rem; letter-spacing: 0; opacity: 0.7; }
+  .tab-count { margin-left: var(--space-1); font-size: 0.62rem; letter-spacing: 0; }
   /* Read-only reason (writer lock) — quiet body voice, mirrors the overview's read-only message. */
   .ro-note { margin: 0; font-family: var(--font-body), serif; font-size: 0.8rem; font-style: italic; color: var(--ink-paper-secondary); }
   .field { display: flex; flex-direction: column; gap: var(--space-1); }
-  .field-head {
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs, 0.7rem); font-weight: 500;
-    text-transform: uppercase; letter-spacing: 0.18em; color: var(--ink-paper-muted, var(--ink-paper-secondary));
-    opacity: 0.6;
-  }
   input, textarea {
     font-family: var(--font-body), serif; font-size: 0.85rem; color: var(--ink-paper-primary);
     background: var(--surface-paper-card); border: 1px solid var(--border-paper);
