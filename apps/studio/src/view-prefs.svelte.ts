@@ -10,7 +10,7 @@
 // is never reassigned, so reads stay live across modules/components. Same localStorage
 // try/catch idiom as App.svelte's FIRST_ADD_KEY — private mode / disabled storage just means the
 // preference resets to default next load, never an error (see persisted.ts).
-import { persistedString, safeGet, safeSet, safeRemove } from "./persisted.js";
+import { persistedFlag, persistedString, safeGet, safeSet, safeRemove } from "./persisted.js";
 
 // Overview mode: the exhibit overview's Grid/List switch, which the library's View control sets too. The old spatial-canvas mode (pan/zoom over a
 // transformed tableau) was retired (SCALE-GALLERY: it persisted NO spatial data and deterred use above
