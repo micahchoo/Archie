@@ -6,7 +6,7 @@
 // app will show. Else one line that names what opens: the body is then not what the reader asked for (a
 // link to another library, or to an exhibit) or not yet in its final form (an exhibit's list of items).
 import Status from "@render/svelte/Status.svelte";
-import ViewerShell from "./ViewerShell.svelte";
+import AppWindow from "./AppWindow.svelte";
 import { EXHIBIT_FAILED, LIBRARY_FAILED, OPENING_EXHIBIT, OPENING_LIBRARY } from "../status-copy.js";
 import { OWN_LIBRARY_HERE } from "../own-library.js";
 const { page } = Astro.props as { page: "gallery" | "exhibit" };
@@ -45,7 +45,8 @@ const expectedBase = process.env.PUBLIC_CANONICAL_ORIGIN; // frontmatter runs in
   // ViewerShell announces only after its boot resolves.
   addEventListener("archie:viewer-ready", function () {
     var body = document.querySelector(".static-body");
-    var scrolled = body.firstElementChild.scrollTop;
+    var gallery = document.getElementById("static-gallery");
+    var scrolled = gallery ? gallery.scrollTop : 0;
     body.remove();
     delete html.dataset.app;
     if (scrolled) requestAnimationFrame(function () { document.querySelector(".route").scrollTop = scrolled; });
@@ -63,5 +64,5 @@ const expectedBase = process.env.PUBLIC_CANONICAL_ORIGIN; // frontmatter runs in
   document.querySelector(".failed-app button").onclick = function () { location.reload(); };
 </script>
 <div class="static-body"><slot /></div>
-<!-- client:only — OSD touches `document` at import, so the shell is browser-only (no SSR). -->
-<ViewerShell client:only="svelte" {expectedBase} />
+<!-- client:only — OSD touches `document` at import, so the reader is browser-only (no SSR). -->
+<AppWindow client:only="svelte" {expectedBase} />

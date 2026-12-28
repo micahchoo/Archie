@@ -30,6 +30,8 @@
     onclose: () => void;
   } = $props();
 
+  const titleId = $props.id();
+
   // Build the flat index ONCE per open (the note tree is stable for a loaded exhibit). flattenNotes
   // de-dupes by id across base + reading overlays, so each note is one searchable doc.
   // svelte-ignore state_referenced_locally -- ONCE-per-open is the design (comment above): the note
@@ -74,9 +76,9 @@
 <div class="finder-scrim" role="presentation" onclick={onclose}></div>
 <!-- Dialog a11y (Q-5): role=dialog + aria-modal; `use:dialog` traps Tab inside the panel, moves focus
      into it on open (lands on the search input), binds ESC, and returns focus to the trigger on close. -->
-<div class="finder" role="dialog" aria-modal="true" aria-labelledby="finder-title" use:dialog={{ onclose }}>
+<div class="finder" role="dialog" aria-modal="true" aria-labelledby={titleId} use:dialog={{ onclose }}>
   <header class="finder-head">
-    <span class="eyebrow" id="finder-title">Find a note</span>
+    <span class="eyebrow" id={titleId}>Find a note</span>
     <button class="finder-close" onclick={onclose} aria-label="Close finder">×</button>
   </header>
 
@@ -137,8 +139,8 @@
   /* Warm dim + blur scrim, matching NoteLightbox/ReadingSheet — the finder floats over the read. */
   .finder-scrim { position: fixed; inset: 0; background: var(--scrim-dim); backdrop-filter: blur(3px); z-index: 60; }
   .finder {
-    position: fixed; z-index: 61; top: 12vh; left: 50%; transform: translateX(-50%);
-    width: min(92vw, 640px); max-height: 76vh; box-sizing: border-box;
+    position: fixed; z-index: 61; top: 12cqh; left: 50%; transform: translateX(-50%);
+    width: min(92cqw, 640px); max-height: 76cqh; box-sizing: border-box;
     display: flex; flex-direction: column; gap: var(--space-3);
     padding: var(--space-5) var(--space-5) var(--space-4);
     background: var(--surface-paper); color: var(--ink-paper-primary);
@@ -159,7 +161,7 @@
      Its height is fixed on both sides. `max-height`, because a big exhibit has more than a hundred tags
      and they would push every result out of the panel. `flex: none`, because a long list of results
      would crush the tags to a line of 8px. Only the results shrink. */
-  .finder-facets { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; max-height: 20vh; overflow-y: auto; }
+  .finder-facets { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; max-height: 20cqh; overflow-y: auto; }
   .facet {
     font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase;
     color: var(--ink-paper-secondary); background: var(--surface-paper-hover);

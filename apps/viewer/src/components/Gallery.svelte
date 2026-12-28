@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { useViewerAddress } from "../viewer-address-context.js";
-  const address = useViewerAddress();
+  import { useReader } from "../reader.svelte.js";
+  const { address, library: { isLiveSlug, publishedAssetUrl } } = useReader();
+  const summaryId = $props.id();
   // The Library Gallery (UX-Q7) — rendered FROM exhibits.json at runtime, PLUS an
   // all-images wall from the baked image index (ADR-0023 / Phase 3.3). One surface, two views (Exhibit
   // cards / all-images wall), one search box that filters BOTH corpora by title. Cards link via the hash
@@ -8,7 +9,6 @@
   // navigation, no page reload. The wall only appears when the image index loaded (older trees: cards only).
   import { onMount, tick } from "svelte";
   import type { ExhibitsJson, ImageIndex } from "@render/core";
-  import { isLiveSlug, publishedAssetUrl } from "../published.js";
   import { hasWall, filterByTitle, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, type GalleryPlace } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
   import { OPENING_LIBRARY } from "../status-copy.js";
@@ -106,10 +106,10 @@
     <p class="eyebrow">Gallery · {cards.length} {cards.length === 1 ? "exhibit" : "exhibits"}</p>
     <h1>{title}</h1>
     {#if gallery.library.summary}
-      <p bind:this={summaryElement} id="gallery-summary" class="blurb" class:expanded={place.summaryExpanded}>{gallery.library.summary}</p>
+      <p bind:this={summaryElement} id={summaryId} class="blurb" class:expanded={place.summaryExpanded}>{gallery.library.summary}</p>
       {#if summaryOverflows}
         <button class="summary-toggle text-link" type="button" aria-expanded={place.summaryExpanded}
-          aria-controls="gallery-summary" onclick={() => (place.summaryExpanded = !place.summaryExpanded)}>
+          aria-controls={summaryId} onclick={() => (place.summaryExpanded = !place.summaryExpanded)}>
           {place.summaryExpanded ? "Show less" : "Read more"}
         </button>
       {/if}
@@ -244,7 +244,7 @@
 
   .empty { font-family: var(--font-body); font-size: 1.25rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-8); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-inset-fog); }
 
-  @media (max-width: 600px) {
+  @container reader (max-width: 600px) {
     .gallery { --page-gutter: var(--space-4); padding: var(--space-6) var(--page-gutter); }
     .intro { margin-bottom: var(--space-5); }
     .intro h1 { font-size: 2.25rem; }

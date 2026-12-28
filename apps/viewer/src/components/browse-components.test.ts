@@ -13,7 +13,10 @@ import SearchOverlay from "./SearchOverlay.svelte";
 import { all, click, failToLoad, hide, one, show, type } from "./mounted.js";
 
 const live = vi.hoisted(() => new Set<string>());
-vi.mock("../published.js", async (actual) => ({ ...(await actual<object>()), isLiveSlug: (slug: string) => live.has(slug) }));
+vi.mock("../published.js", async (actual) => {
+  const real = await actual<typeof import("../published.js")>();
+  return { ...real, createOpenLibrary: () => ({ ...real.createOpenLibrary(), isLiveSlug: (slug: string) => live.has(slug) }) };
+});
 vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
 
 afterEach(hide);

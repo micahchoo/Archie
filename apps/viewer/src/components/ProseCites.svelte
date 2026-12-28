@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { useViewerAddress } from "../viewer-address-context.js";
-  const address = useViewerAddress();
+  import { useReader } from "../reader.svelte.js";
+  const reader = useReader();
+  const { address } = reader;
   // Renders note/section prose, promoting BLOCK exhibit cites to rich cards (ExhibitCiteCard) while
   // every other span stays plain sanitized HTML. Drop-in for `{@html renderMarkdown(text)}` in the
   // viewer prose sites. The gallery index (for cover/title lookup + the known-slug set) comes from
@@ -9,7 +10,7 @@
   // Inline cites (a cite MID-SENTENCE) stay plain ¶ links — splitProseCites only promotes standalone-line
   // cites to block cards — so hovering / focusing one floats the SAME typed preview (ADR-0018): the reader
   // sees the target without leaving the prose. Delegated (Svelte actions) over the {@html} links we never
-  // turned into components; the card is `position: fixed` so a scrolling host (the note popup) can't clip it.
+  // turned into components; the card is `position: fixed` in the reader so a scrolling host (the note popup) can't clip it.
   import { getContext } from "svelte";
   import { renderMarkdown, classifyCite, type ClassifiedCite } from "@render/core";
   import { splitProseCites } from "../cite-cards.js";
@@ -44,9 +45,11 @@
     if (cite.kind === "external") return; // external / cross-library / unknown slug → no preview
     clearTimeout(hideTimer);
     const r = a.getBoundingClientRect();
-    const W = 320, H = 160, GAP = 6, M = 12; // clamp the card into the viewport (flip above if no room below)
-    const x = Math.max(M, Math.min(r.left, window.innerWidth - W - M));
-    const y = window.innerHeight - r.bottom > H + M ? r.bottom + GAP : Math.max(M, r.top - H - GAP);
+    const W = 320, H = 160, GAP = 6, M = 12; // clamp the card into the reader (flip above if no room below)
+    const box = reader.root!.getBoundingClientRect(); // `fixed` counts from here (ViewerShell's .shell)
+    const left = r.left - box.left, top = r.top - box.top, bottom = r.bottom - box.top;
+    const x = Math.max(M, Math.min(left, box.width - W - M));
+    const y = box.height - bottom > H + M ? bottom + GAP : Math.max(M, top - H - GAP);
     hover = { cite, label: a.textContent?.trim() ?? "", x, y };
   }
   const onOver = (e: Event) => { const a = citeLinkAt(e.target); if (a) show(a); };
@@ -82,10 +85,10 @@
     return { destroy() { node.removeEventListener("mouseenter", enter); node.removeEventListener("mouseleave", leave); } };
   }
   // The card is `position: fixed`, but a transformed ancestor (ReadingSheet / NoteLightbox centre via
-  // translate) would become its containing block and offset it. Portal to <body> so `fixed` stays truly
-  // viewport-relative — no host can reparent, clip, or shift it.
+  // translate) would become its containing block and offset it. Portal to the reader's own element, so that
+  // nothing inside can clip or shift it.
   function portal(node: HTMLElement) {
-    document.body.appendChild(node);
+    reader.root!.appendChild(node);
     return { destroy() { if (node.parentNode) node.parentNode.removeChild(node); } };
   }
 </script>
@@ -103,9 +106,9 @@
      delegated bubbling events + carries the host's `:global` prose styles through to the rendered HTML. */
   .prose-cites { display: contents; }
   /* Floating inline-cite preview — fixed (a scrolling host's overflow can't clip it), above the chrome.
-     The host JS clamps x/y into the viewport so an edge cite stays on-screen; width is capped. */
+     The host JS clamps x/y into the reader so an edge cite stays on-screen; width is capped. */
   .cite-hover {
-    position: fixed; z-index: 100; width: min(20rem, calc(100vw - 24px));
+    position: fixed; z-index: 100; width: min(20rem, calc(100cqw - 24px));
     animation: cite-hover-in 120ms ease-out;
   }
   /* The reused cards carry block margins for in-prose use; strip them in the floating context. */

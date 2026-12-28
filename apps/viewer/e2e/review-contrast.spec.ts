@@ -35,7 +35,7 @@ test("mobile gallery keeps readable text and its first exhibit above the fold", 
   await expect(page.locator("a.card").first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 
-  const summary = page.locator("#gallery-summary");
+  const summary = page.locator(".blurb");
   const more = page.getByRole("button", { name: "Read more", exact: true });
   await expect(more).toBeVisible();
   await expect(more).toHaveAttribute("aria-expanded", "false");
@@ -69,7 +69,7 @@ test("the page glow does not fade the text in the middle of the gallery", async 
     await page.setViewportSize(size);
     await page.goto("./");
     await expect(page.locator("input.search")).toBeVisible(); // the app, not the page as it was built
-    const summary = page.locator("#gallery-summary");
+    const summary = page.locator(".blurb");
     await expect(summary).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await paintedContrast(summary), `${size.width}px`).toBeGreaterThanOrEqual(4.5);

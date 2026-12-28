@@ -4,7 +4,7 @@ import svelte from "@astrojs/svelte";
 // Viewer = Astro + Svelte islands (ADR-0002 / Q-2). Static output -> GitHub Pages.
 // SITE_BASE env var overrides base for deploy contexts (e.g. "/Archie/viewer/").
 const base = process.env.SITE_BASE ?? "/";
-const externalStyleComponents = new Set(["ViewerShell.svelte", "Gallery.svelte", "GridToolbar.svelte", "EmptyHall.svelte", "Credit.svelte", "LinkedText.svelte", "StaticGallery.svelte", "Status.svelte"]);
+const externalStyleComponents = new Set(["AppWindow.svelte", "ViewerShell.svelte", "Gallery.svelte", "GridToolbar.svelte", "EmptyHall.svelte", "Credit.svelte", "LinkedText.svelte", "StaticGallery.svelte", "Status.svelte"]);
 
 /** The packages that DRAW notes. A visitor only reads, so none of their code may be in the build (ADR-0019): they
  *  are most of a megabyte, and PixiJS compiles code from text, which needs `unsafe-eval`. The embed has the same check
