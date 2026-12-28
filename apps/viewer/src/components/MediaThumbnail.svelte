@@ -28,8 +28,8 @@
   const bars = Array.from({ length: 17 }, (_, b) => 22 + ((b * 53) % 72));
 
   // Both start again when the object changes: a library that is read again gives each picture a new address.
-  let attempt = $derived((candidates, 0)); // image: index into the candidate chain; past the end ⇒ the honest fallback
-  let posterFailed = $derived((candidates, false));
+  let attempt = $derived.by(() => (void candidates, 0)); // image: index into the candidate chain; past the end ⇒ the honest fallback
+  let posterFailed = $derived.by(() => (void candidates, false));
 </script>
 
 <div class="thumb {kind}">
