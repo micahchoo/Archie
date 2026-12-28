@@ -16,7 +16,7 @@ function setUp() {
       if (e.type === "change" && !stopped) onGive(el.value);
       return true;
     } };
-    return { type(text: string) { el.value = text; el.dispatchEvent(new Event("input")); }, leave() { el.dispatchEvent(new Event("change")); } };
+    return { type(text: string) { el.value = text; el.dispatchEvent(new Event("input")); }, leave(changed = true) { if (changed) el.dispatchEvent(new Event("change")); el.dispatchEvent(new Event("focusout")); } };
   };
   return { typed, field, given };
 }
@@ -58,6 +58,18 @@ describe("text typed in a field that still has the focus", () => {
     title.leave();
     comment.leave();
     expect(given).toEqual(["words", "a name"]);
+  });
+
+  it("is given again when the author typed it back to what it was at first, for which a browser sends no `change`", () => {
+    const { typed, field, given } = setUp();
+    const comment = field();
+    comment.type("Keep secret");
+    typed.commit();
+    comment.type("Keep");
+    comment.leave(false);
+    comment.type("Keep x"); comment.type("Keep");
+    comment.leave(false); // nothing was given in this visit, so nothing is to be taken back
+    expect(given).toEqual(["Keep secret", "Keep"]);
   });
 });
 

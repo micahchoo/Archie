@@ -77,6 +77,25 @@ describe("the handles of an outline", () => {
     expect(move).toHaveBeenLastCalledWith("n", { kind: "rect", box: { x: 100, y: 50, w: 200, h: 80 } });
   });
 
+  it("takes no slip of the hand on a corner, and Escape in a drag puts the outline back and goes no further", () => {
+    const { h, change, move, pointer } = setup();
+    h.show(box);
+    pointer(2, "pointerdown", 160, 65); pointer(2, "pointermove", 161, 66); pointer(2, "pointerup", 161, 66);
+    expect(change).not.toHaveBeenCalled();
+    const text = document.body.appendChild(document.createElement("textarea")), heard = vi.fn();
+    text.addEventListener("keydown", heard);
+    const escape = () => text.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    pointer(2, "pointerdown", 160, 65); pointer(2, "pointermove", 190, 95);
+    escape();
+    expect(move).toHaveBeenLastCalledWith("n", { kind: "rect", box: { x: 100, y: 50, w: 200, h: 80 } });
+    pointer(2, "pointermove", 220, 125); pointer(2, "pointerup", 220, 125);
+    expect(change).not.toHaveBeenCalled();
+    expect(heard).not.toHaveBeenCalled();
+    escape();
+    expect(heard).toHaveBeenCalledTimes(1); // no drag: it closes the note
+    text.remove();
+  });
+
   it("moves as a whole by its line, tells it once, and stays in the picture", () => {
     const { h, change, move, line, press } = setup();
     h.show(box);

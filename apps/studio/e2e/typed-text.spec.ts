@@ -238,3 +238,23 @@ test("what is on the screen when Keep a copy is done is in the copy, also what w
   await page.keyboard.press("Tab");
   await expect.poll(async () => (await storedSections(page, "voynich-reading-copy"))[1]?.prose).toBe(`${seen} Mine.`);
 });
+
+test("words that were deleted again do not come back, when their field gave its text in between", async ({ page }) => {
+  const { slug, item } = await setUp(page);
+  const comment = editor(page).getByRole("textbox").first(), tags = editor(page).getByRole("textbox", { name: /Tags/ });
+  await comment.fill("Keep");
+  await tags.click(); // a visit of its own begins with "Keep"
+  await comment.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" secret");
+  await page.evaluate(() => void window.dispatchEvent(new Event("beforeunload"))); // takes the text, as Save does; the author stays
+  await expect.poll(() => storedFor(page, slug, item)).toContain("Keep secret");
+  for (let i = 0; i < " secret".length; i++) await page.keyboard.press("Backspace");
+  await expect(comment).toHaveValue("Keep");
+  await tags.fill("blue");
+  await editor(page).getByRole("button", { name: "Done" }).click();
+  await expect.poll(() => storedFor(page, slug, item)).toContain("blue");
+  await page.reload();
+  await notes(page).locator(".note-opt").first().click();
+  await expect(editor(page).getByRole("textbox").first()).toHaveValue("Keep");
+});
