@@ -339,3 +339,11 @@ export function appendDelete(log: AnnotationLog, logicalId: LogicalId, input: De
   const record = deleteRecord(logicalId, input, linearHead(log, logicalId));
   return { log: append(log, record), record };
 }
+
+/** Build the version that brings a deleted note back as it was in `was`, WITHOUT appending it. Nobody edited
+ *  the note, so it keeps its editor and its time. The spread carries every field, also one added later. */
+export function restoreRecord(was: AnnotationRecord, head: AnnotationRecord): AnnotationRecord {
+  if (!head.deleted || was.deleted) throw new Error(`nothing to restore: ${head.logicalId}`);
+  const { mergeParents: _, ...content } = was; // this version has one parent: the tombstone
+  return { ...content, rev: mintRevId(), version: head.version + 1, parent: head.rev };
+}

@@ -6,7 +6,7 @@
 // live across modules. `persist` is injected with `onAfterPersist` (the App's `touchBinding`) so the
 // binding seam stays on the App side — the store owns persistence, not binding state.
 import { saveLibraryMeta, type LibraryMeta, type ExhibitMeta, type ObjectMeta } from "./store";
-import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn, type ExhibitMetaPatch } from "./library-meta-reducers";
+import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn, type ExhibitMetaPatch } from "./library-meta-reducers";
 import { parkLibrary, unparkLibrary } from "./parked-library";
 import { enqueueSave } from "./save-queue.svelte";
 import { LIVE_CHANNEL } from "@render/core";
@@ -108,6 +108,9 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
       opts.onDirty?.({ kind: "exhibit-assets", slug });
       await persist();
     },
+    /** Undo of a removal: the exhibit's objects with the removed ones in place again. The bound folder may have
+     *  deleted their files, so it copies the exhibit's media once more. */
+    async setObjects(slug: string, objects: ObjectMeta[]) { s.meta = patchExhibitIn(s.meta, slug, { objects }); opts.onDirty?.({ kind: "exhibit-assets", slug }); await persist(); },
     async addExhibit(ex: ExhibitMeta) { s.meta = addExhibitIn(s.meta, ex); opts.onDirty?.({ kind: "exhibit-assets", slug: ex.slug }); await persist(); signalLibraryChanged(); },
 
     // Destructive removes (Archie-3f4c) — meta-only; the caller tombstones/clears annotations separately
@@ -126,10 +129,8 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
       await persist();
       signalLibraryChanged();
     },
-    async removeObject(slug: string, objId: string) { s.meta = removeObjectIn(s.meta, slug, objId); await persist(); },
-    /** Bulk delete (Phase 2) — drop N objects from one exhibit in ONE meta mutation + ONE persist. Like
-     *  removeObject, the caller reports each removal's asset for orphan cleanup (App.bulkRemove →
-     *  bnd.markObjectRemoved) BEFORE calling this, so no onDirty here (that channel is the App's). */
+    /** Drop N objects from one exhibit in ONE meta mutation + ONE persist. The caller reports each
+     *  removal's asset for orphan cleanup (App.removeItems → bnd.markObjectRemoved) BEFORE calling this, so no onDirty here (that channel is the App's). */
     async removeObjects(slug: string, ids: ReadonlySet<string> | readonly string[]) { s.meta = removeObjectsIn(s.meta, slug, ids); await persist(); },
 
     /** Show the library that the store holds, or that the caller stores next. Not an edit: it is not parked. */

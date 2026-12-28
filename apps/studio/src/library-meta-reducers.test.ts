@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn } from "./library-meta-reducers.js";
+import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta } from "./store.js";
 
 // The pure reducers behind the library-meta store. Immutability + per-slug/per-object isolation are the
@@ -48,18 +48,6 @@ describe("library-meta reducers", () => {
   it("addExhibitIn appends an exhibit", () => {
     const next = addExhibitIn(meta(), { id: "e3", slug: "c", title: "C", objects: [] });
     expect(next.exhibits.map((e) => e.slug)).toEqual(["a", "b", "c"]);
-  });
-
-  it("removeObjectIn drops ONLY the matched object in the matched slug", () => {
-    const m = meta();
-    const next = removeObjectIn(m, "a", "o1");
-    expect(next.exhibits.find((e) => e.slug === "a")!.objects.map((o) => o.id)).toEqual(["o2"]);
-    expect(next.exhibits.find((e) => e.slug === "b")).toBe(m.exhibits[1]); // other exhibit untouched
-  });
-
-  it("removeObjectIn on the last object leaves an empty exhibit (valid post-e5c0)", () => {
-    const next = removeObjectIn(meta(), "b", "o3");
-    expect(next.exhibits.find((e) => e.slug === "b")!.objects).toEqual([]);
   });
 
   // A dedicated 4-object fixture for the bulk path (order-preservation needs a middle to survive).

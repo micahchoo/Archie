@@ -182,7 +182,6 @@ test('removing every media item ends the search, so the empty exhibit still offe
   await page.keyboard.press('Control+a');
   await page.getByRole('searchbox', { name: 'Search media titles' }).fill('article');
   await page.getByRole('button', { name: /^Remove \d+$/ }).click();
-  await page.getByRole('button', { name: /^Confirm — remove/ }).click();
   await expect(page.locator('[data-plate-id]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add media' })).toBeVisible();
   await expect(page.getByText(/No titles match/)).toHaveCount(0);
@@ -202,8 +201,6 @@ test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ p
   await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
   const remove = page.getByRole('button', { name: 'Remove 2' });
   await remove.click();
-  await expect(page.getByRole('button', { name: /Confirm — remove 2 items/ })).toBeVisible();
-  await page.getByRole('button', { name: /Confirm — remove 2 items/ }).click();
   const labels = async () => (await storedExhibits(page)).flatMap((e) => e.objects);
   await expect.poll(labels, { intervals: [100], timeout: 15_000 }).not.toContain('article');
   expect(await labels()).not.toContain('balneo logical');
@@ -279,6 +276,14 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
   await details.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
 
+  // A section that shows the first item, so that its removal asks.
+  await page.getByRole('button', { name: /^1 article$/ }).click();
+  await page.getByRole('button', { name: /^Narrative / }).click();
+  await page.getByRole('button', { name: /Add a section/ }).click();
+  await page.getByRole('textbox', { name: 'Section title' }).fill(LONG);
+  await page.getByRole('textbox', { name: 'Section title' }).press('Tab');
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+
   for (const size of [{ width: 390, height: 844 }, { width: 720, height: 450 }]) {
     await page.setViewportSize(size);
     await fits();
@@ -294,7 +299,8 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await page.getByRole('button', { name: /^1 article$/ }).click();
     await page.getByRole('button', { name: 'Remove 1', exact: true }).click();
-    await expect(page.getByRole('button', { name: /^Confirm — remove 1 item/ })).toBeVisible();
+    await expect(page.getByRole('alert').getByText('shows this item')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove 1 anyway' })).toBeInViewport({ ratio: 1 });
     await fits();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
 
