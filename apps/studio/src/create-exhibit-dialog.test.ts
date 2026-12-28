@@ -398,7 +398,16 @@ describe("skipDetail — the branch the picker uses to show a disclosure vs. not
 
 describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, PLAN §6/§8)", () => {
   const outcome = (o: Partial<CollectionImportOutcome> = {}): CollectionImportOutcome =>
-    ({ createdSlugs: [], skipped: [], incomplete: [], cancelled: false, fatal: null, ...o });
+    ({ createdSlugs: [], skipped: [], incomplete: [], cancelled: false, fatal: null, inOpenLibrary: () => true, ...o });
+
+  it("says that another library was opened, and offers no undo, whatever else happened", () => {
+    const skipped = [{ id: "https://x/m1", reason: "404" }];
+    for (const o of [{ createdSlugs: ["a", "b"] }, { cancelled: true }, { fatal: "quota", skipped }]) {
+      const s = summarizeImport(outcome({ ...o, inOpenLibrary: () => false }), 5);
+      expect(s).toMatchObject({ title: "Another library is open", createdCount: 0, failures: [], leftOut: null });
+      expect(s.headline).toBe("You opened another library, which replaced the one that this import was adding to. The imported exhibits went with it. The library that is open now was not changed. To add the exhibits here, choose “Back to the list” and import again.");
+    }
+  });
 
   it("full success names the count and shows no failures", () => {
     const s = summarizeImport(outcome({ createdSlugs: ["a", "b", "c"] }), 3);

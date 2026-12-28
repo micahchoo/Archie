@@ -5,6 +5,7 @@
 // exhibit can't resurrect an orphaned log. Deps are injected as spies over an ordered call log — the same
 // fake-deps style the structure-lifecycle suite uses over its fake OPFS.
 import { describe, it, expect, vi } from "vitest";
+import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
 import { teardownAndRemoveExhibits, type ExhibitTeardownDeps } from "./exhibit-teardown.js";
 
 /** Build spy deps over a shared ordered log so tests can assert BOTH per-slug calls and content-before-meta ordering. */
@@ -24,6 +25,19 @@ function harness(currentSlug: string) {
 }
 
 describe("teardownAndRemoveExhibits", () => {
+  // The next library can have exhibits at the same addresses.
+  it.each(["keepLogs", "clearStructure", "clearAnnotations"] as const)("touches nothing more when another library is opened during %s", async (step) => {
+    openedLibrary("lib-first");
+    const { deps, log } = harness("loaded");
+    const real = deps[step] as (slug: string) => Promise<any>;
+    let before: string[] = [];
+    deps[step] = vi.fn(async (slug: string) => { const r = await real(slug); if (slug === "a") { openedLibrary("lib-other"); before = [...log]; } return r; });
+    const putLogsBack = await teardownAndRemoveExhibits(deps, ["a", "b"]).finally(forgetLibraryForTests);
+    expect(log.filter((l) => !l.startsWith("keepLogs"))).toEqual(before.filter((l) => !l.startsWith("keepLogs")));
+    expect(deps.removeMeta).not.toHaveBeenCalled();
+    expect(putLogsBack.size).toBe(0); // an undo would put them into the other library
+  });
+
   it("tears down structure + annotations for EACH slug, then removes all meta in ONE write", async () => {
     const { deps, log } = harness("loaded");
     await teardownAndRemoveExhibits(deps, ["a", "b", "c"]);

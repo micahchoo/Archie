@@ -134,6 +134,9 @@ export type CollectionImportOutcome = {
   incomplete: { title: string; leftOut: LeftOut }[];
   cancelled: boolean;
   fatal: string | null;
+  /** Ask it at any time: is the library that the exhibits went into still the open one? Undo removes them by
+   *  address, and another library can have exhibits at the same addresses. */
+  inOpenLibrary: () => boolean;
 };
 
 // Binary-asset persistence routes through the save-queue (ISSUES.md Issue 26 / docs/state/ASSETQ.md): the
@@ -991,6 +994,7 @@ export function createIngestFlows(ctx: IngestContext) {
   // editors would thrash session/thumb loading AND unmount the dialog hosting the import's progress/summary,
   // which only renders at the Library view). newExhibitInLibrary creates + returns the slug without nav.
   async function createExhibitFromPlan(plan: ManifestPlan, title: string, opts: { summary?: string; onCreated?: (slug: string) => void; navigate?: boolean } = {}): Promise<string> {
+    const sameLibrary = pinLibrary();
     let slug: string;
     if (opts.navigate ?? true) {
       await ctx.newExhibit(title);
@@ -999,6 +1003,7 @@ export function createIngestFlows(ctx: IngestContext) {
       slug = await ctx.newExhibitInLibrary(title);
     }
     opts.onCreated?.(slug);
+    if (!sameLibrary()) return slug; // what the open library has at this address is not this exhibit
     // Stamp the manifest's own descriptive data onto the minted exhibit (Archie-c6bf): summary /
     // rights / credit land on the NATIVE fields, the mapped `metadata` pairs on the entries. The
     // collection batch's provenance description (opts.summary) WINS over the manifest's own summary —
@@ -1111,12 +1116,14 @@ export function createIngestFlows(ctx: IngestContext) {
   // `fatal` (a storage-error message when a commit threw). Three distinct stop conditions the dialog reads:
   // a user abort (`cancelled`) and a storage failure (`fatal`) both stop launching and commit nothing
   // further while KEEPING the committed prefix; per-manifest failures go in `skipped` and the batch
-  // continues. The function NEVER throws — even a mid-commit storage rejection returns the summary.
+  // continues. When another library is opened meanwhile, it adds nothing to that one, and `createdSlugs` is
+  // empty: Undo would remove what that library has at those addresses. The function NEVER throws — even a mid-commit storage rejection returns the summary.
   async function newExhibitsFromCollection(
     selected: DiscoveredManifest[],
     opts: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void; planCache?: Map<string, ManifestPlan> } = {},
   ): Promise<CollectionImportOutcome> {
     const { signal, onProgress, planCache } = opts;
+    const sameLibrary = pinLibrary(); // once, for the whole import
     const total = selected.length;
     const createdSlugs: string[] = [];
     const skipped: { id: string; label?: string; reason: string }[] = [];
@@ -1143,6 +1150,7 @@ export function createIngestFlows(ctx: IngestContext) {
       committing = true;
       try {
         while (nextCommit < total && slots[nextCommit]!.settled) {
+          if (!sameLibrary()) break;
           if (signal?.aborted) { cancelled = true; break; } // check BEFORE each commit (PLAN §6 cancel)
           if (fatal) break; // a prior commit hit a storage failure — stop the batch (see `fatal` above)
           const i = nextCommit;
@@ -1185,6 +1193,7 @@ export function createIngestFlows(ctx: IngestContext) {
     let cursor = 0; // shared next-to-fetch index across the pool
     const worker = async (): Promise<void> => {
       while (true) {
+        if (!sameLibrary()) return;
         if (signal?.aborted) { cancelled = true; return; } // check BETWEEN jobs (PLAN §6 cancel)
         if (fatal) return; // a commit hit a fatal storage failure — stop launching new fetches
         const i = cursor++;
@@ -1206,7 +1215,8 @@ export function createIngestFlows(ctx: IngestContext) {
 
     await Promise.all(Array.from({ length: Math.min(4, total) }, () => worker()));
     await drainCommits(); // flush any tail the reentrancy guard deferred (a no-op if the pool already drained)
-    return { createdSlugs, skipped, incomplete, cancelled, fatal };
+    // Asked again here: a save that waited for the change-over stored the other library, and reports success.
+    return { createdSlugs: sameLibrary() ? createdSlugs : [], skipped, incomplete, cancelled, fatal, inOpenLibrary: sameLibrary };
   }
   // CSV → notes bulk import (contributor-broadening ⑥ sub-cycle A, Archie-79c0): authors who live in
   // Excel/Sheets annotate THERE (object,x,y,w,h,comment[,tags][,reading]) and bulk-load through the

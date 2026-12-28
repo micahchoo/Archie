@@ -383,7 +383,7 @@ export const IMPORT_FAILURE_LIST_CAP = 10;
 
 export interface ImportSummary {
   /** success = every selected manifest imported; partial = some skipped; cancelled = user aborted;
-   *  fatal = a storage write broke mid-batch and it stopped. Drives the surface's tone. */
+   *  fatal = a storage write broke mid-batch and it stopped, or another library was opened. Drives the surface's tone. */
   tone: "success" | "partial" | "cancelled" | "fatal";
   title: string;
   headline: string;
@@ -427,6 +427,14 @@ export function summarizeImport(outcome: CollectionImportOutcome, total: number)
   const overflow = allFailures.length - failures.length;
   const leftOut = summarizeLeftOut(outcome.incomplete);
 
+  if (!outcome.inOpenLibrary()) {
+    return {
+      tone: "fatal",
+      title: "Another library is open",
+      headline: "You opened another library, which replaced the one that this import was adding to. The imported exhibits went with it. The library that is open now was not changed. To add the exhibits here, choose “Back to the list” and import again.",
+      failures: [], overflow: 0, leftOut: null, createdCount: 0,
+    };
+  }
   // Precedence: a fatal storage stop is the most urgent thing to say, then a user cancel, then a
   // clean-but-partial result, else full success. fatal + cancelled can BOTH be set if an abort raced the
   // storage failure — fatal wins because it's the condition the user has to act on (free space / re-save).

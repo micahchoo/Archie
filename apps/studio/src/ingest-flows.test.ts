@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createIngestFlows } from "./ingest-flows.js";
 import { makeCtx } from "./fake-ingest-context.js";
+import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
 import { saveThumbFile, type ExhibitMeta } from "./store.js";
 import { bakeThumbnail, downscaleIfNeeded } from "./bake.js";
 import type { ManifestPlan } from "./iiif-import.js";
@@ -385,6 +386,60 @@ describe("newExhibitsFromCollection — commit failure is fatal but non-throwing
     expect(res.skipped[0]!.label).toBe("Second");
     expect(res.skipped[0]!.reason).toMatch(/Couldn't save/);
     expect(newExhibitCalls).toBe(2); // m1 + the single m2 attempt; no retry of m2, m3 never launched
+  });
+});
+
+describe("newExhibitsFromCollection — another library is opened meanwhile", () => {
+  const names = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"];
+  const selected = names.map((n) => ref(`https://x/${n}`, ["Root"]));
+  /** The opened library takes the place of the old one, and has exhibits at the addresses of the import. */
+  function openOther(exhibits: ExhibitMeta[]) {
+    exhibits.splice(0, exhibits.length, ...names.map((n) => ({ id: `own-${n}`, slug: n.toLowerCase(), title: `Own ${n}`, objects: [] }) as unknown as ExhibitMeta));
+    openedLibrary("lib-other");
+  }
+  const own = names.map((n) => [`Own ${n}`, 0]);
+  const found = (exhibits: ExhibitMeta[]) => exhibits.map((e) => [e.title, e.objects.length]);
+  beforeEach(() => openedLibrary("lib-first"));
+  afterEach(() => forgetLibraryForTests());
+
+  it("adds nothing more, starts no more downloads, and gives nothing to undo", async () => {
+    const { ctx, exhibits } = makeCtx();
+    const spy = stubManifestPool(Object.fromEntries(names.map((n, i) => [`https://x/${n}`, { label: n, delay: 5 + i }])));
+    let asked = 0;
+    const res = await createIngestFlows(ctx).newExhibitsFromCollection(selected, {
+      onProgress: (done) => { if (done === 1) { openOther(exhibits); asked = spy.mock.calls.length; } },
+    });
+    expect(found(exhibits)).toEqual(own);
+    expect(res.createdSlugs).toEqual([]);
+    expect(res.inOpenLibrary()).toBe(false);
+    expect(spy.mock.calls.length).toBe(asked);
+    expect(asked).toBeLessThan(names.length);
+  });
+
+  it("gives nothing to undo when it is opened during the last save", async () => {
+    const { ctx, exhibits } = makeCtx();
+    stubManifestPool(Object.fromEntries(names.map((n) => [`https://x/${n}`, { label: n, delay: 5 }])));
+    const create = ctx.newExhibitInLibrary;
+    let saves = 0;
+    ctx.newExhibitInLibrary = async (...args: Parameters<typeof create>) => {
+      const slug = await create(...args);
+      if (++saves === names.length) openOther(exhibits); // the save itself succeeds: it stores the opened library
+      return slug;
+    };
+    const res = await createIngestFlows(ctx).newExhibitsFromCollection(selected, {});
+    expect(saves).toBe(names.length);
+    expect(res.createdSlugs).toEqual([]);
+    expect(found(exhibits)).toEqual(own);
+  });
+
+  it("a finished import knows later that its library is gone", async () => {
+    const { ctx, exhibits } = makeCtx();
+    stubManifestPool(Object.fromEntries(names.map((n) => [`https://x/${n}`, { label: n }])));
+    const res = await createIngestFlows(ctx).newExhibitsFromCollection(selected, {});
+    expect(res.createdSlugs).toHaveLength(names.length);
+    expect(res.inOpenLibrary()).toBe(true);
+    openOther(exhibits);
+    expect(res.inOpenLibrary()).toBe(false);
   });
 });
 
