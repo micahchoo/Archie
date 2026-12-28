@@ -119,7 +119,7 @@ describe("at Web quality", () => {
     h.encodes = false;
     const f = flows();
     f.setTier("web");
-    await f.download();
+    await f.localPublishFolder();
     const files = await media();
     expect(Object.keys(files)).toHaveLength(4);
     for (const bytes of Object.values(files)) expect(placeIn(bytes)).toEqual([]);
@@ -139,7 +139,7 @@ describe("a file that Archie cannot clean", () => {
   it("is not mentioned when new pixels went out instead, or on a save", async () => {
     const f = flows();
     f.setTier("web");
-    await f.download();
+    await f.localPublishFolder();
     expect(f.placeDoubts.map((d) => d.name)).not.toContain("o1-phone.jpg");
     await f.downloadProjectZip();
     expect(f.placeDoubts).toEqual([]);

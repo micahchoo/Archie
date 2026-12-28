@@ -2087,6 +2087,7 @@
       annotationCorruption: () => publishAnnotationCorruption, // findings from that same load → dialog advisory
       buildFullLibrary: () => buildFullLibrary(),
       canFolder: () => bnd.canFolder,
+      isLinkedFolder: (key) => isSameFolder(bnd.binding.handleKey, key),
       currentZipName: () => suggestedZipName,
       tell: (message) => messages.say(LIBRARY, { message, ok: false }),
     });
@@ -2674,6 +2675,7 @@
     incompleteCanvases={p.incompleteCanvases}
     corruptLogs={p.corruptLogs}
     missingAssets={p.missingAssets}
+    leftExhibits={p.leftExhibits}
     missingOriginals={p.missingOriginals}
     placeDoubts={p.placeDoubts}
     tierFallbackReasons={p.tierFallbackReasons}

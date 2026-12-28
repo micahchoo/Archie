@@ -6,6 +6,7 @@
 
 import { planPush, localBlobShas, EMPTY_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
 import type { FileContent } from "./snapshot.js";
+import type { ArchieMarker } from "./marker.js";
 import { SITE_ENTRIES } from "./site.js";
 import { mapLimit } from "../concurrency.js";
 
@@ -55,6 +56,8 @@ export interface GitHubPublishResult {
   pagesUrl: string;
   /** True only if Pages is now serving the published branch. False ⇒ the author must enable Pages manually. */
   pagesEnabled: boolean;
+  /** This update took earlier versions or deleted notes off the site. GitHub keeps them in the older commits. */
+  historyGone?: true;
 }
 
 /** A publish failure carrying a cause the author can act on (mapped from the GitHub status). */
@@ -195,6 +198,49 @@ async function readRemoteTree(api: string, headers: Record<string, string>, comm
   }
 }
 
+/** `<exhibit>/annotations/history/<note>.json`, and the same for sections. The indexes hold no text. */
+const HISTORY_PAGE = /^[^/]+\/(?:annotations|structure)\/history\/(?!index\.json$)/;
+export const isHistoryPage = (path: string): boolean => HISTORY_PAGE.test(path);
+
+/**
+ * Does the update take text off the site that a person may believe is gone everywhere? The listing tells it when a
+ * history page is not in the new tree. A page that only changed can have lost its earlier versions, or can be a new
+ * wording of a note. Then the site's own `archie.json`, some 150 bytes, says if it had earlier versions at all.
+ * `shas`: at least the history pages of the new tree. When that file cannot be read, the answer is yes.
+ */
+async function takesHistoryAway(api: string, headers: Record<string, string>, remote: RemoteTreeIndex, shas: Record<string, string>): Promise<boolean> {
+  const pages = Object.keys(remote.blobs).filter(isHistoryPage);
+  if (pages.some((path) => !(path in shas))) return true;
+  const marker = remote.blobs["archie.json"];
+  if (remote.truncated ? marker === undefined : !pages.some((path) => remote.blobs[path] !== shas[path])) return false;
+  if (marker === undefined) return true;
+  try {
+    const { content } = await ghJson<{ content: string }>(`${api}/git/blobs/${marker}`, { headers }, "archie.json");
+    return (JSON.parse(atob(content.replace(/\s/g, ""))) as Partial<ArchieMarker>).history !== "present";
+  } catch (err) {
+    console.warn("[publish] couldn't read what the last publish held", err);
+    return true;
+  }
+}
+
+/** {@link takesHistoryAway} for a push that does not go through {@link publishToGitHub}. Ask before the push.
+ *  `history`: the history pages of the new tree. It never throws: when the listing fails, nobody knows, so it is false. */
+export async function updateTakesHistoryAway(target: GitHubTarget, history: Record<string, FileContent>): Promise<boolean> {
+  const api = `https://api.github.com/repos/${target.owner}/${target.repo}`;
+  const headers = ghHeaders(target.token);
+  try {
+    const res = await fetch(`${api}/git/trees/${encodeURIComponent(target.branch ?? "gh-pages")}?recursive=1`, { headers, cache: "no-store" });
+    if (res.status === 404 || res.status === 409) return false; // nothing is there yet
+    if (!res.ok) throw await ghError(res, "remote tree");
+    const { tree, truncated } = await res.json() as { tree: { path: string; type: string; sha: string }[]; truncated?: boolean };
+    const blobs = Object.fromEntries(tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha]));
+    return await takesHistoryAway(api, headers, { blobs, truncated: truncated === true }, await localBlobShas(history));
+  } catch (err) {
+    console.warn("[publish] couldn't look at what the site held before", err);
+    return false;
+  }
+}
+
 /** Something at the top of the published branch that the next publish takes away. */
 export interface RemovedEntry { name: string; folder: boolean }
 
@@ -308,6 +354,7 @@ export async function publishToGitHub(
   const localShas = await localBlobShas(files);
   const remote = baseCommitSha ? await readRemoteTree(api, headers, baseCommitSha) : EMPTY_REMOTE_TREE;
   const plan = planPush(localShas, remote);
+  const historyGone = await takesHistoryAway(api, headers, remote, localShas);
   const reference = new Set(plan.toReference);
 
   // 3. binary entries GitHub lacks upload as blobs (git-trees `content` is UTF-8 only); changed text
@@ -342,7 +389,7 @@ export async function publishToGitHub(
   //    (missing Pages scope, org policy, private-repo entitlement) must NOT fail the publish — report it.
   onProgress?.({ phase: "enabling-pages" });
   const pagesEnabled = await enablePages(api, headers, branch);
-  return { commitUrl: commit.html_url, pagesUrl: pagesUrlFor(target.owner, target.repo), pagesEnabled };
+  return { commitUrl: commit.html_url, pagesUrl: pagesUrlFor(target.owner, target.repo), pagesEnabled, ...(historyGone ? { historyGone } : {}) };
 }
 
 /**

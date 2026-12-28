@@ -17,7 +17,7 @@
 // throws a typed `push` error early. The Tauri path/fs/core modules are lazy dynamic imports (like
 // tauri-fs.ts) so they never load in the browser bundle.
 
-import { assertGitHubAcceptsSize, assertSafeSegment, ensureRepo, enablePagesFor, mapLimit, pagesUrlFor, GitHubPublishError, PUBLISH_CONCURRENCY, type FsDirectory, type FsFile, type Filesystem } from "@render/core";
+import { assertGitHubAcceptsSize, assertSafeSegment, ensureRepo, enablePagesFor, isHistoryPage, mapLimit, pagesUrlFor, updateTakesHistoryAway, GitHubPublishError, PUBLISH_CONCURRENCY, type FsDirectory, type FsFile, type Filesystem } from "@render/core";
 import { isTauri } from "../tauri-fs.js";
 import { rememberTarget } from "./remembered.js";
 import type { DeploySession, DeployTarget, DeployProgress, DeployError, DeviceStart, DevicePollResult } from "./types.js";
@@ -34,8 +34,9 @@ export interface DeploySource {
 }
 
 /** A landed deploy. `manualPagesNeeded` is set (never thrown) when the commit pushed but GitHub Pages
- *  could not be auto-enabled — the author flips it on themselves (drives the `manual-pages` state). */
-export type DeployResult = { url: string; commitSha: string; manualPagesNeeded?: boolean };
+ *  could not be auto-enabled — the author flips it on themselves (drives the `manual-pages` state).
+ *  `historyGone`: see `GitHubPublishResult`. */
+export type DeployResult = { url: string; commitSha: string; manualPagesNeeded?: boolean; historyGone?: true };
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set<DeployError["kind"]>([
   "expired", "denied", "device-flow-disabled", "network", "push", "gh",
@@ -209,7 +210,11 @@ export function createDeployFlows(source: DeploySource) {
       return await withStagedSite(files, async (dir) => {
         // 2. creating-repo — create the repo if absent; 'exists' (422) is fine, we push into it.
         onProgress({ phase: "creating-repo" });
-        await ensureRepo(target.owner, target.repo, session.token);
+        const repo = await ensureRepo(target.owner, target.repo, session.token);
+        // Before the push, because the branch has the new site after it.
+        const history = files.filter(({ path }) => isHistoryPage(path));
+        const historyGone = repo === "exists" && await updateTakesHistoryAway({ ...target, token: session.token },
+          Object.fromEntries(await Promise.all(history.map(async ({ path, file }) => [path, { text: new TextDecoder().decode(await file.readable()) }] as const))));
 
         // 3. pushing — one pack replaces gh-pages (Q-13).
         onProgress({ phase: "pushing" });
@@ -220,7 +225,7 @@ export function createDeployFlows(source: DeploySource) {
         const pagesEnabled = await enablePagesFor(target.owner, target.repo, session.token, target.branch);
 
         rememberTarget(id, target, url);
-        return pagesEnabled ? { url, commitSha } : { url, commitSha, manualPagesNeeded: true };
+        return { url, commitSha, ...(pagesEnabled ? {} : { manualPagesNeeded: true }), ...(historyGone ? { historyGone } : {}) };
       });
     } catch (e) {
       throw toDeployError(e);

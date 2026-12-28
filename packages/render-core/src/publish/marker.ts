@@ -22,6 +22,9 @@ export interface ArchieMarker {
    *  from generation A next to another from B, and invalidates its session cache when it changes.
    *  Optional: the constant `ARCHIE_LIBRARY_MARKER` omits it; `publishLibrary` fills it per publish. */
   generation?: string;
+  /** The copy holds only the present version of each note (ADR-0028). Absent: it holds the earlier versions too, or an
+   *  Archie from before that decision wrote it. The next publish to GitHub reads this. */
+  history?: "present";
 }
 
 /** The marker publishLibrary stamps into every published tree (the current-schema constant). */

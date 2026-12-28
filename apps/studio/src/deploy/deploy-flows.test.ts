@@ -172,6 +172,18 @@ describe("deployToPages — orchestration", () => {
     expect(result.commitSha).toBe("deadbeef");
   });
 
+  it("says that GitHub still has the notes that this update took off the site, and looks before the push", async () => {
+    const order: string[] = [];
+    stubFetch([{ method: "POST", match: "/user/repos", status: 422 }, { match: "/git/trees/gh-pages?recursive=1", status: 200, json: { tree: [{ path: "a/annotations/history/n1.json", type: "blob", sha: "x" }] } }, ...pagesFresh]);
+    const mocked = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => { order.push(String(url).includes("/git/trees/") ? "look" : "other"); return mocked(url, init); });
+    invoke.mockImplementationOnce(async () => { order.push("push"); return { commitSha: "deadbeef" }; });
+    const result = await (await makeFlows()).deployToPages(session, target, () => {});
+    expect(result).toEqual({ url: "https://alice.github.io/my-exhibit/", commitSha: "deadbeef", historyGone: true });
+    expect(order.indexOf("look")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("look")).toBeLessThan(order.indexOf("push"));
+  });
+
   it("sets manualPagesNeeded when Pages could not be enabled (never throws for that)", async () => {
     // Pages already serves a DIFFERENT branch (main) → enablePagesFor returns false, commit still landed.
     stubFetch([repoCreated, { method: "GET", match: "/pages", status: 200, json: { source: { branch: "main" } } }]);

@@ -99,6 +99,7 @@ test("a first publish explains its three steps, and the next one needs only a to
   await expect(upload).toBeVisible();
   github.release();
   await expect(dialog.getByRole("heading", { name: "Published to GitHub Pages." })).toBeVisible({ timeout: 60_000 });
+  await expect(dialog.locator("[data-history-gone]")).toHaveCount(0); // a first publish took nothing away
   expect(github.pushed.join()).toContain(`${SITE}family-letters/manifest.json`);
   await dialog.getByText("The address says “404”").click();
   await expect(dialog.getByRole("link", { name: "the Pages settings on GitHub" })).toHaveAttribute("href", "https://github.com/e2e-tester/rosettes/settings/pages");
@@ -206,4 +207,24 @@ test("a copy of a library with no name of its own is named after its only exhibi
   const dialog = page.getByRole("dialog", { name: "Publish" });
   await dialog.locator('[data-export="zip"]').click();
   await expect(dialog.getByLabel(/^File name/)).toHaveValue("family-letters");
+});
+
+test("an update that takes a deleted note off the site says that GitHub's history still has it", async ({ page }) => {
+  await fakeGitHub(page).then((github) => github.release());
+  const answer = (part: string, json: object) => page.route((url) => url.href.includes(`api.github.com/repos/e2e-tester/rosettes/${part}`),
+    (route) => (route.request().method() === "GET" ? route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, json }) : route.fallback()));
+  const wasThere = [{ path: "family-letters", type: "tree", sha: "t" }, { path: "family-letters/annotations/history/01OLD.json", type: "blob", sha: "b" }];
+  await answer("git/ref/heads/", { object: { sha: "tip" } });
+  await answer("git/commits/", { tree: { sha: "old" } });
+  await answer("git/trees/", { truncated: false, tree: wasThere });
+  await ownExhibit(page);
+  await toGitHub(page);
+  const dialog = page.getByRole("dialog", { name: "Publish" });
+  await dialog.getByLabel("Address of the repository").fill("https://github.com/e2e-tester/rosettes");
+  await dialog.getByLabel("Access token").fill("not-a-real-token");
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  const notice = dialog.locator("[data-history-gone]");
+  await expect(notice).toContainText("Earlier versions and deleted notes are gone from your site. They are still in the repository's history on GitHub, where anyone can read them if the repository is public.", { timeout: 60_000 });
+  await expect(notice.getByRole("link", { name: "How to remove them" })).toHaveAttribute("href", /^https:\/\/docs\.github\.com\/.*removing-sensitive-data-from-a-repository$/);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });

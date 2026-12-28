@@ -367,6 +367,17 @@ for (const door of ["openProjectFolder", "openRecent"] as const) {
   });
 }
 
+it("a website that is opened is not bound to its folder: a save there would put earlier versions online", async () => {
+  const fs = new MemoryFilesystem();
+  await publishLibrary(fs, { id: asLibraryId("lib"), title: "L", exhibits: [] }, () => [], { presentOnly: true, getViewerBundle: async () => new Map([["archie-viewer.js", "x"]]) });
+  h.disk.site = fs;
+  const pc: ReturnType<typeof computer> = computer({ replaceProjectFrom: async () => { pc.store.closeProject(); return { missing: [] }; } });
+  h.picked = "site";
+  await pc.store.openProjectFolder();
+  expect(tell).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/copy of the website in “.*do not go to that folder/s));
+  expect(pc.store.binding).toEqual({ kind: "unbound" });
+});
+
 it("a library that opened with gaps is not bound to its folder, so that no save takes the good copy", async () => {
   await libraryFolder("other", ["x"]);
   const pc: ReturnType<typeof computer> = computer({ replaceProjectFrom: async () => { pc.store.closeProject(); return { missing: ["x/assets/a.png", "x/assets/b.png"] }; } });

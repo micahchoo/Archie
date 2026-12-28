@@ -25,6 +25,9 @@ export interface StaticPageOptions {
   baseUrl: string;
   /** The interactive Viewer's base URL (the canonical instance). Absent = no outbound links. */
   viewerBase?: string;
+  /** `viewerBase` is the reader that this tree carries, so it surely shows this library. It is then the first and
+   *  largest link of each page, and the text pages are the second one. */
+  ownReader?: true;
   /** Markdown → SAFE html. Default escapes everything (entity-encoded, paragraph breaks only). */
   renderBody?: (md: string) => string;
   /** The artifact's true publish time (ISO 8601). Threaded into JSON-LD `datePublished`/`dateModified`
@@ -117,7 +120,7 @@ export const escapeBody = (md: string): string =>
 // One shared, deliberately minimal chrome: readable column, no script, the visitor's own font. The colours are those of
 // tokens.css. Each one is above 4.5:1 on the ground (#FBFAF6) and on the tint of a note (#F1F2EC), the darker of the two;
 // `node scripts/a11y-check.mjs` is the gate.
-const STYLE = `body{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#17261B;background:#FBFAF6}h1,h2{line-height:1.2}article{margin:1.5rem 0;padding:0.75rem 1rem;border-left:3px solid #2D754C;background:#F1F2EC}article .reading{font-size:0.875rem;color:#7A5A1E}article .tags,footer,.credit{color:#4B574E;font-size:0.9rem}a{color:#2D754C}dl.meta{margin:0.75rem 0;font-size:0.9rem}dl.meta dt{font-size:0.8125rem;color:#4B574E}dl.meta dd{margin:0 0 0.5rem}details.versions{margin-top:0.5rem;font-size:0.85rem;color:#4B574E}details.versions summary{cursor:pointer}details.versions ol{margin:0.35rem 0 0;padding-left:1.25rem}details.cite{margin:1.5rem 0;font-size:0.9rem}details.cite summary{cursor:pointer}details.cite pre{white-space:pre-wrap;word-break:break-word;margin:0}`;
+const STYLE = `body{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#17261B;background:#FBFAF6}h1,h2{line-height:1.2}article{margin:1.5rem 0;padding:0.75rem 1rem;border-left:3px solid #2D754C;background:#F1F2EC}article .reading{font-size:0.875rem;color:#7A5A1E}article .tags,footer,.credit{color:#4B574E;font-size:0.9rem}a{color:#2D754C}dl.meta{margin:0.75rem 0;font-size:0.9rem}dl.meta dt{font-size:0.8125rem;color:#4B574E}dl.meta dd{margin:0 0 0.5rem}.open{font-size:1.5rem;margin:1.25rem 0}.open a{display:inline-block;padding:0.6rem 1.25rem;border-radius:6px;background:#2D754C;color:#FBFAF6;text-decoration:none}.text{font-size:0.875rem}details.versions{margin-top:0.5rem;font-size:0.85rem;color:#4B574E}details.versions summary{cursor:pointer}details.versions ol{margin:0.35rem 0 0;padding-left:1.25rem}details.cite{margin:1.5rem 0;font-size:0.9rem}details.cite summary{cursor:pointer}details.cite pre{white-space:pre-wrap;word-break:break-word;margin:0}`;
 
 /** The SEO head tags (Q-8): Open Graph + Twitter card + canonical + JSON-LD. Rendered only when a
  *  page supplies `meta`; the bare shell (no meta) keeps the minimal charset/viewport/title head. */
@@ -189,7 +192,10 @@ function rightsHtml(fields: RightsFields | undefined): string {
   return parts.join("\n");
 }
 
-function pageShell(title: string, body: string, meta?: PageMeta): string {
+const PUBLISHED_WITH = "Published with Archie";
+const TEXT_PAGE_FOOTER = `${PUBLISHED_WITH} — this page is the exhibit&#8217;s archival text; annotations and deep zoom live in the interactive viewer.`;
+
+function pageShell(title: string, body: string, meta?: PageMeta, footer = TEXT_PAGE_FOOTER): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -200,7 +206,7 @@ ${meta ? metaTags(meta) + "\n" : ""}<style>${STYLE}</style>
 </head>
 <body>
 ${body}
-<footer>Published with Archie — this page is the exhibit&#8217;s archival text; annotations and deep zoom live in the interactive viewer.</footer>
+<footer>${footer}</footer>
 </body>
 </html>
 `;
@@ -402,13 +408,18 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
   const library: Library = { ...full, exhibits: listedExhibits(full) }; // the cover image too, not only the list
   const parts: string[] = [];
   parts.push(`<h1>${esc(library.title ?? "Library")}</h1>`);
+  if (opts.ownReader) parts.push(`<p class="open"><a href="${esc(opts.viewerBase!)}">Look at the exhibits</a></p>`);
   if (library.summary) parts.push(`<p>${esc(library.summary)}</p>`);
   const libRights = rightsHtml(library);
   if (libRights) parts.push(libRights);
-  if (opts.viewerBase) parts.push(`<p><a href="${esc(opts.viewerBase)}">Open the interactive viewer</a></p>`);
+  if (opts.viewerBase && !opts.ownReader) parts.push(`<p><a href="${esc(opts.viewerBase)}">Open the interactive viewer</a></p>`);
   parts.push("<ul>");
   for (const e of library.exhibits) {
-    parts.push(`<li><a href="${esc(e.slug)}/index.html">${esc(e.title)}</a>${e.summary ? ` — ${esc(e.summary)}` : ""}</li>`);
+    const page = `${esc(e.slug)}/index.html`;
+    const summary = e.summary ? ` — ${esc(e.summary)}` : "";
+    parts.push(opts.ownReader
+      ? `<li><a href="${esc(opts.viewerBase!)}#/${esc(e.slug)}">${esc(e.title)}</a>${summary} <a class="text" href="${page}" aria-label="Text only: ${esc(e.title)}">Text only</a></li>`
+      : `<li><a href="${page}">${esc(e.title)}</a>${summary}</li>`);
   }
   parts.push("</ul>");
 
@@ -439,7 +450,7 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
     jsonLd,
     csl,
   };
-  return pageShell(title, parts.join("\n"), meta);
+  return pageShell(title, parts.join("\n"), meta, `${PUBLISHED_WITH}.`);
 }
 
 
@@ -532,12 +543,17 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   };
 
   const parts: string[] = [];
-  parts.push(`<p><a href="../index.html">← Library</a></p>`);
+  const back = `<p><a href="../index.html">← Library</a></p>`;
+  if (!opts.ownReader) parts.push(back);
   parts.push(`<h1>${esc(exhibit.title)}</h1>`);
+  if (opts.ownReader) {
+    parts.push(`<p class="open"><a href="${esc(opts.viewerBase!)}#/${esc(exhibit.slug)}">Open the full exhibit</a></p>`);
+    parts.push(`<p>This page has only the text of the exhibit.</p>`, back);
+  }
   if (exhibit.summary) parts.push(`<p>${esc(exhibit.summary)}</p>`);
   const exRights = rightsHtml(exhibit);
   if (exRights) parts.push(exRights);
-  if (opts.viewerBase) parts.push(`<p><a href="${esc(opts.viewerBase)}#/${esc(exhibit.slug)}">Open this exhibit in the interactive viewer</a></p>`);
+  if (opts.viewerBase && !opts.ownReader) parts.push(`<p><a href="${esc(opts.viewerBase)}#/${esc(exhibit.slug)}">Open this exhibit in the interactive viewer</a></p>`);
 
   // Sections lead, before the per-object notes (V110): in a narrative exhibit the spine IS the reading, and the
   // notes are what it cites. Each carries a deep link on the section rung of the cite ladder (ADR-0021)

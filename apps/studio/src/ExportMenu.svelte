@@ -13,6 +13,7 @@
   //
   // This component only chooses; publish-flows does the work (downloadProjectZip / exportSelfContained /
   // writeToFolder / depositBag).
+  import { DEPOSIT_HOLDS } from "./export-surface.js";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import { humanBytes } from "./archive-probe.js";
@@ -44,7 +45,7 @@
     /** What the library weighs, for the facts on each row. Null ⇒ facts are simply not shown; a row
      *  never invents a number. */
     probe?: ArchiveProbe | null;
-    /** The quality that the working copy is made at. */
+    /** The quality of the copies to read. The working copy has no choice: it is always full quality. */
     tier?: QualityTier;
     /** Whether this browser can write to a folder at all (folder-backend's `folderSinkSupported`). */
     canFolder?: boolean;
@@ -78,8 +79,8 @@
    * The folder row IS greyed, and that is not the same call: `canFolder` is a capability
    * (`folderSinkSupported()`), not an estimate. It cannot be wrong about itself.
    */
-  /** The working copy at the chosen quality: `zipBytes`, because a zip has no tiles and a website does. */
-  const totalBytes = $derived(probe?.tiers?.[tier]?.zipBytes ?? null);
+  /** The working copy, at full quality: `zipBytes`, because a zip has no tiles and a website does. */
+  const totalBytes = $derived(probe?.tiers?.archival?.zipBytes ?? null);
 </script>
 
 <header>
@@ -97,11 +98,6 @@
         <span class="x-desc">They double-click it, and it opens in their browser. They need no internet, no account and no Archie, and they can't change your library. Search finds the notes of one exhibit at a time. For a library of up to about {SINGLE_FILE_CAP_MB} MB.</span>
       </button>
     {/if}
-    <button type="button" class="x-btn" data-export="zip" onclick={onzip}>
-      <span class="x-title">To work on with you: a working copy, one <code>.archie.zip</code> file</span>
-      <span class="x-desc">They open it in Archie, add notes, and send it back. Their copy then takes the place of your library, so do not change yours in the meantime. You choose if your original photos go in.</span>
-      {#if totalBytes !== null}<span class="x-facts">about {humanBytes(totalBytes)}</span>{/if}
-    </button>
     <button type="button" class="x-btn" class:unavailable={!canFolder} data-export="folder-viewer"
       data-available={canFolder} disabled={!canFolder} onclick={onfolderviewer}>
       <span class="x-title">To put online themselves: a folder with the reader built in</span>
@@ -111,6 +107,11 @@
       {/if}
     </button>
     {#if probe && onselecttier}<QualityChoice {probe} {tier} {onselecttier} />{/if}
+    <button type="button" class="x-btn" data-export="zip" onclick={onzip}>
+      <span class="x-title">To work on with you: a working copy, one <code>.archie.zip</code> file</span>
+      <span class="x-desc">They open it in Archie, add notes, and send it back. Their copy then takes the place of your library, so do not change yours in the meantime. It is at full quality, and it holds earlier versions and deleted notes too.</span>
+      {#if totalBytes !== null}<span class="x-facts">about {humanBytes(totalBytes)}</span>{/if}
+    </button>
   </div>
 {/if}
 
@@ -126,7 +127,7 @@
     {#if ondeposit}
       <button type="button" class="x-btn" data-export="deposit" disabled={depositing} onclick={ondeposit}>
         <span class="x-title">{depositing ? "Building the deposit copy…" : "A deposit copy for an archive"}</span>
-        <span class="x-desc">For a library or an archive that keeps your work for many years. Each file has a checksum, a number that shows later that the file did not change. The layout is BagIt, which many archives ask for.</span>
+        <span class="x-desc">For a library or an archive that keeps your work for many years. Each file has a checksum, a number that shows later that the file did not change. The layout is BagIt, which many archives ask for. {DEPOSIT_HOLDS}</span>
       </button>
     {/if}
   </div>

@@ -11,7 +11,7 @@ import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFold
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
-import { newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
+import { isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
 export type LoadedLibrary = Awaited<ReturnType<typeof import("./library-tree.js").loadLibrary>>;
@@ -285,6 +285,11 @@ export function createBindingStore(deps: BindingDeps) {
     }
     catch (e) { replaceFailed(fb.name, e); return; }
     if (missing.length > 0) { openedWithGaps(fb.name, missing.length); return; }
+    if (await isWebsite(fb.fs)) {
+      // A save writes earlier versions and deleted notes, and this folder is what goes online.
+      deps.tell(`Opened a copy of the website in “${fb.name}”. Your changes do not go to that folder. Save your library in another folder, then publish the website again.`);
+      return;
+    }
     bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
     mirror.marker = marker;
     settle(edited, token ?? undefined);

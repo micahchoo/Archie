@@ -76,12 +76,12 @@ test("Save keeps the full-size images after Publish moved itself to Web quality"
   expect((await writtenImages(page)).filter((p) => p.endsWith(".webp"))).toEqual([]);
 });
 
-test("the size of a working copy is the size at the chosen quality", async ({ page }) => {
+test("a working copy says its size at full quality, whatever quality is chosen", async ({ page }) => {
   await openLocalArticle(page);
   const dialog = await openPublishAtWebQuality(page);
   await toCopies(dialog);
-  // Each image says that it is 150 MB. At full quality the row counts that, and at Web quality it does not.
-  await expect(dialog.locator('[data-export="zip"] .x-facts')).toHaveText(/^about (\d{1,2} MB|\d+ KB)$/);
+  // Each image says that it is 150 MB. At full quality the row counts that.
+  await expect(dialog.locator('[data-export="zip"] .x-facts')).toHaveText(/^about (\d{3} MB|\d+(\.\d+)? GB)$/);
 });
 
 test("a preview converts a video once for the publish after it, and its poster goes out as a picture", async ({ page }) => {

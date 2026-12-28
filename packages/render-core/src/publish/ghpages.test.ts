@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { buildGitTree, publishToGitHub, pagesUrlFor, whatPublishRemoves, ensureRepo, enablePagesFor, GitHubPublishError, SiteChangedError } from "./ghpages.js";
+import { buildGitTree, publishToGitHub, updateTakesHistoryAway, pagesUrlFor, whatPublishRemoves, ensureRepo, enablePagesFor, GitHubPublishError, SiteChangedError } from "./ghpages.js";
 import { collectFiles, type FileContent } from "./snapshot.js";
 import { localBlobShas } from "./push-delta.js";
 import { publishLibrary, SITE_ENTRIES } from "./site.js";
@@ -291,6 +291,52 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
     // does not exist" — a wrong delete list would fail the publish outright.)
     const body = JSON.parse(String(calls().find(([u, i]) => String(u).endsWith("/git/trees") && i?.method === "POST")![1]!.body));
     expect("base_tree" in body).toBe(false);
+  });
+
+  describe("says that GitHub still has what this update took off the site", () => {
+    const page = "a/annotations/history/n1.json";
+    const now = { ...files, [page]: { text: '{"items":["v2"]}' }, "a/annotations/history/index.json": { text: "{}" } };
+    const marker = (json: object): Route => ({ method: "GET", match: "/git/blobs/marker", json: { content: Buffer.from(JSON.stringify(json)).toString("base64") } });
+    const old = marker({ format: "archie-library" }), today = marker({ format: "archie-library", history: "present" });
+    const asked = () => calls().filter(([u]) => String(u).includes("/git/blobs/marker")).length;
+    // Both ways to GitHub: the browser's own push, and the question that the desktop asks before its push.
+    const both = async (over: Record<string, string>, more: Route[] = [], opts = {}) => {
+      const remote = { ...(await localBlobShas(now)), "archie.json": "marker", ...over };
+      stub([...more, { method: "GET", match: "/git/trees/gh-pages?recursive=1", json: { truncated: false, tree: Object.entries(remote).map(([path, sha]) => ({ path, type: "blob", sha })) } }, ...withExistingBranch(remote, opts)]);
+      const pushed = (await publishToGitHub({ ...now }, target)).historyGone === true;
+      if (!("truncated" in opts)) expect(await updateTakesHistoryAway(target, { [page]: now[page]! })).toBe(pushed);
+      return pushed;
+    };
+
+    it.each([
+      ["the page of a deleted note", { "a/annotations/history/n2.json": "x" }, today],
+      ["the history of the sections", { "a/structure/history/s1.json": "x" }, today],
+      ["the history of a deleted exhibit", { "gone/annotations/history/n9.json": "x" }, today],
+    ] as const)("%s is not in the new site: yes, without a request for it", async (_, over, route) => {
+      expect(await both(over, [route])).toBe(true);
+      expect(asked()).toBe(0);
+    });
+    it("a page changed, and an older Archie made the site: yes, once", async () => {
+      expect(await both({ [page]: "with-all-versions" }, [old])).toBe(true);
+      expect(await both({ [page]: "one-version-of-other-words" }, [today])).toBe(false);
+    });
+    it("nothing in the history changed: no, and nothing is asked", async () => {
+      expect(await both({ "a/manifest.json": "x", "a/annotations/history/index.json": "x" }, [old])).toBe(false);
+      expect(asked()).toBe(0);
+    });
+    it("the last site cannot be read: yes, because it may be so", async () => {
+      expect(await both({ [page]: "x" }, [{ method: "GET", match: "/git/blobs/marker", status: 500, json: {} }])).toBe(true);
+    });
+    it("a list that GitHub cut: the site itself tells", async () => {
+      expect(await both({}, [old], { truncated: true })).toBe(true);
+      expect(await both({}, [today], { truncated: true })).toBe(false);
+    });
+    it("a first publish, or a list that does not come: no, and the desktop's push goes on", async () => {
+      for (const status of [404, 500]) {
+        stub([{ method: "GET", match: "/git/trees/gh-pages", status, json: {} }]);
+        expect(await updateTakesHistoryAway(target, {})).toBe(false);
+      }
+    });
   });
 
   it("a TRUNCATED remote listing re-uploads everything — it must never skip", async () => {
