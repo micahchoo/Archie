@@ -93,11 +93,11 @@
     width: 100%;
     box-sizing: border-box;
     font-family: var(--font-ui);
-    font-size: 0.9rem;
+    font-size: var(--text-ui-sm);
     padding: var(--space-2) var(--space-3);
     background: var(--surface-canvas-raised);
     color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-canvas);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
     transition: border-color 160ms ease, box-shadow 160ms ease;
     cursor: pointer;
@@ -111,7 +111,7 @@
     width: 100%;
     border-collapse: collapse;
     font-family: var(--font-ui);
-    font-size: 0.8rem;
+    font-size: var(--text-ui-xs);
   }
   th,
   td {
@@ -122,8 +122,6 @@
   }
   thead th {
     font-size: var(--text-ui-xs, 0.7rem);
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
     color: var(--ink-canvas-muted);
     font-weight: 500;
   }

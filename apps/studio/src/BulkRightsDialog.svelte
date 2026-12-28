@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
  * @composes bulk-rights
@@ -87,7 +89,7 @@
 >
   <div class="head">
     <h2 id="bulk-rights-title">Rights — {count} {noun}</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
+    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
   </div>
   <p class="lede">
     Set the license and credit for the selected {noun} at once. Anything you leave unchecked keeps each
@@ -156,7 +158,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-ui-sm);
     font-weight: 600;
-    letter-spacing: 0.02em;
     color: var(--ink-canvas-primary);
     cursor: pointer;
   }
@@ -172,12 +173,12 @@
   textarea {
     width: 100%;
     box-sizing: border-box;
-    font-family: var(--font-body);
-    font-size: 0.95rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-note);
     padding: var(--space-2) var(--space-3);
     background: var(--surface-canvas-raised);
     color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-canvas);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
     transition: border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
   }

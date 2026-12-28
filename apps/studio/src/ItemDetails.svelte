@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface drawer
  * @composes PropsDrawer, DetailsEditor
@@ -55,9 +57,9 @@
       {#if thumb}{#key thumb}<img src={thumb} alt="" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/key}{/if}
       {#if ids.length > 1 && at >= 0}
         <div class="steps">
-          <button type="button" onclick={() => void step(-1)} disabled={at === 0} aria-label="Previous item" title="Previous item">‹</button>
+          <button type="button" onclick={() => void step(-1)} disabled={at === 0} aria-label="Previous item" title="Previous item"><Icon of={icon.chevronLeft} /></button>
           <span role="status">{at + 1} of {ids.length}</span>
-          <button type="button" onclick={() => void step(1)} disabled={at === ids.length - 1} aria-label="Next item" title="Next item (Enter in the title)">›</button>
+          <button type="button" onclick={() => void step(1)} disabled={at === ids.length - 1} aria-label="Next item" title="Next item (Enter in the title)"><Icon of={icon.chevronRight} /></button>
         </div>
       {/if}
     </div>

@@ -127,7 +127,7 @@
   .swatch.on { box-shadow: 0 0 0 2px var(--ink-paper-primary); }
   input, textarea {
     width: 100%; box-sizing: border-box;
-    font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; padding: var(--space-1) var(--space-3);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; padding: var(--space-1) var(--space-3);
     background: var(--surface-paper-card); color: var(--ink-paper-primary);
     border: 1px solid var(--border-canvas); border-radius: var(--radius-sm);
   }
@@ -135,15 +135,14 @@
   input:focus, textarea:focus { outline: none; border-color: var(--accent-2); }
   .remove { align-self: flex-start; background: none; border: none; cursor: pointer; padding: var(--space-1) 0; min-height: 24px; color: var(--ink-paper-secondary); font-family: var(--font-ui); font-size: var(--text-ui-sm); text-decoration: underline; text-underline-offset: 0.18em; }
   .remove:hover { color: var(--semantic-error); }
-  .removed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-canvas); font-family: var(--font-body); font-size: 0.9rem; color: var(--ink-paper-primary); }
+  .removed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary); }
   .removed p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .removed button { flex: none; padding: var(--space-1) var(--space-4); }
   .add { display: flex; align-items: flex-end; gap: var(--space-2); padding-top: var(--space-4); }
   .add button {
-    font-family: var(--font-ui); font-size: 0.8125rem; font-weight: 500; letter-spacing: 0.08em;
+    font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500;
     padding: var(--space-1) var(--space-4); min-height: 2.25rem; cursor: pointer;
-    background: var(--accent); color: var(--ink-on-accent); border: none; border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-signal-glow); transition: box-shadow 160ms ease, background 160ms ease;
+    background: var(--accent); color: var(--ink-on-accent); border: none; border-radius: var(--radius-sm); transition: box-shadow 160ms ease, background 160ms ease;
   }
   .add button:hover:not(:disabled) { background: var(--accent-hover); }
   .add button:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); box-shadow: none; cursor: default; }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {drawer}
  * @composes {RightsEditor via children slot, modality helper}
@@ -21,14 +23,14 @@
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
     <header>
       <h2>{title}</h2>
-      <button class="x" onclick={onclose} aria-label="Close">×</button>
+      <button class="x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
     </header>
     <div class="body">{@render children()}</div>
   </div>
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(59, 49, 56, 0.42); backdrop-filter: blur(2px); }
+  .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(59, 49, 56, 0.42); }
   .drawer {
     position: fixed; z-index: 41; top: 0; right: 0; height: 100vh; width: min(380px, 92vw);
     display: flex; flex-direction: column;
@@ -42,13 +44,12 @@
     padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border-canvas);
   }
   .drawer > header h2 {
-    margin: 0; font-family: var(--font-display), serif; font-size: 1.25rem; font-weight: 400;
-    letter-spacing: 0; color: var(--ink-paper-primary);
+    margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.25rem; font-weight: 400; color: var(--ink-paper-primary);
   }
   .x {
     border: none; background: transparent; cursor: pointer; font-size: 1.3rem; line-height: 1;
     color: var(--ink-paper-secondary); padding: 0 var(--space-1); border-radius: var(--radius-sm);
-    font-family: var(--font-body), sans-serif; transition: color 0.18s ease;
+    font-family: var(--font-ui); transition: color 0.18s ease;
   }
   .x:hover { color: var(--accent); }
   .body { padding: var(--space-5); overflow-y: auto; }
