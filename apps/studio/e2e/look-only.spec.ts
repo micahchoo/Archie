@@ -71,6 +71,19 @@ async function lookAndLeave(page: Page, [first, second]: [string, string]): Prom
   await expect(page.locator("button.card").first()).toBeVisible();
 }
 
+/** Preview the library, and close the preview. */
+async function preview(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Preview" });
+  await expect(dialog.locator("archie-viewer .grid li").first()).toBeVisible({ timeout: 40_000 });
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+const folderText = (page: Page, folder: string, file: string) => page.evaluate(async ([folder, file]) => {
+  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("picked-folder");
+  return (await (await (await root.getDirectoryHandle(folder!)).getFileHandle(file!)).getFile()).text();
+}, [folder, file]);
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("archie.displayName.v1", "Tester");
@@ -91,7 +104,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("looking at exhibits leaves a linked folder alone, and an edit made just before leaving reaches it", async ({ page }) => {
+test("looking at exhibits and at a preview leaves a linked folder alone, and an edit made just before reaches it", async ({ page }) => {
   await page.addInitScript(() => {
     (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("picked-folder", { create: true });
   });
@@ -109,20 +122,24 @@ test("looking at exhibits leaves a linked folder alone, and an edit made just be
   await expect(state(page)).toHaveText(/Saved · folder/);
   expect(await count(page)).toEqual({ files: 0, behind: 0 });
 
+  await preview(page);
+  expect(await count(page)).toEqual({ files: 0, behind: 0 });
+  await page.locator(`[data-exhibit="${slugs[1]}"]`).locator("xpath=..").locator(".edit-meta").click();
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Named just before a preview");
+  await page.keyboard.press("Escape");
+  await preview(page);
+  await expect.poll(() => folderText(page, slugs[1], "manifest.json"), { timeout: 60_000 }).toContain("Named just before a preview");
+
   await page.evaluate((slug) => { location.hash = `#/${slug}`; }, slugs[0]);
   await look(page);
   await noteText(page).fill("Changed at the last moment");
   // Blur hands the text over, and the switch comes long before the autosave delay ends.
   await page.evaluate((slug) => { (document.activeElement as HTMLElement).blur(); location.hash = `#/${slug}`; }, slugs[1]);
-  await expect.poll(() => page.evaluate(async (slug) => {
-    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("picked-folder");
-    const manifest = await (await root.getDirectoryHandle(slug)).getFileHandle("manifest.json");
-    return (await manifest.getFile()).text();
-  }, slugs[0]), { timeout: 60_000 }).toContain("Changed at the last moment");
+  await expect.poll(() => folderText(page, slugs[0], "manifest.json"), { timeout: 60_000 }).toContain("Changed at the last moment");
   await expect(state(page)).toHaveText(/Saved · folder/, { timeout: 60_000 });
 });
 
-test("a library kept in a zip file stays saved while its exhibits are only looked at", async ({ page }) => {
+test("a library kept in a zip file stays saved while it is only looked at, also in a preview", async ({ page }) => {
   await page.addInitScript(() => { delete (window as any).showDirectoryPicker; delete (window as any).showSaveFilePicker; });
   const slugs = await twoExhibits(page);
   await page.keyboard.press("Control+s");
@@ -131,6 +148,7 @@ test("a library kept in a zip file stays saved while its exhibits are only looke
   await toLibrary(page);
   await startCount(page);
   await lookAndLeave(page, slugs);
+  await preview(page);
   await expect(state(page)).toHaveText(/^Saved/);
   expect(await count(page)).toEqual({ files: 0, behind: 0 });
 });
