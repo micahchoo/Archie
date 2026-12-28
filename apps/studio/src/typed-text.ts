@@ -20,14 +20,20 @@ export interface TypedText {
  *  library is read: it is not in the startup bundle). */
 export function createTypedText(page: EventTarget, drafts?: DraftDeps): TypedText {
   let kept: ReturnType<typeof keepDrafts> | undefined;
-  if (drafts) void import("./typing-keep.js").then((m) => { kept = m.keepDrafts(page, drafts); }, (e: unknown) => console.error("[typing] words in a field are not kept in this visit", e));
+  let before: { el: EventTarget; text: string } | null = null; // the field that got the focus, for the listener that is still to come
+  if (drafts) void import("./typing-keep.js").then((m) => { kept = m.keepDrafts(page, drafts, before, field); }, (e: unknown) => console.error("[typing] words in a field are not kept in this visit", e));
   let field: EventTarget | null = null; // typed in, and its text not given yet
   // Dealt with here, and nothing typed in them since. A `change` for the same text is still to come: from the
   // browser, or from an editable element that a browser blurs as it takes it off the page. The owner has the
   // text, or is gone.
   const settled = new WeakSet<EventTarget>();
   // Captured, so that this is known before the field's own handler runs, which may move the cursor itself.
-  page.addEventListener("input", (e) => { field = e.target; settled.delete(e.target!); }, true);
+  page.addEventListener("input", (e) => {
+    field = e.target; settled.delete(e.target!);
+    if (drafts && !kept) typing.words = "unkept"; // and that is all that is known until it is here
+  }, true);
+  for (const type of ["focusin", "change"]) page.addEventListener(type, (e) => { if (!kept) before = { el: e.target!, text: (e.target as HTMLInputElement).value }; }, true);
+  for (const type of ["change", "focusout"]) page.addEventListener(type, () => { if (drafts && !kept) typing.words = null; }, true);
   page.addEventListener("change", (e) => {
     if (settled.has(e.target!)) e.stopImmediatePropagation();
     else { field = null; kept?.left(e.target!); }

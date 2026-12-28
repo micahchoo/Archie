@@ -1,10 +1,21 @@
 // Listens to the fields, and keeps the words of the one in use in the file of typing-draft.svelte.ts.
 import type { ExhibitMeta, LibraryMeta } from "./store.js";
 import { hasParkedNotes } from "./parked-notes.js";
+import { safeRemove, safeSet } from "./persisted.js";
 import { mayPersist, othersFailed, saveStatus } from "./save-queue.svelte.js";
 import { held, store, typing, TYPING_QUEUE, type Live } from "./typing-draft.svelte.js";
 
 const PAUSE = 500, AT_MOST = 2000, LOOK = 250;
+
+/** What the fields held when they were left, for as long as the file can have older words of them. A page that closes
+ *  after a correction has no time to write the file (parked-notes.ts), and this storage is synchronous. But a browser writes it to the disk late, or not at all when it is full, so a killed
+ *  one can come back with an older note than the file. Each has its time, and the newer one counts. */
+export const LEFT_KEY = "archie.typed";
+export function noteLeft(): void {
+  const left = held.live.filter((d) => d.left && d.written);
+  if (left.length > 0) safeSet(LEFT_KEY, JSON.stringify(left));
+  else safeRemove(LEFT_KEY);
+}
 
 export interface DraftDeps {
   /** The exhibit whose fields are on screen, or null for an example, which keeps nothing. */
@@ -17,9 +28,14 @@ export interface DraftDeps {
 }
 type Field = HTMLElement & { value: string; type?: string };
 
-export function keepDrafts(page: EventTarget, deps: DraftDeps): { left(field: EventTarget): void; forget(): void } {
+let last = 0;
+const now = (): number => (last = Math.max(Date.now(), last + 1)); // a clock can be set back
+
+/** `focused` and `typed`: the field that had the focus, with the text it had then, and the one that was typed in, before
+ *  this module was here. */
+export function keepDrafts(page: EventTarget, deps: DraftDeps, focused: { el: EventTarget; text: string } | null, typed: EventTarget | null): { left(field: EventTarget): void; forget(): void } {
   let el: Field | null = null, draft: Live | null = null; // the field that was typed in, and its draft if it has one
-  let before: { el: Field; text: string } | null = null;
+  let before = focused as { el: Field; text: string } | null;
   let soon: ReturnType<typeof setTimeout> | undefined, look: ReturnType<typeof setInterval> | undefined;
   let latest = 0, turn = 0, composing = false;
 
@@ -36,8 +52,9 @@ export function keepDrafts(page: EventTarget, deps: DraftDeps): { left(field: Ev
     latest = 0;
     if (!el || !draft || !mayPersist()) return;
     const mine = turn;
-    draft.text = el.value;
+    draft.text = el.value; draft.at = now();
     draft.written = true;
+    noteLeft(); // no more: this text is newer than what is noted for the field
     void store().then((ok) => { if (ok && mine === turn && typing.words) typing.words = "kept"; });
   }
   /** A draft goes when the store has what came of it, and not before. */
@@ -48,7 +65,7 @@ export function keepDrafts(page: EventTarget, deps: DraftDeps): { left(field: Ev
       const changed = waits.length < held.live.length;
       held.live = waits;
       if (draft) draft.over = draft.over.slice(-1);
-      if (changed && held.inFile) void store();
+      if (changed) { noteLeft(); if (held.inFile) void store(); }
     }
     if (el?.isConnected === false) left(el); // it was taken away, and sent nothing
     if (held.live.length === 0 && !el) { clearInterval(look); look = undefined; }
@@ -56,8 +73,14 @@ export function keepDrafts(page: EventTarget, deps: DraftDeps): { left(field: Ev
   function left(field: EventTarget) {
     if (field !== el) return;
     if (draft) {
-      if (typing.words === "waiting" && !composing) keep();
+      const late = typing.words === "waiting" && !composing && mayPersist();
       draft.left = true;
+      if (!composing) { draft.text = el.value; draft.at = now(); }
+      if (late) {
+        draft.written = true;
+        queueMicrotask(() => void store()); // Svelte can be taking the field off the page, and then no state may change
+      }
+      if (mayPersist()) noteLeft();
     }
     before = { el, text: el.value }; // Save takes the text, and the author types on
     el = draft = null;
@@ -66,9 +89,9 @@ export function keepDrafts(page: EventTarget, deps: DraftDeps): { left(field: Ev
     setTimeout(() => { if (!el) typing.words = null; }); // after the owner's own handler has made the edit
   }
 
-  for (const type of ["focusin", "beforeinput"]) page.addEventListener(type, (e) => { const field = e.target as Field; if (field !== el) before = { el: field, text: field.value }; }, true);
-  page.addEventListener("input", (e) => {
-    const field = e.target as Field, exhibit = deps.exhibit();
+  for (const name of ["focusin", "beforeinput"]) page.addEventListener(name, (e) => { const field = e.target as Field; if (field !== el) before = { el: field, text: field.value }; }, true);
+  function type(field: Field) {
+    const exhibit = deps.exhibit();
     // App's own field has no mark: the name of the item in view.
     const name = field.dataset?.draft ?? (field.classList?.contains("zone-name-edit") ? `item ${deps.item()} label` : null);
     look ??= setInterval(tend, LOOK);
@@ -78,7 +101,7 @@ export function keepDrafts(page: EventTarget, deps: DraftDeps): { left(field: Ev
       const library = deps.library();
       el = field; draft = null;
       // A field that gives its text at each key has given it by now, or it was left at once, as a checkbox is.
-      setTimeout(() => { if (el === field && !draft && deps.library() === library) typing.words = "unkept"; });
+      setTimeout(() => { if (el === field && !draft) typing.words = deps.library() === library ? "unkept" : null; });
     } else if (exhibit) {
       if (el !== field || draft?.field !== name || draft.slug !== exhibit.slug) {
         const over = before?.el === field ? before.text : "";
@@ -89,9 +112,18 @@ export function keepDrafts(page: EventTarget, deps: DraftDeps): { left(field: Ev
       }
       wait();
     }
+  }
+  page.addEventListener("input", (e) => type(e.target as Field), true);
+  page.addEventListener("focusout", (e) => { // no `change` comes when the text is as it was
+    const field = e.target as Field;
+    setTimeout(() => { if (field === el && field.ownerDocument.activeElement !== field) left(field); });
   }, true);
   page.addEventListener("compositionstart", () => { composing = true; clearTimeout(soon); }, true);
   page.addEventListener("compositionend", () => { composing = false; if (draft) wait(); }, true);
+  if (typing.words === "unkept") {
+    typing.words = null;
+    if (typed && (typed as Field).ownerDocument?.activeElement === typed) type(typed as Field);
+  }
 
   return {
     /** Its owner gets the text now. */
@@ -100,6 +132,7 @@ export function keepDrafts(page: EventTarget, deps: DraftDeps): { left(field: Ev
     forget() {
       clearTimeout(soon);
       held.live = []; el = draft = null; turn++; latest = 0;
+      noteLeft();
       typing.words = null;
     },
   };

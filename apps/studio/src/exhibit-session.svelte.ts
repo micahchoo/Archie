@@ -70,9 +70,9 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
 
   /** Persist the current exhibit's log to OPFS (queued; serialized per-exhibit). Gated on a bound,
    *  non-template exhibit. Every way out of an exhibit comes through here, so with nothing new it writes
-   *  nothing and does not call the bound copy behind. It asks the revisions, not `dirty`: a save that ends
-   *  just after a new edit clears `dirty` with that edit unwritten. The folder is offered a write in any
-   *  case, because an earlier one can have failed. Clears `dirty` on success. */
+   *  nothing and does not call the bound copy behind. It asks the revisions, not `dirty`, which
+   *  no one sets for every edit. The folder is offered a write in any
+   *  case, because an earlier one can have failed. Clears `dirty` when all of it is stored. */
   async function save(currentSlug: string): Promise<void> {
     if (!annDir || deps.isTemplate(currentSlug)) return; // examples are playgrounds — notes aren't saved
     if (unstored().length > 0) {
@@ -89,7 +89,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       running -= 1;
       if (!ok) return;
     }
-    s.dirty = false;
+    s.dirty = unstored().length > 0; // an edit can come while its save runs
     deps.autosaveToFolder();
   }
   /** Debounced autosave (800ms). Touches the binding regardless; only schedules a write when bound to OPFS. */

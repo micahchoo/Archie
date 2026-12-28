@@ -53,6 +53,13 @@ async function typeInto(field: Locator, text: string): Promise<void> {
 const openNote = async (page: Page) => { await notes(page).locator(".note-opt").first().click(); return editor(page).getByRole("textbox").first(); };
 const readingField = (name: string) => async (page: Page) => { if (await page.getByRole("dialog").count() === 0) await page.getByRole("button", { name: /Manage readings/i }).click(); return page.getByRole("textbox", { name, exact: true }); };
 
+async function addReading(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Manage readings" }).or(page.getByRole("button", { name: /NEW READING/i })).first().click();
+  await page.getByRole("textbox", { name: "New reading" }).fill("Colour");
+  await page.getByRole("dialog").getByRole("button", { name: /Add/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+}
+
 test("a tab that crashes while a field is in use: the next start has the words in every kind of field", async ({ page: first, context }) => {
   let page = first;
   await openLocalArticle(page);
@@ -76,10 +83,7 @@ test("a tab that crashes while a field is in use: the next start has the words i
   await expect(passageOf(page, 1)).toHaveText("The first words, with a link"); // from the section history too, which the first start wrote
 
   await page.goto(item);
-  await page.getByRole("button", { name: "Manage readings" }).or(page.getByRole("button", { name: /NEW READING/i })).first().click();
-  await page.getByRole("textbox", { name: "New reading" }).fill("Colour");
-  await page.getByRole("dialog").getByRole("button", { name: /Add/ }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await addReading(page);
   await page.getByRole("button", { name: /Whole image/ }).click();
   await editor(page).getByRole("textbox").first().fill("A note");
   await editor(page).getByRole("button", { name: "Done" }).click();
@@ -199,10 +203,55 @@ test("the status says where the words in a field are; a word that is being compo
   await page.getByRole("tab", { name: /Metadata/ }).click();
   await page.locator(".mrow input.value").first().fill("A value"); // it is given at each key
   await expect(status(page)).not.toHaveText(/^Not saved yet/);
+  await page.getByRole("button", { name: "Add a field" }).click();
+  const search = page.getByRole("combobox", { name: "Search metadata fields" });
+  await search.pressSequentially("dat"); // no words of the library
+  await expect(search).toHaveValue("dat");
+  await expect(status(page)).toHaveText(/^Saved · folder/, { timeout: 60_000 });
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^More actions for/ }).first().click();
   await page.getByRole("menuitem", { name: /Rename field/ }).click();
   await page.getByRole("textbox", { name: "Field name" }).fill("Another");
   await expect(status(page)).toHaveText("Not saved yet");
   await page.keyboard.press("Tab");
   await expect(status(page)).toHaveText(/^Saved · folder/, { timeout: 60_000 });
+});
+
+test("a normal close after a correction says nothing; an erased letter, Escape and a missing part of Archie leave a true status", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openLocalArticle(page);
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  await editor(page).getByRole("textbox").first().fill("Start");
+  await editor(page).getByRole("button", { name: "Done" }).click();
+  const label = page.getByRole("textbox", { name: "Object label" });
+  for (const open of [openNote, async () => label]) {
+    const field = await open(page), was = await field.inputValue();
+    await typeInto(field, " wiht");
+    for (const key of ["Backspace", "Backspace", "t", "h"]) await page.keyboard.press(key);
+    await page.reload();
+    await expect(await open(page)).toHaveValue(`${was} with`);
+    await expect.poll(() => file(page)).toBeNull();
+    await expect(lost(page)).toHaveCount(0);
+  }
+
+  await typeInto(label, "a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => file(page)).toBeNull();
+  await addReading(page);
+  await (await readingField("Wall text")(page)).pressSequentially("Words");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(status(page)).toHaveText("Saved · only in this browser");
+  await expect.poll(() => file(page)).toBeNull();
+  expect(errors).toEqual([]);
+
+  await page.route(/typing-keep/, (route) => route.abort());
+  await page.reload();
+  await (await openNote(page)).press("End");
+  await page.keyboard.type("!");
+  await expect(status(page)).toHaveText("Not saved yet");
+  await page.keyboard.press("Tab");
+  await expect(status(page)).toHaveText("Saved · only in this browser");
 });

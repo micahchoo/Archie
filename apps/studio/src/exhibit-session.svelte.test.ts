@@ -542,8 +542,10 @@ describe("exhibit-session — leaving an exhibit writes only what is not stored 
     const running = s.save("A");
     await vi.waitFor(() => expect(log.files).toBeGreaterThan(0)); // the save has read the notes
     const late = edit();
+    s.markDirty();
     release();
-    await running; // it ends after the newer note, and clears `dirty`
+    await running; // it ends after the newer note
+    expect(s.dirty).toBe(true); // which is not stored yet
     await s.open("A", openB);
     expect(await stored()).toHaveLength(3);
     expect(await stored()).toContain(late);
