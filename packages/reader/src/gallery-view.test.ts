@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { hasWall, filterByTitle, searchTitles, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks } from "./gallery-view.js";
+import { hasWall, filterByTitle, searchTitles, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, hallOrder } from "./gallery-view.js";
 import { createOpenLibrary } from "./published.js";
 import type { ImageIndex } from "@render/core";
 
@@ -159,5 +159,15 @@ describe("searchTitles", () => {
     const shown = (all: { title: string }[]) => { const s = searchTitles(all, "roseta"); return [s.close, filterByTitle(cards, "roseta", s).length]; };
     expect(shown(cards)).toEqual([true, 1]);
     expect(shown([...cards, ...images])).toEqual([false, 0]);
+  });
+});
+
+describe("the order of the hall", () => {
+  // Two libraries, each with an order of its own: the visitor's own (saved in this browser) and the site's.
+  const ex = (slug: string, order: number) => ({ slug, order });
+  it("has a person's own exhibits together, before those of the site, each in its own order", () => {
+    const cards = [ex("mine-2", 1), ex("mine-1", 0), ex("site-1", 0), ex("site-2", 1)];
+    expect(hallOrder(cards, (slug) => slug.startsWith("mine")).map((c) => c.slug)).toEqual(["mine-1", "mine-2", "site-1", "site-2"]);
+    expect(cards[0]!.slug).toBe("mine-2"); // the list itself is as it was
   });
 });

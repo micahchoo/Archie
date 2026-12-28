@@ -49,6 +49,12 @@ export function listedExhibits<T extends { slug: string; unlisted?: boolean }>(c
   return cards.filter((c) => !c.unlisted);
 }
 
+/** The order of the cards: the person's own exhibits (saved in this browser) together, then those of the site. Each
+ *  library counts its `order` from 0, so by that number alone the two would alternate. */
+export function hallOrder<T extends { slug: string; order: number }>(cards: readonly T[], isLive: (slug: string) => boolean): T[] {
+  return [...cards].sort((a, b) => Number(isLive(b.slug)) - Number(isLive(a.slug)) || a.order - b.order);
+}
+
 /** Slugs the hall HIDES (unlisted) — so their tiles also drop from the all-images wall, keeping an
  *  unlisted exhibit out of the WHOLE hall surface, not just the cards. Empty set = nothing hidden. */
 export function unlistedSlugSet(cards: readonly { slug: string; unlisted?: boolean }[]): Set<string> {

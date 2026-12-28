@@ -52,6 +52,14 @@ test.describe("the gallery", () => {
     await expect(heads.nth(0)).not.toHaveText("Exhibits (0)");
     await expect(heads.nth(1)).not.toHaveText("Images (0)");
   });
+
+  test("a search that finds only images starts with them", async ({ page }) => {
+    await page.locator("input.search").fill("f67r");
+    await expect(page.locator("h2.group-head")).toHaveText([/^Images \(\d+\)$/]);
+    await expect(page.locator(".results .empty")).toHaveCount(0);
+    await page.locator("input.search").fill("zeppelin");
+    await expect(page.locator(".results")).toHaveText("Nothing in this library matches “zeppelin”.");
+  });
 });
 
 // A library can hold many exhibits, with long descriptions and the same picture in several of them.

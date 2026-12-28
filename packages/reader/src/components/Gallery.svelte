@@ -11,7 +11,7 @@
   // navigation, no page reload. The wall only appears when the image index loaded (older trees: cards only).
   import { onMount, tick } from "svelte";
   import type { ExhibitsJson, ImageIndex } from "@render/core";
-  import { hasWall, filterByTitle, searchTitles, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, type GalleryPlace } from "../gallery-view.js";
+  import { hasWall, filterByTitle, searchTitles, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, hallOrder, type GalleryPlace } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
   import { OPENING_LIBRARY } from "../status-copy.js";
   import Credit from "./Credit.svelte";
@@ -33,7 +33,7 @@
   // The public hall lists only LISTED exhibits (Archie-77b2) — an unlisted card is reachable by direct
   // URL but absent here. `hidden` also drops unlisted exhibits' tiles from the all-images wall below.
   const listed = (exhibits: ExhibitsJson["exhibits"]) => (reader.host.showUnlisted ? exhibits : listedExhibits(exhibits));
-  const cards = $derived(listed([...gallery.exhibits].sort((a, b) => a.order - b.order)));
+  const cards = $derived(listed(hallOrder(gallery.exhibits, isLiveSlug)));
   const hidden = $derived(reader.host.showUnlisted ? new Set<string>() : unlistedSlugSet(gallery.exhibits));
   const title = $derived(gallery.library.title ?? "Gallery");
   const wall = $derived(hasWall(imageIndex));
@@ -140,24 +140,19 @@
   {#if cards.length === 0}
     <p class="empty">No exhibits published yet.</p>
   {:else if searching}
-    <!-- SEARCH MODE (V6): both corpora, both groups, whatever the lens was set to. Counted headings so
-         "nothing here" is distinguishable from "nothing anywhere" without switching views to find out. -->
+    <!-- SEARCH MODE (V6): both corpora, whatever the lens was set to. A group with nothing in it is not named: an
+         "Exhibits (0)" above the hits pushes them down and reads as if the search had failed. -->
     <div class="results">
       <CloseMatches {search} query={place.query} />
-      <h2 class="group-head">Exhibits ({shownCards.length})</h2>
-      {#if shownCards.length === 0}
-        <p class="empty">No exhibits match “{place.query}”.</p>
-      {:else}
+      {#if shownCards.length > 0}
+        <h2 class="group-head">Exhibits ({shownCards.length})</h2>
         {@render cardGrid(shownCards)}
       {/if}
-      {#if wall}
+      {#if shownImages.length > 0}
         <h2 class="group-head">Images ({shownImages.length})</h2>
-        {#if shownImages.length === 0}
-          <p class="empty">No images match “{place.query}”.</p>
-        {:else}
-          {@render wallGrid(shownImages)}
-        {/if}
+        {@render wallGrid(shownImages)}
       {/if}
+      {#if shownCards.length + shownImages.length === 0}<p class="empty">Nothing in this library matches “{place.query}”.</p>{/if}
     </div>
   {:else if place.view === "exhibits"}
     {@render cardGrid(shownCards)}
@@ -182,7 +177,8 @@
             <span class="cover cover-fallback" dir="auto">{ex.title}</span>
           {/if}
           <span class="caption">
-            <span class="c-title" dir="auto">{ex.title} {#if saved.marked.has(ex.slug)}<span class="mark">{isLiveSlug(ex.slug) ? "This browser" : "On this site"}</span>{/if}</span>
+            <span class="c-title" dir="auto" title={ex.title}>{ex.title}</span>
+            {#if saved.marked.has(ex.slug)}<span class="mark">{isLiveSlug(ex.slug) ? "This browser" : "On this site"}</span>{/if}
             {#if ex.description}<span class="desc" dir="auto">{ex.description}</span>{/if}
           </span>
         </a>
@@ -231,8 +227,8 @@
   .cover-fallback { display: flex; align-items: center; justify-content: center; padding: var(--space-4); box-sizing: border-box; text-align: center; overflow-wrap: anywhere; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); line-height: 1.2; color: var(--ink-canvas-secondary); }
   .caption, .t-caption { display: flex; flex-direction: column; gap: var(--space-1); }
   /* LARAZ has one weight and narrow spaces. */
-  .c-title { font-family: var(--font-heading); font-size: var(--text-lede); font-weight: 400; word-spacing: 0.08em; line-height: 1.2; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
-  .mark { display: block; margin-top: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-xs); word-spacing: 0; color: var(--ink-paper-secondary); }
+  .c-title { font-family: var(--font-heading); font-size: var(--text-lede); font-weight: 400; word-spacing: 0.08em; line-height: 1.2; color: var(--ink-paper-primary); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .mark { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
   .desc { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
   /* All images: the plate and the name of an exhibit's items, so that the captions line up and a tile's

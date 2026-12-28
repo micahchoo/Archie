@@ -85,7 +85,32 @@ describe("exhibits that are saved only in this browser", () => {
       exhibits: ["alpha", "beta", "gamma"].map((slug, order) => ({ id: slug, slug, title: slug, order })),
     } as unknown as ExhibitsJson });
     expect(document.querySelector("header .saved")?.textContent).toBe(sentence);
-    expect(all("a.card .c-title").map((t) => t.textContent!.trim()).filter((t) => t.includes(" "))).toEqual(marked);
+    expect(all("a.card .caption").map((t) => t.textContent!.replace(/\s+/g, " ").trim()).filter((t) => t.includes(" "))).toEqual(marked);
+  });
+});
+
+describe("a search in the gallery", () => {
+  const library = { id: "L", title: "A library" };
+  const open = (query: string) => {
+    show(Gallery, {
+      gallery: { library, exhibits: [{ id: "e1", slug: "alpha", title: "Botanical Maps", order: 0 }] } as unknown as ExhibitsJson,
+      imageIndex: { images: [{ objectId: "o1", exhibitSlug: "alpha", title: "scan_1000" }] } as never,
+    });
+    type("input.search", query);
+    return all(".results .group-head").map((h) => h.textContent);
+  };
+
+  it("names only the groups that have something", () => {
+    expect(open("scan")).toEqual(["Images (1)"]);
+    expect(document.querySelector(".empty")).toBeNull();
+  });
+  it("and the other way round", () => {
+    expect(open("botanical")).toEqual(["Exhibits (1)"]);
+    expect(document.querySelector(".empty")).toBeNull();
+  });
+  it("says once that nothing was found", () => {
+    expect(open("zeppelin")).toEqual([]);
+    expect(all(".empty").map((p) => p.textContent)).toEqual(["Nothing in this library matches “zeppelin”."]);
   });
 });
 
