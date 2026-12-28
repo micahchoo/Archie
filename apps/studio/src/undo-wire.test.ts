@@ -147,6 +147,62 @@ describe("⌘Z / ⇧⌘Z matcher vocabulary (registry rows in shortcuts.ts)", ()
 });
 
 
+describe("a reading that is removed", () => {
+  const sceptic = { id: "sceptic", name: "Sceptic" };
+  const text = (value: string) => [{ type: "TextualBody" as const, value, purpose: "commenting" as const }];
+  /** Two notes in Sceptic and one general note, in an exhibit whose readings the test can change. */
+  function withSceptic() {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const session = new AnnotationSession(alice);
+    let readings = [sceptic];
+    const wire = createUndoWire(() => session, () => {}, () => readings);
+    const a = wire.createNote({ target: rect, reading: "sceptic" });
+    const b = wire.createNote({ target: rect, reading: "sceptic" });
+    const general = wire.createNote({ target: rect });
+    return { session, wire, a, b, general, err, setReadings: (next: typeof readings) => { readings = next; } };
+  }
+
+  it("moves its notes to general notes in the saved log, and back again with the reading", () => {
+    const { session, wire, a, b, err, setReadings } = withSceptic();
+    const moved = wire.moveReading("sceptic", null);
+    setReadings([]);
+    expect(moved.sort()).toEqual([a, b].sort());
+    expect(session.notes().map((n) => n.reading)).toEqual([undefined, undefined, undefined]);
+
+    setReadings([sceptic]);
+    wire.moveReading(null, "sceptic", moved);
+    expect(session.notes().filter((n) => n.reading === "sceptic").map((n) => n.logicalId).sort()).toEqual([a, b].sort());
+    wire.notes();
+    expect(err).not.toHaveBeenCalled(); // the move is not reported as a mutation that skipped the wire
+    err.mockRestore();
+  });
+
+  it("note undo does not bring the removed reading back, in the list or in what is saved", () => {
+    const { session, wire, a, err, setReadings } = withSceptic();
+    wire.editNote(a, { body: text("second") });
+    wire.moveReading("sceptic", null);
+    setReadings([]);
+
+    wire.undo(); // the text edit: the older version named Sceptic
+    const older = wire.notes().find((n) => n.logicalId === a)!;
+    expect(older.body).toBeUndefined();
+    expect(older.reading).toBeUndefined();
+    expect(JSON.stringify(wire.workingAnnotations())).not.toContain("sceptic");
+
+    wire.editNote(a, { body: text("third") });
+    expect(session.notes().find((n) => n.logicalId === a)!.reading).toBeUndefined();
+    err.mockRestore();
+  });
+
+  it("a new note cannot be saved in a reading that is gone", () => {
+    const { session, wire, err, setReadings } = withSceptic();
+    setReadings([]);
+    const id = wire.createNote({ target: rect, reading: "sceptic" });
+    expect(session.notes().find((n) => n.logicalId === id)!.reading).toBeUndefined();
+    err.mockRestore();
+  });
+});
+
 describe("production action grouping", () => {
   it("groups a synchronous bulk import as one action", () => {
     const session = new AnnotationSession(alice);
@@ -184,3 +240,40 @@ describe("production action grouping", () => {
    wire.undo(); wire.undo(); wire.redo(); wire.redo(); wire.undo();
    expect(wire.notes().map(n => n.logicalId)).toEqual([first]);
  });
+
+describe("removeNotes — the notes of an item that goes", () => {
+  it("comes back in the log with its text, editor and time, and leaves the note history alone", () => {
+    const mine = { type: "TextualBody" as const, value: "by Bea", purpose: "commenting" as const };
+    const bea = new AnnotationSession(asClientId("bea"));
+    const id = bea.createNote({ target: rect, body: [mine], reading: "r1" });
+    const was = bea.notes()[0]!;
+    const session = new AnnotationSession(alice, bea.entries);
+    const wire = createUndoWire(() => session, vi.fn());
+
+    const bringBack = wire.removeNotes([id]);
+    expect(session.notes()).toHaveLength(0);
+    expect(wire.canUndo).toBe(false); // the item's own Undo owns this act
+
+    bringBack();
+    const { rev, version, parent, ...now } = session.notes()[0]!;
+    const { rev: _r, version: _v, parent: _p, ...before } = was;
+    expect(now).toEqual(before);
+    expect(version).toBe(3);
+    expect(session.entries.find((r) => r.rev === parent)!.deleted).toBe(true);
+    expect(rev).not.toBe(was.rev);
+    bringBack(); // twice changes nothing
+    expect(session.entries).toHaveLength(3);
+  });
+
+  it("removes a note that an undo hides, and the undo still hides it after", () => {
+    const session = new AnnotationSession(alice);
+    const wire = createUndoWire(() => session, vi.fn());
+    const id = wire.createNote({ target: rect });
+    wire.undo();
+    const bringBack = wire.removeNotes([id]);
+    bringBack();
+    expect(wire.notes()).toHaveLength(0);
+    wire.redo();
+    expect(wire.notes()).toHaveLength(1);
+  });
+});

@@ -89,6 +89,34 @@ test.describe("the readers on a phone", () => {
     await expect(bar.getByRole("button", { name: "Open another library" })).toBeVisible();
   });
 
+  test("the readings row shows that it goes on, and keeps the chosen reading in view", async ({ page }) => {
+    await goOffline(page);
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto("./#/voynich");
+    await page.locator("button.object", { hasText: "f68r" }).click();
+    const row = page.getByRole("radiogroup", { name: "Readings of this source" });
+    // On a wide screen every reading is there in full, so nothing fades.
+    await expect(row.getByRole("radio")).toHaveCount(4);
+    await expect(row.getByRole("radio").last()).toBeInViewport({ ratio: 1 });
+    await expect(row).not.toHaveClass(/more-/);
+
+    await row.getByRole("radio").last().click();
+    await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const chosen = row.getByRole("radio", { checked: true });
+    await expect(chosen).toHaveText(/^Natural-language reading/);
+    // Its name starts inside the row. The end can be cut: this name is wider than a phone leaves for the row.
+    await expect.poll(() => chosen.evaluate((el) => {
+      const at = el.getBoundingClientRect().left - el.parentElement!.getBoundingClientRect().left;
+      return at >= 0 && at < 40;
+    })).toBe(true);
+    await expect(row).toHaveClass(/more-before/);
+
+    await row.evaluate((el) => el.scrollTo({ left: 0 }));
+    await expect(row).toHaveClass(/more-after/);
+    await expect(row).not.toHaveClass(/more-before/);
+  });
+
   test("a story keeps its image above the text, and a cited section starts at its first line", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich-reading");
@@ -135,5 +163,25 @@ test("at 200% zoom on a small laptop the controls beside the panel stay on the s
   await page.goto("./#/voynich");
   await openRecording(page);
   await expect(page.locator(".timeline")).toBeVisible();
-  expect(await unreachable(page)).toEqual([]);
+  await expect.poll(() => unreachable(page)).toEqual([]); // the player opens before its layout is final
+});
+
+test("opening an image does not scroll a page that shows the Viewer in a frame", async ({ page }) => {
+  await goOffline(page);
+  await page.route("**/host.html", (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<div style="height: 1500px"></div><iframe src="./#/voynich" width="1000" height="700"></iframe>`,
+  }));
+  await page.goto("./host.html");
+  const viewer = page.frameLocator("iframe");
+  // A click by a pointer would scroll the page itself.
+  await viewer.locator("button.object", { hasText: "f68r" }).dispatchEvent("click");
+  const row = viewer.getByRole("radiogroup", { name: "Readings of this source" });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("radio").last().dispatchEvent("click");
+  await viewer.getByRole("button", { name: "Enter reading →", exact: true }).dispatchEvent("click");
+  // The row has scrolled to the chosen reading, so the page had its chance to move.
+  await page.locator("iframe").evaluate((el) => { el.style.width = "390px"; });
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
 });

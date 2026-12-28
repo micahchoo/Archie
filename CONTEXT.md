@@ -38,7 +38,7 @@
 - **Dismissal contract** — Esc closes the topmost floater, else the one scrimmed
   surface; scrim-click = Esc; a scrimmed surface traps focus and returns it to
   its opener on close. There are no close-confirmation guards — autosave makes
-  dismissal lossless. (Two-step confirms guard destructive *acts*, not closing.)
+  dismissal lossless. (A destructive *act* offers Undo; one without Undo has a two-step confirm.)
   Toasts expire on their own; banners are page content — neither is a dismissal
   target.
 
@@ -54,8 +54,8 @@
   text, scroll, canvas pan/zoom, selection mode. Never part of a place;
   remembered best-effort within a session so returning to a place restores the
   screen, but reset by a fresh load.
-- **View preference** — how a user *likes to look at things*: the overview's
-  Grid/List mode, the library's Exhibits/All-images lens and sort. Persists across
+- **View preference** — how a user *likes to look at things*: the
+  Grid/List mode and grid density (one choice for the library and the overview), the library's Exhibits/All-images lens and sort. Persists across
   sessions (last choice = new default); still never part of a place. (Amends the
   original transient definition, which lumped view toggles in with transients.) Deeper UI state (selected
   note, open panel) is likewise not part of a place.

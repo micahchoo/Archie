@@ -1,0 +1,25 @@
+---
+// The one way a page starts the app, so that every page has the same frame, bar and routes.
+// `fallback` is the id of the page's static body: crawlers and readers without JavaScript keep it.
+import ViewerShell from "./ViewerShell.svelte";
+const { fallback } = Astro.props as { fallback: string };
+// Canonical builds (build-gh-pages.sh sets PUBLIC_CANONICAL_ORIGIN) bake their expected origin
+// into the shell so a drifted deploy SURFACES (ADR-0013 observability rider).
+const expectedBase = process.env.PUBLIC_CANONICAL_ORIGIN; // frontmatter runs in Node at build — process.env is the reliable channel (carries origin+viewerPath, hence "base")
+---
+
+<!-- client:only — OSD touches `document` at import, so the shell is browser-only (no SSR). -->
+<ViewerShell client:only="svelte" {expectedBase} />
+<script is:inline define:vars={{ fallback }}>
+  // ViewerShell announces only after its boot resolves, so the static body cannot disappear into a
+  // blank probing frame.
+  var body = document.getElementById(fallback);
+  var island = document.querySelector("astro-island");
+  if (body && island) {
+    island.hidden = true;
+    window.addEventListener("archie:viewer-ready", function () {
+      body.remove();
+      island.hidden = false;
+    }, { once: true });
+  }
+</script>

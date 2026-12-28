@@ -50,7 +50,7 @@ const describeOverlap = (name: string, a: Rect, b: Rect): string =>
  * everything would be lying about its own scope. Adding a docked surface means adding it here.
  */
 const DOCKED = [
-  ".topbar",          // ViewerShell's bar — breadcrumb | carousel | open-another
+  ".topbar",          // ViewerShell's bar — breadcrumb | item stepper | open-another
   ".canvas-dock",     // the reader's own chrome row: legend, object/section nav, zoom readout
   ".canvas-chrome-right", // the group at that row's end: nav and zoom readout (V40/V80)
   "aside.legend",     // the reading legend, inside .canvas-dock

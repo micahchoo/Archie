@@ -45,8 +45,8 @@
     activeSectionId = null,
     activeIsNew = false,
     framingId = null,
-    cleared = false,
     onchange,
+    onremove,
     onframe,
     oncancelframe,
     onnavigate,
@@ -70,10 +70,9 @@
     activeIsNew?: boolean;
     /** The section whose camera is being framed right now (null = not framing). */
     framingId?: string | null;
-    /** True when the narrative was JUST cleared (last beat removed) — swaps the empty-state copy to the
-     *  reverse-cue "Narrative cleared…" message (staging spec §7), distinct from the never-started copy. */
-    cleared?: boolean;
     onchange: (sections: Section[]) => void;
+    /** Remove a section. Not an `onchange`, because the host offers Undo for it. */
+    onremove: (sectionId: string) => void;
     /** Ask App to frame this section's camera: rail-jumps to its object, then arms the canvas draw. */
     onframe: (sectionId: string) => void;
     /** Exit framing without capturing (the visible counterpart to Esc). */
@@ -141,13 +140,6 @@
 
   // By id, not by place: while a row is lifted, its place in the list is not its place in `sections`.
   function update(id: string, patch: Partial<Section>) { onchange(sections.map((s) => (s.id === id ? { ...s, ...patch } : s))); }
-  async function remove(id: string) {
-    const i = sections.findIndex((s) => s.id === id);
-    const next = sections[i + 1] ?? sections[i - 1];
-    onchange(sections.filter((s) => s.id !== id));
-    await tick();
-    if (next) cardEls[next.id]?.focus(); // the button that had the focus is gone with its section
-  }
 
   // --- Change the item (ADR-0005, amended 2026-12-27). A framed area belongs to the item it was drawn on, so the
   // new item is shown whole. The old item and its area are kept here until an area is set anew.
@@ -262,8 +254,6 @@
   {#if sections.length === 0}
     {#if objects.length === 0}
       <p class="empty">Add a media item to the exhibit first — every section is shown with one.</p>
-    {:else if cleared}
-      <p class="empty">Narrative cleared — visitors see the media grid again. Add a section to lead with your writing.</p>
     {:else}
       <p class="empty">A section is one passage in this exhibit's narrative, shown with one media item.</p>
     {/if}
@@ -288,7 +278,7 @@
            tabbable. aria-label carries the name, since the <li> has no other accessible name. -->
       <li class="card" class:open class:dragging={dragId === s.id} class:moving={lifted?.movingId === s.id}
         class:drop-before={dropBefore === s.id} class:drop-after={dropBefore === END && i === rows.length - 1}
-        bind:this={cardEls[s.id]} tabindex="-1" aria-label={`Section ${i + 1}: ${sectionName(s)}`}
+        bind:this={cardEls[s.id]} data-section-id={s.id} tabindex="-1" aria-label={`Section ${i + 1}: ${sectionName(s)}`}
         ondragover={(e) => onDragOver(e, i)}>
         <div class="head">
           {#if canReorder}
@@ -305,7 +295,7 @@
             <span class="n">{i + 1}</span>
             <input class="title" value={s.title} placeholder="Section title" aria-label="Section title" disabled={conflicted}
               onchange={(e) => update(s.id, { title: (e.currentTarget as HTMLInputElement).value })} />
-            <button type="button" class="del" onclick={() => remove(s.id)} disabled={conflicted} aria-label="Remove section" title="Remove section">✕</button>
+            <button type="button" class="del" onclick={() => onremove(s.id)} disabled={conflicted} aria-label="Remove section" title="Remove section">✕</button>
           {:else}
             <button type="button" class="row" aria-expanded="false" onclick={() => onnavigate(s.id)} title={`${sectionName(s)} · ${objectLabel(s.objectId)}`}>
               <span class="n">{i + 1}</span>

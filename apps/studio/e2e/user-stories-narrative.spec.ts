@@ -51,10 +51,10 @@ test('STU-NAR-001/003A/003B/003C narrative add edit reorder remove', async ({ pa
   await expect(titleField(page)).toHaveValue('First beat');
   await page.getByRole('button', { name: 'Remove section' }).click();
   await expect(page.getByRole('textbox', { name: 'Section prose' })).toHaveValue('Second passage'); // an only section is open
-  await expect(sections(page)).toBeFocused();
-  await page.getByRole('button', { name: 'Remove section' }).click(); await expect(page.getByRole('alert', { name: 'Remove the last section' })).toBeVisible();
-  await page.getByRole('button', { name: 'Keep' }).click(); await expect(titleField(page)).toHaveCount(1);
-  await page.getByRole('button', { name: 'Remove section' }).click(); await page.getByRole('button', { name: 'Remove', exact: true }).click(); await expect(page.getByText('Narrative cleared')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Remove section' }).click();
+  await expect(page.getByText('The exhibit opens with its media again.')).toBeVisible();
+  await expect(titleField(page)).toHaveCount(0);
 });
 
 const many = Array.from({ length: 25 }, (_, i) => `Passage ${i + 1}`);
@@ -174,7 +174,7 @@ test('a section changes its item in place, and the area on the old item is one p
 test('a section whose item was removed opens from the overview and takes another item', async ({ page }) => {
   await openNarrative(page, ['Opening']);
   await page.getByRole('button', { name: 'Remove from exhibit' }).click();
-  await page.getByRole('button', { name: /^Confirm/ }).click();
+  await page.getByRole('button', { name: 'Remove it anyway' }).click();
   await page.getByRole('button', { name: 'Overview' }).click();
   await page.getByRole('button', { name: /Opening.*Media item removed/ }).click();
 

@@ -105,7 +105,10 @@ Font stack: `--font-display: "Cormorant Garamond", Georgia, serif; --font-body: 
 The Studio is a single SPA with two scales:
 
 ### Library Home
-`Library › exhibits grid` — card grid on gallery-wall background. The author's own exhibits come first, then the examples. Each card: cover thumbnail, title (two lines at most), item count, and "Hidden from gallery" when that is so. One sticky bar above the grid: view, Sort, Select, search, New exhibit. New exhibit is one control: in the bar, or a dashed tile while the user has no exhibits.
+`Library › exhibits grid` — card grid on gallery-wall background. The author's own exhibits come first, then the examples. Each card: cover thumbnail, title (two lines at most), item count, and "Hidden from gallery" when that is so. One sticky bar above the grid: lens, Sort, View, Select, search, New exhibit. The page uses the window width, to 120rem. View (Comfortable by default, Compact, List) is there from two own exhibits up. A List row is 46px: small cover, title on one line in the body face, item count. Media names are in the body face too: a file name is an identifier, not a heading. New exhibit is one control: in the bar, or a dashed tile while the user has no exhibits.
+
+### Exhibit Overview
+The media start in the top quarter of the window: header, one toolbar, then one line of text (a hint that can be followed now, or the invitation to a narrative). A narrative adds one line of sections. **Add media** is the only filled button. An empty exhibit shows one dashed frame with that button, and no toolbar.
 
 ### Exhibit Workspace
 Three zones, left-to-right:
@@ -272,7 +275,7 @@ Author all copy in **curator voice** (name the action + what it produces; no med
   warm-paper surface, dismissible-and-remembered.
 - **Viewer top bar** (seeds `Archie-dba2`). **Decided 2026-05-29 (grill): A — one three-zone bar, carousel
   moves IN.** A single thin persistent top bar (`ViewerShell` owns it; ADR-0008 one shell): **left** =
-  breadcrumb / "Back to Exhibit"; **center** = the object carousel (‹ prev · *i/n* · next ›); **right** =
+  breadcrumb / "Back to Exhibit"; **center** = the item stepper (‹ *Item i of n* ›), the only one, for every medium; **right** =
   "Open another library" (quiet chrome, per the Empty Hall note), only where nothing is above:
   the gallery, or the exhibit that a library opens straight into. When space runs out the exhibit's name is cut
   with an ellipsis, never wrapped. The carousel **moves out of the canvas
@@ -281,6 +284,11 @@ Author all copy in **curator voice** (name the action + what it produces; no med
 - **Remove from library / remove from exhibit** (seeds `Archie-3f4c`). **Decided 2026-05-29 (grill).**
   Destructive remove buttons in the scoped `DetailsEditor` (+ new `onremove` prop): `scope="exhibit"` →
   "Remove from library"; `scope="object"` → "Remove from exhibit".
+  - **Undo, not a question** (2026-12-27, amends the two lines below for items and sections). Removing media
+    items or a section acts at once, and one line says what went, with **Undo** (also ⌘Z). Undo brings back
+    the place, the notes and the files, and the sections show the item again. The line has no clock: it stays
+    until it is used or dismissed, or the author leaves the exhibit. It asks first only when a section shows the
+    item, because that change is out of sight; the question names the sections. An exhibit has no Undo, so it keeps the two-step.
   - **Confirm = inline two-step** (NOT `window.confirm`): the button morphs in place to a vermillion
     (`--error`) "Confirm — this can't be undone"; the second click is the guard. On-brand for the study.
   - **Object removal tombstones its notes** via `session.deleteNote` (append-only, ADR-0003 — recoverable

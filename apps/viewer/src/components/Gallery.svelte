@@ -10,8 +10,9 @@
   import type { ExhibitsJson, ImageIndex } from "@render/core";
   import { isLiveSlug, publishedAssetUrl } from "../published.js";
   import { hasWall, filterByTitle, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, type GalleryPlace } from "../gallery-view.js";
-  import { type Density, loadGridDensity, saveGridDensity, densityMetrics } from "../grid-density.js";
+  import { type Density, densityMetrics } from "../grid-density.js";
   import Credit from "./Credit.svelte";
+  import GridToolbar from "./GridToolbar.svelte";
 
   let { gallery, imageIndex = null, place = $bindable(galleryStart()), scroller }: {
     gallery: ExhibitsJson;
@@ -63,28 +64,16 @@
   let density = $state<Density>("comfortable");
   let main: HTMLElement;
   onMount(async () => {
-    density = loadGridDensity();
-    await tick(); // the density sets the height of the page, and with it what a scroll position means
+    await tick(); // the density, read by the toolbar, sets the height of the page, and with it what a scroll position means
     if (!scroller) return;
     scroller.scrollTop = place.scrollTop;
     if (place.opened) main.querySelector<HTMLElement>(`a[href="${CSS.escape(place.opened)}"]`)?.focus({ preventScroll: true });
   });
   const remember = (e: MouseEvent & { currentTarget: HTMLAnchorElement }) => { place.opened = e.currentTarget.getAttribute("href"); };
   const minCol = $derived(densityMetrics(density).minCol);
-  function setDensity(d: Density) { density = d; saveGridDensity(d); }
 
-  // The toolbar works from any depth, so what it shows can be replaced far down the page. Start the new set
-  // at its first item.
-  let toolbar: HTMLElement | undefined = $state();
-  async function showFromStart() {
-    await tick();
-    const first = toolbar?.nextElementSibling;
-    if (!toolbar || !first) return;
-    const gap = parseFloat(getComputedStyle(toolbar).marginBottom);
-    const hidden = first.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom - gap;
-    if (hidden < 0) scroller?.scrollBy(0, hidden);
-  }
-  function setView(view: GalleryPlace["view"]) { place.view = view; void showFromStart(); }
+  let toolbar: GridToolbar | undefined = $state();
+  function setView(view: GalleryPlace["view"]) { place.view = view; void toolbar?.showFromStart(); }
 
   // Broken-cover fallback (#10): a CSS background-image can't fire onerror, so a 404'd cover was a dead
   // rectangle on the front door — render an <img> and fall back to the exhibit's name on a quiet wash.
@@ -125,27 +114,18 @@
   </header>
 
   {#if cards.length > 0}
-    <!-- Search is first, so that the controls that leave during a search do not move it. -->
-    <div class="toolbar" bind:this={toolbar}>
-      <!-- One name for one corpus: the box searches the whole library, so it says so and never swaps
-           meaning underneath the reader. -->
-      <input class="search" type="search" bind:value={place.query} oninput={showFromStart}
-        placeholder={wall ? "Search this library…" : "Search exhibits…"}
-        aria-label={wall ? "Search this library by title" : "Search exhibits by title"} />
+    <!-- One name for one corpus: the box searches the whole library, so it says so and never swaps
+         meaning underneath the reader. -->
+    <GridToolbar bind:this={toolbar} bind:query={place.query} bind:density {scroller}
+      search={wall ? { placeholder: "Search this library…", label: "Search this library by title" } : { placeholder: "Search exhibits…", label: "Search exhibits by title" }}>
       <!-- The lens governs BROWSING only, so it hides while a search is live (V6). -->
-      {#if !searching}
-        {#if wall}
-          <div class="views" role="group" aria-label="Gallery view">
-            <button type="button" class:on={place.view === "exhibits"} aria-pressed={place.view === "exhibits"} onclick={() => setView("exhibits")}>Exhibits</button>
-            <button type="button" class:on={place.view === "wall"} aria-pressed={place.view === "wall"} onclick={() => setView("wall")}>All images</button>
-          </div>
-        {/if}
-        <div class="density" role="group" aria-label="Grid density">
-          <button type="button" class:on={density === "comfortable"} aria-pressed={density === "comfortable"} onclick={() => setDensity("comfortable")}>Comfortable</button>
-          <button type="button" class:on={density === "compact"} aria-pressed={density === "compact"} onclick={() => setDensity("compact")}>Compact</button>
+      {#if wall && !searching}
+        <div class="switch views" role="group" aria-label="Gallery view">
+          <button type="button" class:on={place.view === "exhibits"} aria-pressed={place.view === "exhibits"} onclick={() => setView("exhibits")}>Exhibits</button>
+          <button type="button" class:on={place.view === "wall"} aria-pressed={place.view === "wall"} onclick={() => setView("wall")}>All images</button>
         </div>
       {/if}
-    </div>
+    </GridToolbar>
   {/if}
 
   {#if cards.length === 0}
@@ -232,40 +212,6 @@
   .saved { margin: var(--space-3) 0 0; font-family: var(--font-body); font-size: var(--text-note); color: var(--ink-paper-secondary); }
   .summary-toggle { display: none; }
 
-  /* Toolbar — quiet: one search field, a view toggle, a density switch. In reach from any depth of the page. */
-  .toolbar {
-    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
-    margin-bottom: var(--space-4); padding: var(--space-2); background: var(--surface-paper); border-radius: 0 0 var(--radius-md) var(--radius-md);
-  }
-  /* Not on a very short screen (a phone on its side, a high zoom): there the bar would take the cards' room. */
-  @media (min-height: 25rem) {
-    .toolbar { position: sticky; top: 0; z-index: 1; }
-    /* A focused link is scrolled clear of the toolbar, never under it. */
-    .card, .tile { scroll-margin-top: 8rem; }
-  }
-  .views, .density { display: inline-flex; border-radius: var(--radius-sm); overflow: hidden; }
-  .views button, .density button {
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary);
-    border: none; padding: var(--space-2) var(--space-4); cursor: pointer;
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs); font-weight: 500;
-    letter-spacing: 0.1em; text-transform: uppercase; transition: color 160ms ease, background 160ms ease;
-  }
-  .views button:hover, .density button:hover { color: var(--accent-2); }
-  /* Selected state, quiet (V21's sibling): ink weight + an emphasis hairline instead of an accent fill,
-     so the segmented controls don't out-shout the library title. One idiom across both grids. */
-  .views button.on, .density button.on {
-    background: var(--surface-canvas); color: var(--ink-paper-primary); font-weight: 600;
-    box-shadow: inset 0 0 0 1px var(--border-paper-emphasis);
-  }
-  .views button.on:hover, .density button.on:hover { color: var(--ink-paper-primary); }
-  .search {
-    flex: 1 1 12rem; max-width: 22rem; margin-right: auto;
-    font-family: var(--font-body); font-size: 1rem; color: var(--ink-paper-primary);
-    padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised);
-    border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-inset-fog);
-  }
-  .search::placeholder { color: var(--ink-paper-secondary); }
-
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--grid-min, 280px), 1fr)); gap: var(--space-6); }
   .card { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; text-decoration: none; background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-md); overflow: hidden; transition: transform 200ms ease; }
   .card:hover { transform: translateY(-3px); }
@@ -300,16 +246,12 @@
   .empty { font-family: var(--font-body); font-size: 1.25rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-8); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-inset-fog); }
 
   @media (max-width: 600px) {
-    .gallery { padding: var(--space-6) var(--space-4); }
+    .gallery { --page-gutter: var(--space-4); padding: var(--space-6) var(--page-gutter); }
     .intro { margin-bottom: var(--space-5); }
     .intro h1 { font-size: 2.25rem; }
     .blurb { font-size: 1rem; line-height: 1.5; }
     .blurb:not(.expanded) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
     .summary-toggle { display: inline-block; margin-top: var(--space-1); padding: var(--space-2) 0; }
-    /* The toolbar takes the page's full width: search on one row, the two switches on the next. */
-    .toolbar { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); border-radius: 0; justify-content: space-between; }
-    .search { flex-basis: 100%; max-width: none; }
-    .views button, .density button { padding-inline: var(--space-2); letter-spacing: 0.03em; }
     .grid { gap: var(--space-3); }
     .cover { aspect-ratio: 16 / 9; }
     .compact .c-title { font-size: 1.05rem; }

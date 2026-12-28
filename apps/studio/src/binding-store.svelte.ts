@@ -375,8 +375,8 @@ export function createBindingStore(deps: BindingDeps) {
     //   to an image's BYTES must mark its assets, or the folder keeps the old image until the next Save. —
     // Re-marking a slug for WRITING cancels any pending EXHIBIT removal of it (a remove-then-recreate in one
     // drain must not both write and delete the exhibit).
-    // removedObjects is not purged here: object ids are minted fresh (mintObjectId, ADR-0026), so a re-add never
-    // reuses a removed id, and a re-add marks the exhibit's assets, so the prune is followed by a new copy. A
+    // removedObjects is not purged here: an object that comes back (Undo) marks the exhibit's assets, and a write
+    // prunes before it copies. A
     // removed object's file can still be a remaining object's file; `writeToFolder` checks for that.
     /** A note edit / exhibit-metadata edit — a write is due, with no byte passes. */
     markExhibitDirty(slug: string) { touch(); keepExhibit(slug); },

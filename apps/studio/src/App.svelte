@@ -45,7 +45,7 @@
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
-    READING_PALETTE,
+    BASE_MARKER,
     DZI_TILE_SIZE,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
@@ -78,7 +78,7 @@
   // The editor view-model (Archie P8): the notes/annotations derivation cluster + marginalia rail + LOD
   // dots + co-located-note stack — ONE factory over App's reactive primitives (constructed below, after
   // commentOf). The pure helpers it owns and App still calls directly are imported from the same module.
-  import { createEditorModel, oneTarget, selHasSelector, BASE_MARKER } from "./editor-model.svelte.js";
+  import { createEditorModel, oneTarget, selHasSelector } from "./editor-model.svelte.js";
   // Note undo/redo (Archie-9da0): the ONE mutation seam — every sess.session note mutation routes
   // through the wire so it lands in the projection-overlay history, plus the ⌘Z/⇧⌘Z window binding
   // (registry rows in shortcuts.ts) and the tool-strip affordance (UndoControls).
@@ -89,7 +89,8 @@
   // Persisted editor-chrome view preferences (Archie-c7ef): the filmstrip's collapsed state + the
   // inspector panel's width. Same module the overview Grid/List + library lens live in.
   import { viewPrefs } from "./view-prefs.svelte.js";
-  import { narrativeCueReducer } from "./narrative-cue-reducer.js";
+  import { putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
+  import RemovedNote from "./RemovedNote.svelte";
   // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
   // session factories (seededFor), and the shared region/time selector constructors + BASE.
   import { DEFAULT_EXHIBITS, seededFor, BASE, timeSel } from "./seed-data.js";
@@ -99,15 +100,11 @@
   // Geo-note selector math (pure, taking the tileSource explicitly) — the geo half of the DOMINO cut.
   import { geoLabelOf, geoForTarget, selectorValue } from "./geo-notes.js";
   // The ingest flows (object-add, exhibit-create, bulk-note import, library-replace) — the DOMINO cut.
-  import { createIngestFlows, LOCAL_TEXT_IMPORT_MAX_BYTES } from "./ingest-flows.js";
+  import { onDemand } from "./on-demand.js";
+  import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
   import { ingestActivityOf, type IngestNote, type IngestStatus } from "./ingest-activity.js";
   import Spinner from "./Spinner.svelte";
-  import {
-    buildCsvTemplate,
-    csvHeaderConforms,
-    parseCsv,
-    type CsvPendingNote,
-  } from "./csv-import.js";
+  import type { CsvPendingNote } from "./csv-import.js";
   // The per-exhibit session state machine (session lifecycle + atomic open) — the DOMINO cut.
   import { createExhibitSession } from "./exhibit-session.svelte.js";
   import { persistPendingNotes } from "./pending-notes-persist.js";
@@ -154,9 +151,7 @@
   // The KEYSTONE matched-pair cue (ADR-0016 staging spec §3): adding the FIRST section flips the exhibit's
   // front door (the published surface leads with the narrative instead of the grid). A first-timer must be
   // told this once — but ONLY once per exhibit, so a later beat never re-announces it. Persist the "shown"
-  // flag per slug in localStorage (metadata, not content — same idiom as IDENTITY_KEY). One-time / self-
-  // dismissing; the reverse cue (last→0) is a transient confirm, not persisted (it must fire every time the
-  // narrative is actually cleared).
+  // flag per slug in localStorage (metadata, not content — same idiom as IDENTITY_KEY).
   const FIRST_ADD_KEY = (slug: string) => `archie.narrativeFirstAddShown.v1.${slug}`;
   function firstAddSeen(slug: string): boolean { return persistedFlag(FIRST_ADD_KEY(slug)).get(); }
   function markFirstAddSeen(slug: string) { persistedFlag(FIRST_ADD_KEY(slug)).set(true); }
@@ -586,7 +581,7 @@
     }); // this exhibit's coordinate-free imports awaiting a box
     rdg.resetForExhibit(); // fresh exhibit = everything visible, pen on base (fixes the cross-exhibit leak)
     model.editorFilter = "all"; // the editor lens is exhibit-scoped too — a filter from the outgoing exhibit must not silently hide notes here
-    previewSlug = null; firstAddCueSlug = null; pendingClear = null; clearedSlug = null; // drop any narrative-staging cue from the outgoing exhibit
+    previewSlug = null; firstAddCueSlug = null; removals = []; // drop any narrative-staging cue from the outgoing exhibit
     // The SESSION swap is now one ATOMIC transition (fix #3): exhibit-session.open flushes the OUTGOING
     // exhibit, resolves THIS exhibit's thumbs, then loads/seeds + installs session/annDir/storeReady in a
     // single synchronous batch — no subscriber ever sees a half-opened exhibit (the old inline version
@@ -658,9 +653,8 @@
    * Refuse an object removal that would abort half-way (Archie-7e5b S3b), and say why.
    *
    * `deleteNote` resolves the note's linear head, which THROWS on plural heads (the C4 merge
-   * contract — a conflicted note has no single head to tombstone). The delete loops below are not
-   * transactional: a throw partway through leaves some notes tombstoned, `markObjectRemoved`
-   * un-called and `lib.removeObject` never run — a half-removed object, plus an unhandled rejection.
+   * contract — a conflicted note has no single head to tombstone). A removal is not transactional: a
+   * throw partway through leaves some notes tombstoned and the object still there.
    *
    * So the check runs BEFORE any mutation and refuses the whole operation. All-or-nothing is the
    * only honest option here: skipping the conflicted notes instead would remove the object and strand
@@ -672,7 +666,6 @@
   const conflictsBlockingRemoval = (objIds: readonly string[]): string[] =>
     blockingRemovalConflicts(objIds, liveNoteIdsOn, (id) => model.conflictedNoteIds.has(id));
 
-  /** The shared refusal message + note, so both removal paths say the same thing. */
   function refuseForConflicts(blocking: readonly string[], what: string): void {
     const n = blocking.length;
     importNote = {
@@ -681,39 +674,71 @@
     };
   }
 
-  function tombstoneObject(objId: string) {
-    undoWire.batch(() => { for (const id of liveNoteIdsOn(objId)) undoWire.deleteNote(id); });
-    // Tag the incremental mirror BEFORE removeObject so the trigger it fires (via onAfterPersist) sees the
-    // removal: rewrite the exhibit's manifest AND prune the object's orphaned tree files (spike-0002). The
-    // removeObject reducer can't do this — only here do we still know the object's imported-asset name.
-    const gone = vs.OBJECTS.find((o) => o.id === objId);
-    const assetName = gone && isAsset(gone.source) ? gone.source.slice(ASSET_PREFIX.length) : undefined;
-    bnd.markObjectRemoved(vs.currentSlug, objId, assetName, gone?.originalName ?? gone?.provenance?.originalName);
+  /** What was removed since this exhibit opened, newest last, each with the act that brings it back. Later edits
+   *  do not cancel one: `putBack` finds its place among what is there now. Cleared when an exhibit opens. */
+  interface Removal { message: string; undo: () => void }
+  let removals = $state.raw<Removal[]>([]);
+  const lastRemoval = $derived(canWriteNow ? removals.at(-1) : undefined);
+  let notesAtRemoval = -1; // epochTick then. ⌘Z takes the newest act back, so a later note change goes first.
+  function offerUndo(removal: Removal) {
+    goOn(); // an older success is not about this act
+    removals = [...removals, removal];
+    notesAtRemoval = epochTick;
+    focusUndo();
   }
-  // Shared core: removeCurrentObject navigates afterwards; the overview pencil's removeObjectById stays put.
-  async function deleteObjectNotesAndMeta(objId: string) {
-    tombstoneObject(objId);
-    await lib.removeObject(vs.currentSlug, objId);
+  function undoRemoval() {
+    const last = lastRemoval;
+    if (!last) return;
+    removals = removals.slice(0, -1);
+    last.undo();
+    notesAtRemoval = epochTick;
   }
+  /** Move the keyboard, once the screen shows the change. */
+  function focusOn(selector: string) {
+    void tick().then(() => document.querySelector<HTMLElement>(selector)?.focus());
+  }
+  /** The button that removed the thing is often gone with it. Here, and not where the line is drawn: the next
+   *  view draws the line again, and must not take the keyboard. */
+  const focusUndo = () => focusOn("[data-undo-removal]");
+
+  /** Remove items with their notes: one stored change, and one Undo for all of it. False = refused. */
+  async function removeItems(ids: ReadonlySet<string>, refusalSubject: string): Promise<boolean> {
+    const slug = vs.currentSlug, before = vs.OBJECTS;
+    const gone = before.filter((o) => ids.has(o.id));
+    if (gone.length === 0) return true;
+    const blocking = conflictsBlockingRemoval(gone.map((o) => o.id));
+    if (blocking.length > 0) { refuseForConflicts(blocking, refusalSubject); return false; }
+    const notes = gone.flatMap((o) => liveNoteIdsOn(o.id));
+    const restoreNotes = undoWire.removeNotes(notes);
+    // The bound folder deletes the files that no item uses (spike-0002). The browser's store keeps them, so
+    // after an Undo the next write puts them in the folder again.
+    for (const o of gone) {
+      const assetName = isAsset(o.source) ? o.source.slice(ASSET_PREFIX.length) : undefined;
+      bnd.markObjectRemoved(slug, o.id, assetName, o.originalName ?? o.provenance?.originalName);
+    }
+    const stored = lib.removeObjects(slug, ids);
+    if (ids.has(vs.currentObjectId)) { // keep the cursor on an item that exists: the next one, or the last
+      const at = before.findIndex((o) => o.id === vs.currentObjectId);
+      const next = before.slice(at).find((o) => !ids.has(o.id)) ?? vs.OBJECTS.at(-1);
+      if (next) vs.switchObject(next.id);
+    }
+    offerUndo({
+      message: removedItemsMessage(gone.map((o) => o.label), notes.length),
+      undo: () => {
+        void lib.setObjects(slug, putBack(vs.OBJECTS, before, ids));
+        restoreNotes();
+        const first = gone[0]!.id;
+        if (vs.view === "editor") vs.switchObject(first);
+        focusOn(`[data-plate-id="${CSS.escape(first)}"], [data-obj-id="${CSS.escape(first)}"]`);
+      },
+    });
+    await stored;
+    return true;
+  }
+  const sectionsLosingItems = (ids: ReadonlySet<string>) => sectionsLosing(ids, vs.currentExhibit?.sections ?? []);
   async function removeCurrentObject() {
-    const objId = vs.currentObjectId;
-    const blocking = conflictsBlockingRemoval([objId]);
-    if (blocking.length > 0) { refuseForConflicts(blocking, "This item"); return; }
-    const remaining = vs.OBJECTS.filter((o) => o.id !== objId);
-    await deleteObjectNotesAndMeta(objId);
-    if (remaining[0]) vs.switchObject(remaining[0].id);
-    else { vs.selected = null; vs.editing = null; vs.creating = null; await backToOverview(); } // last object → empty exhibit overview (valid post-e5c0)
-  }
-  // Overview pencil-CRUD delete (Archie-79be): remove ANY object without opening it; stay in the overview.
-  // If the cursor pointed at the removed object, advance it to a survivor so the (unmounted) editor stays valid.
-  async function removeObjectById(objId: string) {
-    const blocking = conflictsBlockingRemoval([objId]);
-    if (blocking.length > 0) { refuseForConflicts(blocking, "That item"); return; }
-    await deleteObjectNotesAndMeta(objId);
-    // ADR-0024 #2: Overview is mandatory at every object count, so a delete from the overview STAYS on the
-    // overview (even down to one, or zero — the empty overview is the only place to re-add). Just keep the
-    // (unmounted) editor cursor valid: if it pointed at the removed object, advance it to a survivor.
-    if (objId === vs.currentObjectId) { const surv = vs.OBJECTS.find((o) => o.id !== objId); if (surv) vs.switchObject(surv.id); }
+    if (!(await removeItems(new Set([vs.currentObjectId]), "This item"))) return;
+    if (vs.OBJECTS.length === 0) { vs.selected = null; vs.editing = null; vs.creating = null; await backToOverview(); focusUndo(); } // last object → empty exhibit overview (valid post-e5c0)
   }
   // Remove exhibits by slug — the ONE teardown definition (Archie-ddaa), used by singular pencil delete,
   // bulk delete, and undo-import. NOT meta-only: each slug's session + on-disk structure/annotation logs are
@@ -740,16 +765,10 @@
     await removeExhibitsById([vs.currentSlug]);
     vs.view = "library";
   }
-  // --- The KEYSTONE matched-pair cue state (staging spec §3 / §7). The leading published surface is a pure
-  // function of sections.length (ADR-0016 contract): 0→1 flips the front door TO the narrative; last→0 flips
-  // it BACK to the grid. setSections is the one place every section mutation funnels through, so it owns
-  // detecting both crossings and raising the paired cue.
-  // - 0→1: commit immediately (non-blocking), then raise the inline FIRST-ADD cue (once per exhibit).
-  // - last→0: this REVERTS the front door, so guard it — hold the empty array pending an inline confirm
-  //   ("Remove the last section?…") rather than silently clearing. Confirm commits; cancel discards.
+  // The leading published surface is a pure function of sections.length (ADR-0016): the first section makes the
+  // exhibit open with the narrative, and without sections it opens with the grid. The first one is announced once
+  // per exhibit; the last one says it in its removal message.
   let firstAddCueSlug = $state<string | null>(null); // slug whose inline "now opens with your narrative" cue is showing
-  let pendingClear = $state<{ slug: string } | null>(null); // a last→0 removal awaiting the inline confirm
-  let clearedSlug = $state<string | null>(null); // slug whose narrative was JUST cleared → NarrativeEditor shows the "cleared" copy
   let previewSlug = $state<string | null>(null); // the exhibit the "Preview how it opens" dialog is showing
   /** The publish projection reads stored data, so an edit still inside its save delay is stored first. */
   async function currentPreviewTree() {
@@ -760,42 +779,32 @@
 
   // Persist the authored narrative spine (NarrativeEditor onchange) → ExhibitMeta.sections → publishes as
   // IIIF Ranges (buildFullLibrary → toRanges). Library STRUCTURE persists ungated (sections aren't notes).
-  // Thin dispatcher over the PURE narrativeCueReducer (the keystone crossing logic; staging spec §3/§7).
-  // The reducer decides commit-intent + which cue to raise from the count transition; App owns the side
-  // effects it can't (localStorage "seen" flag, patchExhibit, the $state cue vars).
   function setSections(sections: Section[]) {
-    const prev = vs.currentExhibit?.sections?.length ?? 0;
-    const v = narrativeCueReducer(prev, sections.length, firstAddSeen(vs.currentSlug));
-    // last→0 (commit:false, cue:"clear"): reverting the front door is consequential — stash the (empty)
-    // intent pending the inline confirm strip ("Remove" → confirmClear, "Keep" → cancelClear). Don't commit.
-    if (!v.commit) { pendingClear = { slug: vs.currentSlug }; return; }
+    const first = !vs.currentExhibit?.sections?.length && sections.length === 1;
     lib.patchExhibit(vs.currentSlug, { sections });
     // Flag-ON (Archie-42f3): the committed array ALSO reconciles into the structure rev-log (the
     // appends are the source; the patch above is its snapshot). Inert when the flag is off.
     if (STRUCTURE_REVLOG) applyStructure(vs.currentSlug, sections);
-    // MF-2: every committed write retires any pending last→0 confirm. Resolving a last-remove by ADDING (or
-    // editing a title while the strip is up) commits a non-empty spine — the strip's "Remove the last
-    // section?" copy is now false and confirmClear would wipe the spine without a fresh confirm. Reset it.
-    pendingClear = null;
-    if (sections.length > 0) clearedSlug = null; // any add/edit retires the "just cleared" empty-state copy
-    // 0→1 (cue:"first-add"): the exhibit just became narrative-led. Announce the front-door flip once per
-    // exhibit; markSeen at fire-time (the reducer gates on the seen flag we passed in) so a refresh before
-    // dismiss won't re-fire.
-    if (v.cue === "first-add") firstAddCueSlug = vs.currentSlug;
-    if (v.markSeen) markFirstAddSeen(vs.currentSlug);
+    if (sections.length === 0) firstAddCueSlug = null; // no longer true
+    if (first && !firstAddSeen(vs.currentSlug)) {
+      firstAddCueSlug = vs.currentSlug;
+      markFirstAddSeen(vs.currentSlug); // now, so that a refresh before the dismiss does not show it again
+    }
   }
-  // The last→0 confirm resolved "Remove": commit the clear (the front door reverts to the grid; the
-  // NarrativeEditor's empty state then shows the "Narrative cleared…" copy). The first-add cue may still be
-  // showing; drop it, because it is no longer true.
-  function confirmClear() {
-    if (!pendingClear) return;
-    lib.patchExhibit(pendingClear.slug, { sections: [] });
-    if (STRUCTURE_REVLOG) applyStructure(pendingClear.slug, []); // the clear tombstones every section in the log too
-    firstAddCueSlug = null;
-    clearedSlug = pendingClear.slug; // arm the NarrativeEditor's "Narrative cleared…" empty-state copy
-    pendingClear = null;
+  function removeSection(id: string) {
+    const before = vs.currentExhibit?.sections ?? [];
+    const at = before.findIndex((s) => s.id === id);
+    if (at < 0) return;
+    if (framingSectionId === id) framingSectionId = null;
+    setSections(before.filter((s) => s.id !== id));
+    offerUndo({
+      message: `Removed section “${before[at]!.title || `Section ${at + 1}`}”.${before.length === 1 ? " The exhibit opens with its media again." : ""}`,
+      undo: () => {
+        setSections(putBack(vs.currentExhibit?.sections ?? [], before, new Set([id])));
+        focusOn(`[data-section-id="${CSS.escape(id)}"]`);
+      },
+    });
   }
-  function cancelClear() { pendingClear = null; }
   // --- narrative camera FRAMING (ADR-0005 + placement correction 2026-05-25) ---
   // A Section's camera (`start`) is set by FRAMING it on the editor canvas — the same gesture as a note's
   // geometry — not by typing a fragment. "Frame camera" on a section rail-JUMPS to that section's object
@@ -1040,7 +1049,7 @@
   let selectMode = $state(false); // App-owned so the Esc ladder can exit it (§5) — the toolbar toggles it
   let bulkConfirming = $state(false); // armed second-click guard for bulk delete (inline, on-brand — DetailsEditor idiom)
   // A takeover from the other tab can flip this tab read-only while a bulk delete sits armed — the
-  // now-disabled tray button would keep its "Confirm — remove N" label. Disarm on the flip; the
+  // now-disabled tray button would keep its "Remove N anyway" label. Disarm on the flip; the
   // requestBulkDelete gate already blocks the commit path either way.
   $effect(() => { if (!canWriteNow) bulkConfirming = false; });
   // The VISIBLE object order (filtered/sorted) as ExhibitOverview renders it — reported up via onvisible.
@@ -1064,36 +1073,21 @@
     const r = selectAllIds(visibleIds);
     selection = r.selection; selAnchor = r.anchor;
   }
-  // Bulk delete — ONE persist + ONE mirror (spike-0002 dirty-set coalesces N removedObjects): tombstones
-  // each object, then batches the meta mutation into the single lib.removeObjects call, instead of N
-  // awaited removeObject writes.
   async function bulkRemove(ids: ReadonlySet<string>) {
-    // Canonical order, NOT visibleIds: a delete must honor the whole selection even when a live
-    // search filter hides some selected plates — visible-order here would silently skip them.
-    const present = vs.OBJECTS.map((o) => o.id);
-    const list = present.filter((id) => ids.has(id)); // canonical order, only ids still in the exhibit
-    if (list.length === 0) { clearSel(); return; }
-    // Precheck the WHOLE selection before touching anything (Archie-7e5b S3b): this loop tombstones
-    // notes for every id and only then calls one batched `removeObjects`, so a plural-head throw on
-    // the third object would leave the first two's notes tombstoned with no meta mutation at all.
-    const blocking = conflictsBlockingRemoval(list);
-    if (blocking.length > 0) { refuseForConflicts(blocking, list.length === 1 ? "That item" : "One of the selected items"); return; }
-    for (const objId of list) tombstoneObject(objId);
-    await lib.removeObjects(vs.currentSlug, list); // single persist → single onAfterPersist mirror
+    // The whole selection, also what a live search hides. The author STAYS on the overview at any object count
+    // (ADR-0024 #2): the empty overview is the only place to add again.
+    if (!(await removeItems(ids, ids.size === 1 ? "That item" : "One of the selected items"))) return;
     clearSel(); selectMode = false;
-    // ADR-0024 #2 (mirror removeObjectById): bulk delete from the overview STAYS on the overview at any
-    // object count; just keep the (unmounted) editor cursor valid if the open object was among the deleted.
-    if (list.includes(vs.currentObjectId)) { const surv = vs.OBJECTS.find((o) => !list.includes(o.id)); if (surv) vs.switchObject(surv.id); }
   }
-  // Two-step inline confirm (DetailsEditor idiom — no window.confirm, off-brand for the study): first call
-  // arms (the toolbar button morphs to the guard); second commits. Keyboard Delete + the button share this.
+  // Undo makes a removal safe, so it asks first only when it takes the item out of a section. Keyboard Delete and
+  // the button share this.
   // Read-only guard HERE (UX-CRITIQUE O1/B1), the one choke point both paths share: the tray button is
   // disabled in the overview, but keyboard ⌫ routes straight in (selection is reachable read-only via
-  // ⌘A/ctrl-click) — without this, ⌫⌫ armed a disabled button's confirm and then really deleted.
+  // ⌘A/ctrl-click) — without this, ⌫ really deleted.
   function requestBulkDelete() {
     if (!canWriteNow) return;
     if (selection.size === 0) return;
-    if (!bulkConfirming) { bulkConfirming = true; return; }
+    if (!bulkConfirming && sectionsLosingItems(selection)) { bulkConfirming = true; return; }
     bulkConfirming = false;
     void bulkRemove(selection);
   }
@@ -1158,7 +1152,7 @@
   }
 
   // --- add media to the current exhibit (Archie-56cf: one scoped chooser) ---
-  // The overview Add-media plate + the editor "+ Add media" button both open the SAME CreateExhibitDialog
+  // The overview's Add media button + the editor "+ Add media" button both open the SAME CreateExhibitDialog
   // in add-to-exhibit scope (folder / IIIF / Map paths). This flag backs that dialog's open chrome; the
   // ingest FLOWS it routes to (addFiles / addManifestToExhibit / addMapObject) live in ingest-flows.ts.
   let addMediaOpen = $state(false);
@@ -1216,7 +1210,7 @@
     dragOver = false;
     showAllMedia();
     // addFiles can reject on an OPFS write failure (e.g. quota).
-    flows.addFiles(e.dataTransfer?.files ?? null).catch((err) => { console.error("File add failed", err); window.alert("Couldn't add that file."); });
+    flows.addFiles([...(e.dataTransfer?.files ?? [])]).catch((err) => { console.error("File add failed", err); window.alert("Couldn't add that file."); });
   }
 
   // Signals adoption (Archie-acdd): every session mutation (create/edit/delete note, merge,
@@ -1241,11 +1235,16 @@
   // so this explicit tick is what makes them visible. Session-scoped by decision (Archie-69a6) and
   // by construction: the wire mints a FRESH manager per session instance, so history never crosses
   // an exhibit switch (and never survives a reload — the log is the only durable thing).
-  const undoWire = createUndoWire(() => sess.session, resync);
-  // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). Editor view only — the library/overview screens have
-  // no notes on screen, and inside a text field the browser's own text undo must win (the installer
+  const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings);
+  const removalIsNewest = () => lastRemoval !== undefined && notesAtRemoval === epochTick;
+  // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). For notes in the editor view only — the library/overview screens
+  // have no notes on screen, and inside a text field the browser's own text undo must win (the installer
   // skips typing targets). The effect returns the installer's detach as its cleanup.
-  $effect(() => installUndoKeyboard({ undo: () => undoWire.undo(), redo: () => undoWire.redo(), enabled: () => vs.view === "editor" }));
+  $effect(() => installUndoKeyboard({
+    undo: () => { if (removalIsNewest()) undoRemoval(); else undoWire.undo(); },
+    redo: () => undoWire.redo(),
+    enabled: () => vs.view === "editor" || (vs.view === "overview" && removalIsNewest()),
+  }));
   // Reactive gates for the affordance: the epoch tick makes the manager's plain-array state visible
   // to the template; reading sess.session tracks the exhibit switch (fresh manager ⇒ both false).
   const notesUndoable = $derived.by(() => { void epochTick; return undoWire.canUndo; });
@@ -1396,7 +1395,8 @@
   }
   function cancelPlacing() { placingPendingId = null; }
   // "Fill in the blank" on-ramp: download a starter CSV seeded with THIS exhibit's items (csv-import).
-  function downloadCsvTemplate() {
+  async function downloadCsvTemplate() {
+    const { buildCsvTemplate } = await import("./csv-import.js");
     const csv = buildCsvTemplate(vs.OBJECTS.map((o) => ({ id: o.id, label: o.label, ...(o.mediaType ? { mediaType: o.mediaType } : {}) })));
     triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${vs.currentSlug || "exhibit"}-notes-template.csv`, 60_000);
   }
@@ -1413,6 +1413,7 @@
       importNote = { message: `“${f.name}” is too large (${Math.round(f.size / (1024 * 1024))} MB) to import as notes — check it's really a CSV of your annotations.`, ok: false };
       return;
     }
+    const { parseCsv, csvHeaderConforms } = await import("./csv-import.js");
     const rows = parseCsv(await f.text());
     const head = rows[0] ?? [];
     if (csvHeaderConforms(head)) {
@@ -1479,6 +1480,23 @@
   // published as a registry + per-reading AnnotationPages. A note belongs to ONE reading or none (base). ---
   function setReadings(readings: Reading[]) {
     lib.patchExhibit(vs.currentSlug, { readings });
+  }
+  /** The last reading that was removed here, with the notes that moved to general notes: what Undo puts back. */
+  let removedReading = $state.raw<{ slug: string; reading: Reading; at: number; noteIds: readonly LogicalId[]; chosen: boolean } | null>(null);
+  function removeReading(reading: Reading) {
+    const noteIds = undoWire.moveReading(reading.id, null);
+    removedReading = { slug: vs.currentSlug, reading, at: currentReadings.findIndex((r) => r.id === reading.id), noteIds, chosen: rdg.active === reading.id };
+    setReadings(currentReadings.filter((r) => r.id !== reading.id));
+  }
+  // A new reading of the same name takes the same id, and then there is no place to put the old one back.
+  const removedHere = $derived(removedReading?.slug === vs.currentSlug && !currentReadings.some((r) => r.id === removedReading?.reading.id) ? removedReading : null);
+  function undoRemoveReading() {
+    if (!removedHere) return;
+    const { reading, at, noteIds, chosen } = removedHere;
+    setReadings([...currentReadings.slice(0, at), reading, ...currentReadings.slice(at)]);
+    undoWire.moveReading(null, reading.id, noteIds);
+    if (chosen) rdg.setActive(reading.id); // new notes went there
+    removedReading = null;
   }
   function setNoteReading(reading: string | null) {
     if (!vs.editing) return;
@@ -1656,6 +1674,7 @@
     if (framingSectionId) {
       // Framing an AV-bound narrative camera: the moment (± region) becomes the section's `start`, not a note.
       setSectionStart(framingSectionId, value);
+      focusSectionId = framingSectionId; // so the timeline shows the moment just set
       framingSectionId = null;
       return;
     }
@@ -1870,7 +1889,8 @@
   // CSV/WADM bulk-note import, and the destructive open-zip/open-folder replace. Every component-scope
   // dependency arrives through the explicit context — reactive reads are getters (live value at call
   // time), mutations are setters. Created BEFORE bnd (which consumes flows.replaceProjectFrom).
-  const flows = createIngestFlows({
+  // They load at the first import, or when the browser is idle, so that opening Studio does not wait for them.
+  const ingest = onDemand(() => import("./ingest-flows.js").then((m) => m.createIngestFlows({
     baseUrl: BASE,
     lib,
     author: () => author,
@@ -1917,7 +1937,9 @@
     // Desktop only (Archie-fada): the dimension probe pulls remote image bytes through Tauri's native http
     // so a CORS-restricted / redirecting host still yields width/height. Absent on web → the plain <img> probe.
     ...(nativeFetch ? { fetchRemoteAsBlobUrl: nativeFetch.toBlobUrl } : {}),
-  });
+  })));
+  const flows = ingest.calls;
+  onMount(() => { (window.requestIdleCallback ?? window.setTimeout)(() => ingest.preload()); });
 
   // The publish flows (worklist 0.3 cut 2): every Library→world path — the unified Publish menu's
   // two destinations (local folder / GitHub Pages), the zip download, the site projection + cache,
@@ -2066,6 +2088,10 @@
     <button type="button" class="cn-x" onclick={() => (fallbackNotice = null)} aria-label="Dismiss">✕</button>
   </div>
 {/if}
+<!-- What was just removed, and its Undo: in the overview's band and in the editor's status strip. -->
+{#snippet removedNote()}
+  {#if lastRemoval}<RemovedNote message={lastRemoval.message} onundo={undoRemoval} ondismiss={() => (removals = [])} />{/if}
+{/snippet}
 <!-- The one save UI (Archie-0b7b / Archie-c76d), shared by the overview and editor headers. Inert text when
      Saved/Saving, the control itself when Action needed/Failed; owns ⌘S. sessDirty is passed explicitly
      (optional prop — silent under-report if omitted, save-reviewer contract). -->
@@ -2164,7 +2190,8 @@
       onmarquee={onOverviewMarquee}
       onclear={clearSel}
       onbulkdelete={requestBulkDelete}
-      {bulkConfirming}
+      bulkWarning={bulkConfirming ? sectionsLosingItems(selection) : null}
+      removed={lastRemoval ? removedNote : undefined}
       onvisible={(ids) => (visibleIds = ids)}
       bind:search={overviewSearch}
       bind:sortMode={overviewSort}
@@ -2204,7 +2231,8 @@
           onsummary={(v) => patchObjectMeta(editingObject!.id, { summary: v })}
           onrights={(next) => patchObjectMeta(editingObject!.id, { rights: next.rights, requiredStatement: next.requiredStatement })}
           onmetadata={(metadata) => patchObjectMeta(editingObject!.id, { metadata })}
-          onremove={canWriteNow ? () => { const id = editingObject!.id; editingObjectId = null; void removeObjectById(id); } : undefined}
+          removeWarning={sectionsLosingItems(new Set([editingObject.id]))}
+          onremove={canWriteNow ? () => { const id = editingObject!.id; editingObjectId = null; void removeItems(new Set([id]), "That item"); } : undefined}
           readonly={!canWriteNow}
         />
     </PropsDrawerLazy.current>
@@ -2246,7 +2274,7 @@
   </header>
 
   {#if readingsOpen && ReadingsModalLazy.current}
-    <ReadingsModalLazy.current readings={currentReadings} palette={READING_PALETTE} onchange={setReadings} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
+    <ReadingsModalLazy.current readings={currentReadings} removed={removedHere} onchange={setReadings} onremove={removeReading} onundoremove={undoRemoveReading} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
   {/if}
 
   {#if isTemplate(vs.currentSlug)}
@@ -2301,7 +2329,7 @@
   <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Between the rail and the canvas: the ONE
        slim bar the rail's non-nav cargo moved into — mode banners (framing / drawing) and import toasts,
        off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
-  {#if framingSectionId || vs.creating || importStatus || importNote || model.noteConflicts.length > 0 || storageQuota.level === "critical"}
+  {#if framingSectionId || vs.creating || importStatus || importNote || lastRemoval || model.noteConflicts.length > 0 || storageQuota.level === "critical"}
     <div class="status-strip" role="status">
       {#if framingSectionId}
         <span class="ss-tag">Setting the view</span>
@@ -2310,9 +2338,10 @@
       {:else if vs.creating}
         <span class="ss-tag">{redrawn ? "Changing a note" : "New note"}</span>
         <span class="ss-msg">Draw the {vs.creating === "rectangle" ? "box" : "outline"} on the {isMapCurrent ? "map" : "image"} — it becomes {redrawn ? `the new place of “${redrawnName}”` : "your new note’s place"}{isMapCurrent ? ", anchored to its longitude/latitude" : ""}. Drag pans again once you’ve drawn.</span>
-        {#if !redrawn}<span class="ss-into" title="This note files into the active reading (the pen in the readings panel).">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>{/if}
+        {#if !redrawn}<span class="ss-into" title="This note goes to the reading you chose in the Readings panel.">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>{/if}
         <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
       {/if}
+      {#if lastRemoval}{@render removedNote()}{/if}
       {#if importStatus}
         <span class="ss-import"><Spinner size={12} /> Adding “{importStatus.name}”…{#if importStatus.total > 1} ({importStatus.index} of {importStatus.total}){/if}</span>
       {/if}
@@ -2392,18 +2421,6 @@
             <span class="panel-note">{narrativeSectionCount > 0 ? `${narrativeSectionCount} ${narrativeSectionCount === 1 ? "section" : "sections"}` : "Not started"}</span>
           </button>
           {#if narrativeOpen}
-            {#if pendingClear?.slug === vs.currentSlug}
-              <!-- KEYSTONE matched-pair cue, LAST-REMOVE (last→0): removing the final section reverts the front
-                   door, so confirm first (the only section delete that confirms; non-last deletes are silent).
-                   Transient — NOT persisted; it must fire every time the narrative is genuinely cleared. -->
-              <div class="narrative-cue confirm" role="alert" aria-label="Remove the last section">
-                <p class="nc-msg">Remove the last section? Your exhibit will open with the media grid instead.</p>
-                <div class="nc-actions">
-                  <button type="button" class="nc-keep" onclick={cancelClear}>Keep it</button>
-                  <button type="button" class="nc-remove" onclick={confirmClear}>Remove</button>
-                </div>
-              </div>
-            {/if}
             {#if NarrativeEditorLazy.current}
               <NarrativeEditorLazy.current
                 slug={vs.currentSlug}
@@ -2414,8 +2431,8 @@
                 activeSectionId={focusSectionId}
                 activeIsNew={focusSectionIsNew}
                 framingId={framingSectionId}
-                cleared={clearedSlug === vs.currentSlug}
                 onchange={setSections}
+                onremove={removeSection}
                 onframe={startFraming}
                 oncancelframe={cancelFraming}
                 onnavigate={navigateToSection}
@@ -2462,16 +2479,16 @@
         <div class="zone-body">
           <!-- Readings (Archie-d48e) — the navigator's "what's visible" control, PRIMARY in the object zone
                now that the notes list moved to the inspector: a visibility checkbox + colour swatch + name +
-               this-object count + the file-into pen radio per reading. "Manage readings…" opens the existing
+               this-object count + a radio for where new notes go. "Manage readings…" opens the existing
                ReadingsModal. (Amends Archie-b671, where Readings sat subordinate under a Notes header.) -->
           {#if vs.current}
             <div class="panel-title-row">
               <h3 class="panel-title">Readings</h3>
-              <span class="panel-note">visibility</span>
+              {#if currentReadings.length > 0}<span class="panel-note">New notes go to</span>{/if}
             </div>
             <section class="readings-panel" aria-label="Readings">
               <div class="readings-rows">
-                {#each [{ id: "base", name: "General notes", colour: "var(--accent)" }, ...currentReadings] as r (r.id)}
+                {#each [{ id: "base", name: "General notes", colour: BASE_MARKER }, ...currentReadings] as r (r.id)}
                   <div class="reading-row" class:active-reading={rdg.active === r.id}
                     onmouseenter={() => (model.soloReading = r.id)} onmouseleave={() => (model.soloReading = null)} role="group" aria-label={`${r.name} — reading ${readingNumber(r.id, readingIds)}`}>
                     <input type="checkbox" class="rd-vis" checked={rdg.isVisible(r.id)} onchange={() => rdg.toggle(r.id)} aria-label={`Show ${r.name} notes`} title={`Show “${r.name}” notes on the image`} />
@@ -2479,16 +2496,17 @@
                          swatch, so the reading is legible without perceiving the hue. aria-hidden — the reading
                          name + the group's "reading N" label already carry identity for AT. -->
                     <span class="reading-num" aria-hidden="true">{readingBadge(r.id, readingIds)}</span>
-                    <span class="reading-dot" style={`background:${r.colour ?? "var(--accent)"}`}></span>
-                    <span class="reading-name">{r.name}</span>
+                    <span class="reading-dot" style={`background:${r.colour ?? BASE_MARKER}`}></span>
+                    <label class="reading-name" for={`new-notes-${r.id}`}>{r.name}</label>
                     <span class="reading-count">{r.id === "base" ? model.objNotes.filter((n) => !n.reading).length : model.objNotes.filter((n) => n.reading === r.id).length}</span>
-                    <label class="reading-pen" title={`File new notes into “${r.name}”`}>
-                      <input type="radio" name="active-reading" value={r.id} checked={rdg.active === r.id} onchange={() => rdg.setActive(r.id)} aria-label={`Draw new notes into ${r.name}`} />
-                      <span aria-hidden="true">✎</span>
-                    </label>
+                    <!-- With no readings, every note is a general note: there is nothing to choose. -->
+                    {#if currentReadings.length > 0}
+                      <input type="radio" class="rd-into" id={`new-notes-${r.id}`} name="active-reading" value={r.id} checked={rdg.active === r.id} onchange={() => rdg.setActive(r.id)} aria-label={`New notes go to ${r.name}`} />
+                    {/if}
                   </div>
                 {/each}
               </div>
+              {#if !rdg.isVisible(rdg.active)}<p class="hint">New notes go to {model.activeReadingLabel}, which is hidden.</p>{/if}
               <button type="button" class="readings-manage" onclick={() => (readingsOpen = true)}>{#if currentReadings.length === 0}<span aria-hidden="true">+</span> New reading{:else}Manage readings…{/if}</button>
             </section>
           {/if}
@@ -2523,6 +2541,7 @@
               onsummary={setObjectSummary}
               onrights={setObjectRights}
               onmetadata={(metadata) => patchObjectMeta(vs.currentObjectId, { metadata })}
+              removeWarning={sectionsLosingItems(new Set([vs.currentObjectId]))}
               onremove={canWriteNow ? removeCurrentObject : undefined}
               readonly={!canWriteNow}
             />
@@ -2555,11 +2574,11 @@
                fires immediately (no armed draw mode). (Converting an EXISTING note is the Scope control in the
                note form, not here.) -->
           <button type="button" class="ts-tool" onclick={() => createWholeObjectNote()} title={isMapCurrent ? "Note on the whole map (no region)" : "Note on the whole image (no region)"}><span aria-hidden="true">▣</span> Whole {isMapCurrent ? "map" : "image"}</button>
-          <!-- Filing-into indicator: the destination reading (the pen is set in the navigator's Readings
+          <!-- Filing-into indicator: the destination reading (it is chosen in the navigator's Readings
                panel). Hidden WHILE drawing (creating) — the status strip shows its own "filing into" then,
                so keeping this would double it (review nit Archie-d48e). -->
           {#if !vs.creating}
-            <span class="ts-into" title="New notes file into the active reading — set the pen (✎) in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
+            <span class="ts-into" title="New notes go to the reading you chose in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
           {/if}
           <!-- Scale cue (Archie-93fd): HOW FAR IN, the locator's missing companion. Quiet chrome ON
                the tool strip's own row — never floating over the artefact (Archie-a9fc, same rule this
@@ -2582,9 +2601,9 @@
           <!-- AV object → temporal editor (remount on object switch so the media element reloads). -->
           {#key vs.canvasId}
             {#if AvEditorLazy.current}
-              <AvEditorLazy.current source={currentSource} label={vs.current.label} mediaType={vs.current.mediaType}
+              <AvEditorLazy.current source={currentSource} mediaType={vs.current.mediaType}
                 slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
-                annotations={model.annotations} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
+                annotations={model.annotations} marks={model.dotItems} section={focusSection?.objectId === vs.currentObjectId ? focusSection : null} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
                 onimporterror={(msg) => (importNote = { message: msg, ok: false })}
                 ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
             {:else}
@@ -2810,7 +2829,7 @@
     oncancel={() => (saveZipOpen = false)} />
 {/if}
 <!-- GLOBAL: the scoped add-media chooser (Archie-56cf). ONE instance, opened in add-to-exhibit scope by
-     BOTH the overview Add-media plate (onaddobject) and the editor "+ Add media" button. Its paths route
+     BOTH the overview's Add media button (onaddobject) and the editor "+ Add media" button. Its paths route
      to the into-exhibit ingest flows: folder → addFiles (straight into this exhibit), IIIF →
      addManifestToExhibit, Map → addMapObject (the flow the retired AddMapModal used), Link → addObject
      (Archie-32e8 — restores the pre-Archie-56cf URL-add UI onto the ingest flow, which survived that cut
@@ -2896,8 +2915,7 @@
   @keyframes opening-late { from { opacity: 0; } }
   h1.wordmark { font-weight: 300; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
   .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
-  /* Vertically centres the full-width ~80vh overview band (breathing room above/below; no frame). */
-  .overview-stage { flex: none; min-height: 100vh; display: flex; align-items: center; background: var(--surface-canvas); }
+  .overview-stage { flex: none; min-height: 100vh; display: flex; background: var(--surface-canvas); }
   .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
   .exhibit-back:hover { color: var(--accent-2); }
   .no-objects { font-family: var(--font-ui); font-size: 0.78rem; color: var(--ink-canvas-secondary); align-self: center; }
@@ -3029,7 +3047,7 @@
   .panel-create .create-add { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: none; }
 
   /* Readings panel — a quiet legend in the object zone: visibility checkbox + swatch + name +
-     count + the file-into pen; retired the floating canvas rail. Rows are compact so it reads as SECONDARY. */
+     count + the new-notes radio; retired the floating canvas rail. Rows are compact so it reads as SECONDARY. */
   .readings-panel { margin-bottom: var(--space-3); }
   .readings-rows { display: flex; flex-direction: column; gap: 1px; }
   .reading-row { display: flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-1); border-radius: var(--radius-sm); transition: background 0.16s ease; }
@@ -3039,13 +3057,9 @@
   .reading-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--border-paper); flex: none; }
   /* Colour-independent reading number (Archie-f260 §3) — a small mono circled digit beside the swatch. */
   .reading-num { flex: none; font-family: var(--font-mono); font-size: 0.8rem; line-height: 1; color: var(--ink-paper-secondary); }
-  .reading-name { flex: 1; min-width: 0; font-size: var(--text-ui-sm); color: var(--ink-paper-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reading-name { flex: 1; min-width: 0; cursor: pointer; font-size: var(--text-ui-sm); color: var(--ink-paper-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .reading-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
-  .reading-pen { display: inline-flex; align-items: center; cursor: pointer; color: var(--ink-paper-muted); }
-  .reading-pen input { position: absolute; opacity: 0; pointer-events: none; }
-  .reading-pen span { padding: 0 var(--space-1); border-radius: var(--radius-sm); transition: color 0.16s ease; }
-  .reading-pen input:checked + span { color: var(--accent-2); }
-  .reading-pen:hover span { color: var(--accent-2); }
+  .reading-row .rd-into { flex: none; width: 16px; height: 16px; margin: 4px; accent-color: var(--accent-2); cursor: pointer; }
   .readings-manage { margin-top: var(--space-1); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-xs); letter-spacing: 0.12em; text-transform: uppercase; padding: var(--space-1) var(--space-2); background: none; color: var(--ink-paper-secondary); border: 1px solid var(--border-paper); border-radius: var(--radius-sm); transition: color 0.16s ease, border-color 0.16s ease; }
   .readings-manage:hover { color: var(--accent-2); border-color: var(--accent-2); }
 
@@ -3078,13 +3092,6 @@
   .nc-preview:hover { color: var(--ink-paper-primary); border-color: var(--ink-paper-secondary); }
   .nc-dismiss { background: var(--surface-paper); color: var(--accent); border: 1px solid var(--border-paper-emphasis); }
   .nc-dismiss:hover { border-color: var(--accent); }
-  /* The last-remove confirm: vermillion ONLY on the destructive "Remove" (the design-system inline-confirm
-     idiom, Archie-3f4c); the rule turns vermillion too so the strip reads as a guard, not a tip. */
-  .narrative-cue.confirm { border-left-color: var(--semantic-error); }
-  .nc-keep { background: var(--surface-paper); color: var(--ink-paper-secondary); border: 1px solid var(--border-paper-emphasis); }
-  .nc-keep:hover { color: var(--ink-paper-primary); border-color: var(--ink-paper-secondary); }
-  .nc-remove { background: var(--semantic-error); color: var(--ink-on-accent); border: 1px solid var(--semantic-error); }
-  .nc-remove:hover { filter: brightness(0.94); }
 
   /* Filmstrip rail region (Archie-5e96) — the nav-only band: a collapse control + the scrolling object
      strip. Collapsing (viewPrefs.railCollapsed) shrinks the tiles to slim ticks so the canvas gets the room. */

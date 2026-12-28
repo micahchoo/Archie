@@ -8,8 +8,8 @@
 //
 //   · the drag's throw is UNCAUGHT inside an Annotorious callback — the marker moves on screen and
 //     nothing is written, so the canvas silently disagrees with the log;
-//   · the removal loops are NOT transactional — a throw partway through leaves some notes tombstoned,
-//     `markObjectRemoved` un-called and `removeObject` never run: a half-removed object.
+//   · a removal is NOT transactional — a throw partway through leaves some notes tombstoned and the
+//     object still there: a half-removed object.
 //
 // The decisions live here, out of App.svelte, so they can be tested. The handlers are the wiring.
 

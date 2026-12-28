@@ -44,7 +44,7 @@
 {/if}
 
 <style>
-  .wall { list-style: none; margin: 0 auto; padding: 0; max-width: 60rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-5); }
+  .wall { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-5); }
   /* PERF: skip layout/paint/decode of off-screen tiles at Library scale (the 50+-object surface). Pairs
      with GalleryThumb's IntersectionObserver mint — content-visibility bounds paint, the observer bounds
      the blob-URL minting. `auto` remembers each tile's real height so the scrollbar never jumps. */
@@ -62,7 +62,7 @@
      box-shadow, and dropping the whole declaration would silently delete keyboard focus. */
   .tile:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
   .cap { display: flex; flex-direction: column; gap: 1px; padding: 0 var(--space-1) var(--space-1); }
-  .cap .t { font-family: var(--font-display); font-size: 1rem; font-weight: 400; line-height: 1.15; color: var(--ink-canvas-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cap .t { font-family: var(--font-body); font-size: 0.875rem; line-height: 1.3; color: var(--ink-canvas-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cap .ex { font-family: var(--font-mono); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-canvas-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wall-empty { max-width: 60rem; margin: var(--space-8) auto; font-family: var(--font-body); font-size: 1.05rem; color: var(--ink-canvas-secondary); text-align: center; }
+  .wall-empty { margin: var(--space-8) 0; font-family: var(--font-body); font-size: 1.05rem; color: var(--ink-canvas-secondary); text-align: center; }
 </style>
