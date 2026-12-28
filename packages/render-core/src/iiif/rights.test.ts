@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rightsProps, rightsFromIIIF, DEFAULT_ATTRIBUTION_LABEL } from "./rights.js";
+import { licenseLabel, rightsProps, rightsFromIIIF, DEFAULT_ATTRIBUTION_LABEL } from "./rights.js";
 import { toCollection } from "./collection.js";
 import { toManifest, objectsFromManifest } from "./manifest.js";
 import { toExhibitsJson } from "./exhibits.js";
@@ -188,4 +188,22 @@ describe("publish ↔ load round-trip preserves rights at all three levels", () 
     expect(o.rights).toBe("http://rightsstatements.org/vocab/InC/1.0/");
     expect(o.requiredStatement).toEqual({ label: "Held by", value: "Beinecke" });
   });
+});
+
+describe("licenseLabel — a name for each licence address", () => {
+  it.each([
+    [CC_BY, "CC BY 4.0"],
+    ["https://creativecommons.org/licenses/by/4.0", "CC BY 4.0"],
+    ["https://creativecommons.org/licenses/by-sa/4.0/deed.fr", "CC BY-SA 4.0"],
+    ["http://creativecommons.org/licenses/by-nc-sa/3.0/", "CC BY-NC-SA 3.0"],
+    ["https://creativecommons.org/licenses/by/2.0/uk/", "CC BY 2.0 UK"],
+    ["https://opendatacommons.org/licenses/odbl/", "ODbL"],
+    ["https://opendatacommons.org/licenses/odbl/1-0/", "ODbL 1.0"],
+    ["http://rightsstatements.org/vocab/NoC-US/1.0/", "No Copyright — United States"],
+    ["https://rightsstatements.org/page/InC/1.0/", "In Copyright"],
+    ["https://example.org/our-terms", "https://example.org/our-terms"],
+    ["https://creativecommons.org/about/", "https://creativecommons.org/about/"],
+    ["All rights reserved", "All rights reserved"],
+    ["", undefined],
+  ])("%s", (uri, name) => { expect(licenseLabel(uri)).toBe(name); });
 });

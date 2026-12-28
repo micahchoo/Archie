@@ -49,6 +49,8 @@
   import { foundItems, stepObjectId } from "../exhibit-nav.js";
   import { addItemEntry, gridHere, itemFrom, keepGrid, type GridPlace } from "../exhibit-place.js";
   import type { NavUnit } from "../product-copy.js";
+  import Status from "@render/svelte/Status.svelte";
+  import { EXHIBIT_FAILED, OPENING_EXHIBIT, RELOAD } from "../status-copy.js";
 
   // `onnav` (dba2): publishes the object-nav snapshot up to ViewerShell, which renders the carousel in
   // the persistent top bar. `selectedObjectId` stays the source of truth here; ViewerShell only reflects
@@ -584,8 +586,8 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
-{#snippet cannotRead()}
-  <div class="state error" role="alert"><span class="warn" aria-hidden="true">⚠</span><span>Couldn’t load the viewer. Reload to try again.</span></div>
+{#snippet waitFor(part: { failed: boolean })}
+  {#if part.failed}<Status error text={EXHIBIT_FAILED} action={RELOAD} />{:else}<Status text={OPENING_EXHIBIT} />{/if}
 {/snippet}
 
 <!-- THE EXHIBIT FRAME (ADR-0019 layout row). A flex column: status strip · the reading surface ·
@@ -593,25 +595,19 @@
      OUT of the canvas rather than sitting on it. -->
 <div class="exhibit">
 {#if status === "loading"}
-  <div class="state"><span class="dot"></span><span>Loading the exhibit…</span></div>
+  <Status text={OPENING_EXHIBIT} />
 {:else if data && layout}
   {#if data.incomplete}
     <!-- Issue 23 (READPOLICY): an authored layer (a base/per-reading note sidecar, or readings.json) FAILED
          to load — a transient 5xx / torn file, NOT a genuine absence. A quiet, non-blocking status strip so
          the exhibit is never presented as complete when part of it silently dropped. `incomplete` is set by
          readExhibitTree's per-layer degrade across all three read surfaces. -->
-    <div class="partial-note" role="status">
-      <span class="warn" aria-hidden="true">⚠</span>
-      <span>Some notes couldn’t load — showing what’s available.</span>
-    </div>
+    <Status strip error text="Some notes couldn’t be loaded. The others are here." action={RELOAD} />
   {/if}
-  {#if SearchOverlayLazy.failed || CitePanelLazy.failed || ReadingWallTextLazy.failed}
-    <!-- A panel over the exhibit is missing, not the exhibit: say so and leave the reading alone. -->
-    <div class="partial-note" role="alert">
-      <span class="warn" aria-hidden="true">⚠</span>
-      <span>Couldn’t load this part of the viewer. Reload to try again.</span>
-    </div>
-  {/if}
+  <!-- A panel over the exhibit is missing, not the exhibit: name it and leave the reading alone. -->
+  {#each [[SearchOverlayLazy, "The note search"], [CitePanelLazy, "The citation panel"], [ReadingWallTextLazy, "The text about this reading"]] as const as [panel, name] (name)}
+    {#if panel.failed}<Status strip error text={`${name} couldn’t be loaded.`} action={RELOAD} />{/if}
+  {/each}
   {#if isAV && activeData && layout.type !== "narrative"}
     <!-- Key on the object so the player REMOUNTS when stepping between AV siblings (R4) — MediaPlayer's
          media/error state is plain $state with no per-object reset, so without this a failed recording's
@@ -636,7 +632,7 @@
           onreading={reading.openReading}
           readingCount={reading.readingCountOf(activeData.id)}
         />
-      {:else if MediaPlayerLazy.failed}{@render cannotRead()}
+      {:else}{@render waitFor(MediaPlayerLazy)}
       {/if}
     {/key}
   {:else if layout.type === "narrative" && layout.sections && layout.objects[0]}
@@ -649,7 +645,7 @@
         {#key indexData.id}
           {#if MediaPlayerLazy.current}
             <MediaPlayerLazy.current object={indexData} annotations={reading.annotationsOf(indexData.id)} rights={objectRightsOf(indexData.id)} {exhibitRights} initialSeek={t} onback={leaveItem} onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }} onopenfinder={(tag) => openFinder(tag)} readings={data.readings} activeReading={reading.activeReading} onreading={reading.openReading} readingCount={reading.readingCountOf(indexData.id)} />
-          {:else if MediaPlayerLazy.failed}{@render cannotRead()}
+          {:else}{@render waitFor(MediaPlayerLazy)}
           {/if}
         {/key}
       {:else}
@@ -675,7 +671,7 @@
             onhiddenchange={(v) => (reading.notesHidden = v)}
             onopenfinder={(tag) => openFinder(tag)}
           />
-        {:else if ReaderLazy.failed}{@render cannotRead()}
+        {:else}{@render waitFor(ReaderLazy)}
         {/if}
       {/if}
     {:else if narrativeIndex}
@@ -723,7 +719,7 @@
           onindex={() => { forgetArrival(); cameBack = {}; narrativeIndex = true; }}
           onopenfinder={(tag) => openFinder(tag)}
         />
-      {:else if NarrativeReaderLazy.failed}{@render cannotRead()}
+      {:else}{@render waitFor(NarrativeReaderLazy)}
       {/if}
     {/if}
   {:else if activeObject}
@@ -751,7 +747,7 @@
         onopenfinder={(tag) => openFinder(tag)}
         onoverview={isGrid ? leaveItem : undefined}
       />
-    {:else if ReaderLazy.failed}{@render cannotRead()}
+    {:else}{@render waitFor(ReaderLazy)}
     {/if}
   {:else}
     <ObjectGrid
@@ -851,7 +847,7 @@
      shrink below its content and pushing the dock off the bottom of the viewport. */
   .exhibit { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .exhibit > :global(*) { flex: 1 1 auto; min-height: 0; }
-  .exhibit > .chrome-dock, .exhibit > .partial-note, .exhibit > .index-bar { flex: none; }
+  .exhibit > .chrome-dock, .exhibit > :global(.status.strip), .exhibit > .index-bar { flex: none; }
 
   /* THE DOCKED CHROME BAR — cite (left) · item strip (centre, flexible) · find (right). */
   .chrome-dock {
@@ -860,35 +856,6 @@
     background: var(--surface-canvas); border-top: 1px solid var(--border-canvas);
   }
   .chrome-dock > :global(.filmstrip) { flex: 1 1 auto; min-width: 0; }
-
-  /* Load / error states — quiet found-meta chrome over the warm atmospheric ground (Soft Static).
-     Spline Sans Mono eyebrow: tracked, uppercase, reduced opacity — it feels found, not announced. */
-  .state {
-    display: flex; align-items: center; justify-content: center; gap: var(--space-3); height: 100%;
-    background: transparent; color: var(--ink-canvas-secondary);
-    font-family: var(--font-ui), monospace; font-size: 0.8125rem; letter-spacing: 0.16em;
-    text-transform: uppercase; opacity: 0.62;
-  }
-  .state.error { color: var(--semantic-error); opacity: 0.85; }
-  .warn { font-size: 1.1rem; }
-
-  /* Partial-load indicator (Issue 23) — a quiet found-meta strip. DOCKED (2026-07-26): it was pinned
-     top-right over the canvas, positioned by trial against the arrival toast and the breadcrumb. It is
-     PERSISTENT — it stands for as long as the exhibit is incomplete — so under the layout row it takes
-     a row of its own rather than a corner of the image. Non-interactive (pointer-events: none): it
-     informs, it never gates. */
-  .partial-note {
-    display: flex; align-items: center; gap: var(--space-2);
-    padding: var(--space-2) var(--space-5);
-    background: var(--surface-canvas-raised); color: var(--semantic-error);
-    border-bottom: 1px solid color-mix(in srgb, var(--semantic-error) 32%, transparent);
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); letter-spacing: 0.02em;
-    opacity: 0.92; pointer-events: none;
-  }
-  .partial-note .warn { font-size: 1rem; }
-  /* Soft signal dot — the one rationed emerald mark, gently breathing (no hard pixel steps). */
-  .dot { width: 8px; height: 8px; border-radius: var(--radius-sm); background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
-  @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
 
   /* Escape-out from the narrative index (§137 precision-in/escape-out, §223 anti-trap) — a quiet step
      back to the leading read. Mirrors the breadcrumb up-nav idiom: transparent chrome,

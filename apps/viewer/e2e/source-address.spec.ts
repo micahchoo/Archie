@@ -31,3 +31,16 @@ test("foreign source survives reader address updates, reload, links, and Back", 
   await expect(foreign).toBeVisible();
   expect(page.url()).toContain("src=");
 });
+
+test("a link to another library names where it comes from, and never shows this site's library first", async ({ page, baseURL }) => {
+  await goOffline(page);
+  const source = new URL("other-library/", baseURL!).href;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`${source}**`, async (route) => { await held; await route.fulfill({ status: 500, body: "" }); });
+  await page.goto(`./#/?src=${encodeURIComponent(source)}`);
+  await expect(page.getByText(`Opening the library from ${new URL(source).host}…`)).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Archie Library", exact: true })).toBeHidden();
+  release();
+  await expect(page.getByRole("alert").getByRole("button", { name: "Reload" })).toBeVisible();
+});

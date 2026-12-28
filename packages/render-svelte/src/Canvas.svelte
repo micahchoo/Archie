@@ -7,6 +7,7 @@
   import { onMount, onDestroy, tick } from "svelte";
   import { createMount, rectCenter, type ZoomBand, type ScreenRect, type MountSurface, type DrawTool, type MarkerStyle, type FrameOverlay, type NativeFetch } from "@render/mount";
   import { dotsVisibleForBand, type W3CAnnotation, type TileSourceDescriptor } from "@render/core";
+  import Status from "./Status.svelte";
   import { createCanvasController, createDotLayer, type CanvasController, type DotLayer } from "./controller.js";
 
   let {
@@ -129,9 +130,11 @@
   // onMount continuation checks this flag and tears the surface down itself.
   let destroyed = false;
   let status = $state<"loading" | "ready" | "error">("loading");
-  let errorMsg = $state("");
+  const what = $derived(tileSource ? "map" : "image");
 
-  onMount(async () => {
+  onMount(open);
+  async function open() {
+    status = "loading";
     try {
       surface = await createMount(el, { source, ...(tileSource ? { tileSource } : {}), ...(canvasId ? { canvasId } : {}), ...(locator ? { locator } : {}), ...(nativeFetch ? { nativeFetch } : {}) });
       if (destroyed) { surface.destroy(); surface = undefined; return; } // unmounted mid-mount (remount race) — tear down here; onDestroy's controller was still undefined
@@ -171,11 +174,11 @@
       dotLayer.requestSolve();
       status = "ready";
     } catch (e) {
+      console.error("Archie: the canvas could not open —", e);
       status = "error";
-      errorMsg = e instanceof Error ? e.message : "Couldn't load this media item.";
       onfail?.();
     }
-  });
+  }
 
   // Read the reactive props FIRST, before any `surface?.`/`if (surface)` guard — otherwise the
   // optional-chain short-circuits on the (async) initially-undefined surface and the effect never
@@ -221,11 +224,11 @@
     {/each}
   {/if}
   {#if status !== "ready"}
-    <div class="overlay" class:error={status === "error"}>
+    <div class="overlay">
       {#if status === "loading"}
-        <span class="dot"></span><span>Loading…</span>
+        <Status text={`Loading the ${what}…`} />
       {:else}
-        <span class="warn">⚠</span><span>{errorMsg}</span>
+        <Status error text={`This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`} action={{ label: "Try again", run: open }} />
       {/if}
     </div>
   {/if}
@@ -253,17 +256,5 @@
   .marker-dot:hover { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
   .marker-dot:focus-visible { outline: 2px solid var(--accent, #d98a2b); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .marker-dot { transition: none; } }
-  /* Loading / error states (Soft Static §Reader States). Quiet Spline-mono caption chrome —
-     wide tracking, uppercase, reduced opacity — over warm paper. Reads as a found label, not
-     announced arcade status. */
-  .overlay {
-    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
-    background: var(--surface-canvas); color: var(--ink-canvas-secondary);
-    font-family: var(--font-ui); font-size: 0.8125rem; letter-spacing: 0.16em; text-transform: uppercase;
-    opacity: 0.62;
-  }
-  .overlay.error { color: var(--semantic-error); opacity: 1; }
-  .warn { font-size: 1.1rem; }
-  .dot { width: 7px; height: 7px; border-radius: var(--radius-sm); background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
-  @keyframes pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+  .overlay { position: absolute; inset: 0; }
 </style>

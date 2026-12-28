@@ -161,13 +161,24 @@ const jsonLdDescription = meta.jsonLdDescription ?? meta.description;
       })}
     />
     <link rel="stylesheet" href={base + "fonts/fonts.css"} />
+    <style is:inline>
+      #static-exhibit { max-width: 44rem; margin: 0 auto; padding: var(--space-8) var(--space-6); font-size: var(--text-lede); line-height: 1.6; background: var(--surface-paper); }
+      #static-exhibit h1 { margin: 0; font: 300 2.25rem/1.1 var(--font-display); }
+      #static-exhibit a { color: var(--accent-2); }
+    </style>
   </head>
   <body style="margin: 0">
+    <script is:inline define:vars={{ base, slug }}>
+      // The app has one address for an exhibit and each place in it: the gallery's. Take it before the app
+      // starts, so that Cite, the way back and a reload are the same however the reader arrived.
+      history.replaceState(null, "", base + (location.hash.startsWith("#/") ? location.hash : "#/" + slug));
+    </script>
+    <ViewerApp page="exhibit">
     <!-- V107 — the crawlable/no-JS body. `client:only` means the reader renders NOTHING server-side, so
          without this the page carried its title and nothing else: a search engine, a link preview, an
          archive crawler and a reader with JS off all saw an empty exhibit. This is the page BEFORE
-         hydration, so it is genuine progressive enhancement rather than hidden text — ViewerApp removes it
-         when the app is ready. -->
+         hydration, so it is genuine progressive enhancement rather than hidden text. ViewerApp shows the
+         opening line in its place while the app starts, and shows it again when the app cannot. -->
     <div id="static-exhibit">
       <h1>{meta.ogTitle}</h1>
       <p>{meta.description}</p>
@@ -185,11 +196,6 @@ const jsonLdDescription = meta.jsonLdDescription ?? meta.description;
       <p><a href={base + "published/" + slug + "/index.html"}>Plain-text version of this exhibit (all notes on one page)</a></p>
       <noscript><p>This exhibit's deep-zoom reader needs JavaScript. The list above is what it holds.</p></noscript>
     </div>
-    <script is:inline define:vars={{ base, slug }}>
-      // The app has one address for an exhibit and each place in it: the gallery's. Take it before the app
-      // starts, so that Cite, the way back and a reload are the same however the reader arrived.
-      history.replaceState(null, "", base + (location.hash.startsWith("#/") ? location.hash : "#/" + slug));
-    </script>
-    <ViewerApp fallback="static-exhibit" />
+    </ViewerApp>
   </body>
 </html>

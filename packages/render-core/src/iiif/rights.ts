@@ -16,7 +16,7 @@ export const DEFAULT_ATTRIBUTION_LABEL = "Attribution";
 /** A selectable license (the Studio picker is an approved-URI list, not free text — IIIF `rights`
  *  must be a CC / RightsStatements.org URI; CONTEXT Q3). One source of truth for the Studio picker
  *  AND the Viewer's URI→label display. Both the CC and RightsStatements.org URIs use the http
- *  form; licenseLabel matches exactly. */
+ *  form. */
 export interface LicenseOption {
   /** The IIIF `rights` URI, or "" for the no-license sentinel. */
   uri: string;
@@ -38,11 +38,35 @@ export const LICENSES: readonly LicenseOption[] = [
   { uri: "http://rightsstatements.org/vocab/CNE/1.0/", label: "Copyright Not Evaluated" },
 ] as const;
 
-/** Human label for a license URI (the Viewer's credit/ⓘ display). Unknown URI → the URI itself;
+/** Licences that arrive with other people's collections. They have a name here, and the picker does not offer them. */
+const RIGHTS_STATEMENTS: Record<string, string> = {
+  "InC-OW-EU": "In Copyright — EU Orphan Work",
+  "InC-NC": "In Copyright — Non-Commercial Use Permitted",
+  "InC-RUU": "In Copyright — Rights-Holder(s) Unlocatable or Unidentifiable",
+  "NoC-CR": "No Copyright — Contractual Restrictions",
+  "NoC-NC": "No Copyright — Non-Commercial Use Only",
+  "NoC-OKLR": "No Copyright — Other Known Legal Restrictions",
+  "NoC-US": "No Copyright — United States",
+  NKC: "No Known Copyright",
+  UND: "Copyright Undetermined",
+};
+const OPEN_DATA: Record<string, string> = { odbl: "ODbL", by: "ODC-By", pddl: "PDDL" };
+
+/** Human label for a license URI (the Viewer's credit line). http or https, with or without the last
+ *  slash or a deed's file name, and every version of a known family. Unknown URI → the URI itself;
  *  empty/undefined → undefined (no license set). */
 export function licenseLabel(uri: string | undefined): string | undefined {
   if (!uri) return undefined;
-  return LICENSES.find((l) => l.uri === uri)?.label ?? uri;
+  const [, host, path = ""] = /^https?:\/\/(?:www\.)?([^/]+)\/(.*?)\/?(?:(?:deed|legalcode)[^/]*|index\.html?)?$/i.exec(uri) ?? [];
+  const listed = LICENSES.find((l) => l.uri === `http://${host}/${path.replace(/^page\//, "vocab/")}/`);
+  if (listed) return listed.label;
+  const [family = "", code = "", version, place] = path.split("/");
+  if (host === "creativecommons.org" && family === "licenses" && /^by(-n[cd]|-sa)*$/.test(code) && version)
+    return `CC ${code.toUpperCase()} ${version}${place ? ` ${place.toUpperCase()}` : ""}`;
+  if (host === "opendatacommons.org" && family === "licenses" && OPEN_DATA[code])
+    return `${OPEN_DATA[code]}${/^\d/.test(version ?? "") ? ` ${version!.replace("-", ".")}` : ""}`;
+  if (host === "rightsstatements.org") return RIGHTS_STATEMENTS[code] ?? uri;
+  return uri;
 }
 
 /**

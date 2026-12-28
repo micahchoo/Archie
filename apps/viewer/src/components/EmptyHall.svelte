@@ -5,18 +5,22 @@
   // "bring something in" gesture). Open by file-pick OR drag-drop anywhere on the page. Curator voice:
   // name the action + what it produces, never file-format jargon. The open LOGIC lives in published.ts
   // (tested); this is presentation + file capture — it emits the chosen file via `onfile`.
+  import Status from "@render/svelte/Status.svelte";
   let {
     onfile,
     cold = false,
     error = "",
+    retry,
     oncancel,
   }: {
     /** The user chose/dropped a library — the shell opens it (openLibraryFromFile) + transitions. */
     onfile: (file: File) => void;
     /** Cold-arrival (§96): a deep-link landed but no library is open — invite opening the linked file. */
     cold?: boolean;
-    /** An open attempt failed — shown beneath the action. */
+    /** An open attempt failed — shown above the action. */
     error?: string;
+    /** For a library that came by a link: open the same link again. */
+    retry?: { label: string; run: () => void } | undefined;
     /**
      * Abandon the chooser and go back to the library already open (Archie-4635 / audit V1). Present ONLY
      * when there is something behind the hall: in the genuine empty state (no baked tree, or portable
@@ -63,8 +67,8 @@
       <p class="cold" role="status">That link points to an exhibit in a library that isn’t open here yet. Open the library file you were given to pick up where the link leads.</p>
     {/if}
     <p class="lede">Drop a library file here, or choose one with the button, to start reading its exhibits. Library files end in <code>.archie.zip</code>.</p>
+    {#if error}<div class="err"><Status error text={error} action={retry} /></div>{/if}
     <button class="primary signal-tile" onclick={pick}>Open a library…</button>
-    {#if error}<p class="err" role="alert">{error}</p>{/if}
     <!-- The way out. Without it this screen was a one-way door: its only control was the one above, Escape
          did nothing, and browser Back left the address and the view disagreeing. -->
     {#if oncancel}
@@ -145,14 +149,7 @@
     font-size: 0.8125rem;
     padding: var(--space-2) var(--space-5);
   }
-  .err {
-    margin: 0;
-    font-family: var(--font-ui), sans-serif;
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-    color: var(--semantic-error);
-  }
+  .err { align-self: stretch; border-radius: var(--radius-md); overflow: hidden; }
   /* The exit reads as a quiet text link, not a second button: opening a library is the act this screen
      exists for, and the way back should be findable without competing with it. */
   .cancel {

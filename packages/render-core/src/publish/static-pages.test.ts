@@ -342,17 +342,15 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
   });
 
   it("links a licence OUTSIDE the approved vocabulary as its own URI rather than dropping it", () => {
-    // `licenseLabel` falls back to the URI itself for anything not in `LICENSES` — forward
-    // compatibility, and the behaviour 15 of the seed's 40 licensed items actually take today
-    // (CC 3.0 versions and ODbL are simply not in the picker's list). A reader still gets a
-    // resolvable link; what they must never get is silence.
-    const odbl = {
+    // `licenseLabel` falls back to the URI itself for a licence it does not know. A reader still gets
+    // a resolvable link; what they must never get is silence.
+    const own = {
       ...(exhibit as unknown as Record<string, unknown>),
-      rights: "https://opendatacommons.org/licenses/odbl/",
+      rights: "https://example.org/our-terms/",
       metadata: [],
     } as unknown as Parameters<typeof exhibitPageHtml>[0];
-    const h = exhibitPageHtml(odbl, [], { baseUrl: "https://x/" });
-    expect(h).toContain('<a rel="license" href="https://opendatacommons.org/licenses/odbl/">https://opendatacommons.org/licenses/odbl/</a>');
+    const h = exhibitPageHtml(own, [], { baseUrl: "https://x/" });
+    expect(h).toContain('<a rel="license" href="https://example.org/our-terms/">https://example.org/our-terms/</a>');
   });
 
   it("goes through the metadataRows projection — repeats merge, excluded and blank entries drop", () => {
