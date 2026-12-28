@@ -111,7 +111,7 @@ test("on a recording, an empty note at this moment leaves nothing, and a marked 
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await page.getByRole("button", { name: /^1 clip$/ }).click();
+  await page.getByRole("button", { name: /^1 clip\b/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
   await page.getByRole("button", { name: /Add note/ }).click();

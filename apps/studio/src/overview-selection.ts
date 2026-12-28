@@ -104,3 +104,18 @@ export function moveBlock(
   }
   return [...rest.slice(0, at), ...moving, ...rest.slice(at)];
 }
+
+/** Move the block so that its first item has `place` (1 = the first), and the rest follow it. Past the end = the end. */
+export function moveToPlace(orderedIds: readonly string[], movingIds: ReadonlySet<string>, place: number): string[] {
+  const rest = orderedIds.filter((id) => !movingIds.has(id));
+  return moveBlock(orderedIds, movingIds, rest[Math.max(1, place) - 1] ?? END);
+}
+
+/** `now` in the order of `before`: the way back from a move. What was added since keeps its place; what is gone stays gone. */
+export function inOrderOf<T extends { id: string }>(now: readonly T[], before: readonly { id: string }[]): T[] {
+  const byId = new Map(now.map((o) => [o.id, o]));
+  const old = before.flatMap((o) => byId.get(o.id) ?? []);
+  const known = new Set(old.map((o) => o.id));
+  let next = 0;
+  return now.map((o) => (known.has(o.id) ? old[next++]! : o));
+}

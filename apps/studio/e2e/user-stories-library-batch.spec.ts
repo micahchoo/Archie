@@ -443,8 +443,7 @@ test('Back in Archie returns to the exhibit, or the image on the wall, that was 
   const id = await tile.getAttribute('data-object');
   await tile.click();
   await expect(page).toHaveURL(new RegExp(`voynich/o/${id}`));
-  await page.goBack();
-  await back();
+  await page.goBack(); // one step
   await expect(page.locator(`.tile[data-exhibit="voynich"][data-object="${id}"]`)).toBeFocused();
   await expect(page.locator(`.tile[data-exhibit="voynich"][data-object="${id}"]`)).toBeInViewport();
 });

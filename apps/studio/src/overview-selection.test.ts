@@ -1,6 +1,6 @@
 // Phase 2 — the load-bearing overview selection + multi-drag math (headless, no DOM).
 import { describe, it, expect } from "vitest";
-import { applyClick, selectAll, marqueeHits, moveBlock, START, END, type SelectionState, type PlateRect } from "./overview-selection.js";
+import { applyClick, selectAll, marqueeHits, moveBlock, moveToPlace, inOrderOf, START, END, type SelectionState, type PlateRect } from "./overview-selection.js";
 
 const ORDER = ["a", "b", "c", "d", "e"];
 const st = (ids: string[], anchor: string | null = null): SelectionState => ({ selection: new Set(ids), anchor });
@@ -112,5 +112,26 @@ describe("moveBlock — single + multi drag, sentinels, guards", () => {
 
   it("a multi-block dropped at END keeps relative order at the tail", () => {
     expect(moveBlock(ORDER, new Set(["a", "c", "e"]), END)).toEqual(["b", "d", "a", "c", "e"]);
+  });
+});
+
+describe("moveToPlace: by the number of the place", () => {
+  it.each([
+    ["e", 3, "abecd"], ["a", 3, "bcade"], ["c", 3, "abcde"], ["c", 1, "cabde"], ["b", 5, "acdeb"], ["b", 99, "acdeb"], ["b", 0, "bacde"],
+  ])("%s to %i: %s", (id, place, want) => {
+    expect(moveToPlace(ORDER, new Set([id]), place).join("")).toBe(want);
+  });
+  it("several stay together, and the first of them has the place", () => {
+    expect(moveToPlace(ORDER, new Set(["a", "d"]), 3).join("")).toBe("bcade");
+  });
+});
+
+describe("inOrderOf: the way back from a move", () => {
+  const items = (ids: string) => [...ids].map((id) => ({ id }));
+  const back = (now: string, before: string) => inOrderOf(items(now), items(before)).map((o) => o.id).join("");
+  it("puts the old order back", () => expect(back("cab", "abc")).toBe("abc"));
+  it("keeps what was added since where it is, and does not bring back what was removed", () => {
+    expect(back("cxab", "abc")).toBe("axbc");
+    expect(back("cb", "abc")).toBe("bc");
   });
 });

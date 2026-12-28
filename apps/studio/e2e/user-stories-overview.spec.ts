@@ -15,7 +15,7 @@ async function local(page: import('@playwright/test').Page) {
   await expect(create).toBeEnabled();
   await create.click();
   await expect(page.getByRole('group', { name: 'Media items — reading order' })).toBeVisible({ timeout: 15000 });
-  await expect(page.getByRole('button', { name: /^1 article$/ })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: /^1 article\b/ })).toBeVisible({ timeout: 15000 });
 }
 
 test('STU-VIEW-001/002/003 list and density survive a reload, and search filters', async ({ page }) => {
@@ -38,10 +38,10 @@ test('STU-VIEW-001/002/003 list and density survive a reload, and search filters
   const search = page.getByRole('searchbox', { name: 'Search media titles' });
   await search.fill('article');
   const filteredMedia = page.getByRole('group', { name: 'Media items — reading order' });
-  await expect(filteredMedia.getByRole('button', { name: /^1 article$/ })).toBeVisible();
-  await expect(filteredMedia.getByRole('button', { name: /balneo logical/ })).toHaveCount(0);
+  await expect(filteredMedia.getByRole('button', { name: /^1 article\b/ })).toBeVisible();
+  await expect(filteredMedia.locator('.plate[title="balneological"]')).toHaveCount(0);
   await search.fill('');
-  await expect(filteredMedia.getByRole('button', { name: /balneo logical/ })).toBeVisible();
+  await expect(filteredMedia.locator('.plate[title="balneological"]')).toBeVisible();
 });
 
 const find = (page: import('@playwright/test').Page) => page.getByRole('searchbox', { name: 'Search media titles' });
@@ -108,7 +108,7 @@ test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ pag
   await page.getByRole('button', { name: 'Close' }).click();
   await expectStored(page, 'Metadata probe'); // before the rename, so that its save cannot carry the details
 
-  await page.getByRole('button', { name: /^1 article$/ }).click();
+  await page.getByRole('button', { name: /^1 article\b/ }).click();
   const label = page.getByLabel('Item name');
   await label.fill('Renamed article');
   await label.press('Tab');
@@ -192,8 +192,8 @@ test('removing every media item ends the search, so the empty exhibit still offe
 test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ page }) => {
   await local(page);
   await page.getByRole('button', { name: 'Select', exact: true }).click();
-  const first = page.getByRole('button', { name: /^1 article$/ });
-  const second = page.getByRole('button', { name: /2 balneo logical/ });
+  const first = page.getByRole('button', { name: /^1 article\b/ });
+  const second = page.getByRole('button', { name: /2 balneological/ });
   await expect(first).toBeVisible();
   await expect(second).toBeVisible();
   await first.click();
@@ -205,11 +205,11 @@ test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ p
   await remove.click();
   const labels = async () => (await storedExhibits(page)).flatMap((e) => e.objects);
   await expect.poll(labels, { intervals: [100], timeout: 15_000 }).not.toContain('article');
-  expect(await labels()).not.toContain('balneo logical');
+  expect(await labels()).not.toContain('balneological');
   await page.reload();
-  await expect(page.getByRole('button', { name: /1 cosmo logical/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^1 article$/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /2 balneo logical/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /1 cosmological/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^1 article\b/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /2 balneological/ })).toHaveCount(0);
 });
 
 test('cards, plates and rows have designed edges, one left edge, and an open slot before the first item', async ({ page }) => {
@@ -247,7 +247,7 @@ test('cards, plates and rows have designed edges, one left edge, and an open slo
   await page.mouse.move(0, 0);
   await expect(plates.nth(0)).toHaveAttribute('aria-pressed', 'true');
   expect((await strip()).equals(unselected)).toBe(false);
-  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
 
   await page.getByRole('combobox', { name: 'View media items as' }).selectOption('list');
   await expect(page.locator('.list')).toBeVisible();
@@ -308,7 +308,7 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
 
     // The question before a removal is the longest text in the bar for selected media.
     await page.getByRole('button', { name: 'Select', exact: true }).click();
-    await page.getByRole('button', { name: /^Section 1 article$/ }).click();
+    await page.getByRole('button', { name: /^article .*Section 1$/ }).click();
     await page.getByRole('button', { name: 'Remove 1', exact: true }).click();
     await expect(page.getByRole('alert').getByText('shows this item')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remove 1 anyway' })).toBeInViewport({ ratio: 1 });
@@ -322,7 +322,7 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    await page.getByRole('button', { name: /^Section 1 article$/ }).click();
+    await page.getByRole('button', { name: /^article .*Section 1$/ }).click();
     const canvas = page.locator('.canvas-plate');
     await expect(canvas).toBeVisible();
     await page.getByRole('button', { name: 'More', exact: true }).click(); // one row, so that the picture has the height
@@ -374,7 +374,7 @@ test('the overview gives an instruction only when it can be followed', async ({ 
   await expect(addMedia).toHaveCount(1);
   await page.getByRole('button', { name: 'Select', exact: true }).click(); // now a click selects
   await expect(clickHint).toHaveCount(0);
-  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.locator('[data-plate-id][title="first"]').click();
   await page.getByRole('link', { name: /^Items/ }).click();
   await expect(page.locator('[data-plate-id]')).toHaveCount(1);
@@ -390,14 +390,13 @@ test('the overview gives an instruction only when it can be followed', async ({ 
   await expect(page.getByText(/^Reordering is off/)).toBeVisible();
 });
 
-test('the media come first, and the place to drop at the end shows only during a drag', async ({ page }) => {
+test('the media come first, and a drag past the last item puts it at the end', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await local(page);
   const plates = page.locator('[data-plate-id]');
   const order = () => plates.evaluateAll((all) => all.map((p) => p.getAttribute('title')));
-  const end = page.getByText('Move to end');
   const top = async () => (await plates.first().boundingBox())!.y;
-  expect(await top()).toBeLessThan(225); // a quarter of the window
+  expect(await top()).toBeLessThan(205); // a fifth of the window, with the hint of the first visit
   const start = await top();
   await page.getByRole('combobox', { name: 'Sort media items' }).selectOption('name');
   await expect(page.getByRole('button', { name: 'Set as reading order' })).toBeVisible();
@@ -407,19 +406,15 @@ test('the media come first, and the place to drop at the end shows only during a
   for (const view of ['comfortable', 'list']) {
     await page.getByRole('combobox', { name: 'View media items as' }).selectOption(view);
     await expect(page.getByRole('button', { name: 'Add media' })).toHaveCount(1);
-    await expect(end).toHaveCount(0);
     const before = await order();
     const handle = (await (view === 'comfortable' ? plates : page.locator('.grip')).first().boundingBox())!;
+    const last = (await plates.last().boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
-    await page.mouse.move(handle.x + handle.width / 2 + 20, handle.y + handle.height / 2 + 10, { steps: 4 });
-    await expect(end).toBeVisible();
-    await end.scrollIntoViewIfNeeded();
-    const target = (await end.boundingBox())!;
-    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 6 });
-    await page.mouse.move(target.x + target.width / 2 + 2, target.y + target.height / 2);
+    await page.mouse.move(last.x + last.width / 2, last.y + last.height + 12, { steps: 6 });
+    await expect(page.getByText(`Place ${before.length}`, { exact: true })).toBeVisible();
     await page.mouse.up();
     await expect.poll(order).toEqual([...before.slice(1), before[0]]);
-    await expect(end).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/[^/]+$/); // the end of a drag is not a press on the item
   }
 });

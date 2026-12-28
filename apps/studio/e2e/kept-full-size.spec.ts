@@ -51,7 +51,7 @@ test("a Web-quality publish names the recording it could not shrink, and only th
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await page.getByRole("button", { name: /^1 talk$/ }).click();
+  await page.getByRole("button", { name: /^1 talk\b/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
   const dialog = await openPublishAtWebQuality(page);
@@ -98,7 +98,7 @@ test("a preview converts a video once for the publish after it, and its poster g
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await page.getByRole("button", { name: /^1 talk$/ }).click();
+  await page.getByRole("button", { name: /^1 talk\b/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
   const framesSince = () => page.evaluate(() => { const n = (window as any).__frames as number; (window as any).__frames = 0; return n; });

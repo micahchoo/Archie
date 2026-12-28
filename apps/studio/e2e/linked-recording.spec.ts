@@ -31,7 +31,7 @@ async function openLinked(page: Page, body: () => Buffer): Promise<void> {
   await page.locator("#linkUrl").fill(LINK);
   await page.locator("#linkLabel").fill("talk");
   await page.locator(".dialog").getByRole("button", { name: "Add to exhibit", exact: true }).click();
-  await page.getByRole("button", { name: /^1 talk$/ }).click();
+  await page.getByRole("button", { name: /^1 talk\b/ }).click();
   await waveformShown(page);
 }
 const waveformShown = (page: Page) => expect(page.getByRole("button", { name: "Play" })).toBeEnabled({ timeout: 15_000 });

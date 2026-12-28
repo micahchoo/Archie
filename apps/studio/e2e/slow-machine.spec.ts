@@ -57,7 +57,7 @@ test("a recording can be played as soon as Play says so", async ({ page }) => {
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, folder);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  const item = page.getByRole("button", { name: /^1 clip$/ });
+  const item = page.getByRole("button", { name: /^1 clip\b/ });
   await expect(item).toBeVisible();
   // The recording itself is held, not its waveform: Play does not wait for that (waveform-late.spec.ts). And only
   // now, because the import reads the length of the file in the same way.

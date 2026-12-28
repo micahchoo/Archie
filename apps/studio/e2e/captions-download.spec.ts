@@ -15,7 +15,7 @@ test("FLOW-049 imported captions survive a reload, and leave as .vtt and .srt wi
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await page.getByRole("button", { name: /^1 clip$/ }).click();
+  await page.getByRole("button", { name: /^1 clip\b/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
   const group = page.getByRole("group", { name: "Download captions" });
@@ -32,7 +32,7 @@ test("FLOW-049 imported captions survive a reload, and leave as .vtt and .srt wi
   await page.getByRole("link", { name: /^Items/ }).click();
   await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible({ timeout: 15_000 });
   await page.reload();
-  await page.getByRole("button", { name: /^1 clip(?: 2 notes?)?$/ }).click();
+  await page.getByRole("button", { name: /^1 clip\b/ }).click();
   await expect(notes.getByRole("listitem")).toHaveCount(2, { timeout: 15_000 });
 
   const save = async (format: ".vtt" | ".srt") => {

@@ -33,6 +33,7 @@ test("the map and the spreadsheet import keep their title and buttons in view", 
   expect(field!.y + field!.height).toBeLessThan(button!.y);
   await page.keyboard.press("Escape");
 
+  await page.getByRole("button", { name: "Add media" }).click();
   await page.getByRole("button", { name: "Import metadata…" }).click();
   const sheet = page.getByRole("dialog", { name: "Import metadata" });
   await sheet.locator("input[type=file]").setInputFiles({

@@ -16,6 +16,7 @@
   import { onMount, onDestroy } from "svelte";
   import { thumbnailUrl, type TileSourceDescriptor } from "@render/core";
   import { readThumbUrl, readAssetUrl, isAsset, ASSET_PREFIX } from "./store.js";
+  import MediaSign from "./MediaSign.svelte";
   import { commitMintedThumb } from "./gallery-data.js";
 
   let { slug, source, mediaType, tileSource, alt = "" }: {
@@ -68,7 +69,7 @@
 
 <span class="thumb" class:av={isAv} bind:this={el}>
   {#if isAv}
-    <span class="glyph" aria-hidden="true">{mediaType === "video" ? "▶" : "♪"}</span>
+    <MediaSign {mediaType} />
   {:else if url && !failed}
     <img src={url} {alt} loading="lazy" decoding="async" onerror={() => (failed = true)} />
   {/if}
@@ -83,5 +84,4 @@
     display: flex; align-items: center; justify-content: center;
   }
   .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-  .thumb .glyph { font-size: 1.6rem; color: var(--accent-2); }
 </style>

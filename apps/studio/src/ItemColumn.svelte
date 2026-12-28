@@ -1,10 +1,11 @@
 <script lang="ts">
   // The exhibit's items in a column beside the open one, in the place and with the words of the visitor's page: to see
   // what is near, and to go to any of them. Here it also takes new ones.
+  import MediaSign from "./MediaSign.svelte";
   import { roveIndex } from "./roving.js";
 
   let { items, currentId, thumbFor, countOf, onopen, onadd }: {
-    items: readonly { id: string; label: string; source: string }[];
+    items: readonly { id: string; label: string; source: string; mediaType?: string }[];
     currentId: string;
     thumbFor: (item: { id: string; source: string }) => string;
     countOf: (id: string) => number;
@@ -47,7 +48,7 @@
           aria-label={`${o.label} — item ${i + 1} of ${items.length}${notes(o.id) && `, ${notes(o.id)}`}`}
           aria-current={o.id === currentId ? "true" : undefined}
           title={o.label}>
-          <span class="thumb" style={`background-image:url(${thumbFor(o)})`}></span>
+          <span class="thumb" style={`background-image:url(${thumbFor(o)})`}><MediaSign mediaType={o.mediaType} /></span>
           <span class="name" dir="auto">{o.label}</span>
           {#if notes(o.id)}<span class="count">{notes(o.id)}</span>{/if}
         </button>
@@ -62,7 +63,7 @@
   ul { flex: 1; min-height: 0; margin: 0; padding: var(--space-2); list-style: none; overflow-y: auto; scrollbar-width: thin; }
   li { content-visibility: auto; contain-intrinsic-size: auto 104px; }
   .item { display: block; width: 100%; padding: 4px; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-md); line-height: 1.3; color: var(--ink-canvas-secondary); }
-  .thumb { display: block; aspect-ratio: 4 / 3; background: var(--surface-canvas-overlay) center / cover; }
+  .thumb { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; background: var(--surface-canvas-overlay) center / cover; }
   .name { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .count { font-size: var(--text-ui-xs); }
   .item:hover { color: var(--ink-canvas-primary); }
