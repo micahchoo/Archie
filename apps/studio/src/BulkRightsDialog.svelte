@@ -50,6 +50,13 @@
 
   let form = $state<BulkRightsForm>({ ...EMPTY_BULK_RIGHTS_FORM });
 
+  /** Not a license: the list says what an Apply does as long as "Change license" is off. */
+  const KEEP = "keep";
+  function chooseLicense(v: string) {
+    form.changeLicense = v !== KEEP;
+    if (form.changeLicense) form.license = v;
+  }
+
   const count = $derived(selected.length);
   const noun = $derived(count === 1 ? one : `${one}s`);
   const dirty = $derived(bulkRightsFormDirty(form));
@@ -99,7 +106,8 @@
     </label>
     <label class="control">
       <span class="field-head">License</span>
-      <select bind:value={form.license} onchange={() => (form.changeLicense = true)} aria-describedby="bulk-license-spread">
+      <select bind:value={() => (form.changeLicense ? form.license : KEEP), chooseLicense} aria-describedby="bulk-license-spread">
+        <option value={KEEP}>Each {one} keeps its own</option>
         {#each LICENSES as opt (opt.uri)}
           <option value={opt.uri}>{opt.label}</option>
         {/each}
