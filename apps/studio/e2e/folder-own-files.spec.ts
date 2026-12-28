@@ -49,6 +49,11 @@ test("a website that is written again", async ({ page }) => {
   await writeSite();
   await expect(dialog.locator("[data-unproven]")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Done" }).click();
+  // An older Archie made no list. All that is there, also each part of the reader, is known by the site's own data.
+  await page.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle("site-out")).removeEntry("archie-files.json"));
+  await writeSite();
+  await expect(dialog.locator("[data-unproven], [data-in-the-way], [data-changed], [data-left]")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Done" }).click();
 
   const mine = [...inEach("old-mill"), "letters/index.html", "letters/readings.json", "letters/assets/pic.jpg", "letters/annotations/notes.txt"];
   await put(page, "site-out", [...mine, "old-mill/index.html"]); // the last one is Archie's, and they changed it
