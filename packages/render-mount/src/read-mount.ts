@@ -17,6 +17,7 @@ import { createReadOnlyOverlay, type StyleFor } from "./read-overlay.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
 import { createNavigatorDots } from "./navigator-dots.js";
+import { watchPicture } from "./picture.js";
 import { createView, type View } from "./view.js";
 import { guardImageDimensions, MAX_DECODE_DIM, type ImageGuardResult } from "./image-cap.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
@@ -198,20 +199,7 @@ export async function createReadOnlyMount(
   opts.signal.throwIfAborted();
  }
 
- const { onPicture } = opts;
- if (onPicture) {
-  // OSD calls a view "fully loaded" when it has nothing more to ask for, and it does not ask again for a
-  // part that failed.
-  const image = viewer.world.getItemAt(0);
-  let failed = false;
-  const settled = (e: { fullyLoaded?: boolean }): void => { if (e.fullyLoaded && failed) onPicture(false); };
-  viewer.addOnceHandler("tile-load-failed", () => { failed = true; });
-  image.addHandler("fully-loaded-change", settled);
-  viewer.addOnceHandler("tile-loaded", () => {
-   image.removeHandler("fully-loaded-change", settled);
-   onPicture(true);
-  });
- }
+ if (opts.onPicture) watchPicture(viewer, opts.onPicture);
 
  const view = createView(viewer, container, ts);
  const overlay = createReadOnlyOverlay(

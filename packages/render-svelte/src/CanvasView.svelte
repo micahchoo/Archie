@@ -31,7 +31,7 @@
     dots,
   }: {
     /** Opens the media in the element and gives the surface that draws the notes. */
-    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean }) => Promise<ReadSurface>;
+    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; onPicture: (arrived: boolean) => void }) => Promise<ReadSurface>;
     /** True while a change of `selected` must not move the view. */
     keepView?: () => boolean;
     /** Reader UX: clicking a marker on the canvas zooms to it (controller option). */
@@ -120,13 +120,18 @@
   // onMount continuation checks this flag and tears the surface down itself.
   let destroyed = false;
   let status = $state<"loading" | "ready" | "error">("loading");
+  // An open viewer is blank until the first part of the picture is here.
+  let picture = $state<"waiting" | "here" | "failed">("waiting");
   const what = $derived(tileSource ? "map" : "image");
+  const failure = $derived(`This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`);
 
   onMount(open);
   async function open() {
+    close(); // "Try again" can follow a viewer that did open
     status = "loading";
+    picture = "waiting";
     try {
-      surface = await mount(el, { source, ...(tileSource ? { tileSource } : {}), ...(locator ? { locator } : {}) });
+      surface = await mount(el, { source, ...(tileSource ? { tileSource } : {}), ...(locator ? { locator } : {}), onPicture: (arrived) => { picture = arrived ? "here" : "failed"; } });
       if (destroyed) { surface.destroy(); surface = undefined; return; } // unmounted mid-mount (remount race) — tear down here; onDestroy's controller was still undefined
       surface.setAnnotations(annotations);
       if (styleOf) surface.setStyle(styleOf);
@@ -175,7 +180,13 @@
   // A Section's camera target (not an annotation) → fit the region. Read `focus` first (dep-tracking gotcha).
   $effect(() => { const f = focus; if (f && surface) surface.fitRegion(f); });
 
-  onDestroy(() => { destroyed = true; if (rectsRaf) cancelAnimationFrame(rectsRaf); offDots?.(); dotLayer?.destroy(); offViewport?.(); controller?.destroy(); });
+  function close() {
+    if (rectsRaf) cancelAnimationFrame(rectsRaf);
+    rectsRaf = 0;
+    offDots?.(); dotLayer?.destroy(); offViewport?.(); controller?.destroy();
+    offDots = dotLayer = offViewport = controller = surface = undefined;
+  }
+  onDestroy(() => { destroyed = true; close(); });
 </script>
 
 <div class="archie-canvas-wrap">
@@ -200,14 +211,14 @@
       {/if}
     {/each}
   {/if}
-  {#if status !== "ready"}
-    <div class="overlay">
-      {#if status === "loading"}
-        <Status text={`Loading the ${what}…`} />
-      {:else}
-        <Status error text={`This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`} action={{ label: "Try again", run: open }} />
-      {/if}
-    </div>
+  {#if status === "error"}
+    <div class="overlay"><Status error text={failure} action={{ label: "Try again", run: open }} /></div>
+  {:else if picture === "waiting"}
+    <!-- Once the viewer is open the notes can be used, so this takes no clicks. -->
+    <div class="overlay" class:through={status === "ready"}><Status text={`Loading the ${what}…`} /></div>
+  {:else if picture === "failed"}
+    <!-- The canvas stays: its notes still work, and a part can still arrive at another zoom. -->
+    <div class="above"><Status error strip text={failure} action={{ label: "Try again", run: open }} /></div>
   {/if}
 </div>
 
@@ -234,4 +245,6 @@
   .marker-dot:focus-visible { outline: 2px solid var(--accent, #d98a2b); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .marker-dot { transition: none; } }
   .overlay { position: absolute; inset: 0; }
+  .through { pointer-events: none; }
+  .above { position: absolute; inset: 0 0 auto; }
 </style>

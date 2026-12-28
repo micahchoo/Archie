@@ -4,6 +4,19 @@ import { canvasInk, goOffline } from "./offline.js";
 // Each deploy replaces every script file, so a page that stayed open cannot load the parts it had not
 // loaded yet. The reader must be told, and must keep what did load.
 
+const slowInfo = { "@context": "http://iiif.io/api/image/2/context.json", "@id": "https://iiif.test/one", protocol: "http://iiif.io/api/image", width: 1200, height: 800, tiles: [{ width: 256, scaleFactors: [1, 2, 4] }], profile: ["http://iiif.io/api/image/2/level2.json"] };
+const slowTile = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#a33"/></svg>';
+
+/** Open the first item of an exhibit whose image is on another server, at `https://iiif.test/one`. */
+async function withRemoteImage(page: Page): Promise<void> {
+  await page.route(/published\/voynich\/manifest\.json/, async (route) => {
+    const manifest = JSON.parse((await (await route.fetch()).text()).replace(/https:\/\/[^"]*?\/iiif\/[^"]*?(?=\/info\.json|\/full\/|")/g, "https://iiif.test/one"));
+    return route.fulfill({ json: manifest });
+  });
+  await page.goto("./#/voynich");
+  await page.locator("button.object").first().click();
+}
+
 /** Remove a component's script file. Returns how many times the page asked for it. */
 async function withoutPart(page: Page, name: string): Promise<() => number> {
   let asked = 0;
@@ -68,4 +81,46 @@ test("an image that did not load can be tried again in its place", async ({ page
   await said.getByRole("button", { name: "Try again" }).click();
   await expect(said).toHaveCount(0);
   await expect.poll(() => canvasInk(page)).toBeGreaterThan(50);
+});
+
+test("an image that is open but has no picture yet says that it is loading", async ({ page }) => {
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+  let send = () => {};
+  const held = new Promise<void>((resolve) => { send = resolve; });
+  await page.route("https://iiif.test/**", async (route) => {
+    const url = route.request().url();
+    if (url.endsWith("info.json")) return route.fulfill({ json: slowInfo, headers: { "access-control-allow-origin": "*" } });
+    await held;
+    return route.fulfill({ contentType: "image/svg+xml", body: slowTile, headers: { "access-control-allow-origin": "*" } });
+  });
+  await withRemoteImage(page);
+  const waiting = page.getByText("Loading the image…");
+  await expect(page.locator(".archie-canvas .openseadragon-canvas canvas").first()).toBeAttached();
+  await expect(waiting).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(waiting).toBeVisible();
+  send();
+  await expect(waiting).toHaveCount(0);
+});
+
+test("an image whose picture cannot load says so, keeps its notes, and can be tried again", async ({ page }) => {
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+  let broken = true;
+  await page.route("https://iiif.test/**", (route) => {
+    const url = route.request().url();
+    if (url.endsWith("info.json")) return route.fulfill({ json: slowInfo, headers: { "access-control-allow-origin": "*" } });
+    return broken ? route.abort() : route.fulfill({ contentType: "image/svg+xml", body: slowTile, headers: { "access-control-allow-origin": "*" } });
+  });
+  await withRemoteImage(page);
+  const said = page.getByRole("alert");
+  await expect(said).toContainText("This image couldn’t be loaded.");
+  await page.locator('[id^="archie-region-"]').first().click();
+  await expect(page.locator("#archie-selection-halo")).toBeAttached();
+  const viewers = page.locator(".archie-canvas .openseadragon-canvas");
+  const before = await viewers.count();
+  broken = false;
+  await said.getByRole("button", { name: "Try again" }).click();
+  await expect(said).toHaveCount(0);
+  await expect(page.getByText("Loading the image…")).toHaveCount(0);
+  expect(await viewers.count(), "the first viewer is gone").toBe(before);
 });

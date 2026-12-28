@@ -15,6 +15,7 @@ import type { ImageAnnotation, W3CImageAnnotation, DrawingStyle, DrawingStyleExp
 import { mountPlugin } from "@annotorious/plugin-tools";
 import { resolveTileSource, isDegenerateSelectorValue } from "@render/core";
 import { createView } from "./view.js";
+import { watchPicture } from "./picture.js";
 import { openOsdViewer, type NativeFetch } from "./osd-open.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
@@ -42,6 +43,8 @@ export interface MountOptions {
   /** Worklist 1.1: show the locator mini-map (OSD navigator, bottom-right, auto-fading) — the
    *  viewport-within-image answer to "where am I at 8×?". Off by default (opt-in per surface). */
   locator?: boolean;
+  /** Called when the first part of the picture is here (true), or when no part of it could load (false). */
+  onPicture?: (arrived: boolean) => void;
   /** Desktop-only (Tauri) native-fetch escape hatch — see NativeFetch. When present, a remote image is
    *  pulled to a same-origin `blob:` URL and a IIIF info.json is fetched + parsed natively, so a
    *  CORS-restricted / redirecting host still opens. Absent on web → the plain webview loader, unchanged. */
@@ -88,6 +91,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     ...(opts.locator ? { locator: opts.locator } : {}),
   });
 
+  if (opts.onPicture) watchPicture(viewer, opts.onPicture);
   const view = createView(viewer, container, ts);
 
   const annotator = createOSDAnnotator<ImageAnnotation, W3CImageAnnotation>(viewer, {
