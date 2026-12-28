@@ -25,7 +25,7 @@ Current source behavior does not establish which fixes the pinned release contai
 
 Before reuse, replace the sample library URLs, exhibit slugs, and object or note identifiers.
 The `yourmuseum.org` URLs and `n3` note identifier are placeholders.
-A missing note target opens the exhibit grid, so a visible page does not prove that the note resolved.
+A missing note target opens the exhibit, so a visible page does not prove that the note resolved.
 
 ## Run the current build locally
 
@@ -59,10 +59,10 @@ After the generation, build, and sync steps, run:
 node recipes/smoke.mjs
 ```
 
-The script starts its own server and drives the built embed in Playwright Chromium.
+The script starts its own server and opens each example page in Playwright Chromium.
+It answers the CDN and sample-library addresses with the files of this checkout.
+So it tests the current source, not the release that the page names.
 It requires the workspace dependencies and the Playwright Chromium browser.
-The script checks gallery navigation, reader interactions, and the contracts in [reader-contracts.mjs](reader-contracts.mjs).
-The [script header](smoke.mjs) records preconditions and a known timing flake.
-If a run fails, retain its failure details before another run.
+The specs `apps/viewer/e2e/element*.spec.ts` check what the element does in detail.
 
 [TESTING.md](TESTING.md) provides the manual walkthrough and expected results for local variants.

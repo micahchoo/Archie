@@ -78,12 +78,7 @@ jobs:
         run: node scripts/check-tauri-capabilities.mjs
 
       # THE COMMITTED EMBED. Before any step that could build it: `sync-dist` would make the two copies
-      # equal. These two gates were written, documented (ADR-0019 + README's maintainer TIP) and then run
-      # by NOTHING for a while. They are deliberately scoped to what they prove, and neither asserts dist/
-      # is rebuilt from current source (dist-single/ is another matter, see the size ratchet): this repo's
-      # cadence is periodic batch catch-up (only 2 of 11 archie-viewer src commits ever carried dist), so a
-      # rebuild-and-diff gate would have failed 9 of 11 historical commits. Freshness belongs at the release
-      # boundary (release-artifact.yml), not here.
+      # equal.
       #
       # Root dist/ is a mirror of packages/archie-viewer/dist/ that exists only so jsDelivr's /gh/
       # serving resolves at the repo root. ADR-0019's amendment warns it "can silently diverge".
@@ -93,10 +88,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm sync-dist:check
 
-      # Size ratchet on the embeddable bundle. Builds to a temp dir, so it does not touch the
-      # committed artifact. It also fails when the committed dist-single/ is not what the source builds:
-      # Studio's single-file export ships those bytes from main, with no release in between.
-      - name: Embed bundle size ratchet
+      # Builds in memory, so it does not touch the committed files. It also fails when those are not what the
+      # source builds: Studio publishes and exports these bytes from main, with no release in between. Two pull
+      # requests that are both right can make main wrong. Then rebuild on main: docs/TESTING.md, "Change".
+      - name: Embed bundle size ratchet, and the committed files are fresh
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm --filter @render/archie-viewer bundle:check
 
@@ -134,12 +129,8 @@ jobs:
         # Per-package vitest (root vitest binary fails rune tests — never invoke it directly).
         run: pnpm test
 
-  # Every check that needs a browser or a built app, except the two e2e suites. The order is load-bearing:
-  # each step reads files that a later step replaces.
+  # Every check that needs a browser or a built app, except the two e2e suites.
   #  - The bundle check reads both dists, so it runs straight after the build.
-  #  - Export fidelity packs the COMMITTED embed (scripts/lib/embed-bundle.ts), so it runs before the embed
-  #    is rebuilt.
-  #  - The embed build replaces packages/archie-viewer/dist and the root dist/, so it is last.
   browser-gates:
     # Pinned: Playwright 1.60 cannot install Chromium on Ubuntu 26.04, which ubuntu-latest now is.
     runs-on: ubuntu-24.04
@@ -246,20 +237,11 @@ jobs:
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/export-fidelity.mjs
 
-      # Build the <archie-viewer> bundle from CURRENT SOURCE and drive it in a real browser
-      # (recipes/smoke.mjs against the committed published fixture). This is the only gate that runs the
-      # BUILT EMBED BUNDLE in a real browser (e2e-studio drives Studio's dev server, not the embed):
-      # Node's fetch skips the WebIDL receiver brand check, so an unbound-fetch
-      # regression passed every unit suite while the built bundle rendered 0 gallery cards
-      # (bound-fetch-defaults.md, 2026-07-20). Deliberately NOT a freshness gate — it never diffs the
-      # committed dist/ (the repo's cadence is batch catch-up); it asserts source PRODUCES a working
-      # bundle. Dirtying the checkout's dist/ is fine here, at the end of the job.
-      - name: Build embed bundle from source and smoke it in Chromium
+      # Every example page of recipes/ opens with the committed embed. What the element does in detail is in
+      # apps/viewer/e2e/element*.spec.ts (e2e-viewer).
+      - name: The embed recipes open in Chromium
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
-        run: |
-          pnpm --filter @render/archie-viewer build
-          pnpm sync-dist
-          node recipes/smoke.mjs
+        run: node recipes/smoke.mjs
 
   # END-TO-END SUITES, one job per app. They were one job that ran the Studio suite and then the Viewer
   # suite, so every PR waited for the sum of the two (520s, 2026-12-25). Each suite brings its own

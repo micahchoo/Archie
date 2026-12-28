@@ -156,8 +156,7 @@ function metaTags(meta: PageMeta): string {
  * so the archival page shows the same ladder the embed does.
  *
  * WHY (V103/V104, Archie-a5b1): a surface that strips a required statement is legal exposure, not a
- * missing feature, so this zero-JS page prints credit and licence as text and not only in JSON-LD
- * (the embed's `creditHtml` in packages/archie-viewer/src/element.ts holds the same rule).
+ * missing feature, so this zero-JS page prints credit and licence as text and not only in JSON-LD.
  *
  * ALREADY-RESOLVED VALUES ONLY, like every other surface: the opt-in cascade collapses at publish, so
  * each level prints its OWN fields and nothing is inherited here. That is what makes the three blocks
@@ -243,31 +242,40 @@ export function treeViewerBase(depth: number): string {
   return `${"../".repeat(depth)}${TREE_VIEWER_PAGE}`;
 }
 
+/** Every script of the reader begins with this. So a publish can tell a script that an earlier one wrote from a file
+ *  that the author put there. packages/archie-viewer/build.mjs writes it. */
+export const TREE_VIEWER_MARK = "/*! Archie reader */";
+/** The one font that the reader's pages need. It goes beside the scripts: no page asks another server for it. */
+export const TREE_VIEWER_FONT = "LARAZ-Regular.woff2";
+/** For the page that holds the reader: a shadow root cannot declare a font, but it can use the page's. */
+export const readerFontFace = (url: string): string =>
+  `@font-face{font-family:"LARAZ";font-weight:400 700;font-display:swap;src:url(${url}) format("woff2")}`;
+
 /**
- * The tree's own viewer page: an `<archie-viewer>` over the tree it sits in.
+ * The tree's own viewer page: an `<archie-viewer>` that is the whole page, over the tree it sits in.
  *
- * Two things are computed at RUNTIME rather than baked, and both are what make the tree portable:
- *
- *  - `src` is `new URL(".", location.href)` — the directory this document was actually served from.
- *    A baked absolute base would pin the tree to one origin, which is the defect this whole feature
- *    exists to remove; a baked RELATIVE base cannot be used either, because `HttpFilesystem` joins
- *    base + path by string concatenation (`fs/http.ts`) and the element rebases each exhibit's asset
- *    refs against the same value, so it wants a real absolute base.
- *  - `target` mirrors `location.hash`, so `viewer.html#/{slug}` deep-links and the browser's own
- *    back/forward work. The element re-routes in place when `target` changes
- *    (element.ts `attributeChangedCallback`), so `hashchange` needs no reload.
+ * `src` is computed at RUNTIME, and that makes the tree portable: it is the directory this document was actually served
+ * from. A baked absolute base would pin the tree to one origin, and `HttpFilesystem` needs an absolute one (`fs/http.ts`).
+ * `whole-page` gives the reader the page's address, so `viewer.html#/{slug}` opens an exhibit, Back works, and each
+ * place the visitor goes to can be copied from the address bar.
  *
  * The inline script is a CLASSIC (non-module) script at the end of the body, so it runs before the
- * deferred module bundle: both attributes are already on the element when it upgrades.
+ * deferred module bundle: `src` is already on the element when it upgrades.
  *
  * The preloads ask for the viewer's first data files while its code still downloads. Only a name that
  * Studio's `slugify` can make is used, so no other text from the address becomes a request. `crossorigin` makes
- * each preload match the element's own fetch, so the file is downloaded once.
+ * each preload match the element's own fetch, so the file is downloaded once, and so does `generation`: the reader puts
+ * it in the address of every file but `archie.json`, which tells it.
  *
- * The height is `dvh`, with `vh` for an older browser: on a phone `vh` counts the part behind the address bar,
- * and the reader's Prev and Next are at its foot.
+ * `version` changes with the entry's content. A host can let a browser keep the entry for minutes, and after a new
+ * publish an old entry asks for parts that are gone. The new page then asks for the new entry, not for the kept one.
+ *
+ * A browser loads no module and no data from `file://`. There the page says so and leads to the plain pages.
+ *
+ * The height is `dvh`, with `vh` for an older browser: on a phone `vh` counts the part behind the address bar.
  */
-export function viewerShellHtml(library: Library): string {
+export function viewerShellHtml(library: Library, { version, generation, font = false }: { version?: string; generation?: string; font?: boolean } = {}): string {
+  const g = generation ? `?g=${encodeURIComponent(generation)}` : ""; // as the reader asks for them
   const title = esc(library.title ?? "Library");
   return `<!DOCTYPE html>
 <html lang="en">
@@ -276,28 +284,26 @@ export function viewerShellHtml(library: Library): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <link rel="preload" href="archie.json" as="fetch" crossorigin>
-<link rel="preload" href="exhibits.json" as="fetch" crossorigin>
-<style>html,body{margin:0;height:100%;background:#F7F4EC}archie-viewer{display:block;height:100vh;height:100dvh}.fallback{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#1A3C23}.fallback a{color:#2D5F3A}</style>
-<script type="module" src="./${TREE_VIEWER_DIR}/${TREE_VIEWER_ENTRY}"></script>
+<link rel="preload" href="exhibits.json${g}" as="fetch" crossorigin>
+${font ? `<link rel="preload" href="./${TREE_VIEWER_DIR}/${TREE_VIEWER_FONT}" as="font" type="font/woff2" crossorigin>\n` : ""}<style>${font ? readerFontFace(`./${TREE_VIEWER_DIR}/${TREE_VIEWER_FONT}`) : ""}html,body{margin:0;height:100%;background:#F7F4EC}archie-viewer{display:block;height:100vh;height:100dvh}.fallback{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#1A3C23}.fallback a{color:#2D5F3A}</style>
+<script type="module" src="./${TREE_VIEWER_DIR}/${TREE_VIEWER_ENTRY}${version ? `?v=${version}` : ""}"></script>
 </head>
 <body>
-<archie-viewer></archie-viewer>
+<archie-viewer whole-page></archie-viewer>
+<div class="fallback" id="from-disk" hidden><p>This page needs a web server, and it was opened as a file. Every exhibit&#8217;s full text, notes and citations are also here as plain pages: <a href="index.html">browse the library</a>.</p></div>
 <noscript><div class="fallback"><p>The interactive viewer needs JavaScript. Every exhibit&#8217;s full text, notes and citations are also published as plain pages: <a href="index.html">browse the library</a>.</p></div></noscript>
 <script>
 (function () {
-  var el = document.querySelector("archie-viewer");
-  el.setAttribute("src", new URL(".", location.href).href);
-  function sync() {
-    var h = location.hash;
-    if (h && h.length > 1) el.setAttribute("target", h);
-    else el.removeAttribute("target");
+  if (location.protocol === "file:") {
+    document.querySelector("archie-viewer").remove();
+    document.getElementById("from-disk").hidden = false;
+    return;
   }
-  sync();
-  addEventListener("hashchange", sync);
+  document.querySelector("archie-viewer").setAttribute("src", new URL(".", location.href).href);
   var slug = /^#\\/?([a-z0-9-]+)(?![^\\/?])/.exec(location.hash);
   if (slug) ["manifest.json", "readings.json"].forEach(function (f) {
     var l = document.createElement("link");
-    l.rel = "preload"; l.as = "fetch"; l.crossOrigin = ""; l.href = slug[1] + "/" + f;
+    l.rel = "preload"; l.as = "fetch"; l.crossOrigin = ""; l.href = slug[1] + "/" + f${g ? ` + ${JSON.stringify(g)}` : ""};
     document.head.appendChild(l);
   });
 })();

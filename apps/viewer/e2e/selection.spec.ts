@@ -6,7 +6,7 @@ import { CANVAS, FRAME, HALO, aHaloNote, aWholeObjectNote, boxOf, goOffline, ope
 // These run on `screenshots`, whose images are local (see offline.ts);
 // `canvas-offline.spec.ts` asserts that premise.
 //
-// The embed draws with the same code, and `recipes/smoke.mjs` drives it in the built bundle. What a mark does
+// The embed draws with the same code (element-reader.spec.ts drives it in the built bundle). What a mark does
 // as a control (stacked marks, a drag, a finger, the keyboard) is in read-canvas.spec.ts.
 
 const MARK = '[id^="archie-region-"]';
@@ -97,11 +97,11 @@ test.describe("nothing lies over the picture that the visitor did not ask for", 
     expect(Math.max(...await fills(page))).toBeLessThanOrEqual(0.1);
   });
 
-  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-    test(`the small map is there only while the picture is zoomed in (${width} px)`, async ({ page }) => {
+  for (const [at, width, height] of [["screenshots/o/o1", 1440, 900], ["screenshots/o/o1", 390, 844], ["screenshots", 1440, 900]] as const) {
+    test(`the small map is there only while the picture is zoomed in (${at}, ${width} px)`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await goOffline(page);
-      await openPainted(page, "screenshots/o/o1");
+      await openPainted(page, at);
       const map = page.locator(".navigator");
       await expect(map).toBeHidden();
       await page.locator(CANVAS).first().hover();

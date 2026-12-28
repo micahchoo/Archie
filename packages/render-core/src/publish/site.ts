@@ -28,7 +28,7 @@ import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.j
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
 import { fsJsonSource, migratedFsJsonSource, type JsonSource } from "./read.js";
-import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, isOwnNotFoundPage, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE } from "./static-pages.js";
+import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, isOwnNotFoundPage, TREE_VIEWER_DIR, TREE_VIEWER_FONT, TREE_VIEWER_MARK, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE } from "./static-pages.js";
 import { citationCff } from "../cite/citation.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
 import { writeJson } from "../spine/page-store.js";
@@ -429,30 +429,26 @@ async function writeFile(dir: FsDirectory, name: string, content: string | Blob 
  * EXCLUDES every top-level directory whose name starts with `_` — so `_viewer/` would be silently
  * absent on exactly the host this feature is aimed at, while working perfectly everywhere else.
  *
- * `skipBytesIfPresent` is the incremental hot path (folder autosave republishes on every save): the
- * bundle is ~1 MB and does not change between saves, so re-writing it per keystroke-save is pure
- * cost. The shell and `.nojekyll` are a few hundred bytes and are always rewritten.
+ * The scripts that an earlier publish wrote and this reader does not have are removed last: until then the page that
+ * is there works. Only a file that begins with Archie's mark goes; any other file in the directory is the author's.
  */
-async function writeTreeViewer(
-  root: FsDirectory,
-  files: ViewerBundleFiles,
-  shell: string,
-  skipBytesIfPresent: boolean,
-): Promise<void> {
+async function writeTreeViewer(root: FsDirectory, files: ViewerBundleFiles, library: Library, generation: string): Promise<void> {
   const dir = await root.getDirectory(TREE_VIEWER_DIR, { create: true });
-  let writeBytes = true;
-  if (skipBytesIfPresent) {
-    try {
-      await (await dir.getFile(TREE_VIEWER_ENTRY)).readable();
-      writeBytes = false;
-    } catch { /* absent or unreadable — write it */ }
-  }
-  if (writeBytes) {
-    for (const [name, content] of files) await writeFile(dir, name, content);
-  }
-  await writeFile(root, TREE_VIEWER_PAGE, shell);
+  for (const [name, content] of files) if (name !== TREE_VIEWER_ENTRY) await writeFile(dir, name, content);
+  const entry = files.get(TREE_VIEWER_ENTRY)!;
+  await writeFile(dir, TREE_VIEWER_ENTRY, entry); // after the parts it asks for
+  const version = generationHash([typeof entry === "string" ? entry : await new Blob([entry]).text()]);
+  await writeFile(root, TREE_VIEWER_PAGE, viewerShellHtml(library, { version, generation, font: files.has(TREE_VIEWER_FONT) }));
   // Jekyll off. Empty file; its NAME is the whole signal.
   await writeFile(root, ".nojekyll", "");
+
+  const old: string[] = [];
+  for await (const e of dir.entries()) {
+    if (e.kind !== "file" || !e.name.endsWith(".js") || files.has(e.name)) continue;
+    const text = new TextDecoder().decode(await (await dir.getFile(e.name)).readable());
+    if (text.startsWith(TREE_VIEWER_MARK)) old.push(e.name);
+  }
+  for (const name of old) await removeIfExists(dir, name);
 }
 
 /** Write a DZI tile pyramid into `filesDir` through the fs seam. Tile keys are `{level}/{col}_{row}.{ext}`;
@@ -1134,24 +1130,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // function of published content.
   const exhibitsJson = stamp(toExhibitsJson(served));
   await writeJson(root, "exhibits.json", exhibitsJson);
-  // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
-  // cannot exist without it, and well before the archie.json commit marker.
-  if (treeViewer) await writeTreeViewer(root, viewerFiles!, viewerShellHtml(library), inc !== undefined);
-  // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
-  const libViewerBase = viewerBaseAt(0);
-  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...(libViewerBase !== undefined ? { viewerBase: libViewerBase } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
-  if (opts.notFoundPage && await ownsNotFoundPage(root)) await writeFile(root, NOT_FOUND_PAGE, notFoundPageHtml(library, baseUrl));
-  // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
-  // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
-  // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
-  // one is worse than none: it teaches every downstream tool a wrong fact with the repo's authority
-  // behind it. `citationCff` returns undefined in that case; no file, no stub.
-  const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
-  if (cff) await writeFile(root, "CITATION.cff", cff);
-  // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
-  // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
-  await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
-  await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, opts.publishedAt));
   // Library-level image index (ADR-0023, spike-0004): a cheap always-rewritten projection like
   // exhibits.json — built by reading the just-written / prior manifests, so it stays correct on both full
   // and incremental publishes. Exempt from dirty-tracking; the Viewer Gallery wall reads this one file.
@@ -1172,6 +1150,24 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     }
   })());
 
+  // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
+  // cannot exist without it, and well before the archie.json commit marker.
+  if (treeViewer) await writeTreeViewer(root, viewerFiles!, library, generation);
+  // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
+  const libViewerBase = viewerBaseAt(0);
+  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...(libViewerBase !== undefined ? { viewerBase: libViewerBase } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
+  if (opts.notFoundPage && await ownsNotFoundPage(root)) await writeFile(root, NOT_FOUND_PAGE, notFoundPageHtml(library, baseUrl));
+  // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
+  // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
+  // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
+  // one is worse than none: it teaches every downstream tool a wrong fact with the repo's authority
+  // behind it. `citationCff` returns undefined in that case; no file, no stub.
+  const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
+  if (cff) await writeFile(root, "CITATION.cff", cff);
+  // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
+  // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
+  await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
+  await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, opts.publishedAt));
   // FIXITY MANIFEST — SECOND-TO-LAST (Archie-039e). Every payload byte is on disk by this point; the
   // marker below is still the commit point. The two orderings this sits between are both load-bearing:
   //   • AFTER all content — a manifest cannot list a file that has not been written;

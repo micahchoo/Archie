@@ -7,9 +7,8 @@
 // as a base64 payload in the document, not as a neighbouring file the page loads.
 //
 // The bundle is the IIFE build (packages/archie-viewer/dist-single), NOT the shipped ESM one, for the
-// same reason at the script level: browsers refuse ES **module** scripts from file://. See
-// packages/archie-viewer/build.mjs `buildSingleFile` for the red-green proof of both halves.
-import { escapeHtml, toBase64 } from "@render/core";
+// same reason at the script level: browsers refuse ES **module** scripts from file://.
+import { escapeHtml, readerFontFace, toBase64 } from "@render/core";
 
 /**
  * Neutralize `</script` inside inlined JS.
@@ -26,6 +25,8 @@ function inlineSafe(js: string): string {
 export interface SingleFileExportInput {
   /** The IIFE viewer bundle's source text (packages/archie-viewer/dist-single). */
   bundle: string;
+  /** The reader's font, as woff2. */
+  font: Uint8Array;
   /** The library as `.archie.zip` bytes — the portable format the element's openFile already reads. */
   libraryBytes: Uint8Array;
   /** Document title. The library's own title; falls back to a neutral one. */
@@ -40,7 +41,7 @@ export interface SingleFileExportInput {
  * once the element is defined. Base64 contains no `<`, so the payload needs no escaping of its own —
  * only the bundle and the title do.
  */
-export function buildSingleFileHtml({ bundle, libraryBytes, title }: SingleFileExportInput): string {
+export function buildSingleFileHtml({ bundle, font, libraryBytes, title }: SingleFileExportInput): string {
   const docTitle = escapeHtml(title?.trim() || "Archie library");
   return `<!doctype html>
 <html lang="en">
@@ -48,6 +49,7 @@ export function buildSingleFileHtml({ bundle, libraryBytes, title }: SingleFileE
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${docTitle}</title>
 <style>
+  ${readerFontFace(`data:font/woff2;base64,${toBase64(font)}`)}
   html, body { margin: 0; height: 100%; background: #f6efe9; }
   archie-viewer { display: block; height: 100vh; height: 100dvh; }
   .boot-error { font: 16px/1.5 system-ui, sans-serif; color: #8a2f22; padding: 2rem; }

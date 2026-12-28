@@ -1,6 +1,5 @@
-// What a visitor can count on in the next <archie-viewer>: the cases of recipes/reader-contracts.mjs, on the same
-// library, and those of recipes/smoke.mjs that no test of the app itself has. Only what names the first element's
-// markup is written anew.
+// What a visitor can count on in <archie-viewer>, on the library of contract-library.ts, where no test of the app itself
+// says it.
 import { expect, test, type Page } from "@playwright/test";
 import { card, framed, go, goToNote, hold, marks, openContracts, openPage, PICTURE, PUBLISHED, openRow, reading, row } from "./element.js";
 import { HALO } from "./offline.js";

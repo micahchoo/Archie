@@ -77,7 +77,7 @@ async function expectOnlyTheFrame(page: Page, main: string, parts: string[]) {
   return (picture.width * picture.height) / (width * height);
 }
 
-// The shares the first element gave the picture, measured on 2026-12-28 with a note open and at a section: 32.6 % and
+// The shares the reader before this one gave the picture, measured on 2026-12-28 with a note open and at a section: 32.6 % and
 // 54.7 % at 880 x 430. The Viewer gave 41 % and 55 % at 1440 x 900.
 // 640 x 360 is a screen of 1280 x 720 at 200 % zoom, where the Viewer gave 15 % and 19 %: a picture 114 px high.
 for (const [width, height, item, section] of [[1440, 900, 0.58, 0.65], [880, 430, 0.55, 0.55], [844, 390, 0.55, 0.55], [640, 360, 0.42, 0.38]] as const) {

@@ -1,6 +1,6 @@
 // The marks layer: one SVG over the picture, driven through a fake `OverlayView` (fake-overlay-view.ts) — a
 // camera, a tap, a frame. happy-dom gives a real createElementNS. What needs a real layout and a real pointer is
-// in recipes/smoke.mjs and in the Viewer's browser specs.
+// in the Viewer's browser specs.
 import { describe, it, expect, vi } from "vitest";
 import { createReadOnlyOverlay, markLabel, shapeContains } from "./read-overlay.js";
 import type { MarkerStyle } from "./surface.js";

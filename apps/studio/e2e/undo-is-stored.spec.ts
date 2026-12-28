@@ -181,7 +181,7 @@ test("a working copy, a single file, a site in a folder and the preview have the
   await page.keyboard.press("Escape");
   const file = await context.newPage();
   await file.goto(`file://${info.outputPath("library.html")}`);
-  await file.locator("archie-viewer .grid li").first().click(); // from the library to the exhibit
+  await file.locator("archie-viewer a.card").click();
   await readerSees(file);
   await file.close();
 

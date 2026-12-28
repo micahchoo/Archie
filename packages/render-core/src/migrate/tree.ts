@@ -3,7 +3,7 @@
 // `SCHEMA_VERSION` in `migrate.ts`.
 //
 // WHY READ-TIME AND NOT REWRITE-IN-PLACE. A published tree is frequently not writable by the reader:
-// the embed opens one over plain HTTP (`load.ts`), and the whole point of ADR-0020's static-publishable
+// the embed opens one over plain HTTP, and the whole point of ADR-0020's static-publishable
 // tree is that it may sit on a host with no server. So migration decorates the READ seam (`JsonSource`)
 // and the tree on disk is never touched. That also makes it idempotent for free — nothing is persisted,
 // so there is no half-migrated state to reason about.

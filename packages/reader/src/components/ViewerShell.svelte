@@ -241,7 +241,8 @@
       try {
         await given.open(reader.library);
         const start = await given.start(reader.library);
-        host.replace({ hash: address(start ?? { view: "gallery" }), state: null });
+        const hash = address(start ?? { view: "gallery" });
+        if (hash !== host.read().hash) host.replace({ hash, state: null }); // else a reload keeps what it knew of this place
         land(start);
         if (!(await loadAndShow())) throw new Error("This file isn’t an Archie library.");
       } catch (e) {

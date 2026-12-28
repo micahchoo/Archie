@@ -1,9 +1,5 @@
 {
-  "measuredAt": "2026-12-27T08:18:23.696Z",
-  "entryRawKB": 29.2,
-  "entryGzKB": 9.7,
-  "eagerGzKB": 38.9,
-  "totalGzKB": 125.7,
-  "singleFileRawKB": 433.4,
-  "singleFileGzKB": 122.6
+  "eagerGzKB": 90.6,
+  "totalGzKB": 237.7,
+  "singleFileGzKB": 225.1
 }

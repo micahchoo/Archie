@@ -5,7 +5,7 @@
 // geometry and anchoring, its decorative/inert-ness, and the single-ring lifecycle. It cannot tell
 // you the ring is VISIBLE — that it isn't clipped by the SVG viewport, that it reads against the
 // tile beneath it, that it doesn't shield the mark's hit target. Those are pointer/paint facts and
-// belong to `apps/viewer/e2e` and `recipes/smoke.mjs` (see .claude/rules/osd-overlay-wrapper.md for
+// belong to `apps/viewer/e2e` (see .claude/rules/osd-overlay-wrapper.md for
 // the case where every cheap test passes against code a real mouse can't use).
 //
 // The fake viewer (fake-overlay-viewer.ts) drives the ONE shared duck type (overlay-core.ts).

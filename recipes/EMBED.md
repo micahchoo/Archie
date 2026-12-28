@@ -4,8 +4,9 @@
 One module script registers the element for the page.
 Each element owns its library and navigation state.
 
-This reference describes the pinned `v1.2` release (2026-12-27), which the CDN examples use.
-Later source can differ.
+This reference describes the current source, which the next release carries.
+The CDN examples name the last release, `v1.2` (2026-12-27).
+[From v1.2 to the next release](#from-v12-to-the-next-release) lists what differs.
 [The recipe index](README.md) provides the current build procedure and runnable examples.
 
 ## Install
@@ -25,7 +26,7 @@ Add the module script once per page:
 
 Replace the sample `src` with your published-tree base URL or hosted `.archie.zip` URL.
 
-The script URL pins the `v1.2` git tag.
+The script URL pins the `v1.2` git tag, so your page keeps that version until you change the URL.
 Subresource Integrity (SRI) is optional in these examples.
 The script shown here has no `integrity` attribute.
 
@@ -40,17 +41,21 @@ Keep `crossorigin="anonymous"` with cross-origin SRI.
 This SHA-384 matches `dist/archie-viewer.js` from the `v1.2` git tag.
 On 2026-12-27 every file in `dist/` came from the CDN with the bytes of that tag.
 The hash applies to the entry file, not its imported chunks or library data.
-Another build can have different bytes and then needs its own hash.
+Each build has its own hash. This is the hash of `dist/archie-viewer.js` in the current source:
+
+```html
+integrity="sha384-MFrHawWBw7XD7uf98NRL7tIKkzpU9vrNoAPMgF73txF6rsqto3JEiErn7cLWX0jM"
+```
 
 For a self-hosted build, deploy all files from `packages/archie-viewer/dist/` together.
-When a reader opens, the entry module imports adjacent chunks.
+The entry module imports the files beside it, the first of them at once and the rest when a visitor needs them.
 The [local procedure](README.md#run-the-current-build-locally) copies those files into root `dist/` for the recipes.
 
 ## Attributes
 
 [ADR-0021](../docs/adr/0021-archie-viewer-target-contract.md) established `src`, `target`, and `offline` as the original stable attributes.
 It permits additive attributes.
-The [current element](../packages/archie-viewer/src/element.ts) observes five attributes:
+The [element](../packages/reader/src/element/archie-viewer.svelte.ts) has six attributes:
 
 | Attribute | Current behavior |
 |---|---|
@@ -59,10 +64,12 @@ The [current element](../packages/archie-viewer/src/element.ts) observes five at
 | `offline` | Restricts resources to embedded bytes. See [Offline](#offline) for library-load and media limits. |
 | `show-unlisted` | Includes unlisted exhibits in the gallery. Without it, direct targets can still open those exhibits. |
 | `iiif-content` | Accepts an encoded IIIF Content State as an alternative to `target`. |
+| `whole-page` | For a page that holds only the viewer. The page's address, its title and the browser's Back follow the visitor. |
 
-`offline` and `show-unlisted` are boolean attributes.
+`offline`, `show-unlisted` and `whole-page` are boolean attributes.
 Their presence enables them, including values such as `offline="false"`.
 To disable them, remove the attribute.
+Use `whole-page` for one viewer on a page, and set it before the library opens. Without it, the viewer never changes your page's address or title.
 
 A local file opens without a library download.
 After the library opens, external media can still require network requests unless `offline` blocks them.
@@ -82,6 +89,7 @@ Use the hash beginning with `#/`, not the full page URL.
 | Note with an explicit image region | `#/{slug}/a/<logicalId>?xywh=x,y,w,h` |
 | Note with an audio or video time | `#/{slug}/a/<logicalId>?t=12.5` |
 | Narrative section | `#/{slug}/s/<sectionId>` |
+| A page of an exhibit | `#/{slug}/items`, `#/{slug}/notes` or `#/{slug}/about` |
 
 ```html
 <archie-viewer
@@ -93,12 +101,12 @@ Use the hash beginning with `#/`, not the full page URL.
 This example uses the local generated sample tree.
 For another library, replace both the source URL and the target identifiers.
 
-The current [target resolver](../packages/archie-viewer/src/target-resolve.ts) matches a note by its annotation ID or published `archie:logicalId`.
+The viewer matches a note by its annotation ID or published `archie:logicalId`.
 It also searches Reading-specific notes and activates the Reading that owns a matching note.
 A target can precede the library load, including a local file open.
 New navigation cancels pending reader work in the current build.
 
-Missing objects, notes, and sections open the exhibit grid.
+Missing objects, notes, and sections open the exhibit, with a short message.
 A missing exhibit opens the gallery.
 An unsupported image region can leave the object view unchanged.
 These fallbacks concern unresolved addresses.
@@ -109,14 +117,21 @@ The viewer scrolls only its own list of notes. It never scrolls your page, also 
 ## Size
 
 An open object fits the height that your page gives the element, for example `style="display:block;height:600px"`.
-Without a height, the image and the text beside it are 70% of the window height.
-In a window of 720 px or less the text is below the image, and the two are 80% of the window height together.
+Without a height, an open object is 70% of the window height, and 320 px or more.
+A list, such as the gallery, is then as tall as its content.
+Where the element is less than 768 px wide, the text is below the image. An open object is then 80% of the window height, and 420 px or more.
 
 ## Look
 
 The viewer has its own light ground, colours and text style on every page, also on a dark one.
-To change the ground, set `background` on the element. Its ink stays dark.
-The sizes of its text and spaces use `rem`, so they follow the `font-size` of your page's `html` element.
+To change the ground behind the gallery and the items, set `background` on the element. Its ink stays dark.
+Its text follows the size that the visitor chose in the browser. The `font-size` of your page does not change it.
+The viewer uses the fonts of the visitor's system, and asks no other site for one.
+For Archie's own text font, put [LARAZ-Regular.woff2](../apps/studio/public/fonts/LARAZ-Regular.woff2) on your site and declare it in your page:
+
+```css
+@font-face { font-family: LARAZ; src: url("/fonts/LARAZ-Regular.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+```
 
 ## Offline
 
@@ -153,11 +168,11 @@ For an open object with a Canvas IRI, `currentContentState()` returns its encode
 It returns `null` without an addressable object.
 The returned state identifies the whole Canvas, not the live zoom region.
 
-The JavaScript properties `src`, `target`, `offline`, `showUnlisted`, and `iiifContent` reflect the attributes.
+The JavaScript properties `src`, `target`, `offline`, `showUnlisted`, `iiifContent`, and `wholePage` reflect the attributes.
 The element also exposes `openFile(blob)` and `openLibraryFs(filesystem)` for JavaScript callers.
 The latter accepts an Archie filesystem and checks its format marker.
-These methods extend the HTML attribute reference.
-[The element source](../packages/archie-viewer/src/element.ts) defines their current signatures.
+[The element source](../packages/reader/src/element/archie-viewer.svelte.ts) defines their signatures.
+The module exports `ArchieViewerElement` and `defineArchieViewer(tag)`, which registers the element under another name.
 
 ## Iframe fallback
 
@@ -213,3 +228,16 @@ Same-origin reads do not require CORS permission.
 
 Configure the host page's Content Security Policy to permit the runtime and the resources your library needs.
 An iframe also requires the parent and embedded page to permit that framing arrangement.
+
+## From v1.2 to the next release
+
+A page that names `v1.2` stays as it is: a release on the CDN does not change.
+When you change the URL to the next release, the attributes, target routes, methods and height messages work as before.
+These things differ:
+
+- The viewer is the one that the Archie Viewer and published sites have, with pages for the story, items, notes and details of an exhibit.
+- The gallery loads about 91 KB of code in place of 39 KB. With an open picture it is about the same as before.
+- The `font-size` of your `html` element no longer changes the size of the viewer's text.
+- A viewer in a narrow column has the layout for a phone, also in a wide window.
+- The module no longer exports functions that this reference did not name, such as `openObject`. Use the methods of the element.
+- A script that reads the viewer's `shadowRoot` finds other elements there.

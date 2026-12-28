@@ -212,6 +212,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
   /** Read another published tree from here on. Clears the session caches: they are keyed by slug, and two
    *  trees can hold the same slug. */
   function setHostedTreeBase(next: string): void {
+    justOpened = null;
     if (next === PUBLISHED) return;
     PUBLISHED = next;
     hostedCache.clear();
@@ -436,9 +437,8 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
   async function openLibraryFromSrc(url: string, maxBytes: number = SRC_MAX_BYTES): Promise<void> {
     if (!allows(url)) throw new Error(OFFLINE_LIBRARY);
     // A non-`.zip` src is a published TREE BASE, read lazily over HTTP rather than pulled down as one
-    // payload. This is the dispatch the embed already ships and tests (archie-viewer/src/load.ts:128-135);
-    // ported here so the same URL opens in the hosted viewer, which is what the static pages' exhibit
-    // links need when a tree is read from anywhere but its canonical host.
+    // payload. The static pages' exhibit links
+    // need this when a tree is read from anywhere but its canonical host.
     //
     // If the tree read fails AND the base itself serves zip bytes (a `.zip`-less zip link), fall back to
     // the zip path — same order, and the same reason, as the embed's.
@@ -466,12 +466,22 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     closePortableLibrary();
     setHostedTreeBase(base.replace(/\/+$/, ""));
     try {
-      rememberHostedSchema(await assertArchieTreeMarker(httpSource));
-      await hostedSource().get<ExhibitsJson>("exhibits.json");
+      await checkMarker();
+      justOpened = await hostedSource().get<ExhibitsJson>("exhibits.json");
     } catch (e) {
       setHostedTreeBase(previous); // don't strand the viewer on a dead tree
       throw e;
     }
+  }
+
+  /** The gallery that `openHostedTree` read to see that this is a library. The first `loadGallery` is part of the
+   *  same opening, so it does not ask again. */
+  let justOpened: ExhibitsJson | null = null;
+
+  async function checkMarker(): Promise<void> {
+    const marker = await assertArchieTreeMarker(httpSource);
+    rememberHostedSchema(marker); // Archie-5c8d: reads below go through hostedSource(), which migrates
+    syncHostedGeneration(marker?.generation ?? null);
   }
 
   /** The Library Gallery source — `exhibits.json`. Hosted: fetched. Portable: read from the zip.
@@ -489,15 +499,16 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     // The marker also carries the publish generation (STALENESS): adopt it BEFORE reading exhibits.json so
     // that read — and every subsequent content fetch this session — is keyed `?g=<generation>`; a republish
     // caught here (refreshLive re-invokes loadGallery) clears the stale session cache.
-    const marker = await assertArchieTreeMarker(httpSource);
-    rememberHostedSchema(marker); // Archie-5c8d: reads below go through hostedSource(), which migrates
-    syncHostedGeneration(marker?.generation ?? null);
-    let hosted: ExhibitsJson | null = null;
+    let hosted = justOpened;
+    justOpened = null;
     let hostedErr: unknown = null;
-    try {
-      hosted = await hostedSource().get<ExhibitsJson>("exhibits.json");
-    } catch (e) {
-      hostedErr = e; // only fatal when there's no live source to carry the hall
+    if (!hosted) {
+      await checkMarker();
+      try {
+        hosted = await hostedSource().get<ExhibitsJson>("exhibits.json");
+      } catch (e) {
+        hostedErr = e; // only fatal when there's no live source to carry the hall
+      }
     }
     if (!liveFs) {
       if (hosted) return hosted;

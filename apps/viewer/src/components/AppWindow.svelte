@@ -3,7 +3,7 @@
   // this page needs is here, so that ViewerShell can stand in any page.
   import { onMount } from "svelte";
   import { rememberOwnLibrary } from "../own-library.js";
-  import { hashHost } from "../hash-host.js";
+  import { hashHost } from "@render/reader/hash-host";
   import { HOME } from "../home-library.js";
   import ViewerShell from "@render/reader/ViewerShell.svelte";
 

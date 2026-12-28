@@ -1,7 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { CANVAS, HALO, canvasInk, goOffline, inkOf, mountEmbed, openPaintedNote, screenshotNotes, SINGLE_BUNDLE } from "./offline.js";
+import { CANVAS, HALO, canvasInk, goOffline, inkOf, mountEmbed, openPaintedNote, screenshotNotes } from "./offline.js";
 import { withRecording } from "./media-fixtures.js";
 
 const SAVED_ARCHIVE = fileURLToPath(new URL("../libraries/archie-library.archie.zip", import.meta.url));
@@ -211,52 +210,6 @@ test.describe("focused user-story baseline", () => {
     await expect(page.locator("audio")).toHaveJSProperty("paused", true);
   });
 
-  test("VIEW-051: a host iframe receives embed height messages", async ({ page, baseURL }) => {
-    const bundle = readFileSync(SINGLE_BUNDLE, "utf8");
-    await goOffline(page);
-    await page.route("/test-archie-viewer.js", route => route.fulfill({ contentType: "text/javascript", body: bundle }));
-    await page.goto("./");
-    const viewerBase = new URL("/viewer/", baseURL).toString();
-    await page.evaluate((src) => {
-      document.body.innerHTML = `<iframe id="host" title="Archie embed" srcdoc="<!doctype html><base href='${src}'><archie-viewer src='/viewer/published/'></archie-viewer><script src='/test-archie-viewer.js'><\/script>"></iframe>`;
-      (window as Window & { heights?: unknown[] }).heights = [];
-      window.addEventListener("message", event => {
-        if (event.data?.type === "archie-embed:height") (window as unknown as Window & { heights: unknown[] }).heights.push(event.data);
-      });
-    }, viewerBase);
-    const frame = page.locator("iframe#host");
-    await expect(frame).toBeVisible();
-    await expect.poll(() => page.evaluate(() => (window as Window & { heights?: unknown[] }).heights?.length ?? 0), { timeout: 30_000 }).toBeGreaterThan(0);
-    const first = await page.evaluate(() => (window as unknown as Window & { heights?: { height: number }[] }).heights?.[0]?.height ?? 0);
-    expect(first).toBeGreaterThan(0);
-  });
-
-  test("VIEW-052: an embed exposes keyboard reachable gallery, object, and back controls", async ({ page }) => {
-    const viewer = await mountEmbed(page);
-    await viewer.evaluate((el) => el.setAttribute("src", "/viewer/published/"));
-    const card = viewer.locator("button[data-slug='screenshots']");
-    await expect(card).toBeVisible({ timeout: 30_000 });
-    await card.focus();
-    await expect(card).toBeFocused();
-    await page.keyboard.press("Enter");
-    // An exhibit with sections opens on its narrative (ADR-0016). The grid is one keyboard step behind it.
-    const allItems = viewer.getByRole("button", { name: "All items" });
-    await expect(allItems).toBeVisible({ timeout: 30_000 });
-    await allItems.focus();
-    await expect(allItems).toBeFocused();
-    await page.keyboard.press("Enter");
-    const object = viewer.locator("button[data-obj]").first();
-    await object.focus();
-    await expect(object).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(viewer.locator(".reader")).toBeVisible({ timeout: 30_000 });
-    const back = viewer.locator(".topbar [data-act='back'], .topbar .crumb-link").first();
-    await back.focus();
-    await expect(back).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(viewer.locator("button[data-obj]").first()).toBeVisible({ timeout: 30_000 });
-  });
-
   test("VIEW-010: a spatial note arrival paints the canvas and its target marker", async ({ page, baseURL }) => {
     const notes = await screenshotNotes(baseURL!);
     const note = notes.find(item => item.halo);
@@ -319,7 +272,7 @@ test.describe("focused user-story baseline", () => {
     page.on("request", request => { if (/^https?:\/\/(?!localhost|127\.0\.0\.1)/.test(request.url())) remote.push(request.url()); });
     await openSavedArchive(page, viewer);
     await viewer.evaluate((el) => el.setAttribute("offline", ""));
-    await expect(viewer.locator(".intro h1")).toContainText("Archie Library", { timeout: 30_000 });
+    await expect(viewer.getByRole("heading", { level: 1 })).toContainText("Archie Library", { timeout: 30_000 });
     await viewer.evaluate((el) => el.setAttribute("target", "#/screenshots/o/o1"));
     await expect(viewer.locator(".reader")).toBeVisible({ timeout: 30_000 });
     // Painted, not only mounted: this is what "readable" means, and it gives a remote request time to happen.

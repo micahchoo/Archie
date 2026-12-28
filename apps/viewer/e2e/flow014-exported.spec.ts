@@ -26,10 +26,8 @@ test("FLOW-014 opens the exact ZIP exported by Studio and shows its authored not
       new File([new Uint8Array(bytes as number[])], "studio-export.archie.zip"),
     );
   }, Array.from(readFileSync(zipPath)));
-  await expect(viewer.locator(".intro h1")).toBeVisible({ timeout: 30_000 });
-  // The card, not its title: a cover that does not load shows the title as well.
-  await viewer.getByRole("button", { name: "The Rosettes (copy)" }).click();
-  await expect(viewer.getByRole("button", { name: /Cosmological/ })).toBeVisible({ timeout: 30_000 });
-  await viewer.getByRole("button", { name: /Cosmological/ }).click();
+  // The exhibit has one item, so it opens on that.
+  await viewer.locator("a.card", { hasText: "The Rosettes (copy)" }).click({ timeout: 30_000 });
+  await expect(viewer.getByRole("heading", { level: 1, name: /Cosmological/ })).toBeVisible({ timeout: 30_000 });
   await expect(viewer).toContainText(note, { timeout: 30_000 });
 });

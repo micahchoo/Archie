@@ -78,25 +78,25 @@ async function main() {
     // ── (1) COLD gallery first paint ────────────────────────────────────────────────────────────
     let t = Date.now();
     await page.goto(`${origin}viewer.html`, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(`${q("ul.grid li button[data-slug]")} > 0`, { timeout: 120_000, polling: 100 });
+    await page.waitForFunction(`${q("a.card")} > 0`, { timeout: 120_000, polling: 100 });
     timings.galleryFirstCardMs = Date.now() - t;
-    const cards = await page.evaluate(q("ul.grid li button[data-slug]"));
+    const cards = await page.evaluate(q("a.card"));
     record(cards > 0, "gallery renders at library scale", `${cards} exhibit card(s) in ${timings.galleryFirstCardMs} ms (cold, from a bare static host)`);
 
     // ── (2) exhibit open ────────────────────────────────────────────────────────────────────────
     t = Date.now();
-    await page.evaluate(`${sr}.querySelector('button[data-slug="${SLUG}"]').click()`);
-    await page.waitForFunction(`${q("ul.grid li button[data-obj]")} > 0`, { timeout: 120_000, polling: 100 });
+    await page.evaluate(`location.hash = '#/${SLUG}/items'`);
+    await page.waitForFunction(`${q("button.object")} > 0`, { timeout: 120_000, polling: 100 });
     timings.exhibitOpenMs = Date.now() - t;
-    const objects = await page.evaluate(q("ul.grid li button[data-obj]"));
+    const objects = await page.evaluate(q("button.object"));
     record(objects > 0, "an exhibit's object grid renders", `${objects} object(s) in ${timings.exhibitOpenMs} ms`);
 
     // ── (3) object open → deep-zoom canvas ──────────────────────────────────────────────────────
     t = Date.now();
-    await page.evaluate(`${sr}.querySelector('ul.grid li button[data-obj]').click()`);
+    await page.evaluate(`${sr}.querySelector('button.object').click()`);
     let canvas = false;
     try {
-      await page.waitForFunction(`!!${sr}?.querySelector('.reader-surface')?.querySelector('.openseadragon-canvas, canvas')`, { timeout: 120_000, polling: 100 });
+      await page.waitForFunction(`${q('.openseadragon-canvas canvas')} > 0`, { timeout: 120_000, polling: 100 });
       canvas = true;
     } catch { /* FAIL below */ }
     timings.objectOpenMs = Date.now() - t;
@@ -106,8 +106,7 @@ async function main() {
     // Walk the grid for an object that HAS regions — with 50 notes over 1,000 objects most have none,
     // and a click assertion over an empty subject is worse than an absent one
     // (.claude/rules/post-review-fixes-are-unreviewed.md 1a). The subject is PRINTED either way.
-    // STEP the way a reader does. `.rc-step` is the reader chrome's prev/next stepper and
-    // `.rc-overview` its "Back to Exhibit" (reader-chrome.ts:430, :452); walking with the stepper
+    // STEP the way a reader does. The arrows of the item are the stepper; walking with it
     // keeps the ELEMENT alive across the transition, which is the discipline
     // .claude/rules/drive-must-not-recreate-the-thing-under-test.md prescribes — and it is what a
     // reader does. The first version of this went back to the grid between every object; when its
@@ -116,9 +115,8 @@ async function main() {
     // drive the control that exists, and never let a "navigate" step have no observable effect.
     const stepNext = async () => {
       const moved = await page.evaluate(`(() => {
-        const steps = ${sr}?.querySelectorAll('.rc-step') ?? [];
-        const next = steps[steps.length - 1];
-        if (!next || next.disabled) return false;
+        const next = ${sr}?.querySelector('.canvas-nav button:last-of-type');
+        if (!next || next.disabled || next.getAttribute('aria-disabled') === 'true') return false;
         next.click(); return true;
       })()`);
       if (moved) await page.waitForTimeout(400);
@@ -135,10 +133,8 @@ async function main() {
     const known = ANNOTATED.filter((a) => a.slug === SLUG).map((a) => a.objectId);
     console.log(`  region subject: ${known.length} annotated object(s) recorded for ${SLUG}${known.length > 0 ? ` (first ${known[0]})` : ""}`);
     if (known.length > 0) {
-      await page.evaluate(`${sr}?.querySelector('.rc-overview')?.click()`).catch(() => {});
-      await page.waitForFunction(`${q("ul.grid li button[data-obj]")} > 0`, { timeout: 30_000, polling: 100 }).catch(() => {});
-      await page.evaluate(`${sr}.querySelector('ul.grid li button[data-obj="${known[0]}"]')?.click()`);
-      await page.waitForFunction(`!!${sr}?.querySelector('.reader-surface')?.querySelector('.openseadragon-canvas, canvas')`, { timeout: 60_000, polling: 100 }).catch(() => {});
+      await page.evaluate(`location.hash = '#/${SLUG}/o/${known[0]}'`);
+      await page.waitForFunction(`${q('.openseadragon-canvas canvas')} > 0`, { timeout: 60_000, polling: 100 }).catch(() => {});
       await page.waitForTimeout(1200);
       regions = await page.evaluate(q('[id^="archie-region-"]'));
       regionObj = known[0];
@@ -172,21 +168,13 @@ async function main() {
         await page.waitForTimeout(900);
         const note = await page.evaluate(`(() => {
           const sh = ${sr};
-          // The embed's docked note card. The class is the one its own suite asserts on
-          // (packages/archie-viewer/src/note-card.test.ts:106 '.archie-note-card'); the fallback is
-          // its always-present host row, there so a rename surfaces as a weaker match rather than a
-          // silent zero.
-          const sel = ['.archie-note-card', '.reader-note'];
-          for (const s of sel) {
-            const n = sh?.querySelectorAll(s) ?? [];
-            if (n.length > 0) return { sel: s, n: n.length, text: (n[0].textContent ?? '').slice(0, 120) };
-          }
-          return null;
+          const n = sh?.querySelectorAll('.open-note') ?? [];
+          return n.length > 0 ? { sel: '.open-note', n: n.length, text: (n[0].textContent ?? '').slice(0, 120) } : null;
         })()`);
         // THE CARD MUST CARRY THE NOTE, not merely exist. Found by injection: with the region
         // geometry forced to `pointer-events: none`, the hit-test degraded to the wrapper DIV, a card
         // still opened — and its whole textContent was the two chrome glyphs "⤢×". The original
-        // assertion ("a .archie-note-card node appeared") passed against a click that had reached
+        // assertion ("a note card appeared") passed against a click that had reached
         // nothing. An assertion on presence is not an assertion on content
         // (a gate proves the code compiled, never that the output carries anything).
         const CHROME = /[⤢×✕✖\s]/gu;
@@ -202,14 +190,13 @@ async function main() {
     // ── (5) THE WALK — does retention grow, or is it bounded? ───────────────────────────────────
     // Open N objects, return to the grid, repeat. RSS is sampled at the END of each round, at the
     // same point in the cycle, so the samples are comparable rather than caught mid-decode.
-    // `.rc-overview` = "Back to Exhibit" (reader-chrome.ts:430). A round is: open object 0 from the
+    // A round is: open object 0 from the
     // grid, step forward WALK_OBJECTS times, come back. Every round covers the SAME objects, so any
     // growth across rounds is retention rather than new data.
     const backToGrid = async () => {
-      await page.evaluate(`${sr}?.querySelector('.archie-note-card__dismiss')?.click()`).catch(() => {});
-      await page.evaluate(`${sr}?.querySelector('.rc-overview')?.click()`).catch(() => {});
-      await page.waitForFunction(`${q("ul.grid li button[data-obj]")} > 0`, { timeout: 30_000, polling: 100 }).catch(() => {});
-      return await page.evaluate(q("ul.grid li button[data-obj]"));
+      await page.evaluate(`location.hash = '#/${SLUG}/items'`);
+      await page.waitForFunction(`${q("button.object")} > 0`, { timeout: 30_000, polling: 100 }).catch(() => {});
+      return await page.evaluate(q("button.object"));
     };
     let walkOpens = 0, walkMisses = 0;
     for (let round = 0; round < ROUNDS; round++) {
@@ -228,9 +215,9 @@ async function main() {
         // scales with the number of DISTINCT objects a reader has passed through, so each round walks
         // a fresh window and the series is read as a slope against cumulative distinct opens.
         const idx = (round * WALK_OBJECTS + i) % gridN;
-        await page.evaluate(`${sr}.querySelectorAll('ul.grid li button[data-obj]')[${idx}]?.click()`);
+        await page.evaluate(`${sr}.querySelectorAll('button.object')[${idx}]?.click()`);
         try {
-          await page.waitForFunction(`!!${sr}?.querySelector('.reader-surface')?.querySelector('.openseadragon-canvas, canvas')`, { timeout: 30_000, polling: 100 });
+          await page.waitForFunction(`${q('.openseadragon-canvas canvas')} > 0`, { timeout: 30_000, polling: 100 });
           walkOpens++;
         } catch { walkMisses++; }
         await page.waitForTimeout(200);
@@ -289,8 +276,8 @@ async function main() {
     } else {
       const subject = tileable[0];
       await backToGrid();
-      await page.evaluate(`${sr}.querySelector('ul.grid li button[data-obj="${subject.id}"]')?.click()`);
-      await page.waitForFunction(`!!${sr}?.querySelector('.reader-surface')?.querySelector('.openseadragon-canvas, canvas')`, { timeout: 60_000, polling: 100 }).catch(() => {});
+      await page.evaluate(`location.hash = '#/${SLUG}/o/${subject.id}'`);
+      await page.waitForFunction(`${q('.openseadragon-canvas canvas')} > 0`, { timeout: 60_000, polling: 100 }).catch(() => {});
       await page.waitForTimeout(3000); // OSD requests tiles AFTER the canvas exists, not with it
       const t2 = served.slice(beforeTiles).filter((u) => /_files\/\d+\/\d+_\d+\.(jpe?g|png|webp)(\?|$)/i.test(u));
       timings.tiledSubject = { id: subject.id, width: subject.width, height: subject.height, tilesServed: t2.length };

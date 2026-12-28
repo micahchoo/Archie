@@ -82,21 +82,23 @@ for (const [hash, files] of [
 ] as const) {
   test(`a published site's viewer.html${hash} asks for its data before its code arrives, and once`, async ({ page }) => {
     await goOffline(page);
+    const { generation } = await (await page.request.get("./published/archie.json")).json();
     const dist = fileURLToPath(new URL("../../../packages/archie-viewer/dist/", import.meta.url));
     await page.route("**/published/viewer.html", (route) =>
-      route.fulfill({ contentType: "text/html", body: viewerShellHtml({ id: asLibraryId("l"), title: "Site", exhibits: [] }) }));
+      route.fulfill({ contentType: "text/html", body: viewerShellHtml({ id: asLibraryId("l"), title: "Site", exhibits: [] }, { generation }) }));
     let release!: () => void;
     const released = new Promise<void>((resolve) => { release = resolve; });
     await page.route("**/published/_viewer/*", async (route) => {
       await released;
       await route.fulfill({ path: dist + new URL(route.request().url()).pathname.split("/").pop() });
     });
-    const asked = requestsFor(page, /\/published\/.*\.json$/);
-    const paths = () => asked.map((u) => u.split("/published/")[1]).sort();
+    const asked = requestsFor(page, /\/published\/.*\.json(\?|$)/);
+    const paths = () => asked.map((u) => u.split("/published/")[1]!.split("?")[0]).sort();
     await page.goto(`./published/viewer.html${hash}`, { waitUntil: "commit" });
     await expect.poll(paths).toEqual(files);
     release();
-    await expect(page.locator(hash ? "archie-viewer .grid button" : "archie-viewer button[data-slug='voynich']").first()).toBeVisible();
-    expect(paths()).toEqual(files);
+    await expect(page.locator(hash ? "archie-viewer button.object" : "archie-viewer a.card").first()).toBeVisible();
+    // The list of all items comes when the page is there. It is for the finder, so no visitor waits for it.
+    expect(paths().filter((path) => path !== "images.json")).toEqual(files);
   });
 }

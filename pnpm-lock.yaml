@@ -166,12 +166,6 @@ importers:
 
   packages/archie-viewer:
     dependencies:
-      '@render/core':
-        specifier: workspace:*
-        version: link:../render-core
-      '@render/mount':
-        specifier: workspace:*
-        version: link:../render-mount
       '@render/reader':
         specifier: workspace:*
         version: link:../reader
@@ -179,9 +173,6 @@ importers:
       esbuild:
         specifier: ^0.27.3
         version: 0.27.7
-      happy-dom:
-        specifier: ^21.0.4
-        version: 21.0.4
 
   packages/reader:
     dependencies:

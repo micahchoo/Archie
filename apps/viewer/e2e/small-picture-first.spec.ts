@@ -25,7 +25,7 @@ test.beforeEach(async () => {
     const url = req.url!;
     if (req.headers.host!.startsWith("localhost")) { // the page itself; the pictures are on another origin
       if (url === "/host.html") return void res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><html lang="en"><body><script type="module" src="/element/archie-viewer.js"></script></body></html>');
-      const code = !url.startsWith("/element/") ? null : url.endsWith("/fixture.js") ? await fixtureCode() : await readFile(`${PACKAGE}dist-next/${url.slice(9)}`);
+      const code = !url.startsWith("/element/") ? null : url.endsWith("/fixture.js") ? await fixtureCode() : await readFile(`${PACKAGE}dist/${url.slice(9)}`);
       return void res.writeHead(code ? 200 : 404, { "content-type": "text/javascript" }).end(code);
     }
     const id = /^\/(?:assets-thumb\/)?(\w+)/.exec(url)?.[1];

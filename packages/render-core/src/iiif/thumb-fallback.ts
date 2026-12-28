@@ -5,9 +5,8 @@
 // (og-image.ts's HEAD idiom — right for build-time unfurls, an extra request per plate at render
 // time), the grids render a real `<img>` which already fires `onerror`: this module derives the
 // ORDERED list of URLs to try, and the consumer steps down the chain on each error — zero extra
-// requests on the happy path, no async derive. ONE definition (ADR-0013 anti-drift): apps/viewer's
-// MediaThumbnail and the <archie-viewer> embed (element.ts objectCoverHtml /
-// #wireCoverFallbacks) both consume THIS chain; a new grid surface must too, never a hand-rolled copy.
+// requests on the happy path, no async derive. ONE definition (ADR-0013 anti-drift): the reader's
+// MediaThumbnail consumes THIS chain; a new grid surface must too, never a hand-rolled copy.
 import { iiifServiceBase, resolveTileSource, thumbnailUrl, type TileSourceDescriptor } from "./resolve.js";
 
 /** The object fields the chain derives from — structural (a `Pick` of AObject) so this stays below

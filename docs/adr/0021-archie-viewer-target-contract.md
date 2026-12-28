@@ -37,6 +37,9 @@ that leads (ADR-0016) keeps the short address `#/{slug}`, so `/items` is written
 rungs `o`, `a` and `s` always have an id after them, so the two cannot be confused. A page that the exhibit does not have
 degrades to the one that leads.
 
+**Amendment (2026-12-28): `whole-page`.** A page that holds only the viewer sets it, and then the page's address, title and
+Back follow the visitor. `viewer.html` of a published site has it. See ADR-0019, "One reader".
+
 ## Consequences
 
 - The attribute names + route grammar are a frozen public API once embedders use them (the

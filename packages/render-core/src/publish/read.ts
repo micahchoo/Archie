@@ -172,9 +172,7 @@ export async function migratedFsJsonSource(fs: Filesystem): Promise<JsonSource> 
 /**
  * ADR-0020 marker gate over an HTTP-shaped published TREE (a `JsonSource`) — the read-side twin of
  * `validateArchieMarker` (which takes an opened `Filesystem` for the zip path). ONE policy definition
- * (`classifyArchieMarker`) behind BOTH surfaces, so the embed's tree open (`load.ts`) and the hosted
- * apps/viewer (`published.ts`) apply the SAME branch chain instead of two hand-rolled copies of the
- * marker check. (The zip seam in `open.ts` stays separate by design — see
+ * (`classifyArchieMarker`) behind both. (The zip seam in `open.ts` stays separate by design — see
  * `.claude/rules/untrusted-archive-open-seam.md`; this is ADR-0020's deliberately-separate tree validator.)
  *
  * **LENIENT-ON-ABSENT by default, present-must-be-current** (ADR-0020):

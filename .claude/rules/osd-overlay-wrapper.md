@@ -40,7 +40,7 @@ still are OSD overlays, in the embed, the Viewer and Studio, so the rule holds f
 one. In Studio the marks are on Annotorious's WebGL canvas, which lies above the wrappers: there a hit test
 cannot show the fault, and only the computed style of the wrapper can.
 
-So: **`recipes/smoke.mjs` for the embed, `apps/viewer/e2e/selection.spec.ts` for the Viewer.**
+So: **`apps/viewer/e2e/element-reader.spec.ts` for the embed, `apps/viewer/e2e/selection.spec.ts` for the Viewer.**
 
 ## Two halves, and each fails alone
 
@@ -67,7 +67,7 @@ one id** — invalid HTML and unaddressable. Current ids: `archie-selection-halo
 `clear()` must also remove the wrapper if `removeOverlay` threw: `element.remove()` only detaches
 *your* element and would leave an empty div behind on every `setAnnotations`.
 
-## Why the gate is `recipes/smoke.mjs`, not a unit test
+## Why the gate is a browser, not a unit test
 
 This bug class is **pure hit-testing**, and every cheap way of testing it reports success:
 
@@ -78,7 +78,6 @@ This bug class is **pure hit-testing**, and every cheap way of testing it report
 | real driven `page.mouse.click()` at the same point | **fails** |
 
 jsdom has no layout, so it cannot hit-test at all. Only a driven pointer sequence against the BUILT
-bundle in a real browser can catch it — which is what `recipes/smoke.mjs` asserts in the
-`browser-gates` CI job (three checks: wrappers are `none`, `elementFromPoint` returns the geometry rather than a `div`, and a real click
-opens the note). Proven red-green. Don't replace those with a synthetic-click test; it would pass
+bundle in a real browser can catch it — which is what `apps/viewer/e2e/element-reader.spec.ts` does in the
+`e2e-viewer` CI job ("a real click on a mark opens its note, and the ring around it lets the next click through"). Don't replace those with a synthetic-click test; it would pass
 against the broken code.

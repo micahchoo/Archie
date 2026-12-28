@@ -2,8 +2,8 @@
 // beside FSA/OPFS (browser handles), Tauri (native paths), and Zip (in-memory archive). It lets
 // the read stack consume a PUBLISHED TREE served by any plain static host (`${base}exhibits.json`,
 // `${base}${slug}/manifest.json`, ...) — fully static and local-first: no server component, just
-// `fetch` over a directory of files. Donor for the fetch discipline: the embed's `httpJsonSource`
-// (packages/archie-viewer/src/load.ts) and `fetchArchieLibraryBytes` (../publish/open.ts).
+// `fetch` over a directory of files. Donor for the fetch discipline: `fetchArchieLibraryBytes`
+// (../publish/open.ts).
 //
 // The guarantees the browser backends get for free are re-established here (the tauri-fs-seam
 // discipline, read-side):

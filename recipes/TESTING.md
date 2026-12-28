@@ -42,7 +42,7 @@ Replace the active element with one variant at a time.
 |---|---|
 | `target="#/voynich/o/ex-voynich.o1"` | Opens sample object `ex-voynich.o1`. |
 | `target="#/voynich/a/0000000001SEBWXFTSHHP00TVY"` | Opens the matching note in the generated Voynich fixture. |
-| Unknown note identifier | Opens the exhibit grid. This fallback is not a successful note arrival. |
+| Unknown note identifier | Opens the exhibit, with a short message. This fallback is not a successful note arrival. |
 | `offline` with the local tree URL | Blocks the URL-based library load and shows an error. Same-origin URLs are also subject to the offline policy. |
 | No `src` | Shows the file picker and drop screen. |
 | No `src`, with `offline` | Opens a chosen archive and permits its bundled media. External media remains unavailable. |
@@ -67,16 +67,9 @@ After the generation, build, and sync steps, run:
 node recipes/smoke.mjs
 ```
 
-The script starts its own server and drives the built embed with Playwright Chromium.
-It requires the workspace dependencies and the Playwright Chromium browser.
-The checks cover gallery navigation, note interaction, narrative navigation, media, and required assertion coverage.
-The script also runs [reader-contracts.mjs](reader-contracts.mjs) for Reading arrival, offline resources, and pending reader navigation.
-Those contract checks serve the package bundle directly.
-Both the root bundle and package bundle must match the current source for the full run.
-
-Read the failure details and final result.
-If a run fails, retain its failure details before another run.
-The [smoke script header](smoke.mjs) records a known timing flake and the fixture and root-bundle preconditions.
+[The recipe index](README.md#run-the-browser-checks) says what the script does.
+For the behaviour of the element, run the specs `apps/viewer/e2e/element*.spec.ts`.
+They use the package bundle, which must match the current source.
 A passing local run does not establish cross-browser behavior or CDN release behavior.
 
 ## Check a pinned release separately
@@ -84,4 +77,4 @@ A passing local run does not establish cross-browser behavior or CDN release beh
 The CDN examples use `v1.2`, while the local pages use the current build.
 For a CDN comparison, use the release script from [EMBED.md](EMBED.md#install).
 That section owns the optional SRI hash and its verification scope.
-A current build must not reuse the hash for the pinned release.
+Each build has its own hash.
