@@ -178,7 +178,6 @@
         {:else}{@render loading(CanvasLazy)}{/if}
       {/key}
       {#if frame && picture && !setting}<div class="view-frame" aria-hidden="true"><div style={`left:${frame.left}px;top:${frame.top}px;width:${frame.width}px;height:${frame.height}px`}></div></div>{/if}
-      {#if item.tileSource?.kind === "xyz" && item.tileSource.attribution}<p class="attribution">{item.tileSource.attribution}</p>{/if}
     {/if}
   </div>
 </section>
@@ -205,7 +204,6 @@
   .view-frame { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .view-frame div { position: absolute; box-sizing: border-box; outline: 3px solid var(--accent-2); box-shadow: 0 0 0 200vmax rgb(20 28 22 / 0.5), inset 0 0 0 1px #fff; }
   .none { display: flex; align-items: center; justify-content: center; height: 100%; margin: 0; padding: var(--space-5); box-sizing: border-box; text-align: center; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-canvas-secondary); }
-  .attribution { position: absolute; right: 0; bottom: 0; margin: 0; padding: 2px var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); }
   @media (max-width: 760px) { .act.quiet { padding-inline: 0; } }
   @media (pointer: coarse) { .act { min-height: 44px; } }
 </style>
