@@ -10,7 +10,7 @@
   //   Step 1 (`menuPhase === "choose"`) — the SITE half, and which screen it draws depends on whether the
   //   library already has a home (Q-15): `PublishSheet` states the remembered destination and offers one
   //   button, `SetupFlow` asks where it should live when there is no home yet. `menuPhase === "export"` is
-  //   the ARTIFACT half (`ExportMenu`) — reached from the header's "Export a copy…" or from either site
+  //   the ARTIFACT half (`ExportMenu`) — reached from the header's "Export…" or from either site
   //   screen's link. This file is the shell and the router; the three screens own their own copy.
   //   Choosing GitHub Pages enters the wizard (`menuPhase === "wizard"`) IN THE SAME surface —
   //   no second modal opens over/behind the first. The wizard's entry screens (intro-desktop / web-intro) get
@@ -93,6 +93,8 @@
     suggestedZipName = "",
     // --- desktop device-flow seams (App.svelte wires these from deploy-flows) ---
     library = { id: "", title: "" },
+    askName = false,
+    onname,
     deviceFlowAvailable = false,
     intent = "publish",
     initialSession = null,
@@ -161,6 +163,10 @@
     /** The name the export starts from — the bound zip's name, else derived from the library title. */
     suggestedZipName?: string;
     library?: { id: string; title: string };
+    /** The author has never given a name. A working copy asks for one, because its notes come back beside
+     *  a colleague's. No other copy asks. */
+    askName?: boolean;
+    onname?: (name: string) => void;
     deviceFlowAvailable?: boolean;
     /** Which half the entry point asked for (Q-15). Read on OPEN only — once the surface is up the
      *  author navigates it freely, so this must not keep forcing a phase. */
@@ -471,6 +477,7 @@
   let exportBase = $state(""); // file name without the .archie.zip suffix (shown as a fixed adornment)
   let exportSel = $state<Record<string, boolean>>({});
   let exportOriginals = $state(false); // off at every opening: most people need only the pictures that are shown
+  let ownName = $state("");
   let exporting = $state(false);
   const canExportNow = $derived(canExport(exportSel, exhibits));
   function openZipOptions() {
@@ -485,7 +492,9 @@
   async function saveWorkingCopy() {
     exporting = true; destErrorMsg = "";
     try {
-      if (await ondownload({ ...exportOpts(exportBase, exportSel, exhibits), originals: exportOriginals })) menuPhase = "done-download";
+      if (!(await ondownload({ ...exportOpts(exportBase, exportSel, exhibits), originals: exportOriginals }))) return;
+      menuPhase = "done-download";
+      if (askName && ownName.trim()) onname?.(ownName.trim());
     } catch (e) {
       destErrorMsg = e instanceof Error ? e.message : "Couldn't save the file.";
     } finally { exporting = false; }
@@ -791,6 +800,12 @@
       <div class="body">
         <ZipExportFields {exhibits} bind:name={exportBase} bind:selected={exportSel}
           subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy.">
+          {#if askName}
+            <label class="own-name"><span class="field-head">Your name (optional)</span>
+              <input bind:value={ownName} placeholder="e.g. Ada Lovelace" autocomplete="off" />
+              <span class="cb-sub">Shown next to the notes you write from now on, so a colleague can tell them from their own. Anyone who gets your work can see it.</span>
+            </label>
+          {/if}
           <label class="cb"><input type="checkbox" bind:checked={exportOriginals} />{@render originalsText()}</label>
           {#snippet actions()}
             {#if destErrorMsg}<p class="err">⚠ {destErrorMsg}</p>{/if}
@@ -1422,6 +1437,8 @@
   .cb input { margin-top: 2px; accent-color: var(--accent-2); }
   .cb-text { font-family: var(--font-body); font-size: 0.8125rem; color: var(--ink-paper-primary); }
   .cb-sub { color: var(--ink-paper-secondary); }
+  .own-name { margin-bottom: var(--space-4); }
+  .own-name .cb-sub { font-family: var(--font-body); font-size: 0.8125rem; line-height: 1.5; }
 
 
   /* --- advanced (token) form --- */

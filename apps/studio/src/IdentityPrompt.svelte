@@ -6,10 +6,9 @@
  * @constraint dialog obeys single-scrim invariant (shared scrim contract via modality.svelte)
  */
   // Identity prompt (CONTEXT invention #6 + UX principle #2 "surface decisions at the moment they
-  // acquire meaning"). A local display name, asked lazily — the first time a colleague's copy lands with
-  // OTHERS' notes in it, or the first share/publish action — never at launch. Skip → Anonymous (gentle
-  // re-prompt later: identity stays unset, so Publish and Export ask again on the next visit, and another
-  // person's library asks each time it opens). The name becomes the merge DAG's lastEditor, shown to
+  // acquire meaning"). A local display name, asked when a colleague's copy opens with OTHERS' notes in
+  // it, never at launch and never before Publish. Skip → Anonymous: identity stays unset, so the next such
+  // copy asks again. The name becomes the merge DAG's lastEditor, shown to
   // collaborators in the conflict cards and published with the notes.
   //
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return route
@@ -36,7 +35,7 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Your display name" tabindex="-1"
     use:scrimmed={{ onClose: onskip }} onkeydown={trapFocus}>
     <header>
-      <p class="eyebrow">Before you sync</p>
+      <p class="eyebrow">Notes by someone else</p>
       <h2>What name should collaborators see?</h2>
       <p class="lede">Your name goes on the notes and edits you make from now on. Anyone who gets your work can see it, including on a published site. You can change it any time in Library details.</p>
     </header>

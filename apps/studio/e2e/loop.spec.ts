@@ -74,7 +74,7 @@ async function bootClean(page: Page) {
   await expect(marker(page).libraryCard.first()).toBeVisible();
 }
 
-// Every navigation: identity pre-seeded (skip the first-publish identity prompt), and the File System
+// Every navigation: identity pre-seeded (so a colleague's notes do not make Studio ask for a name), and the File System
 // Access pickers removed so the app takes its deterministic, Playwright-capturable fallbacks —
 // folderSinkSupported()=false (folder-backend.ts) greys the folder + object-storage rows with their
 // reason and leaves the .zip destination, which is the one this suite drives;

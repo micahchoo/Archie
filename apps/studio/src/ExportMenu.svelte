@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Export a copy…" — the ARTIFACT half of the publish surface (Q-15).
+  // "Export…" — the ARTIFACT half of the publish surface (Q-15).
   //
   // WHY THIS IS ITS OWN COMPONENT. The c367 wall answered two different questions in one column:
   // "where does my site live?" (a place that stays updated) and "give me a file of this shape" (an

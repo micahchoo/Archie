@@ -138,7 +138,9 @@ Three zones, left-to-right:
 
 **Narrow screens** (below 900px, or a desktop window at 200% zoom): headers wrap, and the zones stack in one scrolling page — canvas, notes, then the exhibit sidebar. The page never scrolls sideways, because fixed dialogs are placed against the page width.
 
-**Header:** Breadcrumb back to Library, exhibit title (wordmark), tool palette (Select | Rect | Polygon), layer filter dropdown, save state + action buttons (Save, Import, Download, Publish).
+**Header:** Breadcrumb back to Library, exhibit title (wordmark), tool palette (Select | Rect | Polygon), layer filter dropdown, save state.
+
+**The library actions** end the header on every screen, at the top right, in one look and one order: Preview, Publish library, Export…, Help (`LibraryActions.svelte`). They are quiet buttons, because each screen has its own filled button. Publish library has the accent as its edge and text. Preview opens at the exhibit on screen. On a phone they are one row.
 
 **Object rail:** Horizontal scroll of object thumbnails with labels + note counts. Active object gets the accent border. "+ Object" dashed affordance at the end. Drop zone for image files.
 

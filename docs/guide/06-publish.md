@@ -4,15 +4,19 @@ Publishing writes your library as a static site. The output includes the exhibit
 data, static pages, and an interactive reader. Visitors can browse the exhibits
 without an application server.
 
+**Preview**, **Publish library** and **Export…** are at the top of the library, of
+each exhibit and of each media item. **Preview** shows what a visitor sees and
+publishes nothing. It opens at the exhibit on screen, or at the front page when you
+are in the library.
+
 ## Publish a site
 
-1. Open **Publish**.
+1. Select **Publish library**.
 2. Choose where the library will live.
 3. If Archie asks for media quality, choose the quality for this destination.
 4. Complete the steps for that destination.
 
-Archie remembers the destination for later updates. **Preview as reader** opens
-a preview from the publish surface.
+Archie remembers the destination for later updates.
 
 A folder destination writes a site to a folder that you choose. Folder access
 depends on the browser or desktop app. A static web host can serve that folder.
@@ -33,12 +37,12 @@ completion, failure, or dismissal.
 
 ## Export a copy
 
-1. Open **Publish**.
-2. Select **Export a copy**.
-3. Choose the copy that fits your task.
+1. Select **Export…**.
+2. Choose the copy that fits your task.
 
 - **A working copy** produces a `.archie.zip` for exchange, or for later editing in Studio.
-  It holds every exhibit. To send only some of a large library, select **Choose exhibits**, then **Select none**, and tick the ones to send.
+  If Archie does not know your name yet, it asks here. The name is optional. It goes on the notes that you write from then on.
+  The copy holds every exhibit. To send only some of a large library, select **Choose exhibits**, then **Select none**, and tick the ones to send.
 - **One `.html` file** includes a reader for direct opening, subject to the size limit in the dialog.
 - **A folder with the reader built in** produces a site for static hosting.
 - **A deposit copy** includes checksums in a BagIt archive layout.

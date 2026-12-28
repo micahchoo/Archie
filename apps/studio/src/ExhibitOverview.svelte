@@ -86,6 +86,7 @@
     removed,
     onvisible,
     safety,
+    actions,
     search = $bindable(""),
     sortMode = $bindable("reading"),
     scrollTop = 0,
@@ -169,6 +170,8 @@
     /** The shared SafetyState indicator (Archie-c76d) — App owns the save/binding wiring and passes it as a
      *  snippet so it mounts in this header's one save slot, identical to the editor + library headers. */
     safety?: Snippet;
+    /** Preview, Publish, Export and Help: the group that ends every header. */
+    actions?: Snippet;
     /** The title search and the sort. Bindable, so App keeps them while an item is open in the editor. */
     search?: string;
     sortMode?: OverviewSortMode;
@@ -650,6 +653,7 @@
         title="Details — title, description, credit & license for this exhibit"
         aria-label={`Details — ${title && title.trim() ? title : "Exhibit"}`}
         >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
+      {@render actions?.()}
     </div>
   </header>
 

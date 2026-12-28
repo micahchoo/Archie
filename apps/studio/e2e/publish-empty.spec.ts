@@ -21,9 +21,8 @@ test.setTimeout(60_000);
 test("a library of only examples refuses to publish, and says why", async ({ page }) => {
   await serveRosettes(page);
   await page.goto(`/studio/${HASH_EDITOR}`);
+  await expect(page.getByRole("button", { name: "Preview", exact: true })).toHaveCount(0); // visitors never see an example
   await page.locator(".publish-signal").click();
-
-  await page.getByRole("button", { name: /skip for now/i }).click(); // a fresh profile always asks for a name first
 
   const dialog = page.getByRole("dialog", { name: "Publish" });
   await expect(dialog.getByRole("heading", { name: /nothing to publish yet/i })).toBeVisible();

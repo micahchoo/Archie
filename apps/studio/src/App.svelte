@@ -22,7 +22,7 @@
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
-  import HelpMenu from "./HelpMenu.svelte";
+  import LibraryActions from "./LibraryActions.svelte";
   // About this app's diagnostics — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
   import { bakePoolSize, bakeFallbackCount } from "./bake-async.js";
@@ -162,37 +162,13 @@
   function markFirstAddSeen(slug: string) { persistedFlag(FIRST_ADD_KEY(slug)).set(true); }
   const author = $derived(asClientId(identity || "anonymous"));
 
-  // Lazy identity prompt (Archie-2bf1, decision Archie-d71c): asked the first time a colleague's copy
-  // lands with OTHERS' notes in it, or the first share/publish action — never at boot, always skippable.
-  // `pendingAfterIdentity` lets a trigger resume its own action (e.g. opening Publish) once the prompt
-  // closes, whether the user named themselves or skipped — skip does NOT persist (identity stays null),
-  // so the next visit asks again (the "gentle re-prompt" the component's header comments).
+  // Asked when a colleague's library opens with THEIR notes in it, never at boot, and always skippable. A skip
+  // stores nothing, so the next such library asks again. A working copy that goes the other way has the same
+  // question as an optional field, in the dialog that makes it (Publish.svelte).
   let identityPromptOpen = $state(false);
-  let pendingAfterIdentity: (() => void) | null = null;
-  let identitySkipped = false; // this visit only: gone when the page reloads
-  function maybePromptIdentity(after: () => void) {
-    if (identity === null) { pendingAfterIdentity = after; identityPromptOpen = true; }
-    else after();
-  }
-  /** Publish and Export are repeated in one sitting, so a skip answers them until the next visit.
-   *  Another person's library does not use this: its notes are a new reason to want a name. */
-  function maybePromptIdentityOnce(after: () => void) {
-    if (identitySkipped) after();
-    else maybePromptIdentity(after);
-  }
-  function resumePendingIdentity() {
-    identityPromptOpen = false;
-    const after = pendingAfterIdentity;
-    pendingAfterIdentity = null;
-    after?.();
-  }
   function onIdentitySave(name: string) {
     setIdentity(name);
-    resumePendingIdentity();
-  }
-  function onIdentitySkip() {
-    identitySkipped = true; // identity stays null — nothing persisted, so the next visit asks again
-    resumePendingIdentity();
+    identityPromptOpen = false;
   }
   /** Permanent identity edit from Library Details (the other 2bf1 surface) — an explicit name/clear,
    *  distinct from skip: clearing here writes "" (anonymous), same as IDENTITY_KEY's existing semantics,
@@ -589,7 +565,7 @@
     }); // this exhibit's coordinate-free imports awaiting a box
     rdg.resetForExhibit(); // fresh exhibit = everything visible, pen on base (fixes the cross-exhibit leak)
     model.editorFilter = "all"; // the editor lens is exhibit-scoped too — a filter from the outgoing exhibit must not silently hide notes here
-    previewSlug = null; firstAddCueSlug = null; removals = []; // drop any narrative-staging cue from the outgoing exhibit
+    firstAddCueSlug = null; removals = []; // drop any narrative-staging cue from the outgoing exhibit
     // The SESSION swap is now one ATOMIC transition (fix #3): exhibit-session.open flushes the OUTGOING
     // exhibit, resolves THIS exhibit's thumbs, then loads/seeds + installs session/annDir/storeReady in a
     // single synchronous batch — no subscriber ever sees a half-opened exhibit (the old inline version
@@ -806,10 +782,14 @@
   // exhibit open with the narrative, and without sections it opens with the grid. The first one is announced once
   // per exhibit; the last one says it in its removal message.
   let firstAddCueSlug = $state<string | null>(null); // slug whose inline "now opens with your narrative" cue is showing
-  let previewSlug = $state<string | null>(null); // the exhibit the "Preview how it opens" dialog is showing
-  /** The publish projection reads stored data, so an edit still inside its save delay is stored first. */
+  let previewing = $state<{ slug: string | null } | null>(null); // what the Preview dialog opens at: an exhibit, or the library's front page
+  /** A copy is made from stored data, so an edit still inside its save delay is stored first. A read-only tab
+   *  stores nothing, and what the other tab stored is what it can preview and copy. */
+  async function storeForCopy() {
+    if (!tabReadOnly) await flushAuthoring();
+  }
   async function currentPreviewTree() {
-    await flushAuthoring();
+    await storeForCopy();
     return (await ensurePub()).previewTree();
   }
   function dismissFirstAddCue() { firstAddCueSlug = null; }
@@ -998,6 +978,7 @@
     const place = parsePlace(location.hash);
     if (serializePlace(place) === committedUrl) return;
     goOn();
+    previewing = null; pub?.close(); // they were opened over the screen that Back leaves
     void applyPlace(place, "silent");
   }
 
@@ -1216,7 +1197,7 @@
       // stamped with a DIFFERENT editor and this browser has never chosen (or explicitly skipped) a
       // name, ask now (the moment collaboration first becomes real), not at boot.
       const others = Object.values(r.loaded.logs).some((log) => log.some((rec) => rec.lastEditor !== undefined && rec.lastEditor !== author));
-      if (others) maybePromptIdentity(() => {});
+      if (others && identity === null) identityPromptOpen = true;
     }
   }
 
@@ -2110,7 +2091,7 @@
       // canvas ids on a domain nobody owns. Resolved per publish instead: the library's live URL if it
       // has deployed, else relative ids. See deploy/remembered.ts.
       publishBase: () => publishBaseFor(openLibrarySiteId()),
-      flushExhibit: flushAuthoring,
+      flushExhibit: storeForCopy,
       loadAllLogs: () => loadLogs(true),
       annotationCorruption: () => publishAnnotationCorruption, // findings from that same load → dialog advisory
       buildFullLibrary: () => buildFullLibrary(),
@@ -2251,6 +2232,14 @@
     bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error} bindingStopped={bnd.stopped}
     hasRealWork={safetyHasRealWork} onflush={requestSave} />
 {/snippet}
+{#snippet libraryActions()}
+  {@const slug = vs.view === "library" ? null : vs.currentSlug}
+  <LibraryActions
+    onpreview={exportableExhibits.length > 0 && !(slug && isTemplate(slug)) ? () => (previewing = { slug }) : undefined}
+    onpublish={() => void ensurePub().then((p) => p.openMenu("publish"))}
+    onexport={() => void ensurePub().then((p) => p.openMenu("export"))}
+    ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)} onabout={() => (aboutOpen = true)} />
+{/snippet}
 {#snippet loading(part: { readonly failed: boolean })}
   <div class="no-canvas">{part.failed ? "This part of Archie didn't load. Reload to try again." : "Loading…"}</div>
 {/snippet}
@@ -2266,6 +2255,7 @@
   <header>
     <span class="wordmark">Archie</span><span class="sub">Studio</span>
     <span class="opening" role="status">{#if opening}<span><Spinner size={12} /> Opening “{opening.title}”…</span>{/if}</span>
+    <div class="hdr-actions" inert={opening !== null}>{@render libraryActions()}</div>
   </header>
   <LibraryHome
     exhibits={lib.meta.exhibits}
@@ -2311,9 +2301,6 @@
     onbulkrights={(slugs, patch) => void lib.patchExhibits(slugs, patch)}
     ondelete={(slugs) => (deletingSlugs = slugs)}
     deleted={lastDeletion ? deletedNote : undefined}
-    ontutorial={() => (tutorialOpen = true)}
-    onshortcuts={() => (helpOpen = true)}
-    onabout={() => (aboutOpen = true)}
     identity={identity ?? ""}
     onidentity={setIdentity}
     bind:gallerySearch
@@ -2323,6 +2310,7 @@
     {#if ExhibitOverviewLazy.current}
     <ExhibitOverviewLazy.current
       safety={safetyState}
+      actions={libraryActions}
       title={vs.currentExhibit.title}
       layout={currentLayout}
       objects={vs.OBJECTS}
@@ -2414,16 +2402,7 @@
          ("New note" in the notes pane, or narrative camera framing). -->
     <div class="hdr-actions">
       {@render safetyState()}
-      <!-- ONE entry point, two verbs (Q-15): the primary publishes the library to its home (or runs the
-           first-run setup); the menu reaches the artifact exports. They were one dialog carrying both,
-           which is what made that surface unreadable. -->
-      <div class="publish-entry">
-        <button class="publish-signal" onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
-        <button class="publish-more" data-action="export-a-copy" aria-label="Export a copy"
-          onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
-      </div>
-      <HelpMenu ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)}
-        onabout={() => (aboutOpen = true)} />
+      {@render libraryActions()}
     </div>
   </header>
 
@@ -2558,10 +2537,6 @@
         <div class="narrative-cue" role="status">
           <p class="nc-msg">Visitors now see your sections first.</p>
           <div class="nc-actions">
-            {#if !isTemplate(vs.currentSlug)}
-              <!-- An example is left out of every publish, so there is no visitor's view of it to show. -->
-              <button type="button" class="nc-preview" onclick={() => (previewSlug = vs.currentSlug)}>Preview how it opens</button>
-            {/if}
             <button type="button" class="nc-dismiss" onclick={dismissFirstAddCue} aria-label="Dismiss">Got it</button>
           </div>
         </div>
@@ -2939,58 +2914,61 @@
     </aside>
   </div>
 
-  {#if pub && PublishLazy.current}
-    {@const p = pub}
-    {@const dp = deployProps}
-    <!-- ONE merged Publish & Share surface (Archie-1921): the old PublishDialog (destination chooser) +
-         Publish (GitHub wizard) are now one component with one open flag. The GitHub-specific seams below
-         degrade gracefully (optional props, `?.`) for the brief window before `deployProps` resolves —
-         the destination chooser itself is available the moment `pub`/PublishLazy are ready, same as
-         PublishDialog was before the merge. -->
-    <PublishLazy.current
-      open={p.open}
-      onclose={() => p.close()}
-      onfolder={p.localPublishFolder}
-      ondownload={p.download}
-      onenterweb={p.openPublish}
-      previewtree={p.previewTree}
-      onexportselfcontained={(name) => p.exportSelfContained({ name })}
-      ondeposit={() => p.depositBag()}
-      probe={p.probe}
-      probing={p.probing}
-      videoTell={p.videoTell}
-      onprobe={(onProgress) => p.probeLibrary(onProgress)}
-      tier={p.tier}
-      ontier={(t) => p.setTier(t)}
-      unscaledSelectors={p.unscaledSelectors}
-      exhibits={exportableExhibits}
-      suggestedZipName={suggestedZipName}
-      library={deployLibrary}
-      deviceFlowAvailable={dp?.deviceFlowAvailable ?? false}
-      intent={p.intent}
-      initialSession={initialSession}
-      signIn={dp?.signIn}
-      persistSession={dp?.persistSession}
-      signOut={dp?.signOut}
-      deploy={dp?.deployToPages}
-      checkRepoExists={dp?.checkRepoExists}
-      listRepos={dp?.listRepos}
-      recheckPages={dp?.recheckPages}
-      onpublish={p.publish}
-      brokenLinks={p.brokenLinks}
-      incompleteCanvases={p.incompleteCanvases}
-      corruptLogs={p.corruptLogs}
-      missingAssets={p.missingAssets}
-      missingOriginals={p.missingOriginals}
-      placeDoubts={p.placeDoubts}
-      tierFallbackReasons={p.tierFallbackReasons}
-      preflight={p.preflight}
-    />
-  {/if}
-  {#if previewSlug && PreviewDialogLazy.current}
-    <PreviewDialogLazy.current slug={previewSlug} previewtree={currentPreviewTree} onclose={() => (previewSlug = null)} />
-  {/if}
   {#if cmdkOpen && CmdKLazy.current}<CmdKLazy.current entries={cmdkEntries} onpick={insertCite} onclose={() => (cmdkOpen = false)} />{/if}
+{/if}
+<!-- GLOBAL: Publish, Export and Preview. Their buttons are in the header of every screen. -->
+{#if pub && PublishLazy.current}
+  {@const p = pub}
+  {@const dp = deployProps}
+  <!-- ONE merged Publish & Share surface (Archie-1921): the old PublishDialog (destination chooser) +
+       Publish (GitHub wizard) are now one component with one open flag. The GitHub-specific seams below
+       degrade gracefully (optional props, `?.`) for the brief window before `deployProps` resolves —
+       the destination chooser itself is available the moment `pub`/PublishLazy are ready, same as
+       PublishDialog was before the merge. -->
+  <PublishLazy.current
+    open={p.open}
+    onclose={() => p.close()}
+    onfolder={p.localPublishFolder}
+    ondownload={p.download}
+    onenterweb={p.openPublish}
+    previewtree={p.previewTree}
+    onexportselfcontained={(name) => p.exportSelfContained({ name })}
+    ondeposit={() => p.depositBag()}
+    probe={p.probe}
+    probing={p.probing}
+    videoTell={p.videoTell}
+    onprobe={(onProgress) => p.probeLibrary(onProgress)}
+    tier={p.tier}
+    ontier={(t) => p.setTier(t)}
+    unscaledSelectors={p.unscaledSelectors}
+    exhibits={exportableExhibits}
+    suggestedZipName={suggestedZipName}
+    library={deployLibrary}
+    askName={identity === null}
+    onname={setIdentity}
+    deviceFlowAvailable={dp?.deviceFlowAvailable ?? false}
+    intent={p.intent}
+    initialSession={initialSession}
+    signIn={dp?.signIn}
+    persistSession={dp?.persistSession}
+    signOut={dp?.signOut}
+    deploy={dp?.deployToPages}
+    checkRepoExists={dp?.checkRepoExists}
+    listRepos={dp?.listRepos}
+    recheckPages={dp?.recheckPages}
+    onpublish={p.publish}
+    brokenLinks={p.brokenLinks}
+    incompleteCanvases={p.incompleteCanvases}
+    corruptLogs={p.corruptLogs}
+    missingAssets={p.missingAssets}
+    missingOriginals={p.missingOriginals}
+    placeDoubts={p.placeDoubts}
+    tierFallbackReasons={p.tierFallbackReasons}
+    preflight={p.preflight}
+  />
+{/if}
+{#if previewing && PreviewDialogLazy.current}
+  <PreviewDialogLazy.current slug={previewing.slug} previewtree={currentPreviewTree} onclose={() => (previewing = null)} />
 {/if}
 {#if replacing}
   {@const { Dialog, question, from, sameFolder, answer } = replacing}
@@ -3045,9 +3023,9 @@
 {#if aboutOpen && AboutAppLazy.current}
   <AboutAppLazy.current onclose={() => (aboutOpen = false)} diagnostics={appDiagnostics} />
 {/if}
-<!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by maybePromptIdentity, never at boot. -->
+<!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by openZipFile, never at boot. -->
 {#if identityPromptOpen && IdentityPromptLazy.current}
-  <IdentityPromptLazy.current open={true} onsave={onIdentitySave} onskip={onIdentitySkip} />
+  <IdentityPromptLazy.current open={true} onsave={onIdentitySave} onskip={() => (identityPromptOpen = false)} />
 {/if}
 <!-- GLOBAL: MergeReview (Archie-90f1) — opened by the status strip's "Review", source-agnostic over
      however sess.session got its plural heads (a merged zip today; live sync later). -->
@@ -3088,29 +3066,12 @@
   .opening > span { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); animation: opening-late 0.2s 0.3s both; } /* most exhibits open sooner, with no flash of this */
   @keyframes opening-late { from { opacity: 0; } }
   h1.wordmark { font-weight: 300; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
-  .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
+  .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); margin-right: auto; }
   .overview-stage { flex: none; min-height: 100vh; display: flex; background: var(--surface-canvas); }
   .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
   .exhibit-back:hover { color: var(--accent-2); }
   .no-objects { font-family: var(--font-ui); font-size: 0.78rem; color: var(--ink-canvas-secondary); align-self: center; }
   .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
-  /* Header buttons → quiet .soft-btn idiom (warm paper, soft border, ink text). The ONE signal
-     (publish) is promoted separately below — every other header action stays quiet. */
-  header > button, .publish-entry > button {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.06em;
-    padding: var(--space-1) var(--space-3);
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); cursor: pointer;
-    transition: color 160ms ease, background 160ms ease;
-  }
-  header > button:hover { color: var(--ink-canvas-primary); background: var(--surface-canvas-overlay); }
-  /* The ONE rationed signal on the editor surface: Publish & Share. */
-  .publish-entry { display: flex; align-items: stretch; gap: var(--space-2); }
-  .publish-entry > button.publish-signal { background: var(--accent); color: var(--ink-on-accent); border: none; box-shadow: var(--shadow-signal-glow); }
-  .publish-entry > button.publish-signal:hover { background: var(--accent-hover); color: var(--ink-on-accent); box-shadow: var(--shadow-signal-glow); }
-  /* Secondary by design: exporting a file is the rarer verb, and it must not compete with publishing. */
-  .publish-entry > button.publish-more { background: transparent; border: 1px solid currentColor; font-size: 0.85em; }
-
   /* Playground banner — honest ephemerality. Warm clay-tinted card; the keep action stays a
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
   .playground-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); margin: var(--space-3) var(--space-5) 0; background: var(--accent-3-muted); border: none; border-radius: var(--radius-md); }
@@ -3262,8 +3223,6 @@
   .narrative-cue .nc-msg { margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-primary); }
   .narrative-cue .nc-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .narrative-cue button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }
-  .nc-preview { background: var(--surface-paper); color: var(--ink-paper-secondary); border: 1px solid var(--border-paper-emphasis); }
-  .nc-preview:hover { color: var(--ink-paper-primary); border-color: var(--ink-paper-secondary); }
   .nc-dismiss { background: var(--surface-paper); color: var(--accent); border: 1px solid var(--border-paper-emphasis); }
   .nc-dismiss:hover { border-color: var(--accent); }
 
