@@ -158,6 +158,7 @@ describe("publishLibrary — the fixity manifest (Archie-039e)", () => {
       "index.html",
       "exhibits.json",
       "images.json",
+      "search.json",
       "sitemap.xml",
       ".nojekyll",
     ]) {

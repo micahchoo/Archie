@@ -77,6 +77,33 @@ describe("a copy for the public", () => {
     expect([...files].filter(([, body]) => /archie:(parent|deleted|mergeParents)": ("|true|\[)|wasRevisionOf/.test(body))).toEqual([]);
   });
 
+  it("has each word of an item and a note that a visitor can look for in search.json, and of no hidden exhibit", async () => {
+    const item = library.exhibits[0]!;
+    library = { ...library, exhibits: [
+      { ...item, objects: item.objects.map((o) => (o.id === "o1" ? { ...o, originalName: "SECRET folder name.tif", summary: "A plate", metadata: [{ property: "dcterms:date", value: "3 May 1887" }] } : o)) },
+      { ...item, id: asExhibitId("hidden"), slug: "HIDDEN-slug", title: "HIDDEN exhibit", unlisted: true },
+    ] };
+    log = appendNew(log, { target: on("o1"), body: [text("**Bold** ![](https://img/x.jpg) word"), { ...text("gold"), purpose: "tagging" as const }], lastEditor: ada, now: 99 }).log;
+    for (const presentOnly of [true, undefined] as const) {
+      const fs = await publish(new MemoryFilesystem(), presentOnly ? { presentOnly } : {});
+      const body = new Map(await readAll(fs)).get("search.json")!;
+      expect(body).not.toMatch(presentOnly ? /SECRET|HIDDEN/ : /SECRET (first|deleted note|note on)|HIDDEN/); // a save shows a note whose section is gone
+      const { items, schemaVersion } = JSON.parse(body);
+      expect(schemaVersion).toBe(1);
+      expect(items.map((i: { exhibitSlug: string; objectId: string }) => [i.exhibitSlug, i.objectId])).toEqual([["plates", "o1"], ["plates", "map"], ["plates", "av"]]);
+      expect(items[0].words).toBe("One\nA plate\n3 May 1887");
+      expect(items[0].notes[0]).toEqual({ id: note, text: "Shown note gone here" });
+      expect(items[0].notes).toContainEqual({ id: expect.any(String), text: "Bold word", tags: ["gold"] });
+      expect(items[1].notes).toEqual([{ id: expect.any(String), text: "Shown place" }]);
+      // Nothing beside these fields, and each word of them is on a page that a visitor reads anyway.
+      const fields = new Set<string>(["schemaVersion"]);
+      JSON.stringify(items, (key, value) => { if (key && !/^\d+$/.test(key)) fields.add(key); return value; });
+      expect([...fields].sort()).toEqual(["exhibitSlug", "id", "notes", "objectId", "schemaVersion", "tags", "text", "words"]);
+      const manifest = new Map(await readAll(fs)).get("plates/manifest.json")!;
+      for (const item of items) for (const word of [item.words, ...(item.notes ?? []).flatMap((n: { text: string; tags?: string[] }) => [n.text, ...(n.tags ?? [])])].join(" ").split(/\s+/)) expect(manifest).toContain(word);
+    }
+  });
+
   it("removes what an earlier publish left: histories, pages of gone items, and histories of gone exhibits", async () => {
     const fs = new MemoryFilesystem();
     const now = library;
@@ -95,8 +122,8 @@ describe("a copy for the public", () => {
     expect(leftExhibits).toEqual([{ slug: "gone", title: "Gone" }]); // the author is told of this one, and of no other folder
     // The list of Archie's own files names what is still there, so that a later publish can remove it.
     const lists = (await readAll(fs)).filter(([path]) => !/^(gone|plates|mine|atlas)\/|^archie-files\.json$/.test(path));
-    expect(lists.map(([path]) => path)).toEqual(expect.arrayContaining(["index.html", "collection.json", "exhibits.json", "images.json", "sitemap.txt", "sitemap.xml"]));
-    expect(lists.filter(([, body]) => /gone/i.test(body)).map(([path]) => path)).toEqual([]);
+    expect(lists.map(([path]) => path)).toEqual(expect.arrayContaining(["index.html", "collection.json", "exhibits.json", "images.json", "search.json", "sitemap.txt", "sitemap.xml"]));
+    expect(lists.filter(([, body]) => /Gone|gone[/"]/.test(body)).map(([path]) => path)).toEqual([]);
     expect((await secretsIn(fs)).filter((path) => !path.startsWith("gone/"))).toEqual(["mine/SECRET.txt"]);
     const left = (await readAll(fs)).map(([path]) => path).filter((path) => path.startsWith("gone/"));
     expect(left).toContain("gone/manifest.json"); // its page stays: only the author can say that it must go

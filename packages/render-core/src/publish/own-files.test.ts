@@ -298,6 +298,36 @@ describe("a tree without a good list", () => {
     }
   });
 
+  it("search.json comes into the site of an older Archie, is written again, and never over a person's own", async () => {
+    const now = lib(exhibit("a", [item(ONE)])), text = (fs: Filesystem) => readText(fs, ["search.json"]);
+    const fresh = new MemoryFilesystem();
+    await publish(fresh, now, site);
+    const good = await text(fresh);
+    expect(Object.keys((await list(fresh)).files)).toContain("search.json");
+    for (const older of [noList, async (fs: Filesystem) => { // an Archie with a list, from before this file
+      const { files: { "search.json": _, ...rest }, ...own } = await list(fs);
+      await seedWritableFs(fs, { "archie-files.json": JSON.stringify({ ...own, files: rest }) });
+    }]) {
+      const fs = new MemoryFilesystem();
+      await publish(fs, now, site);
+      await (await fs.root()).remove("search.json");
+      await older(fs);
+      expect(await publish(fs, now, site)).toMatchObject({ inTheWay: [], unproven: [], changed: [] });
+      expect(await text(fs)).toBe(good);
+
+      for (const theirs of ['{"items":[{"name":"MINE"}]}', "MINE"]) {
+        await (await fs.root()).remove("search.json");
+        await older(fs);
+        await seedWritableFs(fs, { "search.json": theirs });
+        expect((await publish(fs, now, site)).inTheWay).toEqual(["search.json"]);
+        expect(await text(fs)).toBe(theirs);
+      }
+    }
+    await noList(fresh); // the list is lost, and the file says itself that it is ours
+    expect((await publish(fresh, lib(exhibit("a", [item(TWO)])), site)).inTheWay).toEqual([]);
+    expect(await text(fresh)).toContain(TWO);
+  });
+
   it("an exhibit that was deleted from a site of an older Archie can come back to its folder", async () => {
     const fs = new MemoryFilesystem();
     await publish(fs, lib(exhibit("a", [item(ONE)]), exhibit("b", [item(TWO)])), site);

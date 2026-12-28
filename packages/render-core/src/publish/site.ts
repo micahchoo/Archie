@@ -1,6 +1,6 @@
 // Publish primitive (CONTEXT: "Publish = zip-primitive + per-host adapters"). Assemble the
 // whole published-site DATA tree through the Filesystem seam:
-//   collection.json · exhibits.json · images.json (library-level image index, ADR-0023)
+//   collection.json · exhibits.json · images.json (library-level image index, ADR-0023) · search.json (ADR-0030)
 //   {slug}/manifest.json
 //   {slug}/canvas/{objId}/annotations.json   — PER-CANVAS heads page (what the manifest links to)
 //   {slug}/annotations/history/{logicalId}.json + index.json   — history sidecar (reload/merge); in a copy for the
@@ -43,6 +43,7 @@ import { inListedReading, projectHeads } from "../spine/heads.js";
 import { headsPageFromRecords, headsPagesByReading, citationIdMap, targetSource, recordsByLogicalId } from "../spine/serialize.js";
 import { stamp } from "../migrate/migrate.js";
 import { ARCHIE_LIBRARY_MARKER, classifyArchieMarker, NotAnArchieLibraryError, type ArchieMarker } from "./marker.js";
+import { SEARCH_FILE, buildSearchFile } from "./search-file.js";
 import { ASSET_PREFIX, THUMB_PREFIX } from "./asset-prefix.js";
 import { logFromPages, presentLog } from "./present-log.js";
 import { thumbFileName } from "./thumb-name.js";
@@ -754,6 +755,14 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       });
   }
   const slugOf = new Map<string, string>(library.exhibits.map((ex) => [ex.id, ex.slug]));
+  // REBASE BEFORE GROUPING. The notes of an item are found by exact canvas-IRI equality against `baseUrl`, so a
+  // log authored at another origin (a Studio library on WORKING_IRI_BASE, a loaded tree being
+  // re-published elsewhere) would match nothing and drop every note with a healthy-looking publish.
+  // `rebaseCanvasId` re-mints only IRIs that provably denote this exhibit's own canvases.
+  const livingNotes = (exhibit: Exhibit): AnnotationRecord[] => {
+    const items = new Set<string>(exhibit.objects.map((o) => o.id));
+    return projectHeads(logsBySlug[exhibit.slug]!).map((h) => inListedReading(rebaseHeadTarget(h, baseUrl, exhibit.slug, (id) => items.has(id)), exhibit.readings ?? []));
+  };
   const linkIndex = buildLinkIndex(library.exhibits, (id) => logsBySlug[slugOf.get(id)!]!);
   const rw: LinkRewrite = {
     // One text is read from many places: the tree's viewer, a viewer elsewhere, an embed, a zip, a IIIF viewer. So the
@@ -1060,11 +1069,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
 
     // Per-canvas heads pages — grouped by the canvas (target.source) they annotate, at the path
     // the manifest references: {slug}/canvas/{objId}/annotations.json.
-    // REBASE BEFORE GROUPING. The filter below is exact canvas-IRI equality against `baseUrl`, so a
-    // log authored at another origin (a Studio library on WORKING_IRI_BASE, a loaded tree being
-    // re-published elsewhere) would match nothing and drop every note with a healthy-looking publish.
-    // `rebaseCanvasId` re-mints only IRIs that provably denote this exhibit's own canvases.
-    const heads = projectHeads(log).map((h) => inListedReading(rebaseHeadTarget(h, baseUrl, exhibit.slug, isObjectId), readings));
+    const heads = livingNotes(exhibit);
     const canvasDir = await exDir.getDirectory("canvas", { create: true });
     const collId = (rid: string) => `${baseUrl}${exhibit.slug}/annotations/readings/${rid}.json`;
     if (!opts.presentOnly) await removeStaleReadings(own, exDir, exhibit);
@@ -1204,6 +1209,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // and incremental publishes. Exempt from dirty-tracking; the Viewer Gallery wall reads this one file.
   const imageIndex = stamp(await buildImageIndex(fs, library));
   await writeJson(root, "images.json", imageIndex);
+  // From memory, so an exhibit that this publish skips is in it too. On one line: a visitor downloads it.
+  await writeFile(root, SEARCH_FILE, JSON.stringify(stamp(buildSearchFile(library, livingNotes, baseUrl))));
 
   // Marker-last identifies a completed publish. It does not make in-place replacements atomic.
   // Hash authored content in bounded pieces: a note-only edit must change the default generation,

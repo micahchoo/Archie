@@ -19,6 +19,7 @@ import { isOwnCitationFile } from "../cite/citation.js";
 import { parseFixityManifest } from "./fixity.js";
 import { classifyArchieMarker, type ArchieMarker } from "./marker.js";
 import { readerFontFiles, READER_FONTS_CSS } from "./reader-fonts.js";
+import { SEARCH_FILE, isOwnSearchFile } from "./search-file.js";
 import { NOT_FOUND_PAGE, PUBLISHED_WITH, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_MARK, TREE_VIEWER_PAGE, isOwnNotFoundPage } from "./static-pages.js";
 
 /** At the top of each tree. In a website it is public, so it has only the names of files that are public there too. */
@@ -29,7 +30,7 @@ const MARKER = "archie.json", CITATION = "CITATION.cff", FIXITY = "manifest-sha2
 /** Everything Archie writes at the top of a site, besides a folder for each exhibit. */
 export const SITE_ENTRIES: ReadonlySet<string> = new Set([
   ".nojekyll", MARKER, OWN_LIST_FILE, CITATION, "collection.json", "exhibits.json", FIXITY, "images.json",
-  "index.html", NOT_FOUND_PAGE, "sitemap.txt", "sitemap.xml", TREE_VIEWER_DIR, TREE_VIEWER_PAGE,
+  "index.html", NOT_FOUND_PAGE, SEARCH_FILE, "sitemap.txt", "sitemap.xml", TREE_VIEWER_DIR, TREE_VIEWER_PAGE,
 ]);
 
 /** The last column and row of each level of a picture's tiles. A list of each tile would be larger than the site. */
@@ -73,7 +74,7 @@ function isOwnManifest(manifest: IIIFManifest | null, slug: string, page: string
   const canvases = `${manifest.id.slice(0, -"manifest.json".length)}canvas/`;
   return manifest.items.length === 0 ? page.includes(PUBLISHED_WITH) : manifest.items.every((canvas) => typeof canvas?.id === "string" && canvas.id.startsWith(canvases));
 }
-const SAYS_OURS: Record<string, (text: string) => boolean> = { [CITATION]: isOwnCitationFile, [NOT_FOUND_PAGE]: isOwnNotFoundPage };
+const SAYS_OURS: Record<string, (text: string) => boolean> = { [CITATION]: isOwnCitationFile, [NOT_FOUND_PAGE]: isOwnNotFoundPage, [SEARCH_FILE]: isOwnSearchFile };
 /** Checksums of a whole tree. The person's own bag has a file of this name too, for other files. */
 const isOwnFixityManifest = (text: string): boolean => { try { return parseFixityManifest(text).some((e) => e.path === "exhibits.json"); } catch { return false; } };
 

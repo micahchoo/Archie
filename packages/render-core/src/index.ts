@@ -159,6 +159,7 @@ export * from "./iiif/collection.js";
 export * from "./iiif/exhibits.js";
 // Library-level image index baked at publish (ADR-0023) — the Viewer Gallery wall's one-fetch source.
 export * from "./iiif/image-index.js";
+export * from "./publish/search-file.js";
 export * from "./iiif/rights.js";
 // Descriptive-metadata projector (Archie-c6bf): MetadataEntry[] ↔ IIIF metadata[] + archieMetadata.
 export * from "./iiif/metadata.js";

@@ -7,7 +7,7 @@ Most of the hard parts exist already. This work connects parts that ship but do 
 
 | Track | Already in the code | The gap |
 | --- | --- | --- |
-| 1. Scale | DZI slicer in workers (`apps/studio/src/dzi-slicer.ts`), `images.json` (`iiif/image-index.ts`), per-exhibit MiniSearch (`packages/reader/src/lib/search-index.ts`) | No library-wide search; no measured limit for image size or library size |
+| 1. Scale | DZI slicer in workers (`apps/studio/src/dzi-slicer.ts`), `images.json` (`iiif/image-index.ts`), `search.json` (`publish/search-file.ts`), the search in one exhibit (`packages/reader/src/lib/search-index.ts`) | The search of a library is one file, measured to 10,000 notes; no measured limit for image size or library size |
 | 3. Cross-exhibit citation | Content State codec (`url/deeplink.ts`), `iiif-content` on the embed, `#note-<id>@v<n>` anchors, `citation_*` tags | A note cannot point at a region in someone else's exhibit |
 | 5. More media | Image, sound, video; a Manifest imports as an Exhibit, one canvas per Object | No paged Object, no synced comparison, no text or 3D |
 | 6. Archives | BagIt export (`publish/bag.ts`), fixity, CITATION tags | No deposit to Zenodo or the Internet Archive; no DOI written back |
@@ -22,12 +22,10 @@ Objects to 1,000 and 10,000 synthetic Objects. Record publish time, Studio heap
 (`scripts/perf/heaprun.mjs`), and Viewer arrival bytes. The results decide the order of the
 phases below. Without them, each phase is a guess.
 
-**Phase 1.2 — Library-wide search.** Bake a search index at publish time, beside `images.json`.
-Shard it by the first two letters of each term, so that the reader fetches only the shards
-a query needs. Prior art: Pagefind shards its index the same way. `docs/research/prior-art/11-search-discovery.md`
-covers the options.
-- First test: publish two exhibits, then search for a word that only the second contains.
-  The Viewer landing must find it after one shard fetch, and must not fetch any manifest.
+**Phase 1.2 — Library-wide search.** Done for 10,000 notes: `search.json`, one file for the whole library
+([ADR-0030](adr/0030-one-file-for-the-search-of-a-library.md)). For 50,000 notes that file would be about 5 MB. Then
+shard it by the first letters of each term, as Pagefind does. `docs/research/prior-art/11-search-discovery.md` covers
+the options.
 
 **Phase 1.3 — Very large images.** A browser canvas has a maximum size (about 16.7 million
 pixels in Safari, about 268 million in Chromium). Measure the real limit in Phase 1.1. Tile the image in strips, so that a full frame is never
