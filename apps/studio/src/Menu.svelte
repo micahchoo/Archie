@@ -81,6 +81,5 @@
   }
   .menu button:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
   .menu button:focus-visible { outline-offset: -2px; }
-  kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-canvas-secondary); }
   @media (pointer: coarse) { .menu button { min-height: 44px; } }
 </style>

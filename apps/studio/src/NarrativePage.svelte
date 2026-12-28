@@ -400,7 +400,7 @@
   .cite:hover, .n :global(.section-menu:hover), .n :global(.section-menu[aria-expanded="true"]) { background: var(--surface-paper-hover); color: var(--ink-paper-primary); }
   .cite { visibility: hidden; }
   .here .cite { visibility: visible; }
-  kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-paper-secondary); margin-left: 2px; }
+  kbd { margin-left: 2px; }
 
   .gap { display: flex; align-items: center; gap: var(--space-2); height: 3.5rem; margin-left: calc(-1 * var(--space-2)); }
   .gap::after { content: ""; flex: 1; height: 1px; background: var(--border-paper); }

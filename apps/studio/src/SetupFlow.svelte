@@ -163,7 +163,7 @@
      this redesign. */
   .d-reason { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
   .d-blurb { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }
-  .d-facts { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
+  .d-facts { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
   .probe-status { display: flex; align-items: center; gap: var(--space-2); }
   .note { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.55; color: var(--ink-paper-secondary); }
   .blocker { border: 1px solid var(--border-paper); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }

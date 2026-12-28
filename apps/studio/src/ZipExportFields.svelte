@@ -109,7 +109,7 @@
   label { display: flex; flex-direction: column; gap: var(--space-1); }
   .zip-name { display: flex; align-items: center; gap: var(--space-2); }
   .zip-name input { flex: 1; min-width: 0; }
-  .zip-ext { font-family: var(--font-mono); font-size: var(--text-ui-sm); color: var(--ink-paper-muted); }
+  .zip-ext { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-muted); }
   .ex-list { border: 0; margin: var(--space-4) 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .ex-list legend { margin-bottom: var(--space-2); padding: 0; }
   .chooser { background: var(--surface-paper-card); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
