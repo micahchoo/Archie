@@ -87,9 +87,11 @@ rewrite changes the *id a revision refers to*, not the graph of revisions. **Ass
 thumbnails never move**; they are name-keyed on disk, not id-keyed, so nothing about this
 migration touches asset paths.
 
-**Safety: snapshot-then-rewrite, marker written last.** Before rewriting, the migration copies
-the pre-migration tree into `pre-migration/` inside the library, kept until the user deletes it —
-an escape hatch if the rewrite is ever wrong. The rewrite then follows the repo's standing
+**Safety: snapshot-then-rewrite, marker written last.** Just before its first rewrite, the
+migration copies the pre-migration tree into `pre-migration/` inside the library, kept until the
+user deletes it — an escape hatch if the rewrite is ever wrong. A library in which nothing changes
+gets no copy, only the marker (corrected 2026-12-27: every library was copied, also one with no
+legacy id in it). The rewrite follows the repo's standing
 multi-file-write convention (`.claude/rules/render-core-data-integrity.md`, rule 1: content
 first, marker/index last — the same ordering `spine/persist.ts` and `publish/site.ts` already
 use): every content file is rewritten before an `idScheme: 2` marker is written, and the marker
