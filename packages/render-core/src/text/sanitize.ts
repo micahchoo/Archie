@@ -26,6 +26,16 @@ export function sanitizeHtml(dirty: string): string {
   return DOMPurify.sanitize(dirty, { USE_PROFILES: { html: true }, FORBID_TAGS: ["style"], FORBID_ATTR: ["style"] });
 }
 
+const BLOCK_TAG = String.raw`</?(?:p|div|h[1-6]|ul|ol|li|dl|dt|dd|table|caption|thead|tbody|tfoot|tr|td|th|blockquote|pre|hr|section|article|figure|figcaption|details|summary|br)\b[^>]*>`;
+const LINE_END = new RegExp(`(${BLOCK_TAG}[ \\t]*)?\\n(?=[ \\t]*(${BLOCK_TAG})?)`, "gi");
+
+/** A line ends where the author ended it: in a letter, a poem or a list of names that is all there is to see, and it is
+ *  what the field shows while the author writes. GitHub's comments do the same. Beside a block the block is the break. */
+function keepLineEnds(html: string): string {
+  return html.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => (i % 2 ? part
+    : part.replace(LINE_END, (end, before?: string, after?: string) => (before || after ? end : "<br />")))).join("");
+}
+
 /**
  * Render a markdown body to SAFE HTML for display (note bodies are authored as markdown — e.g. the
  * imported Voynich annotations). snarkdown → sanitizeHtml so markdown content can never inject
@@ -36,5 +46,7 @@ export function renderMarkdown(md: string): string {
   // snarkdown makes one line break of a blank line, so two paragraphs stood as two lines. The mark (a character that
   // no text has) says which breaks were blank lines; where a list, a heading or code took the blank line it goes.
   const marked = md.replace(/\r\n?/g, "\n").replace(/\n[ \t]*\n\s*(?![>*+-]\s|\d+\.\s|#{1,6}\s|```|\s)/g, "\n\n\u2029");
-  return sanitizeHtml(snarkdown(marked).replace(/<br \/>\u2029/g, "<br /><br />").replaceAll("\u2029", ""));
+  const html = snarkdown(marked).replace(/<br \/>\u2029/g, "<br /><br />").replaceAll("\u2029", "");
+  // A text that brings its own paragraphs is HTML, in which a line end is only a space.
+  return sanitizeHtml(/<\/(p|div|li|table)>/i.test(md) ? html : keepLineEnds(html));
 }

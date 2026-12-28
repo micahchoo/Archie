@@ -347,5 +347,6 @@ export async function readExhibitTree(src: JsonSource, slug: string, transform?:
 
   const title = manifest.label?.none?.[0] ?? slug;
   const summary = manifest.summary?.none?.[0];
-  return { slug, title, objects, annotationsByObject, readings, readingAnnotationsByObject, sections, canvasIdByObject, ...rightsFromIIIF(manifest), ...(summary !== undefined ? { summary } : {}), ...(incomplete ? { incomplete: true } : {}) };
+  const base = manifest.id.endsWith(`${slug}/manifest.json`) ? manifest.id.slice(0, -`${slug}/manifest.json`.length) : "";
+  return { slug, title, base, objects, annotationsByObject, readings, readingAnnotationsByObject, sections, canvasIdByObject, ...rightsFromIIIF(manifest), ...(summary !== undefined ? { summary } : {}), ...(incomplete ? { incomplete: true } : {}) };
 }

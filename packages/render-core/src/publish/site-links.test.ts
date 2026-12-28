@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { publishLibrary, loadLibrary, type PublishResult } from "./site.js";
 import { MemoryFilesystem } from "../fs/memory.js";
-import { readJson } from "../fs/test-read.js";
+import { readJson, readText } from "../fs/test-read.js";
 import { appendNew, appendEdit } from "../spine/log.js";
 import { AnnotationSession } from "../session/session.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId, type LogicalId } from "../wadm/brand.js";
@@ -124,5 +124,36 @@ describe("the authored link is not damaged by a save", () => {
     const { library, logs } = await loadLibrary(fs);
     expect(library.exhibits[0]!.sections![0]!.prose).toBe(citing(target));
     expect(logs.from!.map(bodyOf)).toEqual([citing(target)]);
+  });
+});
+
+describe("a copy that carries its viewer leads to nothing but itself", () => {
+  const to = exhibit("to", { objects: [{ id: asObjectId("o1"), source: "https://img/x.jpg", label: "O1", width: 9, height: 9 }, { id: asObjectId("bare"), source: "https://img/y.jpg", label: "Bare", width: 9, height: 9 }] });
+  const target: LinkTarget = { exhibitSlug: "to", objectId: "bare" };
+  const publish = async (baseUrl: string, own = true) => {
+    const { log } = appendNew([], noteOn("from/canvas/o1", citing(target)));
+    const library: Library = { id: asLibraryId("lib"), exhibits: [exhibit("from", { sections: [{ id: "s1", title: "One", objectId: "o1", prose: citing({ exhibitSlug: "to" }) }] }), to] };
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, library, (id) => (id === "ex-from" ? log : []), {
+      baseUrl, ...(own ? { viewerBase: VIEWER, getViewerBundle: async () => new Map<string, string>([["archie-viewer.js", "/*! Archie reader */"]]) } : {}),
+    });
+    const note: string = (await readJson(fs, "from/canvas/o1/annotations.json")).items[0].body.value;
+    const section: string = (await readJson(fs, "from/manifest.json")).structures[0].summary.none[0];
+    return { read: (path: string) => readText(fs, path), note, section };
+  };
+  it("with its own address in the data", async () => {
+    const { note, section } = await publish(BASE);
+    expect(note).toBe(`See [the words](${BASE}viewer.html#/to/o/bare).`);
+    expect(section).toBe(`See [the words](${BASE}viewer.html#/to).`);
+  });
+  it("without one when it has none", async () => expect((await publish("")).note).toBe("See [the words](viewer.html#/to/o/bare)."));
+  it("a copy without a viewer leads to its text pages", async () => expect((await publish("", false)).note).toBe("See [the words](to/index.html#object-bare)."));
+  it("a text page leads to a text page beside it, and the item is there", async () => {
+    const { read } = await publish(BASE);
+    const page = await read("from/index.html");
+    expect(page).toContain("(../to/index.html#object-bare)"); // the default page does not make links of markdown
+    expect(page).toContain("(../to/index.html)");
+    expect(page).not.toContain(VIEWER);
+    expect(await read("to/index.html")).toContain('id="object-bare"');
   });
 });

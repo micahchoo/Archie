@@ -13,7 +13,7 @@
   // turned into components; the card is `position: fixed` in the reader so a scrolling host (the note popup) can't clip it.
   import { getContext } from "svelte";
   import { renderMarkdown, classifyCite, type ClassifiedCite } from "@render/core";
-  import { splitProseCites } from "../cite-cards.js";
+  import { linksInside, splitProseCites } from "../cite-cards.js";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
   import ExhibitCiteCard from "./ExhibitCiteCard.svelte";
   import CiteCard from "./CiteCard.svelte";
@@ -23,7 +23,7 @@
   const galleryRef = getContext<GalleryRef | undefined>(CITE_GALLERY);
   const cards = $derived(galleryRef?.value?.exhibits ?? []);
   const slugs = $derived(new Set(cards.map((e) => e.slug)));
-  const segments = $derived(splitProseCites(reader.resources.prose(renderMarkdown(text ?? "")), slugs));
+  const segments = $derived(splitProseCites(linksInside(reader.resources.prose(renderMarkdown(text ?? "")), (href) => reader.placeOf(href, slugs)), slugs));
   const entryFor = (slug?: string) => cards.find((e) => e.slug === slug);
 
   // --- Inline-cite hovercard ---
@@ -34,10 +34,8 @@
   // The intra-Library inline cite under an event target (the block cards carry `cite-card` and are already
   // a preview, so they're skipped).
   const citeLinkAt = (t: EventTarget | null): HTMLAnchorElement | null => {
-    // Any in-prose link that isn't already a block card — show()'s classifyCite decides if it's a real
-    // intra-Library cite. (Don't prefilter on "#/": the static-archival publish rewrites cites to a
-    // …/<slug>/index.html#note-<id> form with no "#/", which a narrower guard would silently drop.)
-    const a = (t as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+    // `linksInside` gave every link to a place in this library its `#/` address.
+    const a = (t as HTMLElement | null)?.closest?.('a[href^="#/"]') as HTMLAnchorElement | null;
     return a && !a.classList.contains("cite-card") ? a : null;
   };
   function show(a: HTMLAnchorElement) {

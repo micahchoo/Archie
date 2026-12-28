@@ -258,9 +258,8 @@ describe("relative-first: a destination-less publish emits a tree that works at 
     expect(JSON.parse(text[`${SLUG}/manifest.json`]!).id).toBe(`${SLUG}/manifest.json`);
     expect(text[`${SLUG}/index.html`]!).toContain(`<link rel="canonical" href="${SLUG}/index.html">`);
     expect(Object.entries(text).filter(([, b]) => b.includes("archie.demo")).map(([p]) => p)).toEqual([]);
-    // No publish base was baked. (The static pages DO carry one deliberate absolute — the canonical
-    // Viewer link from `archie.config.json`, `STATIC_PAGE_OPTS.viewerBase`. That is an outbound link
-    // to a different site, not this tree's own base, so it is not what "relative-first" is about.)
+    // Nor does a page lead to Archie's own site, which does not hold this library.
+    expect(Object.entries(text).filter(([, b]) => b.includes("github.io/Archie")).map(([p]) => p)).toEqual([]);
     expect(Object.entries(text).filter(([, b]) => b.includes(PAGES)).map(([p]) => p)).toEqual([]);
   });
 

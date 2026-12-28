@@ -56,6 +56,20 @@ describe("renderMarkdown", () => {
     expect(renderMarkdown("```\na\n\nb\n```")).toContain("a\n\nb");
   });
 
+  it("ends a line where the author ended it, as in a letter or a poem", () => {
+    expect(renderMarkdown("Dear Anna,\nthe **bell**\r\nis cracked.\n\nYours,\nT.")).toBe("Dear Anna,<br>the <strong>bell</strong><br>is cracked.<br><br>Yours,<br>T.");
+    expect(renderMarkdown("> one\n> two")).toBe("<blockquote>one<br>two</blockquote>");
+    expect(renderMarkdown("| a | b |\n| 1 | 2 |")).toBe("| a | b |<br>| 1 | 2 |");
+  });
+  it("adds no line round a heading, a list or code", () => {
+    expect(renderMarkdown("### Head\nText\n- a\n- b\nEnd")).toBe("<h3>Head</h3>Text<ul><li>a</li><li>b</li></ul>\nEnd");
+    expect(renderMarkdown("Text\n\n```\na\nb\n```")).toContain(">a\nb<");
+    expect(renderMarkdown("One  \nTwo<br>\nThree")).toBe("One<br>Two<br>\nThree");
+  });
+  it("leaves a text that is written in HTML to its own tags", () => {
+    expect(renderMarkdown("<p>one\ntwo</p>\n<table>\n<tr><td>1</td></tr>\n</table>")).not.toContain("<br>");
+  });
+
   it("returns empty string for empty / non-string input", () => {
     expect(renderMarkdown("")).toBe("");
     expect(renderMarkdown(undefined as unknown as string)).toBe("");
