@@ -54,7 +54,7 @@
   }
 </script>
 
-<ul class="item-column" bind:this={strip} aria-label="Items in this exhibit">
+<nav class="item-column" bind:this={strip} aria-label="All items"><ul>
   {#each objects as o, i (o.id)}
     <li>
       <!-- The position is in the name: the pages of a manuscript look and sound alike (V28). -->
@@ -67,14 +67,15 @@
         aria-label={`${o.label} — item ${i + 1} of ${objects.length}`}
         aria-current={o.id === currentId ? "true" : undefined}>
         <span class="plate">{#if waiting}<span class="blank"></span>{:else}<MediaThumbnail object={o} width={thumbWidth} />{/if}</span>
-        <span class="name">{o.label}</span>
+        <span class="name" dir="auto">{o.label}</span>
       </button>
     </li>
   {/each}
-</ul>
+</ul></nav>
 
 <style>
-  .item-column { flex: none; width: 112px; box-sizing: border-box; margin: 0; padding: var(--space-2); list-style: none; overflow-y: auto; scrollbar-width: thin; background: var(--surface-canvas); border-right: 1px solid var(--border-canvas); }
+  .item-column { flex: none; width: 112px; box-sizing: border-box; margin: 0; padding: var(--space-2); overflow-y: auto; scrollbar-width: thin; background: var(--surface-canvas); border-right: 1px solid var(--border-canvas); }
+  ul { margin: 0; padding: 0; list-style: none; }
   li { content-visibility: auto; contain-intrinsic-size: auto 96px; }
   .frame { display: block; width: 100%; padding: 4px; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-canvas-secondary); }
   .plate { display: block; overflow: hidden; }

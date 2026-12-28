@@ -247,7 +247,6 @@ test("a Reading stays on in the next item, and does not come along into another 
   await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich/o/ex-voynich.o1" style="height:800px"></archie-viewer>`);
   await reading(page, "Cipher reading").click();
   await expect(reading(page, "Cipher reading")).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: /^Enter reading/ }).click(); // a Reading introduces itself first
   await page.getByRole("button", { name: "Next item" }).click();
   await expect(page.getByText("Item 2 of 12")).toBeVisible();
   await expect(reading(page, "Cipher reading")).toHaveAttribute("aria-checked", "true");

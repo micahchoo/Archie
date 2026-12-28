@@ -9,7 +9,8 @@ import MediaThumbnail from "./MediaThumbnail.svelte";
 import { BASE_COLOUR } from "../reading-colour.js";
 import MetadataList from "./MetadataList.svelte";
 import NoteControls from "./NoteControls.svelte";
-import type { NoteSurface } from "../note-surface.svelte.js";
+import { noteGroups, opensTogether } from "../note-list.js";
+import { createNoteSurface } from "../note-surface.svelte.js";
 import { sessionFor } from "./session-for.js";
 import SearchOverlay from "./SearchOverlay.svelte";
 import { all, click, failToLoad, hide, one, show, type } from "./mounted.js";
@@ -92,11 +93,12 @@ describe("exhibits that are saved only in this browser", () => {
 describe("the choice of a reading", () => {
   const readings = [{ id: "r1", name: "Cipher", colour: "#4c5d8a" }, { id: "r2", name: "Hoax", colour: "#a03030" }];
   const own = (id: string, reading: string) => ({ id, type: "Annotation", motivation: "commenting", target: "c", body: [], "archie:reading": reading }) as unknown as W3CAnnotation;
-  const surface = { changeReading: (_: string | null, then: (id: string | null) => void) => then(_) } as unknown as NoteSurface;
-  const controls = () => {
-    const session = sessionFor({ o1: [own("a", "r1"), own("b", "r2")] }, readings);
-    show(NoteControls, { session, surface, readings, objectId: "o1" });
-    return session;
+    const controls = (notes = [own("a", "r1"), own("b", "r2")]) => {
+    const session = sessionFor({ o1: notes }, readings);
+    const groups = () => noteGroups(session.annotationsOf("o1"), readings, session.chosen);
+    const surface = createNoteSurface({ annotations: () => session.annotationsOf("o1"), listed: () => opensTogether(groups()), textOf: (n) => n.id, eyebrow: () => "" });
+    show(NoteControls, { session, surface, readings, objectId: "o1", get groups() { return groups(); } });
+    return { session, surface };
   };
 
   it("tells the readings apart by a shape as well as by a colour, as their marks do", () => {
@@ -106,16 +108,29 @@ describe("the choice of a reading", () => {
     expect(new Set(drawn.map((d) => d.shape)).size).toBe(3);
   });
 
-  it("starts with none preferred, and offers a second reading only beside a first", () => {
-    const session = controls();
+  it("starts with none preferred, and one press compares two of them at their first common place", () => {
+    const { session, surface } = controls();
     expect(one('[aria-checked="true"]').textContent).toContain("General notes");
-    expect(document.querySelector("select")).toBeNull();
-    click(all(".opt")[1]!);
-    const second = one<HTMLSelectElement>("select");
-    expect([...second.options].map((o) => o.text)).toEqual(["nothing", "Hoax"]);
-    second.value = "r2";
-    second.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(session.annotationsOf("o1").map((n) => n.id)).toEqual(["a", "b"]);
+    const press = one<HTMLButtonElement>(".compare");
+    press.focus();
+    click(press);
+    expect(session.chosen).toEqual(["r1", "r2"]);
+    expect(surface.selected).toBe("a");
+    expect((all("select") as HTMLSelectElement[]).map((s) => s.selectedOptions[0]!.text)).toEqual(["Cipher", "Hoax"]);
+    // The same button ends it, so the keyboard keeps its place.
+    expect([document.activeElement, press.textContent]).toEqual([press, "Stop comparing"]);
+    click(press);
+    expect(session.chosen).toEqual(["r1"]);
+  });
+
+  it("offers no comparison where only one reading has notes, and says when two share no place", () => {
+    controls([own("a", "r1")]);
+    expect(document.querySelector(".compare")).toBeNull();
+    const elsewhere = { ...own("b", "r2"), target: { source: "c", selector: { type: "FragmentSelector", value: "xywh=1,1,5,5" } } } as W3CAnnotation;
+    const { surface } = controls([own("a", "r1"), elsewhere]);
+    click(".compare");
+    expect(surface.selected).toBeNull();
+    expect(document.body.textContent).toContain("no note on the same place");
   });
 });
 

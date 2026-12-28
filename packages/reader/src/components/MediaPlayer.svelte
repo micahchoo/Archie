@@ -2,6 +2,7 @@
   // A recording by itself: the stage (MediaStage) with the panel every item has. A click on a note opens it and plays
   // the recording from its moment. What plays does not open notes: it only marks the row that is heard.
   import { transcriptTextOf, type AObject, type Reading, type RightsFields, type W3CAnnotation } from "@render/core";
+  import { arrive } from "../lib/focus.js";
   import { createNoteSurface } from "../note-surface.svelte.js";
   import { recordingGroups } from "../note-list.js";
   import type { ReadingSession } from "../reading-session.svelte.js";
@@ -15,7 +16,7 @@
   import Panel, { type HiddenPanel } from "./Panel.svelte";
   import PanelHead from "./PanelHead.svelte";
 
-  let { slug, object, annotations, session, readings = [], rights, exhibitRights, items, initialSelected = null, initialSeek, onlocus, onup, onopenfinder, onhidden }: {
+  let { slug, object, annotations, session, readings = [], rights, exhibitRights, items, arriving = false, initialSelected = null, initialSeek, onlocus, onup, onopenfinder, onhidden }: {
     slug: string;
     object: AObject;
     annotations: W3CAnnotation[];
@@ -24,6 +25,8 @@
     rights?: RightsFields | undefined;
     exhibitRights?: RightsFields | undefined;
     items?: Steps | null;
+    /** Opened from a page that is gone: see PanelHead. */
+    arriving?: boolean;
     initialSelected?: string | null;
     initialSeek?: string | undefined;
     onlocus?: (l: { noteId: string | null; t: string | null }) => void;
@@ -44,7 +47,7 @@
     onSelect: (id) => stage?.playNote(id),
   });
   $effect(() => { if (initialSelected) surface.selected = initialSelected; });
-  const groups = $derived(recordingGroups(annotations));
+  const groups = $derived(recordingGroups(annotations, readings, session.chosen));
   // A recording with nothing written about it is the player alone.
   const says = (r: RightsFields | undefined) => !!(r?.requiredStatement?.value || r?.rights || r?.metadata?.length);
   const hasPanel = $derived(!!items || !!object.summary || annotations.length > 0 || readings.length > 0 || says(rights) || says(exhibitRights));
@@ -64,12 +67,12 @@
 <div class="player" class:stacked={reader.stacked}>
   <main>
     <!-- The name, the player and the map of the notes are one group. A film is a picture: its name is in the panel. -->
-    {#if titled}<h1>{object.label}</h1>{/if}
+    {#if titled}<h1 dir="auto" use:arrive={arriving}>{object.label}</h1>{/if}
     <MediaStage bind:this={stage} bind:now {object} {annotations} {surface} {initialSelected} {initialSeek} {onlocus} />
   </main>
   {#if hasPanel}<Panel {slug} label="notes" note={surface.selected} steps={items} {onhidden}>
-    <PanelHead title={titled ? undefined : object.label} {items} {surface} notes={annotations.length}>
-      {#snippet controls()}<NoteControls {session} {surface} {readings} objectId={object.id} marks={false} />{/snippet}
+    <PanelHead title={titled ? undefined : object.label} {items} {surface} notes={annotations.length} {arriving}>
+      {#snippet controls()}<NoteControls {session} {surface} {readings} {groups} objectId={object.id} />{/snippet}
     </PanelHead>
     <NoteList {groups} {surface} {readings} {now} />
     <ItemFacts what="recording" summary={object.summary} {rights} {exhibitRights} />
@@ -80,5 +83,7 @@
 <style>
   .player { display: flex; height: 100%; min-height: 0; background: var(--surface-canvas); }
   main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  h1:focus:not(:focus-visible) { outline: none; }
+  h1:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
   h1 { margin: 0; padding: var(--space-4) var(--space-4) 0; font-family: var(--font-body); font-size: 1.125rem; font-weight: 600; color: var(--ink-canvas-primary); }
 </style>

@@ -2,30 +2,52 @@
 // and the note that takes an open note's place when the reading changes.
 import { mediaFragmentOfAnnotation, readingIdOf, selectorBBox, selectorOf, wholeObjectFlagOf, type Reading, type W3CAnnotation } from "@render/core";
 
-/** `start` counts the notes listed above the group, so "Note 3 of 4" matches what the eye counts. */
-export interface NoteGroup { key: string; name?: string; start: number; notes: W3CAnnotation[] }
+/** `start` counts the notes listed above the group, so "Note 3 of 4" matches what the eye counts. In a group of
+ *  `pairs`, each two notes are what two readings say about one place: they open together. */
+export interface NoteGroup { key: string; name?: string; start: number; notes: W3CAnnotation[]; pairs?: true }
+
+/** On a map with many places the numbers would cover it. A note of a chosen reading keeps its own: it tells the note apart. */
+const MANY_MARKS = 60;
+export const hasNumber = (note: W3CAnnotation, among: number): boolean => among <= MANY_MARKS || readingIdOf(note) !== undefined;
+
+/** What opens as one: a note, or the two of a pair. */
+export function opensTogether(groups: readonly NoteGroup[]): W3CAnnotation[][] {
+  return groups.flatMap((g) => g.pairs ? g.notes.flatMap((n, i) => (i % 2 ? [] : [[n, g.notes[i + 1]!]])) : g.notes.map((n) => [n]));
+}
 
 /** The chosen readings' notes come first, in the order they were chosen, because they are what the visitor asked
  *  for. Only the list has this order: the canvas and the whole-object frame read `annotations` general notes first.
- *  The groups are named only when there are two to tell apart. */
+ *  In a comparison, what both say about one place comes before that. The groups are named only when there are two to
+ *  tell apart. */
 export function noteGroups(annotations: W3CAnnotation[], readings: readonly Reading[], chosen: readonly string[]): NoteGroup[] {
   const groups: NoteGroup[] = [];
   let start = 0;
-  const add = (key: string, name: string, notes: W3CAnnotation[]) => {
+  const add = (key: string, name: string, notes: W3CAnnotation[], pairs?: true) => {
     if (notes.length === 0) return;
-    groups.push({ key, name, start, notes });
+    groups.push({ key, name, start, notes, ...(pairs ? { pairs } : {}) });
     start += notes.length;
   };
   const shown = chosen.flatMap((id) => readings.find((r) => r.id === id) ?? []);
-  for (const r of shown) add(r.id, r.name, annotations.filter((a) => readingIdOf(a) === r.id));
+  const paired = new Set<W3CAnnotation>();
+  if (shown.length === 2) {
+    const [mine, theirs] = shown.map((r) => annotations.filter((a) => readingIdOf(a) === r.id)) as [W3CAnnotation[], W3CAnnotation[]];
+    for (const a of mine) {
+      const b = theirs.find((n) => !paired.has(n) && samePlace(a, n));
+      if (b) paired.add(a).add(b);
+    }
+    add("both", "Both readings, on the same place", [...paired], true);
+  }
+  for (const r of shown) add(r.id, r.name, annotations.filter((a) => readingIdOf(a) === r.id && !paired.has(a)));
   add("general", "General notes", annotations.filter((a) => !shown.some((r) => r.id === readingIdOf(a))));
-  if (groups.length > 1) return groups;
+  if (groups.length > 1 || paired.size > 0) return groups;
   return [{ key: "general", start: 0, notes: annotations }];
 }
 
-/** The notes of a recording: first what is about all of it, then the rest in the order they are heard. */
-export function recordingGroups(annotations: W3CAnnotation[]): NoteGroup[] {
+/** The notes of a recording: first what is about all of it, then the rest in the order they are heard. Two readings
+ *  that are compared have their groups, as on a picture. */
+export function recordingGroups(annotations: W3CAnnotation[], readings: readonly Reading[] = [], chosen: readonly string[] = []): NoteGroup[] {
   const at = (a: W3CAnnotation) => mediaFragmentOfAnnotation(a).time?.start;
+  if (chosen.length > 1) return noteGroups([...annotations].sort((a, b) => (at(a) ?? -1) - (at(b) ?? -1)), readings, chosen);
   const whole = annotations.filter((a) => at(a) === undefined);
   const timed = annotations.filter((a) => at(a) !== undefined).sort((a, b) => at(a)! - at(b)!);
   return [
@@ -39,6 +61,14 @@ export function recordingGroups(annotations: W3CAnnotation[]): NoteGroup[] {
 const SAME_PLACE = 0.9;
 
 function samePlace(a: W3CAnnotation, b: W3CAnnotation): boolean {
+  const heard = mediaFragmentOfAnnotation(a).time, alsoHeard = mediaFragmentOfAnnotation(b).time;
+  if (heard && alsoHeard) {
+    // A moment has no length: two that begin together are the same.
+    const from = Math.max(heard.start, alsoHeard.start), to = Math.min(heard.end ?? heard.start, alsoHeard.end ?? alsoHeard.start);
+    const all = Math.max(heard.end ?? heard.start, alsoHeard.end ?? alsoHeard.start) - Math.min(heard.start, alsoHeard.start);
+    return all === 0 || (to - from) / all >= SAME_PLACE;
+  }
+  if (heard || alsoHeard) return false;
   const isWhole = (n: W3CAnnotation) => !selectorOf(n) || wholeObjectFlagOf(n);
   if (isWhole(a) || isWhole(b)) return isWhole(a) && isWhole(b);
   const p = selectorBBox(selectorOf(a)!);

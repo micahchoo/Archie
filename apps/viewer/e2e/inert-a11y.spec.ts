@@ -21,8 +21,8 @@ import { goOffline } from "./offline.js";
 // a user guarantee: a panel the sighted reader has collapsed must not be readable by anyone else. If
 // the tree says otherwise, the hiding mechanism is what changes.
 
-const RAIL = ".reader > aside";
-const DIVIDER_COLLAPSE = ".resize-divider[aria-label='Resize notes'] button.collapse";
+const RAIL = ".reader .panel";
+const DIVIDER_COLLAPSE = ".reader .resize-divider button.collapse";
 
 async function openReader(page: Page) {
   await goOffline(page);

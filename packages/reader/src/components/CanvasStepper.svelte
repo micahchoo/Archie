@@ -27,7 +27,7 @@
 
   // `aria-disabled`, not `disabled`: a button that turns itself off loses the focus, and then the keyboard
   // has no place on the page and Escape reaches nobody.
-  const atEnd = (delta: -1 | 1) => (delta < 0 ? index <= 0 : index >= total - 1);
+  const atEnd = (delta: -1 | 1) => (delta < 0 ? prevLabel : nextLabel) === undefined;
   const step = (delta: -1 | 1) => { if (!atEnd(delta)) onstep(delta); };
 </script>
 

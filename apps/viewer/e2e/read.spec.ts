@@ -19,7 +19,7 @@ test.describe("the read surface", () => {
     await page.locator("button.object").first().click();
     await page.locator('.legend .opt[role="radio"]').nth(1).click(); // [0] is "General notes"
 
-    const info = page.getByRole("button", { name: "About this reading", exact: true });
+    const info = page.locator(".note-controls summary", { hasText: "About" });
     await expect(info).toBeVisible();
     // Layout is what starts a font load, so let the button paint before asking whether loads are done:
     // `fonts.ready` is already resolved if nothing has asked for a font yet.
@@ -37,9 +37,9 @@ test.describe("the read surface", () => {
     await goOffline(page);
     // Its notes are all in readings, so the general notes it opens on are none.
     await page.goto("./#/screenshots/o/o3");
-    await expect(page.locator(".notes-head")).toHaveText("No notes on this item");
+    await expect(page.locator(".notes-head h2")).toHaveText("No notes on this item");
     await page.goto("./#/voynich/o/ex-voynich.o1");
-    await expect(page.locator(".notes-head")).toHaveText("2 notes");
+    await expect(page.locator(".notes-head h2")).toHaveText("2 notes");
   });
 
   test.describe("the column of items is one stop, not N (V27/V28)", () => {

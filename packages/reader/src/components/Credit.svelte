@@ -47,7 +47,7 @@
   {@const credit = r?.requiredStatement}
   <span class="line" data-level={level}>
     {#if named}<span class="lvl">{name}</span>{/if}
-    {#if credit?.value}{#if credit.label && credit.label !== DEFAULT_ATTRIBUTION_LABEL}{credit.label}{": "}{/if}<LinkedText text={credit.value} />{/if}
+    {#if credit?.value}{#if credit.label && credit.label !== DEFAULT_ATTRIBUTION_LABEL}{credit.label}{": "}{/if}<bdi><LinkedText text={credit.value} /></bdi>{/if}
     {#if credit?.value && r?.rights}{"\u00a0· "}{/if}
     {#if r?.rights}
       {#if /^https?:/i.test(r.rights)}<a class="licence text-link" rel="license noopener noreferrer" target="_blank" href={r.rights}>{licenseLabel(r.rights)}</a>{:else}{r.rights}{/if}

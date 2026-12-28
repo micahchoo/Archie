@@ -9,11 +9,12 @@ test("a visit prefers no reading, and two can be compared by colour, by shape an
   await openPainted(page, "screenshots/o/o4");
   const readings = page.getByRole("radiogroup", { name: "Readings of this source" });
   await expect(readings.getByRole("radio", { checked: true })).toHaveText(/^General notes/);
-  await expect(page.getByLabel("Compare with")).toHaveCount(0);
 
-  await readings.getByRole("radio", { name: /^Studio/ }).click();
-  await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
-  await page.getByLabel("Compare with").selectOption({ label: "Power" });
+  await page.getByRole("button", { name: "Compare two readings" }).click();
+  const [first, second] = [page.getByLabel("First reading"), page.getByLabel("Second reading")];
+  await first.selectOption({ label: "Studio" });
+  await second.selectOption({ label: "Power" });
+  await expect(page.getByText("These two have no note on the same place here.")).toBeVisible();
   const groups = page.locator(".notes-list");
   await expect(groups).toHaveCount(2);
 
@@ -29,6 +30,7 @@ test("a visit prefers no reading, and two can be compared by colour, by shape an
   expect(new Set(rows.map((r) => r.colour)).size).toBe(2);
   expect(new Set(rows.map((r) => r.shape)).size).toBe(2);
 
+  await page.getByRole("button", { name: "Stop comparing" }).click();
   await readings.getByRole("radio", { name: /^General notes/ }).click();
   await expect(page.locator(".archie-pin")).toHaveCount(0); // this picture has no general notes
   await expect(page.locator(".note-row")).toHaveCount(0);
@@ -38,7 +40,6 @@ test("a click on a number opens its note, and the words come to the keyboard", a
   await goOffline(page);
   await openPainted(page, "screenshots/o/o4");
   await page.getByRole("radio").nth(1).click();
-  await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
   const pin = page.locator(".archie-pin").last();
   const number = await pin.textContent();
   await page.waitForTimeout(500); // the camera is at rest

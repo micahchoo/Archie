@@ -56,15 +56,19 @@
   $effect(() => { const gone = hidden; untrack(() => onhidden?.(gone ? { label, show, get steps() { return steps; } } : null)); });
 </script>
 
+<!-- The divider belongs to the panel. The element around both has no box: they are laid out beside the picture. -->
+<aside>
 {#if !reader.stacked}
   <ResizeDivider side="right" {label} min={260} max={620} bind:width bind:collapsed
     oncommit={(s) => { saveAsideWidth(WIDTH, s.width); setCollapsed(s.collapsed); }} />
 {/if}
-<aside class="panel" bind:this={el} tabindex="-1" class:collapsed={hidden} inert={hidden} style:--panel-w={width != null ? `${width}px` : null}>
+<div class="panel" bind:this={el} tabindex="-1" class:collapsed={hidden} inert={hidden} style:--panel-w={width != null ? `${width}px` : null}>
   {@render children()}
+</div>
 </aside>
 
 <style>
+  aside { display: contents; }
   .panel {
     position: relative; flex: none; width: var(--panel-w, clamp(300px, 27cqw, 420px)); box-sizing: border-box; overflow: auto;
     padding: 0 var(--space-4) var(--space-5); --panel-head: 41px; --panel-inset: var(--space-4);

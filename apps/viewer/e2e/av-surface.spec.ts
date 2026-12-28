@@ -240,16 +240,9 @@ test.describe("V53 · the Escape ladder this surface did not have", () => {
 test.describe("V53 · the panel of a recording resizes, as that of an image does", () => {
   test("dragging the divider narrows the panel, and it survives a reload", async ({ page }) => {
     await openAudioObject(page);
-    // `> aside`, not a descendant match: `ReadingLegend`'s own root is an `<aside class="legend">`
-    // (its complementary-landmark rule), so since Archie-4524 mounted the legend inside `main` there
-    // are TWO asides under `.player` and a descendant selector is a strict-mode violation. The
-    // transcript aside is the direct child, and naming it that way is more precise than the selector
-    // this replaced rather than a workaround for it.
     const aside = page.locator(".player .panel");
-    const divider = page.locator(".resize-divider[aria-label='Resize notes']");
+    const divider = page.getByRole("separator", { name: "Resize notes" });
     await expect(divider).toBeVisible();
-    // It resizes and does not collapse: the object nav lives in this aside, because a recording has no
-    // canvas chrome to hold it, and a collapse would take the nav away (V65).
 
     const before = (await rectOf(aside)).width;
     const d = await rectOf(divider);
@@ -336,8 +329,8 @@ test.describe("Archie-4524 · the readings of a recording", () => {
     await expect(page.locator("button.hide-toggle")).toHaveCount(0); // a recording has no marks to hide
 
     await legend.getByRole("radio", { name: /^Natural-language reading/ }).click();
-    await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
     await expect(page.locator(".notes-list li")).toHaveCount(6);
+    expect((await page.locator(".note-mark text").allTextContents()).join("")).toBe(""); // no number leads to a mark
     const added = page.locator(".note-row", { hasText: "Listen to this stretch for word length" });
     await expect(added).toHaveCount(1);
     await expect(added.locator(".time")).toHaveText("2:45");

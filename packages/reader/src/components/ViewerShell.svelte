@@ -14,6 +14,7 @@
   import type { ReaderHost } from "../reader-host.js";
   import { createReader, provideReader } from "../reader.svelte.js";
   import CanvasStepper from "./CanvasStepper.svelte";
+  import Notice from "./Notice.svelte";
   import ScaleCue from "./ScaleCue.svelte";
   import Gallery from "./Gallery.svelte";
   import { galleryStart } from "../gallery-view.js";
@@ -64,7 +65,7 @@
   // where the hall is the whole app and there is nothing to cancel.
   const canCancelChoosing = $derived(choosing && phase === "ready");
   // The slug rung's degrade notice (audit V3). The object/note/section rungs announce themselves from
-  // inside ExhibitView (`arrivalMessage`), but a bad SLUG degrades to the Gallery — which ExhibitView never
+  // inside ExhibitView, but a bad SLUG degrades to the Gallery — which ExhibitView never
   // renders — so the notice for that rung has to live up here, or it can't be shown at all.
   let degradeNotice = $state("");
 
@@ -396,7 +397,7 @@
     if (phase !== "ready" || !gallery) return;
     const library = gallery.library.title ?? "Gallery";
     const here = crumbs[1]?.label;
-    host.title(here ? `${here} — ${library}` : library);
+    host.title([bar?.place, here, library].filter(Boolean).join(" — "));
   });
 
   // Hidden while the chooser is up: its "Open another library" button is the thing that opened it, and the
@@ -416,11 +417,11 @@
   <div class="topbar" class:on-paper={route.view !== "exhibit"} class:in-item={!!bar?.up}>
     {#if route.view === "exhibit"}
       <nav class="crumbs" aria-label="Breadcrumb">
-        {#if showCrumbs}<a class="text-link" href={address(crumbs[0]!.hash)}>{crumbs[0]!.label}</a><span class="sep" aria-hidden="true">›</span>{/if}
+        {#if showCrumbs}<a class="text-link" dir="auto" href={address(crumbs[0]!.hash)}>{crumbs[0]!.label}</a><span class="sep" aria-hidden="true">›</span>{/if}
         {#if bar?.up}
-          <button type="button" class="text-link crumb-link" onclick={bar.up}>{crumbs[1]?.label}</button>
+          <button type="button" class="text-link crumb-link" dir="auto" onclick={bar.up}>{crumbs[1]?.label}</button>
         {:else}
-          <span class="bar-title" aria-current="page">{crumbs[1]?.label}</span>
+          <span class="bar-title" dir="auto" aria-current="page">{crumbs[1]?.label}</span>
         {/if}
       </nav>
       {#if bar?.ready}
@@ -438,7 +439,7 @@
             <button type="button" class="text-link show-panel" onclick={bar.hiddenPanel.show}>Show {bar.hiddenPanel.label}</button>
           {/if}
           {#if bar.search}<button type="button" class="text-link finder-trigger" title="Search the notes (⌘K)" onclick={bar.search}>Search</button>{/if}
-          <button type="button" class="text-link cite-trigger" aria-label={`Cite ${bar.citeKind}`} onclick={bar.cite}>Cite</button>
+          <button type="button" class="text-link cite-trigger" aria-label={`Share ${bar.citeKind}`} onclick={bar.cite}>Share</button>
           {#if canOpenAnother && !bar.up}<button type="button" class="text-link open-another" onclick={openAnother}>Open another library</button>{/if}
         </div>
       {/if}
@@ -448,14 +449,10 @@
   </div>
 {/if}
 
-<!-- The slug rung's honest arrival line (V3). Mirrors ExhibitView's `arrivalMessage` chrome in wording and
-     dismissibility, but lives here because this rung lands on the Gallery, which ExhibitView never renders. -->
+<!-- The slug rung's honest arrival line (V3). It lives here because this rung lands on the Gallery, which
+     ExhibitView never renders. -->
 {#if degradeNotice && phase === "ready" && !choosing}
-  <div class="degrade" role="status">
-    <span class="seal" aria-hidden="true">⚐</span>
-    <span>{degradeNotice}</span>
-    <button type="button" class="text-link dismiss" onclick={() => (degradeNotice = "")}>Dismiss</button>
-  </div>
+  <Notice text={degradeNotice} ondismiss={() => (degradeNotice = "")} />
 {/if}
 
 <div class="route" bind:this={routeElement}>
@@ -549,13 +546,15 @@
   .topbar a { display: inline-flex; align-items: center; }
   .crumbs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
   /* One line each. The exhibit's name gives way first: the way up stays whole unless the library's own
-     name is very long. */
+     name is very long. The limit is a part of the bar and not of this row, which is only as wide as its words. */
   .crumbs > * { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .crumbs > a { display: block; flex: none; max-width: 50%; line-height: 32px; }
+  .crumbs > a { display: block; flex: none; max-width: 40cqw; line-height: 32px; }
   .crumbs > .sep { flex: none; }
   .bar-title { color: var(--ink-canvas-primary); }
   .pages { flex: none; display: flex; align-self: stretch; gap: var(--space-4); }
   .pages a { border-block: 2px solid transparent; color: var(--ink-canvas-secondary); text-decoration: none; }
+  /* The system's colours make a transparent line visible, so every page would look like this one. */
+  @media (forced-colors: active) { .pages a { border-color: Canvas; } .pages a[aria-current] { border-bottom-color: Highlight; } }
   .pages a:hover { color: var(--ink-canvas-primary); }
   .pages a[aria-current] { border-bottom-color: var(--accent); color: var(--ink-canvas-primary); font-weight: 600; }
   .tools { flex: none; display: flex; align-items: center; gap: var(--space-4); margin-left: auto; }
@@ -578,24 +577,6 @@
     .pages { order: 0; flex: none; }
     .pages a { min-height: 32px; }
   }
-
-  /* The slug rung's arrival line (V3). Shares the accent-2 left rule with ExhibitView's `.arrival`; takes
-     paper ink because it sits on the Gallery, not over a canvas. */
-  .degrade {
-    /* DOCKED (2026-07-26). It was `position: fixed` and had already been moved twice to dodge whatever
-       it landed on — first the "Archie Library" title, then the gallery's search field. That chase is
-       what a flow row ends: it takes its own strip under the bar and there is nothing left to collide
-       with, on either surface family. */
-    flex: none;
-    display: flex; align-items: center; gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: none; border-left: 3px solid var(--accent-2);
-    border-radius: var(--radius-md);
-    font-family: var(--font-body), sans-serif; font-size: 0.8125rem;
-  }
-  .degrade .seal { color: var(--accent-2); }
-  .degrade .dismiss { font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.08em; }
 
   .unavailable { display: grid; place-items: center; box-sizing: border-box; min-height: 100%; padding: var(--space-6); text-align: center; font-family: var(--font-body), sans-serif; font-size: var(--text-lede); color: var(--ink-canvas-primary); background: var(--surface-canvas); }
   .unavailable p { margin: 0; }

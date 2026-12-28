@@ -6,13 +6,14 @@
   import type { FrameOverlay, MarkerStyle } from "@render/svelte";
   import { commentOfAnnotation, arrivalPulseIntensity, withArrivalPulse, withXywhHead, withZoomBand, zoomBand, type AObject, type MarkerStyleSpec, type Reading, type RightsFields, type W3CAnnotation } from "@render/core";
   import { focusedIn } from "../lib/focus.js";
-  import { noteGroups } from "../note-list.js";
+  import { noteGroups, opensTogether } from "../note-list.js";
   import { createNoteSurface } from "../note-surface.svelte.js";
   import { useReader } from "../reader.svelte.js";
   import type { ReadingSession } from "../reading-session.svelte.js";
   import { isRemoteSource } from "../resource-policy.js";
   import { OFFLINE_ITEM } from "../status-copy.js";
   import type { Steps } from "./CanvasStepper.svelte";
+  import MarksToggle from "./MarksToggle.svelte";
   import ItemFacts from "./ItemFacts.svelte";
   import NoteControls from "./NoteControls.svelte";
   import NoteLightbox from "./NoteLightbox.svelte";
@@ -20,7 +21,7 @@
   import Panel, { type HiddenPanel } from "./Panel.svelte";
   import PanelHead from "./PanelHead.svelte";
 
-  let { slug, object, canvasId, annotations, session, readings = [], rights, exhibitRights, items, initialSelected = null, initialRegion = null, onlocus, onsettled, onup, onopenfinder, onzoom, onhidden }: {
+  let { slug, object, canvasId, annotations, session, readings = [], rights, exhibitRights, items, arriving = false, initialSelected = null, initialRegion = null, onlocus, onsettled, onup, onopenfinder, onzoom, onhidden }: {
     slug: string;
     object: AObject;
     canvasId: string;
@@ -33,6 +34,8 @@
     exhibitRights?: RightsFields | undefined;
     /** Where the item is among its siblings. Null: it has none. */
     items?: Steps | null;
+    /** Opened from a page that is gone: see PanelHead. */
+    arriving?: boolean;
     /** The note that a link or the finder leads to. A later value is a new arrival. */
     initialSelected?: string | null;
     /** The part of the picture in a note's link (`?xywh=`). The camera frames it and not the note's whole mark. */
@@ -54,7 +57,7 @@
   // svelte-ignore state_referenced_locally -- the first note; the effect with `prevInitialSelected` takes later ones
   const surface = createNoteSurface({
     annotations: () => annotations,
-    listed: () => groups.flatMap((g) => g.notes),
+    listed: () => opensTogether(groups),
     textOf: commentOfAnnotation,
     eyebrow: () => object.label,
     get onopenfinder() { return onopenfinder; },
@@ -212,6 +215,8 @@
 
 <svelte:window onkeydown={reader.keys(onkey)} />
 
+{#snippet marks()}<MarksToggle {session} />{/snippet}
+
 <div class="reader" class:stacked={reader.stacked}>
   <!-- Escape leaves the canvas for this element, so it takes focus but is no tab stop (V25). -->
   <main bind:this={mainEl} tabindex="-1">
@@ -221,10 +226,10 @@
     {/key}
   </main>
   <Panel {slug} label="notes" note={surface.selected} steps={items} {onhidden}>
-    <PanelHead title={object.label} {items} {surface} notes={annotations.length}>
-      {#snippet controls()}<NoteControls {session} {surface} {readings} objectId={object.id} marks={annotations.length > 0} />{/snippet}
+    <PanelHead title={object.label} {items} {surface} notes={annotations.length} {arriving} marks={annotations.length > 0 ? marks : undefined}>
+      {#snippet controls()}<NoteControls {session} {surface} {readings} {groups} objectId={object.id} />{/snippet}
     </PanelHead>
-    <NoteList {groups} {surface} {readings} onnotehover={(id) => (session.hoverNote = id)} />
+    <NoteList {groups} {surface} {readings} pins onnotehover={(id) => (session.hoverNote = id)} />
     <!-- Keyed as the canvas is: a long value opened on one item must not be open on the next. -->
     {#key canvasId}
       <ItemFacts what={object.tileSource?.kind === "xyz" ? "map" : "image"} summary={object.summary} {rights} {exhibitRights} bind:open={factsOpen} />

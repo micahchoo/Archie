@@ -97,8 +97,8 @@
 <main class="overview" bind:this={scroller} use:natural>
   <header>
     <p class="eyebrow">Exhibit · {objects.length} {objects.length === 1 ? "item" : "items"}</p>
-    <h1>{title}</h1>
-    {#if summary}<p class="summary">{summary}</p>{/if}
+    <h1 dir="auto">{title}</h1>
+    {#if summary}<p class="summary" dir="auto">{summary}</p>{/if}
     <p class="credit-row"><Credit {rights} tone="canvas" /></p>
     <Facts heading="About this exhibit" groups={[{ name: "Exhibit", rows: exhibitMeta }]} />
   </header>

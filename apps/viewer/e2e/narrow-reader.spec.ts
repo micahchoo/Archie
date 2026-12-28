@@ -48,7 +48,7 @@ test.describe("the readers on a phone", () => {
     await page.goto("./#/voynich");
     await page.locator("button.object").first().click();
     const canvas = ".reader > main";
-    await expectStacked(page, canvas, ".reader > .panel");
+    await expectStacked(page, canvas, ".reader .panel");
     const before = await boxOf(page, canvas);
     expect(before.height).toBeGreaterThan(300);
 
@@ -67,7 +67,7 @@ test.describe("the readers on a phone", () => {
     await page.locator("button.object").nth(4).click();
     await page.locator(".note-row").first().click();
     /** The panel is at its start, or its first line is the head that stays there. Anything else cuts a line in two. */
-    const edge = () => page.locator(".reader > .panel").evaluate((panel) => {
+    const edge = () => page.locator(".reader .panel").evaluate((panel) => {
       const top = panel.getBoundingClientRect().top, head = panel.querySelector(".notes-head")!.getBoundingClientRect();
       const open = panel.querySelector("li.open")!.getBoundingClientRect();
       const clean = panel.scrollTop === 0 || Math.abs(head.top - top) < 2;
@@ -123,7 +123,7 @@ test.describe("the readers on a phone", () => {
   test("a story keeps its image above the text, and a cited section starts at its first line", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich-reading");
-    await expectStacked(page, ".narrative > main", ".narrative > .panel");
+    await expectStacked(page, ".narrative > main", ".narrative .panel");
 
     await page.locator(".panes .cn-step").last().click();
     await expect(page.locator(".panes .cn-pos")).toHaveText("Section 2 of 6");
@@ -140,7 +140,7 @@ test.describe("the readers on a phone", () => {
     await withRecording(page);
     await page.goto("./#/voynich");
     await openRecording(page);
-    await expectStacked(page, ".player audio", ".player > .panel");
+    await expectStacked(page, ".player audio", ".player .panel");
   });
 
   test("a panel hidden on a wide screen comes back on a narrow one", async ({ page }) => {
@@ -148,9 +148,9 @@ test.describe("the readers on a phone", () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto("./#/geo-map");
     await page.getByRole("button", { name: "Hide notes" }).click();
-    await expect(page.locator(".reader > .panel")).toHaveAttribute("inert");
+    await expect(page.locator(".reader .panel")).toHaveAttribute("inert");
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator(".reader > .panel")).not.toHaveAttribute("inert");
+    await expect(page.locator(".reader .panel")).not.toHaveAttribute("inert");
     await page.locator(".note-row").first().click();
     await expect(page.locator(".open-note")).toBeVisible();
   });

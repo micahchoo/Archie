@@ -65,7 +65,7 @@ test.describe("what the page asks for", () => {
     await expect(heading(page, "The Whole Manuscript")).toBeVisible();
     await set(page, "target", "#/voynich/o/ex-voynich.o2");
     await expect(viewer(page).locator(".reader")).toBeVisible();
-    await expect(viewer(page).getByRole("navigation", { name: /item/i }).first()).toContainText("2 of 12");
+    await expect(viewer(page).getByRole("navigation", { name: "Items in this exhibit" })).toContainText("2 of 12");
     await set(page, "target", "#/screenshots/s/sec-2");
     await expect(viewer(page).locator(".panes")).toContainText("Section 2 of 21");
     await set(page, "target", "#/");
@@ -78,7 +78,7 @@ test.describe("what the page asks for", () => {
   test("a link to a missing note opens its exhibit and says so", async ({ page }) => {
     await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich/a/01NOTHING"></archie-viewer>`);
     await expect(viewer(page).locator("button.object").first()).toBeVisible();
-    await expect(viewer(page).locator(".arrival")).toBeVisible();
+    await expect(viewer(page).locator(".notice")).toBeVisible();
   });
 
   test("an IIIF Content State opens the item, and the open item gives one", async ({ page }) => {
@@ -86,7 +86,7 @@ test.describe("what the page asks for", () => {
     const canvas = manifest.items[2]!.id;
     const state = encodeContentState(canvas, canvas, { type: "FragmentSelector", value: "xywh=10,10,100,100" });
     await openPage(page, `<archie-viewer ${PUBLISHED} iiif-content="${state}"></archie-viewer>`);
-    await expect(viewer(page).getByRole("navigation", { name: /item/i }).first()).toContainText("3 of 12");
+    await expect(viewer(page).getByRole("navigation", { name: "Items in this exhibit" })).toContainText("3 of 12");
     const given = await page.evaluate(() => document.querySelector("archie-viewer")!.currentContentState());
     expect(decodeContentState(given!)!.source).toBe(canvas);
 
@@ -100,7 +100,7 @@ test.describe("what the page asks for", () => {
       await expect(viewer(page).getByRole("status").filter({ hasText: "past what this library holds" })).toBeVisible();
       await expect(viewer(page).locator("a.card")).toHaveCount(6);
       await set(page, "iiif-content", null);
-      await expect(viewer(page).locator(".degrade")).toHaveCount(0);
+      await expect(viewer(page).locator(".notice")).toHaveCount(0);
     }
     await set(page, "iiif-content", state);
     await expect(viewer(page).locator(".reader")).toBeVisible();

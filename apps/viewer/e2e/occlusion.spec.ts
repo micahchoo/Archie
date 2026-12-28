@@ -98,7 +98,7 @@ for (const [width, height, item, section] of [[1440, 900, 0.58, 0.65], [880, 430
 test("the last section can be scrolled fully into view", async ({ page }) => {
   await goOffline(page);
   await page.goto("./#/voynich-reading");
-  const panel = page.locator(".narrative > .panel");
+  const panel = page.locator(".narrative .panel");
   await expect(panel.locator("ol.sections > li")).toHaveCount(6);
   await panel.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   const last = (await panel.locator("ol.sections > li").last().boundingBox())!;

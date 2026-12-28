@@ -39,14 +39,14 @@ function make(over: Partial<NoteSurfaceDeps> = {}) {
 }
 
 describe("selection", () => {
-  it("open() selects the note and derives current/noteParts from the host's list", () => {
+  it("open() selects the note and derives the current note from the host's list", () => {
     const { surface } = make();
     expect(surface.selected).toBeNull();
     expect(surface.current).toBeNull();
     surface.open("n1");
     expect(surface.selected).toBe("n1");
     expect(surface.current?.id).toBe("n1");
-    expect(surface.noteParts.text).toContain("**prose**");
+    expect(surface.wordsOf(surface.current!).text).toContain("**prose**");
   });
 
   it("close() clears the selection", () => {
@@ -84,7 +84,7 @@ describe("the lightbox", () => {
   it("opens via a media tile at the clicked index", () => {
     const { surface } = make();
     surface.open("n2");
-    surface.media(0);
+    surface.media(MEDIA_NOTE, 0);
     // The whole body IS a media embed, so splitNoteMedia yields the figure with empty prose — the
     // lightbox gets the note's full content regardless.
     expect(surface.lightbox?.index).toBe(0);
@@ -94,10 +94,33 @@ describe("the lightbox", () => {
   it("closes via closeLightbox", () => {
     const { surface } = make();
     surface.open("n1");
-    surface.media(0);
+    surface.media(TEXT_NOTE, 0);
     surface.closeLightbox();
     expect(surface.lightbox).toBeNull();
     expect(surface.selected).toBe("n1"); // closing the lightbox is not dismissing the note
+  });
+});
+
+describe("the name of who wrote a note", () => {
+  const named = (creator: unknown) => make().surface.wordsOf({ ...TEXT_NOTE, creator } as W3CAnnotation).author;
+  it("is the one that was given for it, and never an address or nothing", () => {
+    expect(named({ type: "Person", name: "Ada Lovelace" })).toBe("Ada Lovelace");
+    for (const none of [undefined, "https://example.org/people/1", { type: "Person" }, { type: "Person", name: " " }]) expect(named(none)).toBeNull();
+  });
+});
+
+describe("two notes that are compared", () => {
+  it("count and step as one, whichever of the two was chosen", () => {
+    const [a, b, c] = ["a", "b", "c"].map((id) => ann(id, id)) as [W3CAnnotation, W3CAnnotation, W3CAnnotation];
+    const { surface, setNotes } = make({ listed: () => [[a, b], [c]] });
+    setNotes([a, b, c]);
+    surface.open("b");
+    expect(surface.place).toEqual({ index: 0, total: 3, prevLabel: undefined, nextLabel: "c" });
+    surface.step(1);
+    expect(surface.selected).toBe("c");
+    expect(surface.place).toEqual({ index: 2, total: 3, prevLabel: "a", nextLabel: undefined });
+    surface.step(-1);
+    expect(surface.selected).toBe("a");
   });
 });
 
@@ -114,13 +137,13 @@ describe("the finder route", () => {
   it("renders NO tags when the host wires no finder (MediaPlayer's gating, made universal)", () => {
     const { surface } = make(); // no onopenfinder dep
     surface.open("n1");
-    expect(surface.tags).toEqual([]);
+    expect(surface.wordsOf(surface.current!).tags).toEqual([]);
   });
 
   it("renders tags only when the finder is wired — a dead tag button is worse than none", () => {
     const { surface } = make({ onopenfinder: () => {} });
     surface.open("n1");
-    expect(surface.tags.length).toBeGreaterThan(0);
+    expect(surface.wordsOf(surface.current!).tags.length).toBeGreaterThan(0);
   });
 });
 
@@ -138,7 +161,7 @@ describe("reset — the item or the section changed", () => {
   it("closes the note and the lightbox", () => {
     const { surface } = make();
     surface.open("n1");
-    surface.media(0);
+    surface.media(TEXT_NOTE, 0);
     expect(surface.lightbox).not.toBeNull();
     surface.reset();
     expect(surface.selected).toBeNull();

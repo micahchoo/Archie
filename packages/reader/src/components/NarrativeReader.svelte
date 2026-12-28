@@ -11,7 +11,7 @@
   import { untrack } from "svelte";
   import { metadataRows, transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { focusedIn, originOf } from "../lib/focus.js";
-  import { noteGroups, recordingGroups } from "../note-list.js";
+  import { noteGroups, opensTogether, recordingGroups } from "../note-list.js";
   import { ownerObjectOf, arrivalSectionIndex } from "../narrative-landing.js";
   import { narrativeSeekOf } from "../narrative-av.js";
   import { createNoteSurface } from "../note-surface.svelte.js";
@@ -23,6 +23,7 @@
   import CanvasStepper, { type Steps } from "./CanvasStepper.svelte";
   import Credit from "./Credit.svelte";
   import Facts from "./Facts.svelte";
+  import MarksToggle from "./MarksToggle.svelte";
   import MediaStage from "./MediaStage.svelte";
   import NoteControls from "./NoteControls.svelte";
   import NoteLightbox from "./NoteLightbox.svelte";
@@ -75,7 +76,7 @@
   // svelte-ignore state_referenced_locally -- the first note; the effect with `prevInitialSelected` takes later ones
   const surface = createNoteSurface({
     annotations: () => activeNotes,
-    get listed() { return isAV ? undefined : () => groups.flatMap((g) => g.notes); },
+    get listed() { return isAV ? undefined : () => opensTogether(groups); },
     textOf: transcriptTextOf,
     eyebrow: () => `${activeSection?.title ?? title}${multiObject && activeObject ? ` · ${activeObject.label}` : ""}`,
     get onopenfinder() { return onopenfinder; },
@@ -270,7 +271,7 @@
   const isAV = $derived(activeObject?.mediaType === "sound" || activeObject?.mediaType === "video");
   const activeSeek = $derived(narrativeSeekOf(activeSection?.start));
   const activeNotes = $derived(activeObject ? session.annotationsOf(activeObject.id) : []);
-  const groups = $derived(isAV ? recordingGroups(activeNotes) : noteGroups(activeNotes, readings, session.chosen));
+  const groups = $derived(isAV ? recordingGroups(activeNotes, readings, session.chosen) : noteGroups(activeNotes, readings, session.chosen));
   // Scale-aware weight (Archie-c1d9 inherited decision, parity with Reader): wrap the reading styleOf
   // with withZoomBand off the coarse band (memoized BY VALUE so the styleOf identity only re-mints on a
   // band crossing, not every zoom frame). No arrival pulse here — the narrative has no arrival moment.
@@ -468,7 +469,7 @@
   </main>
   <!-- The panel is the element that scrolls, so it is the observer's root. The effect above adds its listeners. -->
   <Panel {slug} label="narrative" note={surface.selected} {steps} bind:el={asideEl} bind:hidden={panelHidden} {onhidden}>
-    <h1>{title}</h1>
+    <h1 dir="auto">{title}</h1>
     <div class="panes">
       <div class="choice" role="group" aria-label="Show sections or notes">
         <button type="button" aria-pressed={shownPane === "sections"} onclick={() => show("sections")}>Sections</button>
@@ -485,17 +486,20 @@
         {#each sections as s, i (s.id)}
           {@const item = multiObject ? (objects.find((o) => o.id === s.objectId)?.label ?? "") : ""}
           <li bind:this={beatEls[i]} class:active={i === activeIndex}>
-            <h2><button type="button" aria-current={i === activeIndex ? "true" : undefined} onclick={() => goToSection(i)}><span class="number">{i + 1}</span> {s.title}</button></h2>
-            {#if item && !item.toLowerCase().includes(s.title.toLowerCase())}<p class="item">{item}</p>{/if}
-            <div class="prose prose-body"><ProseCites text={s.prose ?? ""} /></div>
+            <h2><button type="button" aria-current={i === activeIndex ? "true" : undefined} onclick={() => goToSection(i)}><span class="number">{i + 1}</span> <bdi>{s.title}</bdi></button></h2>
+            {#if item && !item.toLowerCase().includes(s.title.toLowerCase())}<p class="item" dir="auto">{item}</p>{/if}
+            <div class="prose prose-body" dir="auto"><ProseCites text={s.prose ?? ""} /></div>
           </li>
         {/each}
       </ol>
     {:else if activeObject}
-      {#if multiObject}<p class="item on">{activeObject.label}</p>{/if}
-      <NoteControls {session} {surface} {readings} objectId={activeObject.id} marks={!isAV && activeNotes.length > 0} />
+      <div class="on">
+        {#if multiObject}<p class="item" dir="auto">{activeObject.label}</p>{/if}
+        {#if !isAV && activeNotes.length > 0}<MarksToggle {session} />{/if}
+      </div>
+      <NoteControls {session} {surface} {readings} {groups} objectId={activeObject.id} />
       {#if activeNotes.length === 0}<p class="none">No notes on this item.</p>{/if}
-      <NoteList {groups} {surface} {readings} {now} onnotehover={(id) => (session.hoverNote = id)} />
+      <NoteList {groups} {surface} {readings} pins={!isAV} {now} onnotehover={(id) => (session.hoverNote = id)} />
     {/if}
     <section class="facts-row">
       <!-- Outside the fold: a credit is a IIIF requiredStatement, which must be displayed. -->
@@ -525,6 +529,11 @@
   }
   .choice button:hover { color: var(--ink-paper-primary); }
   .choice button[aria-pressed="true"] { border-bottom-color: var(--accent); color: var(--ink-paper-primary); font-weight: 600; }
+  /* The system's colours make a transparent line visible, so every one would look chosen. */
+  @media (forced-colors: active) {
+    .choice button:not([aria-pressed="true"]) { border-bottom-color: Canvas; }
+    .sections li:not(.active) { border-left-color: Canvas; }
+  }
 
   .sections { list-style: none; margin: 0; padding: 0; }
   .sections li { margin: 0 calc(-1 * var(--panel-inset)); padding: var(--space-4) var(--panel-inset); border-left: 3px solid transparent; }
@@ -534,7 +543,8 @@
   h2 button:hover { color: var(--accent-2-paper); }
   .number { font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); }
   .item { margin: 0 0 var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
-  .item.on { margin: var(--space-3) 0 var(--space-1); font-weight: 600; }
+  .on { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-1); }
+  .on .item { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .prose { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.65; }
   .none { margin: var(--space-3) 0; font-family: var(--font-body); color: var(--ink-paper-secondary); }
   .facts-row { padding-top: var(--space-4); border-top: 1px solid var(--border-paper); }

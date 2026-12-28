@@ -11,7 +11,7 @@ export function sessionFor(notes: Record<string, W3CAnnotation[]>, readings: Rea
     annotationsByObject: each((list) => list.filter((n) => !readingOf(n))),
     readingAnnotationsByObject: each((list) => Object.fromEntries(readings.map((r) => [r.id, list.filter((n) => readingOf(n) === r.id)]))),
   };
-  const session = createReadingSession({ slug: "x", data: () => data });
+  const session = createReadingSession({ data: () => data });
   session.activeReading = active;
   return session;
 }

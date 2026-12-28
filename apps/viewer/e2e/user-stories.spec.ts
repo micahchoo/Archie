@@ -57,7 +57,7 @@ test.describe("focused user-story baseline", () => {
     await goOffline(page);
     await page.goto("./#/voynich/o/no-such-object");
     await expect(page.locator("h1")).toContainText("The Whole Manuscript");
-    await expect(page.locator("button.arrival")).toContainText(/item isn’t in this exhibit/i);
+    await expect(page.locator(".notice")).toContainText(/item isn’t in this exhibit/i);
     await expect(page).toHaveURL(/#\/voynich$/);
   });
 

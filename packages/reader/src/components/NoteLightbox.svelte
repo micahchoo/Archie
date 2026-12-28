@@ -73,7 +73,7 @@
   {/if}
 
   {#if text}
-    <div class="lb-text prose-body"><ProseCites {text} /></div>
+    <div class="lb-text prose-body" dir="auto"><ProseCites {text} /></div>
   {/if}
 </div>
 

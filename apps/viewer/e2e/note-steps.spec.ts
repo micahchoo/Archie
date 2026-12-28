@@ -40,16 +40,12 @@ test("a change of reading stays at the open note's place, and does not close a g
   const card = page.locator(".reader .panel li.open");
   const steps = page.getByRole("navigation", { name: "Notes on this item" });
   const read = (name: RegExp) => page.getByRole("radio", { name }).click();
-  // A reading introduces itself the first time.
-  const enter = () => page.getByRole("button", { name: "Enter reading →", exact: true }).click();
   await page.getByRole("list", { name: "Notes on this item" }).getByRole("button", { name: "General words on the plate" }).click();
   await expect(card).toContainText("General words on the plate");
 
   await read(/^Power/);
-  await enter();
   await expect(card).toContainText("Power words on the plate");
   await read(/^Studio/);
-  await enter();
   await expect(card).toContainText("Drag plates");
   await read(/^General notes/);
   await expect(card).toContainText("General words on the plate");
@@ -74,11 +70,39 @@ test("a change of reading stays at the open note's place, and does not close a g
   await expect(card).toHaveCount(0);
 });
 
+test("one press compares two readings: both texts about one place, one under the other", async ({ page }) => {
+  await withNotesOnOnePlace(page);
+  await openPainted(page, "screenshots/o/o3");
+  const compare = page.locator(".compare");
+  await expect(compare).toHaveText("Compare two readings");
+  await compare.click();
+  const open = page.locator(".panel li.open");
+  await expect(open).toHaveCount(2);
+  await expect(open.nth(0)).toContainText("Drag plates");
+  await expect(open.nth(1)).toContainText("Power words on the plate");
+  for (const n of [0, 1]) await expect(open.nth(n).locator(".note-body")).toBeInViewport();
+  await expect(page.getByLabel("First reading")).toHaveValue("studio");
+  await expect(page.getByLabel("Second reading")).toHaveValue("power");
+
+  // The next place is not the other note of this one.
+  await page.getByRole("navigation", { name: "Notes on this item" }).getByRole("button", { name: /^Next note: / }).click();
+  await expect(open).toHaveCount(1);
+  await expect(compare).toHaveText("Stop comparing");
+  await compare.click();
+  await expect(page.getByRole("radio", { checked: true })).toHaveText(/^Studio/);
+
+  // Back leaves nothing of it over the page of the items.
+  await compare.click();
+  await expect(open).toHaveCount(2);
+  await page.goto("./#/screenshots/items");
+  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("Next stays under the pointer while the notes differ in length", async ({ page }) => {
   await goOffline(page);
   await openPainted(page, "screenshots/o/o4");
   await page.getByRole("radio").nth(1).click();
-  await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
   await page.locator(".note-row").first().click();
   const next = page.locator(".notes-head .cn-step").last();
   const position = page.locator(".notes-head .cn-pos");

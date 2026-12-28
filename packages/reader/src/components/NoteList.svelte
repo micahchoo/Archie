@@ -1,8 +1,8 @@
 <script lang="ts">
   // The notes of one item, for a picture, a recording and a narrative. A note opens in its own row, at full length,
   // so its words never take height from the picture.
-  import { formatClock, mediaFragmentOfAnnotation, stripMarkdown, type Reading, type W3CAnnotation } from "@render/core";
-  import type { NoteGroup } from "../note-list.js";
+  import { formatClock, mediaFragmentOfAnnotation, readingIdOf, stripMarkdown, type Reading, type W3CAnnotation } from "@render/core";
+  import { hasNumber, opensTogether, type NoteGroup } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import { bringIntoPane } from "../lib/bring-into-pane.js";
   import { focusedIn } from "../lib/focus.js";
@@ -11,10 +11,12 @@
   import NoteMark from "./NoteMark.svelte";
   import OpenNote from "./OpenNote.svelte";
 
-  let { groups, surface, readings, now = null, onnotehover }: {
+  let { groups, surface, readings, pins = false, now = null, onnotehover }: {
     groups: NoteGroup[];
     surface: NoteSurface;
     readings: Reading[];
+    /** The picture has a mark for each note, with its number. A recording has none. */
+    pins?: boolean;
     /** The note that the recording is at. */
     now?: string | null;
     /** A row gained the pointer or the focus, so the host can show its mark. Null: it left. */
@@ -23,14 +25,17 @@
 
   const uid = $props.id();
   const total = $derived(groups.reduce((n, g) => n + g.notes.length, 0));
+  /** The open note, with the one that it is compared with. */
+  const opened = $derived(opensTogether(groups).find((notes) => notes.some((n) => n.id === surface.selected)) ?? []);
+  const nameOf = (note: W3CAnnotation) => readings.find((r) => r.id === readingIdOf(note))?.name ?? "";
   const rows: Record<string, HTMLElement | null> = $state({});
   // For a screen reader: Previous, Next and a change of reading replace the note while the focus stays on the control.
   let said = $state("");
   $effect(() => {
-    const row = surface.selected !== null && rows[surface.selected];
+    const row = opened[0] && rows[opened[0].id]; // the first of two: the second follows it
     if (!row) { said = ""; return; }
     bringIntoPane(row);
-    said = focusedIn(row)?.closest(".open-note") ? "" : stripMarkdown(surface.noteParts.text);
+    said = focusedIn(row)?.closest(".open-note") ? "" : opened.map((n) => `${opened.length > 1 ? `${nameOf(n)}: ` : ""}${stripMarkdown(surface.wordsOf(n).text)}`).join(" ");
   });
   const timeOf = (note: W3CAnnotation) => {
     const time = mediaFragmentOfAnnotation(note).time;
@@ -40,23 +45,24 @@
 
 <p class="said" aria-live="polite">{said}</p>
 {#each groups as group (group.key)}
-  {#if group.name}<h3 id="{uid}-{group.key}">{group.name}</h3>{/if}
+  {#if group.name}<h3 id="{uid}-{group.key}" dir="auto">{group.name}</h3>{/if}
   <ul class="notes-list" aria-label={group.name ? undefined : "Notes on this item"} aria-labelledby={group.name ? `${uid}-${group.key}` : undefined}>
     {#each group.notes as note, i (note.id)}
-      {@const open = note.id === surface.selected}
+      {@const open = opened.includes(note)}
+      {@const who = group.pairs ? nameOf(note) : ""}
       {@const time = timeOf(note)}
-      <li class:open class:now={note.id === now} bind:this={rows[note.id]} onmouseenter={() => onnotehover?.(note.id)} onmouseleave={() => onnotehover?.(null)}>
+      <li class:open class:pair={group.pairs} class:now={note.id === now} bind:this={rows[note.id]} onmouseenter={() => onnotehover?.(note.id)} onmouseleave={() => onnotehover?.(null)}>
         <button type="button" class="note-row" aria-expanded={open} aria-current={open ? "true" : undefined}
           onclick={() => (open ? surface.close() : surface.open(note.id))}
           onfocus={() => onnotehover?.(note.id)} onblur={() => onnotehover?.(null)}>
-          <NoteMark look={noteLook(note, readings)} text={String(group.start + i + 1)} />
+          <NoteMark look={noteLook(note, readings)} text={pins && hasNumber(note, total) ? String(group.start + i + 1) : ""} />
           {#if open}
-            <span class="place">{navPosition(group.start + i, total, "note")}{#if time}{" · "}{time}{/if}</span><span class="shut">Close</span>
+            <span class="place" dir={who ? "auto" : undefined}>{who || navPosition(group.start + i, total, "note")}{#if time}{" · "}{time}{/if}</span><span class="shut">Close</span>
           {:else}
-            <span class="words">{#if time}<span class="time">{time}</span>{" "}{/if}{stripMarkdown(surface.textOf(note)) || "A note without text"}</span>
+            <span class="words" dir="auto">{#if who}<span class="time">{who}</span>{" "}{/if}{#if time}<span class="time">{time}</span>{" "}{/if}{stripMarkdown(surface.textOf(note)) || "A note without text"}</span>
           {/if}
         </button>
-        {#if open}<OpenNote {surface} />{/if}
+        {#if open}<OpenNote {note} {surface} name={who ? `${who} · ${surface.eyebrow}` : surface.eyebrow} />{/if}
       </li>
     {/each}
   </ul>
@@ -68,6 +74,8 @@
   h3 { margin: var(--space-4) 0 var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary); overflow-wrap: anywhere; }
   li { border-bottom: 1px solid var(--border-paper); scroll-margin-top: var(--panel-head, 0px); }
   li.open { background: var(--surface-paper-hover); }
+  /* The two of a pair are one block. */
+  li.pair:nth-child(odd) { border-bottom-color: transparent; }
   .note-row {
     display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; box-sizing: border-box; padding: var(--space-2);
     border: none; background: none; cursor: pointer; text-align: left;

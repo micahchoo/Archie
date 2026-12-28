@@ -5,7 +5,6 @@
   // One exhibit: its pages, and the item that is open. It loads the published form, keeps the address, and says what
   // Cite and Search are about. The bar above it is ViewerShell's, which reads `bar`.
   import { flushSync, onMount } from "svelte";
-  import { fade } from "svelte/transition";
   import {
     resolveLayout, selectorOf, asExhibitId,
     logicalIdOf, citationFor, encodeContentState,
@@ -32,9 +31,9 @@
   const MediaPlayerLazy = lazyComponent(() => import("./MediaPlayer.svelte"));
   const SearchOverlayLazy = lazyComponent(() => import("./SearchOverlay.svelte"));
   const CitePanelLazy = lazyComponent(() => import("./CitePanel.svelte"));
-  const ReadingWallTextLazy = lazyComponent(() => import("./ReadingWallText.svelte"));
   import { foundItems, stepObjectId } from "../exhibit-nav.js";
   import { exhibitPlace, type GridPlace } from "../exhibit-place.js";
+  import Notice from "./Notice.svelte";
   import Status from "@render/svelte/Status.svelte";
   import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
 
@@ -80,25 +79,18 @@
   let locusSection = $state<string | null>(null);
   let locusRegion = $state<string | null>(null);
   let locusTime = $state<string | null>(null);
-  let chromeVisible = $state(false); // cold-arrival chrome (§124), fades after a few seconds
-  let linkMissing = $state(false); // the deep-linked note resolved to no owner (tombstoned cite) — be honest (#8)
-  // Object-announce (4.4): an #/<slug>/o/<id> deep-link whose object isn't in the exhibit used to degrade
-  // to the overview SILENTLY. Surface the honest "couldn't find that" chrome, exactly like the note path.
-  let objectMissing = $state(false);
-  // Section landing (4.6): a #/<slug>/s/<id> cite resolves to a spine index here (floored to range); a
-  // miss raises the arrival chrome honestly. null = no section cite / unresolved.
+  /** What a link led to and is not here. Said above the exhibit until the visitor puts it away or goes on. "Not in this
+   *  exhibit" and not "deleted": a miss is also a typo, or a link to another library (V5). */
+  let missing = $state<"note" | "item" | "section" | null>(null);
+  // Section landing (4.6): a #/<slug>/s/<id> cite resolves to a spine index here (floored to range).
+  // null = no section cite / unresolved.
   let arrivedSection = $state<number | null>(null);
-  let sectionMissing = $state(false);
+  let arriving = $state(false); // the open item took the place of the page with the control that opened it
 
   // The reading session (reading-session.svelte.ts) owns all Reading state; the address/locus coupling and
   // the navigation state stay here. `data` is read through a closure so the session's derivations
-  // track the exhibit filling in on mount. The wall-text threshold machine is the session's own:
-  // raised on first entry per visit via the legend radios; NEVER by the A0 note-arrival seam (the
-  // note is the destination — `arriveAtNote` assigns `activeReading` directly, bypassing
-  // `openReading`, by design).
-  // svelte-ignore state_referenced_locally -- initial-capture is the contract: `slug` is fixed for a
-  // mounted exhibit (the shell re-keys ExhibitView per route); it only scopes the wall-text seen key.
-  const reading = createReadingSession({ slug: thisReader.exhibitKey(slug), data: () => data });
+  // track the exhibit filling in on mount.
+  const reading = createReadingSession({ data: () => data });
   // Finder overlay (Q-3/Q-4): the ONE mode-independent discovery surface, mounted here so it works in
   // grid AND narrative exhibits. `finderTag` pre-scopes it as a facet when a tag chip opened it; null =
   // opened cold from the chrome affordance / accelerator. The overlay is a PURE finder — selecting a
@@ -139,31 +131,24 @@
           itemId = objectId;
         } else {
           // Object-announce (4.4): the cited object isn't in the exhibit — degrade to the overview, but
-          // SAY SO (the note path's honest "couldn't find that" chrome), never silently.
-          objectMissing = true;
-          announceMiss();
+          // SAY SO, never silently.
+          announceMiss("item");
         }
       }
 
       // Section-cite arrival (#/<slug>/s/<id>, ADR-0021 / 4.6): floor an out-of-range target to the
-      // nearest valid section; an unknown id raises the chrome honestly. Only meaningful for a spine.
+      // nearest valid section; an unknown id is said. Only meaningful for a spine.
       if (sectionId && secs.length) {
         const idx = resolveSectionIndex(sectionId, secs);
         if (idx !== null) arrivedSection = idx;
-        else {
-          sectionMissing = true;
-          announceMiss();
-        }
+        else announceMiss("section");
       }
       status = "ready";
 
       // deep-link arrival (§82/§124): the shell parses #/<slug>/a/<id> and passes the note id here. Same
       // path the search overlay (Q-4) and keyboard index activation (Q-5) take — see arriveAtNote.
       // The xywh sub-region (4.2) rides along so the camera fits the cited region, not the note's bounds.
-      if (noteId && arriveAtNote(noteId, xywh)) {
-        chromeVisible = true;
-        setTimeout(() => (chromeVisible = false), 6000);
-      }
+      if (noteId) arriveAtNote(noteId, xywh);
     } catch {
       // Slug-level degrade-upward (4.3): a load failure (most commonly a slug absent from the library →
       // readExhibitTree 404) hands UP to the shell, which falls back to the Gallery / single exhibit,
@@ -187,10 +172,9 @@
   }
 
   /** V4 — announce a missed cite target and drop its dead id from the address. */
-  function announceMiss() {
-    chromeVisible = true;
+  function announceMiss(what: NonNullable<typeof missing>) {
+    missing = what;
     normalizeAddressToExhibit();
-    setTimeout(() => (chromeVisible = false), 8000);
   }
 
   /**
@@ -233,10 +217,7 @@
   });
 
   $effect(() => {
-    // Don't fight the honest-degrade writers: while the arrival chrome is explaining that a cited
-    // target was missing, `normalizeAddressToExhibit` owns the bar. Re-asserting a locus here would
-    // race it and could restore the dead address the reader was just rescued from (V4).
-    if (locus === null || linkMissing || objectMissing) return;
+    if (locus === null) return;
     const { hash, state } = host.read();
     if (hash !== locus) host.replace({ hash: locus, state });
   });
@@ -301,13 +282,12 @@
   // (active reading · selected object · arrived note). Called from onMount for a deep link AND exposed for
   // imperative use — the search overlay (Q-4) and keyboard index (Q-5) jump to a note by calling this, so
   // every "go to this note" path lands identically. No-ops before load (no data).
-  // Returns whether the note was found: only onMount then says "You followed a link", because a reader
-  // who chose the note in the finder did not. A missing note is announced here, for every caller.
+  // A missing note is announced here, for every caller. A note that is found says it itself: it is open.
   // `region` belongs to the link that carried it, so every other jump clears it: a region left from an
   // earlier link would frame, and be cited as part of, a note it does not describe.
   const inNarrative = (id: string) => page === "narrative" && !itemId && !!sections?.some((s) => s.objectId === id);
-  function arriveAtNote(targetNote: string, region: string | null = null): boolean {
-    if (!data || !layout) return false;
+  function arriveAtNote(targetNote: string, region: string | null = null): void {
+    if (!data || !layout) return;
     arrivedRegion = region;
     arrivedSection = null;
     const arrival = locate(targetNote, data, layout.objects);
@@ -321,16 +301,12 @@
       // against `annotation.id`. Passing the URL segment on was the second half of V100.
       if (arrivedNote === arrival.noteId) { arrivedNote = null; flushSync(); } // found again after it was closed
       arrivedNote = arrival.noteId; // → Reader/NarrativeReader initialSelected → fitBounds
-      linkMissing = false;
-      chromeVisible = false; // a notice still up is about an earlier arrival
+      missing = null; // a notice still up is about an earlier arrival
     } else {
       // The cited note is gone — notes are append-only/tombstoned (ADR-0003), so old citation links
-      // outlive their targets. Don't strand a link-follower silently (#8): still raise the arrival
-      // chrome, honestly, and land them on the exhibit instead of somewhere generic with no word.
-      linkMissing = true;
-      announceMiss();
+      // outlive their targets. Don't strand a link-follower silently (#8).
+      announceMiss("note");
     }
-    return !!arrival;
   }
 
   /** Go to a note that the visitor found. Where its item opens, Back returns from it. */
@@ -419,7 +395,7 @@
   /** Nothing of an earlier note, or of a link that missed, belongs to the place the reader goes to now. */
   function forgetArrival() {
     arrivedNote = arrivedRegion = locusNote = null;
-    linkMissing = objectMissing = chromeVisible = false;
+    missing = null;
   }
 
   /** Before an item opens from the grid or from the narrative: browser Back comes back here. */
@@ -428,6 +404,7 @@
     walkQuery = showingGrid ? itemQuery : "";
     if (showingGrid) keepGrid({ query: itemQuery, ...(opened ? { opened } : {}) });
     addItemEntry(showingGrid ? itemQuery : null);
+    arriving = true;
   }
   function openItem(id: string, top?: number) {
     if (!itemId) leaveForItem(top === undefined ? undefined : { id, top });
@@ -476,6 +453,7 @@
       forgetArrival();
       walkQuery = itemFrom() ?? "";
       held = undefined;
+      arriving = true;
       itemId = next.objectId;
       return true;
     }
@@ -529,26 +507,13 @@
     else if (showColumn && !stripWaits) stripWidth = stripWidthFor(240);
   });
 
-  // The one honest arrival line — note/object/section misses each say what wasn't found and where we
-  // landed instead (4.4 / 4.6 surface the same honest chrome the note path (#8) established).
-  const arrivalMessage = $derived(
-    linkMissing
-      // V5: was "That note isn’t here anymore", which asserts a DELETION the system cannot know. A miss is
-      // equally consistent with a typo, a link to a different library, or a note that never existed. The
-      // object and section rungs below already word the same failure class accurately; match them.
-      ? "That note isn’t in this exhibit — showing the exhibit instead"
-      : objectMissing
-        ? "That item isn’t in this exhibit — showing the exhibit instead"
-        : sectionMissing
-          ? "That section isn’t in this exhibit — showing the exhibit instead"
-          : "You followed a link to this note",
-  );
-
   let hiddenPanel = $state.raw<HiddenPanel | null>(null);
   let zoom = $state(1);
 
   /** For the bar above the exhibit. Each part is read when the bar draws it. */
   export const bar = {
+    /** The open item, for the name of the browser's tab. An exhibit of one item is that item. */
+    get place() { return single ? undefined : item?.label; },
     get ready() { return !!data; },
     /** Out of the open item. */
     get up() { return itemId && !single ? leaveItem : undefined; },
@@ -592,9 +557,10 @@
     <Status strip error text="Some notes couldn’t be loaded. The others are here." action={reload} />
   {/if}
   <!-- A panel over the exhibit is missing, not the exhibit: name it and leave the reading alone. -->
-  {#each [[SearchOverlayLazy, "The note search"], [CitePanelLazy, "The citation panel"], [ReadingWallTextLazy, "The text about this reading"]] as const as [panel, name] (name)}
+  {#each [[SearchOverlayLazy, "The note search"], [CitePanelLazy, "The share panel"]] as const as [panel, name] (name)}
     {#if panel.failed}<Status strip error text={`${name} couldn’t be loaded.`} action={reload} />{/if}
   {/each}
+  {#if missing}<Notice text={`That ${missing} isn’t in this exhibit, so here is the exhibit.`} ondismiss={() => (missing = null)} />{/if}
   {#if item}
     <div class="item-screen">
       {#if showColumn}
@@ -605,7 +571,7 @@
         {#key item.id}
           {#if MediaPlayerLazy.current}
             <MediaPlayerLazy.current {slug} object={item} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
-              rights={objectRightsOf(item.id)} {exhibitRights} items={steps} initialSelected={arrivedNote} initialSeek={t}
+              rights={objectRightsOf(item.id)} {exhibitRights} items={steps} {arriving} initialSelected={arrivedNote} initialSeek={t}
               onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }}
               onup={single ? undefined : leaveItem} onopenfinder={openFinder} onhidden={(panel) => (hiddenPanel = panel)} />
           {:else}{@render waitFor(MediaPlayerLazy)}
@@ -613,7 +579,7 @@
         {/key}
       {:else if ReaderLazy.current}
         <ReaderLazy.current {slug} object={item} canvasId={canvasIdOf(item.id)} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
-          rights={objectRightsOf(item.id)} {exhibitRights} items={steps} initialSelected={arrivedNote} initialRegion={arrivedRegion}
+          rights={objectRightsOf(item.id)} {exhibitRights} items={steps} {arriving} initialSelected={arrivedNote} initialRegion={arrivedRegion}
           onlocus={(l) => { locusNote = l.noteId; locusRegion = l.xywh; locusTime = null; }} onsettled={stripWaits ? drawStrip : undefined}
           onup={single ? undefined : leaveItem} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
       {:else}{@render waitFor(ReaderLazy)}
@@ -642,11 +608,6 @@
     />
   {/if}
 
-  <!-- The reading's wall text — its full voice at the threshold (single-scrim: opens only from the
-       legend's chrome, never from inside another scrimmed surface). Dismissal IS entry. -->
-  {#if reading.wallReading && ReadingWallTextLazy.current}
-    <ReadingWallTextLazy.current reading={reading.wallReading} noteCount={reading.wallStats.notes} sourceCount={reading.wallStats.sources} onclose={reading.dismissWallText} />
-  {/if}
   {#if citeOpen && CitePanelLazy.current}
     <CitePanelLazy.current
       label={citeData.label}
@@ -671,41 +632,13 @@
       />
     {/if}
   {/if}
-
-  <!-- Cold-arrival chrome (§124): orient a link-follower, then fade. Transparent, no gate. -->
-  {#if chromeVisible}
-    <button class="arrival" transition:fade={{ duration: 400 }} onclick={() => (chromeVisible = false)}>
-      <span class="seal" aria-hidden="true">{linkMissing || objectMissing || sectionMissing ? "⚐" : "↪"}</span>
-      <span class="msg">{arrivalMessage}</span>
-      <span class="dismiss">Dismiss</span>
-    </button>
-  {/if}
 {/if}
 </div>
 
 <style>
   .exhibit { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .exhibit > :global(*) { flex: 1 1 auto; min-height: 0; }
-  .exhibit > :global(.status.strip) { flex: none; }
+  .exhibit > :global(:is(.status.strip, .notice)) { flex: none; }
   .item-screen { display: flex; }
   .item-screen > :global(:is(.reader, .player)) { flex: 1; min-width: 0; height: auto; }
-
-  /* Cold-arrival chrome — a soft warm-paper toast; understated, fades, not a gate. */
-  .arrival {
-    position: fixed; z-index: 30; top: var(--space-3); left: 50%; transform: translateX(-50%);
-    display: flex; align-items: center; gap: var(--space-3); cursor: pointer;
-    padding: var(--space-3) var(--space-4);
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
-    border: none;
-    border-left: 3px solid var(--accent-2);
-    border-radius: var(--radius-md);
-    font-family: var(--font-body), sans-serif; font-size: 0.8125rem;
-    letter-spacing: 0; text-transform: none;
-  }
-  .arrival .seal { color: var(--accent-2); font-size: 1rem; }
-  .arrival .dismiss {
-    font-family: var(--font-ui), monospace; font-size: 0.65rem; font-weight: 500;
-    letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-canvas-muted);
-  }
-  .arrival:hover .dismiss { color: var(--accent-2); }
 </style>

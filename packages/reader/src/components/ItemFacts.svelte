@@ -16,7 +16,7 @@
 </script>
 
 <section class="item-facts">
-  {#if summary}<p class="summary">{summary}</p>{/if}
+  {#if summary}<p class="summary" dir="auto">{summary}</p>{/if}
   <!-- Outside the fold: a credit is a IIIF requiredStatement, which must be displayed. -->
   <p class="credit-row"><Credit {rights} {exhibitRights} objectLevelLabel={`This ${what}`} tone="paper" /></p>
   <Facts heading={own.length > 0 ? `About this ${what}` : "About this exhibit"} groups={[{ name: `This ${what}`, rows: own }, { name: "Exhibit", rows: metadataRows(exhibitRights) }]} bind:open />

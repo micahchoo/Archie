@@ -27,12 +27,11 @@ test.describe("a cited note resolves from its address (V100)", () => {
     await goOffline(page);
     await page.goto(`./#/screenshots/a/${note.ulid}`);
 
-    await expect(page.locator("button.arrival")).toContainText("You followed a link to this note"); // first: it fades after 6 s
-
     // The note card carries the cited note's OWN body — not merely "a note is open". Asserting that
     // some card appeared would pass against a resolver that landed on the first note of the exhibit,
     // which is exactly the plausible-looking wrong answer this bug produced.
     await expect(page.locator(".open-note")).toContainText(note.text.slice(0, 40), { timeout: 20000 });
+    await expect(page.locator(".notice")).toHaveCount(0); // the open note says it
   });
 
   test("an unknown or malformed note id degrades honestly instead of throwing (ADR-0003)", async ({ page }) => {
@@ -41,15 +40,15 @@ test.describe("a cited note resolves from its address (V100)", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await goOffline(page);
-    const notice = page.locator("button.arrival");
+    const notice = page.locator(".notice");
     // A well-formed ULID with no such note, then an id that is no ULID at all.
     for (const id of ["01ZZZZZZZZZZZZZZZZZZZZZZZZ", "not-a-real-id"]) {
       await page.goto(`./#/screenshots/a/${id}`);
-      await expect(notice).toContainText(/note isn’t in this exhibit/i); // first: it fades after 8 s
+      await expect(notice).toContainText(/note isn’t in this exhibit/i);
       await expect(page.locator(".sections li")).toHaveCount(21);
       await expect(page.locator("h1, h2").first()).toBeVisible({ timeout: 20000 });
       // Dismissed, so the next address has to raise its own.
-      await notice.click();
+      await notice.getByRole("button", { name: "Dismiss" }).click();
       await expect(notice).toHaveCount(0);
     }
     expect(errors, `uncaught: ${errors.join(" | ")}`).toHaveLength(0);

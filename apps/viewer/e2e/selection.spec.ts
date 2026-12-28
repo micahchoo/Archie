@@ -150,9 +150,6 @@ test.describe("one click in the note list opens the note", () => {
     await open(page);
     await page.getByRole("button", { name: /^Notes \d/ }).or(page.locator(".reader .notes-head")).first().click(); // in the narrative, the notes are behind their own button
     await page.getByRole("radio", { name: /Studio/ }).click();
-    await expect(page.locator(".wall-scrim")).toBeVisible(); // a reading introduces itself the first time
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".wall-scrim")).toHaveCount(0);
   }
 
   test("in the narrative", async ({ page }) => {

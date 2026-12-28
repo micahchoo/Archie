@@ -42,6 +42,9 @@
   const STEP = 24; // keyboard nudge, px
 
   let el = $state<HTMLElement | null>(null);
+  /** The width that the panel has without an override, for a screen reader. */
+  let resting = $state(0);
+  const now = $derived(Math.round(Math.min(max, Math.max(min, width ?? resting))));
   let dragging = $state(false);
   let startX = 0;
   let startWidth = 0;
@@ -53,6 +56,8 @@
     const panel = (side === "left" ? el?.previousElementSibling : el?.nextElementSibling) as HTMLElement | null;
     return panel ? panel.getBoundingClientRect().width : (width ?? min);
   }
+
+  $effect(() => { if (width === null && !collapsed) resting = measurePanel(); });
 
   function down(e: PointerEvent) {
     if (collapsed) return; // collapsed ⇒ the handle only expands (the button), no drag
@@ -102,15 +107,13 @@
      Svelte's a11y linter is conservative about role=separator; these two are intentional. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div bind:this={el} class="resize-divider" class:dragging class:collapsed>
 <div
-  bind:this={el}
-  class="resize-divider"
-  class:dragging
-  class:collapsed
+  class="handle"
   role="separator"
   aria-orientation="vertical"
   aria-label={`Resize ${label}`}
-  aria-valuenow={width ?? undefined}
+  aria-valuenow={now}
   aria-valuemin={min}
   aria-valuemax={max}
   tabindex="0"
@@ -122,6 +125,8 @@
   onkeydown={key}
 >
   <span class="grip" aria-hidden="true"></span>
+</div>
+  <!-- Beside the separator and not in it: a control inside another one is lost to a screen reader. -->
   {#if collapsible}
     <button
       type="button"
@@ -129,7 +134,6 @@
       aria-pressed={collapsed}
       aria-label={collapsed ? `Show ${label}` : `Hide ${label}`}
       title={collapsed ? `Show ${label}` : `Hide ${label} — image-first`}
-      onpointerdown={(e) => e.stopPropagation()}
       onclick={toggleCollapse}
     >{chevron}</button>
   {/if}
@@ -144,20 +148,19 @@
        SC 2.5.8 floor only where the pointer is a finger (Archie-cf4a). The rule lives here rather
        than in the app's global sheet because Svelte's scoped hash class outranks a bare
        `.resize-divider` selector, so a global version silently lost. */
-    cursor: col-resize; touch-action: none; user-select: none;
-    display: flex; align-items: center; justify-content: center;
-    background: transparent;
+    user-select: none; background: transparent;
   }
-  .resize-divider:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; border-radius: var(--radius-sm); }
+  .handle { display: flex; align-items: center; justify-content: center; height: 100%; cursor: col-resize; touch-action: none; }
+  .handle:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; border-radius: var(--radius-sm); }
   .grip {
     width: 2px; height: 28px; border-radius: 999px;
     background: var(--border-canvas-emphasis, var(--border-canvas));
     transition: background 160ms ease, height 160ms ease;
   }
   .resize-divider:hover .grip,
-  .resize-divider:focus-visible .grip { background: var(--accent-2); height: 44px; }
+  .handle:focus-visible .grip { background: var(--accent-2); height: 44px; }
   .resize-divider.dragging .grip { background: var(--accent); height: 100%; border-radius: 0; }
-  .resize-divider.collapsed { cursor: default; }
+  .resize-divider.collapsed .handle { cursor: default; }
   .resize-divider.collapsed .grip { opacity: 0; }
 
   /* Collapse chevron — a small quiet disc centred on the seam; always reachable so the panel can
