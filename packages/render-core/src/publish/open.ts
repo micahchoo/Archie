@@ -19,7 +19,6 @@
 // keeps the invariant "nothing downstream of the seam ever sees a legacy id in a live store" without
 // adding a second decode path here and without touching the Viewer.
 
-import { ZipFilesystem } from "../fs/zip.js";
 import type { Filesystem } from "../fs/seam.js";
 import { validateArchieMarker } from "./marker.js";
 
@@ -39,6 +38,16 @@ export function looksLikeZip(bytes: Uint8Array): boolean {
     (bytes[2] === 0x03 || bytes[2] === 0x05) &&
     (bytes[3] === 0x04 || bytes[3] === 0x06)
   );
+}
+
+/** The reader of zip files, fetched when a library file is opened: a published page never opens one by itself, so
+ *  its visitors do not wait for it. */
+async function zipReader(): Promise<typeof import("../fs/zip.js").ZipFilesystem> {
+  try {
+    return (await import("../fs/zip.js")).ZipFilesystem;
+  } catch (cause) {
+    throw new Error("The part of Archie that opens library files couldn’t be loaded. Check your connection, reload the page and try again.", { cause });
+  }
 }
 
 /**
@@ -65,7 +74,7 @@ export async function openArchieLibrary(
   const inHand = bytes instanceof Blob ? bytes.size : bytes.byteLength;
   if (inHand > maxBytes) throw new Error("That library is too large to open here.");
   const raw = bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes;
-  const fs = ZipFilesystem.fromZip(raw); // throws on a zip-bomb cap breach (zip.ts) — friendly message
+  const fs = (await zipReader()).fromZip(raw); // throws on a zip-bomb cap breach (zip.ts) — friendly message
   await validateArchieMarker(fs); // ADR-0020: reject a non-Archie / wrong-schema zip BEFORE reading it
   return fs;
 }

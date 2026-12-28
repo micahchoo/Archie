@@ -9,7 +9,7 @@ import {
   loadPortableExhibit, loadPortableGallery, readExhibitTree,
   // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
   // redefine here (ISSUES.md Issue 5).
-  FailedReadError, openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
+  openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
   migratingJsonSource, validateArchieMarker,
   // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
@@ -159,10 +159,10 @@ export function bootErrorMessage(mode: Exclude<ViewerMode, "portable">): string 
   }
 }
 
-/** The same words for a library that a page chose, from the error of opening it. A fetch that got no answer throws
- *  a TypeError, or a DOMException when it waited too long. */
+/** The same words for a library that a page chose, from the error of opening it, or from that error's cause. A fetch
+ *  that got no answer throws a TypeError, or a DOMException when it waited too long. */
 export function libraryFailure(e: unknown): string {
-  const cause = e instanceof FailedReadError ? e.cause : e;
+  const cause = e instanceof Error && e.cause !== undefined ? e.cause : e;
   return bootErrorMessage(cause instanceof TypeError || cause instanceof DOMException ? "offline" : "broken");
 }
 

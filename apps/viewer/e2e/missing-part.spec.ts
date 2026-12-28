@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { HALO, canvasInk, goOffline } from "./offline.js";
 
@@ -184,3 +185,14 @@ for (const [fault, answer] of [["does not answer", { status: 500 }], ["is damage
       await expect(page.locator("button.object").first()).toBeVisible();
       await expect(said).toHaveCount(0);
     });
+
+test("a library file whose opener cannot load says so", async ({ page }) => {
+  await goOffline(page);
+  const asked = await withoutPart(page, "zip");
+  await page.goto("./#/");
+  await expect(page.locator("a.card, .card a").first()).toBeVisible();
+  await page.getByRole("button", { name: "Open another library" }).click();
+  await page.locator('input[type="file"]').setInputFiles(fileURLToPath(new URL("../libraries/archie-library.archie.zip", import.meta.url)));
+  await expect(page.getByRole("alert")).toContainText("The part of Archie that opens library files couldn’t be loaded. Check your connection, reload the page and try again.");
+  expect(asked(), "the opener's script was never requested").toBeGreaterThan(0);
+});

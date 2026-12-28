@@ -268,6 +268,7 @@ describe("libraryFailure — why the library that a page chose does not open", (
     expect(libraryFailure(new FailedReadError("archie.json", new TypeError("Failed to fetch")))).toBe(bootErrorMessage("offline"));
     expect(libraryFailure(new FailedReadError("archie.json", new DOMException("timed out", "TimeoutError")))).toBe(bootErrorMessage("offline"));
     expect(libraryFailure(new TypeError("Failed to fetch"))).toBe(bootErrorMessage("offline"));
+    expect(libraryFailure(new Error("a part of Archie", { cause: new TypeError("Failed to fetch dynamically imported module") }))).toBe(bootErrorMessage("offline"));
   });
   it("says that the site is broken when it answered with something else than a library", () => {
     for (const e of [new SyntaxError("Unexpected token <"), new Error("no such file: exhibits.json"), new FailedReadError("exhibits.json", new Error("HTTP 500"), { status: 500 })])
