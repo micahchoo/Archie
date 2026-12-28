@@ -15,13 +15,14 @@
     "test": "vitest run",
     "check": "astro check",
     "precheck:svelte": "astro sync",
-    "check:svelte": "svelte-check --workspace . --fail-on-warnings",
+    "check:svelte": "svelte-check --workspace . --fail-on-warnings && pnpm --filter @render/reader run check:svelte",
     "pretypecheck": "astro sync",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "e2e": "playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
     "@render/core": "workspace:*",
+    "@render/reader": "workspace:*",
     "@render/svelte": "workspace:*",
     "fflate": "^0.8.2",
     "isomorphic-dompurify": "^3.18.0",

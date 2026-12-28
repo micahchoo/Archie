@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { exhibitPlace } from "./exhibit-place.js";
 import { memoryHost } from "./memory-host.js";
 
-const memory = (start = "#/a") => memoryHost(start, () => {});
+const memory = (start = "#/a") => memoryHost(start, () => {}, "https://archie.example/viewer/");
 
 describe("a reader in someone's page keeps its own places", () => {
   it("goes back to the place before, as it was left, and says so once", async () => {
@@ -39,8 +39,8 @@ describe("a reader in someone's page keeps its own places", () => {
     expect(moved).not.toHaveBeenCalled();
   });
 
-  it("gives a link that opens the place at Archie's own address", () => {
-    expect(memory("#/a/o/1?src=https%3A%2F%2Fx.org%2Flib").link()).toMatch(/^https:\/\/.+\/#\/a\/o\/1\?src=https%3A%2F%2Fx\.org%2Flib$/);
+  it("gives a link that opens the place at the address of the viewer it was given", () => {
+    expect(memory("#/a/o/1?src=https%3A%2F%2Fx.org%2Flib").link()).toBe("https://archie.example/viewer/#/a/o/1?src=https%3A%2F%2Fx.org%2Flib");
   });
 });
 

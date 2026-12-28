@@ -3,8 +3,11 @@
 // resolved to blob URLs, and that the open/close/isPortable state machine behaves.
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
-import { createOpenLibrary, modeFromProbe, bootErrorMessage, mergeGalleries } from "./published.js";
-import { BASE as CANONICAL_BASE } from "./published-base.js";
+import { createOpenLibrary, modeFromProbe, bootErrorMessage, mergeGalleries, type HomeLibrary } from "./published.js";
+
+/** What Archie's own site gives its reader; this browser has no Studio library. */
+const CANONICAL_BASE = "https://archie.example/viewer/published/";
+const HOME: HomeLibrary = { tree: "/published", base: CANONICAL_BASE, readLiveTree: async () => null };
 
 const BASE = "https://u.gh.io/lib/";
 const SLUG = "voynich";
@@ -34,7 +37,7 @@ const zipFile = async () => new Blob([(await buildArchiveBytes()).slice().buffer
 let {
   closePortableLibrary, isPortable, loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode,
   openLibraryFromFile, openLibraryFromSrc, publishedAssetUrl,
-} = createOpenLibrary();
+} = createOpenLibrary(HOME);
 const openZip = async () => openLibraryFromFile(await zipFile());
 
 afterEach(() => { closePortableLibrary(); vi.unstubAllGlobals(); });
@@ -43,13 +46,26 @@ beforeEach(() => {
   ({
     closePortableLibrary, isPortable, loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode,
     openLibraryFromFile, openLibraryFromSrc, publishedAssetUrl,
-  } = createOpenLibrary());
+  } = createOpenLibrary(HOME));
+});
+
+describe("a reader in someone else's page", () => {
+  it("has no library, and looks for none", async () => {
+    const asked = vi.fn();
+    vi.stubGlobal("fetch", asked);
+    const { loadGallery, probeViewerMode, initLiveSource, hasLiveSource } = createOpenLibrary();
+    await expect(loadGallery()).rejects.toThrow("No library is open.");
+    expect(await probeViewerMode()).toBe("portable");
+    expect(await initLiveSource()).toBe(false);
+    expect(hasLiveSource).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+  });
 });
 
 describe("two open libraries", () => {
   it("opening, reading and closing one leaves the other as it was", async () => {
-    const one = createOpenLibrary();
-    const other = createOpenLibrary();
+    const one = createOpenLibrary(HOME);
+    const other = createOpenLibrary(HOME);
     await one.openLibraryFromFile(await zipFile());
     await other.openLibraryFromFile(await zipFile());
     const mine = (await one.loadPublishedExhibit(SLUG)).objects[0]!.source;
@@ -307,7 +323,13 @@ describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
 
   // "" = a library that was never deployed from Studio: its tree has relative refs.
   const REMOTE = "https://collections.library.yale.edu/iiif/2/1006076";
-  it.each([CANONICAL_BASE, ""])("reads an exhibit's image, thumbnail and tile directory from the serving tree, when it was published for %j", async (baseUrl) => {
+  it.each([
+    ["Archie's own site", HOME, CANONICAL_BASE],
+    ["Archie's own site", HOME, ""],
+    ["someone's page", undefined, "https://first-host.example/lib/"],
+    ["someone's page", undefined, ""],
+  ])("on %s, reads an exhibit's image, thumbnail and tile directory from the serving tree (%#)", async (_page, home, baseUrl) => {
+    const { openLibraryFromSrc, loadPublishedExhibit } = createOpenLibrary(home);
     const fs = new MemoryFilesystem();
     const imported: Library = {
       id: asLibraryId("L"), title: "Lib",

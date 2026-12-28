@@ -2,7 +2,7 @@
 paths:
   - "packages/render-core/src/publish/open.ts"
   - "packages/archie-viewer/src/load.ts"
-  - "apps/viewer/src/published.ts"
+  - "packages/reader/src/published.ts"
   - "apps/studio/src/ingest-flows.ts"
 tags: [security, canonicalization, zip, untrusted-input]
 priority: high
@@ -14,7 +14,7 @@ source: hand-written
 `packages/render-core/src/publish/open.ts` (`openArchieLibrary`, `openArchieLibraryFromUrl`,
 `fetchArchieLibraryBytes`, `looksLikeZip`, `SRC_MAX_BYTES`) is the **only** place `ZipFilesystem.fromZip`
 and `validateArchieMarker` are composed. Every consumer that opens an untrusted `.archie.zip` —
-`packages/archie-viewer/src/load.ts`, `apps/viewer/src/published.ts`, `apps/studio/src/ingest-flows.ts`
+`packages/archie-viewer/src/load.ts`, `packages/reader/src/published.ts`, `apps/studio/src/ingest-flows.ts`
 — imports this module instead of re-implementing the decode-then-validate sequence.
 
 **Why:** this is the trust boundary for hostile input (ISSUES.md Issue 5, `docs/state/CANON.md`). Before
@@ -41,7 +41,7 @@ skipped the others.
   a new hand-rolled copy elsewhere; if a new caller needs the same swallow-then-sniff shape, extract it
   into `open.ts` instead of copying `load.ts`'s version.
 - `packages/archie-viewer/src/load.ts`'s `openLibraryFromTree` (the published-tree-over-HTTP marker check)
-  and `apps/viewer/src/published.ts`'s hosted-tree reading (`loadGallery`/`httpSource`) compose the seam's
+  and `packages/reader/src/published.ts`'s hosted-tree reading (`loadGallery`/`httpSource`) compose the seam's
   own HTTP half now — `HttpFilesystem` (`fs/http.ts`) behind `httpJsonSource`/`fsJsonSource` in core
   (Phase 1 Wave 2 of the 08-07 deepening, `8341381`; the "would require a new HTTP backend" follow-up
   is done). Don't treat their existence as license to add a *third* shape for the zip-open case.

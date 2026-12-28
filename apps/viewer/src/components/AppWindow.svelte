@@ -3,8 +3,9 @@
   // this page needs is here, so that ViewerShell can stand in any page.
   import { onMount } from "svelte";
   import { rememberOwnLibrary } from "../own-library.js";
-  import { hashHost } from "../reader-host.js";
-  import ViewerShell from "./ViewerShell.svelte";
+  import { hashHost } from "../hash-host.js";
+  import { HOME } from "../home-library.js";
+  import ViewerShell from "@render/reader/ViewerShell.svelte";
 
   // Origin-drift observability (ADR-0013): canonical builds bake the expected origin
   // (PUBLIC_CANONICAL_ORIGIN, set only by build-gh-pages.sh); if this build serves from anywhere
@@ -25,7 +26,7 @@
   const onready = () => { window.dispatchEvent(new Event("archie:viewer-ready")); };
 </script>
 
-<div class="window"><ViewerShell host={hashHost()} {onready} onownlibrary={rememberOwnLibrary} {siteAddressMismatch} /></div>
+<div class="window"><ViewerShell host={hashHost()} home={HOME} {onready} onownlibrary={rememberOwnLibrary} {siteAddressMismatch} /></div>
 
 <style>
   .window { height: 100dvh; }

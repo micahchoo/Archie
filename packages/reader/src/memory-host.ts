@@ -1,4 +1,3 @@
-import { VIEWER_BASE } from "./published-base.js";
 import type { Place, ReaderHost } from "./reader-host.js";
 
 /**
@@ -6,9 +5,10 @@ import type { Place, ReaderHost } from "./reader-host.js";
  * the page's. The browser's Back button leaves such a page, so the way back is the reader's own controls.
  *
  * `start` is the first address, with `?src=` for a library of its own. `restart` mounts the reader again on
- * this same host.
+ * this same host. The page cannot open a place from its own address, so `viewer` is that of a page that can: the
+ * place's hash comes after it.
  */
-export function memoryHost(start: string, restart: () => void): ReaderHost {
+export function memoryHost(start: string, restart: () => void, viewer: string): ReaderHost {
   const places: Place[] = [{ hash: start, state: null }];
   const listeners = new Set<() => void>();
   return {
@@ -26,8 +26,7 @@ export function memoryHost(start: string, restart: () => void): ReaderHost {
       return () => { listeners.delete(moved); };
     },
     title() {},
-    // The page cannot open this place from its own address, but Archie's can: the address names the library.
-    link: () => VIEWER_BASE + places.at(-1)!.hash,
+    link: () => viewer + places.at(-1)!.hash,
     restart,
   };
 }

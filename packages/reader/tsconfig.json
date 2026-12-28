@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // A component passes an absent prop on as `undefined`, so `exactOptionalPropertyTypes` is off, as it is for the
+  // components of both apps.
+  "compilerOptions": { "rootDir": "src", "lib": ["ES2023", "DOM", "DOM.Iterable"], "exactOptionalPropertyTypes": false },
+  "include": ["src"]
+}

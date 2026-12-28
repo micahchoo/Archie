@@ -11,7 +11,7 @@ let frame: { destroy(): void } | undefined;
 
 /** Mounts it in a reader of its own, and returns that reader. */
 export function show<P extends Record<string, unknown>>(component: Component<P>, props: P): Reader {
-  const reader = createReader(memoryHost("", () => {}));
+  const reader = createReader(memoryHost("", () => {}, ""));
   const inReader: Component<P> = (...args) => {
     provideReader(reader);
     return component(...args);

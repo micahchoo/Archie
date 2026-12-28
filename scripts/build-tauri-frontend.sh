@@ -3,7 +3,7 @@
 #   /         → Studio (the authoring SPA)
 #   /viewer/  → Viewer (the Astro reader)
 # Same origin = shared OPFS, so the in-app Viewer reads Studio's LIVE working store
-# (apps/viewer/src/published.ts probeWorkingStore). The native View menu (src-tauri/src/lib.rs)
+# (packages/reader/src/published.ts probeWorkingStore). The native View menu (src-tauri/src/lib.rs)
 # navigates the webview between the two. This is ADDITIVE — it does not touch the web / gh-pages
 # / dev-server builds (those still target apps/*/dist independently).
 set -euo pipefail

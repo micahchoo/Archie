@@ -1,7 +1,7 @@
 // What belongs to one reader and not to the page. A page can hold several readers, each with its own library,
 // address and size; every component below ViewerShell takes them from here, never from `window` or a module.
 import { getContext, setContext } from "svelte";
-import { createOpenLibrary, type OpenLibrary } from "./published.js";
+import { createOpenLibrary, type HomeLibrary, type OpenLibrary } from "./published.js";
 import type { ReaderHost } from "./reader-host.js";
 import { viewerAddress } from "./viewer-address.js";
 
@@ -39,7 +39,7 @@ export interface Reader {
 /** How many readers are on the page. This one fact is the page's: a reader that is alone hears every key. */
 let onPage = 0;
 
-export function createReader(host: ReaderHost): Reader {
+export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
   let source = $state<string | undefined>();
   let root = $state<HTMLElement | undefined>();
   let width = $state(Infinity);
@@ -57,7 +57,7 @@ export function createReader(host: ReaderHost): Reader {
 
   return {
     host,
-    library: createOpenLibrary(),
+    library: createOpenLibrary(home),
     get source() { return source; },
     set source(next) { source = next; },
     address: viewerAddress(() => source),

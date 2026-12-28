@@ -14,7 +14,6 @@
     type Exhibit, type LayoutDescriptor, type RightsFields, type W3CAnnotation, type ViewerRoute,
   } from "@render/core";
   import type { PublishedExhibit } from "../published.js";
-  import { canvasIdFor } from "../published-base.js";
   import { flattenNotes, locate, noteById } from "../note-tree.js";
   import { createReadingSession } from "../reading-session.svelte.js";
   import { resolveSectionIndex } from "../section-landing.js";
@@ -400,8 +399,8 @@
   const activeData = $derived(data?.objects.find((o) => o.id === selectedObjectId));
   const isAV = $derived(activeData?.mediaType === "sound" || activeData?.mediaType === "video");
   // Canvas IRI from the published manifest (SNAG fix — matches annotation targets for any publish
-  // origin); falls back to the demo BASE reconstruction only if the map lacks it.
-  const canvasIdOf = (objectId: string): string => data?.canvasIdByObject[objectId] ?? canvasIdFor(slug, objectId);
+  // origin); falls back to the library's base only if the map lacks it.
+  const canvasIdOf = (objectId: string): string => data?.canvasIdByObject[objectId] ?? library.canvasIdFor(slug, objectId);
 
   // Rights/credit (Q5): the Viewer renders ALREADY-RESOLVED published values and never re-runs the
   // opt-in cascade (that collapsed at publish) — so the exhibit chrome shows the exhibit's own credit and

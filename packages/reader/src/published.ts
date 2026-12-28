@@ -1,13 +1,12 @@
 // Read a Library/exhibit for the Viewer. TWO data sources behind ONE API (ADR-0008 / ADR-0010):
-//  - HOSTED (default): fetch the published static tree over HTTP — the real deployed-consumer path
+//  - HOSTED: fetch the published static tree over HTTP — the real deployed-consumer path
 //    (`scripts/gen-published.mts` writes the tree to public/published/; a third party hitting the
 //    GH-Pages site does exactly this).
 //  - PORTABLE: read an opened `.archie.zip` (a `ZipFilesystem`) in-browser, embedded media → blob
 //    URLs — entered via `openLibraryFromFile` or a `?src=` that names one. The read itself is core's `loadPortableExhibit`
 //    (ADR-0010 seam). Both sources return the SAME shapes, so ViewerShell/ExhibitView are source-agnostic.
 import {
-  FsaFilesystem, MemoryFilesystem, loadPortableExhibit, loadPortableGallery, readExhibitTree,
-  loadWorkingLibrary, WORKING_IRI_BASE,
+  loadPortableExhibit, loadPortableGallery, readExhibitTree,
   // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
   // redefine here (ISSUES.md Issue 5).
   openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
@@ -15,13 +14,24 @@ import {
   // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
-  assetUrlAgainst, mapObjectAssets, mimeFromName,
-  type ExhibitsJson, type Filesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
+  assetUrlAgainst, mapObjectAssets, mimeFromName, canvasIdFor,
+  type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
-import { BASE } from "./published-base.js";
 import { mergeImageIndex } from "./gallery-view.js";
 
-const OWN_TREE = `${import.meta.env.BASE_URL}published`;
+/** This browser's own Studio library, as an in-memory published tree. */
+export type LiveTree = { fs: MemoryFilesystem; slugs: ReadonlySet<string>; store: string | null };
+
+/** What a site gives the reader that is its own page. A reader in someone else's page gets none of it: without a
+ *  `?src=` it has no library, and it looks for none. */
+export interface HomeLibrary {
+  /** Where the site serves its own published tree. */
+  tree: string;
+  /** The address that this tree was published for. */
+  base: string;
+  /** The Studio library of this browser. Null when there is none; throws when it cannot be read. */
+  readLiveTree(): Promise<LiveTree | null>;
+}
 
 /** The exhibit data components consume — UNIFIED with core's portable shape (ADR-0010) so the two
  *  read paths can never drift. (Was a duplicate interface; now one source of truth.) */
@@ -85,30 +95,6 @@ async function loadTreeImageIndex(fs: Filesystem, urls: PictureUrls): Promise<Im
     const thumbnail = await treeAssetBlobUrl(fs, image.thumbnail, urls);
     return thumbnail === undefined ? image : { ...image, thumbnail };
   })) };
-}
-
-type LiveTree = { fs: MemoryFilesystem; slugs: ReadonlySet<string>; store: string | null };
-
-/** The working library as an in-memory published tree. Null when this browser has none; throws when it
- *  cannot be read. */
-async function readLiveTree(): Promise<LiveTree | null> {
-  const storage = (navigator as Navigator & { storage?: { getDirectory?: () => Promise<FileSystemDirectoryHandle> } }).storage;
-  if (!storage?.getDirectory) return null; // no OPFS on this browser — published sources only
-  const working = await loadWorkingLibrary(new FsaFilesystem(await storage.getDirectory()));
-  if (!working || working.library.exhibits.length === 0) {
-    console.info("Archie: no local working library here — showing published exhibits only");
-    return null;
-  }
-  const fs = new MemoryFilesystem({ keepBlobs: true });
-  // baseUrl = WORKING_IRI_BASE — the SAME namespace Studio mints its annotation targets against (NOT the
-  // published base / real deploy origin): publishLibrary groups annotations by `targetSource(h) ===
-  // ${baseUrl}{slug}/canvas/{id}` (site.ts), so a mismatched base silently drops EVERY live-source
-  // annotation (exposed by maps — only the live source carries them). This base sets IRIs/identifiers
-  // only; the in-memory tree is read by relative path. (Decoupling these two bases fixed live notes —
-  // they were equal-by-coincidence until the published base moved to the real origin.)
-  const { publishLibrary } = await import("./live-publish.js");
-  await publishLibrary(fs, working.library, working.getLog, { baseUrl: WORKING_IRI_BASE, getAsset: working.getAsset, getThumbnail: working.getThumbnail });
-  return { fs, slugs: new Set(working.library.exhibits.map((e) => e.slug)), store: working.store };
 }
 
 // --- mode detection (ADR-0008: auto-detect hosted vs portable by baked-tree presence) ---------
@@ -204,7 +190,7 @@ export type OpenLibrary = ReturnType<typeof createOpenLibrary>;
  * that two readers can show two libraries: the tree they read, the files they opened and the pictures they
  * made URLs for are never shared.
  */
-export function createOpenLibrary() {
+export function createOpenLibrary(home?: HomeLibrary) {
   // The published tree the HOSTED read path is pointed at (Archie-6d85).
   //
   // It used to be pinned to this deploy's own `/published`, so no URL existed that opened SOMEBODY
@@ -212,7 +198,7 @@ export function createOpenLibrary() {
   // variable is what makes `#/?src=<tree base>` work, because the hosted reader's `httpSource` is
   // derived from it live (per read) and `toServingOrigin` is the single place a canonical asset URL
   // is rebased onto the serving origin. Both read it live.
-  let PUBLISHED = OWN_TREE;
+  let PUBLISHED = home?.tree ?? ""; // empty: there is no library until one is opened
 
   /** Read another published tree from here on. Clears the session caches: they are keyed by slug, and two
    *  trees can hold the same slug. */
@@ -232,8 +218,21 @@ export function createOpenLibrary() {
   // Rebase canonical asset URLs onto the origin the tree is actually SERVED from (`${PUBLISHED}`);
   // remote IIIF / http / data URLs (which don't start with BASE) pass through untouched. Hosted-only:
   // portable mints blob URLs, live reads WORKING_IRI_BASE — neither carries a canonical BASE URL.
+  //
+  // A reader without a site of its own does not know the canonical origin of the trees it is given. There each
+  // manifest says it: it is published at `{base}{slug}/manifest.json` and carries that address as its `id`.
+  let base = home?.base;
   const toServingOrigin = (url: string): string =>
-    url.startsWith(BASE) ? `${PUBLISHED}/${url.slice(BASE.length)}` : url;
+    base && url.startsWith(base) ? `${PUBLISHED}/${url.slice(base.length)}` : url;
+  const learnBase = (source: JsonSource): JsonSource => home ? source : {
+    getOptional: source.getOptional,
+    get: async <T>(path: string) => {
+      const file = await source.get<T>(path);
+      const id = (file as { id?: unknown }).id;
+      if (typeof id === "string" && id.endsWith(`/${path}`)) base = id.slice(0, -path.length);
+      return file;
+    },
+  };
   const hostedRebase: NoteTransform = {
     // A library that was never deployed from Studio is published with refs relative to its own tree. As they are,
     // the browser looks for them beside this page. The embed's reader has the same rule (`treeAssetRebase`).
@@ -249,7 +248,7 @@ export function createOpenLibrary() {
 
   /** Rewrite `${BASE}...` image cites embedded in a note's textual-body values → the serving origin (st4). */
   function rebaseNoteBodies<T extends { body?: unknown }>(n: T): T {
-    const rebaseValue = (v: string): string => (v.includes(BASE) ? v.split(BASE).join(`${PUBLISHED}/`) : v);
+    const rebaseValue = (v: string): string => (base && v.includes(base) ? v.split(base).join(`${PUBLISHED}/`) : v);
     const rebaseBody = (b: unknown): unknown => {
       if (b && typeof b === "object" && typeof (b as { value?: unknown }).value === "string") {
         const value = (b as { value: string }).value;
@@ -350,8 +349,9 @@ export function createOpenLibrary() {
    * outcome must be observable, or "why isn't my exhibit here" is undebuggable (Q-3).
    */
   async function initLiveSource(): Promise<boolean> {
+    if (!home) return false;
     try {
-      const tree = await readLiveTree();
+      const tree = await home.readLiveTree();
       if (!tree) { clearLiveSource(); return false; }
       revokePictures(livePictures); // a re-probe replaces the tree; the old tree's blob URLs are now dead
       liveFs = tree.fs;
@@ -369,7 +369,7 @@ export function createOpenLibrary() {
   /** Probe the deployment for a baked tree and classify the mode. Short-circuits to "portable" when a
    *  `.archie.zip` is already open. The fetch is glue; the classification is `modeFromProbe` (tested). */
   async function probeViewerMode(): Promise<ViewerMode> {
-    if (portableFs) return "portable";
+    if (portableFs || !PUBLISHED) return "portable";
     let probe: ModeProbe;
     try {
       const res = await fetch(`${PUBLISHED}/exhibits.json`);
@@ -463,6 +463,7 @@ export function createOpenLibrary() {
    *  no baked tree exists (a clone authoring locally before any publish). */
   async function loadGallery(): Promise<ExhibitsJson> {
     if (portableFs) return loadTreeGallery(portableFs, portablePictures);
+    if (!PUBLISHED) throw new Error("No library is open.");
     // ADR-0020 schema gate on the HOSTED tree — the SAME `assertArchieTreeMarker` the embed uses (READPOLICY
     // rp2). Was the gap: the hosted apps/viewer never read `archie.json`, so a wrong-version/foreign published
     // tree rendered garbage instead of refusing cleanly. Lenient-on-absent (a 404 marker → no throw, so a
@@ -604,7 +605,7 @@ export function createOpenLibrary() {
     } catch (e) {
       console.warn(`Archie: "${slug}" changed in this browser's Studio library — reading it again`, e);
     }
-    const fresh = await readLiveTree().catch(() => null);
+    const fresh = await home!.readLiveTree().catch(() => null);
     // An exhibit that left the store is still on the reader's screen, so it opens from the tree we have.
     if (!fresh?.slugs.has(slug)) return loadPortableExhibit(await withoutUnreadable(fs, slug), slug);
     // Keep the cover URLs: the gallery behind this exhibit still shows them.
@@ -643,12 +644,16 @@ export function createOpenLibrary() {
     // Served from the session cache on revisit (the published tree is immutable until a reload).
     const cached = hostedCache.get(slug);
     if (cached) return cached;
-    const exhibit = await readExhibitTree(hostedSource(), slug, hostedRebase); // Archie-5c8d
+    const exhibit = await readExhibitTree(learnBase(hostedSource()), slug, hostedRebase); // Archie-5c8d
     hostedCache.set(slug, exhibit);
     return exhibit;
   }
 
   return {
+    /** The site's own Studio library can come and change while the reader is open. */
+    hasLiveSource: home !== undefined,
+    /** The identifier of an item, for an exhibit that does not say its own. */
+    canvasIdFor: (slug: string, objectId: string): string => canvasIdFor(base ?? "", slug, objectId),
     loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile,
     closePortableLibrary, isPortable, initLiveSource, isLiveSlug, openExhibitWasReplaced, publishedAssetUrl,
     /** The reader leaves the page: give back every picture URL. */

@@ -3,7 +3,7 @@ import { hasWall, filterByTitle, mergeImageIndex, listedExhibits, unlistedSlugSe
 import { createOpenLibrary } from "./published.js";
 import type { ImageIndex } from "@render/core";
 
-const { loadImageIndex } = createOpenLibrary();
+const { loadImageIndex } = createOpenLibrary({ tree: "/published", base: "https://archie.example/published/", readLiveTree: async () => null });
 
 const idx: ImageIndex = {
   images: [

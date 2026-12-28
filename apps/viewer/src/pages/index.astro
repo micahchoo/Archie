@@ -7,8 +7,8 @@ import ViewerApp from "../components/ViewerApp.astro";
 import StaticGallery from "../components/StaticGallery.svelte";
 import "@render/core/tokens.css"; // the SHARED token layer (render-core = layer zero; the embed reads the same file)
 import "@render/core/atmosphere.css"; // the SHARED ground + grain + bloom
-import "../atmosphere.css"; // the Viewer's utility layer — must load LAST (wins source order)
-import "../stacked.css"; // the readers when they are narrow
+import "@render/reader/atmosphere.css"; // the Viewer's utility layer — must load LAST (wins source order)
+import "@render/reader/stacked.css"; // the readers when they are narrow
 import type { ImageIndex } from "@render/core";
 import { ogImageFor } from "../og-image.js";
 import exhibitsJson from "../../public/published/exhibits.json";

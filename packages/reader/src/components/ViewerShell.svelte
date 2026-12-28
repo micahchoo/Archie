@@ -9,7 +9,7 @@
   import { on } from "svelte/events";
   import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
-  import { bootErrorMessage } from "../published.js";
+  import { bootErrorMessage, type HomeLibrary } from "../published.js";
   import type { ReaderHost } from "../reader-host.js";
   import { createReader, provideReader } from "../reader.svelte.js";
   import { stepObjectId } from "../exhibit-nav.js";
@@ -24,8 +24,10 @@
   import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
   import EmptyHall from "./EmptyHall.svelte";
 
-  let { host, onready, onownlibrary, siteAddressMismatch = false }: {
+  let { host, home, onready, onownlibrary, siteAddressMismatch = false }: {
     host: ReaderHost;
+    /** The site's own libraries, for the reader that is the site's page. */
+    home?: HomeLibrary;
     /** There is something to show: the library, the empty hall, or what went wrong. */
     onready?: () => void;
     /** Whether this browser's own Studio library is in the gallery. Not told for a library from a link. */
@@ -34,10 +36,10 @@
     siteAddressMismatch?: boolean;
   } = $props();
   // svelte-ignore state_referenced_locally -- a reader has one host for its life
-  const reader = provideReader(createReader(host));
+  const reader = provideReader(createReader(host, home));
   const {
     loadGallery, loadImageIndex, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, closePortableLibrary,
-    initLiveSource, isPortable, openExhibitWasReplaced, dispose,
+    hasLiveSource, initLiveSource, isPortable, openExhibitWasReplaced, dispose,
   } = reader.library;
   const { address, reload } = reader;
   let route = $state<ViewerRoute>({ view: "gallery" });
@@ -167,7 +169,7 @@
   // the empty hall a signal may mean a first library now exists — re-boot to pick it up.
   let refreshing = false;
   async function refreshLive(): Promise<void> {
-    if (refreshing || isPortable() || reader.source) return;
+    if (!hasLiveSource || refreshing || isPortable() || reader.source) return;
     refreshing = true;
     try {
       if (phase === "ready") {
@@ -299,7 +301,7 @@
     const onVisible = () => { if (document.visibilityState === "visible") void refreshLive(); };
     document.addEventListener("visibilitychange", onVisible);
     let bc: BroadcastChannel | undefined;
-    if (typeof BroadcastChannel !== "undefined") {
+    if (hasLiveSource && typeof BroadcastChannel !== "undefined") {
       bc = new BroadcastChannel(LIVE_CHANNEL);
       bc.onmessage = (e) => { if ((e.data as { type?: string } | null)?.type === "library-changed") void refreshLive(); };
     }
@@ -411,7 +413,7 @@
 
 <div class="route" bind:this={routeElement}>
 {#if phase === "probing"}
-  <!-- ViewerApp.astro says what is opening, from before this code arrives. The exhibit must wait: a live
+  <!-- The page says what is opening, from before this code arrives. The exhibit must wait: a live
        library is not known yet. -->
 {:else if phase === "empty" || choosing}
   <!-- `choosing` renders the hall OVER a still-loaded library (V1): gallery, portable fs and route are all

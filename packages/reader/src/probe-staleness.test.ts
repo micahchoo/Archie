@@ -1,9 +1,12 @@
 // PROBE (Issues 23/24) — characterizes the hosted viewer's read/staleness behavior via a mocked fetch.
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { createOpenLibrary } from "./published.js";
-import { BASE as CANONICAL_BASE } from "./published-base.js";
+import { createOpenLibrary, type HomeLibrary } from "./published.js";
 
-const { loadImageIndex, loadPublishedExhibit, loadGallery } = createOpenLibrary();
+/** What Archie's own site gives its reader; this browser has no Studio library. */
+const CANONICAL_BASE = "https://archie.example/viewer/published/";
+const HOME: HomeLibrary = { tree: "/published", base: CANONICAL_BASE, readLiveTree: async () => null };
+
+const { loadImageIndex, loadPublishedExhibit, loadGallery } = createOpenLibrary(HOME);
 
 afterEach(() => vi.unstubAllGlobals());
 
