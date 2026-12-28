@@ -292,6 +292,7 @@
       ...(s.type !== "webpage" && data?.title ? { containerTitle: data.title } : {}),
       ...(url ? { url } : {}),
       ...(s.rights ? { rights: s.rights } : {}),
+      ...(data?.publishedAt ? { publishedAt: data.publishedAt } : {}),
       type: s.type,
     });
     return { label: s.title, link: url, citation: text, contentState: citeContentState };

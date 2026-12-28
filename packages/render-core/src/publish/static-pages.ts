@@ -472,7 +472,7 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
       ...(e.summary ? { description: e.summary } : {}),
     })),
   };
-  const csl = cslItemFor({ title, url: `${opts.baseUrl}index.html`, rights: library, id: String(library.id), type: "webpage" });
+  const csl = cslItemFor({ title, url: `${opts.baseUrl}index.html`, rights: library, id: String(library.id), type: "webpage", ...(opts.publishedAt ? { publishedAt: opts.publishedAt } : {}) });
   const meta: PageMeta = {
     title,
     ...(library.summary ? { description: library.summary } : {}),
@@ -644,6 +644,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     rights: exhibit,
     id: exhibit.slug,
     type: "webpage",
+    ...(opts.publishedAt ? { publishedAt: opts.publishedAt } : {}),
   });
   parts.push(citeBlock(exhibitCsl));
 

@@ -126,7 +126,7 @@ export interface PublishOptions {
   renderBody?: (md: string) => string;
   /**
    * The artifact's true publish time (ISO 8601, Q-8) — the static pages' JSON-LD `datePublished`/
-   * `dateModified` and the sitemap `<lastmod>`. App-supplied (the publish step's timestamp); absent =
+   * `dateModified`, the sitemap `<lastmod>`, and the year of each citation, for which `archie.json` holds it too. App-supplied (the publish step's timestamp); absent =
    * those fields are omitted (no fabricated date). Idempotency note: passing a fixed value keeps the
    * pages byte-stable across republish; omitting it keeps the pre-Q-8 byte output.
    */
@@ -1268,7 +1268,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     fixity = entries.map((e) => ({ ...e, bytes: sizeOf.get(e.path) ?? null }));
   }
 
-  await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, files: OWN_LIST_FILE, ...(opts.presentOnly ? { history: "present" as const } : {}) });
+  await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, files: OWN_LIST_FILE, ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}), ...(opts.presentOnly ? { history: "present" as const } : {}) });
   await own.done();
   return { brokenLinks, incompleteCanvases, missingAssets, missingOriginals, unscaledSelectors, danglingRefs, leftExhibits, taken, inTheWay: own.inTheWay, changed: [...own.changed].sort(), unproven: [...new Set([...own.inTheWay, ...own.unproven])].sort(), ...(fixity !== undefined ? { fixity } : {}) };
 }
@@ -1497,4 +1497,6 @@ export interface PublishedExhibitData extends RightsFields {
   incomplete?: boolean;
   /** The address that the library was published for. Empty when it had none. */
   base?: string;
+  /** When the website that the exhibit is on was published (ISO 8601). Its reader adds it, from `archie.json`. */
+  publishedAt?: string;
 }

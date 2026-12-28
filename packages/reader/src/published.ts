@@ -15,7 +15,7 @@ import {
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
   assetUrlAgainst, mapObjectAssets, mimeFromName, canvasIdFor, placeInLibrary,
-  type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
+  type ArchieMarker, type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { mergeImageIndex } from "./gallery-view.js";
 
@@ -628,11 +628,13 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
   // tree-open validation's exhibits.json — so wrapping at this one seam covers every reader. (The only
   // raw `httpSource` read left is the gate's own `archie.json` marker read, which must not migrate.)
   let hostedSchemaFrom: number | null = null;
+  let hostedPublishedAt: string | undefined;
   function hostedSource(): JsonSource {
     return hostedSchemaFrom === null ? httpSource : migratingJsonSource(httpSource, hostedSchemaFrom);
   }
   /** Remember what the gate found, so reads after it migrate. Absent/malformed marker → no migration. */
-  function rememberHostedSchema(marker: { version?: number } | null): void {
+  function rememberHostedSchema(marker: Partial<ArchieMarker> | null): void {
+    hostedPublishedAt = typeof marker?.publishedAt === "string" ? marker.publishedAt : undefined;
     hostedSchemaFrom = typeof marker?.version === "number" && Number.isFinite(marker.version) ? marker.version : null;
   }
 
@@ -691,7 +693,8 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     // Served from the session cache on revisit (the published tree is immutable until a reload).
     const cached = hostedCache.get(slug);
     if (cached) return cached;
-    const exhibit = await readExhibitTree(learnBase(hostedSource()), slug, hostedRebase); // Archie-5c8d
+    const read = await readExhibitTree(learnBase(hostedSource()), slug, hostedRebase); // Archie-5c8d
+    const exhibit = hostedPublishedAt === undefined ? read : { ...read, publishedAt: hostedPublishedAt };
     hostedCache.set(slug, exhibit);
     return exhibit;
   }

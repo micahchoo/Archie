@@ -25,6 +25,8 @@ export interface ArchieMarker {
   /** The copy holds only the present version of each note (ADR-0028). Absent: it holds the earlier versions too, or an
    *  Archie from before that decision wrote it. The next publish to GitHub reads this. */
   history?: "present";
+  /** When this website was published (ISO 8601), for the year in a citation. Absent: not known, or no website. */
+  publishedAt?: string;
   /** The list of the files that this Archie wrote (publish/own-files.ts). Absent: one that makes no list wrote last. */
   files?: string;
 }

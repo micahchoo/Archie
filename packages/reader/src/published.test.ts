@@ -62,6 +62,37 @@ describe("a reader in someone else's page", () => {
   });
 });
 
+describe("when a library was published", () => {
+  const siteFrom = async (publishedAt?: string) => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, library, () => [], { baseUrl: BASE, ...(publishedAt ? { publishedAt } : {}) });
+    vi.stubGlobal("fetch", async (url: string) => {
+      const file = await tryResolveFile(fs, url.replace(/^\/published\//, "").replace(/\?.*/, "").split("/"));
+      return file ? new Response(await file.readable()) : new Response(null, { status: 404 });
+    });
+    return fs;
+  };
+  it("each of its exhibits says it", async () => {
+    await siteFrom("2025-12-28T10:00:00.000Z");
+    await loadGallery();
+    expect((await loadPublishedExhibit(SLUG)).publishedAt).toBe("2025-12-28T10:00:00.000Z");
+  });
+  it("one from before Archie wrote that says nothing, and today is no answer", async () => {
+    await siteFrom();
+    await loadGallery();
+    expect(await loadPublishedExhibit(SLUG)).not.toHaveProperty("publishedAt");
+  });
+  it("an exhibit of this browser's own library was not published with the site", async () => {
+    await siteFrom("2025-12-28T10:00:00.000Z");
+    const own = new MemoryFilesystem();
+    await publishLibrary(own, library, () => [], { baseUrl: BASE });
+    const reader = createOpenLibrary({ ...HOME, readLiveTree: async () => ({ fs: own, slugs: new Set([SLUG]), store: "s" }) as never });
+    await reader.initLiveSource();
+    await reader.loadGallery();
+    expect(await reader.loadPublishedExhibit(SLUG)).not.toHaveProperty("publishedAt");
+  });
+});
+
 describe("two open libraries", () => {
   it("opening, reading and closing one leaves the other as it was", async () => {
     const one = createOpenLibrary(HOME);

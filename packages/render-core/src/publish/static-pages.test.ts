@@ -189,6 +189,17 @@ describe("SEO meta — og/twitter/canonical + schema.org JSON-LD (Q-8)", () => {
     expect(img["contentUrl"]).toBe("https://img/a.jpg");
   });
 
+  it("the citation has the year of the website, and none when that is not known", async () => {
+    const cited = async (fs: MemoryFilesystem, at: string[]) => (await readText(fs, at)).match(/<meta name="(?:citation_|DC\.)[^>]*>|<details class="cite">[^]*?<\/details>/g)!.join("\n");
+    const dated = (await publishToMem({ publishedAt: "2026-06-20T00:00:00.000Z" })).fs, undated = (await publishToMem()).fs;
+    for (const at of [["index.html"], ["a", "index.html"]]) {
+      expect(await cited(dated, at)).toContain("2026");
+      expect(await cited(undated, at)).not.toMatch(/\b20\d\d\b/);
+    }
+    expect(JSON.parse(await readText(dated, ["archie.json"])).publishedAt).toBe("2026-06-20T00:00:00.000Z");
+    expect(JSON.parse(await readText(undated, ["archie.json"]))).not.toHaveProperty("publishedAt");
+  });
+
   // Archie-5a15 defect 1. The page and the manifest are two projections of ONE exhibit, and they were
   // built from different objects: site.ts handed the static page the pre-rewrite working model while
   // the manifest was built from the published projection. So the shipped page advertised a
