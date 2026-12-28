@@ -290,7 +290,9 @@
   let customTemplate = $state("");
   let customAttribution = $state("");
 
-  const credit = $derived(useCustom ? customAttribution.trim() : BASEMAP.attribution);
+  // Many map makers give their credit as HTML, and the map shows text. Nothing in a parsed document runs or loads.
+  const plainText = (html: string): string => (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").replace(/\s+/g, " ").trim();
+  const credit = $derived(useCustom ? plainText(customAttribution) : BASEMAP.attribution);
   const templateOk = $derived(!useCustom || (/\{z\}/.test(customTemplate) && /\{x\}/.test(customTemplate) && /\{y\}/.test(customTemplate)));
   const mapValid = $derived(east > west && north > south && maxZoom >= 1 && maxZoom <= 22 && templateOk);
 
