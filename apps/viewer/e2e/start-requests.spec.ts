@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
-import { asLibraryId } from "@render/core";
+import { asExhibitId, asLibraryId, type Library } from "@render/core";
 import { readerParts, TREE_VIEWER_ENTRY, viewerShellHtml, type ReaderParts } from "../../../packages/render-core/src/publish/static-pages.js";
 import { goOffline } from "./offline.js";
 
@@ -13,7 +13,7 @@ import { goOffline } from "./offline.js";
 async function hold(page: Page, url: RegExp): Promise<() => void> {
   let release!: () => void;
   const released = new Promise<void>((resolve) => { release = resolve; });
-  await page.route(url, async (route) => { await released; await route.continue(); });
+  await page.route(url, async (route) => { await released; await route.fallback(); });
   return release;
 }
 
@@ -114,11 +114,18 @@ const listOfParts = async (): Promise<ReaderParts> => {
   return parts;
 };
 
+/** What publishing knows of the library: which exhibits open with a story. */
+const SITE: Library = { id: asLibraryId("l"), title: "Site", exhibits: [
+  { id: asExhibitId("ex-screenshots"), slug: "screenshots", title: "Archie, Annotated", objects: [], sections: [{ id: "s", title: "S", objectId: "o" }] },
+  { id: asExhibitId("ex-voynich"), slug: "voynich", title: "Voynich", objects: [] },
+] };
+
 /** Open viewer.html of a published site with this list. Returns the names of the scripts it asks for, as they come. */
 async function openSite(page: Page, hash: string, parts?: ReaderParts, entry: Promise<void> = Promise.resolve()): Promise<string[]> {
   await goOffline(page);
+  const { generation } = await (await page.request.get("./published/archie.json")).json();
   await page.route("**/published/viewer.html", (route) =>
-    route.fulfill({ contentType: "text/html", body: viewerShellHtml({ id: asLibraryId("l"), title: "Site", exhibits: [] }, { parts }) }));
+    route.fulfill({ contentType: "text/html", body: viewerShellHtml(SITE, { parts, generation }) }));
   const names = await readdir(DIST);
   const nameOf = (url: string) => new URL(url).pathname.split("/").pop()!;
   await page.route("**/published/_viewer/*.js*", async (route) => {
@@ -136,6 +143,8 @@ const PLACES = [
   ["the gallery", "", "a.card"],
   ["an exhibit", "#/voynich", "button.object"],
   ["an item", "#/voynich/o/ex-voynich.o2", ".openseadragon-canvas"],
+  ["a story", "#/screenshots", ".narrative"],
+  ["a notes page", "#/voynich/notes", "a.row[data-note]"],
 ] as const;
 for (const [name, hash, shown] of PLACES) {
   test(`a published site asks for all the code of ${name} before its first script has arrived, each part once, and for no other`, async ({ page, context }) => {
@@ -159,7 +168,52 @@ for (const [name, hash, shown] of PLACES) {
 test("a viewer.html that a browser kept opens with the scripts of a newer site", async ({ page }) => {
   const parts = await listOfParts();
   const gone = (names: string[]) => names.map((name) => name.replace(/-[^-]+\.js$/, "-GONE.js"));
-  const asked = await openSite(page, "#/voynich/o/ex-voynich.o2", { start: gone(parts.start), exhibit: gone(parts.exhibit), item: gone(parts.item) });
+  const asked = await openSite(page, "#/voynich/o/ex-voynich.o2", { start: gone(parts.start), exhibit: gone(parts.exhibit), item: gone(parts.item), story: gone(parts.story), notes: gone(parts.notes) });
   await expect(page.locator("archie-viewer .openseadragon-canvas").first()).toBeVisible();
   expect(asked).toContain("Reader-GONE.js");
+});
+
+// The same at a click. The first script of the place is held back: what a browser would learn from it must come all the same.
+for (const [name, from, click, held, place, shown] of [
+  ["a card on the front page", "", 'a.card[href="#/screenshots"]', "exhibit", "story", ".narrative"],
+  ["a picture on the front page", "", 'a.tile[href^="#/voynich/o/"]', "exhibit", "item", ".openseadragon-canvas"],
+  ["an item of an exhibit", "#/voynich", "button.object", "item", "item", ".openseadragon-canvas"],
+  ["the notes of an exhibit", "#/voynich", 'nav.pages a[href="#/voynich/notes"]', "notes", "notes", "a.row[data-note]"],
+] as const) {
+  test(`a click on ${name} asks at once for all that the place needs, and each file once`, async ({ page }) => {
+    const parts = await listOfParts();
+    const data = requestsFor(page, /\/published\/[^/]+\/(manifest|readings)\.json/);
+    const asked = await openSite(page, from, parts);
+    if (click.startsWith("a.tile")) await page.locator("archie-viewer .views button").last().click();
+    const link = page.locator(`archie-viewer ${click}`).first();
+    await expect(link).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const needed = [...new Set([...parts.start, ...(from ? parts.exhibit : [])])];
+    expect(asked.filter((file) => file !== TREE_VIEWER_ENTRY).sort()).toEqual(needed.sort()); // nothing before the click
+    expect(data).toHaveLength(from ? 2 : 0);
+
+    const release = await hold(page, new RegExp(`/_viewer/${parts[held][0]}`));
+    await link.click();
+    const all = [...new Set([TREE_VIEWER_ENTRY, ...parts.start, ...parts.exhibit, ...parts[place]])].sort();
+    await expect.poll(() => [...asked].sort()).toEqual(all);
+    await expect.poll(() => data.length).toBe(2);
+    release();
+    await expect(page.locator(`archie-viewer ${shown}`).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect([...asked].sort()).toEqual(all);
+    expect(data).toHaveLength(2);
+  });
+}
+
+test("a click with Ctrl opens another tab, and this page asks for nothing", async ({ page, context }) => {
+  const asked = await openSite(page, "", await listOfParts());
+  const card = page.locator("archie-viewer a.card").first();
+  await expect(card).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const before = asked.length;
+  const tab = context.waitForEvent("page");
+  await card.click({ modifiers: ["ControlOrMeta"] });
+  await tab;
+  await page.waitForLoadState("networkidle");
+  expect(asked).toHaveLength(before);
 });
