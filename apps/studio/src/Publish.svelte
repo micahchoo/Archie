@@ -341,8 +341,8 @@
   const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard;
   // Embed snippet (contributor-broadening ⑩ slice A): TWO ways to embed, per the locked v1 contract
   // (ADR-0021) and the iframe floor (anvil ADR-0006).
-  // @v1.2, NOT @v1: the v1 tag's dist/ predates the av-player chunk (git ls-tree v1 dist/ = 3 files)
-  // — a copied snippet at @v1 loads a runtime with no audio/video. @v1.2 is what every recipe pins.
+  // @v1.2 is what every recipe pins. A release that is not on the CDN yet must not be named here: the copied
+  // snippet would load nothing.
   const CDN_RUNTIME = "https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.2/dist/archie-viewer.js";
   // The closing script tag is split (`</scr" + "ipt>`) so the literal doesn't terminate THIS Svelte
   // <script> block — the snippet text is identical to recipes/README.md §1.
@@ -1357,7 +1357,7 @@
             {#if machine.advNameError}
               <p class="err">{machine.advNameError}</p>
             {:else if machine.advSiteUrl}
-              <p class="note">{#if publishedThere}Your site is at <a href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>{:else}Your site will be at <strong>{machine.advSiteUrl}</strong>{/if}. Publishing <strong>replaces everything</strong> on the <code>{machine.advBranch.trim() || "gh-pages"}</code> branch.</p>
+              <p class="note">{#if publishedThere}Your site is at <a href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>{:else}Your site will be at <strong>{machine.advSiteUrl}</strong>{/if}. Publishing <strong>replaces everything</strong> on the <code>{machine.advBranch.trim() || "gh-pages"}</code> branch, but a domain of your own stays.</p>
             {:else}
               <p class="note"><a href={newRepo} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newRepo)}>Create a repository on GitHub</a>, or use one that you have. Then paste its address here: it fills both fields.</p>
             {/if}

@@ -13,6 +13,7 @@
 //     working copy, and +959 KB on every autosave buys nothing.
 // Those four claims are one `expect` each, because each is a separate call site that could regress
 // on its own.
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   MemoryFilesystem, ZipFilesystem, collectFiles, asLibraryId, asExhibitId, asObjectId,
@@ -93,15 +94,12 @@ describe("the published tree carries its own reader (Archie-e09d)", () => {
     // Pages runs Jekyll, which owns `_`-prefixed top-level directories — without this guard the
     // whole `_viewer/` disappears on the one host most likely to serve it.
     expect(all).toContain(".nojekyll");
-    // The bundle is the IIFE single-file build (`@render/archie-viewer/single`) — ONE file under
-    // `_viewer/`, shared with `exportSelfContained` so Studio never carries the viewer twice.
-    // Assert the CONTENT is the real ~950 KB bundle, not a name-only write of an empty string —
-    // the vitest-css-id-empty-string class is exactly a resolved-but-empty module.
-    expect(all.filter((p) => p.startsWith("_viewer/"))).toEqual([VIEWER_ENTRY]);
-    const entry = files[VIEWER_ENTRY]!;
-    const text = "text" in entry ? entry.text : atob(entry.base64);
-    expect(text.length, "the entry must carry the real bundle").toBeGreaterThan(100_000);
-    expect(text).toContain("archie-viewer");
+    // The files of packages/archie-viewer/dist as they are, and the font: a part that is missing fails for a visitor only.
+    const dist = new URL("../../../packages/archie-viewer/dist/", import.meta.url);
+    const parts = readdirSync(dist);
+    expect(parts.length).toBeGreaterThan(10);
+    expect(all.filter((p) => p.startsWith("_viewer/")).sort()).toEqual([...parts, "LARAZ-Regular.woff2"].map((name) => `_viewer/${name}`).sort());
+    for (const name of parts) expect(files[`_viewer/${name}`]).toEqual({ text: readFileSync(new URL(name, dist), "utf8") });
   });
 
   it("the GitHub push carries it too — the destination that most needs a self-contained tree", async () => {

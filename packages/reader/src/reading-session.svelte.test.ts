@@ -47,6 +47,16 @@ describe("the reading projections", () => {
     expect(session.annotationsOf("o1").map((a) => a.id)).toEqual(["base-1", "base-2"]);
   });
 
+  it("noteCountOf counts the notes of every reading, whichever is chosen, and each note once", () => {
+    const { session, load } = make();
+    load({ ...EXHIBIT, readingAnnotationsByObject: { ...EXHIBIT.readingAnnotationsByObject, o1: { cipher: [ann("c-1", "cipher"), ann("base-1")] } } });
+    expect(session.noteCountOf("o2")).toBe(2); // its notes are in a reading only
+    expect(session.noteCountOf("o1")).toBe(3);
+    session.activeReading = "hoax";
+    expect(session.noteCountOf("o2")).toBe(2);
+    expect(session.noteCountOf("not-here")).toBe(0);
+  });
+
   it("readingCountOf counts per object, attachment not activity (id=null → base)", () => {
     const { session, load } = make();
     load(EXHIBIT);

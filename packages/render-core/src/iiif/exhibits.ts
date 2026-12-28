@@ -61,6 +61,10 @@ function deriveCover(e: Exhibit): string | undefined {
   return /^\/assets(-thumb)?\//.test(ref) ? `${e.slug}${ref}` : ref;
 }
 
+/** The cover that somebody chose. A path in the exhibit's own files is one that an earlier publish derived, and a library
+ *  that was opened from that publish carries it. Its file can have another name now, so it is derived again. */
+export const chosenCover = (e: Exhibit): string | undefined => (e.cover && !/^\/?[^/:]+\/assets(-thumb)?\//.test(e.cover) ? e.cover : undefined);
+
 export function toExhibitsJson(library: Library): ExhibitsJson {
   return {
     library: {
@@ -75,7 +79,7 @@ export function toExhibitsJson(library: Library): ExhibitsJson {
       ...(library.metadata && library.metadata.length ? { metadata: library.metadata } : {}),
     },
     exhibits: library.exhibits.map((e, order) => {
-      const cover = e.cover ?? deriveCover(e); // authored cover always wins; derivation is the gap-5 fallback
+      const cover = chosenCover(e) ?? deriveCover(e);
       return {
         slug: e.slug,
         title: e.title,

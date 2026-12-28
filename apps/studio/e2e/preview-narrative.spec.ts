@@ -25,7 +25,7 @@ test("Preview opens at this exhibit's narrative, with edits made a moment ago", 
   await expect(reader.getByText("Where the ink begins").first()).toBeVisible({ timeout: 40_000 });
   await expect(reader.getByText("The first stroke is the darkest.").first()).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/preview-first.png` });
-  await reader.getByRole("button", { name: "All items" }).click();
+  await reader.getByRole("link", { name: "Items", exact: true }).click();
   const lastItem = reader.getByRole("button", { name: /^script/ });
   await lastItem.hover(); // scrolls it into view; fails when the panel cuts the grid off
   await expect(lastItem).toBeInViewport();
@@ -45,7 +45,7 @@ test("the preview opens with Prev and Next in view, below a credit line", async 
   await openLocalArticle(page);
   await page.getByRole("link", { name: /^Items/ }).click();
   await page.getByRole("button", { name: "Details — article" }).click();
-  // The credit line shares the reader's top bar, so its length changes how much height is left.
+  // The credit is under the first section, and its length must not push the steps off the screen.
   const credit = "Beinecke Rare Book and Manuscript Library, Yale University. ".repeat(4).trim();
   await page.getByPlaceholder("Who to credit when this object is shown or shared").fill(credit);
   await page.getByRole("button", { name: "Close" }).click();
@@ -101,12 +101,12 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     const reader = page.locator("archie-viewer");
     const next = reader.getByRole("button", { name: /next/i });
     await expect(next).toBeInViewport({ ratio: 1, timeout: 40_000 });
-    for (const [title, prose] of STORY) {
-      const open = reader.locator('[aria-current="true"]');
+    for (const [i, [title, prose]] of STORY.entries()) {
+      const open = reader.locator(".sections li.active");
       await expect(open.getByText(title, { exact: true })).toBeInViewport({ ratio: 1 });
-      await expect(open.getByText(prose, { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(open.locator(".prose", { hasText: prose })).toBeInViewport({ ratio: 1 });
       if (process.env.SHOT) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOT}/${size.width}-${title}.png` }); }
-      if (await next.isEnabled()) await next.click();
+      if (i < STORY.length - 1) await next.click();
     }
     // The exhibit has most of the window: the words about the preview do not.
     const share = await reader.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight);
@@ -141,8 +141,20 @@ test("the preview asks for a picture that is on another server, and says so when
     const preview = async () => {
       asked = 0;
       await page.getByRole("button", { name: "Preview", exact: true }).click();
-      await reader.getByRole("button", { name: /^leaf/ }).click({ timeout: 40_000 });
+      await expect(reader.getByRole("heading", { level: 1, name: "leaf" })).toBeVisible({ timeout: 40_000 }); // the one item is open
     };
+    // Missing first, in a new page: a browser can show a picture that a page had before without asking for it again.
+    await expect(page.getByText(/^Saved/).first()).toBeVisible();
+    there = false;
+    await page.reload();
+    await preview();
+    await expect(reader.getByText(/^This image couldn’t be loaded\./)).toBeVisible();
+    await expect(reader.getByText(/offline/)).toHaveCount(0);
+    expect(asked).toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(reader).toHaveCount(0);
+
+    there = true;
     await preview();
     const colours = () => reader.locator(".openseadragon-canvas canvas").first().evaluate((c) => {
       const at = c as HTMLCanvasElement, seen = new Set<number>();
@@ -151,14 +163,6 @@ test("the preview asks for a picture that is on another server, and says so when
       return seen.size;
     });
     await expect.poll(colours, { message: "the picture is drawn" }).toBeGreaterThan(50);
-    expect(asked).toBeGreaterThan(0);
-    await page.keyboard.press("Escape");
-    await expect(reader).toHaveCount(0);
-
-    there = false;
-    await preview();
-    await expect(reader.getByText("Couldn't load this media item.")).toBeVisible();
-    await expect(reader.getByText(/offline/)).toHaveCount(0);
     expect(asked).toBeGreaterThan(0);
   } finally { server.close(); }
 });

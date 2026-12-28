@@ -1,7 +1,6 @@
-import { defineConfig, transformWithEsbuild, type PluginOption } from "vite";
+import { defineConfig, type PluginOption } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { readFileSync } from "node:fs";
-import { TOKENS_MODULE_ID, TOKENS_CSS_PATH } from "../../packages/archie-viewer/tokens-source.mjs";
+import { readerFiles } from "./reader-files.js";
 
 // Studio = Svelte SPA (ADR-0002 / Q-2). Single-page; publish step emits the static Viewer.
 //
@@ -28,31 +27,9 @@ const rootRedirect: PluginOption = {
   },
 };
 
-// THIRD implementation of the embed's `virtual:archie-tokens` resolver, beside packages/archie-viewer's
-// build.mjs (esbuild) and vitest.config.ts (vitest). Studio became a consumer of that package when
-// ViewerPreview.svelte started lazy-importing it for the publish preview: Vite resolves the workspace
-// link to the package SOURCE, reaches `tokens.ts`, and 500s on the unresolvable virtual id — the dynamic
-// import then rejects with "Failed to fetch dynamically imported module" and the preview shows an error
-// instead of a reader. Nothing static catches that; only driving it does.
-//
-// All three read `tokens-source.mjs` for the id and the path, which is exactly why that module exists —
-// so the specifier cannot drift between the shipped bundle, the tests, and now this dev server. The
-// id must stay VIRTUAL (never a `.css` specifier): a css id enters Vite's css pipeline, which replaces
-// the loaded text with `export default ""` — the measurement recorded in tokens-source.mjs's header.
-const archieTokens: PluginOption = {
-  name: "archie:embed-tokens",
-  enforce: "pre",
-  resolveId: (id) => (id === TOKENS_MODULE_ID ? `\0${TOKENS_MODULE_ID}` : null),
-  async load(id) {
-    if (id !== `\0${TOKENS_MODULE_ID}`) return null;
-    const { code } = await transformWithEsbuild(readFileSync(TOKENS_CSS_PATH, "utf8"), TOKENS_CSS_PATH, { loader: "css", minify: true });
-    return `export default ${JSON.stringify(code)};`;
-  },
-};
-
 export default defineConfig({
   base: "/studio/",
-  plugins: [archieTokens, svelte(), rootRedirect],
+  plugins: [readerFiles(), svelte(), rootRedirect],
   build: {
     // Not served, and not read by the app: the manifest exists so `scripts/bundle-size.mjs` can walk
     // the entry's STATIC closure (`imports`, never `dynamicImports`) and ratchet page-load weight

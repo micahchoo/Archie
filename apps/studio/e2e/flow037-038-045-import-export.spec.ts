@@ -69,6 +69,6 @@ test("FLOW-045 downloads a single HTML file that opens and contains the library 
   const filePage = await context.newPage();
   await filePage.goto(`file://${path}`);
   const reader = filePage.locator("archie-viewer");
-  await expect(reader.locator(".grid li")).toHaveCount(1, { timeout: 20_000 });
-  await expect(reader.locator(".grid .title")).not.toBeEmpty();
+  await expect(reader.locator("a.card")).toHaveCount(1, { timeout: 20_000 });
+  await expect(reader.locator("a.card")).toContainText("voynich");
 });

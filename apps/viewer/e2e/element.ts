@@ -1,5 +1,5 @@
-// The next <archie-viewer> (packages/archie-viewer/build-next.mjs) in a page of someone else. The config's server
-// builds it; the pages here are made up, and live beside the published library.
+// <archie-viewer> (packages/archie-viewer/dist, as it is committed) in a page of someone else. The pages here are made
+// up, and live beside the published library.
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -7,7 +7,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import type { ArchieViewerElement } from "@render/reader/element";
 
 export const PACKAGE = fileURLToPath(new URL("../../../packages/archie-viewer/", import.meta.url));
-export const ONE_FILE = `${PACKAGE}dist-single-next/archie-viewer.js`;
+export const ONE_FILE = `${PACKAGE}dist-single/archie-viewer.single.js`;
+export const FONT = fileURLToPath(new URL("../../studio/public/fonts/LARAZ-Regular.woff2", import.meta.url));
 export const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800"><rect width="1000" height="800" fill="#ccd"/><circle cx="150" cy="140" r="40"/><circle cx="850" cy="660" r="40"/></svg>';
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 
@@ -17,9 +18,9 @@ declare global {
 }
 
 let fixture: Promise<string> | undefined;
-/** The library that the first element's contracts are about, published in the browser. */
+/** The library that the reader's contracts are about, published in the browser. */
 export const fixtureCode = () => fixture ??= createRequire(`${PACKAGE}package.json`)("esbuild").build({
-  entryPoints: [`${PACKAGE}src/reader-contract-fixture.ts`], bundle: true, format: "esm", platform: "browser", write: false, logLevel: "silent",
+  entryPoints: [fileURLToPath(new URL("contract-library.ts", import.meta.url))], bundle: true, format: "esm", platform: "browser", write: false, logLevel: "silent",
 }).then((built: { outputFiles: { text: string }[] }) => built.outputFiles[0]!.text);
 
 export interface Log { errors: string[]; remote: string[]; missing: string[] }
@@ -40,7 +41,7 @@ export async function openPage(page: Page, body: string, { head = "", policy = "
   });
   await page.route("**/element/*.js", async (route) => {
     const name = new URL(route.request().url()).pathname.split("/").pop()!;
-    await route.fulfill({ contentType: "text/javascript", body: name === "fixture.js" ? await fixtureCode() : await readFile(`${PACKAGE}dist-next/${name}`) });
+    await route.fulfill({ contentType: "text/javascript", body: name === "fixture.js" ? await fixtureCode() : await readFile(`${PACKAGE}dist/${name}`) });
   });
   await page.route(`**/${at}`, (route) => route.fulfill({
     contentType: "text/html", headers: policy ? { "content-security-policy": policy } : {},

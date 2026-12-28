@@ -206,8 +206,8 @@ function withAuthorship(ann: ArchieAnnotation, record: AnnotationRecord, created
 
 /** Stamp the note's stable `archie:logicalId` on a HEAD annotation (Archie-b9f4). A head's `id` is a
  *  multi-segment citation IRI (`{baseUrl}{logicalId}/v{n}`), so the documented deep-link grammar
- *  `#/{slug}/a/{logicalId}` — which addresses the LOGICAL id — cannot match `id`; the embed resolver's
- *  `matchesNote` (archie-viewer target-resolve.ts) reads THIS field first (`logicalIdOf`) and falls back
+ *  `#/{slug}/a/{logicalId}` — which addresses the LOGICAL id — cannot match `id`; the reader
+ *  reads THIS field first (`logicalIdOf`) and falls back
  *  to `id` only for pure-WADM imports that carry no logicalId. History pages already emit it via
  *  `withDagMeta`; before this the heads page (the projection viewers load) did not, so every real
  *  published tree degraded such a cite to note-not-found. Same cast style as withDagMeta; pure

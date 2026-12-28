@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { TREE_VIEWER_FONT, TREE_VIEWER_MARK } from "./static-pages.js";
+import { describe, it, expect, vi } from "vitest";
 import { publishLibrary, libraryToZip, loadLibrary } from "./site.js";
 import { collectFiles } from "./snapshot.js";
 import { fsJsonSource, readExhibitTree } from "./read.js";
@@ -1156,8 +1157,9 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     expect(await readText(fs, "_viewer/chunk-XY.js")).toBe("export const osd=1;");
     // the shell loads the entry RELATIVE to itself — the chunk then resolves beside it
     const shell = await readText(fs, "viewer.html");
-    expect(shell).toContain('<script type="module" src="./_viewer/archie-viewer.js">');
-    expect(shell).toContain("<archie-viewer></archie-viewer>");
+    expect(shell).toMatch(/<script type="module" src="\.\/_viewer\/archie-viewer\.js\?v=\w+">/);
+    expect(shell).toContain("<archie-viewer whole-page></archie-viewer>");
+    expect(shell).not.toContain("@font-face"); // no font came with this reader
     // GitHub Pages runs Jekyll by default, and Jekyll drops `_`-prefixed directories. Without this
     // file the bundle 404s on Pages ONLY — green everywhere else, which is the worst shape of bug.
     expect(await names(await fs.root())).toContain("file:.nojekyll");
@@ -1177,13 +1179,11 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     expect(ex).not.toContain(HOSTED);
   });
 
-  it("a callback that cannot produce the bundle degrades to viewerBase — never a link to a page it did not write", async () => {
-    for (const empty of [async () => null, async () => new Map<string, string>()]) {
-      const fs = new MemoryFilesystem();
-      await publishLibrary(fs, library, getLog, { baseUrl: BASE, viewerBase: HOSTED, getViewerBundle: empty });
-      expect(await names(await fs.root())).not.toContain("file:viewer.html");
-      expect(await readText(fs, "a/index.html")).toContain(`href="${HOSTED}#/a"`);
-    }
+  it("a bundle that does not load stops the publish before anything is written", async () => {
+    const { fs, order } = recordingFs();
+    await expect(publishLibrary(fs, library, getLog, { baseUrl: BASE, viewerBase: HOSTED, getViewerBundle: async () => { throw new Error("gone"); } }))
+      .rejects.toThrow("gone");
+    expect(order).toEqual([]);
   });
 
   it("refuses a bundle that cannot be laid out flat, or that omits the entry viewer.html loads", async () => {
@@ -1195,22 +1195,47 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
       .rejects.toThrow(/must include "archie-viewer.js"/);
   });
 
-  it("an INCREMENTAL republish leaves the ~1MB bundle alone but refreshes the shell", async () => {
-    // The folder-autosave hot path republishes on every save. Re-writing the whole embed each time is
-    // pure cost, and the bundle cannot have changed between two saves of the same session.
+  it("a new publish brings the new reader, and removes the parts of the old one and nothing else", async () => {
     const fs = new MemoryFilesystem();
+    const put = async (name: string, text: string) => {
+      const w = await (await (await (await fs.root()).getDirectory("_viewer", { create: true })).getFile(name, { create: true })).writable();
+      await w.write(text); await w.close();
+    };
     await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => bundle() });
-    const changed = new Map<string, string | ArrayBuffer | Blob>([["archie-viewer.js", "REWRITTEN"]]);
-    await publishLibrary(fs, library, getLog, {
-      baseUrl: BASE,
-      getViewerBundle: async () => changed,
-      incremental: { exhibits: new Set(["a"]), reassets: new Set() },
-    });
-    expect(await readText(fs, "_viewer/archie-viewer.js")).not.toBe("REWRITTEN");
-    expect(await readText(fs, "viewer.html")).toContain("./_viewer/archie-viewer.js");
-    // A FULL republish is how the bundle gets refreshed — otherwise a viewer upgrade could never land.
-    await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => changed });
-    expect(await readText(fs, "_viewer/archie-viewer.js")).toBe("REWRITTEN");
+    const before = await readText(fs, "viewer.html");
+    await put("Reader-OLD1.js", `${TREE_VIEWER_MARK}\nexport{}`); // a part of an earlier reader
+    await put("my-counter.js", "/* the author's own */");
+    await put("notes.txt", TREE_VIEWER_MARK);
+    await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => new Map<string, string | ArrayBuffer>([
+      ["archie-viewer.js", "NEW"], ["chunk-ZZ.js", "new part"], [TREE_VIEWER_FONT, new ArrayBuffer(4)],
+    ]) });
+    expect((await names(await (await fs.root()).getDirectory("_viewer"))).sort()).toEqual([
+      "file:LARAZ-Regular.woff2", "file:archie-viewer.js", "file:chunk-XY.js", "file:chunk-ZZ.js", "file:my-counter.js", "file:notes.txt",
+    ]); // chunk-XY.js has no mark, so it could be anybody's
+    expect(await readText(fs, "_viewer/archie-viewer.js")).toBe("NEW");
+    const after = await readText(fs, "viewer.html");
+    const version = (html: string) => /archie-viewer\.js\?v=(\w+)/.exec(html)![1];
+    expect(version(after)).not.toBe(version(before)); // so that a browser does not use the entry that it kept
+    expect(after).toContain("url(./_viewer/LARAZ-Regular.woff2)");
+  });
+
+  it("leaves a script in _viewer/ that cannot be read, and publishes", async () => {
+    const fs = new MemoryFilesystem();
+    const dir = await (await fs.root()).getDirectory("_viewer", { create: true });
+    const file = await dir.getFile("locked.js", { create: true });
+    file.readable = () => Promise.reject(new DOMException("no permission", "NotReadableError"));
+    const getFile = dir.getFile.bind(dir);
+    dir.getFile = async (name, o) => (name === "locked.js" ? file : getFile(name, o));
+    const root = await fs.root();
+    const getDirectory = root.getDirectory.bind(root);
+    root.getDirectory = async (name, o) => (name === "_viewer" ? dir : getDirectory(name, o));
+    fs.root = async () => root;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => bundle() });
+    expect(await names(dir)).toContain("file:locked.js");
+    expect(await names(root)).toContain("file:archie.json");
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 
   it("commits the viewer BEFORE archie.json — the marker stays the commit point (Issue 25b)", async () => {

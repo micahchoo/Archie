@@ -1,6 +1,7 @@
-import type { ReaderHost } from "@render/reader/host";
+import type { ReaderHost } from "./reader-host.js";
 
-/** Archie's own app: the reader is the page, and its place is the hash. So no server has to know the addresses. */
+/** The reader is the page, in Archie's own app and on a published site, and its place is the hash. So no server has to
+ *  know the addresses. */
 export function hashHost(): ReaderHost {
   return {
     whole: true,

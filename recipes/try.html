@@ -20,9 +20,7 @@
   </style>
 
   <!-- The local same-origin bundle. It auto-registers the <archie-viewer> element
-       and lazily imports ./reader-*.js (the deep-zoom mount) when an object opens.
-       The ./chunk-*.js / ./reader-*.js refs resolve relative to /dist/, so an
-       entry module must stay beside its imported chunks. -->
+       and imports the other files of /dist/ from beside it, so they must stay together. -->
   <script type="module" src="/dist/archie-viewer.js"></script>
 </head>
 
@@ -43,7 +41,7 @@
 
   <!-- (a) NOTE TARGET — current generated fixture.
        The voynich manifest includes archie:logicalId 0000000001SEBWXFTSHHP00TVY for a note on ex-voynich.o1.
-       In the current build, this target opens the note. An unmatched note opens the exhibit grid.
+       In the current build, this target opens the note. An unmatched note opens the exhibit.
        Replace the live element with one of these commented examples:
 
   <archie-viewer

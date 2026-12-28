@@ -5,7 +5,7 @@
 // and the link opens the bare Gallery. Kept as a pure module, out of Publish.svelte, so
 // share-link.test.ts can round-trip a minted link through the real parseRoute.
 
-import { isHttpUrl } from "./http-url.js";
+import { isHttpUrl } from "@render/core";
 
 /**
  * The canonical viewer link for a hosted `.archie.zip`.

@@ -72,6 +72,8 @@ already-pure `render-core` selectors (`geometry/selector.ts`), reusing the in-re
 
 ## Capability contract (amendment 2026-07-25, Archie-f90d / Archie-52a9)
 
+*A record: since 2026-12-28 there is one reader (see "One reader" below), and the files this section names are gone.*
+
 The Decision above says "a thin shell over the SAME `@render/core` — one engine, not a fork", and it
 sanctions exactly one divergence: Annotorious/PixiJS out, DOM-SVG overlay in. Parity for everything
 else was **convention**, and convention is what drifted. `element.ts:9-10` records the mechanism —
@@ -312,20 +314,33 @@ height. `apps/viewer/e2e/occlusion.spec.ts` measures the share.
   amendment. The estimate was never met and is not the budget — `bundle-size.json` is.) Lazy-loading as an explicit design pattern rather than an optimisation is
   universalviewer's posture too (`manual/ARCHITECTURE.md:42,60`).
 
-## The next element: the Viewer's own reader (amendment 2026-12-27)
+## One reader (amendment 2026-12-28)
 
-There are two readers. The element above is written by itself, and each feature of the Viewer had to be built in it
-again. `packages/reader` now holds the Viewer's reader, and `packages/archie-viewer/build-next.mjs` builds an element of
-the same name, attributes, methods and exports from it. It goes to `dist-next/` and `dist-single-next/`. Nothing ships
-it yet: the change of the published sites, the export and the CDN is a decision of its own.
+There were two readers. The element was written by itself, and each feature of the Viewer had to be built in it again.
+Now `packages/reader` is the only one. `packages/archie-viewer` holds a build and two entry files. The element keeps its
+name, attributes, methods and height messages. The functions that the module also exported (`openObject`, `readExhibit`
+and others) are gone: no guide named them.
 
+- **What ships where.** A published site, Studio's preview and the CDN have the same files, `dist/`, unchanged: an entry
+  and parts that load when a visitor needs them. A published site also gets one font. The one-file export has `dist-single/`, because a page from
+  `file://` cannot load a module. So the first page of a published site loads 91 KB of code in place of 131 KB.
+- **`whole-page`.** On `viewer.html` the reader is the page, so the address, the title and Back are its own. An embed
+  never touches them. The attribute is an addition that ADR-0021 permits.
+- **Publishing again** writes the new reader, then removes the scripts in `_viewer/` that Archie wrote and that the new
+  reader does not have. Archie's scripts begin with a mark. A file without it belongs to the author and stays. The old
+  reader was one file of the same name as the new entry, so it is overwritten and leaves nothing behind.
 - **Styles are constructed stylesheets**, one for each component, shared by all elements on the page. So a page with
   `style-src 'self'` shows it. Prior art: lit's `adoptStyles`. `rem` becomes a length of the element's own, because a
   page can set the size of `html`. `all: initial` on one box inside stops what is inherited.
 - **Heights.** A page that gives a height gets that height. Without one, a list is as tall as its content, and a picture
   takes 70% of the window (80% where the reader is narrow), as before.
-- **Two fonts are left out.** A shadow root cannot declare a font, and an element must not ask another site for one.
-- **Limits**: `bundle-size-next.json`, checked by `bundle:check`. The limits of the element above stay as they are.
+- **Fonts.** A shadow root cannot declare a font, and an element must not ask another site for one. So `viewer.html` and
+  the one-file export declare LARAZ, the text font, from their own files (21 KB, an open licence). The two display fonts
+  are left out: the licence of FOP VHS forbids giving the file on, and Vinque Antique is 1.5 MB with all rights reserved.
+- **Fresh files.** Studio publishes the committed `dist/`, so `build.mjs --check` fails in each pull request when that
+  is not what the source builds.
+- **The capability contract above** is a record of the two readers. Its rows are now true by construction, and the gate
+  is `apps/viewer/e2e/element*.spec.ts` on the committed files. `recipes/smoke.mjs` opens the example pages.
 
 ## Alternatives rejected
 

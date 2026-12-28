@@ -60,10 +60,6 @@ jobs:
       - name: Install Playwright Chromium (+ OS deps)
         run: pnpm exec playwright install --with-deps chromium
 
-      # publish.mjs refuses to run without the bundled viewer (packages/archie-viewer/dist).
-      - name: Build archie-viewer bundle
-        run: pnpm --filter @render/archie-viewer build
-
       - name: Assert the capped-scale floor and ceiling
         run: |
           n="${{ inputs.objects }}"

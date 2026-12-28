@@ -12,6 +12,11 @@ describe("a passage, written in place", () => {
   it("shows a link by its name", () => {
     expect(through("See [the leaf](archie:book/#/o/1).").textContent).toBe("See the leaf.");
   });
+  it("gives a link no address that could run, and keeps the text as it was", () => {
+    const text = "[a](javascript:alert`1`) [b](https://example.org/x) [c](archie:book/)", el = through(text);
+    expect([...el.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["#", "https://example.org/x", "archie:book/"]);
+    expect(passageMarkdown(el)).toBe(text);
+  });
   it("reads the lines that a browser makes, and drops the empty ones at the end", () => {
     const el = document.createElement("div");
     el.innerHTML = "One<br>Two<div>Three</div><br><br>";

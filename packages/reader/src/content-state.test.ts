@@ -88,7 +88,7 @@ describe("parseContentStateTarget — resource IRI + fragment from the codec", (
   it("recovers a fragment from the target.id #tail when the selector carries none — the SHARED head-parser", () => {
     // encodeContentState always mirrors the fragment into the selector, so this foreign shape (a
     // fragment only in `id`) is the one that exercises the codec's `id` tail path + the shared
-    // render-core parseMediaFragmentHead (target-resolve consumes the SAME parser).
+    // render-core parseMediaFragmentHead.
     const cs = {
       "@context": "http://iiif.io/api/presentation/3/context.json",
       id: "anno",

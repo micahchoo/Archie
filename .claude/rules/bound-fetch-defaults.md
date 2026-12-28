@@ -27,19 +27,17 @@ and any injectable-fetch seam is one refactor away from it.
 **How to apply:**
 
 - Any `fetch` **default** (`?? fetch`, `= fetch` in a default param) must be
-  `globalThis.fetch.bind(globalThis)`. The four canonical sites:
+  `globalThis.fetch.bind(globalThis)`. The canonical sites:
   `packages/render-core/src/fs/http.ts` (ctor default), `packages/render-core/src/publish/open.ts`
-  (`fetchArchieLibraryBytes`), `packages/archie-viewer/src/load.ts` (`openLibraryFromSrc`,
-  `openLibraryFromTree`). A new injectable-fetch seam follows the same form. (This rule is scoped to
+  (`fetchArchieLibraryBytes`). A new injectable-fetch seam follows the same form. (This rule is scoped to
   the two packages that own injectable-fetch seams; the apps call the global directly today — it
   applies the moment an app grows such a seam.)
 - **Test the default path, not just the injected path.** Every pre-existing test injected an arrow-fn
   stub — receiver-insensitive, so even the injection tests couldn't have caught this. The pattern
   that can: a **brand-checking stub** installed as `globalThis.fetch` (regular `function` that throws
   `Illegal invocation` unless `this` is `undefined`/`globalThis`), then exercise the seam *without*
-  injecting. Donors: `http.test.ts` / `load.test.ts` `installBrandCheckedFetch` — proven red-green
-  against the unbound code. (The stub is deliberately duplicated per package — no shared test-util
-  package exists; a tightening must be made in both copies.) Caveat: `open.ts`'s seam is
+  injecting. Donor: `http.test.ts` `installBrandCheckedFetch` — proven red-green
+  against the unbound code. Caveat: `open.ts`'s seam is
   bind-by-convention only — its call site is a bare variable call (receiver `undefined`, which
   browsers permit), so a brand-check test stays green even unbound; it goes red only if a refactor
   object-stores it, which is exactly when the bind matters.

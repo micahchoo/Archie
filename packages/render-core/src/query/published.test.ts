@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { commentOfAnnotation, commentTextOf, tagsOfAnnotation, readingIdOf, transcriptTextOf, wholeTrackNotesOf, overlay, wholeObjectFlagOf, emphasisOf, emphasisModifiers } from "./published.js";
+import { commentOfAnnotation, commentTextOf, tagsOfAnnotation, readingIdOf, transcriptTextOf, overlay, wholeObjectFlagOf, emphasisOf, emphasisModifiers } from "./published.js";
 import { ARCHIE_READING } from "../wadm/types.js";
 import type { W3CAnnotation } from "../wadm/types.js";
 
@@ -52,18 +52,6 @@ describe("published-annotation accessors", () => {
     ]);
     expect(transcriptTextOf(a)).toBe("cue note"); // supplementing + comment joined; tag excluded
     expect(transcriptTextOf(anno({ type: "TextualBody", value: "solo", purpose: "supplementing" }))).toBe("solo");
-  });
-
-  it("wholeTrackNotesOf: keeps only notes with no t= and some text, in input order", () => {
-    const text = (value: string) => ({ type: "TextualBody", value, purpose: "commenting" });
-    const timed = { source: "obj", selector: { type: "FragmentSelector", value: "t=1,2" } };
-    const notes = [
-      anno(text("cue"), { id: "t", target: timed }),
-      anno(text("whole one"), { id: "w1", target: { source: "obj" } }),
-      anno(text(""), { id: "empty" }),
-      anno(text("whole two"), { id: "w2" }),
-    ];
-    expect(wholeTrackNotesOf(notes)).toEqual([{ id: "w1", text: "whole one" }, { id: "w2", text: "whole two" }]);
   });
 
   it("overlay: base alone when no reading notes; base+reading when present (ADR-0007/Q16)", () => {

@@ -9,8 +9,8 @@
 
      • `apps/studio`   — `main.ts` imports `@render/core/tokens.css` as its FIRST stylesheet
      • `apps/viewer`   — its Astro pages import `@render/core/tokens.css`
-     • `<archie-viewer>` — the framework-free embed, which cannot use a `<link>` at all and reads these
-       bytes as TEXT into its shadow root (`packages/archie-viewer/tokens-source.mjs`)
+     • `<archie-viewer>` — the embed, which cannot use a `<link>` at all and reads these bytes as TEXT into
+       its shadow root (`packages/reader/src/element/archie-viewer.svelte.ts`)
 
    It used to live inside apps/viewer, which made the embed reach up into an app for its design system —
    the wrong direction, and the thing that let V9/V31/V69 happen (the embed simply grew its own literals

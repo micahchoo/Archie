@@ -1,5 +1,5 @@
 // embed-autogrow.ts — the PURE height-message shaping + when-to-post decisions (DIVERGENCES §5). The
-// ResizeObserver/rAF/postMessage wiring in element.ts is browser-only (verified by a Playwright probe);
+// ResizeObserver/rAF/postMessage wiring is browser-only (apps/viewer/e2e/element.spec.ts);
 // the decisions that determine WHAT gets posted (and whether) are unit-tested here.
 import { describe, it, expect } from "vitest";
 import { EMBED_HEIGHT_MESSAGE, embedHeightMessage, heightToPost, isFramed } from "./embed-autogrow.js";

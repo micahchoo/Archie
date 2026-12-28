@@ -55,6 +55,13 @@ test.describe("the narrative aside's header (Archie-1474)", () => {
     await expect(page.locator(".choice button", { hasText: /Notes/ })).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("the source of the pictures is under the first section about one, and once", async ({ page }) => {
+    const own = page.locator(".sections .credit", { hasText: "MS 408 (public domain)" });
+    await expect(own).toHaveCount(1);
+    await expect(page.locator(".sections li").first().locator(".credit")).toBeVisible();
+    await expect(own.getByRole("link", { name: "Public Domain Mark 1.0" })).toBeVisible();
+  });
+
   test("the credit is always shown, and the other facts of the exhibit are on its About page", async ({ page }) => {
     // The MUST-display half. This must be visible with no interaction at all.
     await expect(page.locator(".credit-row")).toBeVisible();

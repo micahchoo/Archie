@@ -2,7 +2,7 @@
 // content of an <iframe>, it can't make that iframe grow with its content — iframes don't auto-size. So
 // the element POSTs its rendered height to the parent window, and a ~6-line parent-page listener resizes
 // the matching iframe (matched by `event.source` = the iframe's window). These are the PURE decisions
-// (message shape, when-to-post, framed-or-not); element.ts wires the ResizeObserver + rAF + postMessage.
+// (message shape, when-to-post, framed-or-not); element/archie-viewer.svelte.ts wires the ResizeObserver + rAF + postMessage.
 //
 // BOUNDARY (kill-criterion, recorded honestly): a host that strips `<script>` from user content — the
 // very CMS class that forced the iframe fallback — ALSO strips the parent listener, so auto-grow can't run

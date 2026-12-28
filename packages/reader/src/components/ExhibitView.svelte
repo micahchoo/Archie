@@ -610,7 +610,7 @@
   {:else if page === "narrative" && sections}
     {#if NarrativeReaderLazy.current}
       <NarrativeReaderLazy.current {slug} objects={data.objects} annotationsByObject={data.annotationsByObject} readingAnnotationsByObject={data.readingAnnotationsByObject}
-        session={reading} {sections} title={data.title} rights={exhibitRights} readings={data.readings}
+        session={reading} {sections} title={data.title} rights={exhibitRights} itemRights={objectRightsOf} readings={data.readings}
         initialSelected={arrivedNote} initialRegion={arrivedRegion} initialSection={arrivedSection}
         onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}
         onup={has("items") ? () => goToPage("items") : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
@@ -633,7 +633,7 @@
       title={data.title}
       summary={data.summary}
       objects={layout.objects}
-      countOf={(id) => reading.annotationsOf(id).length}
+      countOf={reading.noteCountOf}
       onselect={openItem}
       rights={exhibitRights}
       bind:query={() => itemQuery, search}

@@ -17,6 +17,7 @@ const DIST = fileURLToPath(new URL("../apps/studio/dist/", import.meta.url));
 const MIME = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json", ".svg": "image/svg+xml" };
 let publishGone = false;
 let editorGone = false;
+let readerGone = false;
 let blocked = 0;
 const server = createServer(async (req, res) => {
   const url = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -25,7 +26,8 @@ const server = createServer(async (req, res) => {
   const isPublish = /^assets\/(Publish|publish-flows)[.-].*\.js$/.test(rel);
   if (publishGone && isPublish) blocked += 1;
   const isEditor = /^assets\/editor-parts[.-].*\.js$/.test(rel);
-  const body = (publishGone && isPublish) || (editorGone && isEditor) ? null : await readFile(path.join(DIST, rel)).catch(() => null);
+  const isReader = /^reader-[^/]+\//.test(rel);
+  const body = (readerGone && isReader) || (publishGone && isPublish) || (editorGone && isEditor) ? null : await readFile(path.join(DIST, rel)).catch(() => null);
   if (!body) return res.writeHead(404).end();
   res.writeHead(200, { "content-type": MIME[path.extname(rel)] ?? "application/octet-stream" }).end(body);
 });
@@ -96,6 +98,33 @@ try {
   await page.getByRole("button", { name: "Publish library", exact: true }).click();
   await page.getByRole("dialog", { name: "Publish" }).waitFor();
   console.log("  [PASS] Reload keeps the edits, returns to the same place, and Publish opens");
+
+  // The reader's files are data to Studio, so Vite raises nothing for them. A site must not go out without them.
+  await page.evaluate(() => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true }); });
+  const inFolder = () => page.evaluate(async () => {
+    const names = [];
+    for await (const name of (await (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true })).keys()) names.push(name);
+    return names;
+  });
+  const dialog = page.getByRole("dialog", { name: "Publish" });
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  readerGone = true;
+  await page.getByRole("button", { name: "Export…", exact: true }).click();
+  await page.getByRole("button", { name: /A folder with the reader built in/ }).click();
+  await page.getByText("Nothing was published or saved, because part of Archie didn't load.").waitFor();
+  assert.deepEqual(await inFolder(), []);
+  await page.keyboard.press("Escape");
+  readerGone = false;
+  await Promise.all([page.waitForEvent("load"), reload.click()]);
+  await title.waitFor();
+  assert.equal(await title.inputValue(), "Renamed just before the reload");
+  await page.evaluate(() => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true }); });
+  await page.getByRole("button", { name: "Export…", exact: true }).click();
+  await page.getByRole("button", { name: /A folder with the reader built in/ }).click();
+  await page.getByRole("heading", { name: /Your site is in/ }).waitFor();
+  assert.ok((await inFolder()).includes("_viewer"));
+  console.log("  [PASS] without the reader's files nothing is written, and after Reload the site has them");
 
   // What the first page leaves out is fetched once it is idle, before anything asks for it.
   const fresh = await (await browser.newContext()).newPage();

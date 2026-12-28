@@ -353,6 +353,13 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
     expect(h).toContain('<a rel="license" href="https://example.org/our-terms/">https://example.org/our-terms/</a>');
   });
 
+  it("prints a licence that is no web address as text: a library can come from a stranger", () => {
+    const own = { ...(exhibit as unknown as Record<string, unknown>), rights: "javascript:alert(1)", objects: [] } as unknown as Parameters<typeof exhibitPageHtml>[0];
+    const h = exhibitPageHtml(own, [], { baseUrl: "https://x/" });
+    expect(h).toContain('<p class="credit">License: javascript:alert(1)</p>');
+    expect(h).not.toContain('href="javascript:');
+  });
+
   it("goes through the metadataRows projection — repeats merge, excluded and blank entries drop", () => {
     const h = html();
     // Merged repeat, delimited (two stacked values read as one without it).
@@ -545,13 +552,24 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     const html = viewerShellHtml(shellLib);
     // The base is the directory this document was actually served from — never a baked origin, which
     // is the whole point: move the tree and it still opens its own library.
-    expect(html).toContain('el.setAttribute("src", new URL(".", location.href).href)');
+    expect(html).toContain('setAttribute("src", new URL(".", location.href).href)');
     expect(html).not.toContain("https://");
-    // `viewer.html#/{slug}` deep-links, and the browser's back/forward re-route in place.
-    expect(html).toContain('el.setAttribute("target", h)');
-    expect(html).toContain('addEventListener("hashchange", sync)');
+    // `viewer.html#/{slug}` deep-links, and the browser's Back works: the page's address is the reader's.
+    expect(html).toContain("<archie-viewer whole-page>");
     // The bundle is loaded relative to the shell, so `_viewer/`'s sibling chunks resolve beside it.
     expect(html).toContain('src="./_viewer/archie-viewer.js"');
+  });
+
+  it("also tells the place to an old reader script, which does not know `whole-page`", () => {
+    const targetFor = (hash: string) => {
+      const set: Record<string, string> = {};
+      const document = { querySelector: () => ({ setAttribute: (name: string, value: string) => { set[name] = value; } }), createElement: () => ({}), head: { appendChild() {} } };
+      const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(shellLib))![1]!;
+      new Function("document", "location", script)(document, { href: `https://example.org/lib/viewer.html${hash}`, protocol: "https:", hash });
+      return set["target"];
+    };
+    expect(targetFor("#/voynich/o/x")).toBe("#/voynich/o/x");
+    expect(targetFor("")).toBeUndefined();
   });
 
   it("asks for the library's two files before the viewer's code has arrived", () => {
@@ -562,29 +580,22 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
   });
 
   /** Run the page's own script for an address. Returns the preloads it adds, now and on a later hash. */
-  const preloadsFor = (hash: string, later: string[] = []): string[] => {
+  const preloadsFor = (hash: string): string[] => {
     const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(shellLib))![1]!;
     const added: Record<string, string>[] = [];
-    const listeners: (() => void)[] = [];
-    const location = { href: `https://example.org/lib/viewer.html${hash}`, hash };
+    const location = { href: `https://example.org/lib/viewer.html${hash}`, protocol: "https:", hash };
     const document = {
-      querySelector: () => ({ setAttribute() {}, removeAttribute() {} }),
+      querySelector: () => ({ setAttribute() {} }),
       createElement: () => ({}),
       head: { appendChild: (l: Record<string, string>) => added.push(l) },
     };
-    new Function("document", "location", "addEventListener", script)(document, location, (_: string, f: () => void) => listeners.push(f));
-    for (const h of later) { location.hash = h; for (const f of listeners) f(); }
+    new Function("document", "location", script)(document, location);
     for (const l of added) expect(l).toMatchObject({ rel: "preload", as: "fetch", crossOrigin: "" });
     return added.map((l) => l.href!);
   };
 
   it.each(["#/voynich", "#voynich", "#/voynich/o/x", "#/voynich?src=y"])("asks for the data of the exhibit that %s names", (hash) => {
     expect(preloadsFor(hash)).toEqual(["voynich/manifest.json", "voynich/readings.json"]);
-  });
-
-  it("asks only on the first visit, not when the address changes later", () => {
-    expect(preloadsFor("#/voynich", ["#/other"])).toHaveLength(2);
-    expect(preloadsFor("", ["#/other"])).toEqual([]);
   });
 
   it.each(["", "#", "#/", "#/..%2fx", "#/../x", "#//evil.example/x", "#/https://evil.example", "#/javascript:alert(1)", "#/caf%C3%A9", "#/Voynich", '#/"><img src=x>'])(

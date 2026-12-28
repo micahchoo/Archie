@@ -17,6 +17,8 @@ the behaviour. It passes whether the code is right or wrong.
 
 ## What it did here (measured 2026-07-26)
 
+*The `recipes/smoke.mjs` of that time. It was replaced on 2026-12-28; `apps/viewer/e2e/element*.spec.ts` has its cases.*
+
 `recipes/smoke.mjs` grew an assertion that a Reading does not follow the reader into another exhibit.
 It used the drive's `open(slug)` helper — which does a full `page.goto`. With the reset **deleted**,
 smoke still reported **41/41 PASS**.
@@ -66,8 +68,8 @@ premise about the fixture was never checked.
   records forces the *normal* path — it comes back green and looks like a broken gate. Read the
   output for evidence the injected state was actually reached.
 - **A MUST row with no assertion label is invisible to a completeness check.** Keep the contracted
-  label list a hand-maintained literal, and keep every capability in it — see
-  `CONTRACTED_LABELS` in `recipes/smoke.mjs`. A label list derived from the same structure that emits
+  label list a hand-maintained literal, and keep every capability in it — as
+  `CONTRACTED_LABELS` in the old `recipes/smoke.mjs` did. A label list derived from the same structure that emits
   the labels is a tautology and cannot catch anything.
 
 ## The process half lives next door

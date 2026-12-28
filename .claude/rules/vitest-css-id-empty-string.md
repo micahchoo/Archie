@@ -9,8 +9,9 @@ source: hand-written
 
 # A `.css` id is a CSS REQUEST no matter what your plugin loads for it
 
-**Measured 2026-07-25 (Archie-c314).** `packages/archie-viewer` needs its shared design tokens as a
-**string** — the embed injects them into a shadow root, where a `<link>` cannot reach. A plugin that
+**Measured 2026-07-25 (Archie-c314), on the embed of that time** (its files `tokens.ts` and `tokens-source.mjs` are
+gone since 2026-12-28; `packages/reader/src/element` imports `tokens.css?text`, which only `build.mjs` resolves, and no
+vitest suite loads it). The embed needs its shared design tokens as a **string** — it injects them into a shadow root, where a `<link>` cannot reach. A plugin that
 loads `tokens.css` and returns `export default "<css text>"` works perfectly under esbuild and is
 **silently replaced by `export default ""` under vitest**.
 

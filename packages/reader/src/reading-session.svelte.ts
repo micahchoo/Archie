@@ -33,6 +33,8 @@ export interface ReadingSession {
   hoverNote: string | null;
   /** Base notes are always visible (Q16); an active Reading overlays its notes on top of the base. */
   annotationsOf(objectId: string): W3CAnnotation[];
+  /** How many notes an object has, with those of every Reading: a card that counts fewer hides that they are there. */
+  noteCountOf(objectId: string): number;
   /** Per-reading note count on a given object for NoteControls (id=null → base / General notes).
    *  The count is per-OBJECT — the current image — matching the legend's per-canvas overlay action.
    *  Reading-independent (it counts attachment, not what's active), so it's stable as you toggle
@@ -69,6 +71,11 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
     if (!d) return noNotes;
     const base = d.annotationsByObject[objectId] ?? noNotes;
     return chosen.reduce((notes, id) => overlay(notes, d.readingAnnotationsByObject[objectId]?.[id]), base);
+  }
+
+  function noteCountOf(objectId: string): number {
+    const d = deps.data();
+    return new Set([d?.annotationsByObject[objectId] ?? noNotes, ...Object.values(d?.readingAnnotationsByObject[objectId] ?? {})].flat().map((a) => a.id)).size;
   }
 
   function readingCountOf(objectId: string): (id: string | null) => number {
@@ -152,6 +159,7 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
       hoverNote = v;
     },
     annotationsOf,
+    noteCountOf,
     readingCountOf,
     readingColourById,
     readingStyleOf,

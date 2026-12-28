@@ -56,6 +56,14 @@ describe("toExhibitsJson (the Gallery source — UX-Q7 schema-forward)", () => {
   });
 });
 
+describe("a cover that an earlier publish derived", () => {
+  it.each(["old-name/assets/o1-map.png", "/map/assets-thumb/o1-map.webp"])("is derived again from %s, because its file can have another name now", (cover) => {
+    const opened: Library = { ...lib, exhibits: [{ ...lib.exhibits[1]!, slug: "map", cover, objects: [{ id: asObjectId("o1"), source: "/assets/o1-map.webp", label: "Map" }] }] };
+    expect(toExhibitsJson(opened).exhibits[0]!.cover).toBe("map/assets/o1-map.webp");
+    expect(toCollection(opened).items[0]!.thumbnail).toBeUndefined();
+  });
+});
+
 describe("toExhibitsJson cover fallback (thumbnail-mitigations gap 5 — derive from the first image object)", () => {
   const obj = (id: string, over: Partial<AObject> = {}): AObject => ({ id: asObjectId(id), source: `https://img/${id}.jpg`, label: id, ...over });
   const exOf = (slug: string, objects: AObject[], cover?: string): Exhibit =>

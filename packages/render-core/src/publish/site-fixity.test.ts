@@ -205,8 +205,7 @@ describe("publishLibrary — the fixity manifest survives an INCREMENTAL publish
     await publishLibrary(fs, libraryFixture(), getLog, OPTS);
     const before = await readManifest(fs);
 
-    // The folder-autosave hot path: only exhibit `a` is rewritten, its bytes are NOT re-copied, and
-    // the ~1MB _viewer/ bundle is deliberately skipped (writeTreeViewer's skipBytesIfPresent).
+    // The folder-autosave hot path: only exhibit `a` is rewritten, and its bytes are NOT re-copied.
     await publishLibrary(fs, libraryFixture("Exhibit A, retitled"), getLog, {
       ...OPTS,
       incremental: { exhibits: new Set(["a"]), reassets: new Set() },

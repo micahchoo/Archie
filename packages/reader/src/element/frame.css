@@ -1,6 +1,6 @@
 /* The box that stands between the page and the reader. The build turns every `rem` of the reader into `--rem`,
    because a page may set its own size on `html`. */
-:host { display: block; position: relative; min-height: 320px; flex-shrink: 1000; }
+:host { display: block; position: relative; min-height: 320px; flex-shrink: 1000; background: var(--surface-canvas); }
 :host([hidden]) { display: none; }
 /* `container-type` below hides from the page how wide the reader's content is, so a flex row, a dialog or a float
    would give it no width. This line of two dashes says: narrow if it must be, and as wide as the window if it may.
@@ -16,7 +16,7 @@
   box-sizing: border-box; display: flex; flex-direction: column;
   height: 100%; min-height: inherit; max-height: inherit;
   container-type: inline-size;
-  color: var(--ink-canvas-primary); background: var(--surface-canvas);
+  color: var(--ink-canvas-primary); background: inherit; /* a page can give the element another ground */
   cursor: default; font-family: var(--font-body), sans-serif;
 }
 /* `--own` is the height that counts when the page gives none: that of what is shown, or for a picture this. */
@@ -24,6 +24,7 @@
 @container (max-width: 767.98px) { .frame { --own: max(80svh, 420px); } }
 /* The reader needs a definite height, and must not itself push the frame. */
 .fill { position: absolute; inset: 0; overflow: hidden; }
+.wrap .fill .overview { background: transparent; } /* so the page's ground is behind the items too */
 
 /* From @render/core/atmosphere.css, which is for a page. */
 ::selection { background: var(--accent-muted); color: var(--ink); }

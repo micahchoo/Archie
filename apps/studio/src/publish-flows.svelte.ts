@@ -9,11 +9,13 @@ import {
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId, thumbFileName,
   preflightTree, rightsCoverageFinding, blocksPublish, writeBag, type PreflightFinding,
   type Filesystem, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult,
-  type SelectorScale, type UnscaledSelector, type ViewerBundleFiles, type PublishOptions,
+  type SelectorScale, type UnscaledSelector, type PublishOptions,
   resolveTileSource, iiifServiceBase, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
 import { probeArchive, TILE_MIN_EDGE, type ArchiveProbe } from "./archive-probe.js";
 import { headerEdge } from "./image-size.js";
+import { neededPart } from "./missing-part.svelte.js";
+import { readerFiles, readerFont } from "./reader-files.js";
 import { libraryInventory } from "./archive-inventory.js";
 import { folderSinkSupported, pickFolderBinding } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
@@ -418,15 +420,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
    * `viewer.html` and a `.nojekyll` beside it, so the published tree opens in a browser with no
    * hosted Archie anywhere in the picture.
    *
-   * THE BUNDLE IS THE IIFE SINGLE-FILE BUILD — the SAME `@render/archie-viewer/single?raw` module
-   * `exportSelfContained` already ships, not a second ESM copy. The spike this replaces
-   * (`spike/self-contained-studio-wiring`) pulled in the multi-file `dist/` build via a virtual
-   * module and measured **+304.9 KB gz on Studio's own dist**, because Studio then carried the same
-   * viewer twice. Sharing one copy makes Studio's cost for this feature zero. The trade: the tree's
-   * `viewer.html` eager-loads the whole viewer (~950 KB raw, 278 KB gz measured) instead of the ESM
-   * build's ~39 KB gz lazy arrival — acceptable for a self-contained tree, and an IIFE has no
-   * sibling chunks to 404. `viewer.html` loads the entry via `<script type="module">`; an IIFE is
-   * valid module code, so the same file serves both this tree and the file:// single-file export.
+   * It is the reader in parts, so a site's first page loads only what it needs. Preview runs the same files
+   * (`reader-files.ts`). The one-file export has a build of its own, because `file://` loads no modules.
    *
    * WHICH SINKS. The folder and GitHub sinks get it — they produce a site someone visits. The `.zip`
    * deliberately does NOT: an `.archie.zip` is opened BY a viewer (Studio, or the embed via `?src=`),
@@ -434,30 +429,12 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
    * The deposit bag inherits the zip's opts and so is likewise lean, which is right — a bag is
    * payload for a repository, not a browsable site.
    *
-   * LAZY, and it must stay lazy: the bundle is ~950 KB of text, and a static import would put every
-   * byte of it in Studio's startup chunk. Same shape and the same reason as
-   * `import("@render/archie-viewer/single?raw")` in `exportSelfContained` — it IS that import, so
-   * both features resolve to one chunk in Studio's dist.
+   * The files are read when a site is written, not when Studio starts. When one of them does not load, nothing is
+   * written or sent: a site without its reader is not what the author asked for.
    *
-   * Returning `null` on failure is the degradation `site.ts` documents: the tree then links to the
-   * hosted `viewerBase` exactly as if the callback had never been supplied, rather than shipping a
-   * `viewer.html` whose `_viewer/` is empty.
+   * `notFoundPage`: the page that a host shows for a wrong address.
    */
-  async function loadViewerBundle(): Promise<ViewerBundleFiles | null> {
-    try {
-      const mod = (await import("@render/archie-viewer/single?raw")) as { default: string };
-      const text = mod.default;
-      // `ViewerBundleFiles` is a Map keyed by the FLAT name the file takes under `_viewer/` — the
-      // entry name is the one `viewer.html` loads by contract (`site.ts` rejects anything else).
-      return text ? new Map([["archie-viewer.js", text]]) : null;
-    } catch (e) {
-      console.warn("Publish: the embedded viewer bundle could not be loaded — the published tree will link to the hosted viewer instead", e);
-      return null;
-    }
-  }
-  /** What a tree that people visit has, and a working copy does not: its own reader, and the page a host
-   *  shows for a wrong address. */
-  const siteOpts = { getViewerBundle: loadViewerBundle, notFoundPage: true } as const;
+  const siteOpts = { getViewerBundle: readerFiles, notFoundPage: true } as const;
   /** The quality chosen on the publish surface (`setTier`, Archie-c367), or `DEFAULT_TIER` ("archival").
    *
    *  Only a publish or export sink may read this. Opening Publish can set it with no click from the author
@@ -565,7 +542,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const itemDone = forOthers ? countItems(lib) : () => {};
     const doubts = new Map<string, PlaceDoubt>(); // one entry per file, however often it is read
     // Loaded on the first publish: a save never needs it.
-    const withoutLocation = forOthers ? (await import("./location/without-location.js")).withoutLocation : null;
+    const withoutLocation = forOthers ? (await neededPart(import("./location/without-location.js"))).withoutLocation : null;
     const outgoing = async (file: Blob, slug: string, name: string): Promise<Blob> => withoutLocation
       ? withoutLocation(file, name, () => doubts.set(`${slug}/${name}`, { exhibitSlug: slug, name }))
       : file;
@@ -1057,13 +1034,15 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (bytes >= SINGLE_FILE_MAX_BYTES) {
         return { ok: false, reason: "too-large", mb: Math.round(bytes / (1024 * 1024)) };
       }
-      const [{ buildSingleFileHtml }, bundleMod, { fs, result }] = await Promise.all([
-        import("./single-file-export.js"),
-        import("@render/archie-viewer/single?raw"),
+      const [{ buildSingleFileHtml }, bundleMod, font, { fs, result }] = await Promise.all([
+        neededPart(import("./single-file-export.js")),
+        neededPart(import("@render/archie-viewer/single?raw")),
+        readerFont(),
         buildZipFs(sharedCopy(), opts?.slugs),
       ]);
       const html = buildSingleFileHtml({
         bundle: (bundleMod as { default: string }).default,
+        font: new Uint8Array(font),
         libraryBytes: fs.toZip(),
         title: deps.buildFullLibrary().title ?? "",
       });

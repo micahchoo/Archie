@@ -8,7 +8,7 @@ use std::cell::Cell;
 use std::path::Path;
 use tauri::Manager;
 
-use super::last_publish::LastPublish;
+use super::last_publish::{domain_file, LastPublish, DOMAIN_FILE};
 use super::DeployError;
 
 // The commit is a publish artifact, not authored work — a fixed, non-personal identity.
@@ -50,7 +50,8 @@ fn not_published(reason: &str) -> DeployError {
 
 /// Stage every file under `dir` into the repo and record a commit on the local `gh-pages` ref,
 /// parented on `base` when the remote branch already had one (see `fetch_base`). Returns the new
-/// commit's oid. The `.git` directory libgit2 creates inside `dir` is never itself added to the
+/// commit's oid. The site replaces everything that `base` has, but for the author's own web address: GitHub keeps it in
+/// the branch, and without it the site goes back to `github.io`. The `.git` directory libgit2 creates inside `dir` is never itself added to the
 /// tree (libgit2 skips it).
 fn stage_and_commit(
     repo: &git2::Repository,
@@ -60,6 +61,30 @@ fn stage_and_commit(
     index
         .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
         .map_err(push_err)?;
+    // A `base` that we can't read is an error, never "no parent" and never "no web address".
+    let unreadable = |err: git2::Error| not_published(&push_err(err).message);
+    let parent = base.map(|oid| repo.find_commit(oid)).transpose().map_err(unreadable)?;
+    let root = parent.as_ref().map(|commit| commit.tree()).transpose().map_err(unreadable)?;
+    let domain = root.as_ref().and_then(domain_file);
+    if let Some(id) = domain.filter(|_| index.get_path(Path::new(DOMAIN_FILE), 0).is_none()) {
+        let never = git2::IndexTime::new(0, 0);
+        index
+            .add(&git2::IndexEntry {
+                ctime: never,
+                mtime: never,
+                dev: 0,
+                ino: 0,
+                mode: 0o100644,
+                uid: 0,
+                gid: 0,
+                file_size: 0,
+                id,
+                flags: 0,
+                flags_extended: 0,
+                path: DOMAIN_FILE.into(),
+            })
+            .map_err(push_err)?;
+    }
     index.write().map_err(push_err)?;
     let tree_oid = index.write_tree().map_err(push_err)?;
     let tree = repo.find_tree(tree_oid).map_err(push_err)?;
@@ -72,8 +97,7 @@ fn stage_and_commit(
     // hidden oid it can't find in the local odb is silently skipped (push.c queue_objects), so a
     // parentless commit re-ships every blob on every deploy while a parented one ships only the
     // changed objects.
-    // It also keeps the branch's history, so a `base` we can't read is an error, never "no parent".
-    let parent = base.map(|oid| repo.find_commit(oid)).transpose().map_err(push_err)?;
+    // It also keeps the branch's history.
     let parent_refs: Vec<&git2::Commit> = parent.iter().collect();
     repo.commit(
         Some(LOCAL_PUSH_REF),
@@ -761,6 +785,34 @@ mod tests {
             assert_eq!(tip_and_commits(root.path()), (Some(pushed.commit_sha), round + 1));
         }
         assert_eq!(downloads.load(SeqCst), 0, "every republish used the memory");
+        git(&["-C", bare.to_str().unwrap(), "fsck", "--full", "--strict"]);
+    }
+
+    /// GitHub puts the author's own web address into the branch as a commit, so the next publish downloads once. After
+    /// that the memory has it, and the address stays without a download.
+    #[test]
+    fn the_authors_own_web_address_stays_and_other_files_go() {
+        let root = remote_with_publishes(0);
+        let bare = bare_path(root.path());
+        git(&["-C", bare.to_str().unwrap(), "config", "receive.fsckObjects", "true"]);
+        let (server, downloads) = serve_counting_downloads(root.path());
+        let computer = tempfile::tempdir().expect("tempdir");
+        publish_from(computer.path(), &server.url("site.git"), 1).expect("first publish");
+        let by_hand = site(1);
+        std::fs::write(by_hand.path().join("CNAME"), "library.example.org\n").unwrap();
+        std::fs::write(by_hand.path().join("robots.txt"), "User-agent: *\n").unwrap();
+        push_tree_to_url(by_hand.path().to_str().unwrap(), bare.to_str().unwrap(), "gh-pages", TOKEN, None)
+            .expect("the commit that GitHub makes");
+
+        for (version, downloaded) in [(2, true), (3, false), (4, false)] {
+            downloads.store(0, SeqCst);
+            publish_from(computer.path(), &server.url("site.git"), version).expect("republish");
+            assert_eq!(downloads.load(SeqCst) > 0, downloaded, "version {version}");
+            let names = git(&["-C", bare.to_str().unwrap(), "ls-tree", "--name-only", "gh-pages"]);
+            assert_eq!(names, "CNAME\nchanged.bin\nindex.html", "version {version}");
+            let address = git(&["-C", bare.to_str().unwrap(), "show", "gh-pages:CNAME"]);
+            assert_eq!(address, "library.example.org");
+        }
         git(&["-C", bare.to_str().unwrap(), "fsck", "--full", "--strict"]);
     }
 
