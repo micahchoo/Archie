@@ -16,7 +16,7 @@
 // untouched (e.g. a git pull with the stamp git-ignored) — a full mtime scan would; that is deliberately
 // out of scope for a "cheap" check. The next full resync (source of truth = the OPFS working copy) still
 // self-heals the tree regardless.
-import { TREE_VIEWER_PAGE, type Filesystem } from "@render/core";
+import { TREE_VIEWER_PAGE, isNotFound, type ArchieMarker, type Filesystem } from "@render/core";
 
 /** The dotfile that holds the generation token, at the bound folder's root. */
 export const MIRROR_STAMP_FILE = ".archie-mirror.json";
@@ -49,8 +49,19 @@ const hasFile = async (fs: Filesystem, name: string): Promise<boolean> =>
   (await fs.root()).getFile(name).then(() => true, () => false);
 /** Is the folder a website that Archie made? Such a one carries a reader, and a save never does. */
 export const isWebsite = (fs: Filesystem): Promise<boolean> => hasFile(fs, TREE_VIEWER_PAGE);
-/** Is the folder a library that Archie saved, with its earlier versions? */
-export const holdsSavedLibrary = async (fs: Filesystem): Promise<boolean> => await hasFile(fs, "archie.json") && !(await isWebsite(fs));
+/** Does the folder hold a library that Archie saved, with its earlier versions? Only a save has a stamp, and each website
+ *  since ADR-0028 has its mark. "unsure" = a reader and neither of the two: a website from an older Archie, which can
+ *  lie over a save. A stamp that could not be read throws, because "no save" would be a guess. */
+export async function holdsSavedLibrary(fs: Filesystem): Promise<"yes" | "no" | "unsure"> {
+  const text = await readFolderMarker(fs);
+  if (text === null) return "no";
+  const stamped = await (await fs.root()).getFile(MIRROR_STAMP_FILE).then(() => true, (e: unknown) => { if (isNotFound(e)) return false; throw e; });
+  if (stamped) return "yes";
+  let marker: Partial<ArchieMarker> | null = null;
+  try { marker = JSON.parse(text) as Partial<ArchieMarker>; } catch { /* torn: it says nothing */ }
+  if (marker?.history === "present") return "no";
+  return await isWebsite(fs) ? "unsure" : "yes";
+}
 
 /** Write the generation token into the bound folder. False = the folder did not take it (a backend without a
  *  writable root file, or a transient); the mirror itself is unaffected, and the folder keeps its old token. */
