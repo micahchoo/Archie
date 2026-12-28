@@ -35,7 +35,7 @@
   import { modality } from "./modality.svelte";
   import { applyClick, selectAll as selectAllIds, type ClickMods } from "./overview-selection.js";
   import type { OverviewSortMode } from "./reorder-state.js";
-  import { copyOfExample } from "./keep-copy.js";
+  import { copyOfExample, storeCopy } from "./keep-copy.js";
   import { teardownAndRemoveExhibits } from "./exhibit-teardown.js";
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
   import { loadAllLogs } from "./all-logs.js";
@@ -553,7 +553,8 @@
   // settled landing place — not the intermediate cursor mutations (see syncUrl).
   // `land` = which of its pages opens. In here, so that no other page is drawn first: that one would take the
   // focus from an author who is typing already.
-  async function openExhibit(slug: string, land = () => enterOverview(slug)) {
+  // False: the author went elsewhere while the exhibit was read, so it does not land.
+  async function openExhibit(slug: string, land = () => enterOverview(slug)): Promise<boolean> {
     suspendSync();
     try {
     const prevSlug = vs.currentSlug;
@@ -592,16 +593,19 @@
     // interleaved 7 mutations across 2 awaits). Thumb resolution stays App-owned (the `assets` store),
     // injected into the transition so it lands inside the same atomic open. The current object's MASTER is
     // minted separately, on `current` change (the $effect below) — masters-on-demand, Phase 1.2.
-    await sess.open(prevSlug, {
+    const from = vs.view, address = committedUrl; // both: while an exhibit opens from the library, Back changes only the address
+    const opened = await sess.open(prevSlug, {
       slug,
       resolveAssets: () => assets.resolveThumbs(slug, ex?.objects ?? []), // OPFS /assets → thumb blob: URLs
     });
+    if (!opened || vs.view !== from || committedUrl !== address) return false;
     // ADR-0024 #2: Overview is MANDATORY. Every exhibit — one object, many, or empty — lands on its
     // Overview; the old single-object skip (→ editor) is removed, so the same click always reaches the
     // same screen and the editor is always one explicit step deeper. Single-object exhibits still need
     // the overview's narrative strip, details, and add-media surface — the skip stranded those.
     if (vs.view === "library") libraryPlace = { top: window.scrollY, slug };
     land();
+    return true;
     } finally {
       if (opening?.slug === slug) opening = null;
       resumeSync();
@@ -648,7 +652,7 @@
   // slug whose SESSION isn't installed, so a same-slug shortcut would open an editor with blank rails.
   // The card path already re-opens same-slug via openExhibit — pay the same (cheap) cost.
   async function openObjectInExhibit(slug: string, objId: string) {
-    await openExhibit(slug);
+    if (!(await openExhibit(slug))) return;
     if (libraryPlace) libraryPlace = { ...libraryPlace, objectId: objId };
     openObject(objId);
   }
@@ -1113,16 +1117,15 @@
     keeping = document.body.inert = true;
     try {
       const copy = copyOfExample(ex, undoWire.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
-      await lib.addExhibit(copy.exhibit);
+      const address = committedUrl, stored = await storeCopy(copy, () => author, lib.addExhibit);
+      if (stored && committedUrl !== address) return; // Back was pressed: the copy waits in the library
       const from = vs.view;
       suspendSync(); // one step in the history, wherever it ends
       try {
-        // Not a template → persists; seeds empty.
+        // Not a template → persists. Back can take the author elsewhere meanwhile: the copy is whole without this.
         await openExhibit(copy.exhibit.slug, { narrative: () => openNarrative(), notes: openNotes, about: openAbout }[from as string]);
       } finally { resumeSync(); syncUrl(); }
-      undoWire.startWith(copy.notes);
-      document.body.inert = false;
-      await save();
+      if (!stored && sess.openSlug === copy.exhibit.slug) undoWire.startWith(copy.notes);
     } catch (e) {
       if (!(e instanceof NotStoredError)) throw e;
       window.alert(e.message);

@@ -223,6 +223,26 @@ describe("exhibit-session — openSlug names the exhibit the session belongs to"
     expect(s.openSlug).toBe("B");
   });
 
+  it("an open that a later one overtook changes nothing and says so, also for the same exhibit", async () => {
+    const dirs: Record<string, FsDirectory> = { A: await makeDir(), B: await makeDir(), Z: await makeDir() };
+    h.openDir = async (slug) => dirs[slug]!;
+    const s = createExhibitSession(makeDeps());
+    await s.open("boot", { slug: "Z", resolveAssets: async () => {} });
+    const release: (() => void)[] = [];
+    const held = () => new Promise<void>((r) => { release.push(r); });
+    const first = s.open("Z", { slug: "A", resolveAssets: held });
+    const between = s.open("A", { slug: "B", resolveAssets: async () => {} });
+    const second = s.open("B", { slug: "A", resolveAssets: held });
+    await vi.waitFor(() => expect(release).toHaveLength(2));
+    release[0]!();
+    const early = [await first, await between];
+    expect(s.openSlug).toBe("Z");
+    expect(early).toEqual([false, false]);
+    release[1]!();
+    expect(await second).toBe(true);
+    expect(s.openSlug).toBe("A");
+  });
+
   it("stays on the outgoing exhibit when the next one cannot be opened", async () => {
     const dirA = await makeDir();
     h.openDir = async (slug) => (slug === "A" ? dirA : Promise.reject(new Error("dir open boom")));

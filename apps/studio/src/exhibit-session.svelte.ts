@@ -64,6 +64,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   let openSlug: string | null | undefined; // the exhibit `session` belongs to; see the getter
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let running = 0; // saves started and not finished
+  let opens = 0; // every open gets a number, and only the newest may take effect
   let storedRevs = new Set<string>(); // the revisions known to be in annDir
 
   const unstored = () => s.session.entries.filter((r) => !storedRevs.has(r.rev));
@@ -150,10 +151,11 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
      * (asset resolve + log load/seed) into LOCALS, and only then applies the session/annDir/storeReady
      * swap in one synchronous batch — no `await` sits between the related state writes, so subscribers
      * never observe a half-opened exhibit. `prevSlug` is flushed under the OLD annDir before the swap.
+     * False: a later open, or another library, took its place, and this one changed nothing.
      */
-    async open(prevSlug: string, req: OpenRequest): Promise<void> {
+    async open(prevSlug: string, req: OpenRequest): Promise<boolean> {
       // 1) Flush the outgoing exhibit against the CURRENT session/dir (Archie-788e) before anything moves.
-      const library = openLibraryId();
+      const library = openLibraryId(), turn = ++opens;
       cancelPendingSave();
       await save(prevSlug);
       if (mayPersist()) parkUnstored(); // that save can fail, and this session is about to go
@@ -180,7 +182,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
           if (parked.length > 0) nextSession.importChanges(parked);
         }
       }
-      if (openLibraryId() !== library) return; // another library was opened meanwhile: this exhibit is not in it
+      if (openLibraryId() !== library || turn !== opens) return false;
       // 4) THE SWAP — one synchronous batch, no await between writes. annDir (non-reactive) + the
       //    reactive session/storeReady flip together; a render in between is impossible.
       annDir = nextDir;
@@ -193,6 +195,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       // Here, because App's own listener must run before it: that one takes the text that is still in a field.
       // To add the same function again does nothing.
       globalThis.addEventListener?.("beforeunload", askIfLost);
+      return true;
     },
   };
 }

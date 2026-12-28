@@ -57,6 +57,7 @@ export function createAssetUrls(deps: AssetUrlDeps) {
   // Monotonic mint token: ensureMaster stamps each call, and a resolve commits only if still current —
   // a rapid switch bumps the token, so an in-flight older mint drops its URL instead of clobbering.
   let mintSeq = 0;
+  let waves = 0; // the same for resolveThumbs: one exhibit's plates must not replace those of a later one
 
   const revokeAll = (m: Record<string, string>) => { for (const u of Object.values(m)) deps.revoke(u); };
   function revokeThumbs() {
@@ -104,6 +105,7 @@ export function createAssetUrls(deps: AssetUrlDeps) {
      * Injected into exhibit-session's atomic `open` (awaited before the swap, so plates resolve with it).
      */
     async resolveThumbs(slug: string, objs: ReadonlyArray<AssetObject>): Promise<void> {
+      const wave = ++waves;
       revokeThumbs();
       // Also drop the master slot on exhibit open (belt-and-braces vs. object-id reuse across exhibits, and
       // it restores the blank-during-open canvas; the current object's master re-mints via ensureMaster).
@@ -120,6 +122,7 @@ export function createAssetUrls(deps: AssetUrlDeps) {
       for (const t of thumbs) if (t.url) thumbMap[t.a.o.id] = t.url;
       const fbMap: Record<string, string> = {};
       for (const f of fallbacks) if (f.url) fbMap[f.id] = f.url;
+      if (wave !== waves) { revokeAll(thumbMap); revokeAll(fbMap); return; }
       s.thumbUrls = thumbMap;
       s.railFallbackUrls = fbMap;
     },
