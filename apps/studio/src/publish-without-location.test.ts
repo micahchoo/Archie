@@ -102,6 +102,19 @@ it.each(shared)("%s does not say where a photo or video was taken", async (_name
   expect(f.placeDoubts).toEqual([]);
 });
 
+it.each(shared)("%s does not say whose camera it was", async (_name, originals, send) => {
+  await saveAssetFile("a", "o1-phone.jpg", new Blob([fixture("owner.jpg")]));
+  await saveAssetFile("a", "o3-film.mov", new Blob([fixture("owner.mp4")]));
+  await saveOriginalFile("a", "o2-phone.jpg", new Blob([fixture("owner.jpg")]));
+  const f = flows();
+  await send(f);
+  const files = await media();
+  for (const path of ["assets/o1-phone.jpg", "assets/o3-film.mov", ...(originals ? ["assets-original/o2-phone.jpg"] : [])]) {
+    expect([path, count(files[path]!, "SECRET"), count(files[path]!, "KEEP") > 0]).toEqual([path, 0, true]);
+  }
+  expect(f.placeDoubts).toEqual([]);
+});
+
 it.each<[string, (f: Flows) => Promise<unknown>]>([
   ["a zip", (f) => f.downloadProjectZip()],
   ["a folder", async (f) => { const fs = new MemoryFilesystem(); await f.writeToFolder(fs); h.out = fs; }],

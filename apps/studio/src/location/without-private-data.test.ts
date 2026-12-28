@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { readExifCaptureDate, readExifOrientation } from "@render/core";
 import { codedPicture, count, fixture, placeIn } from "./evidence.js";
-import { withoutLocation } from "./without-location.js";
+import { withoutPrivateData } from "./without-private-data.js";
 
 async function clean(bytes: Uint8Array<ArrayBuffer>, name = "x"): Promise<{ out: Uint8Array<ArrayBuffer>; unsure: boolean; file: Blob }> {
   let unsure = false;
-  const file = await withoutLocation(new Blob([bytes]), name, () => { unsure = true; });
+  const file = await withoutPrivateData(new Blob([bytes]), name, () => { unsure = true; });
   return { file, out: new Uint8Array(await file.arrayBuffer()), unsure };
 }
 const u16 = (n: number) => [n >> 8, n & 255];
@@ -18,7 +18,7 @@ const jpegWith = (...segments: [marker: number, body: Uint8Array][]) =>
   bytesOf([0xff, 0xd8], ...segments.flatMap(([m, b]) => [[0xff, m, ...u16(b.length + 2)], b]), codedPicture(fixture("phone.jpg")));
 
 describe("a file that says where it was taken", () => {
-  it.each(["phone.jpg", "geo.png", "geo.webp", "geo.tif", "geo.avif", "geo.gif", "geo.mov", "geo.mp4"])("%s loses the place, and nothing else", async (name) => {
+  it.each(["phone.jpg", "geo.png", "geo.webp", "geo.tif", "geo.avif", "geo.gif", "geo.mov", "geo.mp4", "geo.webm"])("%s loses the place, and nothing else", async (name) => {
     const before = fixture(name);
     expect(placeIn(before)).not.toEqual([]);
     const { out, unsure } = await clean(before, name);
@@ -36,7 +36,7 @@ describe("a file that says where it was taken", () => {
     expect(readExifOrientation(out.buffer)).toBe(6);
     expect(readExifCaptureDate(out.buffer)).toEqual(readExifCaptureDate(before.buffer.slice(before.byteOffset, before.byteOffset + before.length)));
     expect(count(out, "(c) Ada Example")).toBe(3); // EXIF, XMP and IPTC
-    expect(count(out, "Hamburg")).toBe(1); // the author's own address is not where the photo was taken
+    expect(count(out, "Hamburg")).toBe(0); // the author's own address
   });
 
   it("cleans the packed profiles that ImageMagick puts in a PNG", async () => {
@@ -83,15 +83,94 @@ describe("a file that says where it was taken", () => {
 
 it("a file with no place comes back as the same object, unread by the writer", async () => {
   const plain = new Blob([jpegWith()]);
-  expect(await withoutLocation(plain, "plain.jpg", () => { throw new Error("unsure"); })).toBe(plain);
+  expect(await withoutPrivateData(plain, "plain.jpg", () => { throw new Error("unsure"); })).toBe(plain);
+});
+
+const OWNER = ["jpg", "png", "tif", "webp", "heic", "gif", "mp3", "wav", "flac", "ogg", "opus", "m4a", "mov", "mp4", "webm", "mkv"].map((e) => `owner.${e}`);
+/** Ogg covers are written as base64. */
+const secrets = (bytes: Uint8Array): number => {
+  const plain = Buffer.from(bytes).toString("latin1").replaceAll("\0", "");
+  const cover = /metadata_block_picture=([\w+/=]+)/i.exec(plain)?.[1] ?? "";
+  // ffmpeg writes a comment as the description of a FLAC, an Ogg and a MOV, and a description stays.
+  return (plain.replace(/(?:DESCRIPTION=|\xa9des[^]{2,4})SECRETcomment/g, "") + Buffer.from(cover, "base64").toString("latin1")).split("SECRET").length - 1;
+};
+
+describe("a file that says whose it is, and with what it was made", () => {
+  it.each(OWNER)("%s loses that, and keeps the creator, the rights, the caption and the camera", async (name) => {
+    const before = fixture(name);
+    expect(secrets(before)).toBeGreaterThan(0);
+    const { out, unsure } = await clean(before, name);
+    expect(secrets(out)).toBe(0);
+    expect(count(out, "KEEP")).toBe(count(before, "KEEP"));
+    expect(count(out, "K\0E\0E\0P")).toBe(count(before, "K\0E\0E\0P"));
+    expect(unsure).toBe(false);
+    if (name !== "owner.png") expect(out.length).toBe(before.length);
+  });
+
+  it("a cleaned file has nothing more to take out", async () => {
+    for (const name of OWNER) {
+      const once = (await clean(fixture(name), name)).out;
+      expect([name, (await clean(once, name)).out]).toEqual([name, once]);
+    }
+  });
+
+  it("the picture, the small preview and the comment of a photo", async () => {
+    const before = fixture("owner.jpg");
+    const { out } = await clean(before);
+    expect(codedPicture(out)).toEqual(codedPicture(before));
+    expect(readExifOrientation(out.buffer)).toBe(6);
+    expect(count(before, "\xff\xd8\xff")).toBeGreaterThan(1);
+    expect(count(out, "\xff\xd8\xff")).toBe(1);
+  });
+
+  it("the web address of the creator stays, the e-mail address, telephone and street do not", async () => {
+    const xmp = "<x:a xmlns:x='u' Iptc4xmpCore:CiUrlWork='https://ada.example' Iptc4xmpCore:CiEmailWork='ada@ada.example' plus:LicensorTelephone1='030 1'><Iptc4xmpCore:CiAdrExtadr>Elm 1</Iptc4xmpCore:CiAdrExtadr></x:a>";
+    const { out } = await clean(jpegWith([0xe1, bytesOf(text("http://ns.adobe.com/xap/1.0/\0"), text(xmp))]));
+    expect([count(out, "https://ada.example"), count(out, "ada@"), count(out, "030 1"), count(out, "Elm 1")]).toEqual([1, 0, 0, 0]);
+  });
+
+  it("a larger preview behind the photo goes, and the brightness map of an HDR photo stays", async () => {
+    const small = fixture("geo.png").length % 7 + 40;
+    const extra = (letter: string) => bytesOf([0xff, 0xd8, 0xff, 0xda, 0, 2], text(letter.repeat(small)), [0xff, 0xd9]);
+    const list = (first: number, size: number) => bytesOf(text("MPF\0MM"), u16(42), u32(8), u16(1), u16(0xb002), u16(7), u32(48), u32(26), u32(0),
+      u32(0x030000), u32(0), u32(0), u32(0), u32(0x010002), u32(size), u32(first), u32(0), u32(0), u32(size), u32(first + size), u32(0));
+    const size = extra("P").length;
+    const front = jpegWith([0xe2, list(0, size)]);
+    const { out, unsure } = await clean(bytesOf(jpegWith([0xe2, list(front.length - 10, size)]), extra("P"), extra("M")));
+    expect([count(out, "PPPP"), count(out, "MMMM") > 0, unsure]).toEqual([0, true, false]);
+  });
+
+  it("Content Credentials go, in all their segments", async () => {
+    const segment = (n: number, body: string): [number, Uint8Array] => [0xeb, bytesOf(text("JP"), u16(1), u32(n), u32(500), text("jumb"), text(body))];
+    const { out, unsure } = await clean(jpegWith(segment(1, "\0\0\0\x1ejumdc2pa Ada"), segment(2, "more of Ada")));
+    expect([count(out, "Ada"), unsure]).toEqual([0, false]);
+  });
+
+  it("an old MP3 tag that hides each FF", async () => {
+    const frame = (id: string, ...body: (number[] | Uint8Array)[]) => { const b = bytesOf(...body); return bytesOf(text(id), u32(b.length), [0, 0], b); };
+    const wide = (s: string) => [1, 0xff, 0xfe, ...[...s].flatMap((c) => [c.charCodeAt(0), 0])];
+    const frames = bytesOf(frame("COMM", wide("SECRET")), frame("TPE1", wide("KEEP")));
+    const hidden = Uint8Array.from([...frames].flatMap((b) => (b === 0xff ? [b, 0] : [b])));
+    const { out, unsure } = await clean(bytesOf(text("ID3"), [3, 0, 0x80, 0, 0, 0, hidden.length], hidden, [0xff, 0xfb, 0x90, 0x64]));
+    expect([secrets(out), count(out, "K\0E\0E\0P"), out[5], unsure]).toEqual([0, 1, 0, false]);
+    expect([...out.subarray(-4)]).toEqual([0xff, 0xfb, 0x90, 0x64]);
+  });
+
+  it("the number of a Sony camera in its own XML", async () => {
+    const xml = "<NonRealTimeMeta xmlns='u'><Device manufacturer='Sony' modelName='ILCE-7M3' serialNo='4021337'/></NonRealTimeMeta>";
+    const { out, unsure } = await clean(bytesOf(box("ftyp", text("XAVC"), u32(0)), box("meta", u32(0), box("hdlr", u32(0), text("\0\0\0\0nrtm")), box("xml ", u32(0), text(xml)))));
+    expect([count(out, "4021337"), count(out, "ILCE-7M3"), unsure]).toEqual([0, 1, false]);
+  });
 });
 
 describe("a file that Archie cannot clean is reported", () => {
   const track = (format: string, ...more: Uint8Array[]) => bytesOf(box("ftyp", text("isom"), u32(0)), box("moov", box("trak", box("mdia", box("minf", box("stbl", box("stsd", u32(0), u32(1), box(format, new Uint8Array(8))), ...more))))));
   it.each<[string, Uint8Array<ArrayBuffer>]>([
-    ["a WebM with a place", fixture("geo.webm")],
     ["a GoPro track with a place for every moment", track("gpmd")],
     ["a drone's captions with a place for every moment", bytesOf(track("tx3g", box("stco", u32(0), u32(1), u32(120))), new Uint8Array(20), text("GPS(13.37,52.51,34)"))],
+    ["a serial number in a part that Archie does not know", jpegWith([0xec, bytesOf(text("[camera] Serial No=4021337"))])],
+    ["an MP3 tag that is cut short", fixture("owner.mp3").subarray(0, 400)],
+    ["a FLAC whose fields run past their end", bytesOf(text("fLaC"), [0x84], u32(12).slice(1), [0, 0, 0, 0, 9, 0, 0, 0, 99, 0, 0, 0])],
     ["an unknown kind of file", bytesOf(text("not a picture at all"))],
     ["a photo cut off inside its EXIF", fixture("phone.jpg").subarray(0, 300)],
     ["XMP with a tag that does not end", jpegWith([0xe1, bytesOf(text("http://ns.adobe.com/xap/1.0/\0<a><photoshop:City>Berlin"))])],
@@ -100,16 +179,13 @@ describe("a file that Archie cannot clean is reported", () => {
     expect((await clean(bytes)).unsure).toBe(true);
   });
 
-  it("an ordinary WebM, and an ordinary caption track, are not", async () => {
-    const webm = fixture("geo.webm");
-    webm.fill(0x20, webm.indexOf("+52.516"), webm.indexOf("+52.516") + 27);
-    expect((await clean(webm)).unsure).toBe(false);
+  it("an ordinary caption track is not", async () => {
     expect((await clean(bytesOf(track("tx3g", box("stco", u32(0), u32(1), u32(120))), new Uint8Array(20), text("Good morning")))).unsure).toBe(false);
   });
 });
 
 it("a damaged file never stops the walk, and never keeps a place in silence when it is cut short", async () => {
-  for (const name of ["phone.jpg", "geo.png", "geo.webp", "geo.avif", "geo.gif", "geo.mp4"]) {
+  for (const name of ["phone.jpg", "geo.png", "geo.webp", "geo.avif", "geo.gif", "geo.mp4", "geo.webm"]) {
     const whole = fixture(name);
     for (let length = 1; length < whole.length; length += 97) {
       const { out, unsure } = await clean(whole.subarray(0, length), name);
@@ -130,20 +206,32 @@ it("a video is read in small parts", async () => {
     override slice(from = 0, to = this.size, type?: string): Blob { const part = super.slice(from, to, type); part.arrayBuffer = () => { read += part.size; return Blob.prototype.arrayBuffer.call(part); }; return part; }
     override arrayBuffer(): Promise<ArrayBuffer> { throw new Error("read whole"); }
   }
-  const out = await withoutLocation(new Counted([video]), "a.mp4", () => { throw new Error("unsure"); });
+  const out = await withoutPrivateData(new Counted([video]), "a.mp4", () => { throw new Error("unsure"); });
   expect(read).toBeLessThan(200_000);
   expect(placeIn(new Uint8Array(await out.arrayBuffer()))).toEqual([]);
 });
 
+it("a damaged recording or film never stops the walk", async () => {
+  for (const name of OWNER) {
+    const whole = fixture(name);
+    for (let length = 1; length < whole.length; length += Math.ceil(whole.length / 60)) await clean(whole.subarray(0, length), name);
+    for (let at = 0; at < Math.min(whole.length, 12_000); at += 47) for (const value of [0, 0xff]) {
+      const bent = fixture(name);
+      bent[at] = value;
+      await clean(bent, name);
+    }
+  }
+}, 60_000);
+
 describe("on the desktop, where a file can only be read whole", () => {
-  it.each([["geo.mov", 1], ["phone.jpg", 2], ["imagemagick.png", 2]])("%s is cleaned in %i reads", async (name, most) => {
+  it.each([["geo.mov", 1], ["owner.mp3", 1], ["owner.webm", 1], ["owner.jpg", 2], ["phone.jpg", 2], ["imagemagick.png", 2]])("%s is cleaned in %i reads", async (name, most) => {
     let reads = 0;
     class ReadWhole extends Blob {
       override slice(): Blob { throw new Error("no slice"); }
       override arrayBuffer(): Promise<ArrayBuffer> { reads++; return super.arrayBuffer(); }
     }
     const file = new ReadWhole([fixture(name)]);
-    const out = await withoutLocation(file, name, () => { throw new Error("unsure"); });
+    const out = await withoutPrivateData(file, name, () => { throw new Error("unsure"); });
     const bytes = new Uint8Array(await out.arrayBuffer());
     expect(reads).toBe(most);
     expect(out.size).toBe(bytes.length);

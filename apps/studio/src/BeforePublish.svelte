@@ -1,11 +1,12 @@
 <script lang="ts">
-  // What the press of Publish does, in the order of a person's questions: what goes, where to, who can see it,
-  // what it replaces. Every screen whose button sends the site shows it above that button.
+  // What the press of Publish does, in the order of a person's questions: what goes, what is taken out, where to,
+  // who can see it, what it replaces. Every screen whose button sends the site shows it above that button.
   //
   // Prior art: Google Sites asks for the web address and who can see the site in its Publish box, before the
   // button (support.google.com/sites/answer/6372880).
   import type { RemovedEntry } from "@render/core";
   import { humanBytes, type ArchiveProbe, type QualityTier } from "./archive-probe.js";
+  import { FILES_LOSE } from "./export-surface.js";
   import QualityChoice from "./QualityChoice.svelte";
 
   let { url, probe, tier, exhibitCount, branch = "gh-pages", isNew = false, going, unscaledSelectors = [], onselecttier }: {
@@ -37,6 +38,8 @@
         All your exhibits, with their items and notes.
       {/if}
     </dd>
+    <dt>Private data</dt>
+    <dd>{FILES_LOSE}</dd>
     <dt>Where to</dt>
     <dd data-publish-to><strong>{url}</strong></dd>
     <dt>Who can see it</dt>

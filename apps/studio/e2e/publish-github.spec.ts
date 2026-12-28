@@ -78,6 +78,7 @@ test("a first publish explains its three steps, and the next one needs only a to
   const before = dialog.getByRole("region", { name: "When you press Publish" });
   await expect(before.locator("[data-publish-to]")).toHaveText(SITE);
   await expect(before).toContainText("Everybody on the internet");
+  await expect(before).toContainText("The name in “Creator” stays in them");
   await expect(before.locator("[data-replaces]")).toContainText("Everything that is on the gh-pages branch");
   await expect(publish).toHaveAccessibleDescription("Paste the access token to publish.");
   await dialog.getByText("Branch and original photos").click();
