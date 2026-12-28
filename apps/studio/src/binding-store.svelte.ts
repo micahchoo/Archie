@@ -5,13 +5,14 @@
 // The disk primitives are injected (publish-flows.svelte.ts, ingest-flows.ts).
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts): the $state container is never
 // reassigned, so getters stay live across the module boundary.
-import { isNotFound, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type Library, type RecentProject } from "@render/core";
+import { isNotFound, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type Library, type PublishResult, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents, type Removal } from "./binding.js";
 import { folderIn, folderSinkSupported, pickFolderBinding, placeIn, reopenFolderBinding, forgetFolderBinding, isSameFolder } from "./folder-backend.js";
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
 import { isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
+import { inTheWayText, takenFoldersText } from "./export-surface.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
 export type LoadedLibrary = Awaited<ReturnType<typeof import("./library-tree.js").loadLibrary>>;
@@ -41,8 +42,9 @@ export interface BindingDeps {
   /** Write the published tree into the bound folder's Filesystem (FSA or Tauri — the seam). `plan`
    *  (spike-0002) carries the images it may leave alone + orphan removals; omitted (or removals-only) = full
    *  publish. Removals apply to full writes too, so a resync / Save still prunes. A null `receipt` =
-   *  something in the tree needs repair, so the next write must be full. */
-  writeToFolder: (fs: Filesystem, plan?: FolderWritePlan) => Promise<{ receipt: FolderReceipt | null }>;
+   *  something in the tree needs repair, so the next write must be full. `taken`, `inTheWay`: what it does not
+   *  have, because something else in the folder has the name. */
+  writeToFolder: (fs: Filesystem, plan?: FolderWritePlan) => Promise<{ receipt: FolderReceipt | null } & Partial<Pick<PublishResult, "taken" | "inTheWay">>>;
   /** Download the library as .archie.zip (size-guarded). False = the user declined/cancelled.
    *  `opts` = the Save dialog's custom name / exhibit subset (ZipExportFields); absent = bound
    *  name, whole library — what the automatic safety flushes always pass. */
@@ -159,7 +161,8 @@ export function createBindingStore(deps: BindingDeps) {
   }
   const FOLDER_LABEL = "The folder copy";
   /** The only writer of the bound folder, on one queue key, so an older write cannot finish last. True = the
-   *  folder holds what the library held. False = nothing was written, or the binding is another one by now.
+   *  folder holds what the library held. False = it does not: nothing was written, or files of the person's are in
+   *  the way of a part (then `error` says which), or the binding is another one by now.
    *  Throws when a write failed, or when this tab lost the writer role: also in the middle. The token is then
    *  still the old one, so the tab that writes now completes the folder. */
   async function writeBound(fs: Filesystem, mode: WriteMode): Promise<boolean> {
@@ -199,9 +202,11 @@ export function createBindingStore(deps: BindingDeps) {
     m.reassets = new Set(); // edits during the write collect here
     const removedExhibits = removals.flatMap((r) => (r.objId === undefined ? r.slug : []));
     const removedObjects = removals.flatMap(({ objId, ...r }) => (objId !== undefined ? { ...r, objId } : []));
+    let written: Awaited<ReturnType<BindingDeps["writeToFolder"]>>;
     try {
       const plan: FolderWritePlan = { ...(by === "autosave" && m.receipt ? { reuse: { receipt: m.receipt, reassets } } : {}), removedExhibits, removedObjects };
-      m.receipt = (await deps.writeToFolder(fs, plan)).receipt;
+      written = await deps.writeToFolder(fs, plan);
+      m.receipt = written.receipt;
       assertMayPersist(); // the writer goes on after an image that it could not store
     } catch (e) {
       if (m !== mirror) return false; // the person has left this folder
@@ -220,8 +225,14 @@ export function createBindingStore(deps: BindingDeps) {
     m.owed = []; m.marker = marker;
     m.removals = m.removals.filter((r) => !removals.includes(r)); // what was deleted during the write waits for the next
     s.error = null; s.stopped = null;
-    settle(at, stamped ? token : s.binding.mirrorToken);
-    return true;
+    const { taken = [], inTheWay = [] } = written, whole = taken.length + inTheWay.length === 0;
+    settle(whole ? at : -1, stamped ? token : s.binding.mirrorToken);
+    if (whole) return true;
+    // The rest is in the folder. This part has to be written with its images, after the person made room for it.
+    for (const slug of [...taken.map((e) => e.slug), ...inTheWay.flatMap((path) => (path.includes("/") ? path.split("/")[0]! : []))]) m.reassets.add(slug);
+    const again = "save again";
+    s.error = `Your work is safe in this browser, but “${s.binding.name ?? "the folder"}” does not have all of it. ${[...(taken.length > 0 ? [takenFoldersText(taken, again)] : []), ...(inTheWay.length > 0 ? [inTheWayText(inTheWay, again)] : [])].join(" ")}`;
+    return false;
   }
 
   /** Mirror the library to the bound folder, if it is behind (spike-0002). Fire-and-forget; it never prompts.
@@ -251,6 +262,17 @@ export function createBindingStore(deps: BindingDeps) {
     keepRemovals();
   }
   function remove(r: Removal) { touch(); mirror.removals.push(r); keepRemovals(); }
+
+  /** Has the bound folder something with this name? A new exhibit takes another one then, because that can be the
+   *  person's own. Without access to the folder nobody knows, and the write itself looks again. */
+  async function hasFolderEntry(name: string): Promise<boolean> {
+    if (s.binding.kind !== "folder" || !mirror.fs) return false;
+    const same = (a: string) => a.normalize("NFC").toLowerCase();
+    try {
+      for await (const e of (await mirror.fs.root()).entries()) if (same(e.name) === same(name)) return true;
+    } catch { /* the write says what is wrong */ }
+    return false;
+  }
 
   /** Tell the person that opening `name` failed, and why. A tab that lost the writer role has its own words. */
   function replaceFailed(name: string, e: unknown): void {
@@ -466,6 +488,7 @@ export function createBindingStore(deps: BindingDeps) {
     /** An object added / an asset changed — also rerun that exhibit's asset-copy + tiling byte passes. */
     markAssetsDirty(slug: string) { touch(); keepExhibit(slug); mirror.reassets.add(slug); },
     /** An object removed — rewrite the exhibit's manifest AND prune the object's orphaned tree files. */
+    hasFolderEntry,
     markObjectRemoved(slug: string, objId: string, assetName?: string, originalName?: string) {
       remove({ slug, objId, ...(assetName !== undefined ? { assetName } : {}), ...(originalName !== undefined ? { originalName } : {}) });
     },

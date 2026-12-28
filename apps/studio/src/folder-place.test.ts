@@ -59,9 +59,11 @@ it("a site replaces the last site of this library, and never its working folder"
   await publish(site, mine);
   const dir = await (await fs.root()).getDirectory("Marsh website", { create: true });
   const inside = { root: async () => dir } as unknown as MemoryFilesystem;
-  await publish(inside, mine);
+  await publishLibrary(inside, mine, () => [], { presentOnly: true });
   expect(await placeInside(fs, mine, "site")).toBe("Marsh website");
   expect(await placeInside(fs, mine, "library")).toBe("Marsh");
+  await publish(inside, mine); // a save, also when it has no stamp: a zip that was unpacked, or an older Archie
+  expect(await placeInside(fs, mine, "site")).toBe("Marsh website 2");
   await writeMirrorToken(inside, "t");
   expect(await placeInside(fs, mine, "site")).toBe("Marsh website 2");
 });

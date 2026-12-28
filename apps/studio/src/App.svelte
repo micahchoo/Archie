@@ -1167,7 +1167,7 @@
     // top-level {project}/annotations/ dir (the pre-multi-exhibit SAMPLE_SLUG path), so a user exhibit
     // slugged "sample" would silently alias any legacy data there. Skip it like a taken slug → "sample-2".
     let slug = base, n = 2;
-    while (slug === "sample" || lib.meta.exhibits.some((e) => e.slug === slug)) slug = `${base}-${n++}`;
+    while (slug === "sample" || lib.meta.exhibits.some((e) => e.slug === slug) || await bnd.hasFolderEntry(slug)) slug = `${base}-${n++}`;
     // No `layout` written (ADR-0016): the leading surface is DERIVED from content by resolveLayout
     // (sections → narrative, >1 object → grid, else single). The field is deprecated; Studio never writes it.
     await lib.addExhibit({ objects: [], ...content, id: `ex-${slug}`, slug, title: title.trim() || "Untitled exhibit" });
@@ -2718,7 +2718,7 @@
     incompleteCanvases={p.incompleteCanvases}
     corruptLogs={p.corruptLogs}
     missingAssets={p.missingAssets}
-    leftExhibits={p.leftExhibits}
+    leftExhibits={p.leftExhibits} taken={p.taken} inTheWay={p.inTheWay} unproven={p.unproven}
     missingOriginals={p.missingOriginals}
     placeDoubts={p.placeDoubts}
     tierFallbackReasons={p.tierFallbackReasons}

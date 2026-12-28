@@ -43,8 +43,9 @@
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
   import { humanBytes, type ArchiveProbe, type DestinationId, type QualityTier } from "./archive-probe.js";
+  import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";
   import {
-    BUCKET_CORS_NOTE, DEPOSIT_HOLDS, leftExhibitsText, RCLONE_REMOTE_PLACEHOLDER,
+    BUCKET_CORS_NOTE, DEPOSIT_HOLDS, inTheWayText, leftExhibitsText, singleFileTooLargeText, takenFoldersText, unprovenText, RCLONE_REMOTE_PLACEHOLDER,
     chooseInitial, isPublishable, rcloneCommands, rowsFor, SITE_DESTINATIONS,
   } from "./export-surface.js";
   import type { CorruptLogFinding } from "./publish-warnings.js";
@@ -124,7 +125,7 @@
     incompleteCanvases = [],
     corruptLogs = [],
     missingAssets = [],
-    leftExhibits = [],
+    leftExhibits = [], taken = [], inTheWay = [], unproven = [],
     missingOriginals = [],
     placeDoubts = [],
     tierFallbackReasons = {},
@@ -148,7 +149,7 @@
     /** Write the self-contained single-file export (publish-flows' exportSelfContained). Optional for
      *  the same reason previewtree is: a host that can't build one offers no card, never a broken one.
      *  The surface chooses `name`, so the name on the result screen is the name of the file. */
-    onexportselfcontained?: (name: string) => Promise<{ ok: true } | { ok: false; reason: "too-large"; mb: number }>;
+    onexportselfcontained?: (name: string) => Promise<{ ok: true } | { ok: false; reason: "too-large"; mb: number; tier: QualityTier }>;
     /** Write the library as a BagIt deposit bag (publish-flows' `depositBag`, Archie-039e). Optional
      *  for the same reason the two above are: a host that cannot build one offers no action. */
     ondeposit?: () => Promise<{ saved: boolean; name?: string; oxum?: string; payloadFiles?: number }>;
@@ -219,6 +220,8 @@
      *  them but doesn't contain them (the round-trip loss, 2026-07-19). Post-save advisory. */
     missingAssets?: MissingAsset[];
     leftExhibits?: LeftExhibit[];
+    /** Exhibits and files that are not in the folder, and files of Archie's directories that it cannot prove to be its own. */
+    taken?: LeftExhibit[]; inTheWay?: string[]; unproven?: string[];
     /** Original photos that the last working copy was asked to carry, and that could not be read. */
     missingOriginals?: MissingAsset[];
     /** Files of the last publish or export that may still hold private data. */
@@ -598,7 +601,7 @@
       // A refusal, not a failure. The error phase is the honest home for it (it has the Back
       // affordance), but the copy must STEER rather than apologise — the author has a working
       // route, it just isn't this one.
-      destErrorMsg = `This library is about ${r.mb} MB. A single file that size opens on a blank screen for several seconds, which reads as broken — so Archie doesn't make one. Make the folder with the reader built in instead: it has no size limit, and it goes on any web host. To hand the library over without a web host, make a working copy.`;
+      destErrorMsg = singleFileTooLargeText(r.mb, r.tier, Math.round(SINGLE_FILE_MAX_BYTES / (1024 * 1024)));
       menuPhase = "error";
     } catch (e) { destErrorMsg = e instanceof Error ? e.message : "Couldn't build the single-file export."; menuPhase = "error"; }
   }
@@ -755,6 +758,9 @@
 {/snippet}
 {#snippet leftNotice(before: string)}
   {#if leftExhibits.length > 0}<div class="broken" role="status" data-left><p class="b-sub">{leftExhibitsText(leftExhibits, before)}</p></div>{/if}
+  {#if taken.length > 0}<div class="broken" role="status" data-taken><p class="b-sub">{takenFoldersText(taken, "make the site again")}</p></div>{/if}
+  {#if inTheWay.length > 0}<div class="broken" role="status" data-in-the-way><p class="b-sub">{inTheWayText(inTheWay, "make the site again")}</p></div>{/if}
+  {#if unproven.length > 0}<div class="broken" role="status" data-unproven><p class="b-sub">{unprovenText(unproven, before)}</p></div>{/if}
 {/snippet}
 <!-- Archie does not change the Git history of a person's repository (ADR-0028), so it says what stays there. -->
 {#snippet historyNotice()}
@@ -762,6 +768,8 @@
     <div class="broken" role="status" data-history-gone>
       <p class="b-sub">Earlier versions and deleted notes are gone from your site. They are still in the repository's history on GitHub, where anyone can read them if the repository is public. <a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove them</a></p>
     </div>
+  {:else if machine.olderFiles}
+    <p class="line muted" data-older-files>GitHub keeps the older version of what you changed in the repository's history. <a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove it</a></p>
   {/if}
 {/snippet}
 <!-- One text for both places that offer the originals. -->

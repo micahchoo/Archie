@@ -3,7 +3,7 @@
 // directory for each exhibit, so it writes straight into a folder only when that is empty or has this library
 // already. Works on the Filesystem seam, so the browser and the desktop app have the same rule.
 import { classifyArchieMarker, isNotFound, type ArchieMarker, type Filesystem, type FsDirectory, type Library } from "@render/core";
-import { MIRROR_STAMP_FILE, holdsSavedLibrary, isWebsite } from "./mirror-stamp.js";
+import { holdsSavedLibrary, isWebsite } from "./mirror-stamp.js";
 
 /** What the writer needs a place for: the working library, or a site made from it. */
 export type PlaceFor = "library" | "site";
@@ -69,10 +69,10 @@ export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor
     const name = n === 1 ? base : `${base} ${n}`;
     if (!taken.has(same(name))) return name;
     // A site is made again and again, and each time replaces the last one. The working library has this name too
-    // when its title ends so, and it must stay at full quality: only that one has a stamp.
+    // when its title ends so, and an older website can lie over a save. In doubt the site gets another folder.
     if (as !== "site") continue;
     const there = await root.getDirectory(name).catch(() => null);
-    if (there && await isCopyOf(there, library) && !(await has(there.getFile(MIRROR_STAMP_FILE)))) return name;
+    if (there && await isCopyOf(there, library) && await holdsSavedLibrary({ root: async () => there }) === "no") return name;
   }
 }
 
