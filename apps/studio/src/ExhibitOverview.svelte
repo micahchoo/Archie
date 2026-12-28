@@ -597,6 +597,12 @@
       moveState = null;
     }
   });
+  // The first import takes away the empty exhibit, and with it the Add media button that had the focus. The
+  // toolbar's Add media is the same button in its new place, so the keyboard goes on from there.
+  $effect.pre(() => {
+    if (objects.length === 0 || !document.activeElement?.closest(".no-media")) return;
+    void tick().then(() => document.querySelector<HTMLElement>(".toolbar .add-media")?.focus());
+  });
 </script>
 
 <!-- The one filled button of the screen: in the toolbar, or in the empty exhibit, never in both. -->
@@ -1134,7 +1140,7 @@
   /* The one line above the media: the hint, and the invitation to a narrative. INSTRUCTION voice (O8): sentence
      case in body face, a step up from the caps metadata-label voice (eyebrows, counts) — guidance styled as a
      label doesn't get read. */
-  .above-media { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-6); padding: var(--space-3) var(--space-6) 0; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .above-media { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-1) var(--space-6); padding: var(--space-3) var(--space-6) 0; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
   .above-media p { margin: 0; }
   .no-match { color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
   .am-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-height: 1.5rem; } /* the height of the button, so the media do not move when it comes */

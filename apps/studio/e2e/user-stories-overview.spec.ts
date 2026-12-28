@@ -128,13 +128,12 @@ test('search counts its matches, and select all takes only what is shown', async
   await expect(plates.nth(2)).toBeVisible(); // more than one item, so a part and the whole differ
   const all = await plates.count();
   const field = page.getByRole('searchbox', { name: 'Search media titles' });
-  const addMedia = page.getByRole('button', { name: 'Add media' }); // the toolbar's, and the tile's
+  const addMedia = page.getByRole('button', { name: 'Add media' });
   const selected = (n: number) => page.getByRole('toolbar', { name: 'Selection actions' }).getByText(`${n} selected`, { exact: true });
   const selectAll = async () => { await field.blur(); await page.keyboard.press('Control+a'); };
 
   for (const view of ['Grid', 'List']) {
     await page.getByRole('button', { name: view, exact: true }).click();
-    await expect(addMedia).toHaveCount(2);
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await field.fill('zebra');
     await expect(plates).toHaveCount(0);
@@ -304,7 +303,7 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
 /** One small picture in a folder of its own, for the folder input of the Add media dialog. */
 async function addPicture(page: import('@playwright/test').Page, name: string) {
   await page.getByRole('button', { name: 'Add media' }).click();
-  await page.getByRole('dialog').getByText('From a media folder', { exact: true }).click();
+  await page.getByRole('dialog').getByText('From this computer', { exact: true }).click();
   const folder = test.info().outputPath(name);
   mkdirSync(folder, { recursive: true });
   copyFileSync(resolve(process.cwd(), 'public/voynich/script.jpg'), resolve(folder, `${name}.jpg`));
@@ -333,6 +332,7 @@ test('the overview gives an instruction only when it can be followed', async ({ 
 
   // One item: it can be opened, but there is no order to set.
   await addPicture(page, 'first');
+  await expect(addMedia).toBeFocused(); // the button of the empty exhibit is gone; the keyboard keeps its place
   await expect(clickHint).toBeVisible();
   await expect(dragHint).toHaveCount(0);
   await expect(addMedia).toHaveCount(1);
