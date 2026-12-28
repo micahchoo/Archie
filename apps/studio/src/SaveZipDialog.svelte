@@ -11,9 +11,10 @@
  * @variants {open, busy}
  * @constraint {dialog: single-scrim invariant}
  */
+  import { untrack } from "svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import ZipExportFields from "./ZipExportFields.svelte";
-  import { allSelected, baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
+  import { baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
 
   let {
     exhibits = [],
@@ -30,12 +31,18 @@
     oncancel: () => void;
   } = $props();
 
-  let name = $state("");
+  // This dialog is made anew for each Save, so the suggestion is only where the name starts.
+  let name = $state(untrack(() => baseNameOf(suggestedName)));
   let selected = $state<Record<string, boolean>>({});
-  // Seed the fields: the name from the current suggestion, everything checked.
-  $effect(() => {
-    name = baseNameOf(suggestedName);
-    selected = allSelected(exhibits);
+  // Every exhibit starts ticked, once. An import can add one while this is open, and must not undo the choices
+  // that were made. `pre`, because the boxes must be ticked before they are drawn.
+  const offered = new Set<string>();
+  $effect.pre(() => {
+    for (const { slug } of exhibits) {
+      if (offered.has(slug)) continue;
+      offered.add(slug);
+      untrack(() => { selected[slug] = true; });
+    }
   });
   const canSave = $derived(canExport(selected, exhibits));
 </script>
