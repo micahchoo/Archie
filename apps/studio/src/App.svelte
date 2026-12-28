@@ -54,7 +54,7 @@
   import { createLibraryStore, signalLibraryChanged } from "./library-meta.svelte.js";
   import { ReadOnlyTabError, enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import StorageBar from "./StorageBar.svelte";
-  import { refreshQuota } from "./storage-quota.svelte.js";
+  import { refreshQuota, storageQuota } from "./storage-quota.svelte.js";
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
@@ -131,7 +131,7 @@
   const MetadataImportLazy = lazyComponent(() => import("./MetadataImport.svelte"));
   const AnnotationCsvImportLazy = lazyComponent(() => import("./AnnotationCsvImport.svelte"));
   const ReadingsModalLazy = lazyComponent(() => import("./ReadingsModal.svelte"));
-  const SettingsLazy = lazyComponent(() => import("./Settings.svelte"));
+  const AboutAppLazy = lazyComponent(() => import("./AboutApp.svelte"));
   const SaveZipDialogLazy = lazyComponent(() => import("./SaveZipDialog.svelte"));
   const CreateExhibitDialogLazy = lazyComponent(() => import("./CreateExhibitDialog.svelte"));
   const ShortcutsHelpLazy = lazyComponent(() => import("./ShortcutsHelp.svelte"));
@@ -1753,11 +1753,11 @@
   }
   let helpOpen = $state(false); // the `?` shortcuts cheat-sheet
   let tutorialOpen = $state(false); // the onboarding tutorial modal (embeds the learn decks)
-  let settingsOpen = $state(false); // the Settings panel (door: the editor's HelpMenu)
-  // Runtime facts the Settings panel READS (L4 — diagnostics, never knobs). Passed as a thunk so the
+  let aboutOpen = $state(false); // About this app (door: the HelpMenu)
+  // Runtime facts About this app READS (diagnostics, never knobs). Passed as a thunk so the
   // panel reads them when it opens rather than this component re-deriving them on every tick;
   // bakeFallbackCount in particular is a plain module counter, not reactive state.
-  function settingsDiagnostics() {
+  function appDiagnostics() {
     return {
       bakeWorkers: bakePoolSize(),
       bakeFallbacks: bakeFallbackCount(),
@@ -2118,6 +2118,7 @@
     onbulkdelete={(slugs) => unlessReadOnly(removeExhibitsById(slugs))}
     ontutorial={() => (tutorialOpen = true)}
     onshortcuts={() => (helpOpen = true)}
+    onabout={() => (aboutOpen = true)}
     identity={identity ?? ""}
     onidentity={setIdentity}
     bind:gallerySearch
@@ -2225,17 +2226,12 @@
           onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
       </div>
       <HelpMenu ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)}
-        onsettings={() => (settingsOpen = true)} />
+        onabout={() => (aboutOpen = true)} />
     </div>
   </header>
 
   {#if readingsOpen && ReadingsModalLazy.current}
     <ReadingsModalLazy.current readings={currentReadings} palette={READING_PALETTE} onchange={setReadings} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
-  {/if}
-
-  {#if settingsOpen && SettingsLazy.current}
-    <SettingsLazy.current onclose={() => (settingsOpen = false)}
-      libraryName={lib.meta.title || PROJECT_TITLE} diagnostics={settingsDiagnostics} />
   {/if}
 
   {#if isTemplate(vs.currentSlug)}
@@ -2290,7 +2286,7 @@
   <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Between the rail and the canvas: the ONE
        slim bar the rail's non-nav cargo moved into — mode banners (framing / drawing) and import toasts,
        off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
-  {#if framingSectionId || vs.creating || importStatus || importNote || model.noteConflicts.length > 0}
+  {#if framingSectionId || vs.creating || importStatus || importNote || model.noteConflicts.length > 0 || storageQuota.level === "critical"}
     <div class="status-strip" role="status">
       {#if framingSectionId}
         <span class="ss-tag">Setting the view</span>
@@ -2316,6 +2312,7 @@
           <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
         </span>
       {/if}
+      <StorageBar inline />
     </div>
   {/if}
 
@@ -2832,6 +2829,10 @@
 {#if helpOpen && ShortcutsHelpLazy.current}
   <ShortcutsHelpLazy.current onclose={() => (helpOpen = false)} />
 {/if}
+<!-- GLOBAL: About this app — the storage in use, and what the app decided at runtime. -->
+{#if aboutOpen && AboutAppLazy.current}
+  <AboutAppLazy.current onclose={() => (aboutOpen = false)} diagnostics={appDiagnostics} />
+{/if}
 <!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by maybePromptIdentity, never at boot. -->
 {#if identityPromptOpen && IdentityPromptLazy.current}
   <IdentityPromptLazy.current open={true} onsave={onIdentitySave} onskip={onIdentitySkip} />
@@ -2845,11 +2846,10 @@
 {#if tutorialOpen && TutorialModalLazy.current}
   <TutorialModalLazy.current onclose={() => (tutorialOpen = false)} />
 {/if}
-<!-- GLOBAL: the storage chip — fixed bottom-right corner, under every view (library / overview /
-     editor). Shows absolute origin usage and goes critical on a WITNESSED write failure (reported by
-     ingest-flows' persistAsset seam) — never a fraction of estimate().quota, which is a privacy
+<!-- Storage is full: said in the corner here, and in the status strip in the editor. Only after a WITNESSED
+     write failure (ingest-flows' persistAsset seam), never from estimate().quota, which is a privacy
      constant (docs/research/browser-storage-quota.md). -->
-<StorageBar />
+{#if vs.view !== "editor"}<StorageBar />{/if}
 </div>
 {/if}
 

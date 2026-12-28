@@ -2,44 +2,38 @@
 /**
  * @surface chrome
  * @composes standalone
- * @variants {ambient, critical}
- * @constraint {corner chip: position fixed out of flow, never a full-width strip}
+ * @variants {corner, inline}
+ * @constraint {renders only when storage is full; corner: position fixed out of flow}
  */
-  // The storage chip — REFRAMED (docs/research/browser-storage-quota.md): no gauge, no percentage.
-  // The browser's reported quota is a privacy constant (`usage + 10 GiB`), so a fraction of it is
-  // structurally unable to warn before imports fail. What the chip shows instead is the truth we
-  // hold: absolute origin usage (calm, ambient), and a witnessed write failure (critical — the
-  // "storage" refusal already stopped the import; this names the state and the way out).
+  // Says that storage is full, and nothing before that. The browser's reported quota is a privacy constant
+  // (`usage + 10 GiB`, docs/research/browser-storage-quota.md), so "nearly full" cannot be known; a write
+  // that failed can. The amount in use is in About this app.
   import { storageQuota, formatBytes, refreshQuota } from "./storage-quota.svelte.js";
 
   const POLL_MS = 60_000;
 
-  // Poll gently. The estimate moves only when bytes are written, and App re-reads on every save-queue
-  // drain — the interval just catches drift (another tab writing, external clearing). `refreshQuota`
-  // never throws, so this can't wedge the app.
+  /** `inline`: a line in the editor's status strip, whose lower right corner holds the note form. */
+  let { inline = false }: { inline?: boolean } = $props();
+
+  const full = $derived(storageQuota.level === "critical");
+  const usage = $derived(storageQuota.usage);
+
+  // Space can be freed outside Archie's own saves (another tab, the browser's settings), so look again
+  // while the message is up. App re-reads on every save-queue drain. `refreshQuota` never throws.
   $effect(() => {
-    void refreshQuota();
+    if (!full) return;
     const t = setInterval(() => void refreshQuota(), POLL_MS);
     return () => clearInterval(t);
   });
-
-  const usage = $derived(storageQuota.usage);
-  const level = $derived(storageQuota.level);
 </script>
 
-{#if level !== "unknown"}
-  <!-- Unknown renders NOTHING: with no estimate and no witnessed failure there is no truth to show,
-       and an empty chip is just chrome. role=status on critical only — the failure state is the one
-       a screen reader should hear about; ambient usage is queryable, not announced. -->
-  <div class="storage-bar {level}" role={level === "critical" ? "status" : undefined}>
-    {#if level === "critical"}
-      <span class="figure">Storage on this device is full — the import stopped.</span>
-      <span class="consequence">
-        Free some space{usage !== null ? ` (Archie holds ${formatBytes(usage)})` : ""}, then add the files again.
-      </span>
-    {:else}
-      <span class="ambient">{formatBytes(usage ?? 0)} stored on this device</span>
-    {/if}
+{#if full}
+  <!-- The strip is a status region already. -->
+  <div class="storage-bar" class:inline role={inline ? undefined : "status"}>
+    <span class="figure">Storage on this device is full — the import stopped.</span>
+    <span class="consequence">
+      Free some space{usage !== null ? ` (Archie holds ${formatBytes(usage)})` : ""}, then add the files again.
+    </span>
   </div>
 {/if}
 
@@ -62,11 +56,9 @@
     border: 1px solid var(--border-canvas);
     font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.25;
     display: flex; flex-direction: column; gap: 3px;
-    /* Keep ambient text readable; semantic ink carries the difference for critical storage states. */
-    pointer-events: none; /* ambient readout, never an obstacle to a click on the canvas beneath */
+    pointer-events: none; /* never an obstacle to a click on what is beneath */
   }
-  .ambient { color: var(--ink-canvas-muted); letter-spacing: 0.02em; white-space: nowrap; }
+  .inline { position: static; max-width: none; padding: 0; border: none; background: none; font: inherit; }
   .figure { color: var(--semantic-error); font-weight: 600; letter-spacing: 0.02em; }
   .consequence { color: var(--ink-canvas-secondary); font-weight: 400; text-wrap: balance; }
-
 </style>
