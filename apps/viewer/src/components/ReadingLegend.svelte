@@ -29,6 +29,28 @@
   // Only readings with notes on THIS object get a chip (amendment 1, plan 2026-07-29) — except the
   // active one, whose radio state must never vanish under the reader. Logic + tests in reading-walltext.ts.
   const visible = $derived(visibleReadings(readings, active, count));
+
+  let row = $state<HTMLElement>();
+  let moreBefore = $state(false);
+  let moreAfter = $state(false);
+  function findHidden(): void {
+    if (!row) return;
+    moreBefore = row.scrollLeft > 1;
+    moreAfter = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+  }
+  // The observer also reports once when it starts, so this covers a new choice, a new set of readings, and
+  // every change of width (the window, the panel, a font that arrives late).
+  $effect(() => {
+    void active; void visible;
+    if (!row) return;
+    const el = row;
+    const watch = new ResizeObserver(() => {
+      el.querySelector('[aria-checked="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
+      findHidden();
+    });
+    for (const box of [el, ...el.children]) watch.observe(box);
+    return () => watch.disconnect();
+  });
 </script>
 
 <!-- V47 (Archie-52a0) — the swatch IS the mark, drawn from the same `readingMarkerStyle` call the
@@ -54,8 +76,7 @@
   <!-- aside = complementary landmark (axe region rule: overlay content must live in a landmark) -->
   <aside class="legend" aria-label="Readings">
     <span class="title">Readings</span>
-    <span class="gloss">Compare interpretations</span>
-    <div class="opts" class:dimmed={hidden} role="radiogroup" aria-label="Readings of this source">
+    <div bind:this={row} onscroll={findHidden} class="opts" class:dimmed={hidden} class:more-before={moreBefore} class:more-after={moreAfter} role="radiogroup" aria-label="Readings of this source">
       <button type="button" role="radio" aria-checked={active === null} class="opt" class:on={active === null && !hidden} style="--rd: var(--ink-canvas-muted)" onclick={() => pick(null)}>
         {@render swatch("var(--ink-canvas-muted)")}<span>General notes</span>{#if count}<span class="ct" title="{count(null)} notes on this image">{count(null)}</span>{/if}
       </button>
@@ -111,18 +132,18 @@
     letter-spacing: 0.18em; text-transform: uppercase;
     color: var(--ink-canvas-secondary);
   }
-  /* The gloss is the one thing a row has no space for at small widths — it is an explanation, not a
-     control, so it is the first thing to go rather than pushing a radio off the bar. */
-  .gloss { display: none; }
-  @media (min-width: 1100px) {
-    .gloss { display: inline; font-family: var(--font-body), sans-serif; font-size: var(--text-ui-xs, 0.7rem); color: var(--ink-canvas-secondary); }
-  }
   /* ONE ROW, and the chips SCROLL rather than wrap. The bar's height is the entire cost of docking —
      it comes straight out of the image — so it is the number to be exact about. Measured on the
      narrative at 860px: wrapping chips made this bar 151px of a 698px stage (22%); one scrolling row
      is 34px (5%). The trade is that a reading past the right edge needs a scroll to reach, which is
-     the ordinary tab-bar bargain and is reversible if a future layout has the width to spare. */
+     the ordinary tab-bar bargain: an edge that hides a reading fades, and the chosen one is always in view. */
   .opts { display: flex; flex: 1 1 auto; min-width: 0; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: var(--space-1); overflow-x: auto; scrollbar-width: thin; transition: opacity 160ms ease; }
+  .opts {
+    --before: 0px; --after: 0px; scroll-padding-inline: var(--space-1);
+    mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+  }
+  .opts.more-before { --before: var(--space-4); }
+  .opts.more-after { --after: var(--space-4); }
   .opt { flex: none; white-space: nowrap; }
   /* Hidden: the layer choices recede (markers are off the canvas) but stay legible + pickable. */
   .opts.dimmed { opacity: 0.5; }
@@ -144,9 +165,9 @@
      system.md contrast rule). `overflow: visible` because the mark's stroke is centred on the rect
      edge, exactly as it is on the canvas. */
   .sw { flex: none; width: 14px; height: 14px; overflow: visible; border-radius: 2px; box-shadow: 0 0 0 1px var(--border-canvas-emphasis); }
-  /* Per-layer note count on the current image — a quiet tabular figure pinned to the trailing edge
-     (flex:none so it never shrinks or gets pushed out). Tabular nums so multi-digit counts don't jitter. */
-  .ct { flex: none; padding-left: var(--space-3); font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; font-size: 0.78rem; color: var(--ink-canvas-muted); }
+  /* Per-layer note count on the current image — a quiet tabular figure next to the name it counts.
+     Tabular nums so multi-digit counts don't jitter. */
+  .ct { flex: none; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; font-size: 0.78rem; color: var(--ink-canvas-muted); }
   /* The (i) — reopen the active reading's wall text. A quiet circled glyph in the bar's UI voice;
      the reading's identity is the CHIP, so this stays neutral rather than taking the reading colour. */
   .info {

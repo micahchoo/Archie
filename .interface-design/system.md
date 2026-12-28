@@ -270,7 +270,7 @@ Author all copy in **curator voice** (name the action + what it produces; no med
   warm-paper surface, dismissible-and-remembered.
 - **Viewer top bar** (seeds `Archie-dba2`). **Decided 2026-05-29 (grill): A — one three-zone bar, carousel
   moves IN.** A single thin persistent top bar (`ViewerShell` owns it; ADR-0008 one shell): **left** =
-  breadcrumb / "Back to Exhibit"; **center** = the object carousel (‹ prev · *i/n* · next ›); **right** =
+  breadcrumb / "Back to Exhibit"; **center** = the item stepper (‹ *Item i of n* ›), the only one, for every medium; **right** =
   "Open another library" (quiet chrome, per the Empty Hall note), only where nothing is above:
   the gallery, or the exhibit that a library opens straight into. When space runs out the exhibit's name is cut
   with an ellipsis, never wrapped. The carousel **moves out of the canvas

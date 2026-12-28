@@ -1,19 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
 import { goOffline } from "./offline.js";
 
-// Archie-01a6 (V65; materially reduces V23) — object/section nav belongs in the canvas chrome.
+// One stepper per thing that is stepped. The top bar steps the items of an exhibit, for an image and for a
+// recording; the narrative's canvas bar steps sections (Archie-01a6). Both stay when the panel is hidden.
 //
-// The ticket asks for FOUR states: both reading modes × sidebar open and collapsed. That count is the
-// finding, not a thoroughness ritual. Before this, the grid reader's real object stepper lived inside
-// the collapsible aside and vanished with it, and a substitute stepper had grown into the NOTE CARD
-// that appeared only in the collapsed state — so of the four states, no single control was present in
-// more than two, and the one that was present in the collapsed pair stepped a noun its container did
-// not own. Asserting one state would have passed against the broken build.
-//
-// Offline, like the rest of the suite: the object list, the section spine and the canvas chrome all
-// render from the local manifest, so the nav must be there whether or not a tile ever arrives.
+// Offline, like the rest of the suite: the item list, the section spine and the bars all render from the
+// local manifest, so the nav must be there whether or not a tile ever arrives.
 
-const objectNavLandmarks = (page: Page) => page.locator('nav[aria-label="Objects in this exhibit"]');
+const itemNavLandmarks = (page: Page) => page.locator('nav[aria-label="Items in this exhibit"]');
+/** Every place on the screen that says which item is open, in any wording. */
+const itemPositions = (page: Page) => page.getByText(/^((Item|Object) )?\d+ (of|\/) \d+$/);
 
 /** Collapse (or re-show) a reader's aside through its real control, as a reader would. */
 async function toggleAside(page: Page, label: string) {
@@ -35,38 +31,6 @@ async function openNarrative(page: Page) {
   await expect(page.locator(".num").first()).toBeVisible();
 }
 
-/**
- * The Showroom Sampler's object grid — the multi-object exhibit that carries video, audio AND image
- * objects (fixtures/sampler.ts), i.e. the only seed where the AV reader has siblings to step.
- *
- * The `toBeVisible` is load-bearing, not defensive politeness: `Locator.count()` does NOT auto-wait,
- * so counting straight after `goto` reads 0 against an island that has not hydrated yet. That is how
- * a first draft of these AV tests "passed" — one skipped itself on `n < 2` and the other reported
- * "no AV object in the sampler", both while the sampler was sitting there perfectly fine.
- */
-async function openSamplerGrid(page: Page) {
-  await page.goto("./#/sampler");
-  const cards = page.locator("button.object");
-  await expect(cards.first()).toBeVisible();
-  return cards;
-}
-
-/** Walk the sampler grid to the first object on the AV surface, and return its sidebar stepper. */
-async function openFirstAvObject(page: Page) {
-  await goOffline(page);
-  const cards = await openSamplerGrid(page);
-  const n = await cards.count();
-  expect(n, "the sampler is no longer multi-object — this gate has lost its subject").toBeGreaterThan(1);
-  for (let i = 0; i < n; i++) {
-    await openSamplerGrid(page);
-    await cards.nth(i).click();
-    await expect(page.locator("aside")).toBeVisible(); // the reader surface mounted
-    const stepper = page.locator("aside .object-nav .stepper");
-    if ((await stepper.count()) > 0) return stepper;
-  }
-  throw new Error("no AV object in the sampler — the fixture no longer exercises this");
-}
-
 test.describe("the nav is present in BOTH sidebar states (V65's discoverability half)", () => {
   test("narrative: the nav and an open note are there with the spine open, then collapsed", async ({ page }) => {
     await openNarrative(page);
@@ -75,9 +39,9 @@ test.describe("the nav is present in BOTH sidebar states (V65's discoverability 
     await expect(nav).toBeVisible();
     expect(await nav.evaluate((e) => !!e.closest(".canvas-dock"))).toBe(true);
     await expect(page.locator(".canvas-nav .cn-pos")).toHaveText(/^Section \d+ of \d+$/);
-    // One landmark, and it names sections: this reader steps sections, not objects.
+    // One landmark, and it names sections: this reader steps sections, not items.
     await expect(page.locator('nav[aria-label="Sections in this narrative"]')).toHaveCount(1);
-    await expect(objectNavLandmarks(page)).toHaveCount(0);
+    await expect(itemNavLandmarks(page)).toHaveCount(0);
 
     // A note opened from the narrative's own list. That list is the only way to a note besides its mark.
     await page.locator(".pane-toggle button", { hasText: /Notes/ }).click();
@@ -99,7 +63,7 @@ test.describe("the nav actually steps the thing it names", () => {
     const pos = page.locator(".canvas-nav .cn-pos");
     const start = await pos.innerText();
     // Prev and next name their DESTINATION, and name the unit when there is none left.
-    await expect(page.locator(".canvas-nav .cn-step").last()).toHaveAttribute("aria-label", /^(Next object: .+|This is the last object)$/);
+    await expect(page.locator(".canvas-nav .cn-step").last()).toHaveAttribute("aria-label", /^(Next item: .+|This is the last item)$/);
     await page.locator(".canvas-nav .cn-step").last().click();
     await expect(pos).not.toHaveText(start);
     await page.locator(".canvas-nav .cn-step").first().click();
@@ -140,70 +104,45 @@ test.describe("the open note and the nav do not touch each other", () => {
     // The next object opens with no note open on the reader's behalf. A nav control whose effect depends
     // on whether a note happens to be open behaves differently for reasons the reader cannot see.
     await page.locator(".canvas-nav .cn-step").last().click();
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText(/^Object 2 of \d+$/);
+    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText(/^Item 2 of \d+$/);
     await expect(card).toHaveCount(0);
     await expect(page.locator("aside li button[aria-current]")).toHaveCount(0);
   });
 });
 
-test.describe("EXACTLY ONE object-nav landmark, on every surface", () => {
-  // The landmark question this slice actually raises. The `"Objects in this exhibit"` name did not
-  // disappear when the stepper left the aside — it MIGRATED to `.canvas-nav`. The failure mode to
-  // guard is therefore not absence but DUPLICATION: two landmarks with the same name make a
-  // screen-reader user rotoring by landmark visit both to find which one steps objects. Landmark
-  // roles and accessible names are invisible to svelte-check and to `tsc`, so this is the only gate.
-  test("grid reader: one, and it is the canvas nav — in BOTH sidebar states", async ({ page }) => {
+test.describe("one item stepper, in the same place for every medium", () => {
+  for (const [medium, name] of [["an image", "f1r"], ["a recording", "Kryptogramm"]] as const) {
+    test(`${medium}: the top bar says and steps the item, and nothing repeats it`, async ({ page }) => {
+      await goOffline(page);
+      await page.goto("./#/voynich");
+      await page.locator("button.object", { hasText: name }).first().click();
+      await expect(page.locator("aside .object-nav button.overview")).toBeVisible(); // the reader is up
+
+      const nav = page.locator(".topbar").getByRole("navigation", { name: "Items in this exhibit" });
+      await expect(itemPositions(page)).toHaveCount(1);
+      await expect(itemPositions(page)).toHaveText(/^Item \d+ of 12$/);
+      await expect(itemNavLandmarks(page)).toHaveCount(1);
+      const before = await nav.innerText();
+      const step = nav.getByRole("button", { name: /^(Next|Previous) item: / }).last();
+      await step.click();
+      await expect(nav).not.toHaveText(before);
+      await expect(itemPositions(page)).toHaveCount(1);
+    });
+  }
+
+  test("the stepper stays when the notes are hidden, and the footer is not a second landmark", async ({ page }) => {
     await openGridObject(page);
-    const nav = page.locator(".canvas-nav");
-    const position = page.locator(".canvas-nav .cn-pos");
-    await expect(nav).toBeVisible();
-    await expect(position).toHaveText(/^Object \d+ of \d+$/);
-    // It belongs to the canvas's own chrome row (ADR-0019), not to the sidebar, which steps nothing here.
-    expect(await nav.evaluate((e) => !!e.closest(".canvas-dock"))).toBe(true);
-    await expect(page.locator("aside .stepper")).toHaveCount(0);
-    await expect(objectNavLandmarks(page)).toHaveCount(1);
-    expect(await objectNavLandmarks(page).evaluate((e) => e.classList.contains("canvas-nav"))).toBe(true);
-    // The aside footer is deliberately NOT a landmark. Asserted as node containment rather than by
-    // name: a name-based check here is worthless, because `.canvas-nav` carries the very same name and
-    // satisfies it from outside the sidebar. (Measured — the name-based form is green either way.)
     const backUp = page.locator("aside .object-nav button.overview");
     await expect(backUp).toBeVisible();
     expect(await backUp.evaluate((el) => !!el.closest("nav"))).toBe(false);
-    // …and the reason that is acceptable rather than a loss: the way up is ALREADY inside a landmark.
-    // This is the load-bearing half — without it, "it's covered elsewhere" is an assumption.
+    // The way up is already inside a landmark, so the footer does not need one.
     const crumbs = page.locator('nav[aria-label="Breadcrumb"]');
     await expect(crumbs).toHaveCount(1);
     await expect(crumbs.locator("button.crumb-link, a")).not.toHaveCount(0);
 
     await toggleAside(page, "notes");
     await expect(page.locator("aside.collapsed")).toHaveCount(1);
-    await expect(objectNavLandmarks(page)).toHaveCount(1);
-    await expect(nav).toBeVisible(); // the state the old stepper disappeared in
-    await expect(position).toHaveText(/^Object \d+ of \d+$/);
-  });
-});
-
-test.describe("the AV path keeps its stepper — the opt-in this slice's argument rests on", () => {
-  test("an AV object in a multi-object exhibit can still reach its siblings", async ({ page }) => {
-    // MediaPlayer is the sanctioned (and only) opter into SidebarObjectNav's stepper: an AV object has
-    // no canvas chrome for the nav to live in, so deleting it there would strand an AV reader with no
-    // way to the next object at all. That claim had no gate; this is it.
-    const stepper = await openFirstAvObject(page);
-    // The AV surface has NO canvas nav, so the sidebar one must exist, and it carries the landmark's name.
-    await expect(page.locator(".canvas-nav")).toHaveCount(0);
-    await expect(objectNavLandmarks(page)).toHaveCount(1);
-    await expect(objectNavLandmarks(page)).toHaveClass(/\bstepper\b/);
-    const pos = stepper.locator(".pos");
-    await expect(pos).toHaveText(/^Object \d+ of \d+$/); // same wording as the canvas nav
-    const before = await pos.innerText();
-    // Step in whichever direction is live, so the assertion holds whether the AV object the walk
-    // landed on is first, middle or last. A `test.skip` on "last sibling" would quietly stop
-    // exercising the navigation on the day the fixture's object order changed.
-    const next = stepper.locator("button.step").last();
-    const prev = stepper.locator("button.step").first();
-    const live = (await next.isDisabled()) ? prev : next;
-    await expect(live).toBeEnabled(); // a 1-object list would fail here, and should
-    await live.click();
-    await expect(pos).not.toHaveText(before); // it really navigates, not just renders
+    await expect(itemNavLandmarks(page)).toBeVisible();
+    await expect(itemPositions(page)).toHaveText(/^Item 1 of 12$/);
   });
 });

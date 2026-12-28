@@ -1,11 +1,11 @@
 <script lang="ts">
-  // The canvas chrome's previous / position / next control (Archie-01a6), shared by both readers. The
-  // image reader steps objects and the narrative steps sections; the noun is data. The host decides
-  // whether there is anything to step.
-  import { navPosition, navRegionName, navStepName } from "../product-copy.js";
+  // Previous / position / next (Archie-01a6). The top bar steps items with it, for every medium; the
+  // narrative steps sections with it, over the canvas. The noun is data. The host decides whether there
+  // is anything to step.
+  import { navPosition, navRegionName, navStepName, type NavUnit } from "../product-copy.js";
 
   let { unit, index, total, prevLabel, nextLabel, onstep }: {
-    unit: "object" | "section";
+    unit: NavUnit;
     index: number;
     total: number;
     /** What each arrow leads to. Undefined at an end, where the arrow is disabled. */

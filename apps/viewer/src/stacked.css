@@ -3,15 +3,17 @@
 
 /* A narrow stage cannot hold the readings and the steps in one row, stacked or side by side: each gets
    its own. Words that only describe a control make room for the controls. */
-@media (max-width: 767.98px) {
+@media (max-width: 1099.98px) {
   .canvas-dock.canvas-dock { flex-wrap: wrap; gap: var(--space-2); padding-inline: var(--space-3); }
   .canvas-dock.canvas-dock > :is(.legend, .canvas-chrome-right) { flex: 1 1 100%; white-space: nowrap; }
   .canvas-dock.canvas-dock > .canvas-chrome-right { justify-content: space-between; }
-  .canvas-dock.canvas-dock .scale-cue,
   .canvas-dock.canvas-dock:not(:has(button)),
   .canvas-dock.canvas-dock > .canvas-chrome-right:not(:has(button)),
+  .canvas-dock.canvas-dock .scale-cue,
   .legend.legend > .title { display: none; }
+}
 
+@media (max-width: 767.98px) {
   .player.player > aside { width: var(--av-aside-w, 320px); }
   .player.player .media-region { padding: var(--space-4); }
   .player.player .audio-stage { width: 100%; gap: var(--space-2); }

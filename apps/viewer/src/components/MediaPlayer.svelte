@@ -44,9 +44,6 @@
     initialSeek,
     onlocus,
     onback,
-    siblings,
-    currentId,
-    onstep,
     onoverview,
     onopenfinder,
     readings = [],
@@ -75,11 +72,7 @@
      *  to that index, else it dead-end-traps the visitor (the carousel/breadcrumb don't serve it). Optional
      *  + back-compat — absent (single AV, AV-in-grid carry their own nav) hides the affordance. */
     onback?: () => void;
-    /** Multi-object exhibit (R4): an AV-in-grid recording carries the same visible sidebar stepper as the
-     *  image Reader, so stepping/overview work the same whatever the medium. Omitted for single AV. */
-    siblings?: { id: string; label: string }[];
-    currentId?: string;
-    onstep?: (id: string) => void;
+    /** Up to the exhibit's items. Omitted for a single recording. */
     onoverview?: () => void;
     /** A tag chip on the open note was clicked (Q-4) — open the finder pre-scoped with that tag. */
     onopenfinder?: (tag: string) => void;
@@ -111,10 +104,6 @@
 
   // The EXHIBIT-level metadata run, shown beside the credit stack (Archie-36e6).
   const exhibitMeta = $derived(metadataRows(exhibitRights));
-
-  const objectNav = $derived(
-    !!siblings && siblings.length > 1 && !!currentId && !!onstep && !!onoverview,
-  );
 
   let mediaEl = $state<HTMLMediaElement | null>(null);
   let currentTime = $state(0);
@@ -249,13 +238,9 @@
   // aside carries a drag handle with pointer capture and a 20–60% clamp
   // (`.../Viewer/Viewer/Content.tsx:97-118`, verified 2026-07-26).
   //
-  // COLLAPSE IS DELIBERATELY WITHHELD, and this is the one place this surface must NOT copy the image
-  // reader. `SidebarObjectNav` — the AV object nav — lives INSIDE this aside, because an AV object has
-  // no canvas chrome to host it (the note-surface slice's finding). A collapsible aside would therefore
-  // take the object nav away in the collapsed state: V65's exact defect, re-created here by a fix for
-  // V53. `ResizeDivider` already models this — `collapsible={false}` exists for Archie-b671's docked
-  // note editor, "resizable but NOT minimizable" — so the withholding is the component's own idiom, not
-  // a local exception. The `.timeline` strip is what answers hyperaudio-lite's collapse principle
+  // COLLAPSE IS WITHHELD (`collapsible={false}`). The reason was the item stepper, which lived inside this
+  // aside and went away with it (V65). The top bar holds the stepper now, so a collapse is possible, but
+  // nobody has asked for one. The `.timeline` strip is what answers hyperaudio-lite's collapse principle
   // (`js/hyperaudio-lite.js:648-664`: hiding the transcript obliges you to re-home the position signal):
   // it lives in `main`, so narrowing the spine never costs the reader their place in the recording.
   const ASIDE_W_KEY = "archie.avAsideWidth.v1";
@@ -333,7 +318,7 @@
     appliedInitialSeek = initialSeek;
   });
   // A recording with nothing written about it is the player alone.
-  const hasPanel = $derived(isVideo || cues.length > 0 || wholeTrackNotes.length > 0 || exhibitMeta.length > 0 || !!objectNav
+  const hasPanel = $derived(isVideo || cues.length > 0 || wholeTrackNotes.length > 0 || exhibitMeta.length > 0 || !!onoverview
     || [rights, exhibitRights].some((r) => r?.requiredStatement?.value || r?.rights));
   // V29 — a video that loads fine and shows nothing.
   //
@@ -376,7 +361,7 @@
     <!-- THE READING LEGEND (Archie-4524) — the media column's leading ROW, which is the same seat the
          image reader gives it (`Reader.svelte`'s `.canvas-dock`). Deliberately in `main` and not
          in the aside: the ticket's Watch says a legend must not push the transcript toward collapse,
-         and this aside cannot collapse at all (`collapsible={false}` — it holds the object nav), so
+         and this aside cannot collapse at all (`collapsible={false}`), so
          anything added to it comes straight out of the reading measure. A row above the media takes its
          height from the stage instead, exactly as docking took the image reader's.
 
@@ -486,7 +471,7 @@
   </main>
 
   <!-- min/max are the aside's own floor and ceiling (see its `width` below), so a drag can't escape the
-       designed reading measure. `collapsible={false}`: this aside holds the AV object nav — see the
+       designed reading measure. `collapsible={false}` — see the
        ASIDE_W_KEY block in the script for why collapsing it would re-create V65. -->
   {#if hasPanel}
   {#if !stacked.current}
@@ -561,8 +546,8 @@
         {/each}
       </ol>
     {/if}
-    {#if objectNav && siblings && currentId}
-      <SidebarObjectNav {siblings} {currentId} onstep={(id) => onstep?.(id)} onoverview={() => onoverview?.()} />
+    {#if onoverview}
+      <SidebarObjectNav {onoverview} />
     {/if}
   </aside>
   {/if}
@@ -591,7 +576,7 @@
     transition: background 160ms ease, color 160ms ease;
     /* Clamped for the same reason the cue lines are: this band is now an index ENTRY, not the note. The
        whole note is one click away in the card, and an unclamped whole-track note pushed the first
-       transcript line 464px down the aside — under the sticky object nav. */
+       transcript line 464px down the aside — under the sticky footer. */
     display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
   }
   .wt-note:hover { background: var(--surface-paper-hover); color: var(--ink-paper-primary); }

@@ -122,16 +122,16 @@ test.describe("focused user-story baseline", () => {
     await expect(page.locator('.density[aria-label="Wall density"] button', { hasText: "Comfortable" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("VIEW-058: keyboard arrows step the active object carousel", async ({ page }) => {
+  test("VIEW-058: keyboard arrows step the open item", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
     await page.locator("button.object").first().click();
-    const pos = page.locator(".carousel .cpos");
-    await expect(pos).toHaveText("1 / 12");
+    const pos = page.locator(".topbar .cn-pos");
+    await expect(pos).toHaveText("Item 1 of 12");
     await page.keyboard.press("ArrowRight");
-    await expect(pos).toHaveText("2 / 12");
+    await expect(pos).toHaveText("Item 2 of 12");
     await page.keyboard.press("ArrowLeft");
-    await expect(pos).toHaveText("1 / 12");
+    await expect(pos).toHaveText("Item 1 of 12");
   });
 
   test("VIEW-073: an exhibit with no objects gives a readable empty state", async ({ page }) => {
