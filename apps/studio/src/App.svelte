@@ -23,6 +23,7 @@
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
   import LibraryActions from "./LibraryActions.svelte";
+  import HeaderActions from "./HeaderActions.svelte";
   // About this app's diagnostics — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
   import { bakePoolSize, bakeFallbackCount } from "./bake-async.js";
@@ -392,6 +393,7 @@
     onDemoted: () => {
       typed.commit();
       sess.parkUnstored(); // notes from the last moments of writing; the next start stores them
+      lib.parkUnsaved(); // and sections, names and the like
       if (fallbackNotice === PROMOTED_NOTICE) fallbackNotice = null;
     },
   });
@@ -803,13 +805,19 @@
     // appends are the source; the patch above is its snapshot). Inert when the flag is off.
     if (STRUCTURE_REVLOG) applyStructure(vs.currentSlug, sections);
   }
-  /** What the narrative page works on. Not its props: an Undo outlives the page. */
-  const sectionStore: SectionEditsDeps = {
-    sections: () => vs.currentExhibit?.sections ?? [],
-    objects: () => vs.OBJECTS,
-    write: setSections,
-    offerUndo: (act) => { offerUndo(act); focusUndo(); }, // the button that was pressed is often gone
-    show: (id) => { if (vs.view === "narrative") { vs.sectionId = null; void tick().then(() => { vs.sectionId = id; }); } },
+  let libraryTurn = $state(0); // one more each time another library takes the place of this one
+  /** What the narrative page of one exhibit works on. An edit can come late: an Undo outlives the page, and a
+   *  browser can still send events for a field that goes. By then the cursor can be on another exhibit with the same
+   *  section ids (a copy), so an edit is for the exhibit and the library that it was made in, or for none. */
+  const sectionStoreOf = (slug: string, turn: number): SectionEditsDeps => {
+    const isOpen = () => vs.currentSlug === slug && libraryTurn === turn;
+    return {
+      sections: () => (isOpen() && vs.currentExhibit?.sections) || [],
+      objects: () => (isOpen() ? vs.OBJECTS : []),
+      write: (sections) => { if (isOpen()) setSections(sections); },
+      offerUndo: (act) => { offerUndo(act); focusUndo(); }, // the button that was pressed is often gone
+      show: (id) => { if (vs.view === "narrative") { vs.sectionId = null; void tick().then(() => { vs.sectionId = id; }); } },
+    };
   };
   // The narrative shows one item at a time: the one of the section at work. Everything that serves the item in
   // view (its master image, its notes) follows the object cursor, so that is what moves.
@@ -910,7 +918,8 @@
     if (vs.view === "library" || vs.currentSlug !== place.slug) await openExhibit(place.slug); // lands overview (#2)
     if (place.kind === "overview") enterOverview(place.slug);
     else if (place.kind === "narrative") openNarrative(place.sectionId ?? null);
-    else openObject(place.objectId); // switchObject + view = editor
+    else if (place.kind === "editor") openObject(place.objectId); // switchObject + view = editor
+    else place satisfies never;
   }
   // The fallback strip copy (ADR-0024 #4): one plain sentence naming what wasn't found (WWWWH-first).
   function noticeFor(m: Missing | null, place: Place): string | null {
@@ -1221,14 +1230,14 @@
   // by construction: the wire mints a FRESH manager per session instance, so history never crosses
   // an exhibit switch (and never survives a reload — the log is the only durable thing).
   const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings);
-  const actIsNewest = () => exhibitActs.message !== null && notesAtAct === epochTick;
+  const actIsNewest = () => exhibitActs.canUndo && notesAtAct === epochTick;
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). For notes in the editor view only — the library/overview screens
   // have no notes on screen, and inside a text field the browser's own text undo must win (the installer
   // skips typing targets). The effect returns the installer's detach as its cleanup.
   $effect(() => installUndoKeyboard({
     undo: () => { if (vs.view === "library") void libraryActs.undo(); else if (actIsNewest()) undoAct(); else undoWire.undo(); },
     redo: () => undoWire.redo(),
-    enabled: () => vs.view === "editor" || (!modality.hasScrim && (vs.view === "library" ? libraryActs.message !== null : actIsNewest())),
+    enabled: () => vs.view === "editor" || (!modality.hasScrim && (vs.view === "library" ? libraryActs.canUndo : actIsNewest())),
   }));
   // Reactive gates for the affordance: the epoch tick makes the manager's plain-array state visible
   // to the template; reading sess.session tracks the exhibit switch (fresh manager ⇒ both false).
@@ -1750,7 +1759,9 @@
   async function requestNote(use: (note: NarrativeNote) => void) {
     const notes = new Map(narrativeNotes.map((n) => [`n:${vs.currentSlug}:${n.id}`, n]));
     onCmdPick = (entry) => use(notes.get(entry.id)!);
-    cmdkEntries = (await citeEntries()).filter((e) => notes.has(e.id));
+    // All of them are in this exhibit, so each row says its item in place of the exhibit.
+    const itemOf = (id: string) => vs.OBJECTS.find((o) => o.id === notes.get(id)!.objectId)?.label ?? "";
+    cmdkEntries = (await citeEntries()).filter((e) => notes.has(e.id)).map((e) => ({ ...e, exhibitTitle: itemOf(e.id) }));
     cmdkFor = "note";
     cmdkOpen = true;
   }
@@ -1900,6 +1911,7 @@
     bump: resync,
     finishReplace: () => {
       typed.forget(); // it was for the old library, and the new one can have an exhibit of the same address
+      libraryTurn++;
       bnd.closeProject(); // the bound copy is of the old library; whoever opened the new one binds it
       sess.forgetCurrent();
       structure.reset();
@@ -2168,7 +2180,7 @@
   <header>
     <span class="wordmark">Archie</span><span class="sub">Studio</span>
     <span class="opening" role="status">{#if opening}<span><Spinner size={12} /> Opening “{opening.title}”…</span>{/if}</span>
-    <div class="hdr-actions" inert={opening !== null}>{@render libraryActions()}</div>
+    <div class="hdr-actions" inert={opening !== null}><HeaderActions>{@render libraryActions()}</HeaderActions></div>
   </header>
   <LibraryHome
     exhibits={lib.meta.exhibits}
@@ -2228,7 +2240,6 @@
       thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
       sections={vs.currentExhibit.sections ?? []}
       onopenobject={(objId) => { goOn(); openObject(objId); }}
-      onopenbeat={(id) => { goOn(); openNarrative(id); }}
       oneditobject={(objId) => (editingObjectId = objId)}
       onaddobject={() => (addMediaOpen = true)}
       onimportmetadata={canWriteNow ? () => (metadataImportOpen = true) : undefined}
@@ -2244,6 +2255,7 @@
       onbulkdelete={requestBulkDelete}
       bulkWarning={bulkConfirming ? sectionsLosingItems(selection) : null}
       undoNote={exhibitActs.message ? exhibitUndo : undefined}
+      banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
       onvisible={(ids) => (visibleIds = ids)}
       bind:search={overviewSearch}
@@ -2309,11 +2321,11 @@
     {#if ingestActivity?.kind === "done"}<ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />{/if}
   {/snippet}
   {#if NarrativePageLazy.current}
-    {#key vs.currentSlug}
+    {#key `${libraryTurn} ${vs.currentSlug}`}
       <NarrativePageLazy.current
         slug={vs.currentSlug} title={vs.currentExhibit.title} sections={vs.currentExhibit.sections ?? []} objects={vs.OBJECTS}
-        sectionId={vs.sectionId} onsection={(id) => { goOn(); vs.sectionId = id; }} store={sectionStore}
-        media={{ ready: assets.sourceReadyFor(vs.currentSlug, vs.current), source: currentSource, canvasId: vs.canvasId, annotations: model.canvasAnnotations, marks: model.dotItems, styleOf: model.styleOfLive, nativeFetch }}
+        sectionId={vs.sectionId} onsection={(id) => { goOn(); fallbackNotice = null; vs.sectionId = id; }} store={sectionStoreOf(vs.currentSlug, libraryTurn)}
+        media={{ objectId: vs.currentObjectId, ready: assets.sourceReadyFor(vs.currentSlug, vs.current), source: currentSource, canvasId: vs.canvasId, annotations: model.canvasAnnotations, marks: model.dotItems, styleOf: model.styleOfLive, nativeFetch }}
         thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
         canWrite={canWriteNow} conflictedIds={model.conflictedSectionIds}
         hasNotes={narrativeNotes.length > 0} onpicknote={requestNote} onrequestcite={requestCite}
@@ -2327,16 +2339,16 @@
   {/if}
 {:else}
   <header>
-    <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> Overview</button>
+    <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> <span class="to">Overview</span></button>
     <!-- Breadcrumb: Exhibit › Object — surfaces the two scales (the spine lives at the exhibit level, notes
          at the object level; the crumb names where you are). -->
     <div class="place"><h1 class="wordmark" title={vs.currentExhibit?.title}>{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb" title={vs.current.label}>› {vs.current.label}</span>{/if}</div>
     <!-- ADR-0011: no persistent tool palette. Selection is ambient; drawing arms only from a CREATE act
          ("New note" in the notes pane). -->
-    <div class="hdr-actions">
+    <HeaderActions>
       {@render safetyState()}
       {@render libraryActions()}
-    </div>
+    </HeaderActions>
   </header>
 
   {#if readingsOpen && ReadingsModalLazy.current}
@@ -2533,13 +2545,10 @@
       {/if}
       <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Below the tools, because it comes and goes:
            above them it moved a tool between press and release, and the click was lost. The ONE slim bar for mode
-           banners (framing / drawing), undo and import toasts, off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
-      {#if framingSectionId || vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0}
+           banners (drawing), undo and import toasts, off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
+      {#if vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0}
         <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
-          {#if framingSectionId}
-            <span class="ss-msg">{isAvCurrent ? "Mark the moment where this section opens." : "Draw a box around what this section shows."}</span>
-            <button type="button" class="ss-cancel" onclick={cancelFraming}>Cancel <kbd>Esc</kbd></button>
-          {:else if vs.creating}
+          {#if vs.creating}
             <span class="ss-msg">Draw {vs.creating === "rectangle" ? "a box" : "an outline"} on the {isMapCurrent ? "map" : "image"} for {redrawn ? `“${redrawnName}”` : "your new note"}.</span>
             <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
           {:else}
@@ -2885,7 +2894,7 @@
 
   /* Header — a soft warm-paper band, separated by tone + a whisper-soft border (no hard frame) */
   header {
-    display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3);
+    position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3);
     padding: var(--space-3) var(--space-5);
     background: var(--surface-canvas-raised);
     border-bottom: 1px solid var(--border-canvas);
@@ -2900,7 +2909,7 @@
     .place > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .place h1 { flex: none; max-width: 60%; } /* a long item title must not squeeze out the exhibit's name */
   }
-  .hdr-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
+  .hdr-actions { display: contents; }
   /* Wordmark / title → Fraunces, low weight, sentence case (no uppercase, no text-shadow) */
   .wordmark { font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--ink-canvas-primary); letter-spacing: 0; margin: 0; }
   /* Fixed: the author may have scrolled far down to the card that opens. */
@@ -2912,10 +2921,17 @@
   .overview-stage { flex: none; min-height: 100vh; display: flex; background: var(--surface-canvas); }
   .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
   .exhibit-back:hover { color: var(--accent-2); }
+  @media (max-width: 600px) {
+    header { align-items: center; gap: 0 var(--space-2); padding: var(--space-1) var(--space-4); }
+    .place { flex-basis: 0; -webkit-line-clamp: 1; line-clamp: 1; }
+    .place .wordmark { font-size: 1.1rem; }
+    .exhibit-back { min-width: 44px; min-height: 44px; margin-left: calc(-1 * var(--space-3)); padding: 0; font-size: 1.25rem; }
+    .exhibit-back .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
   .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
   /* Playground banner — honest ephemerality. Warm clay-tinted card; the keep action stays a
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
-  .playground-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); margin: var(--space-3) var(--space-5) 0; background: var(--accent-3-muted); border: none; border-radius: var(--radius-md); }
+  .playground-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); margin: var(--space-3) var(--space-5); background: var(--accent-3-muted); border: none; border-radius: var(--radius-md); }
 
   /* Both stay in view: the author can be far down a scrolled library. Below the modals (40). */
   .missing-part, .status-strip.elsewhere { position: sticky; top: 0; z-index: 30; }
@@ -2932,6 +2948,7 @@
   .cn-msg { font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-canvas-primary); }
   .cn-x { background: none; border: none; cursor: pointer; padding: 6px var(--space-2); font-size: 1rem; color: var(--ink-canvas-secondary); }
   .cn-x:hover { color: var(--ink-canvas-primary); }
+  @media (max-width: 600px) { .playground-banner { flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-4); } .playground-banner .pg-msg { flex-basis: 100%; order: 1; } .playground-banner .pg-tag { flex: 1; } }
   .pg-tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
   .pg-msg { flex: 1; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
   .pg-keep { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.06em; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: background 160ms ease; }
@@ -2980,9 +2997,6 @@
     .ts-rd { justify-content: center; }
   }
   @container tool-strip (max-width: 24rem) { .tool-strip .ts-tool { padding-inline: var(--space-2); letter-spacing: 0; } }
-
-  /* Navigator accordion row (Archie-d48e) — a collapsed panel header that toggles open: the ▸ caret, the
-     panel title, and the count/status. Full-width quiet button; the caret rotates when open. */
 
   /* Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. The ONE slim bar between the rail and the
      canvas where the rail's non-nav cargo went: mode banners (drawing) + import toasts. Canvas-toned

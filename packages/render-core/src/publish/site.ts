@@ -19,7 +19,7 @@ import { buildLinkIndex, resolveViewerLink, validateLink, rewriteArchieLinks, ty
 import { toCollection } from "../iiif/collection.js";
 import { toExhibitsJson, toReadingCollection, type ExhibitsJson } from "../iiif/exhibits.js";
 import { buildImageIndex } from "../iiif/image-index.js";
-import { toManifest, objectsFromManifest, canvasIdMap, sectionsFromManifest, sectionsToAnnotationCollection, embedHeadsIntoManifest, findCanvasesMissingDimensions, type HeadsEmbed } from "../iiif/manifest.js";
+import { toManifest, objectsFromManifest, canvasIdMap, sectionsFromManifest, sectionsToAnnotationCollection, sectionName, embedHeadsIntoManifest, findCanvasesMissingDimensions, type HeadsEmbed } from "../iiif/manifest.js";
 import { rightsFromIIIF } from "../iiif/rights.js";
 import { canvasIdFor, rebaseCanvasId } from "../iiif/canvasid.js";
 import { isIdentityScale, scaleMediaFragmentValue, scaleTarget, type SelectorScale } from "../geometry/rescale.js";
@@ -1323,10 +1323,13 @@ async function linkedOriginals(objects: AObject[], exDir: FsDirectory): Promise<
 /** Prose without the targets of its links. Publishing changes nothing else in it. */
 const withoutLinkTargets = (md: string): string => md.replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1");
 
-/** The sections with their prose as the author wrote it. */
+/** The sections with their titles and prose as the author wrote them. */
 async function authoredSections(src: JsonSource, slug: string, manifest: IIIFManifest): Promise<Section[]> {
-  const sections = sectionsFromManifest(manifest);
-  const authored = (manifest.structures ?? []).map((r): unknown => r["archie:prose"]); // in the order of `sections`
+  const ranges = manifest.structures ?? [];
+  // A label that something else changed since is a title that somebody wrote.
+  const madeUp = (s: Section, i: number) => ranges[i]?.["archie:untitled"] && s.title === sectionName({ title: "" }, i);
+  const sections = sectionsFromManifest(manifest).map((s, i) => (madeUp(s, i) ? { ...s, title: "" } : s));
+  const authored = ranges.map((r): unknown => r["archie:prose"]); // in the order of `sections`
   const old = sections.some((s, i) => s.prose !== undefined && authored[i] === undefined)
     ? await src.getOptional<Record<string, unknown>>(`${slug}/${OLD_SECTION_PROSE_FILE}`)
     : null;

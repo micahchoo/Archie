@@ -7,13 +7,16 @@
  */
   // The item that the section at work shows, as a visitor sees it, and the controls that change it.
   import { tick, untrack } from "svelte";
-  import { formatClock, mediaFragmentValue, parseTimeFragment, timeFragmentValue, type Section, type W3CAnnotation } from "@render/core";
+  import { formatClock, fragmentSelector, mediaFragmentValue, parseTimeFragment, timeFragmentValue, type Section, type W3CAnnotation } from "@render/core";
   import type { MarkerStyle, NativeFetch } from "@render/mount";
   import type { ObjectMeta } from "./store.js";
   import { isAsset, ASSET_PREFIX } from "./store.js";
   import { lazyComponent } from "./lazy.svelte.js";
+  import { serializePlace } from "./place.js";
 
   export interface StageMedia {
+    /** The item that all of this is of. It follows the section a moment later. */
+    objectId: string;
     ready: boolean;
     source: string;
     canvasId: string;
@@ -41,11 +44,12 @@
   const CanvasLazy = lazyComponent(() => import("@render/svelte/Canvas.svelte"));
   const AvEditorLazy = lazyComponent(() => import("./AvEditor.svelte"));
 
+  const ready = $derived(media.ready && media.objectId === item?.id);
   const isAv = $derived(item?.mediaType === "sound" || item?.mediaType === "video");
   const kind = $derived(isAv ? "recording" : item?.tileSource?.kind === "xyz" ? "map" : "image");
   const view = $derived.by(() => {
     if (!section.start) return `Whole ${kind}`;
-    if (!isAv) return `Part of the ${kind}`;
+    if (!isAv) return `Part of the ${kind}, in the frame`;
     const t = parseTimeFragment(section.start);
     return t ? `${formatClock(t.start)} – ${formatClock(t.end ?? t.start)}` : "A moment";
   });
@@ -87,7 +91,27 @@
     if (start) onsetview(start);
     else if (start === null) onwhole();
   }
-  const annotations = $derived((void drawn, [...media.annotations]));
+
+  // --- What is drawn on the item ---
+  // The notes are not part of what a section shows, and look like its view. They come when the author asks.
+  let notesOn = $state(false);
+  const notes = $derived(notesOn ? media.annotations : []);
+  // The view, as a mark that nobody sees: the canvas tells where a mark is on the screen, and the frame goes there.
+  const VIEW = "archie:section-view";
+  const viewMark = $derived<W3CAnnotation[]>(!section.start || isAv ? [] : [{
+    "@context": "http://www.w3.org/ns/anno.jsonld", id: VIEW, type: "Annotation", body: [],
+    target: { type: "SpecificResource", source: media.canvasId, selector: fragmentSelector(section.start) },
+  } as unknown as W3CAnnotation]);
+  const annotations = $derived((void drawn, [...notes, ...viewMark]));
+  const HIDDEN: MarkerStyle = { fillOpacity: 0, strokeOpacity: 0, strokeWidth: 0 };
+  const styleOf = $derived((id: string) => (id === VIEW ? HIDDEN : media.styleOf(id)));
+  let mediaBox = $state<HTMLElement>();
+  let frame = $state<{ left: number; top: number; width: number; height: number } | null>(null);
+  function onRects(rects: Record<string, { left: number; top: number; right: number; bottom: number } | null>) {
+    const at = rects[VIEW], box = mediaBox?.getBoundingClientRect();
+    frame = at && box ? { left: at.left - box.left, top: at.top - box.top, width: at.right - at.left, height: at.bottom - at.top } : null;
+  }
+  $effect(() => { if (viewMark.length === 0) frame = null; });
   function onMoment(start: number, end?: number, box?: { x: number; y: number; w: number; h: number }) {
     const time = end === undefined ? av!.moment(start) : { start, end };
     set(box ? mediaFragmentValue({ time, box, unit: "percent" }) : timeFragmentValue(time.start, time.end));
@@ -104,7 +128,7 @@
       <button type="button" class="act quiet" data-stop-setting onclick={stopSetting}>Cancel</button>
     {:else}
       <p class="what">
-        {#if item}<span class="name">{item.label}</span> <span class="view">{view}</span>
+        {#if item}<a class="name" href={serializePlace({ kind: "editor", slug, objectId: item.id })} title="Open this item and its notes">{item.label}</a> <span class="view">{view}</span>
         {:else}<span class="name">Media item removed</span>{/if}
       </p>
       {#if canWrite}
@@ -116,31 +140,35 @@
         {/if}
         {#if item && section.start}<button type="button" class="act quiet" onclick={() => set(null)}>Show whole {kind}</button>{/if}
       {/if}
+      {#if ready && media.annotations.length > 0}
+        <button type="button" class="act quiet" onclick={() => (notesOn = !notesOn)}>{notesOn ? "Hide notes" : `Show ${media.annotations.length === 1 ? "1 note" : `${media.annotations.length} notes`}`}</button>
+      {/if}
     {/if}
   </div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="media" class:setting onwheelcapture={() => (moved = true)} onpointerdowncapture={() => (moved = true)} onkeydowncapture={() => (moved = true)}>
+  <div class="media" class:setting bind:this={mediaBox} onwheelcapture={() => (moved = true)} onpointerdowncapture={() => (moved = true)} onkeydowncapture={() => (moved = true)}>
     {#if !item}
       <p class="none">The item that this section showed is no longer in the exhibit. The text is still here.</p>
-    {:else if !media.ready}
+    {:else if !ready}
       <p class="none">Loading…</p>
     {:else if isAv}
       {#key media.canvasId}
         {#if AvEditorLazy.current}
           <AvEditorLazy.current bind:this={av} source={media.source} mediaType={item.mediaType} {slug} objectId={item.id}
             assetName={isAsset(item.source) ? item.source.slice(ASSET_PREFIX.length) : null}
-            annotations={media.annotations} marks={media.marks} purpose={setting ? "moment" : "play"} oncreate={onMoment}
-            section={{ title: section.title, ...(section.start ? { start: section.start } : {}) }} />
+            annotations={notes} marks={notesOn ? media.marks : []} purpose={setting ? "moment" : "play"} oncreate={onMoment}
+            section={{ title: section.title || `Section ${number}`, ...(section.start ? { start: section.start } : {}) }} />
         {:else}{@render loading(AvEditorLazy)}{/if}
       {/key}
     {:else}
       {#key media.canvasId}
         {#if CanvasLazy.current}
-          <CanvasLazy.current bind:this={canvas} source={media.source} canvasId={media.canvasId} {annotations} {focus} styleOf={media.styleOf}
+          <CanvasLazy.current bind:this={canvas} source={media.source} canvasId={media.canvasId} {annotations} {focus} {styleOf} rectIds={[VIEW]} onmarkerrects={onRects}
             {...item.tileSource ? { tileSource: item.tileSource } : {}} {...media.nativeFetch ? { nativeFetch: media.nativeFetch } : {}}
             drawing={setting} oncreate={(a) => set((a.target as { selector?: { value?: string } }).selector?.value)} />
         {:else}{@render loading(CanvasLazy)}{/if}
       {/key}
+      {#if frame && !setting}<div class="view-frame" aria-hidden="true"><div style={`left:${frame.left}px;top:${frame.top}px;width:${frame.width}px;height:${frame.height}px`}></div></div>{/if}
       {#if item.tileSource?.kind === "xyz" && item.tileSource.attribution}<p class="attribution">{item.tileSource.attribution}</p>{/if}
     {/if}
   </div>
@@ -153,16 +181,20 @@
 <style>
   .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; background: var(--surface-canvas); }
   .bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 36px; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); }
-  .bar p { flex: 1 1 7rem; min-width: 0; margin: 0; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.35; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
-  .view { display: block; font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
+  .bar p { flex: 1 0 100%; min-width: 0; margin: 0; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.35; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
+  a.name { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+  .view { margin-left: var(--space-2); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .act { flex: none; min-height: 32px; cursor: pointer; padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: border-color 120ms ease; }
   .act:hover { border-color: var(--accent-2); }
-  .act.quiet { background: none; border-color: transparent; text-decoration: underline; text-underline-offset: 0.2em; }
+  .act.quiet { padding-inline: var(--space-1); background: none; border-color: transparent; text-decoration: underline; text-underline-offset: 0.2em; }
   .media { position: relative; flex: 1; min-height: 0; }
   .media.setting { outline: 3px solid var(--accent-2); outline-offset: -3px; }
   .media :global(.av) { height: 100%; box-sizing: border-box; }
+  /* What is outside the view is dimmed. A visitor sees the view as large as it fits. */
+  .view-frame { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .view-frame div { position: absolute; box-sizing: border-box; outline: 3px solid var(--accent-2); box-shadow: 0 0 0 200vmax rgb(20 28 22 / 0.5), inset 0 0 0 1px #fff; }
   .none { display: flex; align-items: center; justify-content: center; height: 100%; margin: 0; padding: var(--space-5); box-sizing: border-box; text-align: center; font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
   .attribution { position: absolute; right: 0; bottom: 0; margin: 0; padding: 2px var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); }
-  @media (max-width: 760px) { .bar p { flex-basis: 100%; } .act.quiet { padding-inline: 0; } }
+  @media (max-width: 760px) { .act.quiet { padding-inline: 0; } }
   @media (pointer: coarse) { .act { min-height: 44px; } }
 </style>

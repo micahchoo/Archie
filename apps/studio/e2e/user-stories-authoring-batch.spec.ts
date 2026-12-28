@@ -95,7 +95,12 @@ test('STU-ANN-008 stacked note navigation', async ({ page }) => {
 /** On the narrative page, start a section from the note with this text. */
 async function fromNote(page: Page, note: string) {
   await toNarrative(page);
-  await page.getByRole('button', { name: /from a note…/i }).last().click();
+  const first = page.getByRole('button', { name: 'Start from a note…' });
+  if (await first.count()) await first.click();
+  else {
+    await page.getByRole('button', { name: 'Add a section', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'From a note…' }).click();
+  }
   await page.getByRole('dialog', { name: 'Start a section from a note' }).getByRole('button', { name: note }).click();
 }
 

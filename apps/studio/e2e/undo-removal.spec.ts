@@ -2,7 +2,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { expectNoteSaved } from "./persisted-targets.js";
-import { passageOf, stage, titleOf, titles, toNarrative, writeSection } from "./narrative-page.js";
+import { passageOf, sectionAct, stage, titles, toNarrative, writeSection } from "./narrative-page.js";
 import { expectStored } from "./stored-text.js";
 
 const FOLDER = "picked-folder";
@@ -53,7 +53,8 @@ test("an item comes back with its place, its note and its section", async ({ pag
   await expectNoteSaved(page, "The bath is green");
   await reloadInOverview(page);
   await expect.poll(() => plates(page)).toEqual(before);
-  await page.getByRole("button", { name: /The bath/ }).click();
+  await toNarrative(page);
+  await expect(page.getByRole("article", { name: "Section 1: The bath" })).toBeVisible();
   await expect(stage(page)).toContainText(before[1]!);
   await page.goBack();
   await page.locator("[data-plate-id]").nth(1).click();
@@ -101,26 +102,24 @@ test("two removed sections come back one by one, and the last section needs no q
   await toNarrative(page);
   await writeSection(page, "Dawn", "First light");
   await writeSection(page, "Noon", "High sun");
-  const remove = page.getByRole("group", { name: "Section 1", exact: true }).getByRole("button", { name: "Remove" });
-  await titleOf(page, 1).click();
-  await remove.click();
+  await sectionAct(page, 1, "Remove");
   await expect(page.getByText("Removed section “Dawn”.")).toBeVisible();
   await expect.poll(() => titles(page)).toEqual(["Noon"]);
-  await remove.click();
+  await sectionAct(page, 1, "Remove");
   await expect(page.getByText("Removed section “Noon”. The exhibit opens with its media again.")).toBeVisible();
   await expect.poll(() => titles(page)).toEqual([""]); // a first section to write in, which is not stored
 
   await undo(page).click();
   await expect.poll(() => titles(page)).toEqual(["Noon"]);
   await expect(page.getByRole("article", { name: "Section 1: Noon" })).toBeFocused();
-  await undo(page).click();
+  await expect(undo(page)).toHaveCount(0); // one press more by habit takes nothing else back
+  await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => titles(page)).toEqual(["Dawn", "Noon"]);
   await expect(passageOf(page, 1)).toHaveText("First light");
   await expect(undo(page)).toHaveCount(0);
   await expectStored(page, "First light");
-  await page.getByRole("link", { name: /^Items/ }).click();
   await page.reload();
-  await expect(page.getByRole("button", { name: /Dawn/ })).toBeVisible();
+  await expect.poll(() => titles(page)).toEqual(["Dawn", "Noon"]);
 });
 
 test("a removal in one exhibit offers no Undo in the next", async ({ page }) => {
@@ -138,10 +137,11 @@ test("the keyboard goes to Undo after each removal, and at no other time", async
   await openLocalArticle(page);
   await toNarrative(page);
   for (const title of ["Dawn", "Noon", "Dusk"]) await writeSection(page, title);
-  const remove = page.getByRole("group", { name: "Section 1", exact: true }).getByRole("button", { name: "Remove" });
   for (const left of [["Noon", "Dusk"], ["Dusk"], [""]]) {
-    await titleOf(page, 1).click();
-    await remove.focus();
+    await page.getByRole("button", { name: "Section 1: move or remove" }).focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("End"); // Remove is the last act of the menu
+    await expect(page.getByRole("menuitem", { name: "Remove" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect.poll(() => titles(page)).toEqual(left);
     await expect(undo(page)).toBeFocused();

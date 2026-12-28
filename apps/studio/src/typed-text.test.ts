@@ -1,5 +1,4 @@
-// The browser's own `change` after a commit cannot be made here: only a browser makes a trusted event. The
-// drive in e2e/typed-text.spec.ts covers that part.
+// When a browser sends blur and `change` is a matter of the browser: e2e/typed-text.spec.ts covers that part.
 import { describe, expect, it } from "vitest";
 import { createTypedText } from "./typed-text.js";
 import { createViewState } from "./view-state.svelte.js";
@@ -11,9 +10,10 @@ function setUp() {
   const typed = createTypedText(page);
   const field = (onGive: (text: string) => void = (t) => void given.push(t)) => {
     const el = { value: "", dispatchEvent(e: Event) {
-      Object.defineProperty(e, "target", { value: el });
+      let stopped = false;
+      Object.defineProperties(e, { target: { value: el }, stopImmediatePropagation: { value: () => { stopped = true; } } });
       page.dispatchEvent(e);
-      if (e.type === "change") onGive(el.value);
+      if (e.type === "change" && !stopped) onGive(el.value);
       return true;
     } };
     return { type(text: string) { el.value = text; el.dispatchEvent(new Event("input")); }, leave() { el.dispatchEvent(new Event("change")); } };
@@ -45,7 +45,19 @@ describe("text typed in a field that still has the focus", () => {
     comment.type("of a library that is gone");
     typed.forget();
     typed.commit();
+    comment.leave(); // as it is taken off the page
     expect(given).toEqual(["left the field"]);
+  });
+
+  it("does not come again from a field that is left after its text was asked for", () => {
+    const { typed, field, given } = setUp();
+    const comment = field(), title = field();
+    comment.type("words");
+    typed.commit();
+    title.type("a name");
+    title.leave();
+    comment.leave();
+    expect(given).toEqual(["words", "a name"]);
   });
 });
 

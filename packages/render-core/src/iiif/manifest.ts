@@ -287,20 +287,24 @@ export function embedHeadsIntoManifest(manifest: IIIFManifest, embeds: Map<strin
   };
 }
 
+/** What visitors read when the author gave a section no title. Not stored in the library: it changes with the place. */
+export const sectionName = (section: Pick<Section, "title">, index: number): string => section.title.trim() || `Section ${index + 1}`;
+
 /** Project narrative Sections to IIIF Ranges (CONTEXT: Section = Range; the Narrative spine).
  *  Each Range links to the exhibit's narrative-spine AnnotationCollection via `supplementary` (ADR-0017) —
  *  the WADM view of the same Sections — so annotation tools that don't read Ranges still find the narrative. */
 export function toRanges(exhibit: Exhibit, opts: ManifestOptions = {}): IIIFRange[] {
   const manifestBase = `${opts.baseUrl ?? ""}${exhibit.slug}`;
   const supplementary = { id: narrativeCollectionId(manifestBase), type: "AnnotationCollection" as const };
-  return (exhibit.sections ?? []).map((section: Section) => {
+  return (exhibit.sections ?? []).map((section: Section, index) => {
     const canvasId = `${manifestBase}/canvas/${section.objectId}`;
     const startId = section.start !== undefined ? `${canvasId}#${section.start}` : canvasId;
     const authored = opts.authoredProse?.get(section.id);
     return {
       id: `${manifestBase}/range/${section.id}`,
       type: "Range",
-      label: langMap(section.title),
+      label: langMap(sectionName(section, index)),
+      ...(section.title.trim() ? {} : { "archie:untitled": true }),
       ...(section.prose !== undefined ? { summary: langMap(section.prose) } : {}),
       ...(authored !== undefined ? { "archie:prose": authored } : {}),
       items: [{ id: canvasId, type: "Canvas" }],
@@ -338,7 +342,7 @@ export function sectionToAnnotation(section: Section, index: number, manifestBas
     id: `${manifestBase}/section/${section.id}`,
     type: "Annotation",
     motivation: "supplementing",
-    label: langMap(section.title),
+    label: langMap(sectionName(section, index)),
     target,
     "archie:role": "section",
     "archie:order": index,
@@ -374,7 +378,8 @@ export function sectionsToAnnotationCollection(exhibit: Exhibit, opts: ManifestO
  * Reconstruct narrative Sections from a published manifest's Ranges — the inverse of `toRanges`, so the
  * Viewer reads the narrative spine from the published tree (not from hand-maintained sample-data).
  * Recovers id (from the range IRI), title (label), objectId (canvas IRI), region (`start` #xywh), and
- * prose (`summary`, the published text; `loadLibrary` puts `archie:prose` back for an author).
+ * prose (`summary`, the published text; `loadLibrary` puts `archie:prose` back for an author,
+ * and takes away a label that the author did not write).
  * Round-trip-exact for the fields `toRanges` emits.
  */
 export function sectionsFromManifest(manifest: IIIFManifest): Section[] {

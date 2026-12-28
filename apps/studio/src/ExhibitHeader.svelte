@@ -1,12 +1,13 @@
 <script lang="ts">
 /**
  * @surface canvas
- * @composes the host's save state and actions, as snippets
+ * @composes HeaderActions, with the host's save state and actions as snippets
  * @variants one per page of the exhibit
  * @constraint the pages are links to places (ADR-0024); a page that does not exist yet is not listed
  */
   // The head of every page of an exhibit: which exhibit this is, and its pages side by side.
   import type { Snippet } from "svelte";
+  import HeaderActions from "./HeaderActions.svelte";
   import { serializePlace } from "./place.js";
 
   let { page, slug, title, eyebrow = "", itemCount, sectionCount, onback, children, safety, actions }: {
@@ -31,16 +32,16 @@
 </script>
 
 <header>
-  <button class="back" onclick={onback}><span aria-hidden="true">←</span> Exhibits</button>
+  <button class="back" onclick={onback}><span aria-hidden="true">←</span> <span class="to">Exhibits</span></button>
   <div class="titles">
     <p class="eyebrow">Exhibit{#if eyebrow}&nbsp;· {eyebrow}{/if}</p>
     <h1 {title}>{title}</h1>
   </div>
-  <div class="hdr-actions">
+  <HeaderActions>
     {@render safety?.()}
     {@render children?.()}
     {@render actions?.()}
-  </div>
+  </HeaderActions>
   <nav aria-label="Pages of this exhibit">
     {#each pages as p (p.id)}
       <a href={p.href} aria-current={p.id === page ? "page" : undefined}>{p.label}{#if p.count > 0}{" "}<span class="count">{p.count}</span>{/if}</a>
@@ -50,20 +51,23 @@
 
 <style>
   /* The title takes the room that the controls leave. When that is less than its basis, the row wraps. */
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-6) 0; border-bottom: 1px solid var(--border-canvas); }
+  header { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-6) 0; border-bottom: 1px solid var(--border-canvas); }
   .back { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); white-space: nowrap; transition: color 160ms ease, border-color 160ms ease; }
   .back:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .titles { flex: 1 1 24rem; min-width: 0; }
-  .eyebrow { margin: 0; }
+  .eyebrow { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
-  nav { flex: 1 0 100%; display: flex; gap: var(--space-5); }
+  nav { order: 2; flex: 1 0 100%; display: flex; gap: var(--space-5); }
   nav a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; font-family: var(--font-ui); font-size: 1rem; text-decoration: none; color: var(--ink-canvas-secondary); border-bottom: 3px solid transparent; transition: color 120ms ease; }
   nav a:hover { color: var(--ink-canvas-primary); }
   nav a[aria-current] { color: var(--ink-canvas-primary); font-weight: 600; border-bottom-color: var(--accent); }
   .count { font-size: var(--text-ui-sm); font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
   @media (max-width: 600px) {
-    header { padding-inline: var(--space-4); }
-    h1 { font-size: 1.5rem; }
+    header { gap: 0 var(--space-2); padding: var(--space-1) var(--space-4) 0; }
+    .back { min-width: 44px; min-height: 44px; margin-left: calc(-1 * var(--space-3)); font-size: 1.25rem; background: none; border: none; }
+    .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .titles { flex-basis: 0; }
+    .eyebrow { display: none; }
+    h1 { margin: 0; font-size: 1.25rem; -webkit-line-clamp: 1; line-clamp: 1; }
   }
 </style>

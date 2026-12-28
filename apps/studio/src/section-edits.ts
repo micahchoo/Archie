@@ -4,6 +4,7 @@ import type { ObjectMeta } from "./store.js";
 import type { Act } from "./undo-line.svelte.js";
 import { putBack } from "./removal.js";
 
+/** The sections of one exhibit in one library. When another is open, it has none and takes none. */
 export interface SectionEditsDeps {
   sections: () => readonly Section[];
   objects: () => readonly ObjectMeta[];
@@ -14,17 +15,11 @@ export interface SectionEditsDeps {
   show: (sectionId: string) => void;
 }
 
-/**
- * The item that a new section after `above` shows. A section with a view is close reading, which goes on with the
- * same item. A section with a whole item is one of a series, which goes on with the next item that no section
- * shows yet. When every item is shown, the item stays.
- */
+/** The item that a new section after `above` shows: the first that no section shows. When every item is shown, the
+ *  one of the section above, which goes on with it. */
 export function itemForNewSection(sections: readonly Section[], above: Section | undefined, objects: readonly { id: string }[]): string | undefined {
-  const at = objects.findIndex((o) => o.id === above?.objectId);
-  if (above?.start && at >= 0) return above.objectId;
   const used = new Set(sections.map((s) => s.objectId));
-  const next = [...objects.slice(at + 1), ...objects.slice(0, at + 1)].find((o) => !used.has(o.id));
-  return next?.id ?? objects[Math.max(at, 0)]?.id;
+  return (objects.find((o) => !used.has(o.id)) ?? objects.find((o) => o.id === above?.objectId) ?? objects[0])?.id;
 }
 
 export const newSectionId = () => `s-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
@@ -45,7 +40,7 @@ export function createSectionEdits(deps: SectionEditsDeps) {
       const objectId = seed.objectId ?? itemForNewSection(all, all[at - 1], objects());
       if (!objectId) return undefined;
       const id = seed.id ?? newSectionId();
-      write([...all.slice(0, at), { title: `Section ${all.length + 1}`, ...seed, id, objectId }, ...all.slice(at)]);
+      write([...all.slice(0, at), { title: "", ...seed, id, objectId }, ...all.slice(at)]);
       return id;
     },
     remove(id: string) {

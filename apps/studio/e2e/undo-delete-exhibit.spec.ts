@@ -4,7 +4,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { expectNoteSaved } from "./persisted-targets.js";
 import { storedExhibits } from "./stored-text.js";
-import { toNarrative, writeSection } from "./narrative-page.js";
+import { titleOf, toNarrative, writeSection } from "./narrative-page.js";
 
 const FOLDER = "picked-folder";
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
@@ -88,7 +88,9 @@ test("an open exhibit comes back with its note, its section and its place, also 
   for (const reload of [false, true]) {
     if (reload) { await toLibrary(page); await page.reload(); }
     await card(page, "voynich").click();
-    await expect(page.getByRole("button", { name: /The bath/ })).toBeVisible();
+    await toNarrative(page);
+    await expect(titleOf(page, 1)).toHaveValue("The bath");
+    await page.goBack();
     await page.locator("[data-plate-id]").first().click();
     await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText("The bath is green");
     await page.getByRole("button", { name: "Overview", exact: true }).click();

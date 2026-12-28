@@ -16,7 +16,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "⌘S", label: "Save the library", group: "Anywhere" },
   { keys: "⌘Z", label: "Undo the last change or removal, until you reload Archie", group: "Anywhere" },
   { keys: "⇧⌘Z", label: "Redo a note change you undid", group: "Anywhere" },
-  { keys: "Esc", label: "Close what's open — palette, then the note, then framing, then step back out", group: "Anywhere" },
+  { keys: "Esc", label: "Close what's open — palette, then the note, then step back out", group: "Anywhere" },
   { keys: "⌘A", label: "Select all media items (on the exhibit overview)", group: "Organizing" },
   { keys: "⌫", label: "Remove the selected media items", group: "Organizing" },
   { keys: "Esc", label: "Clear the selection, then leave select mode", group: "Organizing" },

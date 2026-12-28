@@ -103,6 +103,8 @@ export interface IIIFRange {
   summary?: LangMap;
   /** The prose as the author wrote it. Present only where it differs from `summary`. */
   "archie:prose"?: string;
+  /** The author gave this section no title, and `label` is made from its place. */
+  "archie:untitled"?: true;
   items: Array<{ id: string; type: "Canvas" }>;
   start?: { id: string; type: "Canvas" };
   /** Link to the AnnotationCollection of supplementing annotations for this Range (IIIF Pres 3 §5.4) —

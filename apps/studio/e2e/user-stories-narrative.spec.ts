@@ -4,10 +4,11 @@ import { test, expect, type Page } from '@playwright/test';
 import { drawBox } from './draw-box.js';
 import { openFromComputer } from './from-computer.js';
 import { openLocalArticle } from './local-article.js';
-import { passageOf, sections, stage, titleOf, titles, toNarrative, writeSection } from './narrative-page.js';
+import { addSection, passageOf, sectionAct, sections, stage, titleOf, titles, toNarrative, writeSection } from './narrative-page.js';
 import { CORE_URL } from './persisted-targets.js';
 import { expectStored } from './stored-text.js';
 import { trackErrors } from './track-errors.js';
+import { makeWav } from './wav.js';
 
 const onItems = (page: Page) => expect(page.getByRole('combobox', { name: 'View media items as' })).toBeVisible();
 /** The narrative page of an exhibit of five items, with these sections. */
@@ -39,7 +40,7 @@ test('three sections are written from the overview, with no item opened, and are
 
   // A series: each new section shows the next item that no section shows.
   const shown = await sections(page).locator('.n').allInnerTexts();
-  expect(new Set(shown.map((t) => t.replace(/^\d+\s*/, ''))).size).toBe(3);
+  expect(new Set(shown.map((t) => t.split('\n')[0]!.replace(/^\d+\s*/, ''))).size).toBe(3);
   await expectStored(page, 'Women in green water.');
   await reload(page);
   expect(await titles(page)).toEqual(['The book', 'The plants', 'The baths']);
@@ -47,6 +48,53 @@ test('three sections are written from the overview, with no item opened, and are
   await expect(passageOf(page, 3)).toHaveText('Women in green water.');
   await expect(viewers(page)).toHaveCount(1);
   expect(errors).toEqual({ consoleErrors: [], pageErrors: [] });
+});
+
+test('a section without a title is called by its place, and no such name is stored', async ({ page }) => {
+  await openNarrative(page, ['One', 'Two']);
+  await addSection(page, 2);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Without a title.');
+  await page.keyboard.press('Tab');
+  await expect(row(page, 'Section 2')).toBeVisible();
+  await sectionAct(page, 2, 'Move down');
+  await expect(row(page, 'Section 3')).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
+    .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.map((x: any) => x.title))).toEqual(['One', 'Two', '']);
+});
+
+test('after an Undo nothing is offered until the next act, and ⌘Z goes one act further back', async ({ page }) => {
+  await openNarrative(page, ['One', 'Two', 'Three']);
+  await sectionAct(page, 3, 'Remove');
+  await sectionAct(page, 1, 'Remove');
+  await undo(page).click();
+  await expect.poll(() => titles(page)).toEqual(['One', 'Two']);
+  await expect(undo(page)).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => titles(page)).toEqual(['One', 'Two', 'Three']);
+  await sectionAct(page, 2, 'Remove');
+  await expect(undo(page)).toBeVisible();
+});
+
+test('the notes of an item are off beside the text, and the view of a section is framed', async ({ page }) => {
+  await openLocalArticle(page);
+  const box = (await page.locator('.canvas-plate').boundingBox())!;
+  await page.getByRole('button', { name: /^Box/ }).click();
+  await drawBox(page, [box.x + box.width * 0.45, box.y + box.height * 0.3], [box.x + box.width * 0.55, box.y + box.height * 0.45]);
+  await expect(page.getByRole('list', { name: 'Notes on this object' }).locator('.note-opt')).toHaveCount(1);
+  await page.locator('.note-editor-region').getByRole('textbox').first().fill('A note'); // one without words goes
+  await toNarrative(page);
+  await writeSection(page, 'Opening');
+  await stage(page).getByRole('button', { name: 'Show 1 note' }).click();
+  await expect(stage(page).getByRole('button', { name: 'Hide notes' })).toBeVisible();
+  const frame = stage(page).locator('.view-frame > div');
+  await expect(frame).toHaveCount(0);
+  await stage(page).getByRole('button', { name: 'Set the view' }).click();
+  const media = (await stage(page).locator('.media').boundingBox())!;
+  await drawBox(page, [media.x + media.width * 0.4, media.y + media.height * 0.4], [media.x + media.width * 0.6, media.y + media.height * 0.5]);
+  await expect(stage(page)).toContainText('Part of the image, in the frame');
+  await expect.poll(async () => { const b = await frame.boundingBox(); return b && b.width / b.height; }).toBeCloseTo((media.width * 0.2) / (media.height * 0.1), 0);
+  await expect(frame).toBeInViewport({ ratio: 1 });
 });
 
 test('looking at the empty narrative stores nothing, and a visitor still gets the media first', async ({ page }) => {
@@ -80,6 +128,8 @@ test('the narrative and each section have an address: Back, a reload and a link 
   await expect(page.getByText('That section isn’t in “voynich” anymore, so this is the narrative.')).toBeVisible();
   await expect(page).toHaveURL(/#\/voynich-2\/narrative$/);
   await expect(sections(page)).toHaveCount(3);
+  await row(page, 'Two').click();
+  await expect(page.getByText('That section isn’t in')).toHaveCount(0); // it was about another one
 });
 
 test('an unknown section of an exhibit without a narrative shows the exhibit', async ({ page }) => {
@@ -89,13 +139,11 @@ test('an unknown section of an exhibit without a narrative shows the exhibit', a
   await expect(page.getByText('That section isn’t in “voynich” anymore, so this is the exhibit.')).toBeVisible();
 });
 
-test('a section opens from its row on the overview, and from the item that it shows', async ({ page }) => {
+test('a section opens the item that it shows, and the item leads back to the section', async ({ page }) => {
   await openNarrative(page, ['One', 'Two']);
-  await page.getByRole('link', { name: /^Items/ }).click();
-  await page.getByRole('button', { name: /^2 Two/ }).click();
-  await expect(page.getByRole('article', { name: 'Section 2: Two' })).toBeFocused();
-  await page.goBack();
-  await page.locator('[data-plate-id]').first().click();
+  await row(page, 'One').click();
+  await stage(page).getByRole('link', { name: 'article' }).click();
+  await expect(page.getByRole('textbox', { name: 'Object label' })).toHaveValue('article');
   await expect(page.locator('.sidebar')).toContainText('Shown in the narrative');
   await expect(page.locator('.sidebar').getByRole('textbox', { name: /section/i })).toHaveCount(0); // no second editor
   await page.getByRole('link', { name: 'Section 1' }).click();
@@ -147,34 +195,42 @@ test('the item of a section is changed on the image, and an area on the old one 
   await expect(stage(page)).toContainText('Part of the image');
 });
 
-test('a section is added between two others, and the order changes with the step buttons', async ({ page }) => {
+test('a section is added between two others, and the order changes from its menu, also by keyboard', async ({ page }) => {
   await openNarrative(page, ['First', 'Last']);
-  await page.getByRole('button', { name: 'Section', exact: true }).first().click();
+  await addSection(page, 2);
   await expect(titleOf(page, 2)).toBeFocused();
   await expect(titleOf(page, 2)).toBeInViewport({ ratio: 1 });
   await page.keyboard.type('Middle');
   await page.keyboard.press('Tab');
   expect(await titles(page)).toEqual(['First', 'Middle', 'Last']);
-  const middle = page.getByRole('group', { name: 'Section 2', exact: true });
-  await middle.getByRole('button', { name: 'Move up' }).click();
+  await sectionAct(page, 2, 'Move up');
   await expect.poll(() => titles(page)).toEqual(['Middle', 'First', 'Last']);
-  await expect(page.getByRole('group', { name: 'Section 1', exact: true }).getByRole('button', { name: 'Move down' })).toBeFocused(); // it cannot go further up
+  const menu = page.getByRole('button', { name: 'Section 1: move or remove' });
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+  await expect(page.getByRole('menuitem', { name: 'Move down' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeFocused(); // the arrows go round
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
 });
 
 test('a removed section comes back in its place, also from another page', async ({ page }) => {
   await openNarrative(page, ['One', 'Two', 'Three']);
   await titleOf(page, 2).click();
-  await page.getByRole('group', { name: 'Section 2', exact: true }).getByRole('button', { name: 'Remove' }).click();
+  await sectionAct(page, 2, 'Remove');
   await expect.poll(() => titles(page)).toEqual(['One', 'Three']);
   await expect(undo(page)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(() => titles(page)).toEqual(['One', 'Two', 'Three']);
   await expect(page.getByRole('article', { name: 'Section 2: Two' })).toBeFocused();
 
-  await page.getByRole('group', { name: 'Section 2', exact: true }).getByRole('button', { name: 'Remove' }).click();
+  await sectionAct(page, 2, 'Remove');
   await page.getByRole('link', { name: /^Items/ }).click();
   await page.keyboard.press('ControlOrMeta+z');
-  await expect(page.getByRole('button', { name: /^2 Two/ })).toBeVisible();
+  await toNarrative(page);
+  expect(await titles(page)).toEqual(['One', 'Two', 'Three']);
 });
 
 test('the whole narrative is written with the keyboard, and the arrows go through it as one text', async ({ page }) => {
@@ -183,7 +239,7 @@ test('the whole narrative is written with the keyboard, and the arrows go throug
   await page.keyboard.type('One');
   await page.keyboard.press('Enter');
   await page.keyboard.type('First passage');
-  for (let i = 0; i < 6 && !(await page.getByRole('button', { name: 'Section', exact: true }).last().evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press('Tab');
+  for (let i = 0; i < 6 && !(await page.getByRole('button', { name: 'Add a section', exact: true }).evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(titleOf(page, 2)).toBeFocused();
   await page.keyboard.type('Two');
@@ -225,6 +281,66 @@ test('text keeps its paragraphs, and a link shows as its name', async ({ page })
   await expectStored(page, ' too.');
   await reload(page);
   await expect(passageOf(page, 1)).toHaveText(/First\.\s+See herbal too\./);
+});
+
+test('the name of a link is typed over, and what does not fit in a name goes beside it', async ({ page }) => {
+  await openNarrative(page, ['One']);
+  const field = passageOf(page, 1), text = '[old](https://a.test/x) end';
+  const paste = (type: string, data: string) => field.evaluate((el, [type, data]) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(type!, data!);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, [type, data]);
+  /** The passage again as `text`, with this part of the link's name selected. */
+  const again = async (from: number, to: number) => {
+    await field.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await paste('text/plain', text);
+    await field.locator('a').evaluate((a, [from, to]) => getSelection()!.setBaseAndExtent(a.firstChild!, from!, a.firstChild!, to!), [from, to]);
+  };
+  const stored = () => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
+    .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.[0]?.prose);
+  const gives = async (prose: string) => {
+    await titleOf(page, 1).focus(); // text is stored when the author leaves it
+    await expect.poll(stored).toBe(prose);
+  };
+
+  await again(0, 3);
+  await page.keyboard.type('new name');
+  await gives('[new name](https://a.test/x) end');
+  await expect(field.locator('a')).toHaveAttribute('href', 'https://a.test/x');
+  await again(0, 3);
+  await page.keyboard.type('new');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('!');
+  await gives('[new](https://a.test/x) !end');
+  await again(1, 1);
+  await paste('text/plain', '[two](https://b.test/)');
+  await gives('[old](https://a.test/x)[two](https://b.test/) end');
+  await again(1, 1);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Next');
+  await gives('[old](https://a.test/x)\n\nNext end');
+  await again(0, 0);
+  await page.keyboard.press('Enter');
+  await gives('\n\n[old](https://a.test/x) end');
+  await again(0, 3);
+  await paste('text/html', '<img src="x.png">');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('.');
+  await gives('[old](https://a.test/x). end');
+});
+
+test('a key that an input method uses does not leave the field', async ({ page }) => {
+  await openNarrative(page, ['One']);
+  await passageOf(page, 1).click();
+  const prevented = await passageOf(page, 1).evaluate(async (el) => {
+    for (const key of ['ArrowUp', 'ArrowDown', 'Escape']) el.dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return document.activeElement !== el;
+  });
+  expect(prevented).toBe(false);
 });
 
 const many = Array.from({ length: 25 }, (_, i) => `Passage ${i + 1}`);
@@ -279,14 +395,33 @@ test('25 long sections: one viewer, the image follows the scroll, and a section 
   await expect.poll(() => titles(page)).toEqual(['Passage 4', 'Passage 1', 'Passage 25', 'Passage 2', 'Passage 3', ...many.slice(4, 24)]);
 });
 
+test('from a recording to an image and back, neither is opened in the viewer of the other', async ({ page }) => {
+  const wrong: string[] = [];
+  page.on('request', (r) => { if (/\.(mp3|m4a|wav|ogg)\/info\.json/.test(r.url())) wrong.push(r.url()); });
+  await page.route('https://archive.org/**', (route) => route.fulfill({ contentType: 'audio/wav', headers: { 'access-control-allow-origin': '*' }, body: makeWav(32_000) }));
+  await page.goto('/studio/#/voynich-reading/narrative');
+  await row(page, 'Astronomical').click();
+  await stage(page).getByRole('button', { name: 'Change image' }).click();
+  await chooser(page).getByRole('button', { name: /Kryptogramm/ }).click();
+  for (let i = 0; i < 2; i++) {
+    await expect(stage(page).getByRole('button', { name: 'Play' })).toBeEnabled();
+    await expect(viewers(page)).toHaveCount(0);
+    await row(page, 'Herbal').click();
+    await expect(viewers(page)).toHaveCount(1);
+    await expect(stage(page).getByRole('button', { name: 'Play' })).toHaveCount(0);
+    await row(page, 'Astronomical').click();
+  }
+  await expect(stage(page).getByRole('button', { name: 'Play' })).toBeEnabled();
+  expect(wrong).toEqual([]);
+});
+
 test('a section whose item was removed keeps its text and takes another item', async ({ page }) => {
   await openNarrative(page, ['Opening']);
   await page.getByRole('link', { name: /^Items/ }).click();
   await page.getByRole('button', { name: /^Section 1 article/ }).click();
   await page.getByRole('button', { name: 'Remove from exhibit' }).click();
   await page.getByRole('button', { name: 'Remove it anyway' }).click();
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
-  await page.getByRole('button', { name: /Opening.*Media item removed/ }).click();
+  await toNarrative(page);
   await expect(stage(page)).toContainText('Media item removed');
   await stage(page).getByRole('button', { name: 'Choose an item' }).click();
   await chooser(page).getByRole('button', { name: /^herbal/ }).click();
@@ -333,7 +468,7 @@ test('at 390 px the text comes first, and the image is one touch away, with all 
   await page.keyboard.type('Opening');
   await page.keyboard.press('Enter');
   await page.keyboard.type('The first words.');
-  await page.getByRole('button', { name: 'Section', exact: true }).last().tap();
+  await page.getByRole('button', { name: 'Add a section', exact: true }).tap();
   await expect(titleOf(page, 2)).toBeFocused();
   await page.keyboard.type('Second');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -381,7 +516,7 @@ test('a tab that cannot write shows the narrative and changes nothing', async ({
   }).toPass();
   await expect(passageOf(other, 1)).toHaveAttribute('contenteditable', 'false');
   await expect(stage(other)).toBeVisible();
-  for (const name of ['Section', 'Remove', 'Set the view', 'Change image']) await expect(other.getByRole('button', { name, exact: true })).toHaveCount(0);
+  for (const name of [/^Add a section/, /move or remove$/, 'Set the view', 'Change image']) await expect(other.getByRole('button', { name, exact: true })).toHaveCount(0);
 });
 
 test('an example can be tried, and Keep a copy goes on in the narrative of the copy', async ({ page }) => {

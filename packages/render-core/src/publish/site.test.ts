@@ -439,6 +439,23 @@ describe("intra-Library links — resolved on the heads projection, raw in the c
     expect(brokenLinks).toContainEqual({ exhibitSlug: "lk", logicalId: "sec-1", target: { exhibitSlug: "lk", noteLogicalId: "ghost-id-xyz" } });
   });
 
+  it("a section without a title is published by its place, and is without a title again in the opened library", async () => {
+    const section = (id: string, title: string) => ({ id, title, objectId: asObjectId("o1") });
+    const library: Library = { id: asLibraryId("lib"), exhibits: [{
+      id: asExhibitId("un"), slug: "un", title: "Untitled", objects: [{ id: asObjectId("o1"), source: "https://img/x.jpg", label: "O1", width: 9, height: 9 }],
+      sections: [section("s1", "Section 7"), section("s2", ""), section("s3", " "), section("s4", "")],
+    }] };
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, library, () => [], { baseUrl: base, viewerBase: viewer });
+    const manifest = await readJson(fs, "un/manifest.json");
+    expect(manifest.structures.map((r: any) => r.label.none[0])).toEqual(["Section 7", "Section 2", "Section 3", "Section 4"]);
+    const collection = await readJson(fs, "un/annotations/narrative.json");
+    expect(collection.first.items[1].label.none).toEqual(["Section 2"]);
+    manifest.structures[3].label = { none: ["Written elsewhere"] };
+    await seedWritableFs(fs, { "un/manifest.json": JSON.stringify(manifest) });
+    expect((await loadLibrary(fs)).library.exhibits[0]!.sections!.map((s) => s.title)).toEqual(["Section 7", "", "", "Written elsewhere"]);
+  });
+
   describe("section prose with `archie:` cites is stored once, in the manifest", () => {
     const prose = `Compare [note one](${encodeLinkRef({ exhibitSlug: "lk", noteLogicalId: n1id })}) and [a ghost](${encodeLinkRef({ exhibitSlug: "lk", noteLogicalId: "ghost-id-xyz" as never })}).`;
     const published = `Compare [note one](${viewer}#/lk/a/${n1id}) and a ghost.`;

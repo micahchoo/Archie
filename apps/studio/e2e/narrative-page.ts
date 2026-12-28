@@ -14,11 +14,24 @@ export const passageOf = (page: Page, n: number): Locator => page.getByRole("tex
 export const titles = (page: Page): Promise<string[]> => sections(page).getByRole("textbox", { name: /^Title/ }).evaluateAll((all) => all.map((t) => (t as HTMLTextAreaElement).value));
 export const stage = (page: Page): Locator => page.getByRole("region", { name: /^What section \d+ shows$/ });
 
+/** Add a section after the last one, or before section `at`. With notes in the exhibit the control asks what kind. */
+export async function addSection(page: Page, at?: number): Promise<void> {
+  const button = page.getByRole("button", { name: at ? `Add a section before section ${at}` : "Add a section", exact: true });
+  await button.click();
+  if (await button.getAttribute("aria-haspopup")) await page.getByRole("menuitem", { name: "Empty section" }).click();
+}
+/** One of the acts on a section: Move up, Move down, Remove. */
+export async function sectionAct(page: Page, n: number, act: string): Promise<void> {
+  await page.getByRole("button", { name: `Section ${n}: move or remove`, exact: true }).click();
+  await page.getByRole("menuitem", { name: act, exact: true }).click();
+}
+
 /** Write a section at the end, as an author does: the cursor is in the new title already. */
 export async function writeSection(page: Page, title: string, text = ""): Promise<void> {
-  const n = await page.getByRole("button", { name: "Section", exact: true }).count() + 1; // one button after each stored section
-  if (n > 1) await page.getByRole("button", { name: "Section", exact: true }).last().click();
-  else await titleOf(page, 1).click();
+  const first = !(await page.getByRole("button", { name: "Add a section", exact: true }).count());
+  const n = first ? 1 : await sections(page).count() + 1;
+  if (first) await titleOf(page, 1).click();
+  else await addSection(page);
   await expect(titleOf(page, n)).toBeFocused();
   await page.keyboard.type(title);
   await page.keyboard.press("Enter");

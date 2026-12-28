@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
  * @surface paper
- * @composes ExhibitHeader, SectionList, PassageField, SectionStage, ItemChooser
+ * @composes ExhibitHeader, SectionList, PassageField, SectionStage, ItemChooser, Menu
  * @variants empty (a first section to write in), sections; read-only; wide (list, text, item), middle (text, item), narrow (text, item on request)
  * @constraint one continuous text and one viewer, however many sections there are (ADR-0016)
  */
@@ -18,6 +18,7 @@
   import PassageField from "./PassageField.svelte";
   import SectionStage, { type StageMedia } from "./SectionStage.svelte";
   import ItemChooser from "./ItemChooser.svelte";
+  import Menu from "./Menu.svelte";
   import { sectionUse } from "./section-use.js";
   import { createSectionEdits, newSectionId, type SectionEditsDeps } from "./section-edits.js";
   import { liftRow, moveRow, moveAnnouncement } from "./overview-move-mode.js";
@@ -51,8 +52,10 @@
     status?: Snippet | undefined;
   } = $props();
 
-  // The store outlives this page: an Undo can be pressed after the author has left it.
-  const edits = createSectionEdits(untrack(() => store));
+  // The store is of this exhibit, and outlives the page: an Undo can be pressed after the author has left it. What
+  // this page writes goes by the store too, and not by its props, which are of the next exhibit first.
+  const own = untrack(() => store);
+  const edits = createSectionEdits(own);
 
   const narrow = new MediaQuery("(max-width: 760px)", false);
   const listFolds = new MediaQuery("(max-width: 1180px)", false);
@@ -65,7 +68,7 @@
   const firstId = $derived(none ? newSectionId() : "");
   const shown = $derived<readonly Section[]>(!none ? sections : canWrite && objects[0] ? [{ id: firstId, title: "", objectId: objects[0].id }] : []);
   function write(id: string, fields: Partial<Section>) {
-    if (sections.some((s) => s.id === id)) edits.update(id, fields);
+    if (own.sections().some((s) => s.id === id)) edits.update(id, fields);
     else if (id === firstId && Object.values(fields).some(Boolean)) edits.add(0, { title: "", ...fields, id });
   }
 
@@ -83,7 +86,10 @@
     const tell = () => { if (id !== firstId && id !== sectionId) { told = id; onsection(id); } };
     if (wait) rest = setTimeout(tell, wait); else tell();
   }
-  $effect(() => () => clearTimeout(rest));
+  $effect(() => () => {
+    clearTimeout(rest);
+    if (narrow.current) scrollTo(0, 0); // there the window scrolls, and the next page must not start where this one was
+  });
 
   let column = $state<HTMLElement>();
   const articleOf = (id: string) => column?.querySelector<HTMLElement>(`[data-section-id="${CSS.escape(id)}"]`);
@@ -124,6 +130,7 @@
     if (id && id !== at) workOn(id, 150);
   }
   function onColumnKey(e: KeyboardEvent) {
+    if (e.isComposing) return; // the arrows go through the suggestions of the input method
     const inText = (e.target as HTMLElement).matches("[data-field]");
     if (!inText && ["PageUp", "PageDown", "Home", "End", " ", "ArrowUp", "ArrowDown"].includes(e.key)) byHand = true;
     if (inText && (e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) crossFields(e.target as HTMLElement, e.key === "ArrowUp" ? -1 : 1);
@@ -159,16 +166,23 @@
     workOn((sections[place] ?? sections[place - 1])?.id ?? null); // the text that is now where the author looks
   }
   let announce = $state("");
-  /** One place up or down, for a pointer that cannot drag (WCAG 2.5.7). The button keeps the focus. */
-  async function step(id: string, way: -1 | 1, button: HTMLButtonElement) {
+  /** One place up or down, for a pointer that cannot drag (WCAG 2.5.7). */
+  async function step(id: string, way: -1 | 1) {
     const moved = moveRow(liftRow(sections.map((s) => s.id), id)!, way);
     edits.reorder(moved.order);
     announce = moveAnnouncement(moved);
     await tick();
-    const other = (way < 0 ? button.nextElementSibling : button.previousElementSibling) as HTMLButtonElement;
-    (button.disabled ? other : button).focus({ preventScroll: true });
-    articleOf(id)?.scrollIntoView({ block: "nearest", behavior: calm.current ? "auto" : "smooth" });
+    const article = articleOf(id);
+    article?.querySelector<HTMLElement>("[aria-haspopup]")?.focus({ preventScroll: true }); // a row that moves in the page loses the focus
+    article?.scrollIntoView({ block: "nearest", behavior: calm.current ? "auto" : "smooth" });
   }
+  const actsOn = (s: Section, i: number) => [
+    ...(sections.length > 1 ? [
+      { label: "Move up", run: () => void step(s.id, -1), disabled: i === 0 },
+      { label: "Move down", run: () => void step(s.id, 1), disabled: i === sections.length - 1 },
+    ] : []),
+    { label: "Remove", run: () => remove(s.id) },
+  ];
 
   // Which section the chooser and the stage change: the one that the stage shows.
   let choosingId = $state<string | null>(null);
@@ -190,7 +204,7 @@
 
   const passages: Record<string, PassageField | undefined> = $state({});
   function onKey(e: KeyboardEvent) {
-    if (e.defaultPrevented || modality.hasScrim || modality.hasFloater) return;
+    if (e.isComposing || e.defaultPrevented || modality.hasScrim || modality.hasFloater) return;
     if (matches(e, "⌘K") && current && canWrite && !stageOver) { e.preventDefault(); passages[current.id]?.cite(); }
     if (!matches(e, "Esc")) return;
     // One step back, and never off the page: the author is in the middle of a sentence.
@@ -212,9 +226,14 @@
   {/if}
 {/snippet}
 
-{#snippet addHere(place: number)}
-  <button type="button" class="add" onclick={() => add(place)}><span aria-hidden="true">＋</span> Section</button>
-  {#if hasNotes}<button type="button" class="add from-note" onclick={() => addFromNote(place)}>From a note…</button>{/if}
+<!-- One control. It asks only when there is a choice. -->
+{#snippet addHere(place: number, label: string, look: string)}
+  {#snippet face()}<span aria-hidden="true">＋</span>{#if look === "add-last"}{" "}{label}{/if}{/snippet}
+  {#if hasNotes}
+    <Menu {label} from="left" class={look} acts={[{ label: "Empty section", run: () => add(place) }, { label: "From a note…", run: () => addFromNote(place) }]}>{@render face()}</Menu>
+  {:else}
+    <button type="button" class={look} aria-label={label} title={label} onclick={() => add(place)}>{@render face()}</button>
+  {/if}
 {/snippet}
 
 <div class="page">
@@ -258,8 +277,15 @@
         {@const here = current?.id === s.id}
         {@const item = itemOf(s)}
         <article data-section-id={s.id} class:here tabindex="-1" aria-label={`Section ${i + 1}: ${s.title || "no title"}`}>
-          {#if canWrite && i > 0}<div class="gap" class:near={here || shown[i - 1]?.id === current?.id}>{@render addHere(i)}</div>{/if}
-          <p class="n"><span>{i + 1}</span> {item?.label ?? "Media item removed"}</p>
+          {#if canWrite && i > 0}<div class="gap">{@render addHere(i, `Add a section before section ${i + 1}`, "add")}</div>{/if}
+          <!-- Stays at the top of the screen while the section is written. -->
+          <div class="n">
+            <p><span>{i + 1}</span> {item?.label ?? "Media item removed"}</p>
+            {#if !locked && !none}
+              <button type="button" class="cite" onclick={() => passages[s.id]?.cite()} title="Link to a note, an item or an exhibit (⌘K)">Cite <kbd>⌘K</kbd></button>
+              <Menu label={`Section ${i + 1}: move or remove`} class="section-menu" acts={actsOn(s, i)}><span aria-hidden="true">⋯</span></Menu>
+            {/if}
+          </div>
           {#if conflicted}<p class="conflict" role="status">Edited in two places at once — editing is paused until the versions are reconciled.</p>{/if}
           <!-- As tall as its text: a hidden copy (data-text) shares its grid cell. field-sizing: content would do it
                alone, but Firefox and the desktop webview do not have it. -->
@@ -271,26 +297,13 @@
           </div>
           <PassageField bind:this={passages[s.id]} value={s.prose ?? ""} label={`Text of section ${i + 1}`} placeholder="Write this section…" disabled={locked}
             onchange={(prose) => write(s.id, { prose })} {onrequestcite} />
-          {#if canWrite && !none}
-            <!-- In every section, so that the text does not move when another section is at work. Seen in that one only. -->
-            <div class="tools" role="group" aria-label={`Section ${i + 1}`}>
-              <button type="button" onclick={() => passages[s.id]?.cite()} disabled={locked} title="Link to a note, an item or an exhibit (⌘K)">Cite <kbd>⌘K</kbd></button>
-              {#if sections.length > 1}
-                <span class="steps">
-                  <button type="button" onclick={(e) => void step(s.id, -1, e.currentTarget)} disabled={i === 0 || locked}>Move up</button>
-                  <button type="button" onclick={(e) => void step(s.id, 1, e.currentTarget)} disabled={i === sections.length - 1 || locked}>Move down</button>
-                </span>
-              {/if}
-              <button type="button" onclick={() => remove(s.id)} disabled={locked}>Remove</button>
-            </div>
-          {/if}
         </article>
       {/each}
 
       {#if canWrite && objects.length > 0}
         <div class="end">
-          {#if !none}{@render addHere(sections.length)}
-          {:else if hasNotes}<button type="button" class="add from-note" onclick={() => addFromNote(0)}>Start from a note…</button>{/if}
+          {#if !none}{@render addHere(sections.length, "Add a section", "add-last")}
+          {:else if hasNotes}<button type="button" class="add-last" onclick={() => addFromNote(0)}>Start from a note…</button>{/if}
         </div>
       {/if}
     </main>
@@ -332,7 +345,7 @@
   .columns.alone { grid-template-columns: minmax(0, 38rem); }
   .list { min-height: 0; display: flex; flex-direction: column; padding: var(--space-5) var(--space-3); border-right: 1px solid var(--border-canvas); }
 
-  .text { position: relative; min-width: 0; overflow-y: auto; background: var(--surface-paper); color: var(--ink-paper-primary); padding: var(--space-5) var(--space-6) 30vh; }
+  .text { position: relative; min-width: 0; overflow-y: auto; background: var(--surface-paper); color: var(--ink-paper-primary); padding: var(--space-5) var(--space-6) 30vh; scroll-padding-top: 3rem; }
   .lead { margin: 0 0 var(--space-5); font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); }
   article { position: relative; padding-bottom: var(--space-2); scroll-margin: var(--space-5); outline: none; }
   article:not(:has(> .gap)) + article { margin-top: var(--space-5); }
@@ -342,31 +355,33 @@
   article.here::before { background: var(--accent); }
   article:focus-visible { outline: none; }
   article:focus-visible::before { width: 6px; }
-  .n { display: flex; gap: var(--space-2); margin: 0 0 var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); overflow-wrap: anywhere; }
-  .n span { font-weight: 600; color: var(--ink-paper-primary); font-variant-numeric: tabular-nums; }
+  .n { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; background: var(--surface-paper); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
+  .here .n { position: sticky; top: calc(-1 * var(--space-5)); z-index: 2; }
+  .n p { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .n p span { margin-right: var(--space-1); font-weight: 600; color: var(--ink-paper-primary); font-variant-numeric: tabular-nums; }
   .title { display: grid; }
   .title textarea, .title::after { grid-area: 1 / 1; min-width: 0; padding: 0; font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
-  .title textarea { resize: none; overflow: hidden; color: inherit; background: none; border: none; outline: none; }
+  .title textarea { resize: none; overflow: hidden; color: inherit; background: none; border: none; outline: none; box-shadow: none; } /* the caret and the mark of the section say where the keyboard is */
   .title textarea::placeholder { color: var(--ink-paper-secondary); opacity: 0.7; }
   .title textarea:disabled { opacity: 1; }
   .title::after { content: attr(data-text) " "; visibility: hidden; white-space: pre-wrap; }
   .title { margin-bottom: var(--space-2); }
   .conflict { margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); font-family: var(--font-body); font-size: 0.9rem; line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-radius: var(--radius-sm); }
 
-  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-top: var(--space-2); visibility: hidden; }
-  .steps { display: flex; gap: var(--space-4); }
-  article.here .tools, article:focus-within .tools { visibility: visible; }
-  .tools button, .add { min-height: 28px; padding: 0; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--accent-2); background: none; border: none; }
-  .tools button:hover:not(:disabled), .add:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-  .tools button:disabled { color: var(--ink-paper-secondary); opacity: 0.5; cursor: default; }
+  .cite, .n :global(.section-menu) { flex: none; min-height: 32px; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--accent-2); background: none; border: none; border-radius: var(--radius-sm); }
+  .n :global(.section-menu) { min-width: 32px; margin-right: calc(-1 * var(--space-2)); font-size: 1.25rem; line-height: 1; color: var(--ink-paper-secondary); }
+  .cite:hover, .n :global(.section-menu:hover), .n :global(.section-menu[aria-expanded="true"]) { background: var(--surface-paper-hover); color: var(--ink-paper-primary); }
+  .cite { visibility: hidden; }
+  .here .cite { visibility: visible; }
   kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-paper-secondary); margin-left: 2px; }
 
-  .gap { display: flex; align-items: center; gap: var(--space-4); height: 3.5rem; }
+  .gap { display: flex; align-items: center; gap: var(--space-2); height: 3.5rem; margin-left: calc(-1 * var(--space-2)); }
   .gap::after { content: ""; flex: 1; height: 1px; background: var(--border-paper); }
-  .gap .from-note { visibility: hidden; }
-  .gap:hover .from-note, .gap:focus-within .from-note, .gap.near .from-note { visibility: visible; }
-  .end { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
-  .end .add { min-height: 40px; padding: 0 var(--space-4); font-size: 1rem; border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
+  .gap :global(.add) { width: 32px; height: 32px; padding: 0; cursor: pointer; font-size: 1.1rem; line-height: 1; color: var(--accent-2); background: none; border: none; border-radius: 50%; }
+  .gap :global(.add:hover), .gap :global(.add[aria-expanded="true"]) { background: var(--surface-paper-hover); }
+  .end { display: flex; margin-top: var(--space-5); }
+  .end :global(.add-last) { min-height: 40px; padding: 0 var(--space-4); cursor: pointer; font-family: var(--font-ui); font-size: 1rem; color: var(--accent-2); background: none; border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
+  .end :global(.add-last:hover) { background: var(--surface-paper-hover); }
 
   .contents { margin-bottom: var(--space-5); padding: var(--space-2) var(--space-3); background: var(--surface-canvas); border-radius: var(--radius-md); }
   .contents summary { min-height: 28px; line-height: 28px; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
@@ -375,6 +390,8 @@
 
   @media (max-width: 760px) {
     .page { flex: none; min-height: 100vh; }
+    :global(html:has(.open-image)) { scroll-padding: 3rem 0 6rem; } /* here the page scrolls, under the two bars */
+    .here .n { top: 0; }
     .status { padding-inline: var(--space-4); }
     .columns, .columns:not(:has(> .list)), .columns.alone { display: block; flex: 1 0 auto; }
     .text { overflow: visible; min-height: 60vh; padding: var(--space-4) var(--space-5) 8rem; }
@@ -387,7 +404,9 @@
     .close { flex: none; min-height: 48px; padding: 0 var(--space-4); cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: 1rem; color: var(--ink-canvas-primary); background: none; border: none; }
   }
   @media (pointer: coarse) {
-    .tools button, .add, .contents summary { min-height: 44px; line-height: 44px; }
+    .contents summary { min-height: 44px; line-height: 44px; }
+    .cite, .n :global(.section-menu), .end :global(.add-last) { min-height: 44px; }
+    .n :global(.section-menu), .gap :global(.add) { width: 44px; height: 44px; }
     kbd { display: none; }
   }
 </style>

@@ -289,7 +289,7 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
   for (const size of [{ width: 390, height: 844 }, { width: 720, height: 450 }]) {
     await page.setViewportSize(size);
     await fits();
-    expect((await page.getByRole('button', { name: /Exhibits/ }).boundingBox())!.y + await page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(8); // nothing is cut at the top
+    expect((await page.getByRole('button', { name: /Exhibits/ }).boundingBox())!.y + await page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(0); // nothing is cut at the top
     // The bars above the media do not squeeze them out: a whole row of media still shows.
     expect((await page.getByRole('group', { name: 'Media items — reading order' }).boundingBox())!.height).toBeGreaterThan(200);
     await page.getByRole('combobox', { name: 'View media items as' }).selectOption('list');
@@ -316,8 +316,10 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
     await page.getByRole('button', { name: /^Section 1 article$/ }).click();
     const canvas = page.locator('.canvas-plate');
     await expect(canvas).toBeVisible();
+    if (size.width === 390) await page.getByRole('button', { name: 'More', exact: true }).click(); // one row on a phone
     await expect(page.getByRole('button', { name: 'Publish library', exact: true })).toBeVisible();
     await fits();
+    if (size.width === 390) await page.keyboard.press('Escape');
     expect((await canvas.boundingBox())!.width).toBe(size.width); // the picture is not a strip between two panels
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
   }
