@@ -239,6 +239,37 @@ test.describe("an exhibit of many items", () => {
     await expect(position).toHaveText("Item 30 of 60"); // not one of the results, so the whole exhibit again
   });
 
+  test("Back returns to the opened item when the item seen last is not in the search", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await open(page, "voynich", 60, false);
+    await search(page).fill("harbour");
+    const y = await openItem(page, "Harbour 45");
+    const first = page.getByRole("button", { name: /— item 1 of 60$/ }); // from the strip, which shows the whole exhibit
+    await first.click();
+    await expect(first).toHaveAttribute("aria-current", "true");
+    await page.goBack();
+    await expect(search(page)).toHaveValue("harbour");
+    await expectPlace(page, "Harbour 45", y);
+  });
+
+  test("the way back to the grid does not scroll a page that shows the Viewer in a frame", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await open(page, "voynich", 60, false);
+    const address = page.url();
+    await page.route("**/host.html", (route) => route.fulfill({ contentType: "text/html",
+      body: `<body style="margin:0;height:3000px"><iframe style="width:1000px;height:600px;border:0" src="${address}"></iframe></body>` }));
+    await page.goto("./host.html");
+    const viewer = page.frameLocator("iframe");
+    const card = viewer.locator("button.object").filter({ has: page.getByText("Harbour 45", { exact: true }) });
+    await card.click();
+    await expect(viewer.locator(".reader")).toBeVisible();
+    await page.evaluate(() => scrollTo(0, 590)); // the reader of the page has gone on, and the frame is almost out of view
+    await page.evaluate(() => history.back()); // `goBack` waits for the page to load, and only the frame goes back
+    await expect(card).toBeFocused();
+    await page.waitForTimeout(300); // the grid corrects its place for some frames
+    expect(await page.evaluate(() => scrollY)).toBe(590);
+  });
+
   test("Back from an item of a story returns to the list, and from there to the same section", async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 600 });
     await open(page, "voynich-reading", 60, false);

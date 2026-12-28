@@ -51,17 +51,25 @@
 
   const cards: Record<string, HTMLElement | null> = {};
   const topOf = (card: HTMLElement) => card.getBoundingClientRect().top - scroller!.getBoundingClientRect().top;
+  /** Not `scrollIntoView`, which also scrolls a page that shows the Viewer in a frame (as in ReadingLegend). */
+  function bringIntoView(card: HTMLElement) {
+    const above = topOf(card) - parseFloat(getComputedStyle(card).scrollMarginTop); // clear of the toolbar
+    const below = topOf(card) + card.offsetHeight - scroller!.clientHeight;
+    if (above < 0) scroller!.scrollTop += above;
+    else if (below > 0) scroller!.scrollTop += Math.min(above, below);
+  }
   onMount(async () => {
     await tick(); // the density, read by the toolbar, sets the height of the rows
-    const lastCard = last && cards[last];
-    if (!lastCard) return;
+    // The strip shows the whole exhibit, so the last item can be outside the search and have no card.
+    const target = (last && cards[last]) || (opened && cards[opened.id]);
+    if (!target) return;
     // By the card, not by a scroll position: a row takes its real height only when it comes into view, so
     // each pass brings rows into view, and the next one corrects for them.
     for (let pass = 0; pass < 3; pass++) {
       const card = opened && cards[opened.id];
       if (card) scroller!.scrollTop += topOf(card) - opened!.top;
-      lastCard.scrollIntoView({ block: "nearest" });
-      if (pass === 0) lastCard.focus({ preventScroll: true });
+      bringIntoView(target);
+      if (pass === 0) target.focus({ preventScroll: true });
       await new Promise(requestAnimationFrame);
       if (!scroller) return; // the visitor has already gone on
     }
