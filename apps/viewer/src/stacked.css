@@ -28,8 +28,7 @@
 }
 
 /* `.stacked` (stacked.ts): the stage on top at full width, the panel below it. The picture keeps its
-   share of the screen while there is room, so an open note takes its height from the panel. The readers
-   are named because the credit line (Credit.svelte) has a `.stacked` of its own. */
+   share of the screen while there is room, so an open note takes its height from the panel. */
 :is(.reader, .narrative, .player).stacked { flex-direction: column; }
 :is(.reader, .narrative, .player).stacked > :is(.stage, main) { flex: 0 1 auto; }
 :is(.reader, .narrative, .player).stacked > .stage > main { flex: 0 1 42dvh; }

@@ -12,6 +12,7 @@
     initLiveSource, isPortable, openExhibitWasReplaced,
   } from "../published.js";
   import { viewerAddress } from "../viewer-address.js";
+  import { rememberOwnLibrary } from "../own-library.js";
   import { VIEWER_ADDRESS } from "../viewer-address-context.js";
   import { stepObjectId } from "../exhibit-nav.js";
   import CanvasStepper from "./CanvasStepper.svelte";
@@ -20,6 +21,8 @@
   // ExhibitView is imported LAZILY in the exhibit-route block below — its subtree (Reader/NarrativeReader →
   // @render/svelte → @render/mount) pulls OpenSeadragon + Annotorious (~1 MB), none of which the gallery
   // landing needs. Static-importing it here forced that chunk onto the highest-traffic page.
+  import Status from "@render/svelte/Status.svelte";
+  import { EXHIBIT_FAILED, OPENING_EXHIBIT, RELOAD } from "../status-copy.js";
   import EmptyHall from "./EmptyHall.svelte";
 
   let activeSource = $state<string | undefined>();
@@ -82,7 +85,7 @@
   }
 
   // Cold-arrival (§96): a deep-link to an exhibit/note landed, but no library is open here.
-  const coldArrival = $derived(phase === "empty" && route.view === "exhibit");
+  const coldArrival = $derived(phase === "empty" && route.view === "exhibit" && !activeSource);
 
   /** A library is available (hosted tree or an opened zip) — load the gallery + collapse if single. */
   async function loadAndShow(): Promise<boolean> {
@@ -167,7 +170,7 @@
     if (route.view === "exhibit") import("../exhibit-entry.js").catch(() => {});
     // Live source (Q-3): probe the same-origin Studio working store BEFORE the gallery load so an
     // authored exhibit appears with no publish step. Quiet no-op everywhere it can't apply.
-    if (!activeSource) await initLiveSource();
+    if (!activeSource) rememberOwnLibrary(await initLiveSource());
     // ?src= (ADR-0009): open the hosted library first, then apply the rest of the route. Since
     // Archie-6d85 the src may be a `.archie.zip` OR a published TREE BASE — openLibraryFromSrc
     // dispatches on the extension, so nothing here needs to know which.
@@ -175,7 +178,9 @@
       try {
         await openLibraryFromSrc(route.src);
       } catch (e) {
-        openError = e instanceof Error ? e.message : "That library couldn’t be opened. Give it an Archie .archie.zip file, or the address of a published Archie library.";
+        // A browser says "Failed to fetch" or less, and only as a TypeError. The other reasons are Archie's own words.
+        openError = e instanceof Error && !(e instanceof TypeError) ? e.message
+          : "The library in this link couldn’t be reached. Check your connection, or ask for the link again.";
         phase = "empty";
         return;
       }
@@ -202,7 +207,8 @@
       // The open seam (untrusted-archive-open-seam) re-throws its zip-bomb-cap / torn-zip /
       // NotAnArchieLibraryError failures as Errors with a user-appropriate message — surface it, same
       // as the ?src= path below, instead of collapsing every reason into one generic line.
-      openError = e instanceof Error ? e.message : "That file isn’t an Archie library.";
+      const reason = e instanceof Error ? e.message.replace(/^That file couldn't be opened: t/, "T") : "This file isn’t an Archie library.";
+      openError = `“${file.name}” couldn’t be opened. ${reason}`;
       return;
     }
     activeSource = undefined;
@@ -211,7 +217,7 @@
     history.replaceState(null, "", address(route));
     if (!(await loadAndShow())) {
       closePortableLibrary();
-      openError = "That library couldn’t be opened. Make sure it’s an Archie .archie.zip file.";
+      openError = `“${file.name}” couldn’t be opened. Choose a file that ends in .archie.zip.`;
       return;
     }
     // A replacement actually arrived — leave the chooser. On failure we deliberately stay, so the error
@@ -247,8 +253,7 @@
   }
 
   onMount(() => {
-    // The page keeps its build-time body (ViewerApp.astro) visible through the asynchronous OPFS/tree probe.
-    // Announce after boot resolves so replacing that useful shell never exposes a blank frame.
+    // Until this event the page shows its own body (ViewerApp.astro).
     void boot().finally(() => window.dispatchEvent(new Event("archie:viewer-ready")));
     window.addEventListener("hashchange", sync);
     // V1: Escape dismisses the chooser — the ratified dismissal contract (Archie-389f: Esc ladder, focus
@@ -388,21 +393,22 @@
 
 <div class="route" bind:this={routeElement}>
 {#if phase === "probing"}
-  <div class="state"><span class="dot"></span><span>Opening the library…</span></div>
+  <!-- ViewerApp.astro says what is opening, from before this code arrives. The exhibit must wait: a live
+       library is not known yet. -->
 {:else if phase === "empty" || choosing}
   <!-- `choosing` renders the hall OVER a still-loaded library (V1): gallery, portable fs and route are all
        intact behind it, so oncancel simply stops showing it. -->
-  <EmptyHall onfile={handleFile} cold={coldArrival} error={openError}
+  <EmptyHall onfile={handleFile} cold={coldArrival} error={openError} retry={activeSource ? RELOAD : undefined}
              oncancel={canCancelChoosing ? cancelChoosing : undefined} />
 {:else if phase === "error"}
-  <div class="state error"><span class="warn" aria-hidden="true">⚠</span><span>{errorMsg}</span></div>
+  <Status error text={errorMsg} action={RELOAD} />
 {:else if route.view === "exhibit"}
   <!-- Lazy ExhibitView: its subtree pulls OpenSeadragon + Annotorious (~1 MB), so it's fetched only on the
        exhibit route, not the gallery landing. The {#key} sits inside :then so switching object/exhibit
        remounts the resolved component WITHOUT re-importing (the dynamic import resolves from cache).
        Canvas/OSD mount is browser-verify-owed. -->
   {#await import("../exhibit-entry.js")}
-    <div class="state"><span class="dot"></span><span>Opening the exhibit…</span></div>
+    <Status text={OPENING_EXHIBIT} />
   {:then { default: ExhibitView }}
     <!-- Thread the URL-level sub-region/time/section precision (route.ts parses xywh + t + sectionId) so it
          reaches the canvas / MediaPlayer — was dropped here, stranding deep-links at the object's default
@@ -424,7 +430,7 @@
       />
     {/key}
   {:catch}
-    <div class="state error"><span class="warn" aria-hidden="true">⚠</span><span>Couldn’t load the viewer. Reload to try again.</span></div>
+    <Status error text={EXHIBIT_FAILED} action={RELOAD} />
   {/await}
 {:else if gallery}
   <Gallery {gallery} {imageIndex} bind:place={galleryPlace} scroller={routeElement} />
@@ -558,16 +564,4 @@
   .topbar.on-paper .open-another:hover { color: var(--accent-2-paper-hover); }
   .topbar.on-paper .bar-title { color: var(--ink-paper-secondary); }
   .topbar.on-paper .crumbs .sep { color: var(--ink-paper-muted); }
-
-  .state {
-    display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%;
-    background: var(--surface-canvas); color: var(--ink-canvas-secondary);
-    font-family: var(--font-ui), sans-serif; font-size: 0.9375rem; text-transform: uppercase; letter-spacing: 0.16em;
-  }
-  .state.error { color: var(--semantic-error); }
-  .warn { font-size: 1.1rem; }
-  /* Soft round pulse — a quiet breathing dot in the rationed signal-orange; the one focal mark on the
-     loading surface (pulse keyframe preserved). */
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
-  @keyframes pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 </style>

@@ -1,25 +1,63 @@
 ---
 // The one way a page starts the app, so that every page has the same frame, bar and routes.
-// `fallback` is the id of the page's static body: crawlers and readers without JavaScript keep it.
+// The slot is the page's static body: crawlers and readers without JavaScript keep it.
+//
+// Until the app is ready the page shows ONE of two things. The gallery's own body, when that is what the
+// app will show. Else one line that names what opens: the body is then not what the reader asked for (a
+// link to another library, or to an exhibit) or not yet in its final form (an exhibit's list of items).
+import Status from "@render/svelte/Status.svelte";
 import ViewerShell from "./ViewerShell.svelte";
-const { fallback } = Astro.props as { fallback: string };
+import { EXHIBIT_FAILED, OPENING_EXHIBIT, OPENING_LIBRARY } from "../status-copy.js";
+import { OWN_LIBRARY_HERE } from "../own-library.js";
+const { page } = Astro.props as { page: "gallery" | "exhibit" };
 // Canonical builds (build-gh-pages.sh sets PUBLIC_CANONICAL_ORIGIN) bake their expected origin
 // into the shell so a drifted deploy SURFACES (ADR-0013 observability rider).
 const expectedBase = process.env.PUBLIC_CANONICAL_ORIGIN; // frontmatter runs in Node at build — process.env is the reliable channel (carries origin+viewerPath, hence "base")
 ---
 
+<style is:global>
+  .opening-app, .failed-app { display: none; }
+  .opening-app { height: 100dvh; }
+  html[data-app="opening"] .opening-app, html[data-app="failed"] .failed-app { display: block; }
+  html[data-app="opening"] .static-body, html[data-app] astro-island { display: none; }
+  html[data-app="failed"] .static-body .bar { display: none; }
+  /* Only a page that runs its code is opening. */
+  html:not([data-app="gallery"]) .static-body .opening { display: none; }
+</style>
+<div class="opening-app"><Status text={OPENING_LIBRARY} /></div>
+<div class="failed-app"><Status strip error text={page === "gallery" ? "The search and the other controls couldn’t be loaded." : EXHIBIT_FAILED} action={{ label: "Reload", run() {} }} /></div>
+<script is:inline define:vars={{ page, OPENING_EXHIBIT, OWN_LIBRARY_HERE }}>
+  // Before the body below is read, so that the wrong library is never painted.
+  var html = document.documentElement;
+  var hash = location.hash.split("?");
+  var source = new URLSearchParams(hash[1]).get("src");
+  var exhibit = page === "exhibit" || /^#\/./.test(hash[0]);
+  var own = false;
+  try { own = !!localStorage.getItem(OWN_LIBRARY_HERE); } catch (e) { /* storage is off: there is none */ }
+  html.dataset.app = source || exhibit || own ? "opening" : "gallery";
+  var line = document.querySelector(".opening-app p");
+  if (source) {
+    var host = "";
+    try { host = new URL(source, location.href).host; } catch (e) { /* the app says what is wrong with it */ }
+    if (host) line.textContent = "Opening the library from " + host + "…";
+  } else if (exhibit) line.textContent = OPENING_EXHIBIT;
+
+  // ViewerShell announces only after its boot resolves.
+  addEventListener("archie:viewer-ready", function () {
+    var body = document.querySelector(".static-body");
+    var scrolled = body.firstElementChild.scrollTop;
+    body.remove();
+    delete html.dataset.app;
+    if (scrolled) requestAnimationFrame(function () { document.querySelector(".route").scrollTop = scrolled; });
+  }, { once: true });
+  // Its code did not arrive: the static body is still true, and its links work. Not when the link named
+  // another library: the body is then the wrong one.
+  addEventListener("astro:hydration-error", function () {
+    if (source) document.querySelector(".static-body").remove();
+    html.dataset.app = "failed";
+  });
+  document.querySelector(".failed-app button").onclick = function () { location.reload(); };
+</script>
+<div class="static-body"><slot /></div>
 <!-- client:only — OSD touches `document` at import, so the shell is browser-only (no SSR). -->
 <ViewerShell client:only="svelte" {expectedBase} />
-<script is:inline define:vars={{ fallback }}>
-  // ViewerShell announces only after its boot resolves, so the static body cannot disappear into a
-  // blank probing frame.
-  var body = document.getElementById(fallback);
-  var island = document.querySelector("astro-island");
-  if (body && island) {
-    island.hidden = true;
-    window.addEventListener("archie:viewer-ready", function () {
-      body.remove();
-      island.hidden = false;
-    }, { once: true });
-  }
-</script>

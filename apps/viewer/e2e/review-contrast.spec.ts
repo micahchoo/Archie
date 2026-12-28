@@ -68,6 +68,7 @@ test("the page glow does not fade the text in the middle of the gallery", async 
   for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size);
     await page.goto("./");
+    await expect(page.locator("input.search")).toBeVisible(); // the app, not the page as it was built
     const summary = page.locator("#gallery-summary");
     await expect(summary).toBeVisible();
     await page.evaluate(() => document.fonts.ready);

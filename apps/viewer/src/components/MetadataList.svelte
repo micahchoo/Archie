@@ -11,10 +11,10 @@
   //  • LONG values clamp to 3 lines (the note-card clamp count) with a `.text-link` "Show more". The
   //    text is never truncated in the DOM, so the clamp costs a screen reader nothing.
   //
-  // The key/value voice is lifted from Credit.svelte's ⓘ panel (.k/.v) on purpose: rights and metadata
-  // are adjacent in the sidebar and must read as ONE typographic family with the native slots still
-  // visibly a different FORM (mono tracked credit line vs. this hanging-key list) — never rows here.
+  // Rights are adjacent in the sidebar and keep a different FORM (the credit line vs. this hanging-key
+  // list) — never rows here.
   import type { MetadataRow } from "@render/core";
+  import LinkedText from "./LinkedText.svelte";
 
   let { rows }: { rows: MetadataRow[] } = $props();
 
@@ -30,7 +30,7 @@
   <!-- ONE block per value (text + its toggle) so a repeat's bullet gutter has a single flex partner
        to align wrapped lines against, whether or not the value is clamped. -->
   <span class="cell">
-  <span class="v" class:clamped={v.long && !expanded[k]}>{v.text}</span>
+  <span class="v" class:clamped={v.long && !expanded[k]}><LinkedText text={v.text} /></span>
   {#if v.long}
     <button
       type="button"
@@ -66,7 +66,7 @@
   .meta { margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
   .row { display: flex; flex-direction: column; gap: 2px; }
 
-  /* The key: Credit.svelte's ⓘ-panel `.k` recipe verbatim — tracked uppercase mono chrome, quiet. */
+  /* The key: tracked uppercase chrome, quiet. */
   dt {
     font-family: var(--font-ui), monospace; font-size: 0.62rem; font-weight: 500;
     letter-spacing: 0.18em; text-transform: uppercase;

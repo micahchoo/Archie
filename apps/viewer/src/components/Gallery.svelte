@@ -11,18 +11,22 @@
   import { isLiveSlug, publishedAssetUrl } from "../published.js";
   import { hasWall, filterByTitle, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, type GalleryPlace } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
+  import Status from "@render/svelte/Status.svelte";
+  import { OPENING_LIBRARY } from "../status-copy.js";
   import Credit from "./Credit.svelte";
   import GridToolbar from "./GridToolbar.svelte";
   import ItemName from "./ItemName.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
 
-  let { gallery, imageIndex = null, place = $bindable(galleryStart()), scroller }: {
+  let { gallery, imageIndex = null, place = $bindable(galleryStart()), scroller, opening = false }: {
     gallery: ExhibitsJson;
     imageIndex?: ImageIndex | null;
     /** Kept by the shell, so that a visitor who comes back from an exhibit is where they left. */
     place?: GalleryPlace;
     /** The shell's element that scrolls this gallery. */
     scroller?: HTMLElement | undefined;
+    /** The page as it is built, before the app runs: the links work, and the search and the switches do not. */
+    opening?: boolean;
   } = $props();
 
   // The public hall lists only LISTED exhibits (Archie-77b2) — an unlisted card is reachable by direct
@@ -63,7 +67,7 @@
 
   // Density (Phase 4, reused): a 2-step per-device preference, the same one for the cards, the wall and
   // the objects of an exhibit.
-  let density = $state<Density>("comfortable");
+  let density = $state<Density>("compact");
   let main: HTMLElement;
   onMount(async () => {
     await tick(); // the density, read by the toolbar, sets the height of the page, and with it what a scroll position means
@@ -115,7 +119,9 @@
     {#if saved.sentence}<p class="saved">{saved.sentence}</p>{/if}
   </header>
 
-  {#if cards.length > 0}
+  {#if opening}
+    <div class="opening"><Status text={OPENING_LIBRARY} /></div>
+  {:else if cards.length > 0}
     <!-- One name for one corpus: the box searches the whole library, so it says so and never swaps
          meaning underneath the reader. -->
     <GridToolbar bind:this={toolbar} bind:query={place.query} bind:density {scroller}
@@ -210,6 +216,8 @@
   .credit-row { margin: var(--space-3) 0 0; }
   .saved { margin: var(--space-3) 0 0; font-family: var(--font-body); font-size: var(--text-note); color: var(--ink-paper-secondary); }
   .summary-toggle { display: none; }
+  /* The place and the size of the toolbar that follows, so that the cards stay where they are. */
+  .opening { height: 49px; margin: 0 calc(-1 * var(--space-2)) var(--space-4); border-radius: 0 0 var(--radius-md) var(--radius-md); overflow: hidden; }
 
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--grid-min, 280px), 1fr)); gap: var(--space-6); }
   .card { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; text-decoration: none; background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-md); overflow: hidden; transition: transform 200ms ease; }
@@ -248,6 +256,7 @@
     .blurb { font-size: 1rem; line-height: 1.5; }
     .blurb:not(.expanded) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
     .summary-toggle { display: inline-block; margin-top: var(--space-1); padding: var(--space-2) 0; }
+    .opening { height: 85px; margin-inline: calc(-1 * var(--page-gutter)); border-radius: 0; }
     .grid { gap: var(--space-3); }
     .cover { aspect-ratio: 16 / 9; }
     .compact .c-title { font-size: 1.05rem; }

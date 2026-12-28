@@ -28,6 +28,7 @@
   import { loadAsideWidth, saveAsideWidth, type AsideState } from "../aside-persistence.js";
   import { stacked } from "../stacked.js";
   import { readingColourOf } from "../reading-colour.js";
+  import Status from "@render/svelte/Status.svelte";
   import Credit from "./Credit.svelte";
   import MetadataRun from "./MetadataRun.svelte";
   import NoteOverlays from "./NoteOverlays.svelte";
@@ -386,14 +387,14 @@
 
     <div class="media-region">
       <!-- Loading veil (#10): until metadata arrives a heavy recording is an indistinguishable-from-broken
-           dead box — show the shell's breathing-dot idiom so it reads as "loading", not "failed". -->
+           dead box — say so, so that it reads as "loading", not "failed". -->
       {#if !mediaError && !mediaReady}
-        <div class="media-loading"><span class="dot"></span><span>Loading the recording…</span></div>
+        <div class="media-loading"><Status text="Loading the recording…" /></div>
       {/if}
       <!-- The media on --surface-canvas, the same surface as the image canvas, so sound/image read
            as one kind of object. Controls are the native scrubber (read-only consumer). -->
       {#if mediaError}
-        <p class="media-failed">This recording couldn’t be loaded. The file may be missing, or its format isn’t supported by this browser.</p>
+        <Status error text="This recording couldn’t be loaded. The file may be missing, or this browser can’t play its format." action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
       {:else if isVideo}
         <div class="video-wrap">
           <!-- V29: the recording plays but has no picture — say so, instead of leaving a black plate
@@ -618,10 +619,8 @@
   }
   /* In a short window the media scrolls in its own row, so it cannot run under the rows below it. */
   .media-region { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; align-items: safe center; justify-content: center; padding: var(--space-6) var(--space-8) var(--space-8); }
-  /* Loading veil (#10) — the shell's breathing-dot idiom over the stage until metadata arrives. */
-  .media-loading { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-3); background: var(--surface-canvas); color: var(--ink-canvas-secondary); font-family: var(--font-ui), sans-serif; font-size: 0.8125rem; letter-spacing: 0.16em; text-transform: uppercase; }
-  .media-loading .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: media-pulse 1.4s ease-in-out infinite; }
-  @keyframes media-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+  /* Loading veil (#10) — over the stage until metadata arrives. */
+  .media-loading { position: absolute; inset: 0; z-index: 1; }
 
   /* Temporal map: the recording's full length as a soft strip, each note a mark at its moment. A time
      axis, not a scrubber overlay: its width is the media column, not the rendered frame, so a
@@ -643,8 +642,6 @@
      and so a failed load leaves a calm gap rather than a collapse. */
   .waveform { width: 100%; min-height: 96px; }
   .waveform.pending { opacity: 0; }
-  /* Broken-media fallback (empty/error gate): a missing/undecodable recording, on warm paper. */
-  .media-failed { max-width: 32rem; font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-canvas-secondary); text-align: center; padding: var(--space-6); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-md); }
   /* V29: a notice, not a failure — the recording still plays, it just has no picture. Sits above the
      plate rather than replacing it, so the controls stay exactly where the reader expects them. */
   .media-notice { margin: 0 0 var(--space-3); max-width: 32rem; font-family: var(--font-body); font-size: 0.9375rem; line-height: 1.5; color: var(--ink-canvas-secondary); text-align: center; }

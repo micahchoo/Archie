@@ -3,6 +3,7 @@
 // The small components a reader browses with, mounted and clicked. Nothing here needs layout.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asObjectId, metadataRows, readingMarkerStyle, type ExhibitsJson, type W3CAnnotation } from "@render/core";
+import Credit from "./Credit.svelte";
 import Gallery from "./Gallery.svelte";
 import MediaThumbnail from "./MediaThumbnail.svelte";
 import MetadataList from "./MetadataList.svelte";
@@ -144,5 +145,30 @@ describe("the finder", () => {
     expect(hits()).toBe(1);
     type(".finder-input", "");
     expect(hits()).toBe(2);
+  });
+});
+
+describe("web addresses in what a curator wrote", () => {
+  it("a credit names its licence once, as a link, and links an address without the full stop", () => {
+    show(Credit, { rights: {
+      rights: "https://opendatacommons.org/licenses/odbl/",
+      requiredStatement: { label: "Basemap", value: "© OpenStreetMap, see https://osm.org/copyright." },
+    } });
+    expect(all(".credit a").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["https://osm.org/copyright", "https://osm.org/copyright"],
+      ["ODbL", "https://opendatacommons.org/licenses/odbl/"],
+    ]);
+    expect(one(".credit").textContent).toContain("Basemap: © OpenStreetMap");
+    expect(document.querySelector(".credit button")).toBeNull();
+  });
+
+  it("a licence that is not a web address is text, never a link", () => {
+    show(Credit, { rights: { rights: "javascript:alert(1)" } });
+    expect(document.querySelector("a")).toBeNull();
+  });
+
+  it("a detail that is an address is a link", () => {
+    show(MetadataList, { rows: metadataRows({ metadata: [{ property: "dcterms:source", value: "https://example.org/a/very/long/record" }] } as never) });
+    expect(one<HTMLAnchorElement>("dd a").href).toBe("https://example.org/a/very/long/record");
   });
 });

@@ -15,6 +15,7 @@
   // same exhibit-level run in a PAPER sidebar. Same run, two grounds — so the ink tokens are switched
   // by tone rather than hard-coded, exactly as Credit.svelte does it.
   import type { MetadataRow } from "@render/core";
+  import LinkedText from "./LinkedText.svelte";
 
   let { rows, tone = "canvas" }: { rows: MetadataRow[]; tone?: "paper" | "canvas" } = $props();
 </script>
@@ -24,7 +25,7 @@
     {#each rows as row (row.key)}
       <div class="pair">
         <dt>{row.label}</dt>
-        <dd>{row.values.map((v) => v.text).join("; ")}</dd>
+        <dd><LinkedText text={row.values.map((v) => v.text).join("; ")} /></dd>
       </div>
     {/each}
   </dl>

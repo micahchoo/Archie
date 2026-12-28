@@ -75,3 +75,15 @@ test("an open exhibit that the new library does not have gives way to the galler
   await expect(page.getByText("That exhibit isn’t in this library")).toBeVisible();
   await expect(page.getByText("New exhibit").first()).toBeVisible();
 });
+
+test("the next visit does not show the site's library before the author's own", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/published\/exhibits\.json/, async (route) => { await held; await route.continue(); });
+  await page.goto("about:blank");
+  await page.goto("./");
+  await expect(page.getByText("Opening the library…").filter({ visible: true })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Archie Library", exact: true })).toBeHidden();
+  release();
+  await expect(page.getByRole("heading", { name: "Old library", exact: true })).toBeVisible();
+});

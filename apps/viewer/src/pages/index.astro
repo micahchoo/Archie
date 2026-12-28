@@ -4,16 +4,18 @@
 // Gallery (from exhibits.json) and any exhibit at runtime — renders an arbitrary published Library
 // with no per-exhibit code. Only gallery/shell CSS loads here; exhibit styles follow the lazy route.
 import ViewerApp from "../components/ViewerApp.astro";
+import StaticGallery from "../components/StaticGallery.svelte";
 import "@render/core/tokens.css"; // the SHARED token layer (render-core = layer zero; the embed reads the same file)
 import "@render/core/atmosphere.css"; // the SHARED ground + grain + bloom
 import "../atmosphere.css"; // the Viewer's utility layer — must load LAST (wins source order)
 import "../stacked.css"; // the readers on a narrow screen
+import type { ImageIndex } from "@render/core";
 import { ogImageFor } from "../og-image.js";
 import exhibitsJson from "../../public/published/exhibits.json";
+import imagesJson from "../../public/published/images.json";
 const base = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + "/";
 const ogImage = await ogImageFor(null); // the gallery page wears the brand card (ADR-0013) — no probe on the null path
 const description = exhibitsJson.library.summary ?? "An Archie library of annotated exhibits.";
-const listedExhibits =exhibitsJson.exhibits.filter((exhibit) => !exhibit.unlisted);
 ---
 
 <html lang="en">
@@ -37,27 +39,28 @@ const listedExhibits =exhibitsJson.exhibits.filter((exhibit) => !exhibit.unliste
          same request as the app's `fetch`; without it the browser downloads the file twice. -->
     <link rel="preload" as="fetch" crossorigin="anonymous" href={base + "published/archie.json"} />
     <link rel="stylesheet" href={base + "fonts/fonts.css"} />
-    <style is:inline>
-      #static-gallery { min-height: 100vh; box-sizing: border-box; padding: clamp(3rem, 9vw, 8rem) clamp(1.5rem, 8vw, 7rem); background: radial-gradient(circle at 35% 20%, #eef1df 0, #dce5d1 48%, #397354 120%); color: #173f31; }
-      #static-gallery > div { max-width: 64rem; margin: 0 auto; }
-      #static-gallery .eyebrow { margin: 0 0 .75rem; font: 500 .75rem/1.4 "LARAZ", system-ui, sans-serif; letter-spacing: .18em; text-transform: uppercase; opacity: .72; }
-      #static-gallery h1 { margin: 0; font: 400 clamp(2.7rem, 7vw, 4.5rem)/1.05 "FOP VHS", system-ui, sans-serif; letter-spacing: .01em; }
-      #static-gallery .summary { max-width: 44rem; margin: 1.25rem 0 2.25rem; font: 400 clamp(1.1rem, 2.2vw, 1.35rem)/1.55 "LARAZ", system-ui, sans-serif; }
-      #static-gallery ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem; max-width: 52rem; margin: 0; padding: 0; list-style: none; }
-      #static-gallery a { display: block; padding: .9rem 1rem; border-radius: .6rem; background: rgba(255, 254, 247, .78); color: inherit; font: 400 1rem/1.35 "LARAZ", system-ui, sans-serif; text-decoration: none; }
-    </style>
   </head>
   <body style="margin: 0">
-    <!-- Build-time gallery shell: the title paints from HTML while the client checks OPFS and loads the
-         published indexes. Its links remain useful with JavaScript disabled. -->
-    <main id="static-gallery">
-      <div>
-        <p class="eyebrow">Gallery · {listedExhibits.length} {listedExhibits.length === 1 ? "exhibit" : "exhibits"}</p>
-        <h1>{exhibitsJson.library.title ?? "The Archie Library"}</h1>
-        {exhibitsJson.library.summary && <p class="summary">{exhibitsJson.library.summary}</p>}
-        <ul>{listedExhibits.map((exhibit) => <li><a href={base + exhibit.slug + "/"}>{exhibit.title}</a></li>)}</ul>
-      </div>
-    </main>
-    <ViewerApp fallback="static-gallery" />
+    <!-- The gallery itself, built from the same data as the app will read. The title and the pictures are
+         there before any code arrives, and the links work without JavaScript. -->
+    <ViewerApp page="gallery">
+      <StaticGallery id="static-gallery" gallery={exhibitsJson} imageIndex={imagesJson as ImageIndex} {base} />
+      <script is:inline>
+        // What only this browser knows: the size of the cards that the reader chose, the room for "Read more"
+        // below a summary that is cut, and the pictures that do not load.
+        (function () {
+          var gallery = document.getElementById("static-gallery"), grid = gallery.querySelector(".grid");
+          try {
+            if (grid && localStorage.getItem(gallery.dataset.densityKey) === "comfortable") {
+              grid.classList.remove("compact");
+              grid.style.setProperty("--grid-min", gallery.dataset.wide);
+            }
+          } catch (e) { /* storage is off: there is no choice */ }
+          var summary = gallery.querySelector(".blurb");
+          if (summary && summary.scrollHeight > summary.clientHeight + 1) gallery.querySelector(".opening").style.marginTop = "37px";
+          gallery.addEventListener("error", function (e) { e.target.style.visibility = "hidden"; }, true);
+        })();
+      </script>
+    </ViewerApp>
   </body>
 </html>

@@ -51,9 +51,6 @@ test.describe("the readers on a phone", () => {
     await expectStacked(page, canvas, ".reader > aside");
     const before = await boxOf(page, canvas);
     expect(before.height).toBeGreaterThan(300);
-    // The credit line has a `.stacked` of its own: its button stays beside the text, not below it.
-    const credit = await boxOf(page, ".reader .credit .lines");
-    expect((await boxOf(page, ".reader .credit .info")).y).toBeLessThan(credit.y + credit.height / 2);
 
     await page.locator(".reader > aside li button").first().click();
     const note = await boxOf(page, ".note-pop");

@@ -4,7 +4,7 @@ import svelte from "@astrojs/svelte";
 // Viewer = Astro + Svelte islands (ADR-0002 / Q-2). Static output -> GitHub Pages.
 // SITE_BASE env var overrides base for deploy contexts (e.g. "/Archie/viewer/").
 const base = process.env.SITE_BASE ?? "/";
-const externalStyleComponents = new Set(["ViewerShell.svelte", "Gallery.svelte", "EmptyHall.svelte", "Credit.svelte"]);
+const externalStyleComponents = new Set(["ViewerShell.svelte", "Gallery.svelte", "EmptyHall.svelte", "Credit.svelte", "LinkedText.svelte", "StaticGallery.svelte", "Status.svelte"]);
 
 export default defineConfig({
   output: "static",
@@ -12,7 +12,7 @@ export default defineConfig({
   integrations: [svelte({
     // Astro follows dynamic imports while collecting page CSS, which otherwise makes the gallery
     // fetch every reader/exhibit stylesheet up front. Lazy components inject their scoped styles
-    // when their JavaScript chunk mounts; the four entry-shell components stay in external CSS.
+    // when their JavaScript chunk mounts; what the page shows before that stays in external CSS.
     dynamicCompileOptions: ({ filename }) => {
       const component = filename.split(/[\\/]/).pop();
       if (component && !externalStyleComponents.has(component)) return { css: "injected" };
