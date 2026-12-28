@@ -275,6 +275,14 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
     await fits();
     await page.getByRole('button', { name: 'Grid', exact: true }).click();
 
+    // The question before a removal is the longest text in the bar for selected media.
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await page.getByRole('button', { name: /^1 article$/ }).click();
+    await page.getByRole('button', { name: 'Remove 1', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^Confirm — remove 1 item/ })).toBeVisible();
+    await fits();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+
     await page.getByRole('button', { name: /Add media/ }).first().click();
     await page.getByRole('dialog').getByText('A map', { exact: true }).click();
     await expect(page.getByRole('application', { name: /Region locator/ })).toBeVisible();
