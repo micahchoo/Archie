@@ -93,7 +93,8 @@ describe("a copy for the public", () => {
     library = now;
     const { leftExhibits } = await publishLibrary(fs, library, () => log, { baseUrl: BASE, viewerBase: "https://v/", presentOnly: true, getStructure: () => sections });
     expect(leftExhibits).toEqual([{ slug: "gone", title: "Gone" }]); // the author is told of this one, and of no other folder
-    const lists = (await readAll(fs)).filter(([path]) => !/^(gone|plates|mine|atlas)\//.test(path));
+    // The list of Archie's own files names what is still there, so that a later publish can remove it.
+    const lists = (await readAll(fs)).filter(([path]) => !/^(gone|plates|mine|atlas)\/|^archie-files\.json$/.test(path));
     expect(lists.map(([path]) => path)).toEqual(expect.arrayContaining(["index.html", "collection.json", "exhibits.json", "images.json", "sitemap.txt", "sitemap.xml"]));
     expect(lists.filter(([, body]) => /gone/i.test(body)).map(([path]) => path)).toEqual([]);
     expect((await secretsIn(fs)).filter((path) => !path.startsWith("gone/"))).toEqual(["mine/SECRET.txt"]);

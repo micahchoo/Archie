@@ -195,7 +195,7 @@ function rightsHtml(fields: RightsFields | undefined): string {
   return parts.join("\n");
 }
 
-const PUBLISHED_WITH = "Published with Archie";
+export const PUBLISHED_WITH = "Published with Archie";
 const TEXT_PAGE_FOOTER = `${PUBLISHED_WITH} — this page is the exhibit&#8217;s archival text; annotations and deep zoom live in the interactive viewer.`;
 
 function pageShell(title: string, body: string, meta?: PageMeta, footer = TEXT_PAGE_FOOTER): string {

@@ -40,3 +40,9 @@ type means adding its sentinel; a DELIBERATE drop (tombstones, `seedVersion`) is
 in the sentinel, never silence. This is what makes "added a field, forgot a copy site" a compile
 error instead of the recurring bug class it was (cover/format/originalName, sections/readings,
 note-copy emphasis/geo all fell to it).
+
+## Archie deletes or replaces only its own files
+
+A site or a save is in a folder that the person chose. Each write and removal there goes through `OwnFiles`
+(`publish/own-files.ts`), which asks for a proof that Archie made the file. Never go around it with the sink
+itself. See [ADR-0029](../../docs/adr/0029-archie-deletes-only-its-own-files.md).

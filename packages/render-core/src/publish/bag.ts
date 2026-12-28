@@ -62,6 +62,7 @@ class SubtreeFilesystem implements Filesystem {
     private readonly base: Filesystem,
     private readonly name: string,
   ) {}
+  get writeOnce(): boolean { return this.base.writeOnce === true; }
   async root(): Promise<FsDirectory> {
     return (await this.base.root()).getDirectory(this.name, { create: true });
   }

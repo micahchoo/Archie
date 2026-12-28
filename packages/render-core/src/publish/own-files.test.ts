@@ -1,0 +1,231 @@
+// Archie deletes or replaces only a file that it can prove it made (ADR-0029). Each test puts a person's files into a
+// tree that Archie wrote, writes again, and looks if each of them is there with its own bytes.
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { publishLibrary, type PublishOptions } from "./site.js";
+import { collectFiles } from "./snapshot.js";
+import { MemoryFilesystem } from "../fs/memory.js";
+import { NodeFilesystem } from "../fs/node.js";
+import { ZipStreamFilesystem } from "../fs/zip-stream.js";
+import { seedWritableFs } from "../fs/conformance.js";
+import { readText } from "../fs/test-read.js";
+import type { Filesystem, FsDirectory } from "../fs/seam.js";
+import { appendDelete, appendNew } from "../spine/log.js";
+import type { AnnotationLog } from "../wadm/types.js";
+import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
+import type { AObject, Exhibit, Library } from "../model/model.js";
+
+const BASE = "https://u.gh.io/lib/", ONE = "01KX0000000000000000000001", TWO = "01KX0000000000000000000002";
+const item = (id: string, name = `${id}-photo.jpg`): AObject => ({ id: asObjectId(id), source: `/assets/${name}`, thumbnail: `/assets-thumb/${name}`, originalName: "photo.tif", label: id, width: 6000, height: 4000 });
+const exhibit = (slug: string, objects: AObject[], extra: Partial<Exhibit> = {}): Exhibit => ({ id: asExhibitId(`ex-${slug}`), slug, title: slug.toUpperCase(), objects, ...extra });
+const lib = (...exhibits: Exhibit[]): Library => ({ id: asLibraryId("lib"), title: "Lib", exhibits });
+const pyramid = (ext = "jpeg") => ({ tiles: new Map([`0/0_0.${ext}`, `1/0_0.${ext}`, `1/1_0.${ext}`].map((p) => [p, new Blob([p])] as const)), descriptor: { kind: "dzi" as const, width: 6000, height: 4000, tileSize: 512, overlap: 1, format: ext } });
+const media: PublishOptions = { baseUrl: BASE, getThumbnail: async () => new Blob(["t"]), getAsset: async (_, name) => new Blob([`full ${name}`]), getOriginal: async () => new Blob(["tif"]), tileObject: (async () => pyramid()) as never };
+const site: PublishOptions = { ...media, presentOnly: true };
+let log: AnnotationLog = appendNew([], { target: `${BASE}a/canvas/${ONE}`, body: { type: "TextualBody", value: "One", format: "text/plain" }, lastEditor: asClientId("me") }).log;
+const note = log[0]!.logicalId;
+
+const temporary: string[] = [];
+afterAll(() => Promise.all(temporary.map((dir) => rm(dir, { recursive: true, force: true }))));
+/** A disk that ignores capitals and keeps the first spelling, as those of Windows and macOS do. */
+const ignoresCapitals = (fs: Filesystem): Filesystem => {
+  const fold = (d: FsDirectory): FsDirectory => {
+    const real = async (name: string) => { for await (const e of d.entries()) if (e.name.toLowerCase() === name.toLowerCase()) return e.name; return name; };
+    return { getFile: async (n, o) => d.getFile(await real(n), o), getDirectory: async (n, o) => fold(await d.getDirectory(await real(n), o)), remove: async (n) => d.remove(await real(n)), entries: () => d.entries() };
+  };
+  return { root: async () => fold(await fs.root()) };
+};
+const disks: [string, () => Promise<Filesystem>][] = [
+  ["memory", async () => new MemoryFilesystem()],
+  ["memory that ignores capitals", async () => ignoresCapitals(new MemoryFilesystem())],
+  ["a real disk", async () => { const dir = await mkdtemp(join(tmpdir(), "archie-own-")); temporary.push(dir); return new NodeFilesystem(dir); }],
+];
+
+const publish = (fs: Filesystem, library: Library, opts: PublishOptions) => publishLibrary(fs, library, (id) => (id === "ex-a" ? log : []), opts);
+const files = async (fs: Filesystem) => collectFiles(await fs.root());
+const paths = async (fs: Filesystem) => Object.keys(await files(fs)).sort();
+const noList = async (fs: Filesystem) => (await fs.root()).remove("archie-files.json");
+const list = async (fs: Filesystem) => JSON.parse(await readText(fs, ["archie-files.json"])) as { files: Record<string, number>; exhibits: string[]; tiles: Record<string, unknown>; writing?: true };
+
+/** A person's file in each directory that Archie makes. */
+const mine = Object.fromEntries([
+  "a/assets/my-own.pdf", "a/assets-thumb/me.png", "a/assets-original/scan.tif", "a/canvas/plan.txt", `a/canvas/${ONE}/my.json`, "a/canvas/other/x.json",
+  "a/annotations/notes.txt", "a/annotations/history/old.json", "a/annotations/readings/mine.json", "a/structure/plan.json", "a/structure/history/x.json",
+  "a/page_files/a.jpg", "a/page_files/style.css", "a/scan_files/0/1_2.jpg", `a/${ONE}-photo.jpg_files/0/7_7.jpeg`, `a/${ONE}-photo.jpg_files/notes.txt`, "a/letter.txt", "a/readings.json", "_viewer/my.js", "CNAME",
+].map((path) => [path, `MINE ${path}`]));
+const expectMine = async (fs: Filesystem, own: Record<string, string> = mine) => { for (const [path, text] of Object.entries(own)) expect(await readText(fs, path.split("/")).catch(() => "GONE"), path).toBe(text); };
+
+describe.each(disks)("a person's own files, on %s", (_, disk) => {
+  it.each([["with a list", false], ["from an Archie that made no list", true]])("stay when a website is written again and when its item goes: a tree %s", async (_, old) => {
+    const fs = await disk();
+    await publish(fs, lib(exhibit("a", [item(ONE), item(TWO)])), media);
+    if (old) await noList(fs);
+    // The tile inside the pyramid has a name that only Archie makes: without a list it goes.
+    const own = { ...mine };
+    if (old) delete own[`a/${ONE}-photo.jpg_files/0/7_7.jpeg`];
+    await seedWritableFs(fs, own);
+    const first = await publish(fs, lib(exhibit("a", [item(ONE), item(TWO)])), site);
+    await expectMine(fs, own);
+    expect(first.unproven).toEqual(expect.arrayContaining(["a/assets/my-own.pdf", "a/annotations/notes.txt", "a/scan_files/0/1_2.jpg", "a/readings.json"]));
+    expect(first.unproven.filter((path) => !(path in own))).toEqual([]);
+    expect(first.inTheWay).toEqual([]);
+    await publish(fs, lib(exhibit("a", [item(TWO)])), site);
+    await expectMine(fs, own);
+    expect((await paths(fs)).filter((path) => path.includes(ONE) && !(path in own))).toEqual([]); // and what is Archie's is gone
+    expect(Object.keys((await list(fs)).files).filter((path) => path in own)).toEqual([]);
+  });
+
+  it.each([["with a list", false], ["from an Archie that made no list", true]])("stay when an item and then the exhibit goes from a save: a tree %s", async (_, old) => {
+    const fs = await disk();
+    await publish(fs, lib(exhibit("a", [item(ONE), item(TWO)]), exhibit("b", [item(TWO)])), media);
+    if (old) await noList(fs);
+    const own = { ...mine, "a/assets/holiday.jpg": "MINE", "a/index.txt": "MINE" };
+    if (old) delete (own as Record<string, string>)[`a/${ONE}-photo.jpg_files/0/7_7.jpeg`];
+    await seedWritableFs(fs, own);
+    await publish(fs, lib(exhibit("a", [item(TWO)]), exhibit("b", [item(TWO)])), { ...media, removedObjects: [{ slug: "a", objId: ONE, assetName: `${ONE}-photo.jpg` }] });
+    await expectMine(fs, own);
+    await publish(fs, lib(exhibit("b", [item(TWO)])), { ...media, removedExhibits: ["a"] });
+    await expectMine(fs, own);
+    expect((await paths(fs)).filter((path) => path.startsWith("a/") && !(path in own))).toEqual([]);
+  });
+
+  it("an exhibit does not take the folder that a person has under its address", async () => {
+    const fs = await disk();
+    const theirs = { "letters/index.html": "MINE", "letters/manifest.json": "{}", "letters/readings.json": "MINE", "letters/assets/pic.jpg": "MINE", "letters/annotations/notes.txt": "MINE" };
+    for (const opts of [media, site]) {
+      await publish(fs, lib(exhibit("a", [item(ONE)])), opts);
+      await seedWritableFs(fs, theirs);
+      const before = (await paths(fs)).filter((path) => path.startsWith("letters/"));
+      for (let time = 0; time < 2; time++) {
+        const { taken } = await publish(fs, lib(exhibit("a", [item(ONE)]), exhibit("letters", [item(TWO)])), opts);
+        expect(taken).toEqual([{ slug: "letters", title: "LETTERS" }]);
+        await expectMine(fs, theirs);
+        expect((await paths(fs)).filter((path) => path.startsWith("letters/"))).toEqual(before);
+        // The rest of the copy is whole, and does not promise a page that is not there.
+        for (const name of ["exhibits.json", "collection.json", "sitemap.txt", "index.html"]) expect(await readText(fs, [name]), name).not.toContain("letters");
+      }
+      // Not in the library any more: nothing of theirs goes with it.
+      await publish(fs, lib(exhibit("a", [item(ONE)])), { ...opts, removedExhibits: ["letters"], removedObjects: [{ slug: "letters", objId: TWO, assetName: "pic.jpg" }] });
+      await expectMine(fs, theirs);
+    }
+  });
+
+  it("an exhibit takes its folder when that is empty, or when the person moved their files away", async () => {
+    const fs = await disk();
+    await publish(fs, lib(exhibit("a", [])), media);
+    await seedWritableFs(fs, { "letters/.DS_Store": "x", "letters/x/note.txt": "MINE" });
+    expect((await publish(fs, lib(exhibit("a", []), exhibit("letters", [])), media)).taken).toHaveLength(1);
+    await (await (await fs.root()).getDirectory("letters")).remove("x");
+    expect((await publish(fs, lib(exhibit("a", []), exhibit("letters", [])), media)).taken).toEqual([]);
+    expect(await paths(fs)).toContain("letters/manifest.json");
+    // Also a plain file can have the address.
+    await seedWritableFs(fs, { plan: "MINE" });
+    expect((await publish(fs, lib(exhibit("a", []), exhibit("plan", [])), media)).taken).toEqual([{ slug: "plan", title: "PLAN" }]);
+    await expectMine(fs, { plan: "MINE" });
+  });
+
+  it("an empty exhibit of ours is written again, and deleted", async () => {
+    const fs = await disk();
+    await publish(fs, lib(exhibit("a", [item(ONE)]), exhibit("empty", [])), media);
+    await noList(fs);
+    expect((await publish(fs, lib(exhibit("a", [item(ONE)]), exhibit("empty", [])), media)).taken).toEqual([]);
+    await publish(fs, lib(exhibit("a", [item(ONE)])), { ...media, removedExhibits: ["empty"] });
+    expect((await paths(fs)).filter((path) => path.startsWith("empty/"))).toEqual([]);
+  });
+
+  it("a file that a person put in the place of Archie's is replaced while Archie has one, and not deleted after", async () => {
+    const fs = await disk();
+    await publish(fs, lib(exhibit("a", [item(ONE), item(TWO)])), site);
+    await seedWritableFs(fs, { "a/index.html": "MY PAGE", [`a/assets/${TWO}-photo.jpg`]: "MY BETTER PICTURE" });
+    const { unproven } = await publish(fs, lib(exhibit("a", [item(ONE)])), site);
+    expect(await readText(fs, ["a", "index.html"])).toContain("Published with Archie"); // else it could show what they deleted here
+    await expectMine(fs, { [`a/assets/${TWO}-photo.jpg`]: "MY BETTER PICTURE" });
+    expect(unproven).toEqual([`a/assets/${TWO}-photo.jpg`]);
+  });
+});
+
+describe("the list of Archie's own files", () => {
+  it("has each file of the tree with its size, and the tiles in one line", async () => {
+    const fs = new MemoryFilesystem();
+    await publish(fs, lib(exhibit("a", [item(ONE)])), { ...site, fixity: true });
+    const { files: listed, tiles, exhibits, writing } = await list(fs), all = await files(fs);
+    // Those that come after it say themselves whose they are.
+    expect(Object.keys(listed)).toEqual((await paths(fs)).filter((path) => !/_files\/|^archie(-files)?\.json$|^manifest-sha256/.test(path)));
+    expect(listed["exhibits.json"]).toBe(new TextEncoder().encode((all["exhibits.json"] as { text: string }).text).length);
+    expect(tiles).toEqual({ [`a/${ONE}-photo.jpg_files`]: { ext: "jpeg", levels: { 0: [0, 0], 1: [1, 0] } } });
+    expect([exhibits, writing]).toEqual([["a"], undefined]);
+    const sums = await readText(fs, ["manifest-sha256.txt"]);
+    expect(sums.match(/archie-files\.json/g)).toHaveLength(1);
+    const now = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(await readText(fs, ["archie-files.json"]))));
+    expect(sums).toContain(`${[...now].map((b) => b.toString(16).padStart(2, "0")).join("")}  archie-files.json`);
+  });
+
+  it("does not name what a website has no more", async () => {
+    const fs = new MemoryFilesystem();
+    await publish(fs, lib(exhibit("a", [item(ONE), item(TWO, `${TWO}-SECRET.jpg`)]), exhibit("hush", [])), media);
+    await (await fs.root()).remove("hush"); // the person did
+    await publish(fs, lib(exhibit("a", [item(ONE)])), site);
+    expect(await readText(fs, ["archie-files.json"])).not.toMatch(/SECRET|hush/);
+  });
+
+  it("is in a zip, once", async () => {
+    const chunks: Uint8Array[] = [];
+    const zip = new ZipStreamFilesystem({ write: (c) => { chunks.push(c.slice()); }, close: () => {} });
+    await publish(zip, lib(exhibit("a", [item(ONE)])), site);
+    await zip.finish();
+    const text = Buffer.concat(chunks).toString("latin1");
+    expect(text.split("archie-files.json").length - 1).toBe(2); // its header and its line in the table of contents
+  });
+
+  it("another program's file of that name stays", async () => {
+    const fs = new MemoryFilesystem();
+    await seedWritableFs(fs, { "archie-files.json": '{"mine":1}' });
+    await publish(fs, lib(exhibit("a", [item(ONE)])), site);
+    await expectMine(fs, { "archie-files.json": '{"mine":1}' });
+  });
+
+  it("an older Archie that wrote the tree since makes it worth less, but nothing of ours stays", async () => {
+    const fs = new MemoryFilesystem();
+    await publish(fs, lib(exhibit("a", [item(ONE)])), media);
+    const old = await readText(fs, ["archie-files.json"]);
+    await publish(fs, lib(exhibit("a", [item(ONE), item(TWO)])), { ...media, generation: "older" });
+    await seedWritableFs(fs, { "archie-files.json": old, "a/assets/my.pdf": "MINE" });
+    const { unproven, inTheWay } = await publish(fs, lib(exhibit("a", [item(ONE)])), site);
+    expect([unproven, inTheWay]).toEqual([["a/assets/my.pdf"], []]);
+    expect((await paths(fs)).filter((path) => path.includes(TWO))).toEqual([]);
+  });
+});
+
+describe("a write that stops at any file", () => {
+  /** The disk is full from the `n`th file on. */
+  const until = (fs: Filesystem, n: number): Filesystem => {
+    const wrap = (d: FsDirectory): FsDirectory => ({
+      getDirectory: async (name, o) => wrap(await d.getDirectory(name, o)), remove: (name) => d.remove(name), entries: () => d.entries(),
+      getFile: async (name, o) => { const f = await d.getFile(name, o); return { readable: () => f.readable(), getFile: () => f.getFile(), size: () => f.size(), writable: async () => { if (n-- <= 0) throw new Error("ENOSPC"); return f.writable(); } }; },
+    });
+    return { root: async () => wrap(await fs.root()) };
+  };
+  it("loses nothing of the person's, and the next write leaves nothing of Archie's", async () => {
+    log = appendDelete(log, note, { lastEditor: asClientId("me") }).log;
+    const before = lib(exhibit("a", [item(ONE), item(TWO)], { readings: [{ id: TWO, name: "R" }] })), after = lib(exhibit("a", [item(TWO)]), exhibit("new", [item(ONE)]));
+    const clean = new MemoryFilesystem();
+    await publish(clean, after, site);
+    let done = false;
+    for (let n = 0; !done; n++) {
+      const fs = new MemoryFilesystem();
+      await publish(fs, before, media);
+      await seedWritableFs(fs, mine);
+      done = await publish(until(fs, n), after, site).then(() => true, (e: Error) => { expect(e.message).toBe("ENOSPC"); return false; });
+      const begun = await (await fs.root()).getDirectory("new").then(() => true, () => false); // else it is a folder that the person made
+      if (begun) await seedWritableFs(fs, { "new/assets/mine.txt": "MINE" });
+      const { taken, inTheWay } = await publish(fs, after, site);
+      expect([n, taken, inTheWay]).toEqual([n, [], []]);
+      const own: Record<string, string> = { ...mine, ...(begun ? { "new/assets/mine.txt": "MINE" } : {}) };
+      const lost = Object.keys(own).filter((path) => path !== `a/${ONE}-photo.jpg_files/0/7_7.jpeg`);
+      for (const path of lost) expect((await files(fs))[path], `${n} ${path}`).toBeDefined();
+      expect((await paths(fs)).filter((path) => !(path in own)), String(n)).toEqual(await paths(clean));
+    }
+  });
+});

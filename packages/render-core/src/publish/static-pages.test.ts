@@ -752,11 +752,12 @@ describe("a hidden exhibit", () => {
     }
   });
 
-  it("keeps its page, its manifest and its entry in the data files", async () => {
+  it("keeps its page, its manifest and its entry in the data of the reader, and is not in the public collection", async () => {
     const fs = await publishHidden();
     expect(await readText(fs, "hidden-one/index.html")).toContain("Hidden Title");
     expect(await readText(fs, "hidden-one/manifest.json")).toContain("Hidden Title");
-    for (const file of ["exhibits.json", "collection.json"]) expect(await readText(fs, file), file).toContain("hidden-one");
+    expect(await readText(fs, "exhibits.json")).toContain("hidden-one"); // its own address opens through this
+    expect(await readText(fs, "collection.json")).not.toMatch(/hidden/i); // a list for others to browse
   });
 });
 

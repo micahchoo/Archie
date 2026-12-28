@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { buildGitTree, publishToGitHub, updateTakesHistoryAway, pagesUrlFor, whatPublishRemoves, ensureRepo, enablePagesFor, GitHubPublishError, SiteChangedError } from "./ghpages.js";
+import { buildGitTree, publishToGitHub, updateLeavesOnGitHub, pagesUrlFor, whatPublishRemoves, ensureRepo, enablePagesFor, GitHubPublishError, SiteChangedError } from "./ghpages.js";
 import { collectFiles, type FileContent } from "./snapshot.js";
 import { localBlobShas } from "./push-delta.js";
-import { publishLibrary, SITE_ENTRIES } from "./site.js";
+import { publishLibrary } from "./site.js";
+import { SITE_ENTRIES } from "./own-files.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { seedWritableFs } from "../fs/conformance.js";
 import { appendNew } from "../spine/log.js";
@@ -300,12 +301,14 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
     const old = marker({ format: "archie-library" }), today = marker({ format: "archie-library", history: "present" });
     const asked = () => calls().filter(([u]) => String(u).includes("/git/blobs/marker")).length;
     // Both ways to GitHub: the browser's own push, and the question that the desktop asks before its push.
+    let older = false; // the quiet line
     const both = async (over: Record<string, string>, more: Route[] = [], opts = {}) => {
       const remote = { ...(await localBlobShas(now)), "archie.json": "marker", ...over };
       stub([...more, { method: "GET", match: "/git/trees/gh-pages?recursive=1", json: { truncated: false, tree: Object.entries(remote).map(([path, sha]) => ({ path, type: "blob", sha })) } }, ...withExistingBranch(remote, opts)]);
-      const pushed = (await publishToGitHub({ ...now }, target)).historyGone === true;
-      if (!("truncated" in opts)) expect(await updateTakesHistoryAway(target, { [page]: now[page]! })).toBe(pushed);
-      return pushed;
+      const { historyGone, olderFiles } = await publishToGitHub({ ...now }, target);
+      older = olderFiles === true;
+      if (!("truncated" in opts)) expect(await updateLeavesOnGitHub(target, { [page]: now[page]! }, Object.keys(now))).toEqual({ ...(historyGone ? { historyGone } : {}), ...(olderFiles ? { olderFiles } : {}) });
+      return historyGone === true;
     };
 
     it.each([
@@ -319,6 +322,13 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
     it("a page changed, and an older Archie made the site: yes, once", async () => {
       expect(await both({ [page]: "with-all-versions" }, [old])).toBe(true);
       expect(await both({ [page]: "one-version-of-other-words" }, [today])).toBe(false);
+      expect(older).toBe(true);
+    });
+    it("a photo went, with no note on it: only the quiet line, and nothing is asked", async () => {
+      expect(await both({ "a/assets/old.jpg": "x" }, [today])).toBe(false);
+      expect([older, asked()]).toEqual([true, 0]);
+      expect(await both({ "_viewer/old.js": "x", "a/assets-thumb/old.jpg": "x" }, [today])).toBe(false);
+      expect(older).toBe(false);
     });
     it("nothing in the history changed: no, and nothing is asked", async () => {
       expect(await both({ "a/manifest.json": "x", "a/annotations/history/index.json": "x" }, [old])).toBe(false);
@@ -334,7 +344,7 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
     it("a first publish, or a list that does not come: no, and the desktop's push goes on", async () => {
       for (const status of [404, 500]) {
         stub([{ method: "GET", match: "/git/trees/gh-pages", status, json: {} }]);
-        expect(await updateTakesHistoryAway(target, {})).toBe(false);
+        expect(await updateLeavesOnGitHub(target, {}, [])).toEqual({});
       }
     });
   });
