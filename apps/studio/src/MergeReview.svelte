@@ -55,42 +55,28 @@
 </script>
 
 {#if open}
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Review conflicting notes" tabindex="-1"
+  <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+  <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Review conflicting notes" tabindex="-1"
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-    <button class="close" onclick={onclose} aria-label="Close">✕</button>
+    <div class="head">
+      <h2>{current ? "Two people edited this note" : "Nothing left to review"}</h2>
+      <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
+    </div>
     {#if current}
-      <p class="eyebrow">Resolve · {conflicts.length} left</p>
-      <h2>Two people edited this note</h2>
-      <p class="lead">Keep one version. The other stays in history.</p>
+      <p class="lede">Keep one version. The other stays in history.{#if conflicts.length > 1} {conflicts.length} notes left to review.{/if}</p>
       {#each heads as h (h.rev)}
         <button class="side" onclick={() => keep(h)}>
           <span class="who">{h.lastEditor}</span>
           <span class="text">{commentTextOf(h) ?? "(empty)"}</span>
         </button>
       {/each}
-    {:else}
-      <p class="lead">Nothing left to review.</p>
     {/if}
   </div>
 {/if}
 
 <style>
-  /* Soft Static dialog — warm paper card floating over a hazy warm scrim (matches ShortcutsHelp/IdentityPrompt). */
-  .scrim { position: fixed; inset: 0; background: rgba(59, 49, 56, 0.55); z-index: 40; }
-  .dialog {
-    position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: min(34rem, calc(100vw - var(--space-8))); box-sizing: border-box;
-    background: var(--surface-canvas-raised); color: var(--ink-paper-primary);
-    border-radius: var(--radius-lg); box-shadow: var(--shadow-lift-mid); padding: var(--space-6);
-    display: flex; flex-direction: column; gap: var(--space-2);
-  }
-  .close { position: absolute; top: var(--space-4); right: var(--space-4); cursor: pointer; background: none; border: none; font-size: 1rem; color: var(--ink-paper-muted); padding: 0 var(--space-1); border-radius: var(--radius-sm); transition: color 160ms ease; }
-  .close:hover { color: var(--ink-paper-primary); }
-  .eyebrow { margin: 0; }
-  h2 { margin: 0; font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; line-height: 1.3; color: var(--ink-paper-primary); }
-  .lead { margin: 0 0 var(--space-2); font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-paper-secondary); }
-  .side { text-align: left; cursor: pointer; padding: var(--space-3); border: 1px solid var(--border-canvas); border-left: 3px solid transparent; border-radius: var(--radius-sm); background: var(--surface-paper); display: flex; flex-direction: column; gap: var(--space-1); transition: background 0.2s ease, border-color 0.2s ease; }
+  .dialog { width: min(34rem, calc(100vw - var(--space-8))); }
+  .side { width: 100%; margin-bottom: var(--space-2); text-align: left; cursor: pointer; padding: var(--space-3); border: 1px solid var(--border-canvas); border-left: 3px solid transparent; border-radius: var(--radius-sm); background: var(--surface-paper); display: flex; flex-direction: column; gap: var(--space-1); transition: background 0.2s ease, border-color 0.2s ease; }
   .side:hover { border-left-color: var(--accent); background: var(--surface-paper-hover); }
   .who { font-family: var(--font-ui); font-size: 0.65rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); }
   .text { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.6; color: var(--ink-paper-primary); }

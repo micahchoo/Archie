@@ -111,5 +111,4 @@
   .stage.busy .mount { visibility: hidden; }
   .wait, .err { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 1rem; text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.85rem); }
   .err { color: #8a2f22; }
-  .actions { display: flex; justify-content: flex-start; margin-top: 1rem; }
 </style>

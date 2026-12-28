@@ -80,18 +80,10 @@
   </p>
 </div>
 
-<div class="actions">
-  {#if onpreview}
-    <button type="button" class="btn btn-ghost" onclick={onpreview}>Preview as reader</button>
-  {/if}
-  {#if onviewsite}
-    <button type="button" class="btn btn-ghost" data-action="view-site" onclick={onviewsite}>View site</button>
-  {/if}
-  <button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
-  <button class="btn btn-primary" data-action="publish-changes" disabled={!canPublish} onclick={onpublish}>Publish changes</button>
-</div>
-
 <div class="extras">
+  {#if onviewsite}
+    <button type="button" class="x-link" data-action="view-site" onclick={onviewsite}>View site</button>
+  {/if}
   <!-- Rare, and it discards a decision — so a link, not a control competing with the primary action. -->
   <button type="button" class="x-link" data-action="change-home" onclick={onchangehome}>Change where this publishes…</button>
   {#if onexport}
@@ -101,14 +93,21 @@
   {/if}
 </div>
 
+<div class="actions">
+  {#if onpreview}
+    <button type="button" class="btn btn-ghost" onclick={onpreview}>Preview as reader</button>
+  {/if}
+  <button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
+  <button class="btn btn-primary" data-action="publish-changes" disabled={!canPublish} onclick={onpublish}>Publish changes</button>
+</div>
+
 <style>
   .home { padding: var(--space-4); background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-low); }
   .h-label { font-family: var(--font-ui); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); margin: 0 0 var(--space-1); }
   .h-url { font-family: var(--font-mono); font-size: 0.95rem; color: var(--ink-paper-primary); margin: 0 0 var(--space-2); word-break: break-all; }
   .h-meta { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; }
   .h-meta span, .h-facts { font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; color: var(--ink-paper-secondary); }
-  .actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
-  .extras { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-paper); display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }
+  .extras { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }
   .x-link { font-family: var(--font-body); font-size: 0.85rem; text-align: left; cursor: pointer; padding: var(--space-1) 0; background: transparent; border: 0; color: var(--ink-paper-secondary); text-decoration: underline; text-underline-offset: 3px; }
   .x-link:hover { color: var(--ink-paper-primary); }
 </style>

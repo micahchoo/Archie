@@ -32,10 +32,10 @@
     addProperty,
     canMove,
     displayLabelOf,
+    fieldChoices,
     isRelabelled,
     moveRow,
     patchRow,
-    pickableProperties,
     relabelRow,
     removeRow,
     repeatRow,
@@ -159,7 +159,7 @@
   let active = $state(0);
   let searchEl = $state<HTMLInputElement | null>(null);
   let addEl = $state<HTMLButtonElement | null>(null);
-  const items = $derived(pickableProperties(rows, query));
+  const items = $derived(fieldChoices(rows, level, query));
   /** Index `items.length` is the "Custom label" option — it is a real option in the listbox, so it can
    *  be reached by arrow keys and named by aria-activedescendant. */
   const activeMax = $derived(items.length);
@@ -342,6 +342,9 @@
             </li>
           {/if}
           {#each items as p, i (p.property)}
+            {#if !query.trim() && p.common !== items[i - 1]?.common}
+              <li class="picker-group" role="presentation">{p.common ? "Common fields" : "All other fields"}</li>
+            {/if}
             <li role="presentation">
               <button
                 type="button" role="option" tabindex="-1"
@@ -353,7 +356,7 @@
               >
                 <span class="pi-label">{p.label}</span>
                 <span class="pi-term">{p.property}</span>
-                <span class="pi-comment">{p.comment}</span>
+                <span class="pi-comment">{p.hint}</span>
               </button>
             </li>
           {/each}
@@ -496,6 +499,7 @@
     font-family: var(--font-body), serif; font-size: 0.7rem; line-height: 1.5;
     color: var(--ink-paper-muted, var(--ink-paper-secondary));
   }
+  .picker-group { padding: var(--space-2) var(--space-2) var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
   .picker-empty {
     padding: var(--space-2); font-family: var(--font-body), serif; font-size: 0.75rem;
     color: var(--ink-paper-muted, var(--ink-paper-secondary));

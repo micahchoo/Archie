@@ -25,5 +25,5 @@
 </div>
 
 <style>
-  .dialog { width: min(68rem, calc(100vw - var(--space-8))); max-height: calc(100vh - var(--space-8)); }
+  .dialog { width: min(68rem, calc(100vw - var(--space-8))); }
 </style>

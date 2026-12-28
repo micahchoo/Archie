@@ -39,9 +39,8 @@ button { border: 0; }
    shadow was a second, redundant cue that happened to be the forbidden one. */
 .soft-btn:hover { background: var(--surface-canvas-overlay); }
 
-/* The canvas dialog: scrim, centred sheet, title row, lede, notes and footer. Each dialog sets its own
-   width and max-height. The other scrimmed surfaces use the same bare class names with other values, so
-   every rule here hangs from .canvas-dialog. */
+/* The canvas dialog: scrim, centred sheet, title, lede, notes and footer. Each dialog sets its own width.
+   The text defaults sit in :where(), so a dialog's own rule wins whichever file loads first. */
 .canvas-scrim {
   position: fixed;
   inset: 0;
@@ -50,38 +49,94 @@ button { border: 0; }
   backdrop-filter: blur(2px);
 }
 .canvas-dialog {
+  --dialog-pad: var(--space-6);
   position: fixed;
   z-index: 51;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  /* Without the limit, a tall dialog runs past both edges of the window and nothing can scroll it back. */
+  max-height: calc(100dvh - var(--space-8));
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4rem 10rem; /* a field that takes the focus clears the held title and actions */
   box-sizing: border-box;
   background: var(--surface-canvas-raised);
   color: var(--ink-canvas-primary);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lift-mid);
-  padding: var(--space-6);
+  padding: var(--dialog-pad);
 }
 /* The sheet takes focus when it opens. Restates the radius because the keyboard ring above sets its own. */
 .canvas-dialog:focus-visible {
   outline: none;
   border-radius: var(--radius-lg);
 }
-.canvas-dialog .head {
+.canvas-dialog > .head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-2);
 }
-.canvas-dialog .head h2 {
-  margin: 0;
+.canvas-dialog > .head > h2 { margin: 0; }
+.canvas-dialog > :is(.head, header) > h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-size: 1.4rem;
   font-weight: 400;
 }
-.canvas-dialog .close-x {
+
+/* A dialog taller than the window scrolls between its title and its action row. Both reach over the sheet's
+   padding, so nothing shows beside them. A row of small buttons inside the text is not .actions. */
+.canvas-dialog > header { display: contents; } /* so that the h2 is held by the sheet, not by its header */
+.canvas-dialog > .head, .canvas-dialog > header > h2 {
+  top: calc(-1 * var(--dialog-pad));
+  z-index: 1;
+  background: var(--surface-canvas-raised);
+  margin: 0 calc(-1 * var(--dialog-pad));
+  padding: var(--space-2) var(--dialog-pad) var(--space-3);
+  border-bottom: 1px solid transparent;
+}
+.canvas-dialog > .head { margin-top: calc(-1 * var(--space-2)); }
+.canvas-dialog > header > .eyebrow { margin: 0; }
+.canvas-dialog > header > h2:last-child { margin-bottom: var(--space-3); }
+.action-dock, .canvas-dialog .actions:not(.action-dock *) {
+  bottom: calc(-1 * var(--dialog-pad));
+  z-index: 1;
+  background: var(--surface-canvas-raised);
+  margin: var(--space-2) calc(-1 * var(--dialog-pad)) calc(-1 * var(--dialog-pad));
+  padding: var(--space-3) var(--dialog-pad) var(--dialog-pad);
+  border-top: 1px solid transparent;
+}
+:where(.canvas-dialog) .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+/* On a very low window (400% zoom) the held rows would leave no room for the rest. */
+@media (min-height: 20rem) {
+  .canvas-dialog > .head, .canvas-dialog > header > h2,
+  .action-dock, .canvas-dialog .actions:not(.action-dock *) { position: sticky; }
+}
+/* The line shows only while there is more behind that edge. */
+@supports (animation-timeline: scroll()) {
+  @keyframes held-edge { to { border-color: var(--border-canvas-emphasis); } }
+  .canvas-dialog > .head, .canvas-dialog > header > h2 {
+    animation: held-edge linear both;
+    animation-timeline: scroll();
+    animation-range: 0 var(--space-4);
+  }
+  .action-dock, .canvas-dialog .actions:not(.action-dock *) {
+    animation: held-edge linear reverse both;
+    animation-timeline: scroll();
+    animation-range: calc(100% - var(--space-4)) 100%;
+  }
+}
+
+:where(.canvas-dialog) .close-x {
   border: none;
   background: transparent;
   cursor: pointer;
@@ -92,35 +147,28 @@ button { border: 0; }
   border-radius: var(--radius-sm);
   transition: color 0.18s ease;
 }
-.canvas-dialog .close-x:hover {
+:where(.canvas-dialog) .close-x:hover {
   color: var(--semantic-error);
 }
-.canvas-dialog .lede {
+:where(.canvas-dialog) .lede {
   margin: 0 0 var(--space-5);
   font-family: var(--font-body);
   font-size: 0.9rem;
   line-height: 1.5;
   color: var(--ink-canvas-secondary);
 }
-.canvas-dialog .note {
+:where(.canvas-dialog) .note {
   font-family: var(--font-body);
   font-size: 0.72rem;
   line-height: 1.4;
   color: var(--ink-canvas-muted);
 }
-.canvas-dialog .refusal {
+:where(.canvas-dialog) .refusal {
   margin: 0;
   font-family: var(--font-body);
   font-size: 0.85rem;
   line-height: 1.45;
   color: var(--semantic-error);
-}
-.canvas-dialog .actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
 }
 
 /* The name of a form field, in every form. The ink token is the only dim: opacity on top of it drops the
@@ -130,15 +178,6 @@ button { border: 0; }
   font-size: var(--text-ui-sm);
   font-weight: 500;
   color: var(--ink-paper-secondary);
-}
-
-/* The action row of a dialog that can scroll: it stays at the bottom edge, over the dialog's own
-   --space-6 padding. The dialog keeps focused fields clear of it with scroll-padding-bottom. */
-.action-dock {
-  position: sticky; bottom: calc(-1 * var(--space-6)); z-index: 1;
-  background: var(--surface-canvas-raised);
-  padding-block: var(--space-2) var(--space-6);
-  margin-inline: calc(-1 * var(--space-6)); margin-bottom: calc(-1 * var(--space-6)); padding-inline: var(--space-6);
 }
 
 /* Dialog footer actions: one filled primary beside quiet ghosts. */
