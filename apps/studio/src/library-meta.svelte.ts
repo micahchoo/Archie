@@ -149,6 +149,14 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
       await persist();
       signalLibraryChanged();
     },
+    /** Undo of a deletion: all exhibits, with those of `slugs` in place again. The bound folder may have deleted
+     *  their directories, so it copies their media once more. */
+    async restoreExhibits(exhibits: ExhibitMeta[], slugs: readonly string[]) {
+      s.meta = { ...s.meta, exhibits };
+      for (const slug of slugs) opts.onDirty?.({ kind: "exhibit-assets", slug });
+      await persist();
+      signalLibraryChanged();
+    },
     /** Drop N objects from one exhibit in ONE meta mutation + ONE persist. The caller reports each
      *  removal's asset for orphan cleanup (App.removeItems → bnd.markObjectRemoved) BEFORE calling this, so no onDirty here (that channel is the App's). */
     async removeObjects(slug: string, ids: ReadonlySet<string> | readonly string[]) { s.meta = removeObjectsIn(s.meta, slug, ids); await persist(); },

@@ -32,7 +32,7 @@
     unlisted = false,
     onunlisted,
     onremove,
-    removeWarning,
+    removeWarning = null,
     readonly = false,
   }: {
     showTitle?: boolean;
@@ -57,8 +57,8 @@
     onunlisted?: (next: boolean) => void;
     /** Destructive remove (Archie-3f4c). Absent → no remove button (e.g. library is not removable). */
     onremove?: () => void;
-    /** What the removal changes elsewhere. Given: the button asks first and shows this. Null: the host offers
-     *  Undo, so the button acts at once. Absent: the removal is final, and the button asks first. */
+    /** What the removal changes elsewhere. Given: the button asks first and shows this. Otherwise it acts at once,
+     *  and the host offers Undo or asks its own question. */
     removeWarning?: string | null;
     /** Read-only (writer lock, UX-CRITIQUE O1/B3): every field goes disabled (one <fieldset disabled>
      *  covers title/description/rights without touching RightsEditor) behind a short reason line —
@@ -74,9 +74,9 @@
   let confirming = $state(false);
   let dangerEl = $state<HTMLElement>();
   $effect(() => { if (confirming) dangerEl?.scrollIntoView({ block: "nearest" }); }); // the warning moves the button down
-  const removeLabel = $derived(scope === "object" ? "Remove from exhibit" : "Remove from library");
+  const removeLabel = $derived(scope === "object" ? "Remove from exhibit" : `Delete ${scope}…`);
   function onRemoveClick() {
-    if (!confirming && removeWarning !== null) { confirming = true; return; }
+    if (!confirming && removeWarning) { confirming = true; return; }
     confirming = false;
     onremove?.();
   }
@@ -163,10 +163,10 @@
     {/if}
     {#if onremove}
       <div class="danger" bind:this={dangerEl}>
-        {#if confirming && removeWarning}<p class="remove-warning" id="{uid}-warning" role="alert">{removeWarning}</p>{/if}
+        {#if confirming}<p class="remove-warning" id="{uid}-warning" role="alert">{removeWarning}</p>{/if}
         <button type="button" class="remove" class:confirming onclick={onRemoveClick} onblur={() => (confirming = false)}
-          aria-describedby={confirming && removeWarning ? `${uid}-warning` : undefined}>
-          {!confirming ? removeLabel : removeWarning ? "Remove it anyway" : "Confirm — this can’t be undone"}
+          aria-describedby={confirming ? `${uid}-warning` : undefined}>
+          {confirming ? "Remove it anyway" : removeLabel}
         </button>
       </div>
     {/if}

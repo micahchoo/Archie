@@ -33,6 +33,7 @@ it("deleting an exhibit or opening a library is refused before it takes a note",
   setWriterGate(() => false);
   const forgetCurrentSession = vi.fn();
   await expect(teardownAndRemoveExhibits({
+    keepLogs: async () => async () => {},
     currentSlug: "a", forgetCurrentSession, forgetStructure: () => {}, clearStructure: clearExhibitStructure,
     clearAnnotations: clearExhibitAnnotations, removeMeta: async () => {}, revokeAssets: () => {},
   }, ["a"])).rejects.toThrow(ReadOnlyTabError);

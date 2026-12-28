@@ -14,6 +14,8 @@
 import { assertMayPersist } from "./save-queue.svelte.js";
 
 export interface ExhibitTeardownDeps {
+  /** Read what the teardown deletes, unsaved edits included. The result writes it back. */
+  keepLogs: (slug: string) => Promise<() => Promise<void>>;
   /** The currently-loaded exhibit's slug — its session/assets get the extra teardown a background slug doesn't. */
   currentSlug: string;
   /** `sess.forgetCurrent()` — nulls the session's annDir so a later openExhibit flush can't recreate the log. */
@@ -32,9 +34,11 @@ export interface ExhibitTeardownDeps {
 
 /** Tear down N exhibits, then remove their metadata in one write. Safe for background slugs (session/asset
  *  teardown fires only for the loaded target) and idempotent on unknown slugs (removeMeta ignores absent ones).
- *  Throws ReadOnlyTabError, with nothing torn down, in a tab without the writer role. */
-export async function teardownAndRemoveExhibits(deps: ExhibitTeardownDeps, slugs: string[]): Promise<void> {
+ *  Throws, with nothing torn down, in a tab without the writer role and when a log cannot be read.
+ *  Returns, per slug, the act that puts its logs back (Undo). */
+export async function teardownAndRemoveExhibits(deps: ExhibitTeardownDeps, slugs: string[]): Promise<Map<string, () => Promise<void>>> {
   assertMayPersist();
+  const putLogsBack = new Map(await Promise.all(slugs.map(async (slug) => [slug, await deps.keepLogs(slug)] as const)));
   let hadLoaded = false;
   for (const slug of slugs) {
     if (slug === deps.currentSlug) {
@@ -47,4 +51,5 @@ export async function teardownAndRemoveExhibits(deps: ExhibitTeardownDeps, slugs
   }
   await deps.removeMeta(slugs);
   if (hadLoaded) deps.revokeAssets();
+  return putLogsBack;
 }

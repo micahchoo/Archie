@@ -33,7 +33,7 @@
   import GalleryWall from "./GalleryWall.svelte";
   import SafetyState from "./SafetyState.svelte";
   import type { FolderStop } from "./binding-store.svelte.js";
-  import { tick, untrack } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import { flattenLibraryImages, coverOf, filterExhibits, filterImages, createSearchDebouncer } from "./gallery-data.js";
   import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits, sortExhibits } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, allSelected, reconcileSelection, type ClickMods } from "./library-selection.js";
@@ -87,9 +87,9 @@
     ontitle,
     onsummary,
     onpatchexhibit,
-    onremoveexhibit,
     onbulkrights,
-    onbulkdelete,
+    ondelete,
+    deleted,
     ontutorial,
     onshortcuts,
     onabout,
@@ -162,18 +162,16 @@
     librarySummary?: string;
     ontitle: (v: string) => void;
     onsummary: (v: string) => void;
-    /** Per-card pencil CRUD (Archie-79be): patch any exhibit's metadata, or remove it, without opening it. */
+    /** Per-card pencil CRUD (Archie-79be): patch any exhibit's metadata without opening it. */
     onpatchexhibit: (slug: string, fields: Partial<ExhibitMeta>) => void;
-    onremoveexhibit: (slug: string) => void;
     /** Bulk rights edit (Phase 2, §9): apply ONE license/credit patch to the selected exhibits at once.
      *  Only the gated fields are in the patch (see bulk-rights.ts) — App threads it to lib.patchExhibits. */
     onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => void;
-    /** Bulk delete (Phase 2, §9): remove the selected exhibits from the library in ONE act (App →
-     *  removeExhibitsById — the full per-slug session + on-disk-log teardown, NOT meta-only). Same shape as
-     *  onundoimport, but a distinct intent — the selection-bar's destructive sibling of onbulkrights, not the
-     *  import summary's Undo — so it gets its own prop rather than overloading either. Selection only ever holds
-     *  non-template slugs (selectableSlugs), so this can never delete a template. */
-    onbulkdelete: (slugs: string[]) => void;
+    /** Ask to delete these exhibits (App: the question, the teardown and the Undo). Never a template: those are
+     *  not selectable (selectableSlugs), and their drawer has no Delete. */
+    ondelete: (slugs: string[]) => void;
+    /** What was just deleted, with its Undo. */
+    deleted?: Snippet | undefined;
     /** Help menu actions (threaded from App): open the onboarding tutorial / the shortcuts cheat-sheet / About this app. */
     ontutorial: () => void;
     onshortcuts: () => void;
@@ -316,7 +314,7 @@
   // SCREEN STATE (CONTEXT.md → Navigation): never part of a place, never persisted, discarded when this
   // component unmounts (opening an exhibit / a fresh load resets it) — unlike gallerySearch, which App
   // remembers across the remount. Selection lives HERE (not App); bulk actions hand App the slugs
-  // through onbulkrights / onbulkdelete. The GRAMMAR is the shared reducer (library-selection.ts →
+  // through onbulkrights / ondelete. The GRAMMAR is the shared reducer (library-selection.ts →
   // overview-selection.ts): NO second idiom. ---
   let selection = $state<Set<string>>(new Set());
   let selAnchor = $state<string | null>(null);
@@ -352,30 +350,6 @@
   function applyBulkRights(patch: RightsFieldsPatch) {
     onbulkrights([...selection], patch);
   }
-
-  // Bulk delete (Phase 2, §9 / Archie-ddaa): the destructive sibling of Rights…, reusing the per-exhibit
-  // DetailsEditor two-step inline-morph confirm (3f4c) verbatim rather than a new surface — first click ARMS,
-  // the sel-btn morphs in place into a vermillion count-naming guard, the SECOND commits; blur cancels the arm
-  // (so clicking a card to change the selection disarms it). removeExhibits (onbulkdelete → App →
-  // lib.removeExhibits) is ONE act; the reconcileSelection $effect above then prunes the now-gone slugs, so the
-  // selection empties itself — no manual clear. Select-mode is left ON (as bulk-rights leaves it), the mode is
-  // orthogonal to the selection: after a delete the user is still curating and can select-and-delete again.
-  let deleteConfirming = $state(false);
-  function onBulkDeleteClick() {
-    if (!deleteConfirming) { deleteConfirming = true; return; }
-    deleteConfirming = false;
-    onbulkdelete([...selection]);
-  }
-  // Disarm the guard on ANY selection change (Archie-ddaa FIX 2). Blur alone is not enough: Esc clears the
-  // selection without moving focus, and on WebKit (the Tauri desktop target) a click may not focus the button,
-  // so the blur-cancel never fires — after re-selecting, a single click could then commit UNARMED. The arm is
-  // selection-scoped, so keying the reset on `selection` covers every write path — card toggle, select-all,
-  // Clear/Esc, and the reconcile-prune — in one place. Arming doesn't touch `selection`, so it stays armed
-  // until the selection actually moves or the second click commits.
-  $effect(() => {
-    selection;
-    deleteConfirming = false;
-  });
 
   function applyCardSelect(slug: string, mods: ClickMods) {
     const r = applyClick({ selection, anchor: selAnchor }, slug, mods, selectable);
@@ -526,7 +500,7 @@
     {/if}
 
     <!-- Per-card exhibit pencil drawer (Archie-79be): the shared DetailsEditor targeted at the picked card by
-         slug. onremove threads up to App's removeExhibitsById; closing before removing avoids a stale-field flash. -->
+         slug. App's question takes the place of this drawer. -->
     {#if editingExhibit && PropsDrawerLazy.current && DetailsEditorLazy.current}
     <PropsDrawerLazy.current open={true} title="Exhibit details" onclose={() => (editingSlug = null)}>
         <DetailsEditorLazy.current
@@ -543,7 +517,7 @@
           readonly={readOnly}
           onremove={readOnly || isTemplate(editingExhibit.slug)
             ? undefined
-            : () => { const s = editingExhibit!.slug; editingSlug = null; onremoveexhibit(s); }}
+            : () => ondelete([editingExhibit!.slug])}
         />
     </PropsDrawerLazy.current>
     {/if}
@@ -636,7 +610,7 @@
     <li class="card-wrap">
       <!-- In select-mode a selectable card is a TOGGLE (aria-pressed reflects it); a template is inert
            there and off-mode it opens the exhibit (onCardClick routes both). -->
-      <button class="card" class:selected
+      <button class="card" class:selected data-exhibit={ex.slug}
         aria-pressed={selectMode && canSelect ? selected : undefined}
         onclick={(e) => onCardClick(ex, e)}>
         {#if selectMode && canSelect}<span class="checkbox" class:checked={selected} aria-hidden="true"></span>{/if}
@@ -712,7 +686,7 @@
        cards are on screen (review FIX 1: never over the All-images wall). Select-all respects the active
        search — `selectable` is the on-screen, non-template set — so "search Documents → Select all" acts on
        only the filtered exhibits. -->
-  {#if exhibitsShown && (selectMode || selectedCount > 0)}
+  {#if exhibitsShown && ((selectMode && selectable.length > 0) || selectedCount > 0)}
     <div class="selection-bar" role="toolbar" aria-label="Exhibit selection">
       <span class="sel-count" aria-live="polite">{selectedCount} selected</span>
       <button type="button" class="sel-btn" onclick={selectAllInView} disabled={allInViewSelected}>
@@ -726,15 +700,9 @@
         <button type="button" class="sel-btn" onclick={() => (bulkRightsOpen = true)} disabled={selectedCount === 0 || readOnly} title={readOnlyWhy}>
           Rights…
         </button>
-        <!-- Bulk delete (Phase 2, §9 / Archie-ddaa): the destructive sibling, sat at the trailing edge. Reuses the
-             DetailsEditor two-step morph (see onBulkDeleteClick) — the label names the count on the armed guard,
-             echoing the per-exhibit "…this can't be undone" vocabulary. Blur disarms; disabled with no selection. -->
-        <button type="button" class="sel-btn danger" class:confirming={deleteConfirming} onclick={onBulkDeleteClick}
-          onblur={() => (deleteConfirming = false)} disabled={selectedCount === 0 || readOnly} title={readOnlyWhy}>
-          {deleteConfirming
-            ? `Delete ${selectedCount} ${selectedCount === 1 ? "exhibit" : "exhibits"}? — can’t be undone`
-            : "Delete…"}
-        </button>
+        <!-- App asks before it deletes, in a dialog: never a second click on this spot. -->
+        <button type="button" class="sel-btn danger" onclick={() => ondelete([...selection])}
+          disabled={selectedCount === 0 || readOnly} title={readOnlyWhy}>Delete{selectedCount > 0 ? ` ${selectedCount}` : ""}…</button>
       </span>
     </div>
   {/if}
@@ -804,6 +772,9 @@
       </section>
     {/if}
   {/if}
+
+  <!-- At the foot of the window, because a delete can start at any depth of a long library. -->
+  <div class="deleted" role="status">{#if deleted && !opening}<div class="deleted-note">{@render deleted()}</div>{/if}</div>
 </main>
 
 <style>
@@ -875,6 +846,9 @@
   .r-meta { font-family: var(--font-mono); font-size: var(--text-ui-xs, 0.7rem); color: var(--ink-canvas-secondary); }
   .forget { cursor: pointer; padding: 0 var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-canvas-muted); border: none; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; transition: color 160ms ease; }
   .forget:hover { color: var(--semantic-error); }
+
+  .deleted { position: fixed; inset: auto var(--space-4) var(--space-4); z-index: 21; display: flex; justify-content: center; pointer-events: none; }
+  .deleted-note { pointer-events: auto; padding: var(--space-3) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); }
 
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-5); }
 
@@ -1027,7 +1001,6 @@
      hover and on the armed second-click guard — the toolbar echo of DetailsEditor's per-exhibit .remove (3f4c). */
   .sel-btn.danger { color: var(--semantic-error); }
   .sel-btn.danger:hover:not(:disabled) { color: var(--ink-on-accent); background: var(--semantic-error); border-color: transparent; }
-  .sel-btn.danger.confirming { color: var(--ink-on-accent); background: var(--semantic-error); border-color: transparent; font-weight: 600; }
   .sel-actions { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
 
   /* Selected card: the same 2px accent ring ExhibitOverview draws on a selected plate. */

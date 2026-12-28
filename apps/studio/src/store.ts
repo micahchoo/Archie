@@ -28,7 +28,7 @@ import {
 export type { ObjectProvenance, ObjectMeta, ExhibitMeta, LibraryMeta };
 import { PROJECT } from "./opfs-project.js";
 import { libraryIsStored, storingLibrary } from "./parked-library.js";
-import { unparkNotes } from "./parked-notes.js";
+import { keepParkedNotes, unparkNotes } from "./parked-notes.js";
 import { assertMayPersist } from "./save-queue.svelte.js";
 // Archie-623e Phase 2 — the flip. The resident store is a native folder on desktop, OPFS on web; every
 // opener below routes through this ONE accessor instead of opening OPFS directly (web byte-identical).
@@ -338,6 +338,51 @@ export async function clearExhibitAnnotations(slug: string): Promise<void> {
  */
 export async function clearExhibitStructure(slug: string): Promise<void> {
   await removeExhibitSubdir(slug, "structure");
+}
+
+type KeptDir = Map<string, ArrayBuffer | KeptDir>;
+async function readDir(dir: FsDirectory): Promise<KeptDir> {
+  const kept: KeptDir = new Map(), reads: Promise<unknown>[] = [];
+  for await (const { name, kind } of dir.entries()) {
+    const read = kind === "directory" ? dir.getDirectory(name).then(readDir) : dir.getFile(name).then((f) => f.readable());
+    reads.push(read.then((content) => kept.set(name, content)));
+  }
+  await Promise.all(reads);
+  return kept;
+}
+async function writeDir(dir: FsDirectory, kept: KeptDir): Promise<void> {
+  await Promise.all([...kept].map(async ([name, content]) => {
+    if (content instanceof Map) return writeDir(await dir.getDirectory(name, { create: true }), content);
+    const w = await (await dir.getFile(name, { create: true })).writable();
+    await w.write(content);
+    await w.close();
+  }));
+}
+
+/** Read what `clearExhibitStructure` and `clearExhibitAnnotations` delete, byte for byte. The result writes it
+ *  back, for the Undo of a deleted exhibit. */
+export async function keepExhibitLogs(slug: string): Promise<() => Promise<void>> {
+  const kept: [sub: string, content: KeptDir][] = [];
+  for (const sub of ["annotations", "structure"]) {
+    let dir: FsDirectory;
+    try {
+      const project = await residentProjectDir(false);
+      if (!project) continue;
+      dir = await (await exhibitDir(project, slug, false)).getDirectory(sub);
+    } catch (e) {
+      if (!isNotFound(e)) throw e;
+      continue; // nothing stored
+    }
+    kept.push([sub, await readDir(dir)]);
+  }
+  const parkAgain = keepParkedNotes(slug);
+  return async () => {
+    const project = await residentProjectDir();
+    if (project) for (const [sub, content] of kept) {
+      await writeDir(await (await exhibitDir(project, slug, true)).getDirectory(sub, { create: true }), content);
+    }
+    parkAgain();
+  };
 }
 
 /**
