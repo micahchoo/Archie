@@ -616,10 +616,10 @@ test('a section whose item was removed keeps its text and takes another item', a
   await page.getByRole('button', { name: 'Remove from exhibit' }).click();
   await page.getByRole('button', { name: 'Remove it anyway' }).click();
   await toNarrative(page);
-  await expect(stage(page)).toContainText('Media item removed');
+  await expect(stage(page)).toContainText('Item removed');
   await stage(page).getByRole('button', { name: 'Choose an item' }).click();
   await chooser(page).getByRole('button', { name: /^herbal/ }).click();
-  await expect(stage(page)).not.toContainText('Media item removed');
+  await expect(stage(page)).not.toContainText('Item removed');
   expect(await titles(page)).toEqual(['Opening']);
   await page.getByRole('link', { name: /^Items/ }).click();
   await expect(page.getByRole('group', { name: 'Items — reading order' }).getByRole('button', { name: /^herbal .*Section 1$/ })).toBeVisible();

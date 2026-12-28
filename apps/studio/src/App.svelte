@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { UNNAMED_LIBRARY } from "./library-name.js";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 /**
@@ -425,7 +426,6 @@
   // Binding state machine lives in the binding store now (worklist 0.3 cut 1 — binding-store.svelte.ts);
   // `bnd` is created below the publish primitives it depends on. The App keeps only zip-open chrome.
   let collabNote = $state<string | null>(null); // ⑧: who-wrote-what after opening a zip (dismissible)
-  const PROJECT_TITLE = "Archie Library";
   // Cross-tab single-writer (Issue 22 / ledgers/TABS.md): the first tab to open this working library holds
   // the Web Lock and may save; a second tab is read-only (the save-queue gate refuses its writes) until it
   // takes over. claimed + wired to the queue gate in onMount.
@@ -1201,13 +1201,11 @@
   // The ingest flows (file/URL/AV/map object-add, folder/manifest exhibit-create, CSV/WADM bulk-note
   // import, and the destructive open-zip/open-folder replace) live in ingest-flows.ts now (the DOMINO
   // cut). `flows` is constructed below — after the $state + the lifecycle callbacks it closes over.
-  // `newExhibitFromFolder` lands at the LIBRARY scale (several new exhibits) — App finishes the nav.
   // `title` (Archie-46bf) is the create dialog's optional editable-title override, forwarded as-is.
   async function newExhibitFromFolder(files: File[], title?: string) {
     goOn();
-    const r = await ingest(null, (flows) => flows.newExhibitFromFolder(files, title),
+    await ingest(null, (flows) => flows.newExhibitFromFolder(files, title),
       "Couldn't finish adding that folder. What is already in your library stays there; try the rest again.");
-    if (r && r.groups > 1) await backToLibrary(); // multi-folder import → where they're all visible
   }
   /** The open that waits for an answer: may that library take the place of this one? */
   let replacing = $state.raw<{ Dialog: typeof import("./ReplaceLibraryDialog.svelte").default; question: ReplaceQuestion; from: { name: string; key?: string }; sameFolder: string | undefined; answer: (replace: boolean) => void } | null>(null);
@@ -2056,7 +2054,7 @@
     // `includeTemplates`) — a template is a Playground example, not the author's content. The mapping
     // itself is core's workingToLibrary (Q-3: one mapper with the Viewer's live source, no drift).
     return workingToLibrary(lib.meta, {
-      fallbackTitle: PROJECT_TITLE,
+      fallbackTitle: UNNAMED_LIBRARY,
       ...(opts.includeTemplates !== undefined ? { includeTemplates: opts.includeTemplates } : {}),
     });
   }
@@ -2154,7 +2152,7 @@
   // Read at each use, because opening another library changes both. Each library has a site of its own.
   const deployLibrary = {
     get id() { return openLibrarySiteId(); },
-    get title() { return lib.meta.title || PROJECT_TITLE; },
+    get title() { return lib.meta.title || UNNAMED_LIBRARY; },
   };
   // The machine's platform seams, packaged only once the deploy flows have loaded (null before then, so
   // the <Publish> mount stays gated).
@@ -2217,7 +2215,7 @@
     library: () => buildFullLibrary(),
     confirmReplace,
     tell: (message, ok = false, stays = false) => messages.say(LIBRARY, { message, ok, stays }),
-    zipName: () => zipNameFor(lib.meta.title || PROJECT_TITLE),
+    zipName: () => zipNameFor(lib.meta.title || UNNAMED_LIBRARY),
   });
   function stopSavingThere() {
     const { name } = bnd.binding, behind = bnd.dirty;
@@ -2256,10 +2254,10 @@
     }
   }
   const exportableExhibits = $derived(lib.meta.exhibits.filter((e) => !isTemplate(e.slug)).map((e) => ({ slug: e.slug, title: e.title })));
-  const suggestedZipName = $derived(bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || PROJECT_TITLE));
+  const suggestedZipName = $derived(bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || UNNAMED_LIBRARY));
   // A copy of a library that has no name of its own is named after its only exhibit. A Save is not: the
   // library can grow, and its file would keep the name of one exhibit.
-  const exportName = $derived(bnd.binding.kind === "file" || (lib.meta.title || PROJECT_TITLE) !== PROJECT_TITLE || exportableExhibits.length !== 1 ? suggestedZipName : zipNameFor(exportableExhibits[0]!.title));
+  const exportName = $derived(bnd.binding.kind === "file" || (lib.meta.title || UNNAMED_LIBRARY) !== UNNAMED_LIBRARY || exportableExhibits.length !== 1 ? suggestedZipName : zipNameFor(exportableExhibits[0]!.title));
 </script>
 
 <svelte:window onkeydown={onGlobalKey} />

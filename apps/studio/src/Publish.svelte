@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { UNNAMED_LIBRARY } from "./library-name.js";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 /**
@@ -587,11 +588,10 @@
   /** The group of copies that the first question chose. "Export…" asks for all of them. */
   let copies = $state<"give" | "keep">();
   /** App gives a library without a name this title. */
-  const NO_NAME = "Archie Library";
   let afterName = () => {};
   /** Go on to what other people will see: first ask what it is called, if nobody has said it. */
   function named(next: () => void) {
-    if (!onnamelibrary || library.title !== NO_NAME || nameAsked(library.id)) return next();
+    if (!onnamelibrary || library.title !== UNNAMED_LIBRARY || nameAsked(library.id)) return next();
     afterName = next;
     menuPhase = "name";
   }
@@ -726,7 +726,7 @@
   // Display-only derivations of the advisory props, rendered by the token form and the result screens.
 
   // What a broken link points at, below the exhibit. "" = the exhibit itself.
-  const citedPart = ({ target: t }: BrokenLink) => (t.noteLogicalId !== undefined ? "a note" : t.objectId !== undefined ? "a media item" : t.rangeId !== undefined ? "a section" : "");
+  const citedPart = ({ target: t }: BrokenLink) => (t.noteLogicalId !== undefined ? "a note" : t.objectId !== undefined ? "an item" : t.rangeId !== undefined ? "a section" : "");
 
   // Preflight (Archie-0cd6 / Archie-8772), split by what the author can do about it. The severity
   // model is decided in render-core's preflight.ts and is NOT re-litigated here — this dialog groups

@@ -352,7 +352,7 @@
     {:else}
       <button type="button" class="open-image" bind:this={bar} onclick={() => (imageOpen = true)}>
         {#if item}<span class="thumb" style:background-image={thumbFor(item) ? `url("${thumbFor(item)}")` : undefined} aria-hidden="true"></span>{/if}
-        <span class="open-name">{item?.label ?? "Media item removed"}</span>
+        <span class="open-name">{item?.label ?? "Item removed"}</span>
         <span class="open-verb">{!item ? "Choose" : canWrite ? "Show or change" : "Show"}</span>
       </button>
     {/if}

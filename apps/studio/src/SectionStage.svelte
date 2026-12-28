@@ -138,7 +138,7 @@
     {:else}
       <p class="what">
         {#if item}<a class="name" href={serializePlace({ kind: "editor", slug, objectId: item.id })} title="Open this item and its notes">{item.label}</a> <span class="view">{view}</span>
-        {:else}<span class="name">Media item removed</span>{/if}
+        {:else}<span class="name">Item removed</span>{/if}
       </p>
       {#if canWrite}
         {#if item}
