@@ -39,6 +39,23 @@ export const storedNotes = (page: Page, slug = COPY): Promise<StoredNote[]> => r
   return session.notes().map((r: any) => ({ id: r.logicalId, text: commentTextOf(r) ?? "", tags: tagsOf(r), by: r.lastEditor, at: r.modifiedAt, ...(r.reading ? { reading: r.reading } : {}) }));
 }, [slug, CORE_URL]));
 
-/** From the library to the facts of one exhibit, by the pencil on its card, and back. */
-export const openAbout = (page: Page, title: string): Promise<void> => page.getByRole("link", { name: `About — ${title}`, exact: true }).click();
+/** The library page's one menu, for what a person does with the library as a whole. */
+export const libraryButton = (page: Page): Locator => page.getByRole("button", { name: "Library", exact: true });
+export async function libraryMenu(page: Page, act: string | RegExp): Promise<void> {
+  await libraryButton(page).click();
+  await page.getByRole("menuitem", { name: act }).click();
+}
+/** Export is a button of its own on every page but the library's. */
+export async function openExport(page: Page): Promise<void> {
+  const button = page.locator('[data-action="export-a-copy"]');
+  await expect(button.or(libraryButton(page))).toBeVisible();
+  if (await button.isVisible()) await button.click();
+  else await libraryMenu(page, "Export…");
+}
+
+/** From the library to the facts of one exhibit, and back. */
+export async function openAbout(page: Page, title: string): Promise<void> {
+  await page.locator(".card").filter({ has: page.getByText(title, { exact: true }) }).click();
+  await toPage(page, "About");
+}
 export const backToLibrary = (page: Page): Promise<void> => page.getByRole("button", { name: /Exhibits/ }).first().click();

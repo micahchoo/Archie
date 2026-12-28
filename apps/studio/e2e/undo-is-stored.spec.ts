@@ -7,6 +7,7 @@ import { openLocalArticle } from "./local-article.js";
 import { CORE_URL, expectNoteSaved } from "./persisted-targets.js";
 import { readStored } from "./stored-text.js";
 import { trackErrors } from "./track-errors.js";
+import { openExport } from "./exhibit-pages.js";
 
 test.setTimeout(90_000);
 
@@ -146,7 +147,7 @@ test("a working copy, a single file, a site in a folder and the preview have the
   await expect(comment(page)).toHaveValue("One");
   const surface = page.getByRole("dialog", { name: "Publish" });
   const exportAs = async (kind: string) => {
-    await page.locator('[data-action="export-a-copy"]').click();
+    await openExport(page);
     await surface.locator(`[data-export="${kind}"]`).click();
   };
 

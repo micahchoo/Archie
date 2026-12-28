@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { forkExample } from "./fork-example.js";
 import { expectStored } from "./stored-text.js";
 import { answerReplace } from "./replace-answer.js";
+import { libraryMenu } from "./exhibit-pages.js";
 
 // THE HOME CARD (Q-15) — the return visit, driven.
 //
@@ -107,7 +108,7 @@ test("a library opened from a file is asked where it should live, not offered th
   ]);
   const copy = readFileSync(await download.path());
   await page.goto("/studio/#/");
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a library…" }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library…")]);
   await chooser.setFiles({ name: "copy.archie.zip", mimeType: "application/zip", buffer: copy });
   await answerReplace(page);
   await expect(page.getByText(/Saved · .*copy\.archie\.zip/)).toBeVisible({ timeout: 60_000 });

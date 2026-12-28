@@ -276,10 +276,10 @@ button { border: 0; }
 .text-link:disabled { color: var(--ink-paper-muted); text-decoration: none; cursor: default; }
 
 /* One "Details" affordance, everywhere it appears as a bare glyph (decision Archie-3e0a, ticket
-   Archie-ebf4): the ✎ pencil that opens DetailsEditor for a card/plate/row is ALWAYS this look —
-   a library card's pencil must be indistinguishable from an overview plate's or a list row's.
+   Archie-ebf4): the ✎ pencil that opens DetailsEditor for a plate/row is ALWAYS this look —
+   an overview plate's pencil must be indistinguishable from a list row's.
    Position (absolute-over-corner vs inline-trailing) stays local to each surface's layout; only the glyph's own visual identity lives
-   here. See LibraryHome .edit-meta, ExhibitOverview .plate-edit/.row-edit. */
+   here. See ExhibitOverview .plate-edit/.row-edit. */
 .details-pencil {
   display: inline-flex; align-items: center; justify-content: center;
   width: 1.85rem; height: 1.85rem; padding: 0; cursor: pointer; line-height: 1;

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { answerReplace } from "./replace-answer.js";
+import { libraryMenu } from "./exhibit-pages.js";
 
 test.setTimeout(120_000);
 
@@ -29,7 +30,7 @@ test("FLOW-043 saves a folder binding and manages its recent entry", async ({ pa
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
   await page.reload();
   await expect(page.getByRole("heading", { name: /Library/ })).toBeVisible();
-  await page.getByRole("button", { name: /Recents/ }).click();
+  await libraryMenu(page, "Recent libraries…");
   const recent = page.locator("button.recent").filter({ hasText: "flow043-fixture" }).first();
   await expect(recent).toBeVisible({ timeout: 20_000 });
   const recentName = await recent.locator(".r-name").innerText();
@@ -39,7 +40,7 @@ test("FLOW-043 saves a folder binding and manages its recent entry", async ({ pa
   const forget = page.getByRole("button", { name: `Forget ${recentName}` });
   await expect(recent).toBeVisible();
   await expect(forget).toHaveCount(0); // the folder in use: its binding needs the stored handle
-  await page.getByRole("button", { name: "Stop saving to this folder" }).click();
+  await libraryMenu(page, "Stop saving to this folder");
   await expect(page.getByText(/Saved · only in this browser/)).toBeVisible();
   await forget.click();
   await expect(recent).toHaveCount(0);

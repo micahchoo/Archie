@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
 import { answerReplace, replaceQuestion } from "./replace-answer.js";
-import { tabs } from "./exhibit-pages.js";
+import { libraryButton, libraryMenu, tabs } from "./exhibit-pages.js";
 
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
@@ -53,7 +53,10 @@ const inFolder = async (page: Page, title: string) => (await file(page, "collect
 async function rename(page: Page, title: string): Promise<void> {
   const field = page.getByRole("textbox", { name: "Title" }).first();
   // Of the library in a drawer, of an exhibit on its page.
-  if (!(await field.isVisible())) await tabs(page).getByRole("link", { name: "About" }).or(page.getByRole("button", { name: /^Details — / })).first().click();
+  const about = tabs(page).getByRole("link", { name: "About" });
+  await expect(field.or(about).or(libraryButton(page)).first()).toBeVisible();
+  if (await about.isVisible()) await about.click();
+  else if (!(await field.isVisible())) await libraryMenu(page, "Library details…");
   await field.fill(title);
   await expectStored(page, title);
 }
@@ -170,7 +173,7 @@ const copyFolder = (page: Page, to: string) => page.evaluate(async ([from, to]) 
 
 test("an empty folder in Recents does not replace the library, and says so", async ({ page }) => {
   await savedAs(page, "Nothing in it"); // the bundled examples are not saved, so this library has no exhibits
-  await page.getByRole("button", { name: /Recents/ }).click();
+  await libraryMenu(page, "Recent libraries…");
   await expect(page.getByRole("button", { name: `Forget ${FOLDER}` })).toHaveCount(0); // the folder in use
   await page.locator("button.recent").click();
   await expect(page.getByText(/no exhibits/)).toBeVisible();
@@ -192,7 +195,7 @@ test("a folder that cannot be read is refused with the reason, by the picker and
   await newExhibit(page);
   await savedAs(page, "Mine");
   await copyFolder(page, "other-folder");
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await answerReplace(page);
   await expect(page.getByText(/Saved · folder .other-folder/)).toBeVisible({ timeout: 30_000 }); // now in Recents
   await page.evaluate((folder) => { (window as any).pickFolder = folder; }, FOLDER);
@@ -205,11 +208,11 @@ test("a folder that cannot be read is refused with the reason, by the picker and
     };
   });
   const refused = page.getByText("Couldn't open “picked-folder”: the disk did not answer. Your library was not changed.");
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await answerReplace(page);
   await expect(refused).toBeVisible();
   await page.getByRole("button", { name: "Dismiss" }).click();
-  await page.getByRole("button", { name: /Recents/ }).click();
+  await libraryMenu(page, "Recent libraries…");
   await page.locator("button.recent").filter({ hasText: FOLDER }).click();
   await answerReplace(page);
   await expect(refused).toBeVisible();
@@ -230,7 +233,7 @@ test("an open that fails says why, and the library before it goes on to be saved
       throw new DOMException("no space left", "QuotaExceededError");
     };
   });
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await answerReplace(page);
   await expect(page.getByText(/other-folder.*not enough space.*Your library was not changed/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Saved · folder .picked-folder/)).toBeVisible();
@@ -268,7 +271,7 @@ test("when another computer changed the folder, Save first puts this library in 
   await rename(page, "Mine two");
   await closeDetails(page);
   await expect(page.getByRole("alert").filter({ hasText: "changed outside Archie" })).toBeVisible();
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await expect(replaceQuestion(page)).toContainText("This library has no other copy");
   await page.evaluate(() => { (window as any).pickFolder = "my-copy"; });
   await replaceQuestion(page).getByRole("button", { name: "Save first" }).click();

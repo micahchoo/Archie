@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { makeWav } from "./wav.js";
 import { chooseFolder } from "./from-computer.js";
 import { outputFolder } from "./output-folder.js";
+import { libraryMenu } from "./exhibit-pages.js";
 
 // What a person with a slow disk, line or processor meets. Each test holds one thing back until it has looked,
 // so no test here depends on how fast this machine is.
@@ -45,7 +46,7 @@ test("the details drawer asks for both of its parts at once", async ({ page }) =
     await route.continue();
   });
   await page.goto("/studio/");
-  await page.locator("header").getByRole("button", { name: /Details —/ }).click();
+  await libraryMenu(page, 'Library details…');
   await expect(page.getByRole("dialog", { name: "Library details" })).toBeVisible();
 });
 

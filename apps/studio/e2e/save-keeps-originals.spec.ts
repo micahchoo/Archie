@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Download, type Page, type TestInfo } from "@playwright/test";
 import { chooseFolder } from "./from-computer.js";
+import { libraryButton, openExport } from "./exhibit-pages.js";
 
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
@@ -65,7 +66,7 @@ test("a saved file brings the photo back in another browser, and a shared copy h
   const other = await (await browser.newContext()).newPage();
   await other.addInitScript(noPickers);
   await other.goto(page.url().split("#")[0]!);
-  await expect(other.getByRole("button", { name: "Open a library…" })).toBeVisible({ timeout: 30_000 });
+  await expect(libraryButton(other)).toBeVisible({ timeout: 30_000 });
   await other.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles({ name: "saved.archie.zip", mimeType: "application/zip", buffer: zip });
   await expect(other.getByText(/Saved · .*saved\.archie\.zip/)).toBeVisible({ timeout: 30_000 });
   expect(await originals(other, "archie-demo-project")).toEqual([photo.toString("base64")]);
@@ -73,7 +74,7 @@ test("a saved file brings the photo back in another browser, and a shared copy h
   // From here on in the second browser: the link to the photo came back too, or no copy would have it.
   await other.locator("button.card").filter({ hasText: "photos" }).first().click();
   await other.getByRole("button", { name: /^1 turned$/ }).click();
-  await other.locator('[data-action="export-a-copy"]').click();
+  await openExport(other);
   const dialog = other.getByRole("dialog", { name: "Publish" });
   const share = async (withOriginals: boolean) => {
     await dialog.locator('[data-export="zip"]').click();
@@ -90,7 +91,7 @@ test("a saved file brings the photo back in another browser, and a shared copy h
   expect(photo.includes(place)).toBe(true);
   expect((await share(false)).includes(picture)).toBe(false);
   await dialog.getByRole("button", { name: "Done" }).click();
-  await other.locator('[data-action="export-a-copy"]').click();
+  await openExport(other);
   const copy = await share(true);
   expect(copy.includes(picture)).toBe(true);
   expect(copy.includes(Buffer.from(TURN, "hex"))).toBe(true);

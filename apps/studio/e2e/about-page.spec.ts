@@ -186,13 +186,14 @@ test("the details of an item that are stored on the way out are not offered in t
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
 });
 
-test("the pencil on a card leads to the page, and Back to the card", async ({ page }) => {
+test("Back from the page leads to the card of the exhibit", async ({ page }) => {
   await keepExample(page, "about");
   await page.getByRole("button", { name: /Exhibits/ }).click();
-  await page.locator(".card-wrap").filter({ has: page.locator(`[data-exhibit="${COPY}"]`) }).getByRole("link", { name: /^About — / }).click();
+  await page.locator(`[data-exhibit="${COPY}"]`).click();
+  await toPage(page, "About");
   await expect(page).toHaveURL(new RegExp(`#/${COPY}/about$`));
   await expect(box("Title")(page)).toBeEnabled();
-  await page.goBack();
+  await page.getByRole("button", { name: /Exhibits/ }).click();
   await expect(page.locator(`[data-exhibit="${COPY}"]`)).toBeFocused();
 });
 

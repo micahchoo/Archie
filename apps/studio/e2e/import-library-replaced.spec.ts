@@ -5,6 +5,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, expect, type Page } from "@playwright/test";
 import { expectStored, storedExhibits } from "./stored-text.js";
+import { libraryButton, libraryMenu } from "./exhibit-pages.js";
 
 const FOLDER = "picked-folder";
 const VOLUMES = [0, 1, 2, 3, 4, 5];
@@ -47,7 +48,7 @@ test.afterEach(async () => {
 });
 
 const started = async (page: Page) => {
-  await expect(page.getByRole("button", { name: "Open a library…" })).toBeVisible({ timeout: 20_000 });
+  await expect(libraryButton(page)).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).held?.some((l) => l.name?.startsWith("archie.writer.")))).toBe(true);
   await expectStored(page, '"exhibits"');
 };
@@ -94,7 +95,7 @@ const volumes = async (page: Page) => (await storedExhibits(page)).filter((e) =>
 
 async function openAndHold(page: Page): Promise<void> {
   await page.evaluate(() => (window as any).holdCopy());
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await expect.poll(() => page.evaluate(() => (window as any).copyStarted)).toBe(true);
 }
 async function letTheLibraryOpen(page: Page): Promise<void> {
