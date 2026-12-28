@@ -69,14 +69,15 @@
   .opening > :global(*) { visibility: hidden; }
   .opening > .wait { position: absolute; inset: 0; margin: 0; visibility: visible; }
   .search {
-    flex: 0 1 20rem; box-sizing: border-box; min-width: 0; min-height: var(--control); margin-left: auto; padding: 0 var(--space-3);
+    flex: 0 1 20rem; box-sizing: border-box; min-width: 0; height: var(--control); margin: 2px 0 2px auto; padding: 0 var(--space-3);
     font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary);
   }
 
-  /* What the grid shows: the caller's switch is a row of tabs, as in Studio. How large: plain words. */
+  /* One height with the field and without, so that nothing moves when a switch comes or goes.
+     What the grid shows: the caller's switch is a row of tabs, as in Studio. How large: plain words. */
   .toolbar :global(.switch) { display: inline-flex; align-items: center; gap: var(--space-4); }
   .toolbar :global(.switch button) {
-    min-height: 40px; padding: 0; cursor: pointer; background: none; border: 0; border-block: 2px solid transparent;
+    height: 40px; padding: 0; white-space: nowrap; cursor: pointer; background: none; border: 0; border-block: 2px solid transparent;
     font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary);
   }
   .toolbar :global(.switch button:is(:hover, .on)) { color: var(--ink-paper-primary); }
