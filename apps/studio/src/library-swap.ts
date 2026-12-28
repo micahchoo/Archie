@@ -80,6 +80,18 @@ export async function removeOldLibraries(): Promise<void> {
   for (const name of first) await removeWhenFree(root, name);
 }
 
+/** Does a library stay only because the open one has a damaged copy? The next start removes it when that copy is gone. */
+export async function damagedCopyKeepsAnother(): Promise<boolean> {
+  const root = await residentStoreRoot(false);
+  if (!root) return false;
+  const { dir, store } = await openLibraryDir(root);
+  if (!(await holdsDamagedCopy(dir))) return false;
+  const others = store === null ? [] : [root];
+  for await (const { name } of root.entries()) if (isLibraryStore(name) && name !== store && !unfinished.has(name)) others.push(await root.getDirectory(name));
+  for (const other of others) if (await holdsLibrary(other) && !(await holdsDamagedCopy(other))) return true;
+  return false;
+}
+
 /** Has another tab opened another library over the one that this page shows? */
 export const libraryIsGone = (): Promise<boolean> =>
   assertLibraryStays().then(() => false, (e: unknown) => e instanceof LibraryReplacedError);

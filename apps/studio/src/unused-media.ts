@@ -3,13 +3,14 @@
 //
 // "No item names it" does not say "nobody needs it", so this keeps no list of the fields that can name a file. It
 // reads every text of the library, and a file goes only when its name is in none of them.
-import type { FsDirectory } from "@render/core";
+import { PRE_MIGRATION_DIR, isNotFound, type FsDirectory } from "@render/core";
 import { MEDIA_DIRS } from "./asset-store.js";
+import { damagedCopyKeepsAnother } from "./library-swap.js";
 import { openLibraryId } from "./open-library.js";
 import { otherTabs } from "./open-tabs.js";
 import { assertLibraryStays, residentProjectDir } from "./resident-store.js";
 import { failedKeys, holdSaves, savesEnded } from "./save-queue.svelte.js";
-import { removeWhenFree } from "./store.js";
+import { DAMAGED_COPIES, removeWhenFree } from "./store.js";
 import { isTauri } from "./tauri-fs.js";
 import { TYPING_QUEUE, held, typing } from "./typing-draft.svelte.js";
 
@@ -42,7 +43,19 @@ export interface UnusedMedia {
   /** Their size, by place. */
   files: ReadonlyMap<string, number>;
   library: string | null;
+  /** While there is one, no file is offered: it can name a file that is needed. */
+  damaged: DamagedCopy | null;
 }
+/** A file that Archie could not read, and set aside before it wrote a new one. */
+export interface DamagedCopy {
+  place: string;
+  /** What the person can download, and all that a removal may remove. */
+  bytes: ArrayBuffer;
+  library: string | null;
+  /** The next start removes an earlier library too, when this copy is gone. */
+  earlierLibrary: boolean;
+}
+export type CopyRemoval = { removed: true; /** There is another damaged copy. */ more: boolean } | { refused: string };
 export type Removal = { removed: number; /** It failed after that much. */ stopped?: true } | { refused: string };
 
 /** Its message is for the author. */
@@ -86,9 +99,12 @@ export async function whyNoOffer(space: LibrarySpace): Promise<string | null> {
 const DIRS: ReadonlySet<string> = new Set([...MEDIA_DIRS, "assets-peaks"]);
 interface Stored { dir: FsDirectory; name: string; place: string }
 
-/** All media files, and all text that is not on the screen. */
-async function readLibrary(project: FsDirectory): Promise<{ media: Stored[]; texts: string[] }> {
-  const media: Stored[] = [], texts: string[] = [];
+/** Where Archie sets a damaged file aside. The backup from before the ids changed took a copy that was there. */
+const COPY_PLACES: readonly string[] = [...DAMAGED_COPIES, ...DAMAGED_COPIES.map((name) => `${PRE_MIGRATION_DIR}/${name}`)];
+
+/** All media files, all text that is not on the screen, and the damaged copies. An empty copy has nothing to say. */
+async function readLibrary(project: FsDirectory): Promise<{ media: Stored[]; texts: string[]; copies: Map<string, ArrayBuffer> }> {
+  const media: Stored[] = [], texts: string[] = [], copies = new Map<string, ArrayBuffer>();
   let library = false;
   async function read(dir: FsDirectory, path: string[]): Promise<void> {
     for await (const { name, kind } of dir.entries()) {
@@ -99,8 +115,10 @@ async function readLibrary(project: FsDirectory): Promise<{ media: Stored[]; tex
         if (path[0] !== "exhibits" || path.length !== 2 || !DIRS.has(name)) { await read(sub, place); continue; }
         for await (const file of sub.entries()) if (file.kind === "file") media.push({ dir: sub, name: file.name, place: [...place, file.name].join("/") });
       } else {
-        if (name.endsWith(".corrupt")) throw new Error(`${place.join("/")}: a damaged file that was set aside`);
-        const text = new TextDecoder().decode(await (await dir.getFile(name)).readable());
+        const bytes = await (await dir.getFile(name)).readable();
+        if (COPY_PLACES.includes(place.join("/"))) { if (bytes.byteLength > 0) copies.set(place.join("/"), bytes); continue; }
+        if (name.endsWith(".corrupt")) throw new Error(`${place.join("/")}: a damaged file that Archie did not set aside`);
+        const text = new TextDecoder().decode(bytes);
         if (name.endsWith(".json")) JSON.parse(text); // a torn one can have lost a name
         if (place.join() === "library.json") library = true;
         texts.push(text);
@@ -114,7 +132,7 @@ async function readLibrary(project: FsDirectory): Promise<{ media: Stored[]; tex
     console.error("[store] the unused media are not known", e);
     throw new UnreadableLibraryError(e);
   }
-  return { media, texts };
+  return { media, texts, copies };
 }
 
 /** The text as it is, and without what can stand between the letters of a name: JSON, address and Markdown escapes. */
@@ -142,23 +160,28 @@ function inMemory(space: LibrarySpace): string[] {
 /** Look, and remove nothing. Rejects with UnreadableLibraryError. */
 export async function findUnusedMedia(space: LibrarySpace): Promise<UnusedMedia> {
   const files = new Map<string, number>();
-  const offer = (): UnusedMedia => ({ bytes: [...files.values()].reduce((sum, size) => sum + size, 0), files, library: openLibraryId() });
+  const offer = (damaged: DamagedCopy | null = null): UnusedMedia => ({ bytes: [...files.values()].reduce((sum, size) => sum + size, 0), files, library: openLibraryId(), damaged });
   if (isTauri()) return offer(); // a folder that a person, or a sync tool, can put files in
   await space.store();
   await savesEnded();
   const project = await residentProjectDir(false);
   if (!project) return offer();
-  const { media, texts } = await readLibrary(project);
+  const { media, texts, copies } = await readLibrary(project);
+  const place = COPY_PLACES.find((p) => copies.has(p)); // one at a time: the person answers for each
+  if (place !== undefined) return offer({ place, bytes: copies.get(place)!, library: openLibraryId(), earlierLibrary: place === "library.json.corrupt" && await damagedCopyKeepsAnother() });
   for (const { dir, name, place } of unusedIn(media, [...texts, ...inMemory(space)])) files.set(place, await (await dir.getFile(name)).size());
   return offer();
 }
+
+const whyNotHere = (library: string | null, space: LibrarySpace): string | null =>
+  whyNotNow(space) ?? (openLibraryId() === library ? null : "Another library is open now. Close this, then look again.");
 
 /**
  * Remove what the author agreed to, less what is used by now. Call it only for a person who said yes.
  * Rejects, with nothing removed, when the library cannot be read.
  */
 export async function removeUnusedMedia(offer: UnusedMedia, space: LibrarySpace): Promise<Removal> {
-  const refusal = () => whyNotNow(space) ?? (openLibraryId() === offer.library ? null : "Another library is open now. Look again at what it does not use.");
+  const refusal = () => whyNotHere(offer.library, space);
   const early = refusal() ?? await whyNotAlone();
   if (early !== null) return { refused: early };
   if (isTauri() || offer.files.size === 0) return { removed: 0 };
@@ -170,7 +193,8 @@ export async function removeUnusedMedia(offer: UnusedMedia, space: LibrarySpace)
     await assertLibraryStays();
     const project = await residentProjectDir(false);
     if (!project) return { removed: 0 };
-    const { media, texts } = await readLibrary(project);
+    const { media, texts, copies } = await readLibrary(project);
+    if (copies.size > 0) throw new UnreadableLibraryError(new Error(`${[...copies.keys()].join()}: a damaged file was set aside`));
     const another = await whyNotAlone();
     // From here to the first removal nothing waits, so nothing can change.
     const late = refusal() ?? another;
@@ -189,5 +213,52 @@ export async function removeUnusedMedia(offer: UnusedMedia, space: LibrarySpace)
       return { removed, stopped: true };
     }
     return { removed };
+  });
+}
+
+const sameBytes = (a: ArrayBuffer, b: ArrayBuffer): boolean => {
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  return x.length === y.length && x.every((byte, i) => byte === y[i]);
+};
+/**
+ * Remove a damaged copy, if it is still byte for byte the one that the person was told of. Call it only for a
+ * person who said yes and who can have the bytes. Rejects, with the copy still there, when it cannot be removed,
+ * or when another part of the library cannot be read: the copy can then help to repair it.
+ */
+export async function removeDamagedCopy(copy: DamagedCopy, space: LibrarySpace): Promise<CopyRemoval> {
+  if (isTauri()) return { refused: "The desktop app keeps this file in its library folder." };
+  const refusal = () => whyNotHere(copy.library, space);
+  const early = refusal() ?? await whyNotAlone();
+  if (early !== null) return { refused: early };
+  await space.store();
+  await savesEnded();
+  // The saves that can set a file aside. In the order in which an import holds them, or the two wait for each other.
+  return holdSaves(["undo-delete", "library-meta", "pending-notes"], async () => {
+    await assertLibraryStays();
+    const project = await residentProjectDir(false);
+    const copies = project ? (await readLibrary(project)).copies : new Map<string, ArrayBuffer>();
+    const another = await whyNotAlone();
+    const [name, folder] = copy.place.split("/").reverse() as [string, string?];
+    let dir: FsDirectory, now: ArrayBuffer;
+    try {
+      if (!project) throw new Error("no such directory: the library");
+      dir = folder === undefined ? project : await project.getDirectory(folder);
+      now = await (await dir.getFile(name)).readable();
+    } catch (e) {
+      if (isNotFound(e)) return { refused: "The copy is not there any more." };
+      throw e;
+    }
+    // From here to the removal nothing waits, so nothing can change.
+    const late = refusal() ?? another;
+    if (late !== null) return { refused: late };
+    if (!sameBytes(now, copy.bytes)) return { refused: "The copy changed after you opened this question. Close this, then look at the new one." };
+    try {
+      await dir.remove(name); // not removeWhenFree: a file that is being written is not the one that was compared
+    } catch (e) {
+      const gone = await dir.getFile(name).then(() => false, isNotFound);
+      if (!gone) throw e;
+    }
+    copies.delete(copy.place);
+    return { removed: true, more: copies.size > 0 };
   });
 }

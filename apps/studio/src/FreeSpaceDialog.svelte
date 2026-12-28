@@ -5,7 +5,9 @@
  */
   // The one question before unused media are removed for good (DeleteExhibitsDialog is its model). Undo of a deletion
   // needs those files, so it ends here, and the question says so before the answer.
+  // An offer with a damaged copy has no media yet: that copy comes first, with a question of its own.
   import { tick } from "svelte";
+  import DamagedCopyDialog from "./DamagedCopyDialog.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { formatBytes, refreshQuota } from "./storage-quota.svelte.js";
   import { UnreadableLibraryError, removeUnusedMedia, type LibrarySpace, type Removal, type UnusedMedia } from "./unused-media.js";
@@ -42,6 +44,9 @@
   }
 </script>
 
+{#if offer.damaged}
+<DamagedCopyDialog copy={offer.damaged} {space} {onclose} />
+{:else}
 <div class="canvas-scrim" role="presentation" onclick={once(() => modality.dismiss())}></div>
 <div
   class="dialog canvas-dialog"
@@ -79,6 +84,7 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
   /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
