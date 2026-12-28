@@ -91,12 +91,12 @@ test.describe("focused user-story baseline", () => {
     await goOffline(page);
     await page.goto("./#/voynich");
     const density = page.getByRole("combobox", { name: "Grid density" });
-    await expect(density).toHaveValue("comfortable");
+    await expect(density).toHaveValue("compact");
     // Only the exhibit's own credit is on this screen, so it is not labelled with a level (Archie-36e6).
     await expect(page.locator(".credit").first()).toBeVisible();
-    await density.selectOption("compact");
+    await density.selectOption("comfortable");
     await page.reload();
-    await expect(density).toHaveValue("compact");
+    await expect(density).toHaveValue("comfortable");
   });
 
   test("VIEW-069: image-wall density persists and controls disappear during search", async ({ page }) => {

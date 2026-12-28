@@ -86,10 +86,11 @@
   @container mark-tools (max-width: 34rem) {
     .lead, .in { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     /* No room for a name that can be read: the shape alone, and the menu lies over it. */
-    .into { position: relative; flex: none; justify-content: center; width: 40px; height: 32px; border-radius: var(--radius); }
+    .into { position: relative; flex: none; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius); }
     .into select { position: absolute; inset: 0; width: 100%; min-width: 0; opacity: 0; }
     .into:has(:focus-visible) { outline: 2px solid var(--accent-2); outline-offset: 1px; }
     .cancel { margin-left: auto; }
+    .mark-tools > button { padding-inline: 6px; }
     .say { font-size: var(--text-ui-sm); }
   }
 </style>
