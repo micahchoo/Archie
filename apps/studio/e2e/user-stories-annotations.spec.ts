@@ -127,7 +127,7 @@ test('a draw makes a new note when the note to redraw is deleted first', async (
   await expect(page.locator('.status-strip')).toContainText('“Untitled note”');
   await page.keyboard.press('Backspace');
   await expect(rows).toHaveCount(0);
-  await expect(page.locator('.status-strip')).toContainText('your new note’s place');
+  await expect(page.locator('.status-strip')).toContainText('for your new note');
   await draw(.5);
   await expect(rows).toHaveCount(1);
 });

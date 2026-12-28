@@ -99,7 +99,7 @@ async function openAndHold(page: Page): Promise<void> {
 }
 async function letTheLibraryOpen(page: Page): Promise<void> {
   await page.evaluate(() => (window as any).letCopyGo());
-  await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
 }
 async function startImport(page: Page): Promise<void> {
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
