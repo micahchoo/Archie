@@ -19,45 +19,33 @@
   const caps = (keys: string) => keys.split(" ").filter(Boolean);
 </script>
 
-<div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabindex="-1"
-    use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
-    <header>
-      <h2>Keyboard shortcuts</h2>
-      <button class="close" onclick={onclose} aria-label="Close">✕</button>
-    </header>
-    <div class="groups">
-      {#each SHORTCUT_GROUPS as g}
-        <section>
-          <h3>{g}</h3>
-          <dl>
-            {#each byGroup(g) as s}
-              <div class="row">
-                <dt>{#each caps(s.keys) as c}<kbd>{c}</kbd>{/each}</dt>
-                <dd>{s.label}</dd>
-              </div>
-            {/each}
-          </dl>
-        </section>
-      {/each}
-    </div>
-    <p class="foot">Press <kbd>?</kbd> or <kbd>Esc</kbd> to close.</p>
+<div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+<div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabindex="-1"
+  use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
+  <div class="head">
+    <h2>Keyboard shortcuts</h2>
+    <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
   </div>
+  <div class="groups">
+    {#each SHORTCUT_GROUPS as g}
+      <section>
+        <h3>{g}</h3>
+        <dl>
+          {#each byGroup(g) as s}
+            <div class="row">
+              <dt>{#each caps(s.keys) as c}<kbd>{c}</kbd>{/each}</dt>
+              <dd>{s.label}</dd>
+            </div>
+          {/each}
+        </dl>
+      </section>
+    {/each}
+  </div>
+  <p class="foot">Press <kbd>?</kbd> or <kbd>Esc</kbd> to close.</p>
 </div>
 
 <style>
-  /* Soft Static cheat-sheet — warm paper card floating over a hazy warm scrim. */
-  .scrim { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: var(--space-6); background: rgba(59, 49, 56, 0.55); }
-  .sheet {
-    width: min(40rem, 100%); max-height: 86vh; overflow-y: auto; box-sizing: border-box;
-    background: var(--surface-canvas-raised); color: var(--ink-paper-primary);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lift-mid); padding: var(--space-6);
-  }
-  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--space-4); }
-  header h2 { margin: 0; font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--ink-paper-primary); }
-  .close { cursor: pointer; background: none; border: none; font-size: 1rem; color: var(--ink-paper-muted); padding: 0 var(--space-1); border-radius: var(--radius-sm); transition: color 160ms ease; }
-  .close:hover { color: var(--ink-paper-primary); }
+  .dialog { width: min(40rem, calc(100vw - var(--space-8))); }
 
   .groups { display: grid; grid-template-columns: 1fr; gap: var(--space-5); }
   /* Section labels — quiet tracked-mono eyebrows, found not announced */

@@ -701,8 +701,8 @@
 {/snippet}
 
 {#if open}
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Publish" tabindex="-1"
+  <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+  <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" tabindex="-1"
     use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
 
     {#if menuPhase === "choose" && exhibits.length === 0}
@@ -833,7 +833,7 @@
           <p class="line"><strong>iframe</strong> <span class="muted">— the fallback for hosts that strip scripts / custom elements (Notion, Substack, Squarespace, locked-down WordPress).</span></p>
           <pre class="cmd"><code>{embedSnippet}</code></pre>
           {#if canCopy}
-            <div class="actions share-actions">
+            <div class="share-actions">
               <button type="button" class="ghost" onclick={() => copyText("shareLink")}>{copiedKey === "shareLink" ? "Copied" : "Copy link"}</button>
               <button type="button" class="ghost" onclick={() => copyText("wc")}>{copiedKey === "wc" ? "Copied" : "Copy Web Component"}</button>
               <button type="button" class="ghost" onclick={() => copyText("embed")}>{copiedKey === "embed" ? "Copied" : "Copy iframe"}</button>
@@ -910,7 +910,7 @@
 {rcloneLines[1]}</code></pre>
         <p class="line muted">The second line is not optional. It sends the one small file that tells a reader the library is complete, and it has to arrive after everything else.</p>
         {#if canCopy}
-          <div class="actions share-actions">
+          <div class="share-actions">
             <button type="button" class="ghost" onclick={() => copyText("rclone")}>{copiedKey === "rclone" ? "Copied" : "Copy both commands"}</button>
           </div>
         {/if}
@@ -1144,7 +1144,7 @@
                 <p class="note">Paste this into a blog post, a course page, or your own site — readers get the exhibit without leaving the page.</p>
                 <pre class="cmd"><code>{sitEmbedSnippet}</code></pre>
                 {#if canCopy}
-                  <div class="actions share-actions">
+                  <div class="share-actions">
                     <button type="button" class="ghost" onclick={() => copyText("siteEmbed")}>{copiedKey === "siteEmbed" ? "Copied" : "Copy embed code"}</button>
                   </div>
                 {:else}
@@ -1252,7 +1252,7 @@
               <p class="line">Open <a href={machine.advPagesSettingsUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesSettingsUrl)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, and pick the <code>{machine.advBranch}</code> branch. Your site then appears at <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>.</p>
             {/if}
             <p class="line muted">A published Pages site is read-only. To keep editing, open your library in Studio.</p>
-            <button class="primary" onclick={close}>Done</button>
+            <div class="actions"><button class="primary" onclick={close}>Done</button></div>
           </div>
         {:else}
           <form onsubmit={(e) => { e.preventDefault(); if (machine.advCanPublish) void machine.publishAdvanced(); }}>
@@ -1311,25 +1311,9 @@
   /* Soft Static: warm paper modal floating on a warm-charcoal scrim, soft lift shadow, generous rounded
      corners, no hard border. The single publish action carries the rationed signal-orange; everything
      else stays quiet. */
-  .scrim { position: fixed; inset: 0; background: rgba(59,49,56,0.55); backdrop-filter: blur(2px); z-index: 40; }
-  .dialog {
-    position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: min(34rem, calc(100vw - var(--space-8))); box-sizing: border-box;
-    background: var(--surface-canvas-raised); color: var(--ink-paper-primary);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lift-mid); padding: var(--space-6);
-    /* A centred fixed dialog with no height cap overflows BOTH edges once its content exceeds the
-       viewport, and nothing can scroll it back — the content above the top edge is unreachable, not
-       merely off-screen. Latent since the surface was built; the chooser crossed the threshold when
-       it grew a fourth destination card. Caught by e2e/preview.spec.ts ("element is outside of the
-       viewport" with scroll-into-view already attempted), which is the only gate that could see it. */
-    max-height: calc(100vh - var(--space-8)); overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 10rem;
-  }
-  header { margin-bottom: var(--space-5); }
+  .dialog { width: min(34rem, calc(100vw - var(--space-8))); }
   .eyebrow { color: var(--ink-paper-muted); }
   .handle { color: var(--ink-paper-secondary); }
-  h2 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; line-height: 1.15; margin: var(--space-1) 0 var(--space-2); color: var(--ink-paper-primary); text-shadow: var(--shadow-text-haze); }
-  .lede { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; }
 
   /* The nothing-to-publish screen's one paragraph: the way FORWARD, held apart from the lede (which
      says why there's nothing) so the reader's next action isn't buried in the explanation. */
@@ -1343,11 +1327,10 @@
 
   .body, .result { display: flex; flex-direction: column; gap: var(--space-3); }
   .result a { color: var(--accent-2); }
-  .result .primary { align-self: flex-end; margin-top: var(--space-2); }
   .share-url {
     width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: 0.8rem;
   }
-  .share-actions { justify-content: flex-start; margin: 0; }
+  .share-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
   .line { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; overflow-wrap: anywhere; }
   .line.muted { color: var(--ink-paper-muted); font-size: 0.82rem; }
   code { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-primary); }
@@ -1427,7 +1410,7 @@
   /* --- advanced (token) form --- */
   form { display: flex; flex-direction: column; gap: var(--space-3); }
   .row { display: flex; gap: var(--space-3); }
-  .row label { flex: 1; }
+  .row label { flex: 1; min-width: 0; }
   label { display: flex; flex-direction: column; gap: var(--space-1); }
   input {
     font-family: var(--font-body); font-size: 1rem; padding: var(--space-2) var(--space-3);
@@ -1450,7 +1433,6 @@
   .broken.blocker { border-left-color: var(--semantic-error); }
   .broken.report { border-left-color: var(--ink-paper-muted); }
 
-  .actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-4); }
   /* The ONE focal action → rationed signal-orange, soft rounded, signal glow. */
   .primary {
     font-family: var(--font-body); font-size: 0.9rem; font-weight: 600;

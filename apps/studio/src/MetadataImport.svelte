@@ -282,7 +282,6 @@
   /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
   .dialog {
     width: min(760px, 94vw);
-    max-height: 88vh;
   }
 
   .field {

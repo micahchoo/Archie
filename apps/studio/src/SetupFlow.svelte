@@ -171,6 +171,12 @@
   {/if}
 {/if}
 
+{#if step === "where" && onexport && probe && !deadEnd}
+  <button type="button" class="x-link" data-action="open-export-menu" onclick={onexport}>
+    Export a copy instead — a working copy, a readable copy, or a deposit copy →
+  </button>
+{/if}
+
 <div class="actions">
   {#if step === "quality"}
     <button type="button" class="btn btn-ghost" onclick={() => (step = "where")}>← Back</button>
@@ -183,14 +189,6 @@
     <button class="btn btn-primary" disabled={!canPublishHere} onclick={primary}>{primaryLabel}</button>
   {/if}
 </div>
-
-{#if step === "where" && onexport && probe && !deadEnd}
-  <div class="extras">
-    <button type="button" class="x-link" data-action="open-export-menu" onclick={onexport}>
-      Export a copy instead — a working copy, a readable copy, or a deposit copy →
-    </button>
-  </div>
-{/if}
 
 <style>
   .dests, .tiers {
@@ -231,8 +229,6 @@
   .b-head { font-family: var(--font-display); font-size: 0.95rem; margin: 0 0 var(--space-1); color: var(--ink-paper-primary); }
   .b-sub { font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; margin: 0; color: var(--ink-paper-secondary); }
   .broken ul { margin: var(--space-2) 0 0; padding-left: 1.1rem; font-family: var(--font-body); font-size: 0.8rem; color: var(--ink-paper-secondary); }
-  .actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
-  .extras { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-paper); }
   .x-link { font-family: var(--font-body); font-size: 0.85rem; text-align: left; cursor: pointer; padding: var(--space-2) 0; background: transparent; border: 0; color: var(--ink-paper-secondary); text-decoration: underline; text-underline-offset: 3px; }
   .x-link:hover { color: var(--ink-paper-primary); }
 </style>

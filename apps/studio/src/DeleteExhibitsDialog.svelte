@@ -43,8 +43,8 @@
 
 <style>
   /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
-  .dialog { width: min(480px, 92vw); max-height: 86vh; }
-  h2, .lede { overflow-wrap: anywhere; }
+  .dialog { width: min(480px, 92vw); }
+  .lede { overflow-wrap: anywhere; }
   .delete { background: var(--semantic-error); color: var(--ink-on-accent); }
   .delete:hover { filter: brightness(0.94); }
 </style>
