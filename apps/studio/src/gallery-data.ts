@@ -7,7 +7,7 @@
 // component could render both — but Studio reads OPFS LIVE (never the baked index; unpublished edits
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
-import { foldForSearch, matchesTitle, type XyzTileSource } from "@render/core";
+import { foldForSearch, searchFor, searchIn, type Search, type XyzTileSource } from "@render/core";
 import type { ExhibitMeta, ObjectMeta } from "./store.js";
 
 // PERF: image titles are folded ONCE, at flatten time. matchesTitle re-folds both arguments per call —
@@ -87,27 +87,28 @@ export function coverOf(exhibit: ExhibitMeta): Cover | null {
 
 /** An exhibit's own words have the query: its title, its description or its details (creator, place, date…). A
  *  collection import writes where an exhibit came from into its description, so that is found here too. */
-const inOwnWords = (e: ExhibitMeta, q: string): boolean =>
-  matchesTitle(e.title, q) || matchesTitle(e.summary ?? "", q) || !!e.metadata?.some((m) => matchesTitle(m.value, q));
+const ownWords = (e: ExhibitMeta): string => foldForSearch([e.title, e.summary ?? "", ...(e.metadata ?? []).map((m) => m.value)].join("\n"));
+
+/** The search for all that the library page shows: it forgives a typing mistake only when neither the exhibits nor the images have it. */
+export const searchLibrary = (exhibits: ReadonlyArray<ExhibitMeta>, images: ReadonlyArray<GalleryImage>, query: string): Search =>
+  searchIn(query.trim() ? [...exhibits.map(ownWords), ...images.map((im) => im.searchKey)] : [], query);
 
 /** The exhibits that a search finds, each group in the order it came in: first by their own words, then by the
  *  titles of their media. `mediaHits` has the number of those for each slug (countByExhibit). An empty or
  *  whitespace query returns the input array itself. */
-export function filterExhibits(exhibits: ReadonlyArray<ExhibitMeta>, query: string, mediaHits?: ReadonlyMap<string, number>): ReadonlyArray<ExhibitMeta> {
-  const q = query.trim();
-  if (!q) return exhibits;
-  const own = exhibits.filter((e) => inOwnWords(e, q));
+export function filterExhibits(exhibits: ReadonlyArray<ExhibitMeta>, query: string, mediaHits?: ReadonlyMap<string, number>, search = searchFor(query)): ReadonlyArray<ExhibitMeta> {
+  if (!query.trim()) return exhibits;
+  const own = exhibits.filter((e) => search.finds(ownWords(e)));
   if (!mediaHits) return own;
   const found = new Set(own);
   return [...own, ...exhibits.filter((e) => !found.has(e) && mediaHits.has(e.slug))];
 }
 
 /** Why a search shows this exhibit, when its title does not say it. */
-export function whyFound(e: ExhibitMeta, query: string, mediaHits: ReadonlyMap<string, number>): string | null {
-  const q = query.trim();
-  if (!q || matchesTitle(e.title, q)) return null;
+export function whyFound(e: ExhibitMeta, query: string, mediaHits: ReadonlyMap<string, number>, search = searchFor(query)): string | null {
+  if (!query.trim() || search.finds(foldForSearch(e.title))) return null;
   const n = mediaHits.get(e.slug) ?? 0;
-  return inOwnWords(e, q) ? "found in its details" : `${n} ${n === 1 ? "image" : "images"} found`;
+  return search.finds(ownWords(e)) ? "found in its details" : `${n} ${n === 1 ? "image" : "images"} found`;
 }
 
 export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string, number> {
@@ -117,16 +118,13 @@ export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string,
 }
 
 /** Filter wall tiles by object title (same primitive as the cards + the overview toolbar — ONE definition,
- *  same MATCH semantics as matchesTitle, through core's foldForSearch). PERF: folds the query ONCE here rather
- *  than per-tile (matchesTitle would re-fold both sides on every call); each tile's side of the fold is
- *  already sitting in `searchKey` from flatten time, so this is a plain substring test per tile, not a
+ *  same MATCH semantics as matchesTitle, through core's searchFor). PERF: each tile's side of the fold is
+ *  already sitting in `searchKey` from flatten time, so this is a plain substring test per typed word, not a
  *  normalize+strip+lowercase per tile. Empty / whitespace query still returns the input array unchanged
  *  (identity — no needless re-render), matching filterExhibits and the pre-PERF behavior exactly. */
-export function filterImages(images: ReadonlyArray<GalleryImage>, query: string): ReadonlyArray<GalleryImage> {
-  const trimmed = query.trim();
-  if (!trimmed) return images;
-  const q = foldForSearch(trimmed);
-  return images.filter((im) => im.searchKey.includes(q));
+export function filterImages(images: ReadonlyArray<GalleryImage>, query: string, search = searchFor(query)): ReadonlyArray<GalleryImage> {
+  if (!query.trim()) return images;
+  return images.filter((im) => search.finds(im.searchKey));
 }
 
 const SEARCH_DEBOUNCE_MS = 130;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { hasWall, filterByTitle, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks } from "./gallery-view.js";
+import { hasWall, filterByTitle, searchTitles, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks } from "./gallery-view.js";
 import { createOpenLibrary } from "./published.js";
 import type { ImageIndex } from "@render/core";
 
@@ -150,5 +150,14 @@ describe("coverFallbacks — borrow the first object's thumbnail (V7)", () => {
     expect(coverFallbacks(null).size).toBe(0);
     expect(coverFallbacks(undefined).size).toBe(0);
     expect(coverFallbacks({ images: [] } as ImageIndex).size).toBe(0);
+  });
+});
+
+describe("searchTitles", () => {
+  it("forgives a typing mistake only when neither the exhibits nor the images have the word", () => {
+    const cards = [{ title: "The Rosettes" }], images = [{ title: "Roseta, a street in Lisbon" }];
+    const shown = (all: { title: string }[]) => { const s = searchTitles(all, "roseta"); return [s.close, filterByTitle(cards, "roseta", s).length]; };
+    expect(shown(cards)).toEqual([true, 1]);
+    expect(shown([...cards, ...images])).toEqual([false, 0]);
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 /**
@@ -14,7 +15,7 @@
   import type { ObjectMeta } from "./store.js";
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import Menu from "./Menu.svelte";
-  import { listedRows, noteRows, sizeOf, type NoteRow, type NotesLook } from "./note-rows.js";
+  import { listedRows, noteRows, searchRows, sizeOf, type NoteRow, type NotesLook } from "./note-rows.js";
   import { createNoteActs, type NoteActsDeps } from "./note-acts.js";
   import { applyClick, type SelectionState } from "./overview-selection.js";
   import NoteMark from "@render/svelte/NoteMark.svelte";
@@ -53,7 +54,8 @@
   const SHAPE = 4 / 3;
 
   const rows = $derived(noteRows(notes, objects, canvasIdOf));
-  const listed = $derived(listedRows(rows, look));
+  const search = $derived(searchRows(rows, look.search));
+  const listed = $derived(listedRows(rows, look, search));
   const filtered = $derived(!!(look.search.trim() || look.reading || look.itemId));
   const kinds = $derived(new Map([{ id: "base", name: "General notes" }, ...readings]
     .map((r) => [r.id, { name: r.name, look: readingLook(r.id, readings) }])));
@@ -197,6 +199,7 @@
     {#if listed.length === 0}
       <p class="none">No notes match. <button type="button" class="text-link" data-notes-rest onclick={showAll}>Show all notes</button></p>
     {/if}
+    <div class="close"><CloseMatches search={{ close: search.close && listed.length > 0 }} query={look.search} /></div>
     <ul class="list" class:plain={readings.length === 0} aria-label="Notes of this exhibit" bind:this={list}>
       {#each listed as r (r.id)}
         {@const thumb = thumbFor(r.object)}
@@ -254,6 +257,7 @@
   .pick, .tray :global(.act) { cursor: pointer; padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); white-space: nowrap; }
   .pick { margin-left: auto; }
   .pick.on { background: var(--accent-muted); border-color: var(--accent); }
+  .close { padding: 0 var(--space-6); color: var(--ink-paper-secondary); }
   .none { max-width: 38rem; margin: 0; padding: var(--space-5) var(--space-6); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-canvas-secondary); }
   .none p { margin: 0 0 var(--space-3); }
 
@@ -310,7 +314,7 @@
     .text { font-size: var(--text-note); line-height: 1.3; }
     .item { grid-area: item; display: block; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-canvas-secondary); }
     .kind { grid-area: kind; max-width: 9rem; }
-    .none { padding-inline: var(--space-4); }
+    .none, .close { padding-inline: var(--space-4); }
     .status, .tray { padding-inline: var(--space-4); }
     .count { min-width: 0; }
   }

@@ -26,9 +26,10 @@ import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
 import { createNavigatorDots } from "./navigator-dots.js";
 import { clipShape, isFlat, overlayShapeFor, valueOfShape } from "./overlay-shape.js";
+import { createDrawingGestures } from "./drawing-gestures.js";
 import { createOutlineHandles } from "./outline-handles.js";
 import type { TileSourceDescriptor, AnnotationLike } from "@render/core";
-import type { MountSurface, SelectionId, FrameOverlay, MarkerStyle } from "./surface.js";
+import type { DrawTool, MountSurface, SelectionId, FrameOverlay, MarkerStyle } from "./surface.js";
 
 export interface MountOptions {
   /** Image URL or IIIF source to LOAD into the viewer (classified by resolveTileSource — ADR-0004). */
@@ -245,7 +246,8 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   let styleForFn: ((id: SelectionId) => MarkerStyle | undefined) | undefined;
   let selectedHaloId: SelectionId | null = null;
   // The corners of the open note's outline can be moved and so can all of it (outline-handles.ts).
-  let editable = false, drawing = false;
+  let editable = false, drawing = false, tool: DrawTool = "rectangle";
+  const gestures = createDrawingGestures(viewer, () => annotator.cancelDrawing());
   const handles = createOutlineHandles({
     element: viewer.canvas as HTMLElement,
     toScreen: (x, y) => viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(x, y)),
@@ -333,9 +335,12 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     setDrawingEnabled(enabled: boolean) {
       annotator.setDrawingEnabled(enabled);
       drawing = enabled;
+      gestures.setTool(drawing ? tool : null);
       paintHalo(selectedHaloId);
     },
-    setDrawingTool(tool) {
+    setDrawingTool(next) {
+      tool = next;
+      gestures.setTool(drawing ? tool : null);
       annotator.setDrawingTool(tool);
       // Annotorious defaults a mouse to "click" (corner, then corner), where dragging a box pans the
       // image instead. An outline keeps the default for the device: undefined restores it.
@@ -352,6 +357,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       frameOverlay.clear();
       halo.hide();
       handles.destroy();
+      gestures.destroy();
       navigatorDots.clear();
       selectL.clear();
       createL.clear();

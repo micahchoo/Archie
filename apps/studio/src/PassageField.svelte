@@ -6,6 +6,7 @@
  * @constraint looks like the text it is, not like a field; stores markdown, on `change`, like every other field (typed-text.ts)
  */
   import { onMount } from "svelte";
+  import { markdownOfHtml } from "./pasted-text.js";
   import { linkHref, markdownIn, passageMarkdown, passageNodes } from "./passage-text.js";
 
   let { draft, value, label, placeholder, disabled = false, onchange, onrequestcite }: {
@@ -127,7 +128,7 @@
   }
   function onPaste(e: ClipboardEvent) {
     e.preventDefault();
-    const text = e.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n");
+    const text = markdownOfHtml(e.clipboardData?.getData("text/html") ?? "") || e.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n");
     if (text) insert(text); // an image alone has none, and must not delete what is selected
   }
 

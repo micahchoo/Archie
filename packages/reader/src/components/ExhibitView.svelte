@@ -22,7 +22,7 @@
   import { originOf } from "../lib/focus.js";
 
   // LAZY, not static — see lib/lazy.svelte.ts. These four are the app's whole heavy tail
-  // (OpenSeadragon + pixi in Reader, wavesurfer in MediaPlayer, minisearch in SearchOverlay), and
+  // (OpenSeadragon + pixi in Reader, wavesurfer in MediaPlayer), and
   // every one of them is already behind an `{#if}`. Importing them statically put 302 KB gz of
   // canvas engine on a page that shows a grid of cards. An `{#if}` gates rendering; only a dynamic
   // import() gates the download.

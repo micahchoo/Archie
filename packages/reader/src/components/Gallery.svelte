@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { useReader } from "../reader.svelte.js";
   const reader = useReader();
   const { address, natural, library: { isLiveSlug, publishedAssetUrl } } = reader;
@@ -10,7 +11,7 @@
   // navigation, no page reload. The wall only appears when the image index loaded (older trees: cards only).
   import { onMount, tick } from "svelte";
   import type { ExhibitsJson, ImageIndex } from "@render/core";
-  import { hasWall, filterByTitle, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, type GalleryPlace } from "../gallery-view.js";
+  import { hasWall, filterByTitle, searchTitles, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, type GalleryPlace } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
   import { OPENING_LIBRARY } from "../status-copy.js";
   import Credit from "./Credit.svelte";
@@ -63,8 +64,10 @@
   // the placeholder said so, so typing before noticing searched the wrong corpus and an empty result read as
   // "this library doesn't have it".
   const searching = $derived(searchActive(place.query));
-  const shownCards = $derived(filterByTitle(cards, place.query));
-  const shownImages = $derived(imageIndex ? filterByTitle(imageIndex.images.filter((e) => !hidden.has(e.exhibitSlug)), place.query) : []);
+  const images = $derived(imageIndex?.images.filter((e) => !hidden.has(e.exhibitSlug)) ?? []);
+  const search = $derived(searchTitles([...cards, ...images], place.query));
+  const shownCards = $derived(filterByTitle(cards, place.query, search));
+  const shownImages = $derived(filterByTitle(images, place.query, search));
 
   // Density (Phase 4, reused): a 2-step per-device preference, the same one for the cards, the wall and
   // the objects of an exhibit.
@@ -140,6 +143,7 @@
     <!-- SEARCH MODE (V6): both corpora, both groups, whatever the lens was set to. Counted headings so
          "nothing here" is distinguishable from "nothing anywhere" without switching views to find out. -->
     <div class="results">
+      <CloseMatches {search} query={place.query} />
       <h2 class="group-head">Exhibits ({shownCards.length})</h2>
       {#if shownCards.length === 0}
         <p class="empty">No exhibits match “{place.query}”.</p>

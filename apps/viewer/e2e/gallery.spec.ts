@@ -179,7 +179,7 @@ test.describe("an exhibit of many items", () => {
 
     await search(page).fill("HARBOUR 3");
     await expect(items(page)).toHaveCount(10);
-    await expect(page.getByRole("status")).toHaveText("10 of 60 items");
+    await expect(page.locator(".found")).toHaveText("10 of 60 items");
     // The results start at the first one, clear of the bar that holds the search.
     const bar = (await page.locator(".toolbar").boundingBox())!;
     expect((await items(page).first().boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);

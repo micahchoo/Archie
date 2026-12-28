@@ -3,6 +3,7 @@
   // chooses one to read (object-led reading, strategy §27). Deliberately a PLAIN thumbnail grid, NOT
   // the Phase-3 "overview-as-canvas" invention (a zoomable canvas-of-objects) — that stays gated.
   // Selecting a card opens its Reader.
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { onMount, tick } from "svelte";
   import { useReader } from "../reader.svelte.js";
   import type { AObject, RightsFields } from "@render/core";
@@ -10,7 +11,7 @@
   import ItemName from "./ItemName.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import GridToolbar from "./GridToolbar.svelte";
-  import { foundItems, MANY_ITEMS } from "../exhibit-nav.js";
+  import { foundItems, MANY_ITEMS, searchItems } from "../exhibit-nav.js";
   import { searchActive } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
 
@@ -105,6 +106,7 @@
           {#if many}<span class="found" role="status">{searchActive(query) ? `${shown.length} of ${objects.length} items` : ""}</span>{/if}
         </GridToolbar>
       {/if}
+      {#if many}<CloseMatches search={searchItems(objects, query)} {query} />{/if}
       {#if shown.length === 0}
         <p class="empty">No items match “{query}”.</p>
       {:else}

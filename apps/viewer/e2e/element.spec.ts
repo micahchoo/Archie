@@ -232,7 +232,7 @@ test.describe("size", () => {
       await expect(viewer(page).locator("a.card")).toHaveCount(6);
       await expect.poll(() => cut(page)).toEqual([]);
       const whole = (await box(page)).height;
-      await viewer(page).getByRole("searchbox").or(viewer(page).locator("input").first()).first().fill("World map");
+      await viewer(page).getByRole("searchbox").or(viewer(page).locator("input").first()).first().fill('"World map"'); // in marks, or the World basemap is found too
       await expect.poll(async () => (await box(page)).height).toBeLessThan(whole);
       await set(page, "target", "#/voynich");
       await expect(viewer(page).locator("button.object")).toHaveCount(12);

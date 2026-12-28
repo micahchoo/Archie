@@ -1,6 +1,6 @@
-// Client-side full-text search index over a published exhibit's annotations (Q-3/Q-4).
-// Headless, pure TS (no Svelte) — fully unit-testable. The viewer builds one MiniSearch
-// per loaded exhibit and queries it for the reader's search affordance.
+// Client-side full-text search over a published exhibit's annotations (Q-3/Q-4).
+// Headless, pure TS (no Svelte) — fully unit-testable. The notes are folded once when the finder opens; each key
+// then asks the one search of all fields (render-core text/match.ts).
 //
 // Bodies are authored as markdown and rendered THROUGH snarkdown at display time
 // (render-core `renderMarkdown`). For SEARCH we index the PLAIN PROSE: a hit must match the
@@ -8,9 +8,10 @@
 // render-core's `stripMarkdown` (the one canonical strip — same helper Reader uses for list
 // snippets) so there's one source of truth, not a viewer-local reinvention.
 
-import MiniSearch from "minisearch";
 import {
   commentOfAnnotation,
+  foldForSearch,
+  searchIn,
   tagsOfAnnotation,
   stripMarkdown,
   type W3CAnnotation,
@@ -22,27 +23,16 @@ export type SearchDoc = {
   id: string;
   body: string;
   tags: string[];
+  /** Body and tags, folded. */
+  find: string;
 };
 
-/** Project one annotation into a search document. */
-function toSearchDoc(a: W3CAnnotation): SearchDoc {
-  return {
-    id: a.id,
-    body: stripMarkdown(commentOfAnnotation(a)),
-    tags: tagsOfAnnotation(a),
-  };
-}
-
-/** Build a populated MiniSearch index over the given annotations. Search matches `body`
- *  (stripped prose) and `tags`; results carry `id`, `tags`, and `body`. */
-export function buildSearchIndex(annotations: W3CAnnotation[]): MiniSearch<SearchDoc> {
-  const index = new MiniSearch<SearchDoc>({
-    fields: ["body", "tags"],
-    storeFields: ["id", "tags", "body"],
-    searchOptions: { prefix: true, fuzzy: 0.2 },
+/** One searchable document for each annotation, in their order. */
+export function buildSearchIndex(annotations: W3CAnnotation[]): SearchDoc[] {
+  return annotations.map((a) => {
+    const body = stripMarkdown(commentOfAnnotation(a)), tags = tagsOfAnnotation(a);
+    return { id: a.id, body, tags, find: foldForSearch([body, ...tags.map((t) => `#${t}`)].join(" ")) };
   });
-  index.addAll(annotations.map(toSearchDoc));
-  return index;
 }
 
 /**
@@ -119,27 +109,17 @@ export function locateNotes(
   return out;
 }
 
+/** The search for all notes of the exhibit, whichever tags are on. */
+export const searchNotes = (index: readonly SearchDoc[], query: string) => searchIn(index.map((d) => d.find), query);
+
 /** PURE finder (Q-4): tags OR each other (union of any note carrying ≥1 active tag); a text query
- *  ANDs that union (narrows it to notes also matching the prose/tag search). No active tags + no
+ *  ANDs that union (narrows it to notes also matching the prose/tag search). Notes with the words as they were
+ *  typed come first, and else the order of the exhibit stays. No active tags + no
  *  query ⇒ everything (the open-overlay browse state). Extracted out of the overlay component so the
  *  filter semantics are unit-tested in isolation, never re-derived from the rendered DOM. */
-export function filterResults(
-  index: MiniSearch<SearchDoc>,
-  query: string,
-  activeTags: string[],
-): SearchDoc[] {
-  const q = query.trim();
-  // Tag union: a note is in scope if it carries ANY active tag (OR), with case-insensitive match
-  // (tags are authored free-form). Empty tag set ⇒ no tag constraint (the whole index is in scope).
+export function filterResults(index: readonly SearchDoc[], query: string, activeTags: string[], search = searchNotes(index, query)): SearchDoc[] {
+  // Case-insensitive: tags are authored free-form.
   const tagSet = new Set(activeTags.map((t) => t.toLowerCase()));
-  const inTagScope = (doc: SearchDoc): boolean =>
-    tagSet.size === 0 || doc.tags.some((t) => tagSet.has(t.toLowerCase()));
-
-  if (q === "") {
-    // No query: return the tag union (or everything when no tags either). Drain the index via a
-    // match-all search so we get SearchDocs without holding a separate doc list.
-    return (index.search(MiniSearch.wildcard) as unknown as SearchDoc[]).filter(inTagScope);
-  }
-  // Query present: AND it onto the tag union — search hits intersected with the tag scope.
-  return (index.search(q) as unknown as SearchDoc[]).filter(inTagScope);
+  const found = index.filter((d) => (tagSet.size === 0 || d.tags.some((t) => tagSet.has(t.toLowerCase()))) && search.finds(d.find));
+  return [...found.filter((d) => search.findsPhrase(d.find)), ...found.filter((d) => !search.findsPhrase(d.find))];
 }

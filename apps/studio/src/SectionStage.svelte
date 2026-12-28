@@ -58,6 +58,8 @@
 
   let settingId = $state<string | null>(null);
   const setting = $derived(canWrite && settingId === section.id);
+  let moving = $state(false); // in that mode: a drag moves the picture, and does not draw a box
+  let whole = $state(true); // all of the picture is on the screen
   let canvas = $state<{ viewRegion: () => string | null } | null>(null);
   let av = $state<{ moment: (at?: number) => { start: number; end: number } } | null>(null);
   let root = $state<HTMLElement>();
@@ -73,6 +75,7 @@
     // A close view leaves no room to draw a larger one. But the author who has moved the image is looking at what to show.
     atAll = !moved;
     settingId = section.id;
+    moving = false;
     void focusButton("[data-stop-setting]");
   }
   export function stopSetting(): boolean {
@@ -109,6 +112,7 @@
   const styleOf = $derived((id: string) => (id === VIEW ? HIDDEN : media.styleOf(id)));
   let picture = $state(false);
   let measured = $state(false); // what is on the screen is a known part of the picture
+  let waiting = $state(true); // for the picture: nothing can be drawn on it yet
   let mediaBox = $state<HTMLElement>();
   let frame = $state<{ left: number; top: number; width: number; height: number } | null>(null);
   function onRects(rects: Record<string, { left: number; top: number; right: number; bottom: number } | null>) {
@@ -125,9 +129,10 @@
 <section class="stage" aria-label={`What section ${number} shows`} bind:this={root}>
   <div class="bar" role="group" aria-label="View and item">
     {#if setting}
-      <p class="ask" role="status">{isAv ? "Mark the part that this section plays." : "Drag a box around what this section shows."}</p>
+      <p class="ask" role="status">{isAv ? "Mark the part that this section plays." : waiting ? `Wait for the ${kind}…` : moving ? `Zoom and drag until you see what this section shows.` : `Drag a box around what this section shows, or zoom to it.`}</p>
       {#if !isAv}
-        <button type="button" class="act" disabled={!measured} onclick={() => set(canvas?.viewRegion())}>Use what is on screen</button>
+        <button type="button" class="act" aria-pressed={moving} onclick={() => (moving = !moving)}>Move the {kind}</button>
+        <button type="button" class="act" disabled={!measured} onclick={() => set(canvas?.viewRegion())}>{whole ? `Use the whole ${kind}` : "Use what is on screen"}</button>
       {/if}
       <button type="button" class="act quiet" data-stop-setting onclick={stopSetting}>Cancel</button>
     {:else}
@@ -167,9 +172,9 @@
     {:else}
       {#key media.canvasId}
         {#if CanvasLazy.current}
-          <CanvasLazy.current bind:this={canvas} source={media.source} small={media.small} canvasId={media.canvasId} {annotations} {focus} {styleOf} rectIds={[VIEW]} onmarkerrects={onRects} onpicture={(here) => (picture = here)} onmeasured={(known) => (measured = known)}
+          <CanvasLazy.current bind:this={canvas} source={media.source} small={media.small} canvasId={media.canvasId} {annotations} {focus} {styleOf} rectIds={[VIEW]} onmarkerrects={onRects} onpicture={(here) => (picture = here)} onmeasured={(known) => (measured = known)} onwaiting={(on) => (waiting = on)} onzoom={() => (whole = canvas?.viewRegion() == null)}
             {...item.tileSource ? { tileSource: item.tileSource } : {}} {...media.nativeFetch ? { nativeFetch: media.nativeFetch } : {}}
-            drawing={setting} oncreate={(a) => set((a.target as { selector?: { value?: string } }).selector?.value)} />
+            drawing={setting && !moving} oncreate={(a) => set((a.target as { selector?: { value?: string } }).selector?.value)} />
         {:else}{@render loading(CanvasLazy)}{/if}
       {/key}
       {#if frame && picture && !setting}<div class="view-frame" aria-hidden="true"><div style={`left:${frame.left}px;top:${frame.top}px;width:${frame.width}px;height:${frame.height}px`}></div></div>{/if}
@@ -191,6 +196,7 @@
   .act { flex: none; min-height: 32px; cursor: pointer; padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: border-color 120ms ease; }
   .act:disabled { opacity: 0.5; cursor: default; }
   .act:not(:disabled):hover { border-color: var(--accent-2); }
+  .act[aria-pressed="true"] { color: var(--ink-on-accent); background: var(--accent-2-paper-hover); }
   .act.quiet { padding-inline: var(--space-1); background: none; border-color: transparent; text-decoration: underline; text-underline-offset: 0.2em; }
   .media { position: relative; flex: 1; min-height: 0; }
   .media.setting { outline: 3px solid var(--accent-2); outline-offset: -3px; }

@@ -2,9 +2,10 @@
   // The one panel beside a picture or a recording: the item's name and the way to the next one, its readings, its
   // notes, and then what is written about the item itself. The same order and words as the visitor's page. A note opens
   // in its own row, with fields in the place of its text.
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
-  import { matchesTitle, readingLook, stripMarkdown, type AnnotationRecord, type ClientId, type Reading } from "@render/core";
+  import { foldForSearch, readingLook, searchIn, stripMarkdown, type AnnotationRecord, type ClientId, type Reading } from "@render/core";
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import { tick, type Snippet } from "svelte";
   import type { EditorModel } from "./editor-model.svelte.js";
@@ -63,7 +64,10 @@
   const FILTER_FROM = 8; // fewer notes than this fit on the screen
   let filter = $state("");
   $effect.pre(() => { void vs.canvasId; filter = ""; });
-  const finds = (comment: string, tags: readonly string[]) => matchesTitle([comment, ...tags.map((t) => `#${t}`)].join(" "), filter);
+  const waitingHere = $derived(pending.filter((p) => p.objectId === vs.currentObjectId || !vs.OBJECTS.some((o) => o.id === p.objectId)));
+  const textOf = (comment: string, tags: readonly string[]) => foldForSearch([comment, ...tags.map((t) => `#${t}`)].join(" "));
+  const search = $derived(searchIn(filter.trim() ? [...model.notes.map((r) => textOf(stripMarkdown(commentOf(r)), tagsOf(r))), ...waitingHere.map((p) => textOf(p.comment, p.tags))] : [], filter));
+  const finds = (comment: string, tags: readonly string[]) => search.finds(textOf(comment, tags));
   // The open note stays, or it would close under the author's hands when its new text no longer matches.
   const listed = $derived(model.notes.filter((r) => r.logicalId === vs.editing || r.logicalId === vs.selected || finds(stripMarkdown(commentOf(r)), tagsOf(r))));
   const marks = $derived(new Map(model.dotItems.map((d) => [d.id, d.pin?.text ?? ""])));
@@ -71,7 +75,7 @@
 
   // --- Notes to place: this item's own, then the rest as counts. A note whose item was removed waits everywhere, so
   // that its text is never out of reach. ---
-  const toPlace = $derived(pending.filter((p) => (p.objectId === vs.currentObjectId || !vs.OBJECTS.some((o) => o.id === p.objectId)) && (p.id === placing || finds(p.comment, p.tags))));
+  const toPlace = $derived(waitingHere.filter((p) => p.id === placing || finds(p.comment, p.tags)));
   const elsewhere = $derived(vs.OBJECTS.filter((o) => o.id !== vs.currentObjectId)
     .map((o) => ({ id: o.id, label: o.label, count: pending.filter((p) => p.objectId === o.id).length })).filter((o) => o.count > 0));
   let toPlaceEl = $state<HTMLElement | null>(null);
@@ -142,6 +146,7 @@
   {/if}
 </div>
 
+<CloseMatches search={{ close: search.close && listed.length + toPlace.length > 0 }} query={filter} />
 {#if toPlace.length > 0}
   <details class="fold" open>
     <summary>To place <span class="count">{toPlace.length}</span></summary>

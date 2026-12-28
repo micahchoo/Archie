@@ -61,7 +61,7 @@ test("in a library of hundreds a letter in the search keeps the cards, shows the
   await expect(page.locator("main > ul .title")).toHaveText(["Box 7"]);
   await expect(page.getByRole("button", { name: /^Show all/ })).toHaveCount(0);
 
-  await search(page).fill("harbour 1");
+  await search(page).fill('"harbour 1"'); // without the marks also the first item of each other box
   await page.getByRole("button", { name: /^Show all/ }).click();
   await expect(page.locator(".tile")).toHaveCount(1110); // 1, 10 to 19 and 100 to 199
 });
