@@ -150,8 +150,8 @@ export function recordToAnnotation(record: AnnotationRecord, id: string): Archie
 // a field added to AnnotationRecord fails the build HERE until the working projection decides whether
 // the editing surface carries it (reading/section/emphasis/wholeObject/geo all had to be added by
 // hand before this guard existed — section was the one that nearly slipped, Archie-42f3). ONE
-// definition guards BOTH callers: AnnotationSession.workingAnnotations (over the log heads)
-// and AnnotationUndoManager.workingAnnotations (over the undo-aware overlay).
+// definition guards both callers: AnnotationSession.workingAnnotations, and Studio's undo-wire.ts, which
+// first takes a reading that is gone from the notes.
 const _workingAnnotationCarry = {
   target: "carry", // recordToAnnotation
   modifiedAt: "carry", // recordToAnnotation → `modified`

@@ -30,6 +30,7 @@ import {
   type FsFile,
   type W3CTarget,
 } from "@render/core";
+import { createUndoWire } from "./undo-wire.js";
 import { createExhibitSession, type ExhibitSessionDeps } from "./exhibit-session.svelte.js";
 import { resetSaveQueueForTests, retryFailedSaves, saveStatus, setWriterGate } from "./save-queue.svelte.js";
 import { hasParkedNotes, parkNotes, restoreParkedNotes } from "./parked-notes.js";
@@ -549,6 +550,22 @@ describe("exhibit-session — leaving an exhibit writes only what is not stored 
     await s.open("A", openB);
     expect(await stored()).toHaveLength(3);
     expect(await stored()).toContain(late);
+  });
+
+  it("an Undo made while a save was running counts as not stored, and is stored on leaving", async () => {
+    const { s, log, stored } = await looking();
+    const wire = createUndoWire(() => s.session, () => {});
+    const id = wire.createNote({ target: "https://x.test/canvas/c" });
+    let release!: () => void;
+    log.hold = new Promise<void>((r) => { release = r; });
+    const running = s.save("A");
+    await vi.waitFor(() => expect(log.files).toBeGreaterThan(0));
+    wire.undo();
+    release();
+    await running;
+    expect(s.dirty).toBe(true);
+    await s.open("A", openB);
+    expect((await stored()).filter((r) => r === id)).toHaveLength(2); // the note, and the version that takes it back
   });
 
   it("a save that failed is tried again on leaving", async () => {

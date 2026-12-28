@@ -164,9 +164,7 @@ export class HeadIndex<R extends DagRecord<string>> {
    *
    *  The sort restores FIRST-APPEARANCE order from each group's `order` stamp. Set insertion order
    *  would be wrong: a group that goes plural → resolved → plural again would re-insert at the end,
-   *  behind ids whose logicalId first appeared later. (Not reachable through `append` today — an
-   *  appended record's parent is the current head, so groups stay single-headed, and merges rebuild
-   *  via `from` — but the ordering contract shouldn't rest on that staying true.) */
+   *  behind ids whose logicalId first appeared later. The Undo of a settled conflict does exactly that. */
   conflicts(): R["logicalId"][] {
     if (this.plural.size === 0) return [];
     return [...this.plural].sort((a, b) => (this.groups.get(a)?.order ?? 0) - (this.groups.get(b)?.order ?? 0));
@@ -175,6 +173,11 @@ export class HeadIndex<R extends DagRecord<string>> {
   /** The heads of one logicalId — equivalent to `headsOf(log, logicalId)` (empty when unknown). */
   headsOf(logicalId: R["logicalId"]): R[] {
     return this.groups.get(logicalId)?.heads ?? [];
+  }
+
+  /** Every version of one logicalId, in log order. O(1): it is the index's own array, so do not change it. */
+  versionsOf(logicalId: R["logicalId"]): readonly R[] {
+    return this.groups.get(logicalId)?.versions ?? [];
   }
 
   /** The single head of one logicalId — equivalent to `linearHead(log, logicalId)`, including its

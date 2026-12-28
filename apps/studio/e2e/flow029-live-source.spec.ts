@@ -20,7 +20,13 @@ test("FLOW-029 shows saved Studio work in the same-origin Viewer live source", a
   await expect(comment).toBeVisible();
   await comment.fill(note);
   await comment.blur();
-  await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText(note);
+  await expect(comment).toHaveValue(note); // the open card does not say the text again
+  await page.waitForTimeout(1_000); // texts written in one go are one step for Undo
+  await comment.fill("Taken back again");
+  await comment.blur();
+  await page.waitForTimeout(1_500); // stored
+  await page.getByRole("button", { name: "Undo note change" }).click();
+  await expect(comment).toHaveValue(note);
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
   await page.waitForTimeout(2_000);
@@ -33,4 +39,5 @@ test("FLOW-029 shows saved Studio work in the same-origin Viewer live source", a
   await exhibit.click();
   await viewer.waitForTimeout(2_000);
   await expect(viewer.getByText(note, { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(viewer.getByText("Taken back again")).toHaveCount(0);
 });

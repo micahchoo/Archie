@@ -1,5 +1,9 @@
 # Undo on the annotation spine: freecut's gesture snapshot vs. a RecordsDiff stack
 
+> **No longer how it works (2026-12-28).** The overlay that this page recommends moved the screen and stored nothing, so
+> a reload, a published site and a colleague's copy did not have what the author saw. Undo and Redo now append versions:
+> see `packages/render-core/src/session/undo.ts`. The page stays as the record of the choice between the two patterns.
+
 **Question (Archie-0f72):** freecut's undo is a gesture-scoped snapshot with reference-equality dedup
 and a ring-buffer cap. Archie-69a6 built the other candidate — a tldraw-shaped `RecordsDiff` stack —
 against the real spine. Which pattern fits `AnnotationSession`, what would each cost, and what is it

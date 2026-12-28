@@ -34,9 +34,7 @@ import type { StructureSession } from "./structure-session.svelte.js";
 export interface EditorModelDeps {
   /**
    * The read surface the derivations consume. Structurally satisfied by the raw AnnotationSession,
-   * but App passes the UNDO-AWARE wire view (Archie-9da0): notes()/workingAnnotations() come through
-   * the undo manager's overlay (the surface shows the undone state), while conflicts()/entries stay
-   * log-truth — an overlay never hides a conflict or the structure walk's raw log. Still a THUNK:
+   * but App passes the undo wire, which shows each note in a reading that exists. Still a THUNK:
    * the underlying session is REPLACED on exhibit switch, and the wire swaps its manager with it.
    */
   session: () => Pick<AnnotationSession, "notes" | "workingAnnotations" | "conflicts" | "conflictHeads" | "entries">;

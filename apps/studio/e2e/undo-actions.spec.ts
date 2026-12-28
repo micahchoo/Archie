@@ -28,8 +28,8 @@ async function editComment(page: Page, text: string) {
 }
 
 async function reopenSaved(page: Page) {
-  // Leaving the editor awaits its save. Reopening and reloading then read actual OPFS content,
-  // independent of the temporary undo overlay or a still-mounted form.
+  // Leaving the editor awaits its save. Reopening and reloading then read what is stored, and no form that is
+  // still on the screen.
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await page.locator(`[data-plate-id="${objectId}"]`).click();
   await page.reload();

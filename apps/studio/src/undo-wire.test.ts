@@ -42,10 +42,11 @@ describe("createUndoWire — routing", () => {
     wire.undo(); // the edit block
     expect(notify).toHaveBeenCalledTimes(1);
     expect(wire.notes()[0]!.body).toBeUndefined(); // back to the created state
-    expect(session.entries).toHaveLength(2); // v1 + v2 both still in the log
+    expect(session.notes()).toEqual(wire.notes()); // and stored
+    expect(session.entries).toHaveLength(3); // v1 and v2 are both still in the log
   });
 
-  it("undo/redo pulse notify and move the projection; the log only grows", () => {
+  it("undo and redo pulse notify once and are in the log", () => {
     const session = new AnnotationSession(alice);
     const notify = vi.fn();
     const wire = createUndoWire(() => session, notify);
@@ -54,8 +55,8 @@ describe("createUndoWire — routing", () => {
     notify.mockClear();
     wire.undo();
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(wire.notes()).toHaveLength(0); // hidden on the surface…
-    expect(session.entries).toHaveLength(1); // …still in the log
+    expect(wire.notes()).toHaveLength(0);
+    expect(session.entries.map((r) => r.deleted)).toEqual([false, true]);
 
     wire.redo();
     expect(wire.notes().map((n) => n.logicalId)).toEqual([id]);
@@ -63,7 +64,7 @@ describe("createUndoWire — routing", () => {
 
   it("the wire FOLLOWS the session: a replaced session starts with EMPTY history", () => {
     // The exhibit-session store swaps `sess.session` on every open — the wire must swap its manager
-    // with it, or exhibit A's overlay would bleed onto exhibit B (feasibility rec 3's exact hazard).
+    // with it, or an Undo in exhibit B would take back a change of exhibit A.
     let session = new AnnotationSession(alice);
     const wire = createUndoWire(() => session, () => {});
     wire.createNote({ target: rect });
@@ -265,7 +266,7 @@ describe("removeNotes — the notes of an item that goes", () => {
     expect(session.entries).toHaveLength(3);
   });
 
-  it("removes a note that an undo hides, and the undo still hides it after", () => {
+  it("leaves a note alone that an Undo took away, and Redo brings it back", () => {
     const session = new AnnotationSession(alice);
     const wire = createUndoWire(() => session, vi.fn());
     const id = wire.createNote({ target: rect });
@@ -393,16 +394,63 @@ describe("an act beside the note history", () => {
     expect(stored().reading).toBeUndefined();
   });
 
-  it("a removed reading leaves the log also where an undo covers the note", () => {
+  it("the Undo of a removed reading leaves a note general that an Undo made general before", () => {
     const { wire, x, session, shown, setReadings } = setUp();
     wire.editNote(x, { reading: null });
     wire.editNote(x, { reading: "cipher" });
-    wire.undo(); // general on the screen, cipher in the log
+    wire.undo(); // general
     const cleared = wire.clearReading("cipher");
     setReadings([hoax]);
     expect(session.notes().map((n) => n.reading)).toEqual([undefined, undefined]);
     setReadings([hoax, cipher]);
     cleared.undo();
     expect(shown().reading).toBeUndefined();
+  });
+
+  it("a note keeps its reading over Undo, Redo and Undo while the reading is gone", () => {
+    const { wire, x, stored, setReadings } = setUp();
+    wire.deleteNote(x);
+    const cleared = wire.clearReading("cipher");
+    setReadings([hoax]);
+    wire.undo();
+    expect(stored().reading).toBeUndefined();
+    wire.redo();
+    wire.undo();
+    setReadings([hoax, cipher]);
+    cleared.undo();
+    expect(stored().reading).toBe("cipher");
+  });
+
+  it("many acts: what is stored is what is shown, and no note is stored in a reading that is gone", () => {
+    let seed = 1; // a fixed row of numbers: a failure comes again
+    const below = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+    for (let round = 0; round < 300; round++) {
+      const { wire, x, y, session, addTag, setReadings } = setUp();
+      let readings = [cipher, hoax], removed: { reading: typeof cipher; undo(): void } | null = null;
+      const beside: (() => void)[] = [], done: string[] = [];
+      for (let step = 0; step < 14; step++) {
+        const id = below(2) ? x : y, isThere = wire.notes().some((n) => n.logicalId === id), act = below(10);
+        done.push(`${act}${id === x ? "x" : "y"}`);
+        if (act === 0 && isThere) wire.deleteNote(id);
+        else if (act === 1 && isThere) wire.editNote(id, { reading: [null, ...readings.map((r) => r.id)][below(readings.length + 1)]! });
+        else if (act === 2 && isThere) wire.editNote(id, { body: [comment(`text ${step}`)] });
+        else if (act === 3) beside.push(addTag().undo);
+        else if (act === 4) beside.push(wire.removeNotes([id]));
+        else if (act === 5) beside.splice(below(beside.length || 1), 1)[0]?.();
+        else if (act === 6 && !removed) {
+          const reading = readings[below(2)]!;
+          removed = { reading, undo: wire.clearReading(reading.id).undo };
+          setReadings(readings = readings.filter((r) => r !== reading));
+        } else if (act === 7 && removed) {
+          setReadings(readings = [...readings, removed.reading]);
+          removed.undo();
+          removed = null;
+        } else if (act === 8) wire.redo();
+        else wire.undo();
+        const stored = new AnnotationSession(alice, JSON.parse(JSON.stringify(session.entries))).notes();
+        expect(stored, `round ${round}: ${done}`).toEqual(wire.notes());
+        expect(stored.filter((n) => n.reading && !readings.some((r) => r.id === n.reading)), `round ${round}: ${done}`).toEqual([]);
+      }
+    }
   });
 });

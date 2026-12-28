@@ -93,7 +93,8 @@ describe("a link to a note that is still there", () => {
   it("comes back when a deleted note is restored", async () => {
     const s = new AnnotationSession(alice, first.log);
     s.deleteNote(id);
-    s.editNote(id, { body: { type: "TextualBody", value: "back again" } }, first.record);
+    s.restoreNote(id, first.record);
+    s.editNote(id, { body: { type: "TextualBody", value: "back again" } });
     await expectLive(s.entries);
   });
   it("stays while one side of an unresolved merge keeps the note", () => {
