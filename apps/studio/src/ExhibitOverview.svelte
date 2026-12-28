@@ -80,6 +80,7 @@
     onbulkdelete,
     bulkWarning,
     undoNote,
+    review,
     banner,
     onbulkrights,
     onbulkdetails,
@@ -141,6 +142,8 @@
     bulkWarning: string | null;
     /** What was just removed, moved or changed, with its Undo. */
     undoNote?: Snippet | undefined;
+    /** Notes and sections that were changed in two places wait for a choice. */
+    review?: { line: string; onopen: () => void } | undefined;
     /** The example's "Keep a copy". */
     banner?: Snippet | undefined;
     /** Give every selected item the same license or credit. */
@@ -540,6 +543,7 @@
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
   <ExhibitHeader page="items" {slug} {title} itemCount={objects.length} {noteCount} sectionCount={sections.length} {onback} {safety} {actions} />
   {@render banner?.()}
+  {#if review}<div class="to-review" role="status"><span>{review.line}</span> <button type="button" class="btn btn-ghost" onclick={review.onopen}>Review</button></div>{/if}
 
   {#if objects.length === 0}
     {@render importing()}
@@ -723,6 +727,7 @@
   .above-media { margin: calc(-1 * var(--space-2)) 0 var(--space-3); overflow-wrap: anywhere; }
   .below-media { justify-content: space-between; margin-top: var(--space-8); }
   .above-media p, .below-media p { margin: 0; }
+  .to-review { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--edge); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
   .no-media { flex: 1; display: grid; place-items: center; padding: var(--space-6); }
   .no-media-frame { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); max-width: 30rem; box-sizing: border-box; padding: var(--space-10) var(--space-8); text-align: center; border: 1.5px dashed var(--border-canvas-emphasis); border-radius: var(--radius-lg); }
   .no-media h2 { margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-weight: 400; font-size: 1.75rem; line-height: 1.1; }
