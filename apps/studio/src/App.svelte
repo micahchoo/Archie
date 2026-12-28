@@ -2682,20 +2682,22 @@
           {:else if vs.creating}
             <span class="ss-msg">Draw {vs.creating === "rectangle" ? "a box" : "an outline"} on the {isMapCurrent ? "map" : "image"} for {redrawn ? `“${redrawnName}”` : "your new note"}.</span>
             <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
-          {/if}
-          {@render exhibitUndo()}
-          {#if ingestActivity?.kind === "running"}
-            <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
-          {:else if ingestActivity?.kind === "done"}
-            <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />
-          {/if}
-          {#if model.noteConflicts.length > 0}
-            <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c): "am I done? what happened?"
-                 lives HERE now, not inside MergeReview — Review opens the scrimmed card-by-card surface. -->
-            <span class="ss-merge">
-              <span class="ss-msg">{model.noteConflicts.length} {model.noteConflicts.length === 1 ? "note needs" : "notes need"} a look.</span>
-              <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
-            </span>
+          {:else}
+            <!-- Only when nothing is being drawn: a second row would take room from the image, and move it when the drawing ends. -->
+            {@render exhibitUndo()}
+            {#if ingestActivity?.kind === "running"}
+              <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
+            {:else if ingestActivity?.kind === "done"}
+              <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />
+            {/if}
+            {#if model.noteConflicts.length > 0}
+              <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c): "am I done? what happened?"
+                   lives HERE now, not inside MergeReview — Review opens the scrimmed card-by-card surface. -->
+              <span class="ss-merge">
+                <span class="ss-msg">{model.noteConflicts.length} {model.noteConflicts.length === 1 ? "note needs" : "notes need"} a look.</span>
+                <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
+              </span>
+            {/if}
           {/if}
         </div>
       {/if}
