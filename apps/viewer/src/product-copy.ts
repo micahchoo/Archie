@@ -18,11 +18,12 @@
 // index math stays in `exhibit-nav.ts` (`positionLabel`) — this module is its voice, not a second copy.
 import { positionLabel } from "./exhibit-nav.js";
 
-/** What a stepper steps, in the word a reader sees: items in the top bar, sections in a narrative. */
-export type NavUnit = "item" | "section";
+/** What a stepper steps, in the word a reader sees: items in the top bar, or only the ones that a search
+ *  found, and sections in a narrative. */
+export type NavUnit = "item" | "result" | "section";
 
 /** Title-case noun for a unit, as it leads a position label ("Item 2 of 12"). */
-const NOUN_CAP: Record<NavUnit, string> = { item: "Item", section: "Section" };
+const NOUN_CAP: Record<NavUnit, string> = { item: "Item", result: "Result", section: "Section" };
 
 /** The stepper's VISIBLE position — "Item 2 of 12", "Section 3 of 6". Speaks the noun on purpose:
  *  a bare "2 / 12" beside a filmstrip, a breadcrumb and a spine tells the reader a number and leaves
@@ -31,9 +32,11 @@ export function navPosition(index: number, total: number, unit: NavUnit): string
   return positionLabel(index, total, NOUN_CAP[unit]);
 }
 
+const REGION: Record<NavUnit, string> = { item: "Items in this exhibit", result: "Items that your search found", section: "Sections in this narrative" };
+
 /** The nav landmark's accessible name — "Items in this exhibit" / "Sections in this narrative". */
 export function navRegionName(unit: NavUnit): string {
-  return unit === "item" ? "Items in this exhibit" : "Sections in this narrative";
+  return REGION[unit];
 }
 
 /** Prev/next button name. `label` = the destination's own title; absent ⇒ this end is the end, and the

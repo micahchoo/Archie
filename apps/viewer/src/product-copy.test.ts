@@ -9,6 +9,7 @@ describe("navPosition — the stepper speaks its noun (V65)", () => {
     // The measured defect: `‹ Prev  2 / 12  Next ›` on screen, "Object 2 of 12" announced. A reader
     // looking at a filmstrip, a breadcrumb, a spine and this control got a number with no noun.
     expect(navPosition(1, 12, "item")).toBe("Item 2 of 12");
+    expect(navPosition(2, 34, "result")).toBe("Result 3 of 34");
     expect(navPosition(2, 6, "section")).toBe("Section 3 of 6");
   });
 });
