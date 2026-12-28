@@ -12,12 +12,14 @@ import { noteGroups, opensTogether } from "../note-list.js";
 import { createNoteSurface } from "../note-surface.svelte.js";
 import { sessionFor } from "./session-for.js";
 import SearchOverlay from "./SearchOverlay.svelte";
+import { flushSync } from "svelte";
 import { all, click, failToLoad, hide, one, show, type } from "./mounted.js";
 
 const live = vi.hoisted(() => new Set<string>());
+const answers = vi.hoisted(() => ({ words: [] as unknown[], asked: 0 }));
 vi.mock("../published.js", async (actual) => {
   const real = await actual<typeof import("../published.js")>();
-  return { ...real, createOpenLibrary: () => ({ ...real.createOpenLibrary(), isLiveSlug: (slug: string) => live.has(slug) }) };
+  return { ...real, createOpenLibrary: () => ({ ...real.createOpenLibrary(), isLiveSlug: (slug: string) => live.has(slug), loadWords: async () => { answers.asked++; return answers.words.shift() ?? { state: "whole", items: [] }; } }) };
 });
 vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
 
@@ -101,16 +103,49 @@ describe("a search in the gallery", () => {
   };
 
   it("names only the groups that have something", () => {
-    expect(open("scan")).toEqual(["Images (1)"]);
+    expect(open("scan")).toEqual(["Items (1)"]);
     expect(document.querySelector(".empty")).toBeNull();
   });
   it("and the other way round", () => {
     expect(open("botanical")).toEqual(["Exhibits (1)"]);
     expect(document.querySelector(".empty")).toBeNull();
   });
-  it("says once that nothing was found", () => {
+  const whole = { state: "whole", items: [{ exhibitSlug: "alpha", objectId: "o1", words: "scan_1000\nA quay", notes: [{ id: "n1", text: "A zeppelin over the bay" }] }] };
+  const arrive = async () => { await new Promise((done) => setTimeout(done)); flushSync(); };
+  const said = () => [...all(".looking"), ...all(".empty"), ...all("[role=alert] p")].map((p) => p.textContent).filter(Boolean);
+
+  it("shows titles at once, then the notes, and does not say before that nothing was found", async () => {
+    Object.assign(answers, { words: [whole], asked: 0 });
     expect(open("zeppelin")).toEqual([]);
-    expect(all(".empty").map((p) => p.textContent)).toEqual(["Nothing in this library matches “zeppelin”."]);
+    expect(said()).toEqual(["Looking in the notes…"]);
+    type("input.search", "scan");
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Items (1)"]);
+    type("input.search", "zeppelin");
+    await arrive();
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Notes (1)"]);
+    expect(one("a.found-note").getAttribute("href")).toBe("#/alpha/a/n1");
+    expect(one("a.found-note .words").textContent!.replace(/\s+/g, " ").trim()).toBe("A zeppelin over the bay scan_1000 · Botanical Maps");
+    expect(said()).toEqual([]);
+    type("input.search", "xylophone");
+    expect(said()).toEqual(["Nothing in this library matches “xylophone”."]);
+    expect(answers.asked).toBe(1);
+  });
+  it("says that the notes did not come, never that nothing was found, and can try again", async () => {
+    answers.words = [{ state: "failed", items: [] }, whole];
+    open("zeppelin");
+    await arrive();
+    expect(said()).toEqual(["The notes and the details of the items couldn’t be loaded, so they are not searched."]);
+    expect(all(".switch button").at(-1)!.textContent).toBe("Notes –"); // not 0
+    click("[role=alert] button");
+    expect(said()).toEqual(["Looking in the notes…"]);
+    await arrive();
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Notes (1)"]);
+  });
+  it("says of an older site that only its titles were searched", async () => {
+    answers.words = [{ state: "absent", items: [] }];
+    open("zeppelin");
+    await arrive();
+    expect(said()).toEqual(["No title in this library has “zeppelin”. Its notes can’t be searched from here."]);
   });
 });
 

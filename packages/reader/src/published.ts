@@ -15,9 +15,11 @@ import {
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
   assetUrlAgainst, mapObjectAssets, mimeFromName, canvasIdFor, placeInLibrary,
+  asSearchFile, SEARCH_FILE, type SearchFile,
   type ArchieMarker, type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { mergeImageIndex } from "./gallery-view.js";
+import type { LibraryWords } from "./library-search.js";
 
 /** Copies that Archie made before 2026-12-29 lead to this address from every link in their texts, wherever the copy is.
  *  Not from archie.config.json: that says where Archie is now, and those copies keep the old address when it moves. */
@@ -552,6 +554,24 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     }
   }
 
+  /** The words of all items and notes (ADR-0030). Only for a search: a large library has about 1 MB of them. */
+  async function loadWords(): Promise<LibraryWords> {
+    const read = async (from: JsonSource): Promise<LibraryWords> => {
+      try {
+        // A file of another shape is a person's own that was there first, so it says nothing about this library.
+        const file = asSearchFile(await from.getOptional<SearchFile>(SEARCH_FILE));
+        return file ? { items: file.items, state: "whole" } : { items: [], state: "absent" };
+      } catch {
+        return { items: [], state: "failed" };
+      }
+    };
+    if (portableFs) return read(fsJsonSource(portableFs));
+    const hosted: LibraryWords = PUBLISHED ? await read(hostedSource()) : { items: [], state: "absent" };
+    if (!liveFs) return hosted;
+    const slugs = liveSlugs, live = await read(fsJsonSource(liveFs));
+    return { items: [...live.items, ...hosted.items.filter((i) => !slugs.has(i.exhibitSlug))], state: hosted.state === "failed" ? "failed" : live.state };
+  }
+
   // Hosted exhibits come from an IMMUTABLE published tree (it changes only on republish → a full page
   // reload), so a slug's read is cacheable for the session: revisiting an exhibit from the Gallery is
   // then instant instead of re-fetching + re-parsing the (now annotation-laden) manifest. Holds JSON
@@ -707,7 +727,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     /** `#/{slug}…` for a link in a text that leads to a place in this library, else null. `viewer`: the page of this reader. */
     placeOf: (href: string, slugs: ReadonlySet<string>, viewer?: string): string | null =>
       placeInLibrary(href, slugs, [OLD_COPIES_VIEWER, PUBLISHED, ...(home ? [home.base] : []), ...publishedAt, ...(viewer ? [viewer] : [])]),
-    loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, openLibraryFs,
+    loadGallery, loadImageIndex, loadWords, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, openLibraryFs,
     closePortableLibrary, isPortable, initLiveSource, isLiveSlug, openExhibitWasReplaced, publishedAssetUrl,
     /** The reader leaves the page: give back every picture URL. */
     /** Stop what is on its way. The next request starts anew. */

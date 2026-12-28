@@ -62,6 +62,37 @@ describe("a reader in someone else's page", () => {
   });
 });
 
+describe("the words of a library", () => {
+  const own: Library = { ...library, exhibits: [{ ...library.exhibits[0]!, title: "Own" }] };
+  const other: Library = { ...library, exhibits: [...library.exhibits, { ...library.exhibits[0]!, id: asExhibitId("e2"), slug: "maps" }] };
+  const treeOf = async (lib: Library) => { const fs = new MemoryFilesystem(); await publishLibrary(fs, lib, () => [], { baseUrl: BASE }); return fs; };
+  const serve = (fs: MemoryFilesystem, search?: () => Response) => vi.stubGlobal("fetch", async (url: string) => {
+    if (search && url.includes("search.json")) return search();
+    const file = await tryResolveFile(fs, url.replace(/^\/published\//, "").replace(/\?.*/, "").split("/"));
+    return file ? new Response(await file.readable()) : new Response(null, { status: 404 });
+  });
+  const slugs = async (reader: ReturnType<typeof createOpenLibrary>) => { const { items, state } = await reader.loadWords(); return [state, ...items.map((i) => i.exhibitSlug)]; };
+
+  it("come from the site, from a zip, or from this browser before the site", async () => {
+    serve(await treeOf(other));
+    const reader = createOpenLibrary({ ...HOME, readLiveTree: async () => ({ fs: await treeOf(own), slugs: new Set([SLUG]), store: "s" }) as never });
+    expect(await slugs(reader)).toEqual(["whole", SLUG, "maps"]);
+    await reader.initLiveSource();
+    expect(await slugs(reader)).toEqual(["whole", SLUG, "maps"]);
+    await reader.openLibraryFromFile(await zipFile());
+    expect((await reader.loadWords()).items).toMatchObject([{ exhibitSlug: SLUG, words: "folio 1", notes: [{ text: "a head note" }] }]);
+  });
+  it.each([
+    ["an older site has none", () => new Response(null, { status: 404 }), "absent"],
+    ["a person's own file", () => Response.json({ items: [{ name: "x" }] }), "absent"],
+    ["a server that is down", () => new Response(null, { status: 503 }), "failed"],
+    ["half a file", () => new Response('{"items":[{"ex'), "failed"],
+  ])("%s", async (_, search, state) => {
+    serve(await treeOf(other), search);
+    expect(await slugs(createOpenLibrary(HOME))).toEqual([state]);
+  });
+});
+
 describe("when a library was published", () => {
   const siteFrom = async (publishedAt?: string) => {
     const fs = new MemoryFilesystem();

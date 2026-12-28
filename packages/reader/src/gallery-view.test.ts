@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { hasWall, filterByTitle, searchTitles, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, hallOrder } from "./gallery-view.js";
+import { hasWall, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, hallOrder } from "./gallery-view.js";
 import { createOpenLibrary } from "./published.js";
 import type { ImageIndex } from "@render/core";
 
@@ -18,21 +18,6 @@ describe("gallery-view — hasWall (ADR-0023 degradation)", () => {
     expect(hasWall(undefined)).toBe(false);
     expect(hasWall({ images: [] } as ImageIndex)).toBe(false);
     expect(hasWall(idx)).toBe(true);
-  });
-});
-
-describe("gallery-view — title filtering (shared matchesTitle)", () => {
-  const cards = [{ title: "Coastal Survey", slug: "a" }, { title: "Archive Scans", slug: "b" }];
-  it("filters exhibit cards by title, case-insensitively; empty query keeps all", () => {
-    expect(filterByTitle(cards, "coastal").map((c) => c.slug)).toEqual(["a"]);
-    expect(filterByTitle(cards, "SCAN").map((c) => c.slug)).toEqual(["b"]);
-    expect(filterByTitle(cards, "")).toHaveLength(2);
-  });
-  it("filters image entries by title, ignoring diacritics; empty query keeps all", () => {
-    expect(filterByTitle(idx.images, "cafe").map((e) => e.objectId)).toEqual(["o2"]); // "cafe" ~ "Café"
-    expect(filterByTitle(idx.images, "coastal").map((e) => e.objectId)).toEqual(["o1"]);
-    expect(filterByTitle(idx.images, "  ")).toHaveLength(2);
-    expect(filterByTitle(idx.images, "zzz")).toHaveLength(0);
   });
 });
 
@@ -150,15 +135,6 @@ describe("coverFallbacks — borrow the first object's thumbnail (V7)", () => {
     expect(coverFallbacks(null).size).toBe(0);
     expect(coverFallbacks(undefined).size).toBe(0);
     expect(coverFallbacks({ images: [] } as ImageIndex).size).toBe(0);
-  });
-});
-
-describe("searchTitles", () => {
-  it("forgives a typing mistake only when neither the exhibits nor the images have the word", () => {
-    const cards = [{ title: "The Rosettes" }], images = [{ title: "Roseta, a street in Lisbon" }];
-    const shown = (all: { title: string }[]) => { const s = searchTitles(all, "roseta"); return [s.close, filterByTitle(cards, "roseta", s).length]; };
-    expect(shown(cards)).toEqual([true, 1]);
-    expect(shown([...cards, ...images])).toEqual([false, 0]);
   });
 });
 

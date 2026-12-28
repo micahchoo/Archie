@@ -39,26 +39,71 @@ test.describe("the gallery", () => {
     ), { message: `${local} did not decode` }).toBe(true);
   });
 
-  test("search reaches images as well as exhibits (V6)", async ({ page }) => {
+  test("search reaches items as well as exhibits (V6)", async ({ page }) => {
     // Before the fix the lens was an either/or toggle, so a title search could not see images at all.
     // Searching shows BOTH groups, each with its own count, and hides the lens while it does.
     await page.locator("input.search").fill("ros");
     const heads = page.locator("h2.group-head");
-    await expect(heads).toHaveCount(2);
     await expect(heads.nth(0)).toHaveText(/^Exhibits \(\d+\)$/);
-    await expect(heads.nth(1)).toHaveText(/^Images \(\d+\)$/);
+    await expect(heads.nth(1)).toHaveText(/^Items \(\d+\)$/);
 
     // A term in the seed that matches on both sides, so this fails if either half stops being searched.
     await expect(heads.nth(0)).not.toHaveText("Exhibits (0)");
-    await expect(heads.nth(1)).not.toHaveText("Images (0)");
+    await expect(heads.nth(1)).not.toHaveText("Items (0)");
   });
 
-  test("a search that finds only images starts with them", async ({ page }) => {
+  test("a search that finds only items starts with them", async ({ page }) => {
     await page.locator("input.search").fill("f67r");
-    await expect(page.locator("h2.group-head")).toHaveText([/^Images \(\d+\)$/]);
+    await expect(page.locator("h2.group-head").first()).toHaveText(/^Items \(\d+\)$/);
     await expect(page.locator(".results .empty")).toHaveCount(0);
     await page.locator("input.search").fill("zeppelin");
     await expect(page.locator(".results")).toHaveText("Nothing in this library matches “zeppelin”.");
+  });
+});
+
+test.describe("the search of the whole library", () => {
+  const search = (page: Page) => page.getByRole("searchbox", { name: "Search exhibits, items and notes" });
+  const SEARCH = /\/search\.json/;
+  test.beforeEach(({ page }) => goOffline(page));
+
+  test("a word of a note finds it and opens it, and Back returns to the row", async ({ page }) => {
+    const asked: string[] = [];
+    page.on("request", (r) => { if (SEARCH.test(r.url())) asked.push(r.url()); });
+    const { items } = await (await page.request.get("./published/search.json")).json() as { items: { exhibitSlug: string; notes?: { id: string; text: string }[] }[] };
+    const slug = "screenshots", note = items.find((i) => i.exhibitSlug === slug && i.notes)!.notes![0]!;
+    await page.goto("./");
+    await expect(page.locator("a.card").first()).toBeVisible();
+    expect(asked).toEqual([]);
+    const words = `"${note.text.split(" ").slice(0, 6).join(" ")}"`;
+    await search(page).fill(words);
+    const row = page.locator("a.found-note").first();
+    await expect(row).toContainText(note.text.split(" ")[1]!);
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`#/${slug}/a/${note.id}`));
+    await expect(page.locator(".note-body").filter({ hasText: note.text.split(" ").slice(0, 4).join(" ") }).first()).toBeVisible();
+    await page.goBack();
+    await expect(search(page)).toHaveValue(words);
+    await expect(row).toBeFocused();
+    expect(asked).toHaveLength(1);
+  });
+
+  test("titles come at once, and a file that does not come is said and asked for again", async ({ page }) => {
+    let answer: (() => void) | undefined;
+    await page.route(SEARCH, async (route) => { await new Promise<void>((go) => { answer = go; }); await route.fulfill({ status: 503 }); });
+    await page.goto("./");
+    await search(page).fill("f67r");
+    await expect(page.locator("a.tile").first()).toBeVisible();
+    await expect(page.getByText("Looking in the notes…")).toBeVisible();
+    await search(page).fill("zeppelin");
+    await expect.poll(() => answer !== undefined).toBe(true);
+    answer!();
+    const failed = page.locator(".results").getByRole("alert");
+    await expect(failed).toContainText("couldn’t be loaded");
+    await expect(page.locator(".results .empty")).toHaveCount(0);
+    await page.unroute(SEARCH);
+    await failed.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator(".results .empty")).toHaveText("Nothing in this library matches “zeppelin”.");
+    await expect(failed).toHaveCount(0);
   });
 });
 

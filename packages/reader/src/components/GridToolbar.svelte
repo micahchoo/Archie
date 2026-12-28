@@ -35,6 +35,12 @@
     const hidden = first.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - gap;
     if (hidden < 0) scroller?.scrollBy(0, hidden);
   }
+  /** To a heading further down. Not `scrollIntoView`, which also scrolls a page that shows the Viewer in a frame. */
+  export function goTo(head: HTMLElement) {
+    const under = getComputedStyle(bar).position === "sticky" ? bar.offsetHeight + parseFloat(getComputedStyle(bar).marginBottom) : 0;
+    if (scroller) scroller.scrollTop += head.getBoundingClientRect().top - scroller.getBoundingClientRect().top - under;
+    head.focus({ preventScroll: true });
+  }
 </script>
 
 <!-- Search is at the far end, or on a phone in the first row, so that the controls that leave during a search do not move it. -->
@@ -83,7 +89,7 @@
     height: 40px; padding: 0; white-space: nowrap; cursor: pointer; background: none; border: 0; border-block: 2px solid transparent;
     font-family: var(--font-heading); font-size: var(--text-note); word-spacing: 0.08em; color: var(--ink-canvas-secondary);
   }
-  .toolbar :global(.switch button:is(:hover, .on)) { color: var(--ink-paper-primary); }
+  .toolbar :global(.switch button:is(:hover, .on):enabled) { color: var(--ink-paper-primary); }
   .toolbar :global(.switch button.on) { border-bottom-color: var(--accent); }
   /* On a touch screen a control is 44 px high (atmosphere.css). The menu is there first, so it makes the row as high as the tabs do. */
   .density { display: inline-flex; align-items: center; min-height: 40px; }

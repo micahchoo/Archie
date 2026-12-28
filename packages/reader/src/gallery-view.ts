@@ -1,9 +1,7 @@
 // Library Gallery view logic (SCALE-GALLERY Phase 3.3 / spike-0004 §2, §4). Pure, headless — the
-// component (Gallery.svelte) owns chrome; this owns "which views exist" and "what a search shows".
-// One search box filters BOTH corpora by TITLE via the shared search of @render/core (case- and
-// diacritic-insensitive), so exhibit-card and image-wall search behave identically.
+// component (Gallery.svelte) owns chrome; this owns "which views exist". What a search shows is in library-search.ts.
 
-import { foldForSearch, searchFor, searchIn, type ImageIndex, type Search } from "@render/core";
+import type { ImageIndex } from "@render/core";
 
 /** The Gallery's two views: exhibit cards (always) and the all-images wall (only when an index loaded). */
 export type GalleryView = "exhibits" | "wall";
@@ -17,13 +15,15 @@ export interface GalleryPlace {
   query: string;
   summaryExpanded: boolean;
   scrollTop: number;
+  /** The search whose items, or whose notes, are all asked for. */
+  all: { items: string; notes: string };
   /** The address of the last card or image that the visitor opened: the one to focus on return. */
   opened: string | null;
 }
 
 /** The place of a visitor who has just arrived in a library. */
 export function galleryStart(): GalleryPlace {
-  return { view: "exhibits", query: "", summaryExpanded: false, scrollTop: 0, opened: null };
+  return { view: "exhibits", query: "", summaryExpanded: false, scrollTop: 0, all: { items: "", notes: "" }, opened: null };
 }
 
 /** The wall is offered ONLY when a non-empty image index loaded (ADR-0023 degradation: a missing/empty
@@ -31,13 +31,6 @@ export function galleryStart(): GalleryPlace {
 export function hasWall(index: ImageIndex | null | undefined): boolean {
   return !!index && index.images.length > 0;
 }
-
-/** Entries filtered by title (empty/whitespace query → all). */
-export function filterByTitle<T extends { title: string }>(entries: readonly T[], query: string, search = searchFor(query)): T[] {
-  return entries.filter((e) => search.finds(foldForSearch(e.title)));
-}
-/** The search for all that the gallery shows: it forgives a typing mistake only when neither the exhibits nor the images have it. */
-export const searchTitles = (entries: readonly { title: string }[], query: string): Search => searchIn(entries.map((e) => foldForSearch(e.title)), query);
 
 /**
  * The LISTED enumeration (Archie-77b2): the public hall shows only cards the producer did NOT mark
