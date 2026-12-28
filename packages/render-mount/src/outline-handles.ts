@@ -19,7 +19,7 @@ import { selectorOf, type AnnotationLike, type Point } from "@render/core";
 /** The size of what can be taken, in px. WCAG 2.5.8 asks for 24. */
 export const HANDLE = 28;
 const GRIP = 14; // px across the line of the outline, where the mouse takes it
-const SLACK = 3; // px: a press on the line that moves less is no move
+const SLACK = 3; // px: a press that moves less is a slip of the hand, and no move
 const STEP = 4; // px on screen for one press of an arrow key
 
 export interface OutlineHandlesView extends Pick<OverlayView, "element" | "toScreen" | "onChange"> {
@@ -145,7 +145,7 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
       e.stopPropagation(); // else the picture moves too
       b.setPointerCapture(e.pointerId);
       const box = view.element.getBoundingClientRect(), p = placeOf(shape!, part), at = view.toScreen(p.x, p.y);
-      held = { part, dx: at.x - (e.clientX - box.left), dy: at.y - (e.clientY - box.top), from: { x: e.clientX, y: e.clientY }, moves: part !== "all" }; // the corner does not jump to the pointer
+      held = { part, dx: at.x - (e.clientX - box.left), dy: at.y - (e.clientY - box.top), from: { x: e.clientX, y: e.clientY }, moves: false }; // the corner does not jump to the pointer
     });
     b.addEventListener("pointermove", (event) => {
       const e = event as PointerEvent;
@@ -159,7 +159,7 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
     b.addEventListener("pointercancel", () => { if (held?.part === part) { held = null; draw(stored!); } });
     b.addEventListener("keydown", (event) => {
       const e = event as KeyboardEvent;
-      if (e.key === "Escape" && (held || shape !== stored)) { e.preventDefault(); e.stopPropagation(); held = null; draw(stored!); return; }
+      if (e.key === "Escape" && shape !== stored) { e.preventDefault(); e.stopPropagation(); draw(stored!); return; }
       if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); e.stopPropagation(); return; } // they delete the note elsewhere
       const dx = e.key === "ArrowLeft" ? -STEP : e.key === "ArrowRight" ? STEP : 0, dy = e.key === "ArrowUp" ? -STEP : e.key === "ArrowDown" ? STEP : 0;
       if (!(dx || dy) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -176,6 +176,16 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
     b.addEventListener("blur", () => { if (!held) commit(); });
     return b;
   };
+
+  // A drag leaves the focus in the text, so its Escape goes there, and would close the note.
+  const onEscape = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape" || !held) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    held = null;
+    draw(stored!);
+  };
+  window.addEventListener("keydown", onEscape, true);
 
   const outline = (): SVGSVGElement => {
     const svg = document.createElementNS(NS, "svg") as SVGSVGElement;
@@ -229,6 +239,7 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
     destroy() {
       held = null;
       commit();
+      window.removeEventListener("keydown", onEscape, true);
       layer.remove();
     },
   };

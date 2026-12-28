@@ -29,6 +29,9 @@ export function createTypedText(page: EventTarget, drafts?: DraftDeps): TypedTex
   // browser, or from an editable element that a browser blurs as it takes it off the page. The owner has the
   // text, or is gone.
   const settled = new WeakSet<EventTarget>();
+  // Gave its text in this visit. The browser compares with the text at the start of the visit, so an author who then
+  // types it back to that text gets no `change`, and the owner would keep the words that were deleted.
+  const given = new WeakSet<EventTarget>();
   // Captured, so that this is known before the field's own handler runs, which may move the cursor itself.
   page.addEventListener("input", (e) => {
     field = e.target; settled.delete(e.target!);
@@ -38,14 +41,18 @@ export function createTypedText(page: EventTarget, drafts?: DraftDeps): TypedTex
   for (const type of ["change", "focusout"]) page.addEventListener(type, () => { if (drafts && !kept) typing.words = null; }, true);
   page.addEventListener("change", (e) => {
     if (settled.has(e.target!)) e.stopImmediatePropagation();
-    else { field = null; kept?.left(e.target!); }
+    else { field = null; given.delete(e.target!); kept?.left(e.target!); }
+  }, true);
+  page.addEventListener("focusout", (e) => { // after the browser's own `change`, if there is one
+    if (field === e.target && given.has(e.target!)) take(true);
+    given.delete(e.target!);
   }, true);
   function take(give: boolean) {
     const from = field;
     if (!from) return;
     field = null;
     if (give) from.dispatchEvent(new Event("change", { bubbles: true }));
-    settled.add(from);
+    settled.add(from); given.add(from);
   }
   return { commit: () => take(true), follow: (textOf) => kept?.follow(textOf), forget: () => { kept?.forget(); take(false); }, get Notice() { return typing.Notice; } };
 }
