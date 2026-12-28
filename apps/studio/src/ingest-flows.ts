@@ -19,12 +19,14 @@ import {
 // environment without Worker/OffscreenCanvas (the vitest run) each one delegates straight back to
 // bake.ts, so `vi.mock("./bake.js")` still intercepts the image path transitively.
 import { bakeDisplayMasterAsync, downscaleIfNeededAsync, bakeThumbnailAsync } from "./bake-async.js";
+import { headerEdge } from "./image-size.js";
 import { isTiffMime, transcodeTiff } from "./tiff-transcode.js";
 import { probeAvFile } from "./av-probe.js";
 import {
   saveAssetFile, saveOriginalFile, saveThumbFile, copyMediaFrom, exhibitDir, migrateLibraryDir, readLibraryText, writeLibraryText,
   ASSET_PREFIX, type ExhibitMeta, type LibraryMeta, type ObjectProvenance,
 } from "./store.js";
+import { openLibraryId } from "./open-library.js";
 import { removeOldLibraries, stageLibrary, type StagedLibrary } from "./library-swap.js";
 import { libraryIsStored, unparkLibrary } from "./parked-library.js";
 import { readIncomingStructure } from "./structure-import.js";
@@ -49,6 +51,12 @@ const LARGE_MEDIA_BYTES = 100 * 1024 * 1024; // ~100 MB — above this, suggest 
 // Image-size probes in flight at once when adding a folder's links, on the web. The links share one
 // server, so this matches the manifest previews' width (HYDRATION_CONCURRENCY, create-exhibit-dialog.ts).
 const LINK_PROBE_CONCURRENCY = 4;
+/** Photos of one import that are read and decoded at once: the one that is stored now, and the next. Two give about
+ *  three quarters of what four give, and each decoded photo takes four bytes of memory for each pixel. */
+const PHOTOS_AT_ONCE = 2;
+/** A photo with a longer side than this, or of unknown size, is not decoded before its turn. A 200-megapixel photo
+ *  takes about 800 MB while it is decoded, and two of them at once ended a browser that had 2 GB. */
+const DECODE_AHEAD_MAX_EDGE = 9000;
 /** Above the usual 0.92: a publish at full quality cuts a photo over 4096 px into tiles, which encodes it once more. */
 const TURNED_QUALITY = 0.95;
 const THUMB_DIM = 640; // grid/overview thumbnail longest-edge px — covers retina plates, tiny vs the master
@@ -146,6 +154,7 @@ export type CollectionImportOutcome = {
  *  collapses the cause to a boolean and the read-only flag is library-wide rather than per-job, so that
  *  split is genuinely unknowable here — the copy stays honest about it instead of naming a cause. */
 type AddFileRefusal = "unsupported" | "unreadable" | "undecodable" | "storage";
+type AddFileResult = { added: boolean; note?: string; reason?: AddFileRefusal };
 
 /** One clause per reason, in both numbers — so a batch that loses 200 files reads as ONE sentence naming
  *  the cause, not 200 stacked notes. Exactly one file gets NAMED (identifying, and short); two or more
@@ -202,6 +211,9 @@ async function persistAsset(slug: string, write: () => Promise<void>): Promise<b
 // library.json entry, and stopping avoids grinding through hundreds of doomed writes.
 const STOPPED_EARLY = (n: number) =>
   `The remaining ${n} file${n === 1 ? " was" : "s were"} not attempted.`;
+
+/** The library that the import wrote to is gone, so a count of files in it would mislead. */
+const LIBRARY_REPLACED = "Another library was opened, so the import stopped. Your last library had only a part of the files.";
 
 /** Everything the ingest flows touch in App.svelte's reactive scope, passed explicitly. Reactive reads
  *  are getters (so the flow sees the live value at call time); mutations are setters/store methods. */
@@ -316,6 +328,14 @@ export function createIngestFlows(ctx: IngestContext) {
       if (blobUrl) URL.revokeObjectURL(blobUrl); // release the native-fetched probe bytes (dims already read)
     }
   }
+  /** Ask it later: is the library still the one that is open now? An import belongs to the library in which it
+   *  began, and the next library can have an exhibit at the same address. */
+  const pinLibrary = (): (() => boolean) => { const at = openLibraryId(); return () => at === openLibraryId(); };
+  /** The same for one exhibit, which can also be deleted. */
+  const pinExhibit = (slug: string): (() => boolean) => {
+    const sameLibrary = pinLibrary();
+    return () => sameLibrary() && exhibitBySlug(slug) !== undefined;
+  };
   const exhibitBySlug = (slug: string): ExhibitMeta | undefined => ctx.lib.meta.exhibits.find((e) => e.slug === slug);
 
   // Objects committed to library.json per durable persist during a multi-object import. THE scale fix: the
@@ -356,6 +376,7 @@ export function createIngestFlows(ctx: IngestContext) {
    *  Ids come from mintObjectId (ULIDs), so the batch needs no id reservation — a queued-but-not-flushed
    *  object can't collide with any concurrent add. */
   function beginBatch(slug: string) {
+    const stays = pinExhibit(slug);
     let pending: ObjectMeta[] = [];
     let lastId: string | null = null;
     // The one blob this batch may seed — the LAST added object's, held until flush. Seeding per add was
@@ -369,9 +390,11 @@ export function createIngestFlows(ctx: IngestContext) {
       if (pending.length === 0) return;
       const chunk = pending;
       pending = [];
-      await ctx.lib.appendObjects(slug, chunk);
+      if (stays()) await ctx.lib.appendObjects(slug, chunk);
     };
     return {
+      /** False when the exhibit was deleted, or another library was opened: nothing more may be written for it. */
+      stays,
       add(obj: ObjectMeta, blobUrl?: string): void {
         // Keep at most ONE pending seed, and only if it belongs to the LAST object: seeding an older
         // object's blob at flush would put a never-current object in the slot — the defect again.
@@ -388,7 +411,7 @@ export function createIngestFlows(ctx: IngestContext) {
        *  "persist THEN setCurrentObjectId" ordering, so `current` is never ahead of the reactive meta. */
       async flush(): Promise<void> {
         await persistChunk();
-        if (lastId && maySteer(slug)) {
+        if (lastId && stays() && maySteer(slug)) {
           // Seed THEN steer (Archie-9db6's ordering, now at steer-time): the blob is in the slot before
           // `current` flips to it, so the canvas mounts against the blob, not the raw /assets/ path.
           if (lastSeed && lastSeed.id === lastId) { ctx.seedMaster(slug, lastSeed.id, lastSeed.url); lastSeed = null; }
@@ -453,6 +476,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const targetSlug = opened.slug;
     const batch = beginBatch(targetSlug);
     let added = 0;
+    const sameLibrary = pinLibrary();
     const run = importRuns.begin();
     try {
       const wanted = links.filter((l) => l.source.trim());
@@ -484,6 +508,7 @@ export function createIngestFlows(ctx: IngestContext) {
     } finally {
       run.end();
     }
+    if (!sameLibrary()) { ctx.setImportNote(LIBRARY_REPLACED, "problem"); return; }
     const where = exhibitBySlug(targetSlug)?.title ?? "this exhibit";
     if (added > 0) ctx.setImportNote(`Added ${added} linked image${added === 1 ? "" : "s"} to “${where}” — they stay on their server; Archie keeps the links.`);
   }
@@ -510,11 +535,23 @@ export function createIngestFlows(ctx: IngestContext) {
   // (committed to library.json in ONE persist per chunk) instead of appended-and-persisted per file. Ids are
   // ULIDs (mintObjectId) either way, so the batch delay never affects id uniqueness. Absent (single-file
   // callers) → the pre-batch immediate appendObject per file. Media byte-writes are per file either way.
-  async function addObjectFromFile(file: File, targetSlug: string = ctx.currentSlug(), batch?: AppendBatch): Promise<{ added: boolean; note?: string; reason?: AddFileRefusal }> {
+  // `turn` (a multi-file caller, see addInTurn): until it resolves, the file may be read and decoded, but nothing
+  // of it may be written.
+  async function addObjectFromFile(file: File, targetSlug: string = ctx.currentSlug(), batch?: AppendBatch, turn?: Promise<void>): Promise<AddFileResult> {
     if (!ctx.storeReady()) return { added: false }; // OPFS unavailable — caller surfaces this once
-    const ex = exhibitBySlug(targetSlug);
-    if (!ex) return { added: false };
     const slug = targetSlug;
+    const stays = batch?.stays ?? pinExhibit(slug);
+    if (!stays()) return { added: false };
+    /** Wait for the turn. False when the exhibit is gone by then. */
+    const myTurn = async (): Promise<boolean> => { await turn; return stays(); };
+    /** Store bytes for the exhibit; the answer is null, or how this file ends. A write can have
+     *  to wait while another library is opened, so the last look comes after the wait. The change-over to another
+     *  library holds the queue of the pending notes (replaceProjectFrom), so no write runs in the middle of it. */
+    const store = async (write: () => Promise<void>): Promise<AddFileResult | null> => {
+      let gone = false;
+      const ok = await persistAsset(slug, () => holdSaves(["pending-notes"], async () => { gone = !stays(); if (!gone) await write(); }));
+      return gone ? { added: false } : ok ? null : { added: false, reason: "storage" };
+    };
     // Both the batch and single-file paths mint the same way: a library-global ULID (mintObjectId,
     // Archie-9ea8). A ULID is unique the instant it's minted — it never reads live meta — so a manual add
     // concurrent with a batch import can't collide with a queued-but-not-yet-flushed id. Nothing to reserve
@@ -522,17 +559,19 @@ export function createIngestFlows(ctx: IngestContext) {
     const id = mintObjectId();
     // Queue onto the batch (durable at the next chunk flush) or append-and-persist now — same object either way.
     const place = (obj: ObjectMeta, blobUrl?: string): Promise<void> =>
-      batch ? (batch.add(obj, blobUrl), Promise.resolve()) : appendObject(obj, blobUrl, targetSlug);
+      batch ? (batch.add(obj, blobUrl), Promise.resolve()) : appendObject(obj, blobUrl, slug);
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
 
     // AV INGEST (§152 gate lifted 2026-05-26, user): store an audio/video file as an OPFS asset.
     // It renders in AvEditor (WaveSurfer waveform for audio · <video> for video). Local blob → no CORS on decode.
     if (file.type.startsWith("audio/") || file.type.startsWith("video/")) {
+      if (!(await myTurn())) return { added: false }; // one recording at a time
       const mediaType: "sound" | "video" = file.type.startsWith("video/") ? "video" : "sound";
       const avName = `${id}-${safe}`;
       // Bytes THROUGH the queue, then the object (reference-after-bytes): a failed write is now visible
       // in saveStatus AND aborts the add, so library.json never references bytes that didn't land.
-      if (!(await persistAsset(slug, () => saveAssetFile(slug, avName, file)))) return { added: false, reason: "storage" };
+      const refused = await store(() => saveAssetFile(slug, avName, file));
+      if (refused) return refused;
       // Archie-0c7f: pull a poster frame + duration/dimensions (docs/thumbnail-mitigations.md gap 1 —
       // video plates rendered BLACK because nothing was ever extracted here). Same posture as the image
       // thumbnail below: through persistAsset for VISIBILITY in saveStatus, but never blocking — an AV
@@ -540,10 +579,11 @@ export function createIngestFlows(ctx: IngestContext) {
       // rather than throwing and bounds its own waits, so a bad file cannot wedge the import queue.
       let avThumb: string | undefined;
       const probe = await probeAvFile(file, mediaType === "video" ? "video" : "audio");
-      if (probe.poster && (await persistAsset(slug, () => saveThumbFile(slug, avName, probe.poster!)))) {
+      if (probe.poster && !(await store(() => saveThumbFile(slug, avName, probe.poster!)))) {
         avThumb = `${THUMB_PREFIX}${avName}`;
         ctx.setPlate(id, URL.createObjectURL(probe.poster));
       }
+      if (!stays()) return { added: false };
       await place({
         id,
         source: `${ASSET_PREFIX}${avName}`,
@@ -564,6 +604,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // Reading the bytes off the device is its own phase, and its own reason: a file chosen minutes ago can
     // be gone, renamed, or on a disconnected volume by the time the batch reaches it. Isolated in its own
     // try so nothing else can be mistaken for it.
+    if (isTiffMime(file.type) && !(await myTurn())) return { added: false }; // about 100 MB each, and decoded on the page
     let bytes: ArrayBuffer;
     try {
       bytes = await file.arrayBuffer();
@@ -571,6 +612,8 @@ export function createIngestFlows(ctx: IngestContext) {
       console.warn(`[ingest] could not read ${file.name} from disk`, e);
       return { added: false, reason: "unreadable" };
     }
+    const edge = headerEdge(bytes);
+    if ((edge === null || edge > DECODE_AHEAD_MAX_EDGE) && !(await myTurn())) return { added: false };
     const orientation = readExifOrientation(bytes);
     let master: Blob = file;
     let masterMime = file.type; // the stored master's encoding (drives the thumbnail's)
@@ -583,7 +626,6 @@ export function createIngestFlows(ctx: IngestContext) {
     // rejects on bytes it can't decode — a damaged file, or a format this engine lacks. That throw used to
     // escape to the callers' bare `catch { failed++ }`, which is why a corrupt file could only ever be
     // counted, never explained. Catching it HERE (where the phase is known) turns it into a reason.
-    // The persistAsset early-returns inside are ordinary returns, not throws — they keep their own reason.
     try {
     if (isTiffMime(file.type)) {
       // TIFF PATH (docs/research/browser-storage-quota.md follow-up 3): browsers have no TIFF decoder,
@@ -608,10 +650,7 @@ export function createIngestFlows(ctx: IngestContext) {
       thumbWithMaster = baked.thumb;
       dims = { w: baked.width, h: baked.height };
       name = `${id}-${safe.replace(/\.[^.]+$/, "")}.jpg`;
-      const originalName = `${id}-${safe}`;
-      // Through the queue: a failed original write aborts the add (no provenance ref to absent bytes).
-      if (!(await persistAsset(slug, () => saveOriginalFile(slug, originalName, file)))) return { added: false, reason: "storage" };
-      provenance = { exifOrientation: orientation, transform: orientationTransform(orientation), originalName };
+      provenance = { exifOrientation: orientation, transform: orientationTransform(orientation), originalName: `${id}-${safe}` };
     } else {
       // No rotation needed. If the image exceeds the display-master cap, downscale to a display master PRESERVING
       // the source format (LARGE-MEDIA-MEMORY-CEILING #4) — a big JPEG stays JPEG. Under the cap → keep
@@ -626,10 +665,15 @@ export function createIngestFlows(ctx: IngestContext) {
       return { added: false, reason: "undecodable" };
     }
 
-    const blobUrl = URL.createObjectURL(master);
+    // WRITE PHASE, from here on in the order of the files.
+    if (!(await myTurn())) return { added: false };
+    // Through the queue: a failed original write aborts the add (no provenance ref to absent bytes).
+    const originalName = provenance?.originalName;
+    const refused = (originalName !== undefined ? await store(() => saveOriginalFile(slug, originalName, file)) : null)
     // Master bytes THROUGH the queue, before appendObject (reference-after-bytes): a failed write is
     // visible in saveStatus AND aborts the add — library.json never references an asset that didn't land.
-    if (!(await persistAsset(slug, () => saveAssetFile(slug, name, master)))) return { added: false, reason: "storage" };
+      ?? await store(() => saveAssetFile(slug, name, master));
+    if (refused) return refused;
     // A small grid/overview thumbnail (null when the master is already within THUMB_DIM). It came with
     // the master, except for a TIFF or a thumbnail that failed there: bake those from the master.
     // A thumbnail is a PURE optimization — its failure must NEVER block an import (the grid
@@ -641,21 +685,39 @@ export function createIngestFlows(ctx: IngestContext) {
       // Through the queue for VISIBILITY, but NON-blocking: a thumbnail is a pure optimization, so a
       // failed thumb write is recorded in saveStatus yet never aborts the import — the object is added
       // without a `thumbnail` ref (the grid falls back to the master), so there is no dangling reference.
-      if (thumb && (await persistAsset(slug, () => saveThumbFile(slug, name, thumb)))) {
+      if (thumb && !(await store(() => saveThumbFile(slug, name, thumb)))) {
         thumbnail = `${THUMB_PREFIX}${name}`;
         plateBlob = thumb;
       }
     } catch (e) {
       console.warn(`[ingest] thumbnail bake skipped for ${name}`, e);
     }
+    if (!stays()) return { added: false };
     // Register the plate under a SEPARATE blob URL from the master slot: the slot is revoked on the next
     // object switch, but the grid plate must survive until the exhibit is left (masters-on-demand, 1.2).
     ctx.setPlate(id, URL.createObjectURL(plateBlob));
     await place(
       { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", width: dims.w, height: dims.h, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
-      blobUrl,
+      URL.createObjectURL(master),
     );
     return { added: true };
+  }
+  /** Add `files` one after the other, each when the caller asks for it by its number, and meanwhile read and decode
+   *  the next. Only that overlaps: a file waits for its turn before it writes. So the exhibit keeps the order of the
+   *  files, and nothing is written after a file that did not fit. A caller that stops early just asks no more. */
+  function addInTurn(files: readonly File[], slug: string, batch: AppendBatch): (i: number) => Promise<AddFileResult> {
+    const begun: { go: () => void; result: Promise<AddFileResult> }[] = [];
+    return (i) => {
+      while (begun.length < Math.min(files.length, i + PHOTOS_AT_ONCE)) {
+        let go!: () => void;
+        const turn = new Promise<void>((resolve) => { go = resolve; });
+        const result = addObjectFromFile(files[begun.length]!, slug, batch, turn);
+        result.catch(() => {}); // the caller sees it when it asks for this file
+        begun.push({ go, result });
+      }
+      begun[i]!.go();
+      return begun[i]!.result;
+    };
   }
   // Accepts a FileList (drag-drop / file-input) OR a File[] (the create dialog's folder path in
   // add-to-exhibit scope, Archie-56cf — folder files add straight INTO the current exhibit, no
@@ -688,8 +750,9 @@ export function createIngestFlows(ctx: IngestContext) {
     const notes: string[] = [];
     const refusals: { reason: AddFileRefusal; name: string }[] = [];
     const run = importRuns.begin();
+    const sameLibrary = pinLibrary(), addFile = addInTurn(list, targetSlug, batch);
     try {
-      for (let i = 0; i < list.length; i++) {
+      for (let i = 0; i < list.length && sameLibrary(); i++) {
         run.tick({ name: list[i]!.name, index: i + 1, total: list.length });
         // Skip-and-tally (code-review defect 1): addObjectFromFile can THROW — bakeDisplayMaster /
         // downscaleIfNeeded reject on a corrupt/undecodable image (createImageBitmap), realistic in a big
@@ -697,7 +760,7 @@ export function createIngestFlows(ctx: IngestContext) {
         // still in batch.pending (their asset bytes already written → orphaned). Swallow, tally, keep going —
         // exactly what the sibling newExhibitFromFolder loop does; the flush below still commits the survivors.
         try {
-          const r = await addObjectFromFile(list[i]!, targetSlug, batch);
+          const r = await addFile(i);
           if (r.added) added++;
           // A refusal now carries WHY. Note the old shape double-counted: a file refused WITH a note both
           // incremented `failed` AND pushed the note, so one storage failure read "Couldn't store that on
@@ -722,6 +785,7 @@ export function createIngestFlows(ctx: IngestContext) {
     } finally {
       run.end();
     }
+    if (!sameLibrary()) { ctx.setImportNote(LIBRARY_REPLACED, "problem"); return; }
     // Confirm the add AND name where it landed (reuses the importNote idiom that already confirms cites).
     // Compose one message so a mixed batch (some added, some unreadable) reads cleanly.
     const where = exhibitBySlug(targetSlug)?.title ?? "this exhibit";
@@ -771,6 +835,7 @@ export function createIngestFlows(ctx: IngestContext) {
     let failed = 0, imported = 0, notAttempted = 0, exhibitsMade = 0;
     const refusals: { reason: AddFileRefusal; name: string }[] = [];
     const run = importRuns.begin();
+    const sameLibrary = pinLibrary();
     try {
       // No whole-folder quota preflight (no-preflight contract, header comment at STOPPED_EARLY): the
       // estimate() headroom is a ~10 GiB privacy constant, so gating on it refused folders the device
@@ -779,6 +844,7 @@ export function createIngestFlows(ctx: IngestContext) {
       groupLoop: for (let gi = 0; gi < groups.length; gi++) {
         const g = groups[gi]!;
         await ctx.newExhibit(titleOverride ?? g.name);
+        if (!sameLibrary()) break; // the current exhibit is one of the new library
         exhibitsMade++;
         // Pin THIS group's exhibit slug right after creating it (tend Issue 7, docs/state/NEGSPACE.md):
         // the per-file loop below has awaits the user can act during, and a multi-folder import
@@ -794,14 +860,16 @@ export function createIngestFlows(ctx: IngestContext) {
         // One batch per group (scale-fix): this group's files commit to library.json in ONE persist per
         // chunk, not per file. Per-file asset writes + per-file progress are unchanged.
         const batch = beginBatch(targetSlug);
-        for (let i = 0; i < g.files.length; i++) {
-          const p = g.files[i]!;
-          run.tick({ name: p.name, index: i + 1, total: g.files.length });
-          // Re-wrap typeless files (.tiff, .avif on some platforms) with the inferred MIME the
-          // plan admitted them under — addObjectFromFile branches on File.type.
-          const file = p.file.type ? p.file : new File([p.file], p.file.name, { type: inferredMime(p) });
+        // Re-wrap typeless files (.tiff, .avif on some platforms) with the inferred MIME the
+        // plan admitted them under — addObjectFromFile branches on File.type.
+        const typed = g.files.map((p) => p.file.type ? p.file : new File([p.file], p.file.name, { type: inferredMime(p) }));
+        const addFile = addInTurn(typed, targetSlug, batch);
+        for (let i = 0; i < typed.length; i++) {
+          const file = typed[i]!;
+          run.tick({ name: g.files[i]!.name, index: i + 1, total: typed.length });
           try {
-            const r = await addObjectFromFile(file, targetSlug, batch);
+            const r = await addFile(i);
+            if (!sameLibrary()) break groupLoop;
             if (r.added) imported++;
             else if (r.reason) refusals.push({ reason: r.reason, name: file.name });
             else failed++;
@@ -826,6 +894,7 @@ export function createIngestFlows(ctx: IngestContext) {
     } finally {
       run.end();
     }
+    if (!sameLibrary()) { ctx.setImportNote(LIBRARY_REPLACED, "problem"); return; }
     // Same shape as addFiles': the head, then a clause per refusal REASON, then the unclassifiable
     // remainder as a bare count that admits it is one.
     const tail = [
@@ -890,7 +959,7 @@ export function createIngestFlows(ctx: IngestContext) {
       for (let i = 0; i < plan.objects.length; i++) {
         const o = plan.objects[i]!;
         run.tick({ name: o.label, index: i + 1, total: plan.objects.length });
-        if (!exhibitBySlug(targetSlug)) break; // exhibit vanished (deleted mid-import) — stop; a flush is a no-op on it
+        if (!batch.stays()) break; // exhibit vanished (deleted mid-import, or another library was opened) — stop; a flush is a no-op on it
         batch.add({ id: mintObjectId(), ...o });
         await batch.flushIfFull();
       }
