@@ -45,7 +45,7 @@
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
-    READING_PALETTE,
+    BASE_MARKER,
     DZI_TILE_SIZE,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
@@ -78,7 +78,7 @@
   // The editor view-model (Archie P8): the notes/annotations derivation cluster + marginalia rail + LOD
   // dots + co-located-note stack — ONE factory over App's reactive primitives (constructed below, after
   // commentOf). The pure helpers it owns and App still calls directly are imported from the same module.
-  import { createEditorModel, oneTarget, selHasSelector, BASE_MARKER } from "./editor-model.svelte.js";
+  import { createEditorModel, oneTarget, selHasSelector } from "./editor-model.svelte.js";
   // Note undo/redo (Archie-9da0): the ONE mutation seam — every sess.session note mutation routes
   // through the wire so it lands in the projection-overlay history, plus the ⌘Z/⇧⌘Z window binding
   // (registry rows in shortcuts.ts) and the tool-strip affordance (UndoControls).
@@ -1234,7 +1234,7 @@
   // so this explicit tick is what makes them visible. Session-scoped by decision (Archie-69a6) and
   // by construction: the wire mints a FRESH manager per session instance, so history never crosses
   // an exhibit switch (and never survives a reload — the log is the only durable thing).
-  const undoWire = createUndoWire(() => sess.session, resync);
+  const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings);
   const removalIsNewest = () => lastRemoval !== undefined && notesAtRemoval === epochTick;
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). For notes in the editor view only — the library/overview screens
   // have no notes on screen, and inside a text field the browser's own text undo must win (the installer
@@ -1473,6 +1473,23 @@
   // published as a registry + per-reading AnnotationPages. A note belongs to ONE reading or none (base). ---
   function setReadings(readings: Reading[]) {
     lib.patchExhibit(vs.currentSlug, { readings });
+  }
+  /** The last reading that was removed here, with the notes that moved to general notes: what Undo puts back. */
+  let removedReading = $state.raw<{ slug: string; reading: Reading; at: number; noteIds: readonly LogicalId[]; chosen: boolean } | null>(null);
+  function removeReading(reading: Reading) {
+    const noteIds = undoWire.moveReading(reading.id, null);
+    removedReading = { slug: vs.currentSlug, reading, at: currentReadings.findIndex((r) => r.id === reading.id), noteIds, chosen: rdg.active === reading.id };
+    setReadings(currentReadings.filter((r) => r.id !== reading.id));
+  }
+  // A new reading of the same name takes the same id, and then there is no place to put the old one back.
+  const removedHere = $derived(removedReading?.slug === vs.currentSlug && !currentReadings.some((r) => r.id === removedReading?.reading.id) ? removedReading : null);
+  function undoRemoveReading() {
+    if (!removedHere) return;
+    const { reading, at, noteIds, chosen } = removedHere;
+    setReadings([...currentReadings.slice(0, at), reading, ...currentReadings.slice(at)]);
+    undoWire.moveReading(null, reading.id, noteIds);
+    if (chosen) rdg.setActive(reading.id); // new notes went there
+    removedReading = null;
   }
   function setNoteReading(reading: string | null) {
     if (!vs.editing) return;
@@ -2246,7 +2263,7 @@
   </header>
 
   {#if readingsOpen && ReadingsModalLazy.current}
-    <ReadingsModalLazy.current readings={currentReadings} palette={READING_PALETTE} onchange={setReadings} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
+    <ReadingsModalLazy.current readings={currentReadings} removed={removedHere} onchange={setReadings} onremove={removeReading} onundoremove={undoRemoveReading} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
   {/if}
 
   {#if isTemplate(vs.currentSlug)}
@@ -2310,7 +2327,7 @@
       {:else if vs.creating}
         <span class="ss-tag">{redrawn ? "Changing a note" : "New note"}</span>
         <span class="ss-msg">Draw the {vs.creating === "rectangle" ? "box" : "outline"} on the {isMapCurrent ? "map" : "image"} — it becomes {redrawn ? `the new place of “${redrawnName}”` : "your new note’s place"}{isMapCurrent ? ", anchored to its longitude/latitude" : ""}. Drag pans again once you’ve drawn.</span>
-        {#if !redrawn}<span class="ss-into" title="This note files into the active reading (the pen in the readings panel).">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>{/if}
+        {#if !redrawn}<span class="ss-into" title="This note goes to the reading you chose in the Readings panel.">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>{/if}
         <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
       {/if}
       {#if lastRemoval}{@render removedNote()}{/if}
@@ -2449,16 +2466,16 @@
         <div class="zone-body">
           <!-- Readings (Archie-d48e) — the navigator's "what's visible" control, PRIMARY in the object zone
                now that the notes list moved to the inspector: a visibility checkbox + colour swatch + name +
-               this-object count + the file-into pen radio per reading. "Manage readings…" opens the existing
+               this-object count + a radio for where new notes go. "Manage readings…" opens the existing
                ReadingsModal. (Amends Archie-b671, where Readings sat subordinate under a Notes header.) -->
           {#if vs.current}
             <div class="panel-title-row">
               <h3 class="panel-title">Readings</h3>
-              <span class="panel-note">visibility</span>
+              {#if currentReadings.length > 0}<span class="panel-note">New notes go to</span>{/if}
             </div>
             <section class="readings-panel" aria-label="Readings">
               <div class="readings-rows">
-                {#each [{ id: "base", name: "General notes", colour: "var(--accent)" }, ...currentReadings] as r (r.id)}
+                {#each [{ id: "base", name: "General notes", colour: BASE_MARKER }, ...currentReadings] as r (r.id)}
                   <div class="reading-row" class:active-reading={rdg.active === r.id}
                     onmouseenter={() => (model.soloReading = r.id)} onmouseleave={() => (model.soloReading = null)} role="group" aria-label={`${r.name} — reading ${readingNumber(r.id, readingIds)}`}>
                     <input type="checkbox" class="rd-vis" checked={rdg.isVisible(r.id)} onchange={() => rdg.toggle(r.id)} aria-label={`Show ${r.name} notes`} title={`Show “${r.name}” notes on the image`} />
@@ -2466,16 +2483,17 @@
                          swatch, so the reading is legible without perceiving the hue. aria-hidden — the reading
                          name + the group's "reading N" label already carry identity for AT. -->
                     <span class="reading-num" aria-hidden="true">{readingBadge(r.id, readingIds)}</span>
-                    <span class="reading-dot" style={`background:${r.colour ?? "var(--accent)"}`}></span>
-                    <span class="reading-name">{r.name}</span>
+                    <span class="reading-dot" style={`background:${r.colour ?? BASE_MARKER}`}></span>
+                    <label class="reading-name" for={`new-notes-${r.id}`}>{r.name}</label>
                     <span class="reading-count">{r.id === "base" ? model.objNotes.filter((n) => !n.reading).length : model.objNotes.filter((n) => n.reading === r.id).length}</span>
-                    <label class="reading-pen" title={`File new notes into “${r.name}”`}>
-                      <input type="radio" name="active-reading" value={r.id} checked={rdg.active === r.id} onchange={() => rdg.setActive(r.id)} aria-label={`Draw new notes into ${r.name}`} />
-                      <span aria-hidden="true">✎</span>
-                    </label>
+                    <!-- With no readings, every note is a general note: there is nothing to choose. -->
+                    {#if currentReadings.length > 0}
+                      <input type="radio" class="rd-into" id={`new-notes-${r.id}`} name="active-reading" value={r.id} checked={rdg.active === r.id} onchange={() => rdg.setActive(r.id)} aria-label={`New notes go to ${r.name}`} />
+                    {/if}
                   </div>
                 {/each}
               </div>
+              {#if !rdg.isVisible(rdg.active)}<p class="hint">New notes go to {model.activeReadingLabel}, which is hidden.</p>{/if}
               <button type="button" class="readings-manage" onclick={() => (readingsOpen = true)}>{#if currentReadings.length === 0}<span aria-hidden="true">+</span> New reading{:else}Manage readings…{/if}</button>
             </section>
           {/if}
@@ -2543,11 +2561,11 @@
                fires immediately (no armed draw mode). (Converting an EXISTING note is the Scope control in the
                note form, not here.) -->
           <button type="button" class="ts-tool" onclick={() => createWholeObjectNote()} title={isMapCurrent ? "Note on the whole map (no region)" : "Note on the whole image (no region)"}><span aria-hidden="true">▣</span> Whole {isMapCurrent ? "map" : "image"}</button>
-          <!-- Filing-into indicator: the destination reading (the pen is set in the navigator's Readings
+          <!-- Filing-into indicator: the destination reading (it is chosen in the navigator's Readings
                panel). Hidden WHILE drawing (creating) — the status strip shows its own "filing into" then,
                so keeping this would double it (review nit Archie-d48e). -->
           {#if !vs.creating}
-            <span class="ts-into" title="New notes file into the active reading — set the pen (✎) in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
+            <span class="ts-into" title="New notes go to the reading you chose in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
           {/if}
           <!-- Scale cue (Archie-93fd): HOW FAR IN, the locator's missing companion. Quiet chrome ON
                the tool strip's own row — never floating over the artefact (Archie-a9fc, same rule this
@@ -3016,7 +3034,7 @@
   .panel-create .create-add { flex: none; box-shadow: none; }
 
   /* Readings panel — a quiet legend in the object zone: visibility checkbox + swatch + name +
-     count + the file-into pen; retired the floating canvas rail. Rows are compact so it reads as SECONDARY. */
+     count + the new-notes radio; retired the floating canvas rail. Rows are compact so it reads as SECONDARY. */
   .readings-panel { margin-bottom: var(--space-3); }
   .readings-rows { display: flex; flex-direction: column; gap: 1px; }
   .reading-row { display: flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-1); border-radius: var(--radius-sm); transition: background 0.16s ease; }
@@ -3026,13 +3044,9 @@
   .reading-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--border-paper); flex: none; }
   /* Colour-independent reading number (Archie-f260 §3) — a small mono circled digit beside the swatch. */
   .reading-num { flex: none; font-family: var(--font-mono); font-size: 0.8rem; line-height: 1; color: var(--ink-paper-secondary); }
-  .reading-name { flex: 1; min-width: 0; font-size: var(--text-ui-sm); color: var(--ink-paper-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reading-name { flex: 1; min-width: 0; cursor: pointer; font-size: var(--text-ui-sm); color: var(--ink-paper-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .reading-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
-  .reading-pen { display: inline-flex; align-items: center; cursor: pointer; color: var(--ink-paper-muted); }
-  .reading-pen input { position: absolute; opacity: 0; pointer-events: none; }
-  .reading-pen span { padding: 0 var(--space-1); border-radius: var(--radius-sm); transition: color 0.16s ease; }
-  .reading-pen input:checked + span { color: var(--accent-2); }
-  .reading-pen:hover span { color: var(--accent-2); }
+  .reading-row .rd-into { flex: none; width: 16px; height: 16px; margin: 4px; accent-color: var(--accent-2); cursor: pointer; }
   .readings-manage { margin-top: var(--space-1); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-xs); letter-spacing: 0.12em; text-transform: uppercase; padding: var(--space-1) var(--space-2); background: none; color: var(--ink-paper-secondary); border: 1px solid var(--border-paper); border-radius: var(--radius-sm); transition: color 0.16s ease, border-color 0.16s ease; }
   .readings-manage:hover { color: var(--accent-2); border-color: var(--accent-2); }
 

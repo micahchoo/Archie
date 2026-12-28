@@ -147,6 +147,62 @@ describe("⌘Z / ⇧⌘Z matcher vocabulary (registry rows in shortcuts.ts)", ()
 });
 
 
+describe("a reading that is removed", () => {
+  const sceptic = { id: "sceptic", name: "Sceptic" };
+  const text = (value: string) => [{ type: "TextualBody" as const, value, purpose: "commenting" as const }];
+  /** Two notes in Sceptic and one general note, in an exhibit whose readings the test can change. */
+  function withSceptic() {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const session = new AnnotationSession(alice);
+    let readings = [sceptic];
+    const wire = createUndoWire(() => session, () => {}, () => readings);
+    const a = wire.createNote({ target: rect, reading: "sceptic" });
+    const b = wire.createNote({ target: rect, reading: "sceptic" });
+    const general = wire.createNote({ target: rect });
+    return { session, wire, a, b, general, err, setReadings: (next: typeof readings) => { readings = next; } };
+  }
+
+  it("moves its notes to general notes in the saved log, and back again with the reading", () => {
+    const { session, wire, a, b, err, setReadings } = withSceptic();
+    const moved = wire.moveReading("sceptic", null);
+    setReadings([]);
+    expect(moved.sort()).toEqual([a, b].sort());
+    expect(session.notes().map((n) => n.reading)).toEqual([undefined, undefined, undefined]);
+
+    setReadings([sceptic]);
+    wire.moveReading(null, "sceptic", moved);
+    expect(session.notes().filter((n) => n.reading === "sceptic").map((n) => n.logicalId).sort()).toEqual([a, b].sort());
+    wire.notes();
+    expect(err).not.toHaveBeenCalled(); // the move is not reported as a mutation that skipped the wire
+    err.mockRestore();
+  });
+
+  it("note undo does not bring the removed reading back, in the list or in what is saved", () => {
+    const { session, wire, a, err, setReadings } = withSceptic();
+    wire.editNote(a, { body: text("second") });
+    wire.moveReading("sceptic", null);
+    setReadings([]);
+
+    wire.undo(); // the text edit: the older version named Sceptic
+    const older = wire.notes().find((n) => n.logicalId === a)!;
+    expect(older.body).toBeUndefined();
+    expect(older.reading).toBeUndefined();
+    expect(JSON.stringify(wire.workingAnnotations())).not.toContain("sceptic");
+
+    wire.editNote(a, { body: text("third") });
+    expect(session.notes().find((n) => n.logicalId === a)!.reading).toBeUndefined();
+    err.mockRestore();
+  });
+
+  it("a new note cannot be saved in a reading that is gone", () => {
+    const { session, wire, err, setReadings } = withSceptic();
+    setReadings([]);
+    const id = wire.createNote({ target: rect, reading: "sceptic" });
+    expect(session.notes().find((n) => n.logicalId === id)!.reading).toBeUndefined();
+    err.mockRestore();
+  });
+});
+
 describe("production action grouping", () => {
   it("groups a synchronous bulk import as one action", () => {
     const session = new AnnotationSession(alice);

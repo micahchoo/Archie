@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   contrastRatio, visibleOverAnyImage, deltaE, simulateVision,
-  paletteConfusions, paletteInvisibilities, READING_PALETTE,
+  paletteConfusions, paletteInvisibilities, READING_PALETTE, BASE_MARKER, nextReadingColour,
   NON_TEXT_CONTRAST_MIN, MARKER_DISTINCT_MIN_DELTA_E,
 } from "./marker-contrast.js";
 
@@ -65,24 +65,36 @@ describe("the shipped READING_PALETTE", () => {
     expect(paletteInvisibilities(READING_PALETTE)).toEqual([]);
   });
 
-  it("no two swatches are confusable — under normal, deuteranopic OR protanopic vision", () => {
-    const confusions = paletteConfusions(READING_PALETTE);
+  it("no swatch is confusable with another or with general notes — under any vision", () => {
+    const confusions = paletteConfusions([BASE_MARKER, ...READING_PALETTE]);
     expect(
       confusions,
       `confusable pairs: ${confusions.map((c) => `${c.a}/${c.b} under ${c.vision} ΔE ${c.deltaE.toFixed(1)}`).join("; ")}`,
     ).toEqual([]);
   });
 
-  it("keeps the base marker colour as its first swatch", () => {
-    // BASE_MARKER (the reading-less note default) must stay offered, or a reading cannot be given
-    // the colour notes already use.
-    expect(READING_PALETTE[0]).toBe("#3A8C5D");
-  });
-
   it("offers six swatches — enough readings to be useful, few enough to stay distinguishable", () => {
     // Not decoration: the distinguishability floor is what caps this. Adding a seventh means proving
     // it against every existing swatch under all three vision types.
     expect(READING_PALETTE).toHaveLength(6);
+  });
+
+  it("gives six new readings six colours, none like general notes", () => {
+    const used: string[] = [];
+    for (let i = 0; i < 6; i++) used.push(nextReadingColour(used));
+    expect(paletteConfusions([BASE_MARKER, ...used])).toEqual([]);
+  });
+
+  it("keeps a new reading apart from colours that are not in the palette", () => {
+    // The colours of the example's readings, before 2026-12.
+    const others = ["#3a6b4c", "#a3553a", "#4c5d8a"];
+    const next = nextReadingColour(others);
+    expect(paletteConfusions([next, BASE_MARKER]).concat(others.flatMap((o) => paletteConfusions([next, o])))).toEqual([]);
+  });
+
+  it("with more readings than colours, does not repeat the one before", () => {
+    const used = [...READING_PALETTE];
+    expect(nextReadingColour(used)).toBe(READING_PALETTE[0]);
   });
 
   it("REGRESSION GUARD: the palette this replaced would FAIL the confusability rule", () => {

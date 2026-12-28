@@ -139,12 +139,12 @@ test('STU-VIEW-004 reading filter changes visible notes', async ({ page }) => {
   await expect(page.getByLabel('Readings')).toBeVisible();
   await page.getByRole('button', { name: /New reading/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Readings' });
-  await dialog.getByLabel('New reading name').fill('Filtered');
+  await dialog.getByRole('textbox', { name: 'New reading' }).fill('Filtered');
   await dialog.getByRole('button', { name: 'Add' }).click();
   await dialog.getByRole('button', { name: 'Done', exact: true }).click();
   const reading = page.getByRole('group', { name: /Filtered — reading/ });
   await expect(reading).toBeVisible();
-  await reading.getByRole('radio', { name: 'Draw new notes into Filtered' }).check();
+  await reading.getByRole('radio', { name: 'New notes go to Filtered' }).check();
   await page.getByRole('button', { name: /Whole image/ }).click();
   const filteredEditor = page.locator('.note-editor-region');
   await expect(filteredEditor).toBeVisible();

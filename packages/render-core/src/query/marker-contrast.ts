@@ -91,6 +91,7 @@ export function deltaE(a: string, b: string): number {
 
 /** Vision types the palette must survive. `normal` is the identity simulation. */
 export type VisionType = "normal" | "deuteranopia" | "protanopia";
+const VISIONS: readonly VisionType[] = ["normal", "deuteranopia", "protanopia"];
 
 /** Simulate how `hex` appears to a dichromat (Viénot–Brettel–Mollon 1999). */
 export function simulateVision(hex: string, vision: VisionType): string {
@@ -131,10 +132,9 @@ export function paletteConfusions(
   palette: readonly string[],
 ): PaletteConfusion[] {
   const out: PaletteConfusion[] = [];
-  const visions: VisionType[] = ["normal", "deuteranopia", "protanopia"];
   for (let i = 0; i < palette.length; i++) {
     for (let j = i + 1; j < palette.length; j++) {
-      for (const vision of visions) {
+      for (const vision of VISIONS) {
         const d = deltaE(simulateVision(palette[i]!, vision), simulateVision(palette[j]!, vision));
         if (d < MARKER_DISTINCT_MIN_DELTA_E) out.push({ a: palette[i]!, b: palette[j]!, vision, deltaE: d });
       }
@@ -147,17 +147,39 @@ export function paletteConfusions(
 export const paletteInvisibilities = (palette: readonly string[]): string[] =>
   palette.filter((c) => !visibleOverAnyImage(c));
 
+/** The colour of a note in no reading: a general note. No reading may be offered it. */
+export const BASE_MARKER = "#3A8C5D";
+
 /**
- * The reading-marker swatches Studio offers (Archie-eec7). Lives here, beside the gate that guards
- * it, rather than as a literal in App.svelte — a palette nothing checks is how the previous one
+ * The colours Studio offers for a reading (Archie-eec7). Lives here, beside the gate that guards
+ * it, rather than as a literal in App.svelte — a palette nothing checks is how an earlier one
  * shipped with a pair that vanished under deuteranopia.
  *
- * Every entry clears {@link visibleOverAnyImage}, and every pair clears
+ * Every entry clears {@link visibleOverAnyImage}, and every pair, {@link BASE_MARKER} included, clears
  * {@link MARKER_DISTINCT_MIN_DELTA_E} under normal, deuteranopic AND protanopic vision (worst pair
- * measured at ΔE 13.6, against 1.3 for the set this replaced). `#3A8C5D` is kept as the first
- * swatch: it is also `BASE_MARKER`, the reading-less default, so the base note colour is unchanged.
- * The rest are Okabe-Ito-derived — a palette designed for colour-vision deficiency.
+ * measured at ΔE 13.6). All but the violet are Okabe-Ito-derived — a palette designed for
+ * colour-vision deficiency; the violet was found by the same measure. The order is the order in which new
+ * readings get them: teal and brown are nearest to another marker, so they come last.
  *
  * Changing an entry means re-running `marker-contrast.test.ts`, which gates exactly these two rules.
  */
-export const READING_PALETTE: readonly string[] = ["#3A8C5D", "#0072B2", "#D55E00", "#CC79A7", "#006E6E", "#8C5000"];
+export const READING_PALETTE: readonly string[] = ["#0072B2", "#D55E00", "#CC79A7", "#6F4FD8", "#006E6E", "#8C5000"];
+
+/** The smallest colour difference between two markers under any vision type. */
+const worstDeltaE = (a: string, b: string): number =>
+  Math.min(...VISIONS.map((v) => deltaE(simulateVision(a, v), simulateVision(b, v))));
+
+/** Far enough apart that more distance does not help: from here the order of the palette decides. */
+const CLEARLY_APART = 2 * MARKER_DISTINCT_MIN_DELTA_E;
+
+/**
+ * The colour for a new reading: the first in the palette that is clearly apart from general notes and
+ * from the readings that exist, or else the one furthest from them. An exhibit can hold colours from
+ * outside the palette, so this measures and does not count. With more readings than colours, the
+ * colour used longest ago comes round again.
+ */
+export function nextReadingColour(used: readonly string[]): string {
+  const near = [BASE_MARKER, ...used.slice(-(READING_PALETTE.length - 1))];
+  const distance = (c: string): number => Math.min(CLEARLY_APART, ...near.map((n) => worstDeltaE(c, n)));
+  return READING_PALETTE.reduce((best, c) => (distance(c) > distance(best) ? c : best));
+}
