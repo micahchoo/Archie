@@ -208,6 +208,10 @@
   // Escape's landing place (V25) — the canvas frame itself, so a keyboard reader leaving OSD does not
   // blur to <body>.
   let mainEl = $state<HTMLElement | undefined>(undefined);
+  let canvas = $state<Canvas>();
+  /** For the − and + in the bar above. */
+  export const zoomIn = (): void => canvas?.zoomIn();
+  export const zoomOut = (): void => canvas?.zoomOut();
 </script>
 
 <svelte:window onkeydown={reader.keys(onkey)} />
@@ -219,7 +223,7 @@
   <main bind:this={mainEl} tabindex="-1">
     <!-- The viewer opens its picture once, so another item needs a new one. -->
     {#key canvasId}
-      {#if reader.resources.offline && isRemoteSource(object)}<Status text={OFFLINE_ITEM} />{:else}<Canvas source={object.source} tileSource={object.tileSource} small={reader.thumbWidths.small(slug, object)} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} {onsettled} onpicture={(here) => { if (here && armArrival) { armArrival = false; pulseMarks(); } }} />{/if}
+      {#if reader.resources.offline && isRemoteSource(object)}<Status text={OFFLINE_ITEM} />{:else}<Canvas bind:this={canvas} source={object.source} tileSource={object.tileSource} small={reader.thumbWidths.small(slug, object)} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} {onsettled} onpicture={(here) => { if (here && armArrival) { armArrival = false; pulseMarks(); } }} />{/if}
     {/key}
   </main>
   <Panel {slug} label="notes" note={surface.selected} steps={items} {onhidden}>

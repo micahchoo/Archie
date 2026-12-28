@@ -29,9 +29,11 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["comput
     // A note brings the camera near, and with it the small map in the corner.
     await page.locator(".note-row").first().click();
     const small = page.locator(".navigator");
-    await expect(small).toBeVisible();
+    if (name === "phone") await expect(small).toHaveCount(0); // it would cover the marks
+    else await expect(small).toBeVisible();
     await expect(credit).toBeInViewport({ ratio: 1 });
     expect(await uncovered(credit)).toBe(true);
+    if (name === "phone") return;
     const [a, b] = [(await credit.boundingBox())!, (await small.boundingBox())!];
     expect(a.x + a.width <= b.x || a.y + a.height <= b.y, "the credit and the small map do not meet").toBe(true);
   });

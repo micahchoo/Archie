@@ -11,7 +11,7 @@ export interface View {
   zoomRatio(): number;
   /** Show the whole media. */
   fitAll(): void;
-  /** One step nearer, or back, around the middle of the view. Stops where the wheel stops. */
+  /** One step nearer, or back, around the middle of the view. A step back stops at the whole media. */
   zoomIn(): void;
   zoomOut(): void;
   /** Fit the mark of one note. A note without a region moves nothing. */
@@ -41,13 +41,13 @@ export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement,
   // In VIEWPORT coords (null = unbounded image/world map → plain fit). A fit gets the same region, so a note
   // lands inside it in one motion; the settle clamp alone used to pull the camera off a note just fitted.
   let mapRegion: Box | null = null, mapPixels: Box | null = null;
-  let floor = 0; // the zoom that shows the whole region of a bounded map
+  let mapFloor: number | null = null; // the zoom that shows the whole region
   if (ts.kind === "xyz" && ts.bounds) {
     const r = mapPixels = regionPixelRect(ts); // region rectangle in WORLD image pixels
     const rect = viewport.imageToViewportRectangle(new OpenSeadragon.Rect(r.x, r.y, r.w, r.h));
     const region = mapRegion = { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
     viewport.fitBounds(rect, true); // open framed on the region
-    const minZoom = floor = viewport.getZoom(true); // the region-fit zoom = the floor for zooming out
+    const minZoom = mapFloor = viewport.getZoom(true); // the region-fit zoom = the floor for zooming out
     // Once a gesture settles, floor the zoom and nudge the centre back. It acts only when out of bounds, so it
     // converges (no event loop).
     viewer.addHandler("animation-finish", () =>
@@ -55,6 +55,7 @@ export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement,
     );
   }
 
+  const wholeZoom = (): number => mapFloor ?? viewport.getHomeZoom();
   const zoomRatio = (): number => viewport.getZoom(true) / viewport.getHomeZoom();
 
   // Worklist 1.1 (scale-aware marks): stamp the coarse zoom band on the container so CSS can read it.
@@ -70,10 +71,10 @@ export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement,
     else viewport.goHome(still());
   };
 
-  // As OSD's own zoom buttons do it (viewer.js, doSingleZoomIn), with the visitor's choice about motion. A bounded map
-  // has a floor that OSD does not know: a step below it would go too far and jump back when it ends.
+  // As OSD's own zoom buttons do it (viewer.js, doSingleZoomIn), with the visitor's choice about motion. But a step back
+  // ends at the whole picture: below that there is nothing more to see, and a bounded map would jump back.
   const zoomStep = (factor: number): void => {
-    if (viewport.getZoom() * factor < floor) return fitAll();
+    if (factor < 1 && viewport.getZoom() * factor <= wholeZoom()) return fitAll();
     viewport.zoomBy(factor, undefined, still());
     viewport.applyConstraints(still());
   };

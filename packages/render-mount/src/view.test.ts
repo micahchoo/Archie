@@ -82,6 +82,13 @@ describe("the − and + beside the zoom", () => {
     expect(viewport.applyConstraints).toHaveBeenCalledTimes(2);
   });
 
+  it("do not go out past the whole picture: a step that would shows all of it", () => {
+    const { view, viewport } = setup(image, 1.5);
+    view.zoomOut();
+    expect(viewport.zoomBy).not.toHaveBeenCalled();
+    expect(viewport.goHome).toHaveBeenCalledOnce();
+  });
+
   it("do not go out past the region of a bounded map: there, a step back shows the whole region", () => {
     const { view, viewport, fits } = setup(map); // opens on its region, which is the lowest zoom it has
     view.zoomOut();

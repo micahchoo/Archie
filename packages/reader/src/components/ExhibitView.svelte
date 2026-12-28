@@ -533,7 +533,8 @@
   });
 
   let hiddenPanel = $state.raw<HiddenPanel | null>(null);
-  let zoom = $state(1);
+  let zoom = $state<number | null>(null); // no picture has opened yet
+  let picture = $state.raw<{ zoomIn(): void; zoomOut(): void } | null>();
 
   const PAGE_NAMES: Record<ExhibitPage, string> = { items: "Items", notes: "Notes", narrative: "Narrative", about: "About" };
   /** For the bar above the exhibit. Each part is read when the bar draws it. */
@@ -557,8 +558,8 @@
       }
       return all.length > 1 ? all : [];
     },
-    /** How far in the picture is, or null at rest. */
-    get zoom() { return !showsPicture || isAV || Math.abs(zoom - 1) < 0.05 ? null : zoom; },
+    /** How far in the picture is, and the way nearer and back. Null without a picture. */
+    get zoom() { return !showsPicture || isAV || zoom === null ? null : { ratio: zoom, onin: () => picture?.zoomIn(), onout: () => picture?.zoomOut() }; },
     get hiddenPanel() { return showsPicture ? hiddenPanel : null; },
     get search() { return hasNotes && !notesPage ? () => openFinder() : null; },
     get citeKind() { return citeSubject.kind; },
@@ -615,7 +616,7 @@
     </div>
   {:else if page === "narrative" && sections}
     {#if NarrativeReaderLazy.current}
-      <NarrativeReaderLazy.current {slug} objects={data.objects} annotationsByObject={data.annotationsByObject} readingAnnotationsByObject={data.readingAnnotationsByObject}
+      <NarrativeReaderLazy.current bind:this={picture} {slug} objects={data.objects} annotationsByObject={data.annotationsByObject} readingAnnotationsByObject={data.readingAnnotationsByObject}
         session={reading} {sections} title={data.title} rights={exhibitRights} itemRights={objectRightsOf} readings={data.readings}
         initialSelected={arrivedNote} initialRegion={arrivedRegion} initialSection={arrivedSection}
         onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}

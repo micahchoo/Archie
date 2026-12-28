@@ -444,7 +444,7 @@
           </nav>
         {/if}
         <div class="tools">
-          {#if bar.zoom !== null && !reader.narrow}<ScaleCue ratio={bar.zoom} />{/if}
+          {#if bar.zoom !== null && !reader.narrow}<ScaleCue {...bar.zoom} />{/if}
           {#if bar.hiddenPanel}
             {#if bar.hiddenPanel.steps}<CanvasStepper {...bar.hiddenPanel.steps} />{/if}
             <button type="button" class="text-link show-panel" onclick={bar.hiddenPanel.show}>Show {bar.hiddenPanel.label}</button>
