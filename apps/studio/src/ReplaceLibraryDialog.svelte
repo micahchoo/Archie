@@ -40,14 +40,14 @@
 </script>
 
 <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-<div bind:this={dialog} class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="replace-title" aria-describedby="replace-lede" tabindex="-1"
+<div bind:this={dialog} class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="replace-title" aria-describedby="replace-lede replace-copy" tabindex="-1"
   use:scrimmed={{ onClose: () => onanswer(false) }} onkeydown={trapFocus}>
   <h2 id="replace-title">Replace {question.library}?</h2>
   <div id="replace-lede">
     <p>Archie holds one library at a time. Opening “{question.opening}” removes this one from Archie: {question.holds}.</p>
     {#if question.onlyHere}<p>“{question.opening}” does not have {question.onlyHere}.</p>{/if}
   </div>
-  <p role="status">
+  <p id="replace-copy" role="status">
     {#if !saved}<span class="warning" aria-hidden="true">⚠</span>{/if}
     {#if saved}This library is saved in the {copy}.{binding.kind === "file" ? " Make sure that you have that file before you go on." : ""}
     {:else if bound}The {copy} does not have your last changes.

@@ -64,10 +64,10 @@ export function createBindingStore(deps: BindingDeps) {
   const s = $state<{
     binding: Binding; // its `saved` is the one answer to "does the bound copy hold every edit?"
     recents: RecentProject[];
-    busy: boolean; // a Save/Open is in flight (guards overlap + disables chrome)
+    running: number; // Saves and Opens in flight. A count, because a Save first can outlive the Open that asked for it
     error: string | null; // a bound location couldn't be used (lost-binding / failed-save recovery)
     stopped: FolderStop | null;
-  }>({ binding: { kind: "unbound" }, recents: [], busy: false, error: null, stopped: null });
+  }>({ binding: { kind: "unbound" }, recents: [], running: 0, error: null, stopped: null });
 
   let mirror = newMirror(null);
   let edited = 0; // counts edits, so that a write can tell whether one came in after it read the library
@@ -160,7 +160,7 @@ export function createBindingStore(deps: BindingDeps) {
     if (m !== mirror) return false;
     const fs = writerFs(anyFs);
     if (by === "autosave") {
-      if (s.busy) return false; // a Save writes all of it next, or a replace is about to change the library
+      if (s.running > 0) return false; // a Save writes all of it next, or a replace is about to change the library
       if (s.binding.saved) return true; // a Save that was ahead in the queue wrote it
     }
     if (!overwrite) {
@@ -203,7 +203,7 @@ export function createBindingStore(deps: BindingDeps) {
   /** Mirror the library to the bound folder, if it is behind (spike-0002). Fire-and-forget; it never prompts.
    *  A failure shows through `error` and the save queue, a stop through `stopped`. */
   async function autosave(): Promise<void> {
-    if (s.binding.kind !== "folder" || s.binding.saved || s.stopped === "changed" || autosaving || s.busy || !mayPersist()) return;
+    if (s.binding.kind !== "folder" || s.binding.saved || s.stopped === "changed" || autosaving || s.running > 0 || !mayPersist()) return;
     autosaving = true;
     let wrote = false;
     try {
@@ -247,9 +247,11 @@ export function createBindingStore(deps: BindingDeps) {
       replaceFailed(fb.name, known ? e : new NotAnArchieLibraryError("That folder isn't an Archie library."));
       return;
     }
-    if (!(await deps.confirmReplace(loaded, fb))) return;
     let missing: string[];
-    try { ({ missing } = await deps.replaceProjectFrom(loaded, fb.fs)); }
+    try {
+      if (!(await deps.confirmReplace(loaded, fb))) return;
+      ({ missing } = await deps.replaceProjectFrom(loaded, fb.fs));
+    }
     catch (e) { replaceFailed(fb.name, e); return; }
     if (missing.length > 0) { openedWithGaps(fb.name, missing.length); return; }
     bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
@@ -260,8 +262,7 @@ export function createBindingStore(deps: BindingDeps) {
   /** Save to the bound location, or establish one. `opts`: see `saveProject`. `opening`: the library that takes
    *  the place of this one next. */
   async function save(opts?: { name?: string; slugs?: string[] }, opening?: { key?: string }): Promise<void> {
-    const busyBefore = s.busy;
-    s.busy = true; s.error = null;
+    s.running++; s.error = null;
     let wrote = false;
     try {
       // Before another library opens, its own folder is no place for this one, and nor is a folder that another
@@ -303,7 +304,7 @@ export function createBindingStore(deps: BindingDeps) {
       console.error("Save failed:", err);
       s.error ??= err instanceof ReadOnlyTabError ? err.message : "Couldn't save your library. Try again, or save it as a new copy to be safe.";
     } finally {
-      s.busy = busyBefore;
+      s.running--;
       if (wrote) void autosave(); // edits that came in during the write
     }
   }
@@ -314,7 +315,7 @@ export function createBindingStore(deps: BindingDeps) {
     get recents(): RecentProject[] { return s.recents; },
     /** The bound copy lacks an edit. Always false while unbound: there is no copy to fall behind. */
     get dirty(): boolean { return s.binding.kind !== "unbound" && !s.binding.saved; },
-    get busy(): boolean { return s.busy; },
+    get busy(): boolean { return s.running > 0; },
     get error(): string | null { return s.error; },
     get canFolder(): boolean { return canFolder; },
     /** Why folder autosave has stopped, or null. */
@@ -350,7 +351,7 @@ export function createBindingStore(deps: BindingDeps) {
      *  the whole project, so calling it "saved" would let unsaved exhibits read as safe. The automatic
      *  safety flushes pass no opts and keep the full-library behavior. */
     async saveProject(opts?: { name?: string; slugs?: string[] }) {
-      if (!s.busy) await save(opts);
+      if (s.running === 0) await save(opts);
     },
     /** Save this library before `opening` replaces it. Resolves to why it could not, or null. It runs while
      *  that open holds `busy`. */
@@ -361,26 +362,26 @@ export function createBindingStore(deps: BindingDeps) {
 
     /** Open a folder as the project: pick → loadLibrary ← FolderBinding.fs (FSA or Tauri) → replace OPFS project. */
     async openProjectFolder() {
-      if (s.busy) return;
+      if (s.running > 0) return;
       const fb = await pickFolderBinding();
       if (!fb) return;
-      s.busy = true; s.error = null;
+      s.running++; s.error = null;
       try {
         await openFolder(fb);
-      } finally { s.busy = false; void autosave(); } // edits that came in while the present library stayed
+      } finally { s.running--; void autosave(); } // edits that came in while the present library stayed
     },
 
     /** Re-open a remembered project. Folder + reopenable → re-acquire its stored handle; else the caller
      *  falls back to the picker (browser security forbids silent file re-open — recents are hints). */
     async openRecent(r: RecentProject, fallbackToPicker: () => void) {
-      if (s.busy) return;
+      if (s.running > 0) return;
       if (!(r.kind === "folder" && r.reopenable)) { fallbackToPicker(); return; }
-      s.busy = true; s.error = null;
+      s.running++; s.error = null;
       try {
         const reb = await reopenFolderBinding(r.id, r.name, true);
         if (!reb) { deps.tell(`Couldn't reach “${r.name}”. Open it again, and allow the access that the browser asks for.`); return; }
         await openFolder(reb);
-      } finally { s.busy = false; void autosave(); } // edits that came in while the present library stayed
+      } finally { s.running--; void autosave(); } // edits that came in while the present library stayed
     },
 
     /** Not for the folder bound now: the binding needs the stored handle. */

@@ -102,16 +102,10 @@
   import { createIngestFlows, LOCAL_TEXT_IMPORT_MAX_BYTES } from "./ingest-flows.js";
   import { createExhibitMessages, type ExhibitRun } from "./exhibit-messages.svelte.js";
   import ImportNote from "./ImportNote.svelte";
-  import ReplaceLibraryDialog from "./ReplaceLibraryDialog.svelte";
-  import { replaceQuestion, type ReplaceQuestion } from "./replace-question.js";
+  import type { ReplaceQuestion } from "./replace-question.js";
   import { isSameFolder } from "./folder-backend.js";
   import Spinner from "./Spinner.svelte";
-  import {
-    buildCsvTemplate,
-    csvHeaderConforms,
-    parseCsv,
-    type CsvPendingNote,
-  } from "./csv-import.js";
+  import type { CsvPendingNote } from "./csv-import.js"; // its code loads when a person picks or downloads a CSV
   // The per-exhibit session state machine (session lifecycle + atomic open) — the DOMINO cut.
   import { createExhibitSession } from "./exhibit-session.svelte.js";
   import { persistPendingNotes } from "./pending-notes-persist.js";
@@ -1149,16 +1143,19 @@
     if (r && r.groups > 1) await backToLibrary(); // multi-folder import → where they're all visible
   }
   /** The open that waits for an answer: may that library take the place of this one? */
-  let replacing = $state.raw<{ question: ReplaceQuestion; from: { name: string; key?: string }; sameFolder: boolean; answer: (replace: boolean) => void } | null>(null);
+  let replacing = $state.raw<{ Dialog: typeof import("./ReplaceLibraryDialog.svelte").default; question: ReplaceQuestion; from: { name: string; key?: string }; sameFolder: string | undefined; answer: (replace: boolean) => void } | null>(null);
   async function confirmReplace(incoming: LoadedLibrary, from: { name: string; key?: string }): Promise<boolean> {
     if (!safetyHasRealWork) return true; // only the examples are here, and they come with Archie
     if (incoming.library.exhibits.length === 0) return true; // it is refused next, so there is nothing to ask
+    // Only an open needs these. When they do not come, the open fails and says so.
+    const [{ default: Dialog }, { replaceQuestion }] = await Promise.all([import("./ReplaceLibraryDialog.svelte"), import("./replace-question.js")]);
     const logs = await loadLogs();
     const exhibits = lib.meta.exhibits.filter((e) => !isTemplate(e.slug)).map((e) => ({ ...e, log: logs[e.id] ?? [] }));
     const question = replaceQuestion({ title: lib.meta.title, exhibits }, incoming, from.name, author);
-    const sameFolder = await isSameFolder(bnd.binding.handleKey, from.key);
+    const here = bnd.binding.handleKey; // Save first can link another folder while the question is open
+    const sameFolder = (await isSameFolder(here, from.key)) ? here : undefined;
     try {
-      return await new Promise<boolean>((answer) => { replacing = { question, from, sameFolder, answer }; });
+      return await new Promise<boolean>((answer) => { replacing = { Dialog, question, from, sameFolder, answer }; });
     } finally {
       replacing = null;
     }
@@ -1413,8 +1410,10 @@
   }
   function cancelPlacing() { placingPendingId = null; }
   // "Fill in the blank" on-ramp: download a starter CSV seeded with THIS exhibit's items (csv-import).
-  function downloadCsvTemplate() {
-    const csv = buildCsvTemplate(vs.OBJECTS.map((o) => ({ id: o.id, label: o.label, ...(o.mediaType ? { mediaType: o.mediaType } : {}) })));
+  async function downloadCsvTemplate() {
+    const made = await import("./csv-import.js").catch(() => null);
+    if (!made) { messages.say(LIBRARY, { message: "Couldn't make the starter CSV. Reload the page and try again.", ok: false }); return; }
+    const csv = made.buildCsvTemplate(vs.OBJECTS.map((o) => ({ id: o.id, label: o.label, ...(o.mediaType ? { mediaType: o.mediaType } : {}) })));
     triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${vs.currentSlug || "exhibit"}-notes-template.csv`, 60_000);
   }
   // --- The annotation CSV door's opt-in mapping step (Archie-96e6). The ZERO-CONFIG invariant lives
@@ -1426,9 +1425,10 @@
   let csvMappingSheet = $state<{ file: File; header: string[]; sample: string[] } | null>(null);
   async function pickNotesCsv(f: File) {
     // Same cap as flows.importNotesCsv: this read is on the main thread too.
-    const rows = f.size > LOCAL_TEXT_IMPORT_MAX_BYTES ? null : parseCsv(await f.text());
+    const csv = f.size > LOCAL_TEXT_IMPORT_MAX_BYTES ? null : await import("./csv-import.js").catch(() => null);
+    const rows = csv?.parseCsv(await f.text());
     const head = rows?.[0] ?? [];
-    if (!rows || csvHeaderConforms(head)) { // the flow says that a file is too large
+    if (!csv || !rows || csv.csvHeaderConforms(head)) { // the flow says that a file is too large, or that this code did not load
       addNotes((flows) => flows.importNotesCsv(f));
       return;
     }
@@ -2825,8 +2825,8 @@
   {#if cmdkOpen && CmdKLazy.current}<CmdKLazy.current entries={cmdkEntries} onpick={insertCite} onclose={() => (cmdkOpen = false)} />{/if}
 {/if}
 {#if replacing}
-  {@const { question, from, sameFolder, answer } = replacing}
-  <ReplaceLibraryDialog {question} {sameFolder} binding={bnd.binding} onsave={() => bnd.saveBefore(from)} onanswer={answer} />
+  {@const { Dialog, question, from, sameFolder, answer } = replacing}
+  <Dialog {question} sameFolder={sameFolder !== undefined && sameFolder === bnd.binding.handleKey} binding={bnd.binding} onsave={() => bnd.saveBefore(from)} onanswer={answer} />
 {/if}
 <!-- The Save dialog for zip-sink saves (file binding / no folder picker): name the file, pick the
      exhibits. Folder-bound saves and the automatic safety flushes bypass it entirely. -->

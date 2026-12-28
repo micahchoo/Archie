@@ -31,7 +31,7 @@ import { readIncomingStructure } from "./structure-import.js";
 import { inferredMime, planFolderImportGroups } from "./folder-import.js";
 import { manifestToExhibit, ManifestImportError, classifyIiifDocument, labelToString, leftOutNote, type LeftOut, type ManifestPlan } from "./iiif-import.js";
 import { traverseCollection, urlSegment, type DiscoveredManifest, type TraverseResult } from "./collection-import.js";
-import { planCsvImport, type CsvColumnMapping, type CsvPendingNote } from "./csv-import.js";
+import type { CsvColumnMapping, CsvPendingNote } from "./csv-import.js";
 import { planWadmImport } from "./wadm-import.js";
 import { createImportRunTracker, type ImportTone, type IngestStatus } from "./ingest-activity.js";
 import { collabBreakdown, collabSummaryText } from "./collab.js";
@@ -1149,6 +1149,7 @@ export function createIngestFlows(ctx: IngestContext) {
       return;
     }
     const session = ctx.session();
+    const { planCsvImport } = await import("./csv-import.js");
     const plan = planCsvImport(
       await file.text(),
       {

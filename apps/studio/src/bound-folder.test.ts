@@ -504,3 +504,21 @@ it("Save first asks for another folder when the library is linked to the one bei
   expect(await inFolder("docs")).toBe("2");
   expect(pc.writes).toEqual(["1", "2"]);
 });
+
+it("Cancel while Save first still writes leaves Save and autosave usable afterwards", async () => {
+  await libraryFolder("other", ["x"]);
+  let saving!: Promise<string | null>;
+  const pc: ReturnType<typeof computer> = computer({ confirmReplace: async (_incoming, from) => { saving = pc.store.saveBefore(from); return false; } });
+  pc.edit("1");
+  await pc.store.saveProject();
+  pc.edit("2");
+  const finishWrite = pc.holdNextWrite();
+  await pc.store.openRecent({ id: "other", kind: "folder", name: "other", reopenable: true, lastOpened: 0 }, () => {});
+  expect(pc.store.busy).toBe(true); // the write still runs
+  finishWrite();
+  await saving;
+  expect(pc.store.busy).toBe(false);
+  pc.edit("3");
+  await pc.store.autosaveToFolder();
+  expect(await inFolder()).toBe("3");
+});

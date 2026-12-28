@@ -3,7 +3,7 @@
 // for the picked folder, because the native picker cannot be driven.
 import { expect, test, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
-import { answerReplace } from "./replace-answer.js";
+import { answerReplace, replaceQuestion } from "./replace-answer.js";
 
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
@@ -257,4 +257,21 @@ test("a folder that cannot be reached: Save again keeps the newer work of this b
   await card.getByRole("button", { name: "Save again" }).click();
   await expect.poll(() => file(page, "exhibits.json"), { timeout: 30_000 }).toContain("Newer title");
   await expect(card).toHaveCount(0);
+});
+
+test("when another computer changed the folder, Save first puts this library in a new folder, and the changed one then opens", async ({ page }) => {
+  await newExhibit(page);
+  await savedAs(page, "Mine one");
+  await otherComputerWrites(page, await file(page, "collection.json"));
+  await rename(page, "Mine two");
+  await closeDetails(page);
+  await expect(page.getByRole("alert").filter({ hasText: "changed outside Archie" })).toBeVisible();
+  await page.getByRole("button", { name: "Open a library…" }).click();
+  await expect(replaceQuestion(page)).toContainText("This library has no other copy");
+  await page.evaluate(() => { (window as any).pickFolder = "my-copy"; });
+  await replaceQuestion(page).getByRole("button", { name: "Save first" }).click();
+  await expect(replaceQuestion(page)).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByText(/Living in folder .picked-folder/)).toBeVisible({ timeout: 30_000 });
+  expect(await file(page, "collection.json", "my-copy")).toContain("Mine two");
+  expect(await inFolder(page, "Mine one")).toBe(true);
 });
