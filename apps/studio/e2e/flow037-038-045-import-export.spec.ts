@@ -30,7 +30,7 @@ test("FLOW-037/038 a CSV note survives a reload, and a W3C annotation file adds 
   });
   await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText("CSV baseline note", { timeout: 15_000 });
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
   await expectStored(page, "CSV baseline note");
   await page.reload();
   await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible({ timeout: 15_000 });

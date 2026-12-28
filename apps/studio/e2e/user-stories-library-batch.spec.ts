@@ -375,5 +375,5 @@ test('the library shows many exhibits at once: more columns on a wide screen, an
   await page.getByRole('button', { name: 'Add media' }).click(); // an exhibit with no media has no view to choose
   await chooseFiles(page, [resolve(voynich, 'script.jpg')]);
   await page.getByRole('button', { name: 'Add to exhibit' }).click();
-  await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('combobox', { name: 'View media items as' })).toHaveValue('list');
 });

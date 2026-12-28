@@ -19,9 +19,9 @@ test("FLOW-031 drops a supported image onto the selected owned exhibit", async (
   }, Array.from(png));
   await expect(page.getByText("Dropped image", { exact: true })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
   await expectStored(page, "Dropped image");
   await page.reload();
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
   await expect(page.locator('button.plate[title="Dropped image"]')).toBeVisible({ timeout: 15_000 });
 });

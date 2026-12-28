@@ -24,13 +24,13 @@ const GRAMMAR = {
 
 // --- Screen markers: role/label selectors, one per screen, mutually exclusive. ---
 //   library : the "The Rosettes" exhibit CARD (LibraryHome only)
-//   overview: the "Overview mode" grid/list toggle group (ExhibitOverview only)
+//   overview: the "View media items as" menu (ExhibitOverview only)
 //   editor  : the "Exhibit objects" filmstrip nav (App editor header only)
 // (A bare heading "The Rosettes" is shared by overview AND editor headers, so it can't distinguish
 // them; these three are each single-screen.)
 const marker = (page: Page) => ({
   libraryCard: page.locator("button.card").filter({ hasText: "The Rosettes" }),
-  overviewGroup: page.getByRole("group", { name: "Overview mode" }),
+  overviewGroup: page.getByRole("combobox", { name: "View media items as" }),
   editorNav: page.getByRole("navigation", { name: "Exhibit objects" }),
   // The degrade/fallback notice (App.svelte noticeFor → .collab-note). Matched by a stable slice of its
   // copy that dodges the curly apostrophe in "isn’t".
