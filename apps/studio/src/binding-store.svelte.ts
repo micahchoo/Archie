@@ -8,7 +8,7 @@
 import { isNotFound, loadLibrary, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
 import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding, isSameFolder } from "./folder-backend.js";
-import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, mayPersist } from "./save-queue.svelte.js";
+import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
 import { newMirrorToken, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
@@ -78,7 +78,7 @@ export function createBindingStore(deps: BindingDeps) {
 
   // Issue 25 row (c): the recovery copy when the bound folder was written by something other than Archie.
   const EXTERNAL_CHANGE_MSG =
-    "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. Save to overwrite the folder with your current library. Or open the folder again to load its version, which replaces your library in this browser.";
+    "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. You can overwrite the folder with your current library. Or open the folder again to load its version, which replaces your library in this browser.";
 
   /** Store the binding for the next start. Every tab shares this record, so only the writing tab may set it. */
   function keepBinding() {
@@ -90,6 +90,7 @@ export function createBindingStore(deps: BindingDeps) {
     mirror = newMirror(fs);
     s.binding = binding;
     s.error = null; s.stopped = null;
+    forgetFolderFailure();
   }
   /** Back to this browser only. The folder's stored handle stays while Recents offers the folder. */
   function detach() {
@@ -188,7 +189,7 @@ export function createBindingStore(deps: BindingDeps) {
       m.removedObjects.unshift(...removedObjects);
       if (e instanceof ReadOnlyTabError) throw e;
       m.fs = null;
-      s.error = refusalIn(e) ?? `Couldn't store to "${s.binding.name ?? "the folder"}". Your work is safe in this browser. Save again: the browser may then ask for access to the folder. If you moved or renamed it, choose “Save as a new library”.`;
+      s.error = refusalIn(e) ?? `Your work is safe in this browser, but “${s.binding.name ?? "the folder"}” does not have your last changes. Try again: the browser may then ask for access to the folder. If you moved or renamed it, choose “Save as a new library”.`;
       throw e;
     }
     if (m !== mirror) return false;

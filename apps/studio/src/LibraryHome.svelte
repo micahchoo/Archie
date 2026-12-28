@@ -1,25 +1,17 @@
 <script lang="ts">
 /**
  * @surface gallery
- * @composes SafetyState, GalleryWall, GalleryThumb, HelpMenu, CreateExhibitDialog, BulkRightsDialog, DetailsEditor, PropsDrawer
+ * @composes GalleryWall, GalleryThumb, HelpMenu, CreateExhibitDialog, BulkRightsDialog, DetailsEditor, PropsDrawer
  * @variants populated, empty; bound, unbound; binding states (idle/busy/error)
- * @constraint SafetyState mounts in header (one end-to-end indicator)
+ * @constraint App's SafetyState mounts in the header
  */
   // Studio Library home (Q-7 "Library" — the authoring index). The curator's table of works in
   // progress: each exhibit is a plate on the dark light table; the bar above them starts a new one.
   // Authoring counterpart to the Viewer's Gallery (which is the published, visitor-facing wall).
   //
-  // The library HEADER mounts SafetyState (CONTEXT.md → Persistence; Archie-0b7b "one save vocabulary") —
-  // the single shared save-state control, same slot the editor header mounts, answering "will my work
-  // survive?" (Saved / Saving… / Action needed / Failed). It is the only save UI anywhere in this file.
-  //
-  // The PROJECT BAR (invention #3, CONTEXT three-configs persistence) sits below and answers a SEPARATE,
-  // quieter question at the Library scale: WHERE does this library live? — only-in-this-browser (unbound)
-  // vs a folder it autosaves to (Chromium) vs a .archie.zip file on disk. Capability is hidden; the user
-  // sees only the place. Demoted to one line (Archie-2308): now that SafetyState carries all save state,
-  // the bar states location only — Open/Stop saving/Recents as quiet inline actions, no dots, no Save buttons.
-  // Recents survive sessions (the non-Chromium re-open mitigation) behind a small disclosure, not a
-  // permanent list; a lost binding is still surfaced on its own line, never silent.
+  // The library HEADER mounts SafetyState (CONTEXT.md → Persistence), the same status in the same slot as every
+  // other place. It says where the library lives and if it is safe. The line below it only holds the acts on
+  // that place: open another library, stop saving there, Recents.
   import type { ExhibitMeta } from "./store.js";
   import type { Binding, MetadataEntry, RecentProject, RightsFields } from "@render/core";
   import { lazyComponent } from "./lazy.svelte.js";
@@ -31,19 +23,14 @@
   import HelpMenu from "./HelpMenu.svelte";
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
-  import SafetyState from "./SafetyState.svelte";
-  import type { FolderStop } from "./binding-store.svelte.js";
   import { tick, untrack, type Snippet } from "svelte";
   import { flattenLibraryImages, coverOf, filterExhibits, filterImages, createSearchDebouncer } from "./gallery-data.js";
-  import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits, sortExhibits } from "./library-home.js";
+  import { examplesDefaultOpen, partitionExhibits, sortExhibits } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, allSelected, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { modality } from "./modality.svelte";
   import { typingInField } from "./shortcuts.js";
-  import { saveStatus } from "./save-queue.svelte.js";
-  import { hasRealWorkIn } from "./safety-state.svelte.js";
   import { viewPrefs, type LibrarySort, type OverviewDensity } from "./view-prefs.svelte.js";
   import { receiveFolderDrop } from "./folder-drop.js";
-  import { isTauri } from "./tauri-fs.js";
 
   // Closed drawers and dialogs are not part of the library's first paint. Load each surface only
   // after its trigger is used so the landing bundle contains the cards and controls it actually shows.
@@ -66,19 +53,14 @@
     isTemplate,
     readOnly = false,
     binding,
-    bindingDirty,
     bindingBusy,
-    bindingError,
-    bindingStopped,
+    safety,
     opening = false,
     recents,
-    onsave,
     onopenproject,
     onopenrecent,
     onforgetrecent,
     onclose,
-    onrecover,
-    ondismisserror,
     rights,
     onrights,
     onmetadata,
@@ -131,25 +113,17 @@
     readOnly?: boolean;
     /** Where this library's canonical bytes live (unbound / folder / file). */
     binding: Binding;
-    /** Unsaved-to-disk at the Library scale (only meaningful once bound). */
-    bindingDirty: boolean;
     /** A Save/Open is in flight — disable the chrome. */
     bindingBusy: boolean;
-    /** A bound location couldn't be reopened (lost-binding recovery), or null. */
-    bindingError: string | null;
-    /** Why autosave to the bound folder has stopped, or null. */
-    bindingStopped: FolderStop | null;
+    /** App's save status: the one of every header. */
+    safety: Snippet;
     /** An exhibit is on its way and will replace this screen, so nothing may be started here. */
     opening?: boolean;
     recents: RecentProject[];
-    onsave: () => void;
     onopenproject: () => void;
     onopenrecent: (r: RecentProject) => void;
     onforgetrecent: (r: RecentProject) => void;
     onclose: () => void;
-    /** Recover from a lost binding: detach + save as a fresh project. */
-    onrecover: () => void;
-    ondismisserror: () => void;
     /** Library-level credit/license (rights grill Q6) — edited via the header → drawer. */
     rights: RightsFields;
     onrights: (next: RightsFields) => void;
@@ -194,16 +168,6 @@
   // Both parts of a drawer at once: the markup asks for the second only after it has the first.
   $effect(() => { if (rightsOpen || editingSlug) { PropsDrawerLazy.preload(); DetailsEditorLazy.preload(); } });
   const hasRights = $derived(!!(rights.rights || rights.requiredStatement || rights.metadata?.length));
-  // SafetyState's unbound "Action needed" input (CONTEXT.md — never for untouched seed/template content).
-  // Archie-c76d (d): library-level meta edits (title/summary/credit) count as real work too, so binding an
-  // unbound library that has only a title set is still surfaced as Action needed.
-  const hasRealWork = $derived(hasRealWorkIn(exhibits, isTemplate, {
-    ...(libTitle !== undefined ? { title: libTitle } : {}),
-    ...(librarySummary !== undefined ? { summary: librarySummary } : {}),
-    ...(rights.rights !== undefined ? { rights: rights.rights } : {}),
-    ...(rights.requiredStatement !== undefined ? { requiredStatement: rights.requiredStatement } : {}),
-  }));
-
   // Archie-2308: own exhibits lead the browsing grid; bundled Examples sit in their
   // own collapsible shelf below (pure split lives in library-home.ts, same reasoning as gallery-data.ts —
   // headless-testable, one definition). A typed search (below) renders one flat "Exhibits (n)" group
@@ -451,21 +415,7 @@
     <div class="title-row">
       <h1>{libTitle && libTitle.trim() ? libTitle : "Library"}</h1>
       <div class="hdr-actions">
-        <!-- The one save UI (CONTEXT.md → Persistence; Archie-0b7b) — inert text when Saved/Saving, the
-             control itself when Action needed/Failed. Archie-2308: moved here from the project bar, the
-             library HEADER's action row — the same slot the editor header mounts it in. -->
-        <SafetyState
-          {readOnly}
-          saveHealth={saveStatus.health}
-          bindingKind={binding.kind}
-          destination={bindingLocationLabel(binding, isTauri())}
-          {bindingDirty}
-          {bindingBusy}
-          {bindingError}
-          {bindingStopped}
-          {hasRealWork}
-          onflush={onsave}
-        />
+        {@render safety()}
         <!-- The ONE "Details" affordance (decision Archie-3e0a, ticket Archie-ebf4): word + ✎, never
              the retired ⓘ (which promised read-only info; this opens an editor). Title leads with
              "Details" per the copy rule, then names the scope it opens; aria-label mirrors it in the
@@ -539,50 +489,19 @@
     />
     {/if}
 
-    <!-- Project bar (Archie-2308): demoted to ONE quiet line — SafetyState above already carries every
-         save-state word, so this only ever answers "where does this library live". -->
-    <section class="projectbar">
-      <p class="line">
-        <!-- The separator stays with the text, so it does not start a row on a phone. -->
-        <span>Living in {bindingLocationLabel(binding, isTauri())}{binding.kind === "unbound" && saveStatus.health !== "error" ? ", kept automatically" : ""} <span class="sep">·</span></span>
-        <button class="text-link link" onclick={onopenproject} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Open a library…</button>
-        {#if binding.kind !== "unbound"}
-          <span class="sep">·</span>
-          <button class="text-link link" onclick={onclose} disabled={bindingBusy || readOnly}
-            title={readOnlyWhy}>Stop saving to this {binding.kind}</button>
-        {/if}
-        {#if recents.length > 0}
-          <span class="sep">·</span>
-          <button class="text-link link" onclick={() => (recentsOpen = !recentsOpen)} aria-expanded={recentsOpen}>
-            Recents <span aria-hidden="true">{recentsOpen ? "▴" : "▾"}</span>
-          </button>
-        {/if}
-      </p>
-      {#if saveStatus.health === "error" && !readOnly}
-        <!-- Worklist 0.1 (loud saves): a failed write is never silent — the queue's last error, verbatim.
-             SafetyState (header) already flips to "Failed"/"⚠ Retry save"; this is the one place the
-             actual message text still surfaces. Suppressed while read-only (UX-CRITIQUE O2): the refusal
-             is by design and the banner already explains it; error keys survive and resurface after
-             take-over. -->
-        <p class="save-error" role="alert"><span aria-hidden="true">⚠</span> {saveStatus.error}</p>
+    <!-- The acts on where the library lives. Where that is, and if it is safe, the header's save status says. -->
+    <p class="line">
+      <button class="text-link link" onclick={onopenproject} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Open a library…</button>
+      {#if binding.kind !== "unbound"}
+        <button class="text-link link" onclick={onclose} disabled={bindingBusy || readOnly}
+          title={readOnlyWhy}>Stop saving to this {binding.kind}</button>
       {/if}
-    </section>
-
-    {#if bindingError}
-      <div class="binding-error" role="alert">
-        <span class="msg">{bindingError}</span>
-        <span class="err-actions">
-          {#if binding.kind === "unbound"}
-            <button onclick={onopenproject} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Open…</button>
-          {:else}
-            <!-- Not "Open": that would put the bound copy, which is older, over the work in this browser. -->
-            <button onclick={onsave} disabled={bindingBusy || readOnly} title={readOnlyWhy}>Save again</button>
-          {/if}
-          <button onclick={onrecover} disabled={bindingBusy}>Save as a new library</button>
-          <button class="x" onclick={ondismisserror} aria-label="Dismiss">×</button>
-        </span>
-      </div>
-    {/if}
+      {#if recents.length > 0}
+        <button class="text-link link" onclick={() => (recentsOpen = !recentsOpen)} aria-expanded={recentsOpen}>
+          Recents <span aria-hidden="true">{recentsOpen ? "▴" : "▾"}</span>
+        </button>
+      {/if}
+    </p>
 
     {#if recentsOpen && recents.length > 0}
       <section class="recents">
@@ -811,29 +730,12 @@
   .lede { font-family: var(--font-body); font-size: 1.25rem; line-height: 1.6; color: var(--ink-canvas-secondary); margin: var(--space-2) 0 0; max-width: 42rem; }
   .lede.own { font-size: 1rem; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-  /* Project bar (Archie-2308): demoted to ONE quiet line — SafetyState (header, above) now carries every
-     save-state word, so this line only ever answers "where does this library live", plus Open/Stop
-     saving/Recents as inline text actions. No card chrome, no button-scale prominence. */
-  .projectbar { margin: var(--space-2) 0 0; }
-  .line { margin: 0; font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-canvas-secondary); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
-  .sep { color: var(--ink-canvas-muted); }
-  .line > span > .sep { margin-left: var(--space-1); }
+  .line { margin: var(--space-2) 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
   /* Chrome comes from .text-link; only the UI face is local. */
   .link {
     font-family: var(--font-ui); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em;
   }
   .link:disabled { opacity: 0.5; }
-  .save-error { margin: var(--space-2) 0 0; font-family: var(--font-ui); font-size: var(--text-ui-md, 0.75rem); color: var(--semantic-error); }
-
-  /* Lost-binding recovery — warm warning (a missing folder is recoverable, not destructive). */
-  .binding-error { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-radius: var(--radius-md); box-shadow: inset 3px 0 0 var(--semantic-warning); }
-  .binding-error .msg { font-family: var(--font-body); font-size: var(--text-ui-sm, 0.8125rem); color: var(--ink-canvas-primary); }
-  .err-actions { display: flex; align-items: center; gap: var(--space-2); }
-  .err-actions button { font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem); letter-spacing: 0.02em; padding: var(--space-1) var(--space-3); cursor: pointer; background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: background 160ms ease; }
-  .err-actions button:hover { background: var(--surface-canvas-overlay); }
-  .err-actions .x { border: none; background: none; font-size: 1rem; color: var(--ink-canvas-muted); padding: 0 var(--space-2); }
-  .err-actions .x:hover { background: none; box-shadow: none; color: var(--ink-canvas-primary); }
-
   /* Recent libraries — a small disclosure now (Archie-2308), not a permanent list (CONTEXT mitigation:
      "metadata, not content" still applies to what's stored, just not to how much is always shown). */
   .recents { margin: var(--space-2) 0 0; }

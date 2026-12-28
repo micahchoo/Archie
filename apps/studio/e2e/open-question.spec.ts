@@ -57,11 +57,11 @@ test("an older copy of this library: the question names the note it lacks, and S
   await page.keyboard.press("Tab"); // the focus stayed in the question
   await expect(button(page, "Cancel")).toBeFocused();
   await button(page, "Replace").click();
-  await expect(page.getByText(/Living in .*from-ada\.archie\.zip/)).toBeVisible();
+  await expect(page.getByText(/Saved · .*from-ada\.archie\.zip/)).toBeVisible();
 
   await openFile(page, "mine.archie.zip", readFileSync(await saved.path()));
   await button(page, "Replace").click();
-  await expect(page.getByText(/Living in .*mine\.archie\.zip/)).toBeVisible();
+  await expect(page.getByText(/Saved · .*mine\.archie\.zip/)).toBeVisible();
   await expectStored(page, "Only Ben has this");
 });
 
@@ -73,7 +73,7 @@ test("with only the examples here, a library opens without a question", async ({
   await other.goto(page.url().split("#")[0]!);
   await expectStored(other, '"exhibits"');
   await openFile(other, "first.archie.zip", file);
-  await expect(other.getByText(/Living in .*first\.archie\.zip/)).toBeVisible();
+  await expect(other.getByText(/Saved · .*first\.archie\.zip/)).toBeVisible();
   await other.context().close();
 });
 
@@ -96,5 +96,5 @@ test("Stop saving to this file says where the work is from now on", async ({ pag
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
   await page.getByRole("button", { name: "Stop saving to this file" }).click();
   await expect(page.getByRole("status").filter({ hasText: "kept only in this browser" })).toContainText("does not have your last changes");
-  await expect(page.getByText(/Living in this browser/)).toBeVisible();
+  await expect(page.getByText(/Saved · only in this browser/)).toBeVisible();
 });

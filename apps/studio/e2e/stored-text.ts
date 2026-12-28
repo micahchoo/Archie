@@ -1,7 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-/** Wait until `text` is in Studio's browser storage. Studio saves shortly after an edit, and on an
- *  unsaved library the status line keeps saying "Save to disk", so nothing on screen marks that save. */
+/** Wait until `text` is in Studio's browser storage. Studio saves shortly after an edit. */
 export async function expectStored(page: Page, text: string): Promise<void> {
   await expect.poll(() => page.evaluate(async (wanted) => {
     async function holds(dir: any): Promise<boolean> {

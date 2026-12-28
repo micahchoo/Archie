@@ -1,15 +1,13 @@
 // Studio Library home — pure, framework-free helpers (cf. gallery-data.ts) for the Archie-2308 layout:
-// SafetyState moved to the header, so the project bar demotes to a one-line "where does this live"
-// statement; the grid splits into an "own exhibits" shelf (+ New-exhibit cell) leading a collapsible
+// the name of the place where the library lives; the grid splits into an "own exhibits" shelf (+ New-exhibit cell) leading a collapsible
 // Examples shelf. Kept out of LibraryHome.svelte so the phrasing + collapse rule are unit-testable
 // headless, the same split gallery-data.ts already draws for flatten/cover/filter.
 import type { Binding } from "@render/core";
 import type { LibrarySort } from "./view-prefs.svelte.js";
 
 /**
- * The project bar's ONE-LINE "where does this live" phrase (Archie-2308 / CONTEXT.md → Persistence).
- * SafetyState now owns every save-state word (Saved/Saving/Action needed/Failed) at the library HEADER,
- * so this line states location ONLY — never dirty/auto-mirror mechanics, never "Save".
+ * Where the library lives, as the save status and the messages about saving call it (CONTEXT.md → Persistence).
+ * Location ONLY — never dirty/auto-mirror mechanics, never "Save".
  */
 export function bindingLocationLabel(binding: Binding, isDesktop = false): string {
   // "this browser" is the WEB answer for unbound, and it was shown on desktop too, where it is simply

@@ -68,7 +68,7 @@ async function savedAs(page: Page, title: string): Promise<void> {
 }
 const restart = async (page: Page) => {
   await page.reload();
-  await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 20_000 }); // known only once the stored library is on screen
+  await expect(state(page)).toHaveText(/folder/, { timeout: 20_000 }); // known only once the stored library is on screen
 };
 /** What a second computer leaves in the synced folder: its own text and its own token. */
 const otherComputerWrites = (page: Page, text: string) => page.evaluate(async ([folder, text]) => {
@@ -103,7 +103,7 @@ test("a Save during an autosave leaves the newer content in the folder", async (
   await page.evaluate(() => { (window as any).failFolder = true; }); // Save is a click only while something is wrong
   await rename(page, "Refused");
   await closeDetails(page);
-  const retry = page.getByRole("button", { name: /Retry save · folder/ });
+  const retry = page.getByRole("button", { name: /Try again/ });
   await expect(retry).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => { (window as any).holdFolder = true; });
   await rename(page, "Older");
@@ -125,7 +125,7 @@ test("without folder access Studio says what is needed, and the click repairs it
   await restart(page);
   await rename(page, "After");
   await closeDetails(page);
-  const act = page.getByRole("button", { name: /Allow access to save · folder/ });
+  const act = page.getByRole("button", { name: /Allow access to save/ });
   await expect(act).toBeVisible();
   expect(await page.evaluate(() => (window as any).prompts)).toBe(0);
   if (process.env.FOLDER_SHOTS) for (const width of [1280, 390]) {
@@ -192,7 +192,7 @@ test("a folder that cannot be read is refused with the reason, by the picker and
   await copyFolder(page, "other-folder");
   await page.getByRole("button", { name: "Open a library…" }).click();
   await answerReplace(page);
-  await expect(page.getByText(/Living in folder .other-folder/)).toBeVisible({ timeout: 30_000 }); // now in Recents
+  await expect(page.getByText(/Saved · folder .other-folder/)).toBeVisible({ timeout: 30_000 }); // now in Recents
   await page.evaluate((folder) => { (window as any).pickFolder = folder; }, FOLDER);
   await page.evaluate(() => {
     const dirs = FileSystemDirectoryHandle.prototype as any, open = dirs.getDirectoryHandle;
@@ -211,7 +211,7 @@ test("a folder that cannot be read is refused with the reason, by the picker and
   await page.locator("button.recent").filter({ hasText: FOLDER }).click();
   await answerReplace(page);
   await expect(refused).toBeVisible();
-  await expect(page.getByText(/Living in folder .other-folder/)).toBeVisible();
+  await expect(page.getByText(/Saved · folder .other-folder/)).toBeVisible();
   await expect(state(page)).toHaveText(/Saved · folder/);
 });
 
@@ -231,12 +231,12 @@ test("an open that fails says why, and the library before it goes on to be saved
   await page.getByRole("button", { name: "Open a library…" }).click();
   await answerReplace(page);
   await expect(page.getByText(/other-folder.*not enough space.*Your library was not changed/)).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/Living in folder .picked-folder/)).toBeVisible();
+  await expect(page.getByText(/Saved · folder .picked-folder/)).toBeVisible();
   await rename(page, "Still the whole library");
   await expect.poll(() => file(page, "exhibits.json"), { timeout: 30_000 }).toContain("Still the whole library");
 });
 
-test("a folder that cannot be reached: Save again keeps the newer work of this browser", async ({ page }) => {
+test("a folder that cannot be reached: Try again keeps the newer work of this browser", async ({ page }) => {
   await newExhibit(page);
   await savedAs(page, "First title");
   await page.evaluate(() => {
@@ -249,12 +249,12 @@ test("a folder that cannot be reached: Save again keeps the newer work of this b
     };
   });
   await rename(page, "Newer title");
-  const card = page.getByRole("alert").filter({ hasText: "Your work is safe in this browser" });
-  await expect(card).toBeVisible({ timeout: 30_000 });
-  await expect(card.getByRole("button", { name: "Open…" })).toHaveCount(0); // it would put the folder's older copy here
+  const card = page.getByRole("alert"); // one, and it is not red: the work is safe
+  await expect(card).toContainText("Your work is safe in this browser", { timeout: 30_000 });
+  await expect(state(page)).toHaveText(/Not yet in folder/);
   await page.evaluate(() => (window as any).reachable());
-  await page.keyboard.press("Escape"); // the details panel is over the card
-  await card.getByRole("button", { name: "Save again" }).click();
+  await page.keyboard.press("Escape"); // the details panel is over it
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect.poll(() => file(page, "exhibits.json"), { timeout: 30_000 }).toContain("Newer title");
   await expect(card).toHaveCount(0);
 });
@@ -271,7 +271,7 @@ test("when another computer changed the folder, Save first puts this library in 
   await page.evaluate(() => { (window as any).pickFolder = "my-copy"; });
   await replaceQuestion(page).getByRole("button", { name: "Save first" }).click();
   await expect(replaceQuestion(page)).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByText(/Living in folder .picked-folder/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Saved · folder .picked-folder/)).toBeVisible({ timeout: 30_000 });
   expect(await file(page, "collection.json", "my-copy")).toContain("Mine two");
   expect(await inFolder(page, "Mine one")).toBe(true);
 });

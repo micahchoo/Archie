@@ -293,7 +293,7 @@ describe("only the exhibit whose images changed is copied and tiled", () => {
     w.store.markAssetsDirty("b");
     w.fs.refuse = "4.jpg";
     await w.autosave();
-    expect(w.store.error).toContain("Save again");
+    expect(w.store.error).toContain("Try again");
     w.fs.refuse = null;
     expect(await w.autosave()).toEqual(FULL(2));
     await w.expectLikeFullWrite();

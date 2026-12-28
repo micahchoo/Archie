@@ -169,7 +169,7 @@ test.describe("Studio core loop: create → publish (Archie-c9ac)", () => {
     await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zipPath!);
     await answerReplace(page);
     // Not the exhibit's name: the library before it has that too, and its note would pass for the reopened one.
-    await expect(page.getByText(/Living in file/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Saved · file/)).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: /Rosettes \(copy\)/ }).first().click();
     await page.getByRole("button", { name: /^1 f85v/ }).click();
     await expect(page.getByText(body, { exact: true })).toBeVisible({ timeout: 15_000 });

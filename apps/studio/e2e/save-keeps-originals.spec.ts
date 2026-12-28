@@ -67,7 +67,7 @@ test("a saved file brings the photo back in another browser, and a shared copy h
   await other.goto(page.url().split("#")[0]!);
   await expect(other.getByRole("button", { name: "Open a library…" })).toBeVisible({ timeout: 30_000 });
   await other.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles({ name: "saved.archie.zip", mimeType: "application/zip", buffer: zip });
-  await expect(other.getByText(/Living in .*saved\.archie\.zip/)).toBeVisible({ timeout: 30_000 });
+  await expect(other.getByText(/Saved · .*saved\.archie\.zip/)).toBeVisible({ timeout: 30_000 });
   expect(await originals(other, "archie-demo-project")).toEqual([photo.toString("base64")]);
 
   // From here on in the second browser: the link to the photo came back too, or no copy would have it.

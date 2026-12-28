@@ -138,7 +138,9 @@ Three zones, left-to-right:
 
 **Narrow screens** (below 900px, or a desktop window at 200% zoom): headers wrap, and the zones stack in one scrolling page — canvas, notes, then the exhibit sidebar. The page never scrolls sideways, because fixed dialogs are placed against the page width.
 
-**Header:** Breadcrumb back to Library, exhibit title (wordmark), tool palette (Select | Rect | Polygon), layer filter dropdown, save state + action buttons (Save, Import, Download, Publish).
+**Header:** Breadcrumb back to Library, exhibit title (wordmark), tool palette (Select | Rect | Polygon), layer filter dropdown, save status, action buttons (Publish, Export a copy).
+
+**Save status (every header):** quiet text, state then place: "Saved · only in this browser". An act that the person owes is a small ghost button beside it, never a link inside it. A failed save turns the text red, and one band at the top of the window says why and holds the acts.
 
 **Object rail:** Horizontal scroll of object thumbnails with labels + note counts. Active object gets the accent border. "+ Object" dashed affordance at the end. Drop zone for image files.
 
