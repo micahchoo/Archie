@@ -513,7 +513,7 @@
          e2e/inert-a11y.spec.ts reads Chromium's own accessibility tree for this name in both rail
          states, and an unnamed list gives that probe nothing to find in EITHER state — which reads as
          a pass. -->
-    <NoteList {annotations} {surface} {readings} label="Notes on this item" {onopenfinder} {onnotehover} />
+    <NoteList {annotations} {surface} {readings} {activeReading} label="Notes on this item" {onopenfinder} {onnotehover} />
     <p class="hint">Select a note, or a marker on the image. Markers stay pinned as you pan and zoom, and selecting one zooms in.</p>
   {/snippet}
 
