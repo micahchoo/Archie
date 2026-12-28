@@ -49,6 +49,8 @@ const LARGE_MEDIA_BYTES = 100 * 1024 * 1024; // ~100 MB — above this, suggest 
 // Image-size probes in flight at once when adding a folder's links, on the web. The links share one
 // server, so this matches the manifest previews' width (HYDRATION_CONCURRENCY, create-exhibit-dialog.ts).
 const LINK_PROBE_CONCURRENCY = 4;
+/** Above the usual 0.92: a publish at full quality cuts a photo over 4096 px into tiles, which encodes it once more. */
+const TURNED_QUALITY = 0.95;
 const THUMB_DIM = 640; // grid/overview thumbnail longest-edge px — covers retina plates, tiny vs the master
 
 // A remote IIIF manifest is JSON, not media — even a huge institutional collection's manifest runs a
@@ -597,14 +599,15 @@ export function createIngestFlows(ctx: IngestContext) {
       dims = { w: t.width, h: t.height };
       name = `${id}-${safe.replace(/\.[^.]+$/, "")}.webp`;
     } else if (!isOrientationNoop(orientation)) {
-      // EXIF path: upright PNG master, capped to the display-master size; the untouched original is
+      // EXIF path: upright master, capped to the display-master size; the untouched original is
       // preserved for citation (the master differs by rotation — provenance records the transform).
-      const baked = await bakeDisplayMasterAsync(file, { maxDim: MAX_MASTER_DIM, thumbDim: THUMB_DIM }); // upright PNG; capped
+      // A JPEG, because only a JPEG has this tag, whatever its name says. A PNG of a photo is five to nine times as large.
+      masterMime = "image/jpeg";
+      const baked = await bakeDisplayMasterAsync(file, { maxDim: MAX_MASTER_DIM, thumbDim: THUMB_DIM, mime: masterMime, quality: TURNED_QUALITY });
       master = baked.blob;
       thumbWithMaster = baked.thumb;
-      masterMime = "image/png"; // bakeDisplayMaster's default output is PNG
       dims = { w: baked.width, h: baked.height };
-      name = `${id}-${safe.replace(/\.[^.]+$/, "")}.png`;
+      name = `${id}-${safe.replace(/\.[^.]+$/, "")}.jpg`;
       const originalName = `${id}-${safe}`;
       // Through the queue: a failed original write aborts the add (no provenance ref to absent bytes).
       if (!(await persistAsset(slug, () => saveOriginalFile(slug, originalName, file)))) return { added: false, reason: "storage" };
