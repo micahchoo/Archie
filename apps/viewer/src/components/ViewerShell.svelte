@@ -247,7 +247,7 @@
   }
 
   onMount(() => {
-    // index.astro keeps its build-time gallery visible through the asynchronous OPFS/tree probe.
+    // The page keeps its build-time body (ViewerApp.astro) visible through the asynchronous OPFS/tree probe.
     // Announce after boot resolves so replacing that useful shell never exposes a blank frame.
     void boot().finally(() => window.dispatchEvent(new Event("archie:viewer-ready")));
     window.addEventListener("hashchange", sync);
@@ -288,11 +288,19 @@
     });
   });
 
+  // The page was built with the name of one place; the reader moves to others without a new page.
+  $effect(() => {
+    if (phase !== "ready" || !gallery) return;
+    const library = gallery.library.title ?? "Gallery";
+    const here = crumbs[1]?.label;
+    document.title = here ? `${here} — ${library}` : library;
+  });
+
   // Origin-drift observability (ADR-0013): canonical builds bake the expected origin
   // (PUBLIC_CANONICAL_ORIGIN, set only by build-gh-pages.sh); if this build serves from anywhere
   // else, the config and the deploy have drifted — every minted ?src=/og/sitemap URL is breaking.
   // Third-party publishes don't bake the var and never see this.
-  // Passed by index.astro's frontmatter (where build-time env exists) — Vite does not
+  // Passed by ViewerApp.astro's frontmatter (where build-time env exists) — Vite does not
   // define-replace import.meta.env.PUBLIC_* inside client islands, so a prop carries it.
   let { expectedBase }: { expectedBase?: string } = $props();
   let originDrift = $state(false);
@@ -391,8 +399,8 @@
 {:else if route.view === "exhibit"}
   <!-- Lazy ExhibitView: its subtree pulls OpenSeadragon + Annotorious (~1 MB), so it's fetched only on the
        exhibit route, not the gallery landing. The {#key} sits inside :then so switching object/exhibit
-       remounts the resolved component WITHOUT re-importing (the dynamic import resolves from cache). The
-       deep-link [slug].astro keeps its own eager client:only ExhibitView. Canvas/OSD mount is browser-verify-owed. -->
+       remounts the resolved component WITHOUT re-importing (the dynamic import resolves from cache).
+       Canvas/OSD mount is browser-verify-owed. -->
   {#await import("../exhibit-entry.js")}
     <div class="state"><span class="dot"></span><span>Opening the exhibit…</span></div>
   {:then { default: ExhibitView }}
