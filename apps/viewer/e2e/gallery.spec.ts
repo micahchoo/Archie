@@ -90,8 +90,8 @@ test.describe("a gallery of many exhibits", () => {
       els.map((el) => el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight)));
     expect(lines.length).toBeGreaterThan(3);
     expect(Math.max(...lines)).toBeLessThan(2.1);
-    const first = await box(page.locator("a.card").nth(0));
-    const second = await box(page.locator("a.card").nth(1));
+    // Both in one look: between two, a card can be drawn again.
+    const [first, second] = await page.locator("a.card").evaluateAll((els) => els.slice(0, 2).map((el) => el.getBoundingClientRect().toJSON()));
     expect(second.y).toBe(first.y);
     expect(second.height).toBe(first.height);
   });
