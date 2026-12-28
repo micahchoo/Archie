@@ -46,7 +46,7 @@ for (const undone of [false, true]) {
     await page.evaluate(() => localStorage.setItem("test.locked", "1"));
     await page.goto("/studio/");
     await page.getByRole("button", { name: "Select", exact: true }).click();
-    await page.getByRole("button", { name: /^voynich 5 media items/i }).click();
+    await page.getByRole("button", { name: /^voynich 5 items/i }).click();
     await page.getByRole("button", { name: "Delete 1…" }).click();
     await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
     const undo = page.getByRole("button", { name: "Undo", exact: true });
