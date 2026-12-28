@@ -19,9 +19,8 @@ The active reading determines where new notes belong. General notes are availabl
 across readings.
 
 Tags label notes with subjects such as paleography, material, or a recurring motif.
-The note list runs from the
-oldest note to the newest. With eight notes or more, the field above the list
-filters it by text and tag.
+The note list runs from the oldest note to the newest. With eight notes or more,
+the field above the list filters it by text and tag.
 
 To find a citation target, press <kbd>Cmd</kbd> + <kbd>K</kbd> on macOS or
 <kbd>Ctrl</kbd> + <kbd>K</kbd> on other systems. The citation picker links notes
