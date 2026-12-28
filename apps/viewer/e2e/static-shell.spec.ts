@@ -16,7 +16,7 @@ test.describe("the page a crawler gets", () => {
     const html = await res.text();
 
     expect(html).not.toMatch(/href="[^"]*(?:ExhibitView|Reader|NarrativeReader|MediaPlayer|note-surface)[^"]*\.css/);
-    for (const selector of ["archie-canvas-wrap", "finder-scrim", "cite-scrim", "wall-scrim"]) {
+    for (const selector of ["archie-canvas-wrap", "finder-scrim", "cite-scrim"]) {
       expect(html).not.toContain(selector);
     }
   });

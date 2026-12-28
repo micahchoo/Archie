@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { W3CAnnotation } from "@render/core";
-import { noteInReading } from "./note-list.js";
+import { noteGroups, noteInReading, opensTogether, recordingGroups } from "./note-list.js";
 
 const note = (id: string, place: string | null, reading?: string): W3CAnnotation => ({
   id, type: "Annotation", motivation: "commenting", body: [],
@@ -36,5 +36,34 @@ describe("the note that takes an open note's place when the reading changes", ()
     const half = note("half", box(200, 100, 200, 100), "hoax");
     expect(noteInReading(cipher, [elsewhere, half], "hoax")).toBeUndefined();
     expect(noteInReading(note("p", "xywh=percent:1,1,5,5", "cipher"), [note("q", "xywh=percent:80,80,5,5", "hoax")], "hoax")).toBeUndefined();
+  });
+});
+
+describe("two readings that are compared", () => {
+  const readings = [{ id: "cipher", name: "Cipher" }, { id: "hoax", name: "Hoax" }];
+  const ids = (groups: ReturnType<typeof noteGroups>) => groups.map((g) => [g.name, g.start, g.notes.map((n) => n.id)]);
+
+  it("come first where both speak about one place, and open there together", () => {
+    const groups = noteGroups([
+      note("g", null), note("c1", box(0, 0, 9, 9), "cipher"), note("c2", box(50, 50, 20, 20), "cipher"),
+      note("h1", box(90, 0, 9, 9), "hoax"), note("h2", box(50, 50, 20, 20), "hoax"), note("h3", box(50, 50, 20, 20), "hoax"),
+    ], readings, ["cipher", "hoax"]);
+    expect(ids(groups)).toEqual([["Both readings, on the same place", 0, ["c2", "h2"]], ["Cipher", 2, ["c1"]], ["Hoax", 3, ["h1", "h3"]], ["General notes", 5, ["g"]]]);
+    expect(opensTogether(groups).map((notes) => notes.map((n) => n.id))).toEqual([["c2", "h2"], ["c1"], ["h1"], ["h3"], ["g"]]);
+  });
+
+  it("do the same on the moments of a recording", () => {
+    const groups = recordingGroups([note("h", "t=10,20", "hoax"), note("late", "t=30,40", "cipher"), note("c", "t=10,20.5", "cipher")], readings, ["cipher", "hoax"]);
+    expect(ids(groups)).toEqual([["Both readings, on the same place", 0, ["c", "h"]], ["Cipher", 2, ["late"]]]);
+  });
+});
+
+describe("the notes of a recording", () => {
+  it("are what is about all of it, then the rest in the order they are heard", () => {
+    const groups = recordingGroups([note("late", "t=20,30"), note("all", null), note("early", "t=5,8")]);
+    expect(groups.map((g) => [g.name, g.start, g.notes.map((n) => n.id)])).toEqual([
+      ["About the whole recording", 0, ["all"]], ["In the recording", 1, ["early", "late"]],
+    ]);
+    expect(recordingGroups([note("one", "t=1,2")])[0]!.name).toBeUndefined();
   });
 });

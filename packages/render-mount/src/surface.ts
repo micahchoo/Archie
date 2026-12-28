@@ -2,7 +2,7 @@
 // methods and subscribes to onSelect; reactivity lives in the adapter, NOT here (the spike
 // module-1 inversion). Declared separately from index/mount to avoid a circular import.
 
-import type { W3CAnnotation } from "@render/core";
+import type { MarkerPin, W3CAnnotation } from "@render/core";
 import type { NavigatorDot } from "./marker-dots.js";
 
 /** A live selection target on the mounted surface (note logicalId or version id). */
@@ -20,6 +20,9 @@ export interface MarkerStyle {
   stroke?: string;
   strokeOpacity?: number;
   strokeWidth?: number;
+  /** A small plate at the mark's corner, the same as at the note's row in the host's list. Only the read-only mount
+   *  draws it. */
+  pin?: MarkerPin;
 }
 
 /** A canvas-wide coverage border (7e1f) — frames the WHOLE media (image/OSD only) when a single mark
@@ -28,6 +31,8 @@ export interface MarkerStyle {
 export interface FrameOverlay {
   colour: string;
   onActivate: () => void;
+  /** The note that the frame stands for. The read-only mount rings the whole media while that note is selected. */
+  note?: SelectionId;
 }
 
 /** What a host drives to SHOW notes on an image. Both mounts give it: the read-only one gives only this. */
@@ -69,7 +74,7 @@ export interface ReadSurface {
   /** Current zoom / home zoom (Archie-93fd scale cue) — the SAME raw ratio @render/core's zoomBand bands, so 1
    *  means OSD's home zoom (fit-to-viewport), matching zoomBand's own baseline. Like the ratio fed to
    *  `zoomBand`, this can read NaN/Infinity on a degenerate first-paint race (before `getHomeZoom`
-   *  resolves) — callers format it with `formatZoomRatio` (zoom-cue.ts), which owns the degrade-to-"1×"
+   *  resolves) — callers format it with `formatZoomRatio` (@render/core), which owns the degrade-to-"1×"
    *  policy, the same division of labour zoomBand already uses. Recompute via onViewportChange. */
   getZoomRatio(): number;
   /** Tear down the OSD viewer and everything drawn over it, and release listeners. */

@@ -2,23 +2,22 @@
   import { useReader } from "../reader.svelte.js";
   const thisReader = useReader();
   const { host, library, address, reload, stripWidths } = thisReader;
-  // Exhibit-layout orchestrator (v1: Single + Grid + Narrative). Loads the exhibit from the PUBLISHED
-  // form (published.ts: publish → read back as a consumer) — so the Viewer renders what the publish
-  // pipeline emits. The layout DECISION comes from `@render/core` `resolveLayout`: sections ⇒
-  // narrative; >1 object ⇒ grid; else single.
+  // One exhibit: its pages, and the item that is open. It loads the published form, keeps the address, and says what
+  // Cite and Search are about. The bar above it is ViewerShell's, which reads `bar`.
   import { flushSync, onMount } from "svelte";
-  import { fade } from "svelte/transition";
   import {
     resolveLayout, selectorOf, asExhibitId,
     logicalIdOf, citationFor, encodeContentState,
-    type Exhibit, type LayoutDescriptor, type RightsFields, type W3CAnnotation, type ViewerRoute,
+    type Exhibit, type LayoutDescriptor, type RightsFields, type ExhibitPage, type W3CAnnotation, type ViewerRoute,
   } from "@render/core";
   import type { PublishedExhibit } from "../published.js";
   import { flattenNotes, locate, noteById } from "../note-tree.js";
   import { createReadingSession } from "../reading-session.svelte.js";
   import { resolveSectionIndex } from "../section-landing.js";
   import ObjectGrid from "./ObjectGrid.svelte";
-  import Filmstrip from "./Filmstrip.svelte";
+  import ItemColumn from "./ItemColumn.svelte";
+  import type { Steps } from "./CanvasStepper.svelte";
+  import type { HiddenPanel } from "./Panel.svelte";
   import { lazyComponent } from "../lib/lazy.svelte.js";
   import { originOf } from "../lib/focus.js";
 
@@ -32,20 +31,17 @@
   const MediaPlayerLazy = lazyComponent(() => import("./MediaPlayer.svelte"));
   const SearchOverlayLazy = lazyComponent(() => import("./SearchOverlay.svelte"));
   const CitePanelLazy = lazyComponent(() => import("./CitePanel.svelte"));
-  const ReadingWallTextLazy = lazyComponent(() => import("./ReadingWallText.svelte"));
   import { foundItems, stepObjectId } from "../exhibit-nav.js";
   import { exhibitPlace, type GridPlace } from "../exhibit-place.js";
-  import type { NavUnit } from "../product-copy.js";
+  import Notice from "./Notice.svelte";
   import Status from "@render/svelte/Status.svelte";
   import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
 
   const { addItemEntry, gridHere, itemFrom, keepGrid } = exhibitPlace(host);
 
-  // `onnav` (dba2): publishes the object-nav snapshot up to ViewerShell, which renders the carousel in
-  // the persistent top bar. `selectedObjectId` stays the source of truth here; ViewerShell only reflects
-  // it. Emits null whenever the carousel shouldn't show (grid overview, narrative, single object).
-  let { slug, noteId, objectId, sectionId, xywh, t, onnav, ondegrade }: {
+  let { slug, page: linkedPage, noteId, objectId, sectionId, xywh, t, ondegrade }: {
     slug: string;
+    page?: ExhibitPage;
     noteId?: string;
     /** Object-cite arrival (#/<slug>/o/<id>, ADR-0018) — land on the whole Object, not the grid. */
     objectId?: string;
@@ -57,9 +53,6 @@
     /** Temporal offset off a note deep-link (#/<slug>/a/<id>?t=…) — seeks a recording to that moment,
      *  PAUSED (section-142), on landing (Phase 3 / 4.2 + 4.7). */
     t?: string;
-    onnav?: (
-      nav: { unit: NavUnit; siblings: { id: string; label: string }[]; currentId: string; navigate: (id: string) => void; toOverview?: () => void } | null,
-    ) => void;
     /** Slug-level degrade-upward (Phase 3 / 4.3): a load failure (slug absent from the library) calls this
      *  so the shell falls back to the Gallery / the single exhibit. */
     ondegrade: () => void;
@@ -68,7 +61,16 @@
   let status = $state<"loading" | "ready">("loading");
   let data = $state<PublishedExhibit | null>(null);
   let layout = $state<LayoutDescriptor | null>(null);
-  let selectedObjectId = $state<string | null>(null);
+  const objects = $derived(layout?.objects ?? []);
+  const sections = $derived(layout?.type === "narrative" ? (layout.sections ?? []) : null);
+  const single = $derived(layout?.type === "single");
+  /** The page an exhibit opens with: its narrative leads (ADR-0016). */
+  const front = $derived<ExhibitPage>(sections ? "narrative" : "items");
+  /** The exhibit has this page. One item needs no list of items. */
+  const has = (to: ExhibitPage | undefined): to is ExhibitPage => (to === "items" ? objects.length > 1 || !sections : to === "narrative" && !!sections);
+  /** The page that is shown, or that is behind the open item. */
+  let page = $state<ExhibitPage>("items");
+  let itemId = $state<string | null>(null);
   let arrivedNote = $state<string | null>(null); // deep-link target id (land-in-context)
   let arrivedRegion = $state<string | null>(null); // xywh sub-region off the note link → camera fit (4.2)
   // The live locus reported UP by the reader islands (Archie-99b1) — distinct from the `arrived*`
@@ -77,35 +79,18 @@
   let locusSection = $state<string | null>(null);
   let locusRegion = $state<string | null>(null);
   let locusTime = $state<string | null>(null);
-  let chromeVisible = $state(false); // cold-arrival chrome (§124), fades after a few seconds
-  let linkMissing = $state(false); // the deep-linked note resolved to no owner (tombstoned cite) — be honest (#8)
-  // Object-announce (4.4): an #/<slug>/o/<id> deep-link whose object isn't in the exhibit used to degrade
-  // to the overview SILENTLY. Surface the honest "couldn't find that" chrome, exactly like the note path.
-  let objectMissing = $state(false);
-  // Section landing (4.6): a #/<slug>/s/<id> cite resolves to a spine index here (floored to range); a
-  // miss raises the arrival chrome honestly. null = no section cite / unresolved.
+  /** What a link led to and is not here. Said above the exhibit until the visitor puts it away or goes on. "Not in this
+   *  exhibit" and not "deleted": a miss is also a typo, or a link to another library (V5). */
+  let missing = $state<"note" | "item" | "section" | null>(null);
+  // Section landing (4.6): a #/<slug>/s/<id> cite resolves to a spine index here (floored to range).
+  // null = no section cite / unresolved.
   let arrivedSection = $state<number | null>(null);
-  let sectionMissing = $state(false);
+  let arriving = $state(false); // the open item took the place of the page with the control that opened it
 
   // The reading session (reading-session.svelte.ts) owns all Reading state; the address/locus coupling and
   // the navigation state stay here. `data` is read through a closure so the session's derivations
-  // track the exhibit filling in on mount. The wall-text threshold machine is the session's own:
-  // raised on first entry per visit via the legend radios; NEVER by the A0 note-arrival seam (the
-  // note is the destination — `arriveAtNote` assigns `activeReading` directly, bypassing
-  // `openReading`, by design).
-  // svelte-ignore state_referenced_locally -- initial-capture is the contract: `slug` is fixed for a
-  // mounted exhibit (the shell re-keys ExhibitView per route); it only scopes the wall-text seen key.
-  const reading = createReadingSession({ slug: thisReader.exhibitKey(slug), data: () => data });
-  // Grid-index escape (ADR-0016 keystone): when a narrative LEADS, the object grid stays reachable BEHIND
-  // it as an index (§137 precision-in/escape-out; §223 anti-trap) — not a dead-end takeover. `narrativeIndex`
-  // opens that grid over the read; `indexObjectId` is an object opened FROM the index (its own Reader).
-  let narrativeIndex = $state(false);
-  let indexObjectId = $state<string | null>(null);
-  // Filmstrip (Phase 4): the shared bottom thumbnail strip. Collapsed by default in the narrative (the
-  // authored read stays primary, plan :23); expanded elsewhere. Per-session component state (a user's
-  // open/closed choice holds while this exhibit is open) — the default is set once the layout resolves.
-  let filmstripCollapsed = $state(false);
-
+  // track the exhibit filling in on mount.
+  const reading = createReadingSession({ data: () => data });
   // Finder overlay (Q-3/Q-4): the ONE mode-independent discovery surface, mounted here so it works in
   // grid AND narrative exhibits. `finderTag` pre-scopes it as a facet when a tag chip opened it; null =
   // opened cold from the chrome affordance / accelerator. The overlay is a PURE finder — selecting a
@@ -118,7 +103,8 @@
   let itemQuery = $state(gridHere()?.query ?? itemFrom() ?? "");
   let walkQuery = $state(itemFrom() ?? "");
   // The cards that the grid comes back to: see ObjectGrid.
-  let cameBack = $state<{ opened?: GridPlace["opened"]; last?: string | undefined }>({ opened: gridHere()?.opened, last: gridHere()?.opened?.id });
+  let cameBack = $state<{ opened?: GridPlace["opened"]; last?: string | undefined; top?: number | undefined }>({ opened: gridHere()?.opened, last: gridHere()?.opened?.id, top: gridHere()?.top });
+  let grid = $state<ObjectGrid>();
   function search(query: string) {
     itemQuery = query;
     if (gridHere()) keepGrid({ query }); // a visitor who came back to the grid now looks for something else
@@ -137,49 +123,32 @@
       const l = resolveLayout(exhibit); // sections ⇒ narrative; >1 object ⇒ grid; one ⇒ single
       data = d;
       layout = l;
-      // Collapsed where the authored read leads, and where the strip's height comes out of a small screen.
-      filmstripCollapsed = l.type === "narrative" || thisReader.cramped;
-      // Narrative owns its own object model (indexObjectId / the spine's internal activeIndex) — seeding
-      // selectedObjectId here (as grid/single do) would make an AV objects[0] hijack the top-level
-      // `isAV && activeData` branch before the narrative branch is ever reached (MF-2: dead-end trap,
-      // no onback/siblings wired for that branch). Narrative gets null, same as grid.
-      selectedObjectId = l.type === "grid" || l.type === "narrative" ? null : (l.objects[0]?.id ?? null);
-      // A reload in the item list of a story.
-      if (l.type === "narrative" && !objectId && !noteId && gridHere()) narrativeIndex = true;
+      page = has(linkedPage) ? linkedPage : front;
+      if (l.type === "single") itemId = l.objects[0]?.id ?? null;
       // Object-cite arrival (#/<slug>/o/<id>, ADR-0018): land on the whole Object, not the overview/spine.
-      // A narrative layout ignores selectedObjectId (it renders the spine), so open the object FROM the
-      // index instead (indexObjectId → its own Reader); grid/single consume selectedObjectId.
       if (objectId) {
         if (l.objects.some((o) => o.id === objectId)) {
-          if (l.type === "narrative") indexObjectId = objectId;
-          else selectedObjectId = objectId;
+          itemId = objectId;
         } else {
           // Object-announce (4.4): the cited object isn't in the exhibit — degrade to the overview, but
-          // SAY SO (the note path's honest "couldn't find that" chrome), never silently.
-          objectMissing = true;
-          announceMiss();
+          // SAY SO, never silently.
+          announceMiss("item");
         }
       }
 
       // Section-cite arrival (#/<slug>/s/<id>, ADR-0021 / 4.6): floor an out-of-range target to the
-      // nearest valid section; an unknown id raises the chrome honestly. Only meaningful for a spine.
+      // nearest valid section; an unknown id is said. Only meaningful for a spine.
       if (sectionId && secs.length) {
         const idx = resolveSectionIndex(sectionId, secs);
         if (idx !== null) arrivedSection = idx;
-        else {
-          sectionMissing = true;
-          announceMiss();
-        }
+        else announceMiss("section");
       }
       status = "ready";
 
       // deep-link arrival (§82/§124): the shell parses #/<slug>/a/<id> and passes the note id here. Same
       // path the search overlay (Q-4) and keyboard index activation (Q-5) take — see arriveAtNote.
       // The xywh sub-region (4.2) rides along so the camera fits the cited region, not the note's bounds.
-      if (noteId && arriveAtNote(noteId, xywh)) {
-        chromeVisible = true;
-        setTimeout(() => (chromeVisible = false), 6000);
-      }
+      if (noteId) arriveAtNote(noteId, xywh);
     } catch {
       // Slug-level degrade-upward (4.3): a load failure (most commonly a slug absent from the library →
       // readExhibitTree 404) hands UP to the shell, which falls back to the Gallery / single exhibit,
@@ -203,10 +172,9 @@
   }
 
   /** V4 — announce a missed cite target and drop its dead id from the address. */
-  function announceMiss() {
-    chromeVisible = true;
+  function announceMiss(what: NonNullable<typeof missing>) {
+    missing = what;
     normalizeAddressToExhibit();
-    setTimeout(() => (chromeVisible = false), 8000);
   }
 
   /**
@@ -232,20 +200,15 @@
    */
   const locus = $derived.by(() => {
     if (!data || !layout) return null;
-    // Precedence is the ladder's own: a note is deeper than a section or an object. In a narrative the
-    // SECTION is the unit of navigation (the spine may revisit one object across several sections), so
-    // an object id would be the wrong grain there; grid/single navigate by object.
+    // The deepest open thing has the address: a note, else the item, else the section, else the page.
     const noteId = locusNote ? (logicalIdOf(locusNote) ?? undefined) : undefined;
-    // In a narrative, an object opened FROM the index (ADR-0016's escape-out) is its own reading
-    // surface and is DEEPER than the section behind it — so it takes the rung. Otherwise the spine's
-    // active section is the narrative's rung, and grid/single use their selected object.
-    const openObject = layout.type === "narrative" ? indexObjectId : selectedObjectId;
     const route: ViewerRoute = {
       view: "exhibit",
       slug,
       ...(noteId ? { noteId } : {}),
-      ...(!noteId && openObject ? { objectId: openObject } : {}),
-      ...(!noteId && !openObject && layout.type === "narrative" && locusSection ? { sectionId: locusSection } : {}),
+      ...(!noteId && itemId ? { objectId: itemId } : {}),
+      ...(!noteId && !itemId && page === "narrative" && locusSection ? { sectionId: locusSection } : {}),
+      ...(!noteId && !itemId && page !== front ? { page } : {}),
       // xywh/t ride a note only — that is the grammar route.ts reads, and routeToHash enforces it.
       ...(noteId && locusRegion ? { xywh: locusRegion } : {}),
       ...(noteId && locusTime ? { t: locusTime } : {}),
@@ -254,10 +217,7 @@
   });
 
   $effect(() => {
-    // Don't fight the honest-degrade writers: while the arrival chrome is explaining that a cited
-    // target was missing, `normalizeAddressToExhibit` owns the bar. Re-asserting a locus here would
-    // race it and could restore the dead address the reader was just rescued from (V4).
-    if (locus === null || linkMissing || objectMissing) return;
+    if (locus === null) return;
     const { hash, state } = host.read();
     if (hash !== locus) host.replace({ hash: locus, state });
   });
@@ -266,17 +226,14 @@
   // a DIALOG, so it never joins the floating chrome Archie-40fe cleared off the canvas.
   let citeOpen = $state(false);
 
-  /** What the reader is looking at, in words — the Cite button's label, the panel's heading and its
+  /** What the reader is looking at, in words — the Cite button's name, the panel's heading and its
    *  citation title. One derivation, so the button cannot name a different thing than the panel cites. */
   const citeSubject = $derived.by(() => {
     const note = locusNote ? noteById(locusNote, data) : undefined;
     if (note) return { kind: "note", title: noteTitleOf(note), type: "graphic" as const, rights: undefined };
-    const objId = layout?.type === "narrative" ? indexObjectId : selectedObjectId;
-    const obj = objId ? data?.objects.find((o) => o.id === objId) : undefined;
+    const obj = item;
     if (obj) return { kind: obj.mediaType === "sound" || obj.mediaType === "video" ? "recording" : "image", title: obj.label, type: "graphic" as const, rights: objectRightsOf(obj.id) };
-    const sec = layout?.type === "narrative" && locusSection
-      ? layout.sections?.find((x) => x.id === locusSection)
-      : undefined;
+    const sec = page === "narrative" ? sections?.find((x) => x.id === locusSection) : undefined;
     if (sec) return { kind: "section", title: sec.title, type: "chapter" as const, rights: undefined };
     return { kind: "exhibit", title: data?.title ?? slug, type: "webpage" as const, rights: exhibitRights };
   })
@@ -325,39 +282,38 @@
   // (active reading · selected object · arrived note). Called from onMount for a deep link AND exposed for
   // imperative use — the search overlay (Q-4) and keyboard index (Q-5) jump to a note by calling this, so
   // every "go to this note" path lands identically. No-ops before load (no data).
-  // Returns whether the note was found: only onMount then says "You followed a link", because a reader
-  // who chose the note in the finder did not. A missing note is announced here, for every caller.
+  // A missing note is announced here, for every caller. A note that is found says it itself: it is open.
   // `region` belongs to the link that carried it, so every other jump clears it: a region left from an
   // earlier link would frame, and be cited as part of, a note it does not describe.
-  function arriveAtNote(targetNote: string, region: string | null = null): boolean {
-    if (!data || !layout) return false;
+  const inNarrative = (id: string) => page === "narrative" && !itemId && !!sections?.some((s) => s.objectId === id);
+  function arriveAtNote(targetNote: string, region: string | null = null): void {
+    if (!data || !layout) return;
     arrivedRegion = region;
     arrivedSection = null;
     const arrival = locate(targetNote, data, layout.objects);
     if (arrival) {
-      if (arrival.reading) reading.activeReading = arrival.reading; // a jump into a reading opens that reading
-      // A narrative ignores selectedObjectId (it navigates via its own internal section index, driven by
-      // `initialSelected` below) — setting it here for a note that lives on an AV object would hijack the
-      // top-level `isAV && activeData` branch (MF-2: same dead-end trap as the objects[0] seeding above).
-      if (layout.type !== "narrative") selectedObjectId = arrival.objectId; // land on the object (not the grid overview)
-      // Beside the story, in its items: the note's own item opens there, or the jump would show nothing.
-      // The same for an item that the story does not show.
-      else if (narrativeIndex || indexObjectId || !layout.sections?.some((s) => s.objectId === arrival.objectId)) indexObjectId = arrival.objectId;
+      if (arrival.reading && !reading.chosen.includes(arrival.reading)) reading.activeReading = arrival.reading;
+      // In the narrative the note opens beside its section. Everywhere else, and for an item that no section is
+      // about, its item opens.
+      if (!inNarrative(arrival.objectId)) itemId = arrival.objectId;
       // The note's PUBLISHED id, never `targetNote` — that is the bare ULID from the address bar, and
       // everything downstream (initialSelected → the annotations identity check → fitBounds) compares
       // against `annotation.id`. Passing the URL segment on was the second half of V100.
       if (arrivedNote === arrival.noteId) { arrivedNote = null; flushSync(); } // found again after it was closed
       arrivedNote = arrival.noteId; // → Reader/NarrativeReader initialSelected → fitBounds
-      linkMissing = false;
-      chromeVisible = false; // a notice still up is about an earlier arrival
+      missing = null; // a notice still up is about an earlier arrival
     } else {
       // The cited note is gone — notes are append-only/tombstoned (ADR-0003), so old citation links
-      // outlive their targets. Don't strand a link-follower silently (#8): still raise the arrival
-      // chrome, honestly, and land them on the exhibit instead of somewhere generic with no word.
-      linkMissing = true;
-      announceMiss();
+      // outlive their targets. Don't strand a link-follower silently (#8).
+      announceMiss("note");
     }
-    return !!arrival;
+  }
+
+  /** Go to a note that the visitor found. Where its item opens, Back returns from it. */
+  function findNote(id: string) {
+    const owner = data && locate(id, data, objects)?.objectId;
+    if (owner && !itemId && !inNarrative(owner)) leaveForItem();
+    arriveAtNote(id);
   }
 
   // Finder accelerators (Q-4): Cmd/Ctrl-K and `/` open the finder from anywhere in the exhibit. `/` is
@@ -377,33 +333,24 @@
       e.preventDefault();
       openFinder();
     }
-    // ←/→ object-stepping (Phase 4): move between sibling objects in grid/single readers. NET-NEW — the
-    // readers' own onkey is Escape/local only. Narrative arrows stay UNBOUND — the authored scroll leads.
+    // ←/→ object-stepping (Phase 4): move between sibling items while one is open. In the narrative the arrows stay
+    // unbound: the authored scroll leads.
     // Step ONLY when nothing focused owns the arrow: OSD (canvas tabIndex=0) pans + preventDefaults every
     // arrow it handles, so `defaultPrevented` cedes to it (Reader.svelte's "OSD owns the arrows" invariant)
     // and future-proofs anything else that claims the key; native <video>/<audio> controls seek but don't
     // reliably preventDefault, so they join the typing gate. Same not-typing / finder-closed guard as `/`.
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey
-        && !e.defaultPrevented && !(finderOpen && !SearchOverlayLazy.failed) && layout && layout.type !== "narrative") {
+        && !e.defaultPrevented && !(finderOpen && !SearchOverlayLazy.failed) && itemId) {
       const t = originOf(e);
       const tag = t?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "VIDEO" || tag === "AUDIO" || t?.isContentEditable) return;
-      const target = stepObjectId(walk, selectedObjectId, e.key === "ArrowRight" ? 1 : -1);
-      if (target) { e.preventDefault(); selectedObjectId = target; }
+      if (stepItem(e.key === "ArrowRight" ? 1 : -1)) e.preventDefault();
     }
   }
 
-  const isGrid = $derived(layout?.type === "grid");
-  // The object opened FROM the narrative index (its own Reader), resolved against both the layout
-  // descriptor (for the OSD Reader props) and the published data (for mediaType/duration → AV routing).
-  const indexObject = $derived(layout?.objects.find((o) => o.id === indexObjectId));
-  const indexData = $derived(data?.objects.find((o) => o.id === indexObjectId));
-  const indexIsAV = $derived(indexData?.mediaType === "sound" || indexData?.mediaType === "video");
-  const activeObject = $derived(layout?.objects.find((o) => o.id === selectedObjectId));
-  // The selected object from the PUBLISHED data (carries mediaType/duration); AV objects render in the
-  // temporal MediaPlayer instead of the spatial OSD Reader. Works for single AV and AV-in-a-grid.
-  const activeData = $derived(data?.objects.find((o) => o.id === selectedObjectId));
-  const isAV = $derived(activeData?.mediaType === "sound" || activeData?.mediaType === "video");
+  // From the published data, which says what kind of media it is.
+  const item = $derived(data?.objects.find((o) => o.id === itemId));
+  const isAV = $derived(item?.mediaType === "sound" || item?.mediaType === "video");
   // Canvas IRI from the published manifest (SNAG fix — matches annotation targets for any publish
   // origin); falls back to the library's base only if the map lacks it.
   const canvasIdOf = (objectId: string): string => data?.canvasIdByObject[objectId] ?? library.canvasIdFor(slug, objectId);
@@ -419,107 +366,126 @@
   const exhibitRights = $derived(pick(data ?? undefined));
   const objectRightsOf = (objectId: string): RightsFields => pick(data?.objects.find((x) => x.id === objectId));
 
-  // ONE nav shape (S-3): the object currently reading and the setter that navigates between siblings,
-  // derived per layout so the $effect consumes a single snapshot instead of branching on `inNarrative`
-  // three times in parallel ternaries. In a leading narrative the reader is the index-opened object
-  // (image OR AV — both escape back, so both carry the persistent carousel); otherwise it's the selected
-  // object — `activeObject` is undefined only at the grid OVERVIEW (selection null), so the carousel shows
-  // for a grid OBJECT (siblings to step) and is suppressed on the overview and for single-object exhibits.
-  const reader = $derived(
-    layout?.type === "narrative"
-      ? { obj: indexObject, set: (id: string | null) => (indexObjectId = id) }
-      : { obj: activeObject, set: (id: string | null) => (selectedObjectId = id) },
-  );
   // Previous and Next: the items of the search, while the open item is one of them.
   const walk = $derived.by(() => {
-    const all = layout?.objects ?? [];
-    const found = foundItems(all, walkQuery);
-    return found.some((o) => o.id === reader.obj?.id) ? found : all;
+    const found = foundItems(objects, walkQuery);
+    return found.some((o) => o.id === itemId) ? found : objects;
+  });
+  /** The arrow in the panel that was used last. A recording's panel is a new one for each item, and gives the keyboard
+   *  back to it. */
+  let held = $state<-1 | 1>();
+  function stepItem(delta: -1 | 1): boolean {
+    const next = stepObjectId(walk, itemId, delta);
+    if (!next) return false;
+    arrivedNote = arrivedRegion = null;
+    held = undefined;
+    itemId = next;
+    return true;
+  }
+  const steps = $derived.by<Steps | null>(() => {
+    const index = walk.findIndex((o) => o.id === itemId);
+    if (index < 0 || walk.length < 2) return null;
+    return {
+      unit: walk.length < objects.length ? "result" : "item", index, total: walk.length, held,
+      prevLabel: walk[index - 1]?.label, nextLabel: walk[index + 1]?.label,
+      onstep: (delta) => { if (stepItem(delta)) held = delta; },
+    };
   });
 
   /** Nothing of an earlier note, or of a link that missed, belongs to the place the reader goes to now. */
   function forgetArrival() {
     arrivedNote = arrivedRegion = locusNote = null;
-    linkMissing = objectMissing = chromeVisible = false;
+    missing = null;
   }
 
-  /** Before an item opens from the grid or from the story: browser Back comes back here. */
+  /** Before an item opens from the grid or from the narrative: browser Back comes back here. */
   function leaveForItem(opened?: GridPlace["opened"]) {
     forgetArrival();
     walkQuery = showingGrid ? itemQuery : "";
     if (showingGrid) keepGrid({ query: itemQuery, ...(opened ? { opened } : {}) });
     addItemEntry(showingGrid ? itemQuery : null);
+    arriving = true;
   }
   function openItem(id: string, top?: number) {
-    if (!reader.obj) leaveForItem(top === undefined ? undefined : { id, top });
-    reader.set(id);
+    if (!itemId) leaveForItem(top === undefined ? undefined : { id, top });
+    held = undefined;
+    itemId = id;
   }
 
-  function closeItem(grid?: GridPlace) {
-    cameBack = { opened: grid?.opened, last: reader.obj?.id };
+  /** To the page behind the item, or to another one. */
+  function showPage(next: ExhibitPage, grid?: GridPlace) {
+    cameBack = { opened: grid?.opened, last: itemId ?? undefined, top: grid?.top };
     if (grid) itemQuery = grid.query;
     forgetArrival();
-    reader.set(null);
+    page = next;
+    itemId = null;
   }
+
+  const addressOf = (to: ExhibitPage) => address({ view: "exhibit", slug, ...(to === front ? {} : { page: to }) });
+  function goToPage(to: ExhibitPage) {
+    leaving();
+    host.push({ hash: addressOf(to), state: null });
+    showPage(to);
+  }
+  /** Call before another place takes this one's. Back then shows the grid where the visitor left it. */
+  export function leaving() {
+    if (showingGrid) keepGrid({ query: itemQuery, top: grid?.scrolled() ?? 0 });
+  }
+
   let goingBack = false; // going back takes a moment, and a second Escape in it would leave the exhibit
   /** Out of the open item, by a control on the page. Where that is where Back goes, it is the same step. */
   function leaveItem() {
     if (goingBack) return;
     goingBack = itemFrom() !== undefined;
     if (goingBack) host.back();
-    else closeItem();
+    else showPage(page);
   }
 
   /**
-   * The address changed between an item and what is above it, so the exhibit stays, with its reading and
-   * its search. False for every other change: that is an arrival, for which the shell mounts a new view.
+   * The address changed to another page of this exhibit, or between an item and what is behind it. So the exhibit
+   * stays, with its reading and its search. False for every other change: that is an arrival, for which the shell
+   * mounts a new view.
    */
   export function goTo(next: ViewerRoute): boolean {
-    if (!data || !layout || layout.type === "single" || next.view !== "exhibit" || next.slug !== slug) return false;
-    if (next.noteId) return false;
+    if (!data || single || next.view !== "exhibit" || next.slug !== slug || next.noteId) return false;
     if (next.objectId) {
-      if (reader.obj || !layout.objects.some((o) => o.id === next.objectId)) return false;
+      if (itemId || !objects.some((o) => o.id === next.objectId)) return false;
       forgetArrival();
       walkQuery = itemFrom() ?? "";
-      reader.set(next.objectId);
+      held = undefined;
+      arriving = true;
+      itemId = next.objectId;
       return true;
     }
-    if (!reader.obj) return false;
-    const grid = gridHere();
-    if (layout.type === "narrative") {
-      const section = resolveSectionIndex(next.sectionId, layout.sections ?? []);
-      if (next.sectionId && section === null) return false;
-      if (section !== null) arrivedSection = section;
-      narrativeIndex = !!grid;
-    }
-    closeItem(grid);
+    const section = resolveSectionIndex(next.sectionId, sections ?? []);
+    if (next.sectionId && section === null) return false;
+    const to = section === null && has(next.page) ? next.page : front;
+    // Two quick steps back can both report the place where the second one ends.
+    if (!itemId && to === page) return to === front && !!next.sectionId && next.sectionId === locusSection;
+    showPage(to, gridHere());
+    // Said here and not only by the narrative when it is there: until then the address would lose its section.
+    if (section !== null) { arrivedSection = section; locusSection = sections![section]!.id; }
     goingBack = false;
     return true;
   }
 
   /** The IIIF identifier of the item that is on the screen. Null while none is. */
   export function openCanvas(): string | null {
-    const id = reader.obj?.id ?? (layout?.type === "narrative" && !narrativeIndex ? layout.sections?.find((s) => s.id === locusSection)?.objectId : undefined);
+    const id = itemId ?? (page === "narrative" ? sections?.find((s) => s.id === locusSection)?.objectId : undefined);
     return (id && data?.canvasIdByObject[id]) || null;
   }
 
-  // Filmstrip visibility (Phase 4): a multi-object exhibit shows the strip everywhere EXCEPT a full
-  // ObjectGrid surface (the grid overview, or the narrative index) — the grid already IS the survey there,
-  // so a strip would double it. A jump reuses the `reader` snapshot: grid → selectedObjectId, narrative →
-  // indexObjectId (open the object's own reader), sidestepping the object↔section ambiguity (spike-0005 §1).
-  const showingGrid = $derived(
-    (layout?.type === "grid" && !selectedObjectId) || (layout?.type === "narrative" && narrativeIndex && !indexObjectId),
-  );
-  const showFilmstrip = $derived((layout?.objects.length ?? 0) > 1 && !showingGrid);
+  const showingGrid = $derived(!!layout && !itemId && page === "items");
+  const showColumn = $derived(!!itemId && objects.length > 1 && thisReader.wide);
 
-  // On a slow line the strip's thumbnails would download ahead of the image that a link opens. So they
+  // On a slow line the column's thumbnails would download ahead of the image that a link opens. So they
   // wait until that image opens or fails, for 5 s at most. They do not wait when this exhibit's
-  // thumbnails were drawn before (the browser has them), in a story, or for a recording. Once they stop
-  // waiting they never wait again in this view, so a strip that has drawn does not go empty.
+  // thumbnails were drawn before (the browser has them), or for a recording. Once they stop
+  // waiting they never wait again in this view, so a column that has drawn does not go empty.
   // svelte-ignore state_referenced_locally -- `slug` is fixed for a mounted exhibit
   let stripWaits = $state(!stripWidths.has(slug));
   const drawStrip = () => { stripWaits = false; };
-  $effect.pre(() => { if (showingGrid || isAV || layout?.type === "narrative") drawStrip(); });
+  $effect.pre(() => { if (showingGrid || isAV) drawStrip(); });
   onMount(() => {
     const limit = setTimeout(drawStrip, 5000);
     return () => clearTimeout(limit);
@@ -532,62 +498,44 @@
     stripWidths.set(slug, width);
     return width;
   }
-  // The strip's plate is 84 px, so 240 px is enough. But a reader who came through the grid already has
-  // its 480 px set, and a second size would be a second download. A collapsed strip draws nothing, so it
-  // decides nothing. `$effect.pre`: the width must be settled before the strip's first <img> exists.
+  // The column's plate is 88 px, so 240 px is enough. But a visitor who came through the grid already has
+  // its 480 px set, and a second size would be a second download. `$effect.pre`: the width must be settled before the
+  // column's first <img> exists.
   let stripWidth = $state(240);
   $effect.pre(() => {
     if (showingGrid) stripWidth = stripWidthFor(480);
-    else if (showFilmstrip && !filmstripCollapsed && !stripWaits) stripWidth = stripWidthFor(240);
+    else if (showColumn && !stripWaits) stripWidth = stripWidthFor(240);
   });
 
-  // The one honest arrival line — note/object/section misses each say what wasn't found and where we
-  // landed instead (4.4 / 4.6 surface the same honest chrome the note path (#8) established).
-  const arrivalMessage = $derived(
-    linkMissing
-      // V5: was "That note isn’t here anymore", which asserts a DELETION the system cannot know. A miss is
-      // equally consistent with a typo, a link to a different library, or a note that never existed. The
-      // object and section rungs below already word the same failure class accurately; match them.
-      ? "That note isn’t in this exhibit — showing the exhibit instead"
-      : objectMissing
-        ? "That item isn’t in this exhibit — showing the exhibit instead"
-        : sectionMissing
-          ? "That section isn’t in this exhibit — showing the exhibit instead"
-          : "You followed a link to this note",
-  );
+  let hiddenPanel = $state.raw<HiddenPanel | null>(null);
+  let zoom = $state(1);
 
-  // The Exhibit breadcrumb's "natural start" for a multi-object exhibit = the overview;
-  // lifted to the top bar so the un-routed object selection resets on a crumb click (ViewerShell wiring).
-  // Narrative's overview is the leading read (close any index-opened object); grid's is the object grid.
-  function toOverview() {
-    if (layout?.type !== "narrative" || itemFrom() === null) return leaveItem();
-    keepGrid(); // this entry is the story now
-    narrativeIndex = false;
-    closeItem();
-  }
-
-  // Lift the object-nav snapshot to ViewerShell's top bar (dba2). Reads the derived `reader` so it
-  // re-fires on every navigation, keeping the bar's i/n counter live. An object opened from the
-  // narrative INDEX (image or AV) carries the same persistent nav — the index escape and the carousel
-  // are consistent. Emits null when there's no reader or only one sibling; clears on teardown so
-  // leaving the exhibit doesn't leave a stale carousel in the bar.
-  $effect(() => {
-    const objs = layout?.objects ?? [];
-    const navObject = reader.obj;
-    const showCarousel = !!navObject && objs.length > 1;
-    onnav?.(
-      showCarousel
-        ? {
-            unit: walk.length < objs.length ? "result" : "item",
-            siblings: walk.map((o) => ({ id: o.id, label: o.label })),
-            currentId: navObject!.id,
-            navigate: reader.set,
-            toOverview,
-          }
-        : null,
-    );
-    return () => onnav?.(null);
-  });
+  /** For the bar above the exhibit. Each part is read when the bar draws it. */
+  export const bar = {
+    /** The open item, for the name of the browser's tab. An exhibit of one item is that item. */
+    get place() { return single ? undefined : item?.label; },
+    get ready() { return !!data; },
+    /** Out of the open item. */
+    get up() { return itemId && !single ? leaveItem : undefined; },
+    /** The pages with something on them. None when there is no other page to go to. */
+    get pages() {
+      const all: { label: string; href: string; here: "page" | "true" | undefined; back?: (() => void) | undefined }[] = [];
+      const add = (to: ExhibitPage, label: string) => all.push({ label, href: addressOf(to), here: page === to && !itemId ? "page" : undefined });
+      if (has("items")) {
+        add("items", "Items");
+        // An item is one of the Items. Where it was opened from them, this link is the step back to its card.
+        if (itemId) Object.assign(all[0]!, { here: "true", back: page === "items" && itemFrom() !== undefined ? leaveItem : undefined });
+      }
+      if (has("narrative")) add("narrative", "Narrative");
+      return all.length > 1 ? all : [];
+    },
+    /** How far in the picture is, or null at rest. */
+    get zoom() { return showingGrid || isAV || Math.abs(zoom - 1) < 0.05 ? null : zoom; },
+    get hiddenPanel() { return showingGrid ? null : hiddenPanel; },
+    get search() { return hasNotes ? () => openFinder() : null; },
+    get citeKind() { return citeSubject.kind; },
+    cite: () => { citeOpen = true; },
+  };
 </script>
 
 <svelte:window onkeydown={thisReader.keys(onWindowKey)} />
@@ -596,9 +544,7 @@
   {#if part.failed}<Status error text={EXHIBIT_FAILED} action={reload} />{:else}<Status text={OPENING_EXHIBIT} />{/if}
 {/snippet}
 
-<!-- THE EXHIBIT FRAME (ADR-0019 layout row). A flex column: status strip · the reading surface ·
-     the docked chrome bar. The reading surface is the only flexible row, so every bar takes its space
-     OUT of the canvas rather than sitting on it. -->
+<!-- What the visitor came for takes all the height but a message's. -->
 <div class="exhibit">
 {#if status === "loading"}
   <Status text={OPENING_EXHIBIT} />
@@ -611,153 +557,46 @@
     <Status strip error text="Some notes couldn’t be loaded. The others are here." action={reload} />
   {/if}
   <!-- A panel over the exhibit is missing, not the exhibit: name it and leave the reading alone. -->
-  {#each [[SearchOverlayLazy, "The note search"], [CitePanelLazy, "The citation panel"], [ReadingWallTextLazy, "The text about this reading"]] as const as [panel, name] (name)}
+  {#each [[SearchOverlayLazy, "The note search"], [CitePanelLazy, "The share panel"]] as const as [panel, name] (name)}
     {#if panel.failed}<Status strip error text={`${name} couldn’t be loaded.`} action={reload} />{/if}
   {/each}
-  {#if isAV && activeData && layout.type !== "narrative"}
-    <!-- Key on the object so the player REMOUNTS when stepping between AV siblings (R4) — MediaPlayer's
-         media/error state is plain $state with no per-object reset, so without this a failed recording's
-         error (or a stale playhead) would persist onto a healthy sibling. Mirrors the Reader's canvas key.
-         `layout.type !== "narrative"` guard (MF-2): this branch has no onback/siblings wired (a narrative's
-         AV is either the spine's own embedded player or the index-AV player, both of which DO carry an
-         escape) — without the guard, selectedObjectId resolving to an AV object (objects[0], or a note
-         deep-link) would hijack the whole exhibit into this bare player with no way back. -->
-    {#key activeData.id}
-      {#if MediaPlayerLazy.current}
-        <MediaPlayerLazy.current
-          onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }}
-          object={activeData}
-          annotations={reading.annotationsOf(activeData.id)}
-          rights={objectRightsOf(activeData.id)}
-          {exhibitRights}
-          initialSelected={arrivedNote} initialSeek={t}
-          onoverview={isGrid ? leaveItem : undefined}
-          onopenfinder={(tag) => openFinder(tag)}
-          readings={data.readings}
-          activeReading={reading.activeReading}
-          onreading={reading.openReading}
-          readingCount={reading.readingCountOf(activeData.id)}
-        />
-      {:else}{@render waitFor(MediaPlayerLazy)}
+  {#if missing}<Notice text={`That ${missing} isn’t in this exhibit, so here is the exhibit.`} ondismiss={() => (missing = null)} />{/if}
+  {#if item}
+    <div class="item-screen">
+      {#if showColumn}
+        <ItemColumn {objects} currentId={itemId} thumbWidth={stripWidth} waiting={stripWaits} onjump={openItem} />
       {/if}
-    {/key}
-  {:else if layout.type === "narrative" && layout.sections && layout.objects[0]}
-    <!-- The narrative LEADS (ADR-0016 keystone); the object grid stays reachable BEHIND it as an INDEX
-         (§137 precision-in/escape-out, §223 anti-trap) — never the old whole-exhibit takeover. Three
-         states: read the spine · the index grid · an object opened from the index (its own Reader). -->
-    {#if indexObject}
-      {#if indexIsAV && indexData}
-        <!-- Keyed like the grid-AV player: stepping the carousel between AV index objects must remount. -->
-        {#key indexData.id}
+      {#if isAV}
+        <!-- Its state is that of one recording, so another item gets a new player. -->
+        {#key item.id}
           {#if MediaPlayerLazy.current}
-            <MediaPlayerLazy.current object={indexData} annotations={reading.annotationsOf(indexData.id)} rights={objectRightsOf(indexData.id)} {exhibitRights} initialSelected={arrivedNote} initialSeek={t} onback={leaveItem} onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }} onopenfinder={(tag) => openFinder(tag)} readings={data.readings} activeReading={reading.activeReading} onreading={reading.openReading} readingCount={reading.readingCountOf(indexData.id)} />
+            <MediaPlayerLazy.current {slug} object={item} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
+              rights={objectRightsOf(item.id)} {exhibitRights} items={steps} {arriving} initialSelected={arrivedNote} initialSeek={t}
+              onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }}
+              onup={single ? undefined : leaveItem} onopenfinder={openFinder} onhidden={(panel) => (hiddenPanel = panel)} />
           {:else}{@render waitFor(MediaPlayerLazy)}
           {/if}
         {/key}
-      {:else}
-        {#if ReaderLazy.current}
-          <ReaderLazy.current
-            {slug}
-            object={{ source: indexObject.source, canvasId: canvasIdOf(indexObject.id), label: indexObject.label, summary: indexData?.summary, ...(indexObject.tileSource ? { tileSource: indexObject.tileSource } : {}) }}
-            annotations={reading.annotationsOf(indexObject.id)}
-            readings={data.readings}
-            activeReading={reading.activeReading}
-            onreading={reading.openReading}
-            onreadinginfo={reading.reopenWallText}
-            readingCount={reading.readingCountOf(indexObject.id)}
-            styleOf={reading.readingStyleOf(indexObject.id)}
-            frame={reading.frameFor(indexObject.id, indexData?.width, indexData?.height)}
-            onback={leaveItem}
-            rights={objectRightsOf(indexObject.id)}
-            {exhibitRights}
-            initialSelected={arrivedNote}
-            initialRegion={arrivedRegion}
-            onlocus={(l) => { locusNote = l.noteId; locusRegion = l.xywh; }}
-            onnotehover={(id) => (reading.hoverNote = id)}
-            notesHidden={reading.notesHidden}
-            onhiddenchange={(v) => (reading.notesHidden = v)}
-            onopenfinder={(tag) => openFinder(tag)}
-          />
-        {:else}{@render waitFor(ReaderLazy)}
-        {/if}
+      {:else if ReaderLazy.current}
+        <ReaderLazy.current {slug} object={item} canvasId={canvasIdOf(item.id)} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
+          rights={objectRightsOf(item.id)} {exhibitRights} items={steps} {arriving} initialSelected={arrivedNote} initialRegion={arrivedRegion}
+          onlocus={(l) => { locusNote = l.noteId; locusRegion = l.xywh; locusTime = null; }} onsettled={stripWaits ? drawStrip : undefined}
+          onup={single ? undefined : leaveItem} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
+      {:else}{@render waitFor(ReaderLazy)}
       {/if}
-    {:else if narrativeIndex}
-      <!-- Escape-out (§137): the index is a side-trip; one quiet step returns to the leading read. -->
-      <div class="index-bar">
-        <button class="to-read" onclick={() => { keepGrid(); narrativeIndex = false; }}>
-          <span class="back-mark" aria-hidden="true">‹</span>Back to the reading
-        </button>
-      </div>
-      <ObjectGrid
-        title={data.title}
-        summary={data.summary}
-        objects={layout.objects}
-        countOf={(id) => reading.annotationsOf(id).length}
-        onselect={openItem}
-        rights={exhibitRights}
-        bind:query={() => itemQuery, search}
-        {...cameBack}
-      />
-    {:else}
-      {#if NarrativeReaderLazy.current}
-        <NarrativeReaderLazy.current
-          slug={slug}
-          objects={data.objects}
-          annotationsByObject={data.annotationsByObject}
-          readingAnnotationsByObject={data.readingAnnotationsByObject}
-          annotationsOf={reading.annotationsOf}
-          readingCountOf={reading.readingCountOf}
-          sections={layout.sections}
-          title={data.title}
-          rights={exhibitRights}
-          readings={data.readings}
-          activeReading={reading.activeReading}
-          onreading={reading.openReading}
-          onreadinginfo={reading.reopenWallText}
-          styleFor={reading.readingStyleOf}
-          frameFor={(objectId) => { const o = data?.objects.find((x) => x.id === objectId); return reading.frameFor(objectId, o?.width, o?.height); }}
-          initialSelected={arrivedNote}
-          initialRegion={arrivedRegion}
-          initialSection={arrivedSection}
-          onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, layout?.sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}
-          notesHidden={reading.notesHidden}
-          onhiddenchange={(v) => (reading.notesHidden = v)}
-          onindex={() => { forgetArrival(); cameBack = {}; narrativeIndex = true; }}
-          onopenfinder={(tag) => openFinder(tag)}
-        />
-      {:else}{@render waitFor(NarrativeReaderLazy)}
-      {/if}
-    {/if}
-  {:else if activeObject}
-    {#if ReaderLazy.current}
-      <ReaderLazy.current
-        {slug}
-        onsettled={stripWaits ? drawStrip : undefined}
-        object={{ source: activeObject.source, canvasId: canvasIdOf(activeObject.id), label: activeObject.label, summary: activeData?.summary, ...(activeObject.tileSource ? { tileSource: activeObject.tileSource } : {}) }}
-        annotations={reading.annotationsOf(activeObject.id)}
-        readings={data.readings}
-        activeReading={reading.activeReading}
-        onreading={reading.openReading}
-        onreadinginfo={reading.reopenWallText}
-        readingCount={reading.readingCountOf(activeObject.id)}
-        styleOf={reading.readingStyleOf(activeObject.id)}
-        frame={reading.frameFor(activeObject.id, activeData?.width, activeData?.height)}
-        onback={isGrid ? leaveItem : undefined}
-        rights={objectRightsOf(activeObject.id)}
-        {exhibitRights}
-        initialSelected={arrivedNote}
-        initialRegion={arrivedRegion}
-        onlocus={(l) => { locusNote = l.noteId; locusRegion = l.xywh; }}
-        onnotehover={(id) => (reading.hoverNote = id)}
-        notesHidden={reading.notesHidden}
-        onhiddenchange={(v) => (reading.notesHidden = v)}
-        onopenfinder={(tag) => openFinder(tag)}
-        onoverview={isGrid ? leaveItem : undefined}
-      />
-    {:else}{@render waitFor(ReaderLazy)}
+    </div>
+  {:else if page === "narrative" && sections}
+    {#if NarrativeReaderLazy.current}
+      <NarrativeReaderLazy.current {slug} objects={data.objects} annotationsByObject={data.annotationsByObject} readingAnnotationsByObject={data.readingAnnotationsByObject}
+        session={reading} {sections} title={data.title} rights={exhibitRights} readings={data.readings}
+        initialSelected={arrivedNote} initialRegion={arrivedRegion} initialSection={arrivedSection}
+        onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}
+        onup={has("items") ? () => goToPage("items") : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
+    {:else}{@render waitFor(NarrativeReaderLazy)}
     {/if}
   {:else}
     <ObjectGrid
+      bind:this={grid}
       title={data.title}
       summary={data.summary}
       objects={layout.objects}
@@ -769,49 +608,6 @@
     />
   {/if}
 
-  <!-- THE DOCKED CHROME BAR. Cite · the item strip · Find — one flow row BELOW the reading surface.
-       Everything in it used to be `position: fixed` over the canvas's bottom edge, and the whole of
-       Archie-40fe (`--strip-h`, the pill-vs-filmstrip geometry tests, the note card's bottom offset)
-       existed to keep those three surfaces off each other and off the image. Siblings in a row cannot
-       overlap, so the reservation has nothing left to do.
-
-       Prior art: clover-iiif docks its item strip below the canvas as flow siblings; tropy is the
-       counter-example. See ADR-0019, layout row. -->
-  <div class="chrome-dock">
-    <button class="cite-trigger" onclick={() => (citeOpen = true)}>
-      <span class="mark" aria-hidden="true">❝</span><span class="lbl">Cite {citeSubject.kind}</span>
-    </button>
-
-    <!-- Filmstrip (Phase 4): the shared survey-and-jump strip. One instance for BOTH readers — clicking a
-         thumb routes through `reader.set`, so a grid click lands on selectedObjectId and a narrative click
-         opens the object's own Reader (indexObjectId). Hidden on a full-grid surface (it would double it). -->
-    {#if showFilmstrip && layout}
-      <Filmstrip
-        objects={layout.objects}
-        currentId={reader.obj?.id ?? layout.sections?.find((s) => s.id === locusSection)?.objectId ?? null}
-        collapsed={filmstripCollapsed}
-        thumbWidth={stripWidth}
-        waiting={stripWaits}
-        onjump={(id) => openItem(id)}
-        ontoggle={() => (filmstripCollapsed = !filmstripCollapsed)}
-      />
-    {/if}
-
-    <!-- Finder affordance (Q-4): a quiet visible search trigger in the exhibit chrome — the discoverable
-         home for the Cmd/Ctrl-K + `/` accelerators, present in BOTH grid and narrative layouts. -->
-    {#if hasNotes}
-      <button class="finder-trigger" onclick={() => openFinder()} aria-label="Find a note (⌘K)">
-        <span class="glass" aria-hidden="true">⌕</span><span class="lbl">Find a note</span>
-        <span class="kbd" aria-hidden="true">⌘K</span>
-      </button>
-    {/if}
-  </div>
-
-  <!-- The reading's wall text — its full voice at the threshold (single-scrim: opens only from the
-       legend's chrome, never from inside another scrimmed surface). Dismissal IS entry. -->
-  {#if reading.wallReading && ReadingWallTextLazy.current}
-    <ReadingWallTextLazy.current reading={reading.wallReading} noteCount={reading.wallStats.notes} sourceCount={reading.wallStats.sources} onclose={reading.dismissWallText} />
-  {/if}
   {#if citeOpen && CitePanelLazy.current}
     <CitePanelLazy.current
       label={citeData.label}
@@ -829,100 +625,20 @@
       <SearchOverlayLazy.current
         data={{ annotationsByObject: data.annotationsByObject, readingAnnotationsByObject: data.readingAnnotationsByObject }}
         objects={layout.objects}
-        sections={layout.type === "narrative" ? (layout.sections ?? null) : null}
+        {sections}
         initialTag={finderTag}
-        onselect={(id) => { if (showingGrid) leaveForItem(); arriveAtNote(id); }}
+        onselect={findNote}
         onclose={() => (finderOpen = false)}
       />
     {/if}
-  {/if}
-
-  <!-- Cold-arrival chrome (§124): orient a link-follower, then fade. Transparent, no gate. -->
-  {#if chromeVisible}
-    <button class="arrival" transition:fade={{ duration: 400 }} onclick={() => (chromeVisible = false)}>
-      <span class="seal" aria-hidden="true">{linkMissing || objectMissing || sectionMissing ? "⚐" : "↪"}</span>
-      <span class="msg">{arrivalMessage}</span>
-      <span class="dismiss">Dismiss</span>
-    </button>
   {/if}
 {/if}
 </div>
 
 <style>
-  /* The exhibit frame (see the template's head comment). Everything in flow stretches except the bars,
-     which take exactly their own height; `min-height: 0` is what stops the reading surface refusing to
-     shrink below its content and pushing the dock off the bottom of the viewport. */
   .exhibit { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .exhibit > :global(*) { flex: 1 1 auto; min-height: 0; }
-  .exhibit > .chrome-dock, .exhibit > :global(.status.strip), .exhibit > .index-bar { flex: none; }
-
-  /* THE DOCKED CHROME BAR — cite (left) · item strip (centre, flexible) · find (right). */
-  .chrome-dock {
-    display: flex; align-items: flex-end; gap: var(--space-4);
-    padding: var(--space-2) var(--space-5);
-    background: var(--surface-canvas); border-top: 1px solid var(--border-canvas);
-  }
-  .chrome-dock > :global(.filmstrip) { flex: 1 1 auto; min-width: 0; }
-
-  /* Escape-out from the narrative index (§137 precision-in/escape-out, §223 anti-trap) — a quiet step
-     back to the leading read. Mirrors the breadcrumb up-nav idiom: transparent chrome,
-     canvas inks, amber (--accent-2) hover (the secondary up/nav signal,
-     and the green-on-dark contrast rescue) — the rationed emerald stays free for the one focal action. */
-  /* A row of its own above the grid (ADR-0019): over the grid it would cover the toolbar, which stays in
-     reach while the grid scrolls. */
-  .index-bar { padding: var(--space-2) var(--space-5) 0; background: var(--surface-canvas); }
-  .to-read {
-    display: inline-flex; align-items: center; gap: var(--space-1);
-    background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-1);
-    color: var(--ink-canvas-secondary);
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); letter-spacing: 0.04em;
-    transition: color 160ms ease;
-  }
-  .to-read:hover { color: var(--accent-2); }
-  .to-read .back-mark { font-size: 1.05rem; line-height: 1; }
-
-  /* Cold-arrival chrome — a soft warm-paper toast; understated, fades, not a gate. */
-  .arrival {
-    position: fixed; z-index: 30; top: var(--space-3); left: 50%; transform: translateX(-50%);
-    display: flex; align-items: center; gap: var(--space-3); cursor: pointer;
-    padding: var(--space-3) var(--space-4);
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
-    border: none;
-    border-left: 3px solid var(--accent-2);
-    border-radius: var(--radius-md);
-    font-family: var(--font-body), sans-serif; font-size: 0.8125rem;
-    letter-spacing: 0; text-transform: none;
-  }
-  /* Finder trigger — a quiet warm-paper pill, the discoverable home for the ⌘K / `/` accelerators.
-     Recedes (canvas inks, amber hover) so the read stays the star. */
-  .cite-trigger, .finder-trigger {
-    flex: none; align-self: center;
-    display: inline-flex; align-items: center; gap: var(--space-2);
-    padding: var(--space-2) var(--space-4);
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary);
-    border: none; border-radius: var(--radius-md);
-    cursor: pointer;
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); letter-spacing: 0.04em;
-    transition: color 160ms ease;
-  }
-  /* As wide as its longest label ("Cite recording"): the label changes while a recording plays through its
-     notes, and the item strip beside it must not move each time. */
-  .cite-trigger { min-width: 12.5em; justify-content: center; }
-  .cite-trigger:hover, .finder-trigger:hover { color: var(--accent-2); }
-  .cite-trigger .mark, .finder-trigger .glass { font-size: 1rem; line-height: 1; }
-  .finder-trigger .kbd { font-family: var(--font-mono), monospace; font-size: 0.65rem; letter-spacing: 0.1em; color: var(--ink-canvas-muted); }
-
-  /* On a phone the label takes two lines and the keyboard hint goes, so the item strip keeps its room. */
-  @container reader (max-width: 600px) {
-    .cite-trigger { min-width: 8.5em; padding-inline: var(--space-2); text-align: left; }
-    .cite-trigger .lbl { width: min-content; }
-    .finder-trigger .kbd { display: none; }
-  }
-
-  .arrival .seal { color: var(--accent-2); font-size: 1rem; }
-  .arrival .dismiss {
-    font-family: var(--font-ui), monospace; font-size: 0.65rem; font-weight: 500;
-    letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-canvas-muted);
-  }
-  .arrival:hover .dismiss { color: var(--accent-2); }
+  .exhibit > :global(:is(.status.strip, .notice)) { flex: none; }
+  .item-screen { display: flex; }
+  .item-screen > :global(:is(.reader, .player)) { flex: 1; min-width: 0; height: auto; }
 </style>

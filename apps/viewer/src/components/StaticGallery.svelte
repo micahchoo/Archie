@@ -25,5 +25,6 @@
   .reader { container: reader / size; height: 100dvh; } /* what the gallery's own rules measure, as in ViewerShell */
   .scroller { height: 100%; overflow: auto; }
   /* The place of the app's top bar. */
-  .bar { height: 53px; background: var(--surface-paper); border-bottom: 1px solid var(--border-paper); }
+  .bar { box-sizing: border-box; height: 48px; background: var(--surface-paper); border-bottom: 1px solid var(--border-paper); }
+  @media (max-height: 480px) { .bar { height: 36px; } }
 </style>

@@ -2,7 +2,7 @@
 // with fakes: what the user selects reaches the ring, the subscribers and the camera; what the host selects
 // reaches the ring only. The camera itself is in view.test.ts, the marks in read-overlay.test.ts.
 import { describe, it, expect, vi } from "vitest";
-import { wireReadOnlySurface, guardOpenedImageSource, partitionWholeObject } from "./read-mount.js";
+import { wireReadOnlySurface, guardOpenedImageSource, partitionWholeObject, wholeImageRing } from "./read-mount.js";
 import { MAX_DECODE_DIM } from "./image-cap.js";
 import { ARCHIE_WHOLE_OBJECT, selectorOf } from "@render/core";
 import type { AnnotationLike, W3CAnnotation, W3CSelector } from "@render/core";
@@ -116,6 +116,17 @@ describe("wireReadOnlySurface — who hears of a selection", () => {
     m.surface.emitSelect("whole-note"); // the frame
     m.user(null);
     expect(m.heard).toHaveBeenCalledExactlyOnceWith("whole-note");
+  });
+
+  it("a note without a mark of its own is offered to the ring of the whole image, and one with a mark is not", () => {
+    const ringWhole = vi.fn();
+    const { surface } = setup([...annotations, wholeObjBareTarget], { ringWhole });
+    surface.setSelected("rect-note");
+    surface.setSelected(null);
+    expect(ringWhole).not.toHaveBeenCalled();
+    surface.setSelected("whole-note");
+    expect(ringWhole).toHaveBeenCalledExactlyOnceWith("whole-note");
+    expect(wholeImageRing({ x: 1000, y: 500 })).toEqual({ kind: "rect", box: { x: 7, y: 3.5, w: 986, h: 493 } });
   });
 
   it("a new set of notes draws the ring again: its mark may have moved", () => {

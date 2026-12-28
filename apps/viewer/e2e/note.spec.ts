@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { openFirstNote, openSheet } from "./offline.js";
+import { openFirstNote } from "./offline.js";
 
-// Archie-c831 (V61/V62/V63) — the note journey: opening a note, dismissing it, expanding it.
+// Archie-c831 (V61/V62/V63) — the note journey: opening a note and dismissing it. A note opens at full length in the panel, so there is
+// no second surface to expand it into.
 //
 // Every assertion here was driven by hand when the fixes were written and then thrown away. That is
 // the gap this file closes: three focus-management fixes shipped with nothing standing behind them,
@@ -26,28 +27,27 @@ const active = (page: import("@playwright/test").Page) =>
   });
 
 test.describe("opening a note (V61)", () => {
-  test("the card that appears has a name and a role", async ({ page }) => {
+  test("the open note has a name and a role", async ({ page }) => {
     // The card used to be a bare <div>: no role, no label, no live region. A screen-reader user got
     // no announcement and nothing within reach — the note simply existed, silently, later in the
     // document. A named region is the minimum that makes it findable.
     await openFirstNote(page);
-    const pop = page.locator(".note-pop");
+    const pop = page.locator(".open-note");
     await expect(pop).toHaveAttribute("role", "region");
     await expect(pop).toHaveAttribute("aria-label", /note/i);
   });
 
-  test("the card is focusable as a whole, not only through its buttons", async ({ page }) => {
+  test("the open note is focusable as a whole, not only through its buttons", async ({ page }) => {
     // tabindex="-1" is what lets focus be MOVED here programmatically without adding a tab stop.
     await openFirstNote(page);
-    await expect(page.locator(".note-pop")).toHaveAttribute("tabindex", "-1");
+    await expect(page.locator(".open-note")).toHaveAttribute("tabindex", "-1");
   });
 
   test("it is NOT a modal — the canvas beside it stays usable", async ({ page }) => {
     // Deliberate, and worth pinning: the card floats beside a live canvas. Declaring aria-modal
-    // here would tell assistive tech the rest of the page is hidden while it demonstrably isn't —
-    // which is the exact defect V63 found on the reading sheet, and must not be "fixed" into here.
+    // here would tell assistive tech the rest of the page is hidden while it demonstrably isn't.
     await openFirstNote(page);
-    expect(await page.locator(".note-pop").getAttribute("aria-modal")).toBeNull();
+    expect(await page.locator(".open-note").getAttribute("aria-modal")).toBeNull();
   });
 });
 
@@ -55,14 +55,13 @@ test.describe("dismissing a note (V62)", () => {
   test("Escape closes it and returns focus to the note that opened it", async ({ page }) => {
     await openFirstNote(page);
     await page.keyboard.press("Escape");
-    await expect(page.locator(".note-pop")).toHaveCount(0);
+    await expect(page.locator(".open-note")).toHaveCount(0);
     await expect(page.locator(".reader")).toBeVisible(); // one step only: it did not also leave the object
     const a = await active(page);
     expect(a?.tag).toBe("button");
-    expect(a?.cls).not.toContain("np-icon"); // back on the trigger, not left on a dead control
   });
 
-  test("the card's own × does the same thing", async ({ page }) => {
+  test("Close in its row does the same thing", async ({ page }) => {
     // The whole finding: Escape already did the right thing and the button never learned it. A
     // keyboard reader reaches × in two presses and was being dropped on <body> — losing their place
     // in a twelve-object exhibit. Both dismissals must land in the same spot.
@@ -81,8 +80,8 @@ test.describe("dismissing a note (V62)", () => {
     const trigger = await openFirstNote(page);
     const handle = await trigger.elementHandle();
     expect(handle).not.toBeNull();
-    await page.locator(".note-pop button.close").click();
-    await expect(page.locator(".note-pop")).toHaveCount(0);
+    await page.getByRole("button", { name: /Close$/ }).click();
+    await expect(page.locator(".open-note")).toHaveCount(0);
 
     const a = await active(page);
     expect(a?.tag).toBe("button");
@@ -96,48 +95,9 @@ test.describe("dismissing a note (V62)", () => {
     // list drives, which the sidebar entry's `aria-current` reflects.
     const trigger = await openFirstNote(page);
     await expect(trigger).toHaveAttribute("aria-current", "true");
-    await page.locator(".note-pop button.close").click();
-    await expect(page.locator(".note-pop")).toHaveCount(0);
-    await expect(page.locator("aside li button[aria-current]")).toHaveCount(0);
+    await page.getByRole("button", { name: /Close$/ }).click();
+    await expect(page.locator(".open-note")).toHaveCount(0);
+    await expect(page.locator(".note-row[aria-current]")).toHaveCount(0);
   });
 });
 
-test.describe("expanding a note into the reading sheet (V63)", () => {
-  test("focus moves INTO the sheet on open", async ({ page }) => {
-    // `aria-modal="true"` was declared while focus stayed on the ⤢ button behind the scrim. That is
-    // worse than declaring nothing: the AT is told everything outside is hidden, and the keyboard
-    // is still out there.
-    await openFirstNote(page);
-    await openSheet(page);
-    expect(await page.locator(".sheet").evaluate((el) => el.contains(document.activeElement))).toBe(true);
-  });
-
-  test("Tab is trapped inside it", async ({ page }) => {
-    // Measured before the fix: ⤢ → × → sheet-close → the finder pill → BODY. Two presses and the
-    // keyboard was loose in the page behind the scrim.
-    await openFirstNote(page);
-    await openSheet(page);
-    for (let i = 0; i < 6; i++) {
-      await page.keyboard.press("Tab");
-      expect(await page.locator(".sheet").evaluate((el) => el.contains(document.activeElement))).toBe(true);
-    }
-  });
-
-  test("Escape closes it and returns focus to the ⤢ that opened it", async ({ page }) => {
-    await openFirstNote(page);
-    await openSheet(page);
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".sheet")).toHaveCount(0);
-    const a = await active(page);
-    expect(a?.cls).toContain("expand"); // the trigger, not <body>
-  });
-
-  test("it really is a dialog, and says so", async ({ page }) => {
-    await openFirstNote(page);
-    await openSheet(page);
-    const sheet = page.locator(".sheet");
-    await expect(sheet).toHaveAttribute("role", "dialog");
-    await expect(sheet).toHaveAttribute("aria-modal", "true");
-    await expect(sheet).toHaveAttribute("aria-label", /.+/);
-  });
-});

@@ -1,25 +1,9 @@
-// Viewer product copy — the WORDING the reader sees, in one place, for the surfaces where the same
-// phrase has to appear twice and MUST NOT drift (Archie-01a6 / Archie-dbbc).
-//
-// Two classes of drift this closes:
-//
-// 1. **Visible text disagreeing with its own aria.** `SidebarObjectNav` read "Object 2 of 12" to a
-//    screen reader while showing `‹ Prev  1 / 12  Next ›` on screen (V65). The count was honest in
-//    one channel and mute in the other, so the two nav affordances in view could not be reconciled
-//    by a sighted reader (V23). The nav now renders `navPosition` in BOTH channels, by construction.
-//
-// 2. **The same note named differently on two surfaces.** The floating card called itself
-//    "Note — Herbal, f1r"; the reading sheet it expanded into was labelled the bare literal "Note"
-//    (V64) — expanding to read LOST the identity at the exact moment the reader asked for more.
-//    `noteSurfaceName` is the one name; the card's region label and the sheet's dialog label are the
-//    same call on the same eyebrow.
-//
-// Pure strings, no Svelte, so the wording is unit-testable and a copy change is a one-file diff. The
-// index math stays in `exhibit-nav.ts` (`positionLabel`) — this module is its voice, not a second copy.
+// Viewer product copy: the wording that must be the same where it is seen and where it is heard. Pure strings, so it
+// is unit-testable. The index math stays in `exhibit-nav.ts`.
 import { positionLabel } from "./exhibit-nav.js";
 
-/** What a stepper steps, in the word a reader sees: items in the top bar, or only the ones that a search
- *  found, sections in a narrative, and notes on the open note. */
+/** What a stepper steps, in the word a reader sees: items, or only the ones that a search found, the sections
+ *  of a narrative, and the notes of an item. */
 export type NavUnit = "item" | "result" | "section" | "note";
 
 /** Title-case noun for a unit, as it leads a position label ("Item 2 of 12"). */
@@ -47,17 +31,7 @@ export function navStepName(unit: NavUnit, direction: "prev" | "next", label?: s
   return direction === "prev" ? `This is the first ${unit}` : `This is the last ${unit}`;
 }
 
-/** The accessible name BOTH note surfaces carry — the floating card's `role="region"` label and the
- *  reading sheet's `role="dialog"` label. One function so "expand to read" cannot lose the identity
- *  it expanded FROM (V64). `eyebrow` is the host-built orientation string (object, or section·object). */
+/** The accessible name of an open note's region. `eyebrow` is the host-built orientation string (object, or section·object). */
 export function noteSurfaceName(eyebrow: string): string {
   return eyebrow ? `Note — ${eyebrow}` : "Note";
-}
-
-/** What a note's SIDEBAR entry says while that note is open on the canvas (V60). The list is the
- *  index: it locates, it does not re-read. A selected entry drops its prose preview — which was the
- *  same sentence the open card was showing, in a second type treatment ~900px away — and marks
- *  position instead. `index` is 0-based within the list being shown. */
-export function noteIndexOpenMark(index: number, total: number): string {
-  return `${positionLabel(index, total, "Note")} · Open`;
 }

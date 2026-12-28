@@ -5,5 +5,4 @@
 // read-mount-no-eval.test.ts walks the imports of this file.
 export type { ReadSurface, SelectionId, MarkerStyle, FrameOverlay } from "./surface.js";
 export { createReadOnlyMount } from "./read-mount.js";
-export { formatZoomRatio } from "./zoom-cue.js";
 export { rectCenter, type ScreenRect } from "./marker-dots.js";

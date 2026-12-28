@@ -84,8 +84,9 @@ test("a library's colours and words cannot load a file or lie over the page", as
   await page.evaluate((source) => { document.body.innerHTML = `<archie-viewer ${source} target="#/voynich/a/0000000001SEBWXFTSHHP00TVY" style="height:800px"></archie-viewer>`; }, PUBLISHED);
   await expect(card(page, "The opening page")).toBeVisible();
   await expect(viewer(page).locator(".legend").getByRole("radio")).toHaveCount(4);
-  const taken = await viewer(page).evaluate((el) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(".legend [role=radio], .note-pop b")]
-    .map((n) => [getComputedStyle(n).position === "fixed", n.getAttribute("style") ?? ""].join(" ")));
+  const taken = await viewer(page).evaluate((el) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(".legend [role=radio], .note-mark *, .archie-pin *, .open-note b")]
+    .map((n) => [n.localName, getComputedStyle(n).position === "fixed", n.getAttribute("style") ?? "", n.getAttribute("stroke") ?? ""].join(" ")));
+  expect(taken.filter((t) => t.startsWith("b ")).length, "the library's own words are looked at").toBeGreaterThan(0);
   expect(taken.join("\n")).not.toMatch(/true|url\(|tracker/);
   expect(log.remote.filter((url) => url.includes("tracker.test"))).toEqual([]);
 });
@@ -178,7 +179,7 @@ test("a note that was closed opens again when it is found again", async ({ page 
   for (const [place, words] of [["#/slow", "Far corner note"], ["#/slow/o/tape", "Late moment"], ["#/long/o/page", "Folio line 3"]] as const) {
     await go(page, place);
     await find(words);
-    await page.locator(".note-pop .close").click();
+    await page.getByRole("button", { name: /Close$/ }).click();
     await expect(card(page)).toHaveCount(0);
     await find(words);
   }

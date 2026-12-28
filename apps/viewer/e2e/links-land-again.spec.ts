@@ -38,14 +38,15 @@ test("the same link lands again after the reader has moved on, and Back still le
 
   const cite = beats(page).first().getByRole("link", { name: /The detail/ });
   await cite.click();
-  await expect(page.locator(".note-pop")).toBeVisible();
+  await expect(page.locator(".open-note")).toBeVisible();
 
-  await beats(page).first().locator(".num").click();
-  await expect(page.locator(".note-pop")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sections", exact: true }).click();
+  await beats(page).first().locator("h2 button").click();
+  await expect(page.locator(".open-note")).toHaveCount(0);
   await expect.poll(() => hash(page)).toMatch(/^#\/screenshots\/s\//);
 
   await cite.click();
-  await expect(page.locator(".note-pop"), "the second follow must land where the first did").toBeVisible();
+  await expect(page.locator(".open-note"), "the second follow must land where the first did").toBeVisible();
   await expect.poll(() => hash(page)).toBe(target);
 
   // One entry for opening the exhibit and one for each link followed. Landing adds none of its own.
@@ -58,18 +59,17 @@ test("a region in a narrative stays in the address until the reader opens anothe
   const target = `#/screenshots/a/${note.ulid}?${REGION}`;
   await goOffline(page);
   await page.goto(`./${target}`);
-  await expect(page.locator(".note-pop")).toBeVisible();
+  await expect(page.locator(".open-note")).toBeVisible();
   // The region is a small corner of the picture, so landing on it is a close zoom.
   const zoomed = async () => Number((await scale(page).textContent())?.match(/[\d.]+/)?.[0]);
   await expect.poll(zoomed).toBeGreaterThan(5);
   expect(await hash(page)).toBe(target);
 
   await page.reload();
-  await expect(page.locator(".note-pop")).toBeVisible();
+  await expect(page.locator(".open-note")).toBeVisible();
   await expect.poll(zoomed, "a reload must land on the region, not on the whole note").toBeGreaterThan(5);
 
   // The region described the note it came with. It must not follow the reader to a different one.
-  await page.getByRole("button", { name: /^Notes · / }).click();
   await page.locator("aside .notes-list li > button", { hasText: other.words }).click();
   await expect.poll(() => hash(page)).toBe(`#/screenshots/a/${other.ulid}`);
 });
@@ -78,7 +78,7 @@ test("a note found by search does not take over the region of the link before it
   const [note, other] = await twoNotesOnOnePicture(baseURL!, "geo-map");
   await goOffline(page);
   await page.goto(`./#/geo-map/a/${note.ulid}?${REGION}`);
-  await expect(page.locator(".note-pop")).toBeVisible();
+  await expect(page.locator(".open-note")).toBeVisible();
 
   await page.keyboard.press("/");
   await page.locator(".finder-input").fill(other.words);
@@ -95,13 +95,13 @@ test("Back from a link in a section returns to that section, also when another o
     await route.fulfill({ response, json });
   });
   await page.goto("./#/screenshots");
-  await beats(page).nth(2).locator(".num").click();
+  await beats(page).nth(2).locator("h2 button").click();
   await expect.poll(() => hash(page)).toMatch(/^#\/screenshots\/s\//);
   const third = await hash(page);
-  await beats(page).nth(1).locator(".num").click();
+  await beats(page).nth(1).locator("h2 button").click();
   await expect.poll(() => hash(page)).not.toBe(third);
   const second = await hash(page);
-  await beats(page).nth(2).locator(".num").click();
+  await beats(page).nth(2).locator("h2 button").click();
   await expect.poll(() => hash(page)).toBe(third);
 
   await beats(page).nth(1).getByRole("link", { name: "the other" }).click();

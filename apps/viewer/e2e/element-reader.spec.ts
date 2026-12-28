@@ -6,20 +6,18 @@ import { card, framed, go, goToNote, hold, marks, openContracts, openPage, PICTU
 import { HALO } from "./offline.js";
 
 const SLOW = "https://tracker.test/plate.svg";
-const step = (page: Page, delta: "previous" | "next") => page.locator(".stage .canvas-nav, .canvas-dock .canvas-nav, .topbar .canvas-nav").first().getByRole("button").nth(delta === "next" ? 1 : 0);
+const step = (page: Page, delta: "previous" | "next") => page.locator(".panes .canvas-nav, .panel-title .canvas-nav").first().getByRole("button").nth(delta === "next" ? 1 : 0);
 
 test.describe("offline", () => {
-  test("covers, thumbnails, notes, sheets and stories ask for nothing", async ({ page }) => {
+  test("covers, thumbnails, notes and narratives ask for nothing", async ({ page }) => {
     const log = await openContracts(page, { offline: true });
     await expect(page.locator("a.card")).toHaveCount(3);
     await go(page, "#/contracts");
     await expect(page.locator(".narrative")).toContainText("Narrative");
-    await page.getByRole("button", { name: /all items/i }).first().click();
+    await page.getByRole("link", { name: "Items" }).click();
     await expect(page.locator("button.object")).toHaveCount(3);
     await goToNote(page, "mediaId");
     await expect(card(page, "Remote media")).toBeVisible();
-    await page.locator(".note-pop .expand").click();
-    await expect(page.locator(".sheet")).toBeVisible();
     await go(page, "#/contracts/o/image");
     await expect(page.getByText("can't be shown while the viewer is offline")).toBeVisible();
     await go(page, "#/slow/o/tape");
@@ -58,8 +56,6 @@ test.describe("offline", () => {
     await go(page, "#/");
     await goToNote(page, "mediaId");
     await expect(card(page, "Remote media")).toBeVisible();
-    await page.locator(".note-pop .expand").click();
-    await expect(page.locator(".sheet")).toBeVisible();
     await page.waitForTimeout(200);
     expect(log.remote.slice(before)).toEqual([]);
   });
@@ -88,7 +84,7 @@ test("a part of the code that comes too late does not take the visitor back", as
   code.answer();
   await page.waitForTimeout(500);
   await expect(page.getByRole("heading", { level: 1, name: "Reader contracts" })).toBeVisible();
-  await expect(page.locator(".reader, .note-pop")).toHaveCount(0);
+  await expect(page.locator(".reader, .open-note")).toHaveCount(0);
 });
 
 test("a part of the code that does not come leaves a message, and the page as it was", async ({ page }) => {
@@ -107,7 +103,7 @@ test.describe("a slow server", () => {
     await row(page, "Near corner note").click();
     await expect(card(page, "Near corner note")).toBeVisible();
     await plate.asked;
-    await expect(page.locator(".stage [role=status], main [role=status]").first()).toBeVisible();
+    await expect(page.locator("main [role=status]").first()).toBeVisible();
     await row(page, "Far corner note").click();
     await expect(card(page, "Far corner note")).toBeVisible();
     await expect(openRow(page, "Note 2 of 2")).toBeVisible();
@@ -170,9 +166,9 @@ test.describe("a slow server", () => {
     await openContracts(page);
     await page.route(SLOW, (route) => route.abort());
     await go(page, "#/slow/o/plate");
-    await expect(page.locator(".stage").getByRole("alert")).toBeVisible();
+    await expect(page.locator("main").getByRole("alert")).toBeVisible();
     await row(page, "Near corner note").click();
-    await expect(page.locator(".stage").getByRole("alert")).toBeVisible();
+    await expect(page.locator("main").getByRole("alert")).toBeVisible();
     await expect(card(page, "Near corner note")).toBeVisible();
     await row(page, "Far corner note").click();
     await expect(card(page, "Far corner note")).toBeVisible();
@@ -194,14 +190,14 @@ test("a tiled picture: a wait until its first part, and a message when no part c
     return status === 200 ? route.fulfill({ headers, contentType: "image/svg+xml", body: PICTURE }) : route.fulfill({ status, headers, body: "" });
   });
   await go(page, "#/long/o/tiled");
-  await expect(page.locator(".stage").getByRole("alert")).toBeVisible();
+  await expect(page.locator("main").getByRole("alert")).toBeVisible();
   expect(asked).toBeGreaterThan(1);
   answer = () => 200;
   await go(page, "#/long/o/page");
   await expect(marks(page)).toHaveCount(24);
   await go(page, "#/long/o/tiled");
   await expect(page.locator(".openseadragon-canvas").first()).toBeVisible();
-  await expect(page.locator(".stage").getByRole("alert")).toHaveCount(0);
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
 });
 
 test("a link into a Reading turns it on, and a recording waits to be played", async ({ page }) => {
@@ -209,7 +205,7 @@ test("a link into a Reading turns it on, and a recording waits to be played", as
   await goToNote(page, "readingId");
   await expect(card(page, "Exclusive cipher zebra")).toBeVisible();
   await expect(reading(page, "Cipher")).toHaveAttribute("aria-checked", "true");
-  expect(await page.locator(".player audio").evaluate((n: HTMLAudioElement) => [n.paused, n.currentTime])).toEqual([true, 0]);
+  expect(await page.locator("audio").evaluate((n: HTMLAudioElement) => [n.paused, n.currentTime])).toEqual([true, 0]);
 });
 
 test("the finder goes to a note in another Reading, on the picture that is open, and in another item", async ({ page }) => {
@@ -236,22 +232,6 @@ test("the finder goes to a note in another Reading, on the picture that is open,
   await expect(card(page)).toHaveCount(0);
 });
 
-test("the sheet of a note holds its words, takes the keyboard, and gives it back", async ({ page }) => {
-  await openContracts(page);
-  await goToNote(page, "nearId", "slow");
-  const expand = card(page).getByRole("button", { name: "Expand note to a reading sheet" });
-  await expand.click();
-  const sheet = page.getByRole("dialog");
-  await expect(sheet).toContainText("Near corner note");
-  const inside = () => page.evaluate(() => !!window.el.shadowRoot!.activeElement?.closest('[role="dialog"]'));
-  await expect.poll(inside).toBe(true);
-  for (let i = 0; i < 6; i++) { await page.keyboard.press("Tab"); expect(await inside()).toBe(true); }
-  await page.keyboard.press("Escape");
-  await expect(sheet).toHaveCount(0);
-  await expect(card(page, "Near corner note")).toBeVisible();
-  await expect(expand).toBeFocused();
-});
-
 test("the open note does not cover the small map of the picture", async ({ page }) => {
   await openContracts(page);
   await page.evaluate(() => { window.el.target = `#/long/a/${window.fixture.longIds[0]}`; });
@@ -267,12 +247,12 @@ test("a Reading stays on in the next item, and does not come along into another 
   await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich/o/ex-voynich.o1" style="height:800px"></archie-viewer>`);
   await reading(page, "Cipher reading").click();
   await expect(reading(page, "Cipher reading")).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: /^Enter reading/ }).click(); // a Reading introduces itself first
   await page.getByRole("button", { name: "Next item" }).click();
   await expect(page.getByText("Item 2 of 12")).toBeVisible();
   await expect(reading(page, "Cipher reading")).toHaveAttribute("aria-checked", "true");
   await page.locator("archie-viewer").evaluate((el) => el.setAttribute("target", "#/voynich-reading"));
   await expect(page.locator(".narrative")).toBeVisible();
+  await page.getByRole("button", { name: /^Notes \d/ }).click();
   await expect(reading(page, "General notes")).toHaveAttribute("aria-checked", "true");
 });
 
@@ -290,7 +270,7 @@ test("a real click on a mark opens its note, and the ring around it lets the nex
   await framed(page, "Near corner note");
   await expect(page.locator(HALO).first()).toBeAttached();
   const at = (await marks(page).first().boundingBox())!;
-  await page.locator(".note-pop .close").click();
+  await page.locator(".note-row[aria-current]").click();
   await expect(card(page)).toHaveCount(0);
   await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
   await expect(card(page, "Near corner note")).toBeVisible();
@@ -335,11 +315,10 @@ for (const width of [1000, 500]) {
       window.el.shadowRoot!.querySelector('[id^="archie-region-"][aria-label="Folio line 24"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     }), () => current(24));
     await inList();
-    await still("the note as a sheet", () => press(".note-pop .expand"), () => expect(page.locator(".sheet")).toBeVisible());
-    await still("the sheet closed", () => press(".sheet .sheet-close"), () => expect(page.locator(".sheet")).toHaveCount(0));
-    await still("the next item", () => press('.topbar .canvas-nav button:last-of-type'), () => expect(page.locator(".topbar .canvas-nav")).toContainText("2 of 3"));
+    await still("the note closed", () => press(".note-row[aria-current]"), () => expect(card(page)).toHaveCount(0));
+    await still("the next item", () => press('.panel-title .canvas-nav button:last-of-type'), () => expect(page.locator(".panel-title .canvas-nav")).toContainText("2 of 3"));
     await still("a story", () => go(page, "#/slow/s/near"), () => expect(page.locator(".narrative")).toBeVisible());
-    await still("the next section", () => press(".canvas-dock .canvas-nav button:last-of-type"), () => expect(page.locator(".canvas-dock .canvas-nav")).toContainText("2 of 3"));
+    await still("the next section", () => press(".panes .canvas-nav button:last-of-type"), () => expect(page.locator(".panes .canvas-nav")).toContainText("2 of 3"));
   });
 }
 
@@ -372,7 +351,7 @@ for (const width of [1200, 800, 360]) {
     await openContracts(page, { head: "<style>body{margin:0}</style>" });
     for (const address of ["#/slow/s/near", "#/long/o/page"]) {
       await go(page, address);
-      const nav = page.locator(address.includes("/s/") ? ".canvas-dock .canvas-nav" : ".topbar .canvas-nav");
+      const nav = page.locator(address.includes("/s/") ? ".panes .canvas-nav" : ".panel-title .canvas-nav");
       await expect(nav).toBeVisible();
       expect(await nav.evaluate((bar) => {
         const words = document.createRange();
@@ -386,11 +365,11 @@ for (const width of [1200, 800, 360]) {
 }
 
 for (const width of [360, 390]) {
-  test(`the bar at the foot has room for its words in any font (${width} px)`, async ({ page }) => {
+  test(`the bar has room for its words in any font (${width} px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich-reading"></archie-viewer>`, { head: "<style>body{margin:0}</style>" });
-    const bar = page.locator(".chrome-dock");
-    await expect(bar.getByRole("button")).toHaveCount(3);
+    const bar = page.locator(".topbar .tools");
+    await expect(bar.getByRole("button")).toHaveCount(2);
     // DejaVu Sans is about the widest that a system has.
     await page.locator("archie-viewer").evaluate((el) => {
       const wide = new CSSStyleSheet();

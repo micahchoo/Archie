@@ -41,8 +41,7 @@
 <style>
   .facts { margin: 0 0 var(--space-4); }
   summary {
-    font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500;
-    text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-paper-secondary);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary);
     cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: var(--space-2);
     min-height: 24px; transition: color 160ms ease;
   }

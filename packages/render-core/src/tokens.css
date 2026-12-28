@@ -113,7 +113,7 @@
 
  /* ── Type scale (prose) — descriptive copy and note bodies ──
      Shared by both apps; the viewer still hardcodes these two sizes. Its 0.95rem on glyphs and icons
-     (.mark, .grid-mark, .np-icon) is not prose, so do not convert those to --text-note. */
+     (.mark, .grid-mark) is not prose, so do not convert those to --text-note. */
  --text-lede: 1.0625rem;
  /* intro/lede + summary copy — one step above body, NOT display-size */
  --text-note: 0.95rem;
@@ -136,7 +136,7 @@
      on purpose.) */
  /* Modal backdrop dim (reading sheet, lightbox): the Verdant moss dusk, matching --shadow-lift-* — was a
      pre-Verdant mauve rgba(59,49,56,…) that cast a cool-purple wash behind the warm-paper focus surfaces.
-     Both surfaces use it — viewer: CitePanel/NoteLightbox/ReadingSheet/SearchOverlay; studio:
+     Both surfaces use it — viewer: CitePanel/NoteLightbox/SearchOverlay; studio:
      TutorialModal.svelte, which carried the literal as a var() fallback for as long as studio had its
      own copy of this file and this token was not in it. */
  --scrim-dim: rgba(26, 60, 35, 0.82);

@@ -26,6 +26,7 @@ export interface MarkerStyleSpec {
   stroke: string;
   strokeOpacity: number;
   strokeWidth: number;
+  pin?: MarkerPin;
 }
 
 export interface MarkerDisplayState {
@@ -57,6 +58,21 @@ const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
  *  graph, and no second copy of the thresholds can drift). far ≈ fit-width, near = inside-a-mark
  *  territory. */
 export type ZoomBand = "far" | "mid" | "near";
+
+/** The outlines a pin can have. A reading has one of its own, so that colour is not the only thing that tells two
+ *  readings apart (WCAG 1.4.1). The circle is for the notes of no reading. */
+export type PinShape = "circle" | "square" | "diamond" | "triangle" | "hexagon";
+/** A small plate with a note's number, the same at its mark on the picture and at its row in a list. */
+export interface MarkerPin { text: string; shape: PinShape }
+export const PIN_RADIUS = 11;
+/** Each outline round (0,0), in px. */
+export const PIN_PATH: Record<PinShape, string> = {
+  circle: "M-10,0a10,10 0 1,0 20,0a10,10 0 1,0 -20,0Z",
+  square: "M-9,-9H9V9H-9Z",
+  diamond: "M0,-13L13,0L0,13L-13,0Z",
+  triangle: "M0,-14L14,10H-14Z",
+  hexagon: "M-6,-10.5H6L12,0L6,10.5H-6L-12,0Z",
+};
 
 /** Band for a zoom ratio (current zoom / home zoom). ≤1.25 = far (around fit-width), ≤4 = mid,
  *  beyond = near (inside-a-mark territory). Non-finite ratios are far (treat unknown as fit-width). */

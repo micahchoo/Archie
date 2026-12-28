@@ -106,9 +106,9 @@
 <main class="gallery" bind:this={main} use:natural>
   <header class="intro">
     <p class="eyebrow">Gallery · {cards.length} {cards.length === 1 ? "exhibit" : "exhibits"}</p>
-    <h1>{title}</h1>
+    <h1 dir="auto">{title}</h1>
     {#if gallery.library.summary}
-      <p bind:this={summaryElement} id={summaryId} class="blurb" class:expanded={place.summaryExpanded}>{gallery.library.summary}</p>
+      <p bind:this={summaryElement} id={summaryId} dir="auto" class="blurb" class:expanded={place.summaryExpanded}>{gallery.library.summary}</p>
       {#if summaryOverflows}
         <button class="summary-toggle text-link" type="button" aria-expanded={place.summaryExpanded}
           aria-controls={summaryId} onclick={() => (place.summaryExpanded = !place.summaryExpanded)}>
@@ -176,11 +176,11 @@
           {#if c}
             <img class="cover" src={c.src} alt="" loading="lazy" decoding="async" onerror={() => markFailed(c.key)} />
           {:else}
-            <span class="cover cover-fallback">{ex.title}</span>
+            <span class="cover cover-fallback" dir="auto">{ex.title}</span>
           {/if}
           <span class="caption">
-            <span class="c-title">{ex.title} {#if saved.marked.has(ex.slug)}<span class="mark">{isLiveSlug(ex.slug) ? "This browser" : "On this site"}</span>{/if}</span>
-            {#if ex.description}<span class="desc">{ex.description}</span>{/if}
+            <span class="c-title" dir="auto">{ex.title} {#if saved.marked.has(ex.slug)}<span class="mark">{isLiveSlug(ex.slug) ? "This browser" : "On this site"}</span>{/if}</span>
+            {#if ex.description}<span class="desc" dir="auto">{ex.description}</span>{/if}
           </span>
         </a>
       </li>
@@ -198,7 +198,7 @@
           <MediaThumbnail object={{ ...img, thumbnail: picture, source: picture }} />
           <span class="t-caption">
             <ItemName name={img.title || "Untitled"} />
-            <span class="t-exhibit" title={exhibit}>{exhibit}</span>
+            <span class="t-exhibit" dir="auto" title={exhibit}>{exhibit}</span>
           </span>
         </a>
       </li>

@@ -27,6 +27,8 @@ export interface FitOptions {
    *  finds nothing to correct. The image path omits it; the editor's bounded-map path passes it
    *  with `margin: 0` — the map fit is edge-to-edge, matching the pre-consolidation fitBoxOnMap. */
   region?: Box;
+  /** Go there without the glide: the visitor asked for no motion. */
+  still?: boolean;
 }
 
 /**
@@ -221,7 +223,7 @@ export function applyFitBounds(viewport: ViewportLike, selector: W3CSelector, op
         return Object.assign(r, { x: c.x, y: c.y, width: c.w, height: c.h });
       })()
     : vrect;
-  viewport.fitBounds(rect, false);
+  viewport.fitBounds(rect, opts.still ?? false);
   return true;
 }
 

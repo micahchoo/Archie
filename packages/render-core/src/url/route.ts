@@ -2,7 +2,9 @@
 // The single client shell owns ALL exhibits, so the route is slug-qualified — the grammar MOVES
 // up from page-local `#/a/<id>` (deeplink.ts, when each exhibit had its own page) to:
 //   `#/`                          → the Library Gallery
-//   `#/<slug>`                    → an Exhibit
+//   `#/<slug>`                    → an Exhibit, at the page it opens with
+//   `#/<slug>/items`              → its Items page (`/narrative` likewise). An id never stands here: ids follow
+//                                   a letter of their own, below. A reader that does not know a page opens the exhibit.
 //   `#/<slug>/o/<objectId>`       → an Exhibit, landing on a whole Object (cite ladder, ADR-0018)
 //   `#/<slug>/s/<sectionId>`      → an Exhibit, landing on a Section (cite ladder, ADR-0021)
 //   `#/<slug>/a/<noteId>[?xywh=]` → an Exhibit, landing on a note (cold-arrival)
@@ -12,9 +14,13 @@
 //                                   with a slug and `#/voynich/a/n3?src=…` opens AND deep-links.
 // Pure + corpus-tested here; the shell (apps/viewer ViewerShell) consumes it.
 
+/** A page of an exhibit that has an address of its own. */
+export type ExhibitPage = "items" | "narrative";
+const PAGES: readonly string[] = ["items", "narrative"] satisfies ExhibitPage[];
+
 export type ViewerRoute =
   | { view: "gallery"; src?: string }
-  | { view: "exhibit"; slug: string; noteId?: string; objectId?: string; sectionId?: string; xywh?: string; t?: string; src?: string };
+  | { view: "exhibit"; slug: string; page?: ExhibitPage; noteId?: string; objectId?: string; sectionId?: string; xywh?: string; t?: string; src?: string };
 
 /**
  * Parse a location hash into a ViewerRoute. Structural only — an empty/garbage path falls back to
@@ -36,7 +42,7 @@ export function parseRoute(hash: string): ViewerRoute {
   if (parts.length === 0) return src ? { view: "gallery", src } : { view: "gallery" };
 
   const slug = parts[0]!;
-  const route: { view: "exhibit"; slug: string; noteId?: string; objectId?: string; sectionId?: string; xywh?: string; t?: string; src?: string } = { view: "exhibit", slug };
+  const route: Extract<ViewerRoute, { view: "exhibit" }> = { view: "exhibit", slug };
   // `/a/<noteId>` tail → land on a note; xywh (spatial) and t (temporal, e.g. audio offset)
   // are only meaningful alongside a note target.
   if (parts.length >= 3 && parts[1] === "a" && parts[2]) {
@@ -51,6 +57,8 @@ export function parseRoute(hash: string): ViewerRoute {
   } else if (parts.length >= 3 && parts[1] === "s" && parts[2]) {
     // `/s/<sectionId>` tail → land on a Section (cite ladder, ADR-0021).
     route.sectionId = parts[2];
+  } else if (parts.length === 2 && PAGES.includes(parts[1]!)) {
+    route.page = parts[1] as ExhibitPage;
   }
   if (src) route.src = src;
   return route;
@@ -74,6 +82,8 @@ export function routeToHash(route: ViewerRoute): string {
       h += `/o/${route.objectId}`;
     } else if (route.sectionId) {
       h += `/s/${route.sectionId}`;
+    } else if (route.page) {
+      h += `/${route.page}`;
     }
   }
   // ?src= is appended last and percent-encoded (its :/?& would otherwise break the outer hash).

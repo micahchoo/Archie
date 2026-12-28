@@ -9,7 +9,7 @@ import { goOffline } from "./offline.js";
 // the metadata directly above the toggle, which pushed it further down still.
 //
 // Two fixes, and this file gates both:
-//   1. `.pane-toggle` is `position: sticky; top: 0` — it never leaves the scrollport.
+//   1. `.panes` is `position: sticky; top: 0` — it never leaves the scrollport.
 //   2. The exhibit's Dublin Core rows fold into a closed-by-default <details>, so the header stops
 //      growing. The CREDIT deliberately does NOT fold: it renders the IIIF `requiredStatement`, which
 //      is MUST-display, and a closed <details> is not displayed.
@@ -20,12 +20,12 @@ test.describe("the narrative aside's header (Archie-1474)", () => {
   test.beforeEach(async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich-reading");
-    await expect(page.locator(".num").first()).toBeVisible();
+    await expect(page.locator(".sections li").first()).toBeVisible();
   });
 
   test("the pane toggle stays on screen however far the spine is scrolled", async ({ page }) => {
-    const aside = page.locator(".narrative aside.spine");
-    const toggle = page.locator(".pane-toggle");
+    const aside = page.locator(".narrative .panel");
+    const toggle = page.locator(".panes");
     await expect(toggle).toBeVisible();
 
     // Scroll the column to its end. `scrollTo` rather than a wheel gesture because the subject here is
@@ -43,8 +43,8 @@ test.describe("the narrative aside's header (Archie-1474)", () => {
     // The real assertion: after that scroll the toggle is still inside the column's visible box.
     // Before the fix its bottom sat hundreds of px ABOVE the aside's top — scrolled clean out.
     const boxes = await page.evaluate(() => {
-      const a = document.querySelector(".narrative aside.spine")!.getBoundingClientRect();
-      const t = document.querySelector(".pane-toggle")!.getBoundingClientRect();
+      const a = document.querySelector(".narrative .panel")!.getBoundingClientRect();
+      const t = document.querySelector(".panes")!.getBoundingClientRect();
       return { asideTop: a.top, asideBottom: a.bottom, top: t.top, bottom: t.bottom };
     });
     expect(boxes.bottom, "the pane toggle scrolled off the top of the aside").toBeGreaterThan(boxes.asideTop);
@@ -52,7 +52,7 @@ test.describe("the narrative aside's header (Archie-1474)", () => {
 
     // …and it is genuinely usable, not merely positioned: the Notes pane opens from here.
     await toggle.getByText(/Notes/).click();
-    await expect(page.locator(".pane-toggle button", { hasText: /Notes/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".choice button", { hasText: /Notes/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("the credit is always shown; only the metadata folds", async ({ page }) => {

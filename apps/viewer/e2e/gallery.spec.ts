@@ -151,7 +151,7 @@ test.describe("a gallery of many exhibits", () => {
 test.describe("an exhibit of many items", () => {
   const items = (page: Page) => page.locator("button.object");
   const search = (page: Page) => page.getByRole("searchbox", { name: "Search this exhibit by title" });
-  const findNote = (page: Page) => page.getByRole("button", { name: /Find a note/ });
+  const findNote = (page: Page) => page.getByRole("button", { name: "Search", exact: true });
 
   async function open(page: Page, slug: string, count: number, notes: boolean) {
     await goOffline(page);
@@ -240,7 +240,7 @@ test.describe("an exhibit of many items", () => {
     await open(page, "voynich", 60, false);
     await search(page).fill("harbour 3");
     await openItem(page, "Harbour 30");
-    const position = page.locator(".topbar .cn-pos");
+    const position = page.locator(".panel-title .cn-pos");
     await expect(position).toHaveText("Result 1 of 10");
     await page.getByRole("button", { name: "Next result: Harbour 31" }).click();
     await page.keyboard.press("ArrowRight");
@@ -292,33 +292,33 @@ test.describe("an exhibit of many items", () => {
     expect(await page.evaluate(() => scrollY)).toBe(590);
   });
 
-  test("Back from an item of a story returns to the list, and from there to the same section", async ({ page }) => {
+  test("Back from an item returns to the items, and the narrative opens again at the same section", async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 600 });
     await open(page, "voynich-reading", 60, false);
     const sections = page.locator("aside ol.sections > li");
     await sections.nth(2).click();
     await expect(page).toHaveURL(/\/s\//);
     const section = page.url();
-    await page.locator("button.to-index").click();
+    await page.getByRole("link", { name: "Items" }).click();
     await search(page).fill("harbour");
     const y = await openItem(page, "Harbour 45");
     await page.goBack();
     await expectPlace(page, "Harbour 45", y);
-    await page.getByRole("button", { name: "Back to the reading" }).click();
+    await page.getByRole("link", { name: "Narrative" }).click();
     await expect(sections.first()).toBeVisible();
     await expect(page).toHaveURL(section);
   });
 
-  test("is searched in the item list of a story too, below the way back to the story", async ({ page }) => {
+  test("is searched in the items of an exhibit with a narrative too", async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 600 });
     await open(page, "voynich-reading", 60, false);
-    await page.locator("button.to-index").click();
+    await page.getByRole("link", { name: "Items" }).click();
     await page.locator("main.overview").evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await search(page).click();
     await search(page).fill("Harbour 59");
     await expect(items(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "Back to the reading" }).click();
-    await expect(page.locator("button.to-index")).toBeVisible();
+    await page.getByRole("link", { name: "Narrative" }).click();
+    await expect(page.getByRole("link", { name: "Items" })).toBeVisible();
   });
 
   test("has no search when a person can see all the items", async ({ page }) => {

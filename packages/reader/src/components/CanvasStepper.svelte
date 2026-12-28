@@ -1,10 +1,7 @@
-<script lang="ts">
-  // Previous / position / next (Archie-01a6). The top bar steps items with it, for every medium; the
-  // narrative steps sections with it, over the canvas; the open note steps notes. The noun is data. The host decides whether there
-  // is anything to step.
-  import { navPosition, navRegionName, navStepName, type NavUnit } from "../product-copy.js";
+<script module lang="ts">
+  import type { NavUnit } from "../product-copy.js";
 
-  let { unit, index, total, prevLabel, nextLabel, onstep }: {
+  export interface Steps {
     unit: NavUnit;
     index: number;
     total: number;
@@ -12,15 +9,29 @@
     prevLabel: string | undefined;
     nextLabel: string | undefined;
     onstep: (delta: -1 | 1) => void;
-  } = $props();
+    /** The arrow that led here from a view that is gone. It takes the keyboard back. */
+    held?: -1 | 1 | undefined;
+  }
+</script>
+
+<script lang="ts">
+  // Previous / position / next (Archie-01a6), for items, for the sections of a narrative and for notes. The noun is
+  // data. The host decides whether there is anything to step.
+  import { onMount } from "svelte";
+  import { navPosition, navRegionName, navStepName } from "../product-copy.js";
+
+  let { unit, index, total, prevLabel, nextLabel, onstep, held }: Steps = $props();
+
+  let nav = $state<HTMLElement>();
+  onMount(() => { if (held) nav!.querySelectorAll("button")[held < 0 ? 0 : 1]!.focus({ preventScroll: true }); });
 
   // `aria-disabled`, not `disabled`: a button that turns itself off loses the focus, and then the keyboard
   // has no place on the page and Escape reaches nobody.
-  const atEnd = (delta: -1 | 1) => (delta < 0 ? index <= 0 : index >= total - 1);
+  const atEnd = (delta: -1 | 1) => (delta < 0 ? prevLabel : nextLabel) === undefined;
   const step = (delta: -1 | 1) => { if (!atEnd(delta)) onstep(delta); };
 </script>
 
-<nav class="canvas-nav" aria-label={navRegionName(unit)}>
+<nav class="canvas-nav" bind:this={nav} aria-label={navRegionName(unit)}>
   <button type="button" class="cn-step" aria-disabled={atEnd(-1)}
     onclick={() => step(-1)}
     aria-label={navStepName(unit, "prev", prevLabel)}
@@ -33,15 +44,7 @@
 </nav>
 
 <style>
-  /* A quiet canvas pill in the same warm-paper-over-dark language as the narrative's "All items" escape.
-     Louder than the readout beside it (it is an action, not a cue) and quieter than the image. Tabular
-     numerals so stepping never reflows the row, and amber (--accent-2) hover keeps the rationed emerald
-     for the focal signal. */
-  .canvas-nav {
-    display: inline-flex; align-items: center; gap: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    background: var(--surface-canvas-raised); border-radius: var(--radius-md);
-  }
+  .canvas-nav { flex: none; display: inline-flex; align-items: center; margin-right: calc(-1 * var(--space-2)); }
   .cn-step {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 28px; min-height: 28px; /* a real touch target, not a glyph's ink box (Fitts) */
@@ -54,7 +57,7 @@
   .cn-step:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
   .cn-pos {
     font-family: var(--font-ui), sans-serif; font-variant-numeric: tabular-nums;
-    font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary);
+    font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary);
     white-space: nowrap;
   }
 </style>

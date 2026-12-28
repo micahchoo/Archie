@@ -341,3 +341,56 @@ describe("createReadOnlyOverlay — the keyboard's ring (Archie-09a0)", () => {
     v.element.remove();
   });
 });
+
+describe("the number at a mark", () => {
+  const pinned = (text: string, colour = "#aa0000"): MarkerStyle => ({ fill: colour, fillOpacity: 0.2, stroke: colour, strokeOpacity: 1, strokeWidth: 2, pin: { text, shape: "square" } }) as MarkerStyle;
+  const pins = (v: ReturnType<typeof fakeView>) => [...v.element.querySelectorAll(".archie-pin")];
+
+  it("stands at the mark in its reading's colour, follows the notes, and leaves with its mark", () => {
+    const v = fakeView();
+    const o = createReadOnlyOverlay(v);
+    let numbers: Record<string, string> = { a: "1", b: "2" };
+    o.setStyle((id) => pinned(numbers[id]!));
+    o.setAnnotations([rectAnn("a"), rectAnn("b", "xywh=pixel:400,300,50,50")]);
+    expect(pins(v).map((p) => p.textContent)).toEqual(["1", "2"]);
+    expect(pins(v)[0]!.querySelector("path")!.getAttribute("stroke")).toBe("#aa0000");
+    numbers = { a: "2", b: "1" };
+    o.setStyle((id) => pinned(numbers[id]!));
+    expect(pins(v).map((p) => p.textContent).sort()).toEqual(["1", "2"]);
+    o.setAnnotations([rectAnn("b", "xywh=pixel:400,300,50,50")]);
+    expect(pins(v).map((p) => p.textContent)).toEqual(["1"]);
+    o.setStyle(() => ({ ...pinned("1"), pin: undefined }) as unknown as MarkerStyle);
+    expect(pins(v)).toHaveLength(0);
+    o.setStyle((id) => pinned(numbers[id]!));
+    o.clear();
+    expect(pins(v)).toHaveLength(0);
+  });
+
+  it("is a place to press, and stays in sight at the edge while its mark is only partly in the frame", () => {
+    const v = fakeView();
+    const o = createReadOnlyOverlay(v);
+    const chosen: Array<string | null> = [];
+    o.onSelect((id) => chosen.push(id));
+    o.setStyle(() => pinned("1"));
+    o.setAnnotations([rectAnn("a")]);
+    v.tap({ x: 94, y: 44 }); // on the pin, outside the box
+    expect(chosen).toEqual(["a"]);
+    v.move({ scale: 1, x: -200, y: 0 }); // the box runs from -100 to 100
+    expect(pins(v)[0]!.getAttribute("transform")).toBe("translate(13 50)");
+    v.move({ scale: 1, x: -400, y: 0 }); // the box is outside
+    expect(pins(v)[0]!.getAttribute("transform")).toBe("translate(-300 50)");
+  });
+
+  it("stands beside the number of another reading on the same place, and each opens its own note", () => {
+    const v = fakeView();
+    const o = createReadOnlyOverlay(v);
+    const chosen: Array<string | null> = [];
+    o.onSelect((id) => chosen.push(id));
+    o.setStyle((id) => ({ ...pinned("1"), pin: { text: "1", shape: id === "other" ? "diamond" : "square" } }));
+    o.setAnnotations([rectAnn("a"), rectAnn("same"), rectAnn("other")]);
+    expect(pins(v).map((p) => p.getAttribute("transform"))).toEqual(["translate(100 50)", "translate(100 50)", "translate(124 50)"]);
+    v.tap({ x: 124, y: 50 });
+    v.tap({ x: 100, y: 50 });
+    expect(chosen).toEqual(["other", "same"]);
+  });
+});

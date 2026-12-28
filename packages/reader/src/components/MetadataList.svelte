@@ -30,7 +30,7 @@
   <!-- ONE block per value (text + its toggle) so a repeat's bullet gutter has a single flex partner
        to align wrapped lines against, whether or not the value is clamped. -->
   <span class="cell">
-  <span class="v" class:clamped={v.long && !expanded[k]}><LinkedText text={v.text} /></span>
+  <span class="v" dir="auto" class:clamped={v.long && !expanded[k]}><LinkedText text={v.text} /></span>
   {#if v.long}
     <button
       type="button"
@@ -46,7 +46,7 @@
 <dl class="meta">
   {#each rows as row (row.key)}
     <div class="row">
-      <dt>{row.label}</dt>
+      <dt dir="auto">{row.label}</dt>
       <dd>
         {#if row.values.length === 1}
           {@render value(row, 0)}

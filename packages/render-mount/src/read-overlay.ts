@@ -14,7 +14,9 @@
 import { overlayBBox, shapeElement, capLabel, isFocusVisible, NS } from "./overlay-core.js";
 import { overlayShapeFor, type OverlayShape } from "./overlay-shape.js";
 import type { MarkerStyle } from "./surface.js";
+import { drawPin } from "./pin.js";
 import {
+  PIN_RADIUS,
   commentOfAnnotation,
   selectorOf,
   stripMarkdown,
@@ -114,6 +116,9 @@ interface Mark {
   area: number;
   el: SVGElement;
   style: MarkerStyle | undefined;
+  pin: SVGElement | undefined;
+  /** Where the pin stands on screen. */
+  pinned: Point;
 }
 
 const STROKE_WIDTH = 1.5;
@@ -151,7 +156,10 @@ export function createReadOnlyOverlay(view: OverlayView, options: ReadOnlyOverla
     line.setAttribute("stroke-width", width);
     ring.append(line);
   }
-  svg.append(camera);
+  // The pins keep their size on screen, so they stand outside the camera and each is placed by itself.
+  const pins = document.createElementNS(NS, "g");
+  pins.setAttribute("aria-hidden", "true"); // the mark carries the name
+  svg.append(camera, pins);
   view.element.append(svg);
 
   /** The camera as an SVG matrix. From three points, so that OSD's rotate key works as well. */
@@ -160,11 +168,34 @@ export function createReadOnlyOverlay(view: OverlayView, options: ReadOnlyOverla
     return [(x.x - o.x) / 1000, (x.y - o.y) / 1000, (y.x - o.x) / 1000, (y.y - o.y) / 1000, o.x, o.y];
   };
 
+  /** The four corners of a mark's box on screen. */
+  const cornersOf = ({ x, y, w, h }: Box, [a, b, c, d, e, f] = matrix()): Point[] => {
+    return [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => ({ x: a * px! + c * py! + e, y: b * px! + d * py! + f }));
+  };
+  /** The mark's top left corner, or, when that is outside the frame, the place on the edge nearest to it. */
+  const pinAt = (mark: Mark, now = matrix()): Point => {
+    const corners = cornersOf(mark.box, now);
+    const start = (at: number[]) => { const from = Math.min(...at); return from < PIN_RADIUS && Math.max(...at) > 2 * PIN_RADIUS ? PIN_RADIUS + 2 : from; };
+    return { x: start(corners.map((p) => p.x)), y: start(corners.map((p) => p.y)) };
+  };
+  const placePins = (now = matrix()): void => {
+    const before: Mark[] = [];
+    for (const mark of marks) {
+      if (!mark.pin) continue;
+      const at = pinAt(mark, now);
+      // Two readings of one place: their pins stand side by side. Within ONE reading a far camera piles many pins
+      // up, and a row of them would lead away from their marks, so those stay.
+      const covers = (m: Mark) => m.style?.pin?.shape !== mark.style?.pin?.shape && Math.hypot(m.pinned.x - at.x, m.pinned.y - at.y) < PIN_RADIUS;
+      while (before.some(covers)) at.x += 2 * PIN_RADIUS + 2;
+      mark.pinned = at;
+      before.push(mark);
+      mark.pin.setAttribute("transform", `translate(${at.x} ${at.y})`);
+    }
+  };
+
   const placeRing = (): void => {
     if (!focused) { ring.remove(); return; }
-    const [a, b, c, d, e, f] = matrix();
-    const { x, y, w, h } = focused.box;
-    const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => ({ x: a * px! + c * py! + e, y: b * px! + d * py! + f }));
+    const corners = cornersOf(focused.box);
     const left = Math.min(...corners.map((p) => p.x)) - 3, top = Math.min(...corners.map((p) => p.y)) - 3;
     for (const line of ring.children) {
       line.setAttribute("x", String(left));
@@ -177,15 +208,20 @@ export function createReadOnlyOverlay(view: OverlayView, options: ReadOnlyOverla
 
   let placed = "";
   const place = (): void => {
-    const next = `matrix(${matrix().join(" ")})`;
+    const now = matrix();
+    const next = `matrix(${now.join(" ")})`;
     if (next === placed) return; // a tile arrived; the camera did not move
     placed = next;
     camera.setAttribute("transform", next);
+    placePins(now);
     if (focused) placeRing();
   };
   view.onChange(place);
 
   view.onTap((at, slack) => {
+    // A pin lies over the marks, half outside its own.
+    const pinned = marks.filter((m) => m.pin && Math.hypot(m.pinned.x - at.x, m.pinned.y - at.y) <= PIN_RADIUS + slack).pop();
+    if (pinned) { emitSelect(pinned.id); return; }
     const [a, b, c, d, e, f] = matrix();
     const det = a * d - b * c;
     if (!det) return;
@@ -212,9 +248,14 @@ export function createReadOnlyOverlay(view: OverlayView, options: ReadOnlyOverla
   const applyStyle = (mark: Mark): void => {
     const style = styleFor?.(mark.id, mark.annotation);
     const was = mark.style;
+    if (style?.pin?.text !== was?.pin?.text || style?.pin?.shape !== was?.pin?.shape || style?.stroke !== was?.stroke) {
+      mark.pin?.remove();
+      mark.pin = style?.pin && drawPin(style.pin, style.stroke ?? "currentColor");
+      if (mark.pin) pins.append(mark.pin);
+    }
+    mark.style = style;
     if (style && was && style.fill === was.fill && style.fillOpacity === was.fillOpacity && style.stroke === was.stroke
       && style.strokeOpacity === was.strokeOpacity && style.strokeWidth === was.strokeWidth) return;
-    mark.style = style;
     const { el } = mark;
     // The hue rides on `color`, so that a mark without a style of its own takes the host's.
     el.style.color = style?.stroke ?? "";
@@ -240,9 +281,9 @@ export function createReadOnlyOverlay(view: OverlayView, options: ReadOnlyOverla
     el.style.pointerEvents = "all";
     el.style.cursor = "pointer";
     el.style.outline = "none"; // the ring above takes its place
-    const mark: Mark = { key, id, annotation, shape, box, area: shape.kind === "rect" ? box.w * box.h : Math.abs(doubleArea(shape.points)) / 2, el, style: undefined };
+    const mark: Mark = { key, id, annotation, shape, box, area: shape.kind === "rect" ? box.w * box.h : Math.abs(doubleArea(shape.points)) / 2, el, style: undefined, pin: undefined, pinned: { x: 0, y: 0 } };
     // V45 (Archie-3d55) — a ROVING tabindex, not one stop per mark: a 60-note page would be 60 presses to tab
-    // past the image. One stop in the sequence, arrows to move within (Filmstrip.svelte, Archie-c831).
+    // past the image. One stop in the sequence, arrows to move within (ItemColumn.svelte, Archie-c831).
     el.addEventListener("keydown", (e) => {
       const step = ROVE_KEYS[e.key];
       if (step === undefined && e.key !== "Enter" && e.key !== " ") return;
@@ -308,11 +349,14 @@ export function createReadOnlyOverlay(view: OverlayView, options: ReadOnlyOverla
         if (held && marks.includes(held)) held.el.focus({ preventScroll: true });
         else if (held) { focused = undefined; placeRing(); }
       }
+      for (const gone of kept.values()) gone.pin?.remove();
       place();
+      placePins();
     },
     setStyle(next): void {
       styleFor = next;
       for (const m of marks) applyStyle(m);
+      placePins();
     },
     onSelect(cb: (id: string | null) => void): () => void {
       selectSubs.add(cb);
@@ -322,6 +366,7 @@ export function createReadOnlyOverlay(view: OverlayView, options: ReadOnlyOverla
       marks = [];
       focused = undefined;
       camera.replaceChildren();
+      pins.replaceChildren();
       placeRing();
     },
   };

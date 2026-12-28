@@ -6,7 +6,7 @@ import { CANVAS, canvasInk, goOffline, openPainted, openPaintedNarrative, screen
 // screen reader do with one. What the page says about an OPEN note is in selection.spec.ts.
 
 const MARKS = '[id^="archie-region-"]';
-const CARD = ".note-pop";
+const CARD = ".open-note";
 const plain = (text: string) => text.replace(/[*_#>`]/g, "").replace(/\s+/g, " ").trim();
 
 /** Two notes of one object of which the mark of one, the smallest of that object, is inside the mark of the other. */
@@ -126,7 +126,7 @@ test("one image after another leaves nothing of the image before", async ({ page
   await goOffline(page);
   await openPaintedNarrative(page);
   const cdp = await page.context().newCDPSession(page);
-  const sections = page.locator(".sections > li > button");
+  const sections = page.locator(".sections h2 button");
   const held = async () => {
     await cdp.send("HeapProfiler.collectGarbage");
     return (await cdp.send("Memory.getDOMCounters")) as { nodes: number; jsEventListeners: number };

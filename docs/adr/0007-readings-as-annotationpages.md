@@ -29,3 +29,18 @@ Supporting decisions (grill):
 - **The spine holds:** the heads projection changes from "one page per Object" to "**N pages per Object partitioned by reading + a base page**" — still a pure idempotent function of the append-only log; only the projection partitions.
 - **Build debt:** `record.layers`→`reading` · `archie:layers`→`archie:reading` · `query/filter.ts` · heads compiler (`publish/site.ts`) · `Canvas.annotations` multi-element (`iiif/manifest.ts`) · mount per-page toggle (`mount.ts`) · Studio Readings panel + Viewer legend/Tag-chips (Tag viewer UI was never built). Sequence + phases: see the strategy doc.
 - **Demo:** the Voynich is re-authored as a real Studio project (competing Cipher/Hoax readings of real Beinecke folios) shipped as a template — the dogfood that proves the model.
+
+## Amendment (2026-12-28): two readings side by side, and a reading is a shape too
+
+- A visitor can **compare two readings** on the same picture or recording, with the general notes under both. One press
+  does it, wherever an item has two readings with notes. What both say about one place comes first in the list, and the
+  two texts open together: to compare is to read both, and a list of one open note at a time asks the visitor to
+  remember the other. A visit still starts with the general notes, so no reading is preferred. A synced view of two
+  pictures stays out.
+- A reading **does not introduce itself** before its notes. Its text is a fold in the panel ("About ..."). This ends the
+  wall text of 2026-07-29, a dialog at the first entry: the notes that the visitor had asked for were behind it, and
+  Back left it over the page of the items.
+- A reading differs by its **colour and its shape** (square, diamond, triangle, hexagon, in the author's order; general
+  notes are a circle), and every mark carries the **number** of its note in the list. Colour alone does not tell two
+  readings apart for everyone (WCAG 1.4.1). An item with more than 60 notes, such as a map of places, numbers only the
+  notes of a reading.

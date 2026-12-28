@@ -61,8 +61,8 @@ describe("STANDING: hostile SvgSelector renders as geometry only — never inner
   it("(d') the produced subtree is exactly the geometry nodes built by createElementNS (svg + polygon)", () => {
     const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([hostileAnn]);
-    // The whole subtree: the layer, its camera and exactly one <polygon>. No injected nodes.
-    expect([...v.element.querySelectorAll("*")].map((el) => el.tagName)).toEqual(["svg", "g", "polygon"]);
+    // The whole subtree: the layer, its camera with exactly one <polygon>, and the empty group for the numbers. No injected nodes.
+    expect([...v.element.querySelectorAll("*")].map((el) => el.tagName)).toEqual(["svg", "g", "polygon", "g"]);
   });
 
   it("(e) a11y surface (Archie-9413) is attribute-only: focusable, labelled WITHOUT selector content, and keyboard activation executes nothing hostile", () => {

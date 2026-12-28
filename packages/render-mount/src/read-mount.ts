@@ -21,7 +21,8 @@ import { watchPicture } from "./picture.js";
 import { createView, type View } from "./view.js";
 import { guardImageDimensions, MAX_DECODE_DIM, type ImageGuardResult } from "./image-cap.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
-import type { ReadSurface, SelectionId } from "./surface.js";
+import type { OverlayShape } from "./overlay-shape.js";
+import type { FrameOverlay, ReadSurface, SelectionId } from "./surface.js";
 
 export interface ReadOnlyMountOptions {
  /** Cancel a pending open. The caller owns the returned surface once mounted. */
@@ -39,8 +40,9 @@ export interface ReadOnlyMountOptions {
  /** Who draws the frame of a note on the whole image. By default the mount does, for the last such note in the
   *  list; `true` leaves it to the host's `setFrame`. */
  hostFrame?: boolean;
- /** Show the OSD locator mini-map (worklist 1.1). */
- locator?: boolean;
+ /** Show the OSD locator mini-map (worklist 1.1). "zoomed": only while the picture is larger than its frame, because
+  *  the map covers a corner and says nothing about a picture that is all in view. */
+ locator?: boolean | "zoomed";
  /** True, once: the first part of the picture arrived. False, before that: every part that the view asked for
   *  has failed. (A later part can still arrive.) The open comes earlier than both: a tiled source opens
   *  on its description alone, with nothing yet to draw. */
@@ -56,6 +58,13 @@ export interface ReadOnlyOverlayLike {
 export interface SelectionHaloLike {
  showFor(annotations: readonly AnnotationLike[], id: string, colour?: string): boolean;
  hide(): void;
+}
+
+/** The ring of a note about the whole image. It lies on the frame of frame-overlay.ts, which has the same inset: at the
+ *  image's own edge, the edge of the canvas would cut half of it off. */
+export function wholeImageRing(size: { x: number; y: number }): OverlayShape {
+ const inset = 0.007;
+ return { kind: "rect", box: { x: size.x * inset, y: size.y * inset, w: size.x * (1 - 2 * inset), h: size.y * (1 - 2 * inset) } };
 }
 
 /**
@@ -89,7 +98,12 @@ export function wireReadOnlySurface(
  overlay: ReadOnlyOverlayLike,
  getAnnotations: () => W3CAnnotation[],
  halo: SelectionHaloLike,
- opts: { colourOf?: (id: SelectionId) => string | undefined; fitOnSelect?: boolean } = {},
+ opts: {
+  colourOf?: (id: SelectionId) => string | undefined;
+  fitOnSelect?: boolean;
+  /** Ring the whole image, if this note is about all of it. */
+  ringWhole?: (id: SelectionId) => void;
+ } = {},
 ) {
  const selectSubs = new Set<(id: SelectionId | null) => void>();
  let selectedId: SelectionId | null = null;
@@ -99,6 +113,7 @@ export function wireReadOnlySurface(
  const paintHalo = (): void => {
   ringed = selectedId !== null && halo.showFor(getAnnotations() as unknown as AnnotationLike[], selectedId, opts.colourOf?.(selectedId));
   if (selectedId === null) halo.hide();
+  else if (!ringed) opts.ringWhole?.(selectedId);
  };
 
  // The single entry point of a USER's selection. A mark reaches it through the overlay; the frame of a note
@@ -175,7 +190,7 @@ export async function createReadOnlyMount(
   // on recipes/08). The 2D canvas drawer has no such cap. The SVG region overlay + whole-object
   // frame are DOM addOverlay layers (drawer-independent), so they still position over the canvas.
   drawer: "canvas",
-  ...(opts.locator ? { locator: opts.locator } : {}),
+  ...(opts.locator ? { locator: true } : {}),
   logPrefix: "[@render/mount] read-only",
   // Decode-cap guard: once OSD reports the source dims, reject an oversized non-tiled bitmap
   // BEFORE it is decoded for display — degrade to an error rather than crashing the webview.
@@ -236,6 +251,15 @@ export async function createReadOnlyMount(
  // The frame, the ring: DOM addOverlay layers, drawer-independent.
  const frame = createFrameOverlay(viewer as unknown as OverlayViewerLike);
  const halo = createSelectionHalo(viewer as unknown as OverlayViewerLike);
+ let framed: FrameOverlay | null = null;
+
+ const map = (viewer as unknown as { navigator?: { element?: HTMLElement } }).navigator?.element;
+ if (map && opts.locator === "zoomed") {
+  // From where the ratio reads "1.1×": a note on nearly the whole image moves the camera by a hair.
+  const showMap = (): void => { map.style.visibility = view.zoomRatio() >= 1.05 ? "" : "hidden"; };
+  view.onChange(showMap);
+  showMap();
+ }
 
  // The surface's one source of truth for the annotation list.
  let current: W3CAnnotation[] = [];
@@ -248,6 +272,12 @@ export async function createReadOnlyMount(
    return note && styleFor?.(id, note)?.stroke;
   },
   ...(opts.fitOnSelect === undefined ? {} : { fitOnSelect: opts.fitOnSelect }),
+  ringWhole(id) {
+   const note = current.find((a) => (a as AnnotationLike).id === id);
+   const whole = framed?.note === id || (opts.hostFrame && note && selectorOf(note as AnnotationLike) === null);
+   const item = viewer.world.getItemAt(0);
+   if (whole && item) halo.show(wholeImageRing(item.getContentSize()), framed?.note === id ? framed.colour : note && styleFor?.(id, note)?.stroke);
+  },
  });
  if (opts.onSelect) surface.onSelect(opts.onSelect);
 
@@ -272,8 +302,10 @@ export async function createReadOnlyMount(
   },
   setSelected: surface.setSelected,
   setFrame(next): void {
+   framed = next;
    if (next) frame.draw(next);
    else frame.clear();
+   surface.paintHalo();
   },
   setNavigatorDots: navigatorDots.set,
   fitBounds: (id) => view.fitNote(current as unknown as AnnotationLike[], id),
