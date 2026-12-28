@@ -2,7 +2,9 @@
 // conflated (grill Q1): **visibility** = which readings' notes show (canvas AND margin — one
 // projection), stored as a HIDDEN set so newly-created readings are visible by default; and
 // **active** = the single reading new notes file into (§169's authoring context — the pen radio).
-// Hiding a reading never changes the pen; deleting the active reading falls back to base.
+// Hiding a reading never changes the pen; deleting the active reading falls back to base, and so does going to
+// another item. QGIS and Photoshop keep the active layer, but they show it at all times in a list where everything has
+// a layer. Here most notes have no reading, and a visitor sees one reading at a time.
 // `comparing` = 2+ READINGS visible (base is the always-there substrate, it doesn't count) →
 // marks render outline-only (grill Q2; the style function consumes this flag).
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts): container never reassigned.
@@ -52,6 +54,10 @@ export function createReadingState() {
       for (const k of Object.keys(s.hidden)) if (!ids.has(k)) delete s.hidden[k];
       if (!ids.has(s.active)) s.active = BASE;
     },
+
+    /** Another item is on the screen: new notes are general notes again, or a choice that was made for one picture would
+     *  take the notes of all later ones. */
+    itemChanged() { s.active = BASE; },
 
     /** Fresh exhibit: everything visible, pen on base. */
     resetForExhibit() {

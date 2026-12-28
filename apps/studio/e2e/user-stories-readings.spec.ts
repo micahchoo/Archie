@@ -128,6 +128,43 @@ test('the tools choose where new notes go, and a hidden choice says so', async (
   await expect(page.getByText('New notes go to Sceptic, which is hidden.')).toBeVisible();
 });
 
+test('a new reading takes the notes of this item only, and one press gives them back to General notes', async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: /New reading/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Readings' });
+  await dialog.getByRole('textbox', { name: 'New reading' }).fill('Colleague');
+  await dialog.getByRole('button', { name: 'Add' }).click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const tools = page.locator('.mark-tools'), back = tools.getByRole('button', { name: 'New notes go to General notes again' });
+  await expect(tools.getByText('New notes go to', { exact: true })).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/pen.png` });
+  await tools.getByRole('button', { name: 'Box' }).click();
+  await expect(tools).toContainText('Colleague'); // the menu gives its place to these words
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/pen-draw.png` });
+  await tools.getByRole('button', { name: /Cancel/ }).click();
+  await back.click();
+  await expect(goesTo(page).locator('option:checked')).toHaveText('General notes');
+  await expect(goesTo(page)).toBeFocused();
+  await expect(back).toHaveCount(0);
+
+  // The map of the archive: a choice made for the letter does not take its notes.
+  await goesTo(page).selectOption('Colleague');
+  await page.getByRole('navigation', { name: 'All items' }).getByRole('button', { name: /item 2 of 5/ }).click();
+  await expect(goesTo(page).locator('option:checked')).toHaveText('General notes');
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  await expect(page.locator('.note-editor-region').getByRole('combobox', { name: 'Reading' })).toHaveValue('');
+});
+
+test('on a phone the panel says which reading new notes go to', async ({ page }) => {
+  await imageWithSceptic(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText('New notes go to Sceptic.')).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/pen-phone.png` });
+  await page.getByRole('button', { name: 'Back to General notes' }).click();
+  await expect(goesTo(page).locator('option:checked')).toHaveText('General notes');
+  await expect(page.getByText('New notes go to Sceptic.')).toHaveCount(0);
+});
+
 test('the Readings dialog explains a reading once, then starts with the author’s readings', async ({ page }) => {
   await openLocalArticle(page);
   await page.getByRole('button', { name: /New reading/i }).click();

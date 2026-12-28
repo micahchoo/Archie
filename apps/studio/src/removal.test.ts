@@ -57,6 +57,9 @@ describe("what a deleted exhibit says", () => {
     expect(deletedExhibitsMessage([charts])).toBe("Deleted “Star charts” and its 3 media items.");
     expect(deletedExhibitsMessage([exhibit("x".repeat(80), 1)])).toBe(`Deleted “${"x".repeat(48)}…” and its 1 media item.`);
     expect(deletionQuestion([exhibit("Empty", 0)], false).takes).toBe("");
+    expect(deletionQuestion([charts], false, "Parish").takes).toMatch(/^It goes with its .*\. It also goes from your folder “Parish”\. To keep a copy, cancel and copy that folder first\.$/);
+    expect(deletionQuestion([exhibit("Empty", 0)], false, "Parish").takes).toMatch(/^It also goes from your folder/);
+    expect(deletionQuestion([charts, exhibit("B", 1)], false, "Parish").takes).toContain("They also go from your folder “Parish”.");
     expect(deletedExhibitsMessage([exhibit("Empty", 0)])).toBe("Deleted “Empty”.");
   });
 

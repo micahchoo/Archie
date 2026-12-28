@@ -2,6 +2,7 @@
 export { default as ItemColumn } from "./ItemColumn.svelte";
 export { default as ItemPanel } from "./ItemPanel.svelte";
 export { default as MarkTools } from "./MarkTools.svelte";
+export { default as NotesInto } from "./NotesInto.svelte";
 export { default as NoteEditor } from "./NoteEditor.svelte";
 export { default as UndoControls } from "./UndoControls.svelte";
 export { aboveKeyboard } from "./above-keyboard.js";

@@ -48,6 +48,7 @@ for (const undone of [false, true]) {
     await page.getByRole("button", { name: "Select", exact: true }).click();
     await page.getByRole("button", { name: /^voynich 5 items/i }).click();
     await page.getByRole("button", { name: "Delete 1…" }).click();
+    await expect(page.getByRole("alertdialog")).toContainText(`It also goes from your folder “${FOLDER}”.`); // as soon as it can be reached
     await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
     const undo = page.getByRole("button", { name: "Undo", exact: true });
     await expect(undo).toBeVisible();
