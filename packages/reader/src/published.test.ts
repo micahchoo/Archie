@@ -297,8 +297,8 @@ describe("publishedAssetUrl — tree-relative refs need the serving base (V7)", 
 });
 
 // Archie-6d85 — `?src=` used to accept zip BYTES only, and the hosted tree read was pinned to this
-// deploy's own /published. So no URL existed that opened somebody else's published tree here. The
-// dispatch ported from the embed (archie-viewer/src/load.ts) makes a non-.zip src a TREE BASE.
+// deploy's own /published. So no URL existed that opened somebody else's published tree here. A
+// non-.zip src is a TREE BASE.
 describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
   const TREE = "https://elsewhere.example/lib";
   /** A tree host: archie.json + exhibits.json under `base`, 404 for anything else. */

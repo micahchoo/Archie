@@ -47,9 +47,10 @@ Browser Studio publishes with a personal access token:
 Archie sends the token only to GitHub. It asks for a token at each publish, because
 it never stores one. The other fields are filled in the next time.
 
-The site goes to the `gh-pages` branch, and replaces everything there. To use another
-branch, open **Branch and original photos**. If something must be repaired before you
-can publish, the reason is at the **Publish** button.
+The site goes to the `gh-pages` branch, and replaces everything there but a
+domain of your own, if you set one on GitHub. To use another branch, open
+**Branch and original photos**. If something must be repaired before you can publish,
+the reason is at the **Publish** button.
 
 ## Export a copy
 

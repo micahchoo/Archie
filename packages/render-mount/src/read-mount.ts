@@ -1,5 +1,5 @@
 // createReadOnlyMount — the READ-ONLY OSD mount (ADR-0019: read-only, NO Annotorious/PixiJS, NO
-// unsafe-eval), for the embed and for the Viewer. It KEEPS OpenSeadragon (deep-zoom tiles) but does NOT
+// unsafe-eval), for the reader: in the Viewer, on a published site and in <archie-viewer>. It KEEPS OpenSeadragon (deep-zoom tiles) but does NOT
 // import/call createOSDAnnotator, so @annotorious/* + pixi are ABSENT from this module's import graph
 // (read-mount-no-eval.test.ts). The marks are the DOM-SVG layer of read-overlay.ts. The camera (view.ts), the
 // OSD construction (osd-open.ts), the frame, the ring and the navigator dots are the SAME modules the drawing
@@ -10,7 +10,7 @@
 // `wireReadOnlySurface` seam the test drives without a live OSD.
 
 import OpenSeadragon from "openseadragon";
-import { resolveTileSource, selectorOf, wholeObjectFlagOf } from "@render/core";
+import { resolveTileSource, selectorOf } from "@render/core";
 import type { TileSourceDescriptor, W3CAnnotation, AnnotationLike } from "@render/core";
 import { openOsdViewer } from "./osd-open.js";
 import { createReadOnlyOverlay, type StyleFor } from "./read-overlay.js";
@@ -18,31 +18,20 @@ import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
 import { createNavigatorDots } from "./navigator-dots.js";
 import { followSmall, watchPicture, type SmallPicture } from "./picture.js";
-import { createView, type View } from "./view.js";
+import { createView } from "./view.js";
 import { guardImageDimensions, MAX_DECODE_DIM, type ImageGuardResult } from "./image-cap.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
 import type { OverlayShape } from "./overlay-shape.js";
 import type { FrameOverlay, ReadSurface, SelectionId } from "./surface.js";
 
 export interface ReadOnlyMountOptions {
- /** Cancel a pending open. The caller owns the returned surface once mounted. */
- signal?: AbortSignal;
  /** Image URL or IIIF source to LOAD (classified by resolveTileSource — ADR-0004). */
  source: string;
  /** Structured tile-source descriptor (an xyz map / dzi pyramid) — classifies the surface (DESIGN.md). */
  tileSource?: TileSourceDescriptor;
- /** Fired on user selection. */
- onSelect?: (id: SelectionId | null) => void;
- /** The marks' style from the first draw on, with the note itself (its emphasis) at hand. `setStyle` replaces it. */
- styleFor?: StyleFor;
- /** What a user's selection does to the camera: fit the note (default), or nothing, when the host moves it. */
- fitOnSelect?: boolean;
- /** Who draws the frame of a note on the whole image. By default the mount does, for the last such note in the
-  *  list; `true` leaves it to the host's `setFrame`. */
- hostFrame?: boolean;
- /** Show the OSD locator mini-map (worklist 1.1). "zoomed": only while the picture is larger than its frame, because
-  *  the map covers a corner and says nothing about a picture that is all in view. */
- locator?: boolean | "zoomed";
+ /** Show the locator mini-map while the picture is larger than its frame: the map covers a corner, and says nothing
+  *  about a picture that is all in view. */
+ locator?: boolean;
  /** True, once: the first part of the picture arrived. False, before that: every part that the view asked for
   *  has failed. (A later part can still arrive.) The open comes earlier than both: a tiled source opens
   *  on its description alone, with nothing yet to draw. */
@@ -74,39 +63,16 @@ export function wholeImageRing(size: { x: number; y: number }): OverlayShape {
 }
 
 /**
- * PURE partition of a published note list into the REGION shapes the SVG overlay draws and the
- * WHOLE-OBJECT notes the frame draws. A note is whole-object when it has NO renderable region
- * geometry — either a bare-canvas-target / null selector (`selectorOf == null`, the voynich/o1 case)
- * OR the authored `archie:wholeObject: true` override (`wholeObjectFlagOf`). read-overlay skips a
- * note with no region geometry, so the caller draws these as a clickable frame (mirrors the editor's
- * frameFor partition).
- */
-export function partitionWholeObject(annotations: W3CAnnotation[]): {
- regions: W3CAnnotation[];
- wholeObjects: W3CAnnotation[];
-} {
- const regions: W3CAnnotation[] = [];
- const wholeObjects: W3CAnnotation[] = [];
- for (const ann of annotations) {
-  const isWhole = selectorOf(ann as AnnotationLike) === null || wholeObjectFlagOf(ann);
-  (isWhole ? wholeObjects : regions).push(ann);
- }
- return { regions, wholeObjects };
-}
-
-/**
  * PURE wiring of selection (no OSD construction): the overlay reports what the user chose, the halo rings it
- * (Archie-52a0), the subscribers hear it, and the camera fits it (ADR-0006 nav contract). `getAnnotations` is
- * the live annotation list, the one source of truth for a note's region.
+ * (Archie-52a0), and the subscribers hear it. The host moves the camera. `getAnnotations` is the live annotation
+ * list, the one source of truth for a note's region.
  */
 export function wireReadOnlySurface(
- view: Pick<View, "fitNote">,
  overlay: ReadOnlyOverlayLike,
  getAnnotations: () => W3CAnnotation[],
  halo: SelectionHaloLike,
  opts: {
   colourOf?: (id: SelectionId) => string | undefined;
-  fitOnSelect?: boolean;
   /** Ring the whole image, if this note is about all of it. */
   ringWhole?: (id: SelectionId) => void;
  } = {},
@@ -122,18 +88,14 @@ export function wireReadOnlySurface(
   else if (!ringed) opts.ringWhole?.(selectedId);
  };
 
- // The single entry point of a USER's selection. A mark reaches it through the overlay; the frame of a note
- // on the whole image reaches it directly. Both tell the SAME subscribers, so the note opens identically.
- const emitSelect = (id: SelectionId | null): void => {
+ overlay.onSelect((id) => {
   // A tap beside every mark closes the note whose mark is open. A note on the whole image has no mark: that
   // tap is ON what the note is about.
   if (id === null && !ringed) return;
   selectedId = id;
   paintHalo();
   for (const cb of selectSubs) cb(id);
-  if (id !== null && opts.fitOnSelect !== false) view.fitNote(getAnnotations() as unknown as AnnotationLike[], id);
- };
- overlay.onSelect(emitSelect);
+ });
 
  return {
   setAnnotations(annotations: W3CAnnotation[]): void {
@@ -145,7 +107,6 @@ export function wireReadOnlySurface(
    paintHalo();
   },
   paintHalo,
-  emitSelect,
   onSelect(cb: (id: SelectionId | null) => void): () => void {
    selectSubs.add(cb);
    return () => selectSubs.delete(cb);
@@ -202,7 +163,6 @@ export async function createReadOnlyMount(
  };
 
  const { viewer, tileSources } = await openOsdViewer(container, ts, {
-  ...(opts.signal ? { signal: opts.signal } : {}),
   // OSD 5 CanvasDrawer (not the default WebGL drawer): each WebGL drawer holds a scarce WebGL
   // context, and several embeds on one page exhaust the browser's context cap ("WebGL context lost"
   // on recipes/08). The 2D canvas drawer has no such cap. The SVG region overlay + whole-object
@@ -216,11 +176,6 @@ export async function createReadOnlyMount(
    if (item && !fits(item)) reject(new Error("Couldn't load this media item."));
   },
  });
-
- if (opts.signal?.aborted) {
-  viewer.destroy();
-  opts.signal.throwIfAborted();
- }
 
  if (opts.small) {
   followSmall(viewer, tileSources as Parameters<typeof followSmall>[1], { fits, onPicture: opts.onPicture ?? (() => {}), onSmall: opts.onSmall ?? (() => {}) });
@@ -250,7 +205,6 @@ export async function createReadOnlyMount(
    },
   },
   {
-   ...(opts.styleFor ? { styleFor: opts.styleFor } : {}),
    onRove(id, mark) {
     const at = mark.getBoundingClientRect(), frame = container.getBoundingClientRect();
     const inside = at.left >= frame.left && at.right <= frame.right && at.top >= frame.top && at.bottom <= frame.bottom;
@@ -264,7 +218,7 @@ export async function createReadOnlyMount(
  let framed: FrameOverlay | null = null;
 
  const map = (viewer as unknown as { navigator?: { element?: HTMLElement } }).navigator?.element;
- if (map && opts.locator === "zoomed") {
+ if (map) {
   // From where the ratio reads "1.1×": a note on nearly the whole image moves the camera by a hair.
   const showMap = (): void => { map.style.visibility = view.zoomRatio() >= 1.05 ? "" : "hidden"; };
   view.onChange(showMap);
@@ -273,37 +227,28 @@ export async function createReadOnlyMount(
 
  // The surface's one source of truth for the annotation list.
  let current: W3CAnnotation[] = [];
- let styleFor = opts.styleFor;
+ let styleFor: StyleFor | undefined;
  const navigatorDots = createNavigatorDots(viewer, () => current as unknown as AnnotationLike[]);
 
- const surface = wireReadOnlySurface(view, overlay, () => current, halo, {
+ const surface = wireReadOnlySurface(overlay, () => current, halo, {
   colourOf(id) {
    const note = current.find((a) => (a as AnnotationLike).id === id);
    return note && styleFor?.(id, note)?.stroke;
   },
-  ...(opts.fitOnSelect === undefined ? {} : { fitOnSelect: opts.fitOnSelect }),
   ringWhole(id) {
    const note = current.find((a) => (a as AnnotationLike).id === id);
-   const whole = framed?.note === id || (opts.hostFrame && note && selectorOf(note as AnnotationLike) === null);
+   const whole = framed?.note === id || (note !== undefined && selectorOf(note as AnnotationLike) === null);
    const item = viewer.world.getItemAt(0);
    if (whole && item) halo.show(wholeImageRing(item.getContentSize()), framed?.note === id ? framed.colour : note && styleFor?.(id, note)?.stroke);
   },
  });
- if (opts.onSelect) surface.onSelect(opts.onSelect);
 
  let disposed = false;
  return {
   setAnnotations(annotations: W3CAnnotation[]): void {
    current = annotations;
-   const { regions, wholeObjects } = opts.hostFrame ? { regions: annotations.filter((a) => selectorOf(a as AnnotationLike) !== null), wholeObjects: [] } : partitionWholeObject(annotations);
-   surface.setAnnotations(regions);
+   surface.setAnnotations(annotations.filter((a) => selectorOf(a as AnnotationLike) !== null)); // the host's `setFrame` shows the others
    navigatorDots.render();
-   if (opts.hostFrame) return;
-   // An object may carry several whole-object notes (ADR-0018), and there is one frame: the LAST one has it.
-   // All stay in the host's list. `currentColor` is the host's accent, as for a mark without a style.
-   const whole = wholeObjects.at(-1) as AnnotationLike | undefined;
-   if (whole) frame.draw({ colour: "currentColor", onActivate: () => surface.emitSelect(String(whole.id ?? "")) });
-   else frame.clear();
   },
   setStyle(next): void {
    styleFor = next;

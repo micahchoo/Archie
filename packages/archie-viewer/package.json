@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "The <archie-viewer> embeddable custom element (ADR-0019). Shadow-DOM read-only viewer: open a .archie.zip (drop / src=URL / published-tree base), render the gallery → object grid → lazy deep-zoom reader (createReadOnlyMount — OSD, no Annotorious/pixi, no unsafe-eval). All load state lives on the element INSTANCE (Phase-4 per-element seam), never module globals.",
+  "description": "The <archie-viewer> custom element (ADR-0019): the reader of packages/reader, built for a page of someone else, for a published site and for the one-file export.",
   "license": "GPL-3.0-only",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -12,20 +12,15 @@
     "./single": "./dist-single/archie-viewer.single.js"
   },
   "scripts": {
-    "test": "vitest run",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "build": "node build.mjs",
-    "build:next": "node build-next.mjs",
-    "bundle:check": "node build.mjs --check && node build-next.mjs --check",
+    "bundle:check": "node build.mjs --check",
     "bundle:baseline": "node build.mjs --update"
   },
   "dependencies": {
-    "@render/core": "workspace:*",
-    "@render/mount": "workspace:*",
     "@render/reader": "workspace:*"
   },
   "devDependencies": {
-    "esbuild": "^0.27.3",
-    "happy-dom": "^21.0.4"
+    "esbuild": "^0.27.3"
   }
 }

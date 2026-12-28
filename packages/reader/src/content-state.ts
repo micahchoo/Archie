@@ -45,8 +45,8 @@ export function parseContentStateTarget(encoded: string): ContentStateTarget | n
   if (!gated) return null;
 
   // The fragment: the selector value first, else the `#…` tail of `target.id` (the codec's `source`
-  // is fragment-stripped, so a tail only carried by the authored id lives on `gated.id`). ONE
-  // head-parser, shared with target-resolve (render-core parseMediaFragmentHead).
+  // is fragment-stripped, so a tail only carried by the authored id lives on `gated.id`). The
+  // parser is render-core's parseMediaFragmentHead.
   // A `pixel:`/`percent:` xywh or a `t=` offset rides through unchanged.
   const fromSelector = parseMediaFragmentHead(gated.selector.value);
   const rawId = gated.id;

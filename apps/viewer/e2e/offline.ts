@@ -1,7 +1,7 @@
-import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { isWholeObjectFor, mediaFragmentOfAnnotation, selectorOf, wholeObjectFlagOf } from "@render/core";
 import type { W3CAnnotation } from "@render/core";
+import { ONE_FILE } from "./element.js";
 
 // Most bundled sample exhibits point at a remote image service (Yale IIIF, archive.org, OSM tiles).
 // Cutting those off is what makes this suite hermetic — and it also sharpens the assertions: the
@@ -167,15 +167,12 @@ export async function openFirstNote(page: Page): Promise<Locator> {
   return note;
 }
 
-/** The committed single-file embed, resolved from here so it loads whatever directory Playwright runs in. */
-export const SINGLE_BUNDLE = fileURLToPath(new URL("../../../packages/archie-viewer/dist-single/archie-viewer.single.js", import.meta.url));
-
 /** Replace the app with a bare embed running the single-file bundle, and no server but ours. Install listeners first. */
 export async function mountEmbed(page: Page): Promise<Locator> {
   await goOffline(page);
   await page.goto("./");
   await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-  await page.addScriptTag({ path: SINGLE_BUNDLE });
+  await page.addScriptTag({ path: ONE_FILE });
   return page.locator("archie-viewer");
 }
 

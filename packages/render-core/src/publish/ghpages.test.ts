@@ -204,16 +204,20 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
   const target = { owner: "alice", repo: "exhibit", token: "github_pat_x" };
 
   /** Routes for a repo whose gh-pages branch ALREADY holds `remotePaths` (path -> blob sha). */
-  const withExistingBranch = (remotePaths: Record<string, string>, opts?: { truncated?: boolean; treeStatus?: number }): Route[] => [
+  const withExistingBranch = (remotePaths: Record<string, string>, opts?: { truncated?: boolean; treeStatus?: number; topStatus?: number }): Route[] => [
     { method: "POST", match: "/git/blobs", json: { sha: "freshly-uploaded" } },
     { method: "GET", match: "/git/ref/heads/", json: { object: { sha: "base-commit" } } },
     { method: "GET", match: "/git/commits/", json: { tree: { sha: "base-tree" } } },
     {
-      method: "GET", match: "/git/trees/", status: opts?.treeStatus ?? 200,
+      method: "GET", match: "?recursive=1", status: opts?.treeStatus ?? 200,
       json: {
         truncated: opts?.truncated ?? false,
         tree: Object.entries(remotePaths).map(([path, sha]) => ({ path, type: "blob", mode: "100644", sha })),
       },
+    },
+    { // the top folder alone, which is asked for when the whole listing gives nothing
+      method: "GET", match: "/git/trees/base-tree", status: opts?.topStatus ?? 200,
+      json: { truncated: false, tree: Object.entries(remotePaths).filter(([path]) => !path.includes("/")).map(([path, sha]) => ({ path, type: "blob", mode: "100644", sha })) },
     },
     { method: "POST", match: "/git/trees", json: { sha: "tree1" } },
     { method: "POST", match: "/git/commits", json: { sha: "c1", html_url: "https://github.com/alice/exhibit/commit/c1" } },
@@ -303,6 +307,23 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
     const res = await publishToGitHub({ ...files }, target);
     expect(blobPosts()).toHaveLength(3);
     expect(res.commitUrl).toBe("https://github.com/alice/exhibit/commit/c1"); // the publish is NOT failed by it
+  });
+
+  it.each([
+    ["listed in full", {}],
+    ["too long to list", { truncated: true }],
+    ["not listed (500)", { treeStatus: 500 }],
+  ])("the author's own web address stays when the branch is %s, and nothing else of theirs does", async (_name, github) => {
+    stub(withExistingBranch({ ...(await remoteMirror()), CNAME: "sha-domain", "robots.txt": "sha-robots", "blog/CNAME": "sha-other" }, github));
+    await publishToGitHub({ ...files }, target);
+    expect(pushedTree().map((e) => e.path).sort()).toEqual([...Object.keys(files), "CNAME"].sort());
+    expect(pushedTree().find((e) => e.path === "CNAME")).toEqual({ path: "CNAME", mode: "100644", type: "blob", sha: "sha-domain" });
+  });
+
+  it("stops before it writes anything when nothing tells whether there is a web address", async () => {
+    stub(withExistingBranch(await remoteMirror(), { treeStatus: 500, topStatus: 500 }));
+    await expect(publishToGitHub({ ...files }, target)).rejects.toThrow(/^Nothing was published\..*web address/);
+    expect(calls().filter(([, i]) => (i?.method ?? "GET") !== "GET")).toEqual([]);
   });
 
   it("a FRESH branch (404 on the ref) uploads everything without reading a tree", async () => {

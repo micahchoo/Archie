@@ -8,8 +8,8 @@ import { forkExample } from "./fork-example.js";
 // exactly the shape of this feature — an optional `previewtree` prop gating an optional control — so
 // the only thing that can catch a regression is driving the real app and asserting the control exists.
 //
-// It also covers the wiring vitest structurally cannot: the LAZY `import("@render/archie-viewer")`
-// resolving under Vite, the custom element upgrading, and previewTree's tree surviving the element's
+// It also covers the wiring vitest structurally cannot: the reader's files, which a
+// published site gets, being served by Vite and loaded late, the custom element upgrading, and previewTree's tree surviving the element's
 // ADR-0020 marker check. All three are green-in-unit and could still be broken in the browser.
 //
 // Fixture (apps/studio/src/seed-data.ts): "The Rosettes", slug `voynich-rosettes`, single object `o9`.
@@ -18,14 +18,12 @@ import { forkExample } from "./fork-example.js";
 // seeded exhibit carries `seedVersion` (seed-data.ts:65-84), and `buildFullLibrary` excludes templates
 // — so a fresh profile has NOTHING publishable, and the chooser now refuses outright
 // (publish-empty.spec.ts is that path). This spec previously drove the preview in exactly that state
-// and rendered an EMPTY gallery: it asserted `.intro h1`, which the shell paints whether or not any
+// and rendered an EMPTY gallery: it asserted the heading, which the shell paints whether or not any
 // exhibit made it in, so it passed while previewing nothing. "Keep a copy" (App.svelte `keepCopy`)
 // strips `seedVersion`, which is what gives the projection a card to carry — hence the card assertion
 // below, which the old shape could not have made.
 
-// 60s: this walk pays two costs a unit test never does — Vite dev-transforming the embed package on
-// first lazy import (it is ~930KB of source, unbundled here), and a FULL site projection of the seeded
-// library. Both are one-time and neither is what the test is asserting about.
+// 60s: this walk pays a cost a unit test never does: a FULL site projection of the seeded library.
 test.setTimeout(60_000);
 
 test("preview renders the reader inside the Publish surface", async ({ page }) => {
@@ -48,15 +46,9 @@ test("preview renders the reader inside the Publish surface", async ({ page }) =
   await expect(host).toBeAttached({ timeout: 40_000 });
   await expect(page.locator(".stage.busy")).toHaveCount(0, { timeout: 40_000 });
   await expect(page.locator(".stage .err")).toHaveCount(0);
-  await expect(host.locator(".intro h1")).toBeVisible(); // pierces the open shadow root
-
-  // ...and the gallery actually CARRIES the forked exhibit. `.intro h1` alone proves only that the
-  // shell painted: element.ts's gallery render paints the same header and an empty `.grid` for a library with
-  // zero cards, so that assertion cannot distinguish "previewing the library" from "previewing
-  // nothing". toHaveCount waits; a bare .count() here would read 0 against the un-upgraded element
-  // (.claude/rules/playwright-count-does-not-wait.md).
-  await expect(host.locator(".grid li")).toHaveCount(1);
-  await expect(host.locator(".grid .title")).toHaveText(/rosettes \(copy\)/i);
+  // The card is what tells "previewing the library" from "previewing nothing": the heading is there in both.
+  await expect(host.locator("a.card")).toHaveCount(1);
+  await expect(host.locator("a.card")).toContainText(/rosettes \(copy\)/i);
 
   // Back returns to the chooser rather than closing the surface (the nested-flow contract).
   await page.getByRole("button", { name: /← back/i }).click();

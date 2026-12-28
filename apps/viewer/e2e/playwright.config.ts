@@ -54,8 +54,9 @@ export default defineConfig({
     // Build INSIDE the gate rather than trusting a dist/ someone else left behind — a stale build is
     // exactly the failure this suite exists to catch, and `prebuild` (gen-published) must run so the
     // published tree under test is the current one. Slower than a dev server; deterministic instead.
-    // Then the next <archie-viewer> for element.spec.ts, and the page of two-readers.spec.ts, into the same dist/: the build empties it first.
-    command: `pnpm build && node ../../packages/archie-viewer/build-next.mjs && pnpm exec vite build --config e2e/two-readers/vite.config.ts && pnpm exec astro preview --port ${PORT}`,
+    // Then the page of two-readers.spec.ts, into the same dist/: the build empties it first. <archie-viewer> is not built
+    // here: element.spec.ts reads the committed files, which are the ones that ship, and `bundle:check` keeps them fresh.
+    command: `pnpm build && pnpm exec vite build --config e2e/two-readers/vite.config.ts && pnpm exec astro preview --port ${PORT}`,
     cwd: VIEWER_DIR,
     env: { SITE_BASE: "/viewer/" },
     url: BASE_URL,

@@ -57,7 +57,7 @@ pure + headless-testable):
   link can target an Archie embed; an Archie embed can emit one back. The institutional IIIF-interop
   lever ADR-0021 deferred is now realized.
 - **The pre-existing `deeplink.ts` ADR-0022 reference (deeplink.ts:4) is now valid.** The codec, its
-  consumers (`content-state.ts`, `element.ts`), and the prior-art note all cite a real ADR.
+  consumers (`content-state.ts`, `archie-viewer.svelte.ts`), and the prior-art note all cite a real ADR.
 - **Bundle rule held** (ADR-0019): `content-state.ts` depends on `@render/core` only — no `apps/viewer`
   import — so the interop layer adds no Svelte-runtime weight to the embed.
 

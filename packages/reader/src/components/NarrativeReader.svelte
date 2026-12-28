@@ -30,7 +30,7 @@
   import Panel, { type HiddenPanel } from "./Panel.svelte";
   import ProseCites from "./ProseCites.svelte";
 
-  let { slug = "", objects = [], annotationsByObject = {}, readingAnnotationsByObject = {}, session, sections = [], title = "", rights, readings = [], initialSelected = null, initialRegion = null, initialSection = null, onlocus, onup, onopenfinder, onzoom, onhidden }: {
+  let { slug = "", objects = [], annotationsByObject = {}, readingAnnotationsByObject = {}, session, sections = [], title = "", rights, itemRights, readings = [], initialSelected = null, initialRegion = null, initialSection = null, onlocus, onup, onopenfinder, onzoom, onhidden }: {
     slug?: string;
     objects: AObject[];
     annotationsByObject?: Record<string, W3CAnnotation[]>;
@@ -42,6 +42,8 @@
     title?: string;
     /** The exhibit's credit, licence and facts. */
     rights?: RightsFields;
+    /** The same of one item. */
+    itemRights?: ((objectId: string) => RightsFields) | undefined;
     readings?: Reading[];
     /** The note that a link or the finder leads to: land on the section whose item has it. */
     initialSelected?: string | null;
@@ -58,6 +60,19 @@
     onhidden?: (panel: HiddenPanel | null) => void;
   } = $props();
   const reader = useReader();
+  // A credit is a IIIF requiredStatement, so an item's own must be displayed with the item. It is under the first section
+  // about it. Not under each: most stories have one source. And not under the open one only: the words would move.
+  const credits = $derived.by(() => {
+    const says = (r: RightsFields | undefined) => JSON.stringify([r?.requiredStatement ?? null, r?.rights ?? null]);
+    const nothing = says(undefined);
+    let last = says(rights);
+    return sections.map((s) => {
+      const own = itemRights?.(s.objectId), words = says(own);
+      if (words === nothing || words === last) return undefined;
+      last = words;
+      return own;
+    });
+  });
   let panelHidden = $state(false);
 
   // Deep-link arrival → land on the right section. An explicit section cite (4.6) wins; else land on the
@@ -460,6 +475,7 @@
             styleOf={activeStyleOf}
             frame={canvasFrame}
             focus={arrivalRegionActive && arrivalFocus ? arrivalFocus : arrivedAtNote ? null : (activeSection?.start ?? null)}
+            locator
             bind:selected={surface.selected}
             onzoom={(r) => { zoomRatio = r; onzoom?.(r); }}
           />
@@ -489,6 +505,7 @@
             <h2><button type="button" aria-current={i === activeIndex ? "true" : undefined} onclick={() => goToSection(i)}><span class="number">{i + 1}</span> <bdi>{s.title}</bdi></button></h2>
             {#if item && !item.toLowerCase().includes(s.title.toLowerCase())}<p class="item" dir="auto">{item}</p>{/if}
             <div class="prose prose-body" dir="auto"><ProseCites text={s.prose ?? ""} /></div>
+            {#if credits[i]}<p class="item-credit"><Credit rights={credits[i]} /></p>{/if}
           </li>
         {/each}
       </ol>
@@ -502,7 +519,7 @@
       <NoteList {groups} {surface} {readings} pins={!isAV} {now} onnotehover={(id) => (session.hoverNote = id)} />
     {/if}
     <section class="facts-row">
-      <!-- A credit is a IIIF requiredStatement, which must be displayed. The other facts are on the About page. -->
+      <!-- The other facts are on the About page. -->
       <p class="credit-row"><Credit {rights} tone="paper" /></p>
     </section>
   </Panel>
@@ -545,6 +562,7 @@
   .on { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-1); }
   .on .item { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .prose { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.65; }
+  .item-credit { margin: var(--space-2) 0 0; }
   .none { margin: var(--space-3) 0; font-family: var(--font-body); color: var(--ink-paper-secondary); }
   .facts-row { padding-top: var(--space-4); border-top: 1px solid var(--border-paper); }
   .credit-row { margin: 0 0 var(--space-3); }

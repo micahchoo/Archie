@@ -138,7 +138,7 @@ is `thumbnailCandidates` in `packages/render-core/src/iiif/thumb-fallback.ts`
 (exported via the `@render/core` barrel), consumed by both grid surfaces:
 `packages/reader/src/components/MediaThumbnail.svelte`
 (attempt-indexed `onerror` stepping), and the embed's
-`packages/archie-viewer/src/element.ts` `objectCoverHtml`/`#wireCoverFallbacks`
+(until 2026-12-28 also a copy in `packages/archie-viewer`)
 (the remaining rungs ride `data-srcs`). The viewer Gallery's wall/covers need no
 change — the wall renders only baked thumbs (no runtime derive, by design, gap 6)
 and exhibit covers are authored URLs; both already carry the `onerror`→text

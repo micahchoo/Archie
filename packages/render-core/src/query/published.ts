@@ -6,7 +6,6 @@
 // accessors earn their keep on the reading-key read + commentOf, not by re-typing the body list.
 
 import { ARCHIE_READING, ARCHIE_EMPHASIS, ARCHIE_WHOLE_OBJECT, ARCHIE_GEO, type Emphasis, type GeoAnchor, type W3CAnnotation, type W3CBody } from "../wadm/types.js";
-import { mediaFragmentOfAnnotation } from "../geometry/mediafragment.js";
 import { bodyList } from "./body.js";
 
 const purposeOf = (b: W3CBody): string | undefined => (b as { purpose?: string }).purpose;
@@ -51,24 +50,6 @@ export function transcriptTextOf(a: W3CAnnotation): string {
     .map(valueOf)
     .filter((v): v is string => v !== undefined)
     .join(" ");
-}
-
-/** A whole-track note (no `t=`): about the WHOLE recording — the AV analogue of the image frame-border. */
-export interface WholeTrackNote {
-  id: string;
-  text: string;
-}
-
-/** The notes on a recording that carry no time fragment (ADR-0018), in input order. Empty-text notes
- *  are dropped. */
-export function wholeTrackNotesOf(annotations: readonly W3CAnnotation[]): WholeTrackNote[] {
-  const out: WholeTrackNote[] = [];
-  for (const a of annotations) {
-    if (!a.id || mediaFragmentOfAnnotation(a).time) continue;
-    const text = transcriptTextOf(a);
-    if (text) out.push({ id: a.id, text });
-  }
-  return out;
 }
 
 /** Base notes are always visible (Q16); an active Reading's notes overlay on top (ADR-0007). Returns

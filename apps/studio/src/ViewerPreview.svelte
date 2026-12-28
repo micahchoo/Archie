@@ -10,10 +10,8 @@
   //
   // Two decisions are load-bearing and easy to undo by accident:
   //
-  // 1. The element is LAZY-imported. A static import would pull the embed's graph into Studio's
-  //    startup bundle — the same class of mistake .claude/rules/archie-viewer-eager-closure.md
-  //    documents on the embed's own side. `import()` inside the $effect below keeps it in its own chunk,
-  //    fetched the first time an author actually previews.
+  // 1. The element is the one that a published site gets, the same files and not a second build of the same source. They
+  //    load the first time that an author previews, so Studio's start does not carry them.
   //
   // 2. The tree is handed over as a Filesystem, never a URL or a Blob. previewTree() returns the
   //    in-memory published tree; openLibraryFs takes it directly. Minting a blob: URL would be
@@ -25,6 +23,7 @@
   // gives the tree no web address.
   import { untrack } from "svelte";
   import type { Filesystem } from "@render/core";
+  import { defineReader } from "./reader-files.js";
 
   interface Props {
     /** Build the published tree in memory — publish-flows' previewTree. */
@@ -59,7 +58,7 @@
         // Both halves in parallel: the element module and the tree projection are independent.
         // Untracked: building the tree stores the edits that are not stored yet, and so writes the state that it
         // reads. This effect would then run again for its own save, without end, and the preview would never show.
-        const [, tree] = await Promise.all([import("@render/archie-viewer"), untrack(previewtree)]);
+        const [, tree] = await Promise.all([defineReader(), untrack(previewtree)]);
         if (cancelled) return;
         const el = document.createElement("archie-viewer") as HTMLElement & {
           openLibraryFs(fs: Filesystem): Promise<void>;

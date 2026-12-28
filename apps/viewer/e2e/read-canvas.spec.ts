@@ -143,7 +143,7 @@ test("one image after another leaves nothing of the image before", async ({ page
   const early = await held();
   await step(8);
   const late = await held();
-  await expect(page.locator(".openseadragon-container")).toHaveCount(1);
+  await expect(page.locator(".openseadragon-container:not(.navigator *, .navigator)")).toHaveCount(1); // the small map has one of its own
   // The pages differ in their number of notes. An image that stays adds about 60 listeners each time.
   expect(late.jsEventListeners - early.jsEventListeners, `${early.jsEventListeners} -> ${late.jsEventListeners} listeners`).toBeLessThan(150);
 });

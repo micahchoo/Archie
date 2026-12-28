@@ -81,13 +81,13 @@ export function parseFixityManifest(text: string): FixityEntry[] {
  * whole of the incremental-correctness design, in one function.
  *
  * An incremental publish (`PublishOptions.incremental`) deliberately does not rewrite an out-of-scope
- * exhibit's bytes, and deliberately does not re-write the ~1 MB `_viewer/` bundle. Those files are
+ * exhibit's bytes. Those files are
  * still IN the tree, so a manifest listing only what this pass wrote would be missing most of the
  * library and would fail its own verifier — the hazard the research note flagged as the reason this
  * has to be designed in from the first commit rather than retrofitted.
  *
  * The carry-forward is sound because of one contract publish already holds: **publish never removes a
- * file except through `removedExhibits` / `removedObjects`**, and those go through
+ * file except through `removedExhibits` / `removedObjects`, and the old scripts in `_viewer/`**, and those go through
  * `FsDirectory.remove`, which `HashingFilesystem` observes. So:
  *   • a path written this pass  → this pass's hash wins (bytes may have changed);
  *   • a path removed this pass  → dropped, along with everything under it if it was a directory;

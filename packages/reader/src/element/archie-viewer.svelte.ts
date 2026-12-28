@@ -1,23 +1,23 @@
 /// <reference path="./css-text.d.ts" />
 // <archie-viewer>: the reader as an element for any page (ADR-0019). It keeps the attributes, methods and address
-// grammar of the first element of that name (packages/archie-viewer/src/element.ts).
+// grammar of the first element of that name, which releases up to v1.2 have.
 import { mount, unmount } from "svelte";
 import { encodeContentState, parseRoute, type Filesystem, type ViewerRoute } from "@render/core";
 import tokens from "@render/core/tokens.css?text";
 import atmosphere from "../atmosphere.css?text";
 import stacked from "../stacked.css?text";
-import fallbackFonts from "./fallback-fonts.css?text";
 import frameCss from "./frame.css?text";
 import ViewerShell from "../components/ViewerShell.svelte";
 import { resolveContentState } from "../content-state.js";
 import { embedHeightMessage, heightToPost, isFramed } from "../embed-autogrow.js";
 import type { GivenLibrary } from "../given-library.js";
+import { hashHost } from "../hash-host.js";
 import { memoryHost } from "../memory-host.js";
 import type { OpenLibrary } from "../published.js";
 import type { ReaderHost } from "../reader-host.js";
 import { adoptStyles, dropStyles, setPageStyles } from "./styles.js";
 
-setPageStyles(tokens + frameCss, atmosphere + stacked + fallbackFonts);
+setPageStyles(tokens + frameCss, atmosphere + stacked);
 
 /** Archie's own reader: it can open a library from a link, which a file on a server cannot do by itself. */
 declare const ARCHIE_VIEWER_URL: string;
@@ -81,6 +81,11 @@ export class ArchieViewerElement extends HTMLElement {
   /** The gallery also shows the exhibits that are not listed. A link opens those in any case. */
   get showUnlisted(): boolean { return this.hasAttribute("show-unlisted"); }
   set showUnlisted(value: boolean) { this.toggleAttribute("show-unlisted", value); }
+
+  /** The page is there for this reader alone, as `viewer.html` of a published site is. So the page's address, its
+   *  title and the browser's Back are the reader's. Read when a library opens. */
+  get wholePage(): boolean { return this.hasAttribute("whole-page"); }
+  set wholePage(value: boolean) { this.toggleAttribute("whole-page", value); }
 
   #reflect(name: string, value: string | null): void {
     if (value === null || value === undefined) this.removeAttribute(name);
@@ -151,12 +156,15 @@ export class ArchieViewerElement extends HTMLElement {
     const element = this;
     const places = memoryHost("", () => { void this.#session?.again(); }, link?.viewer ?? "");
     const elsewhere = (hash: string) => link && (link.src ? withSource(link.viewer + hash, link.src) : link.viewer + hash);
-    const host: ReaderHost = {
+    const around: ReaderHost = this.wholePage ? pageHost() : {
       ...places,
-      get offline() { return element.#offline; },
-      get showUnlisted() { return element.#showUnlisted; },
       link: () => elsewhere(places.read().hash),
       elsewhere,
+    };
+    const host: ReaderHost = {
+      ...around,
+      get offline() { return element.#offline; },
+      get showUnlisted() { return element.#showUnlisted; },
       size: (natural) => this.#setNatural(natural),
     };
     let done!: () => void;
@@ -177,8 +185,10 @@ export class ArchieViewerElement extends HTMLElement {
 
   /** The place that the page asks for. Null when its link leads past what the library holds. */
   async #place(library: OpenLibrary): Promise<ViewerRoute | null> {
-    if (this.target) {
-      const { src: _another, ...place } = parseRoute(this.target);
+    const here = this.wholePage ? pageHost().read().hash : "";
+    const asked = here.length > 1 ? here : this.target;
+    if (asked) {
+      const { src: _another, ...place } = parseRoute(asked);
       return place;
     }
     if (!this.iiifContent) return { view: "gallery" };
@@ -223,6 +233,18 @@ export class ArchieViewerElement extends HTMLElement {
     // To any origin: a height is no secret, and a framed page cannot know who frames it.
     window.parent.postMessage(embedHeightMessage(height, this.id), "*");
   }
+}
+
+/** The page's own address. A `?src=` in it is left out: a site shows its own library, and not one that a link names. */
+function pageHost(): ReaderHost {
+  const host = hashHost();
+  return {
+    ...host,
+    read() {
+      const { hash, state } = host.read();
+      return { hash: hash.replace(/([?&])src=[^&]*(&|$)/, (_all, before: string, after: string) => (after ? before : "")), state };
+    },
+  };
 }
 
 /** The page that can open a library's places from an address, and the library's own address if that page needs it. */

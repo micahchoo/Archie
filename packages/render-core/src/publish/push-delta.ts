@@ -55,9 +55,6 @@ export interface RemoteTreeIndex {
 /** An empty, trustworthy index — a branch that does not exist yet genuinely holds nothing. */
 export const EMPTY_REMOTE_TREE: RemoteTreeIndex = { blobs: {}, truncated: false };
 
-/** An index we could not read. Trustworthy about nothing, so every path uploads. */
-export const UNKNOWN_REMOTE_TREE: RemoteTreeIndex = { blobs: {}, truncated: true };
-
 /** The push plan: which paths carry bytes, which name a sha GitHub already has, which drop out. */
 export interface PushDelta {
   /** Paths whose bytes GitHub does not have — or that we cannot prove it has. Sorted. */

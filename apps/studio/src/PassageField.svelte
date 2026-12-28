@@ -6,7 +6,7 @@
  * @constraint looks like the text it is, not like a field; stores markdown, on `change`, like every other field (typed-text.ts)
  */
   import { onMount } from "svelte";
-  import { markdownIn, passageMarkdown, passageNodes } from "./passage-text.js";
+  import { linkHref, markdownIn, passageMarkdown, passageNodes } from "./passage-text.js";
 
   let { draft, value, label, placeholder, disabled = false, onchange, onrequestcite }: {
     /** Where its words go back to after a crash (typing-draft.svelte.ts). */
@@ -93,7 +93,7 @@
   function endRename() {
     const at = document.activeElement === el ? getSelection()!.anchorNode : null;
     for (const link of el.querySelectorAll<HTMLElement>("a[data-ref]:not([href])")) { // Safari puts a new element in place of the one above
-      if (!link.contains(at)) link.setAttribute("href", link.dataset.ref!);
+      if (!link.contains(at)) link.setAttribute("href", linkHref(link.dataset.ref!));
     }
   }
 

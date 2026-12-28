@@ -1,5 +1,9 @@
 // A passage is stored as markdown and written in place. Only a link is drawn as what it is, because its address
 // is long and says nothing to an author; every other mark stays as typed. One link = one <a data-ref>.
+import { isHttpUrl } from "@render/core";
+
+/** The address of a link in the field. The text can be a stranger's, so an address that could run there is left out. */
+export const linkHref = (ref: string): string => (isHttpUrl(ref) || ref.startsWith("archie:") ? ref : "#");
 
 const LINK = /(!?)\[([^[\]\n]+)\]\(([^()\s]+)\)/g;
 
@@ -12,7 +16,7 @@ export function passageNodes(markdown: string): Node[] {
     if (m.index > from) nodes.push(document.createTextNode(markdown.slice(from, m.index)));
     const link = document.createElement("a");
     link.dataset.ref = m[3]!;
-    link.href = m[3]!; // a browser writes on after a link only when it is one; without this the next words join it
+    link.href = linkHref(m[3]!); // a browser writes on after a link only when it is one; without this the next words join it
     link.textContent = m[2]!;
     nodes.push(link);
     from = m.index + m[0].length;

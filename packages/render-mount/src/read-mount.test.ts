@@ -1,10 +1,10 @@
 // The PURE parts of createReadOnlyMount. A live OSD can't run under happy-dom, so the selection wiring is driven
-// with fakes: what the user selects reaches the ring, the subscribers and the camera; what the host selects
+// with fakes: what the user selects reaches the ring and the subscribers; what the host selects
 // reaches the ring only. The camera itself is in view.test.ts, the marks in read-overlay.test.ts.
 import { describe, it, expect, vi } from "vitest";
-import { wireReadOnlySurface, guardOpenedImageSource, partitionWholeObject, wholeImageRing } from "./read-mount.js";
+import { wireReadOnlySurface, guardOpenedImageSource, wholeImageRing } from "./read-mount.js";
 import { MAX_DECODE_DIM } from "./image-cap.js";
-import { ARCHIE_WHOLE_OBJECT, selectorOf } from "@render/core";
+import { selectorOf } from "@render/core";
 import type { AnnotationLike, W3CAnnotation, W3CSelector } from "@render/core";
 
 const rectSel: W3CSelector = { type: "FragmentSelector", value: "xywh=pixel:100,50,200,80" };
@@ -41,54 +41,22 @@ describe("guardOpenedImageSource — non-tiled decode cap (image-cap wiring)", (
 
 const wholeObjBareTarget: W3CAnnotation =
   ({ id: "whole-note", target: { type: "SpecificResource", source: "c1" } }) as unknown as W3CAnnotation;
-const wholeObjFlagged: W3CAnnotation =
-  ({ id: "flagged-note", [ARCHIE_WHOLE_OBJECT]: true, target: { type: "SpecificResource", source: "c1", selector: rectSel } }) as unknown as W3CAnnotation;
-
-describe("partitionWholeObject — region vs whole-object split (FIX 1)", () => {
-  it("a bare-canvas-target note (null selector) → whole-object, not a region", () => {
-    const { regions, wholeObjects } = partitionWholeObject([annotations[0]!, wholeObjBareTarget]);
-    expect(regions.map((a) => (a as { id: string }).id)).toEqual(["rect-note"]);
-    expect(wholeObjects.map((a) => (a as { id: string }).id)).toEqual(["whole-note"]);
-  });
-
-  it("an archie:wholeObject:true override → whole-object even WITH a region selector", () => {
-    const { regions, wholeObjects } = partitionWholeObject([wholeObjFlagged]);
-    expect(regions).toHaveLength(0);
-    expect(wholeObjects.map((a) => (a as { id: string }).id)).toEqual(["flagged-note"]);
-  });
-
-  it("a plain region note stays a region", () => {
-    const { regions, wholeObjects } = partitionWholeObject([annotations[0]!, annotations[1]!]);
-    expect(regions).toHaveLength(2);
-    expect(wholeObjects).toHaveLength(0);
-  });
-});
-
 describe("wireReadOnlySurface — who hears of a selection", () => {
-  function setup(notes: W3CAnnotation[] = annotations, opts: Parameters<typeof wireReadOnlySurface>[4] = {}) {
+  function setup(notes: W3CAnnotation[] = annotations, opts: Parameters<typeof wireReadOnlySurface>[3] = {}) {
     let report: (id: string | null) => void = () => {};
     const overlay = { setAnnotations: vi.fn(), onSelect: (cb: typeof report) => { report = cb; return () => {}; }, clear: vi.fn() };
     const halo = { showFor: vi.fn((list: readonly AnnotationLike[], id: string) => selectorOf(list.find((a) => a.id === id)) !== null), hide: vi.fn() };
-    const view = { fitNote: vi.fn() };
-    const surface = wireReadOnlySurface(view, overlay, () => notes, halo, opts);
+    const surface = wireReadOnlySurface(overlay, () => notes, halo, opts);
     const heard = vi.fn();
     surface.onSelect(heard);
-    return { surface, overlay, halo, view, heard, user: (id: string | null) => report(id) };
+    return { surface, overlay, halo, heard, user: (id: string | null) => report(id) };
   }
 
-  it("a user's selection is ringed in contrast to the mark's colour, told to the host, and fitted (ADR-0006)", () => {
+  it("a user's selection is ringed in contrast to the mark's colour, and told to the host", () => {
     const m = setup(annotations, { colourOf: (id) => (id === "rect-note" ? "#112233" : undefined) });
     m.user("rect-note");
     expect(m.halo.showFor).toHaveBeenCalledWith(annotations, "rect-note", "#112233");
     expect(m.heard).toHaveBeenCalledExactlyOnceWith("rect-note");
-    expect(m.view.fitNote).toHaveBeenCalledExactlyOnceWith(annotations, "rect-note");
-  });
-
-  it("the camera stays when the host moves it", () => {
-    const m = setup(annotations, { fitOnSelect: false });
-    m.user("rect-note");
-    expect(m.heard).toHaveBeenCalledWith("rect-note");
-    expect(m.view.fitNote).not.toHaveBeenCalled();
   });
 
   it("the host's selection is ringed and not reported back; null takes the ring away", () => {
@@ -113,9 +81,9 @@ describe("wireReadOnlySurface — who hears of a selection", () => {
 
   it("the same tap leaves a note on the whole image open: it is on what the note is about", () => {
     const m = setup([wholeObjBareTarget]);
-    m.surface.emitSelect("whole-note"); // the frame
+    m.surface.setSelected("whole-note");
     m.user(null);
-    expect(m.heard).toHaveBeenCalledExactlyOnceWith("whole-note");
+    expect(m.heard).not.toHaveBeenCalled();
   });
 
   it("a note without a mark of its own is offered to the ring of the whole image, and one with a mark is not", () => {

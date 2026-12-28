@@ -42,8 +42,7 @@ export function encodeContentState(annotationId: string, canvasId: string, selec
 }
 
 /** A media-fragment head split off a fragment value / `#…` IRI tail: the `xywh=` or `t=` key
- *  stripped. The ONE definition both the embed's route ladder (target-resolve.ts sectionFragmentOf)
- *  and its Content State recovery (content-state.ts) consume. */
+ *  stripped. The reader's Content State recovery (content-state.ts) consumes it. */
 export interface MediaFragmentHead {
   /** `xywh` = a pixel/percent region (image objects); `t` = a time offset in seconds-or-range (AV objects). */
   kind: "xywh" | "t";

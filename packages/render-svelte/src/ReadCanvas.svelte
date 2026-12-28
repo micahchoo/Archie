@@ -7,9 +7,6 @@
 
   let { selected = $bindable<string | null>(null), ...view }: Omit<ComponentProps<typeof CanvasView>, "mount" | "keepView"> = $props();
 
-  // CanvasView moves the camera on a selection (`zoomOnSelect`), and its host draws the frame (`frame`).
-  const mount: ComponentProps<typeof CanvasView>["mount"] = (el, opts) =>
-    createReadOnlyMount(el, { ...opts, ...(opts.locator ? { locator: "zoomed" as const } : {}), fitOnSelect: false, hostFrame: true });
 </script>
 
-<CanvasView {...view} {mount} bind:selected />
+<CanvasView {...view} mount={createReadOnlyMount} bind:selected />

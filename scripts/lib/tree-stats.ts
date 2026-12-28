@@ -3,7 +3,7 @@
 // One home for the bytes/files report the publish scripts used to hand-roll after dumping a finished
 // tree to disk: `collectFiles` flattens the seam tree, and this sums the byte counts the way the old
 // per-script write loops did (text → utf8, binary → base64 decode). Consumers: republish-tree.mts,
-// deposit-fixture.mts, proto/self-replicating-publish.mts. A change to any of these belongs HERE,
+// deposit-fixture.mts. A change to any of these belongs HERE,
 // not in a per-script copy.
 import { collectFiles, type Filesystem } from "@render/core";
 

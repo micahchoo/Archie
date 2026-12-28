@@ -1,6 +1,4 @@
-// The next <archie-viewer> as a guest: what its page can ask of it, and what neither may do to the other. The cases of
-// the first element (packages/archie-viewer/src/element.test.ts, recipes/smoke.mjs) that say what it does are here;
-// those that name its markup are written for this one.
+// <archie-viewer> as a guest: what its page can ask of it, and what neither may do to the other.
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { decodeContentState, encodeContentState } from "@render/core";
 import { buildSingleFileHtml } from "../../studio/src/single-file-export.js";
 import { canvasInk } from "./offline.js";
-import { go, ONE_FILE, openContracts, openPage, PUBLISHED, publishedZip } from "./element.js";
+import { FONT, go, ONE_FILE, openContracts, openPage, PUBLISHED, publishedZip } from "./element.js";
 
 const viewer = (page: Page) => page.locator("archie-viewer");
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
@@ -37,8 +35,7 @@ test.describe("what the page asks for", () => {
     })).toEqual({
       same: true, open: null, observed: ["src", "target", "iiif-content", "offline", "show-unlisted"],
       markup: '<archie-viewer show-unlisted="" offline="" iiif-content="abc" target="#/"></archie-viewer>',
-      exports: ["ArchieViewerElement", "OfflineRemoteBlockedError", "SRC_MAX_BYTES", "defineArchieViewer", "isRemoteSource", "openFilesystem",
-        "openLibraryFromFile", "openLibraryFromSrc", "openLibraryFromTree", "openObject", "openZipBytes", "readExhibit"],
+      exports: ["ArchieViewerElement", "defineArchieViewer"],
     });
   });
 
@@ -366,6 +363,20 @@ test.describe("the page and the element leave each other alone", () => {
   });
 });
 
+test("a page can give the element another ground", async ({ page }) => {
+  await openPage(page, `<archie-viewer ${PUBLISHED} style="display:block;height:600px;background:rgb(255, 255, 255)"></archie-viewer>`);
+  const ground = async () => (await page.screenshot({ clip: { x: 12, y: 590, width: 1, height: 1 } })).toString("base64");
+  await expect(viewer(page).locator("a.card").first()).toBeVisible();
+  const own = await ground();
+  await page.evaluate(() => { document.querySelector("archie-viewer")!.style.background = "rgb(200, 220, 255)"; });
+  expect(await ground()).not.toBe(own);
+  await set(page, "target", "#/voynich");
+  await expect(viewer(page).locator("button.object").first()).toBeVisible();
+  const items = await ground();
+  await page.evaluate(() => { document.querySelector("archie-viewer")!.style.background = "rgb(255, 255, 255)"; });
+  expect(await ground()).not.toBe(items);
+});
+
 test.describe("where a page or a browser is strict", () => {
   test("script-src and style-src 'self': no eval, and no style that is written in the page", async ({ page }) => {
     const log = await openPage(page, `<archie-viewer ${PUBLISHED} target="#/screenshots"></archie-viewer>`,
@@ -393,7 +404,7 @@ test.describe("where a page or a browser is strict", () => {
     try {
       const libraryBytes = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
       // What Studio exports, with this element in it.
-      await writeFile(join(dir, "export.html"), buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), libraryBytes }));
+      await writeFile(join(dir, "export.html"), buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), font: await readFile(FONT), libraryBytes }));
       const errors: string[] = [], remote: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("request", (r) => { if (/^(http|file)/.test(r.url())) remote.push(r.url()); });

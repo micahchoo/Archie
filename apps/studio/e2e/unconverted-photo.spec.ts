@@ -90,7 +90,7 @@ for (const converts of [true, false]) {
     const shown = reader.locator(".openseadragon-canvas").first();
     await expect(shown).toBeVisible();
     const mark = () => reader.evaluate((e) => {
-      const shape = [...e.shadowRoot!.querySelectorAll(".openseadragon-container svg :is(rect, polygon, path)")].at(-1);
+      const shape = e.shadowRoot!.querySelector('[id^="archie-region-"] :is(rect, polygon, path), [id^="archie-region-"]:is(rect, polygon, path)');
       const b = shape?.getBoundingClientRect();
       return b ? [b.left, b.top, b.right, b.bottom] : null;
     });
