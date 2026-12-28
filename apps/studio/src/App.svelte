@@ -124,6 +124,7 @@
   import type { SectionEditsDeps } from "./section-edits.js";
   import type { NarrativeNote } from "./narrative-note.js";
   import { createStructureSession } from "./structure-session.svelte.js";
+  import { reviewCases, reviewLine } from "./review-cases.js";
   import { structureRevlogEnabled } from "./feature-flags.js";
   import { createAssetUrls } from "./asset-urls.svelte.js";
   // Place-addressable navigation (ADR-0024): the pure place model (parse/serialize/resolve) + Tauri detection.
@@ -370,8 +371,8 @@
   // persist beside the annotation history, and library.json's `sections` becomes the log's projection
   // snapshot. The archie.structureRevlog flag now survives only as an emergency KILL-SWITCH ("0" →
   // OFF): OFF makes everything below inert — no structure/ dir, no reads/writes, setSections behaves
-  // byte-identically to the pre-revlog build. Conflict RESOLUTION UI is Studio-UX map territory
-  // (Archie-d71c/90f1) — here plural heads only GATE editing (NarrativePage conflictedIds).
+  // byte-identically to the pre-revlog build. A section with
+  // plural heads cannot be edited (NarrativePage conflictedIds) until the Review window settles it (review-cases.ts).
   const STRUCTURE_REVLOG = structureRevlogEnabled();
   const structure = createStructureSession({
     author: () => author,
@@ -1641,7 +1642,11 @@
   const editLibrary = (patch: DetailsPatch) => details.one(libraryDetails, "", patch);
   const creditAndLicense = (next: RightsFields) => ({ rights: next.rights, requiredStatement: next.requiredStatement });
 
-  let mergeReviewOpen = $state(false);
+  let reviewing = $state<string | null>(null); // the Review window is open, and starts at this note or section ("" = at the first)
+  const toReview = $derived.by(() => {
+    void epochTick;
+    return vs.currentExhibit ? reviewCases({ you: () => author, wire: undoWire, readings: () => currentReadings, structure, slug: () => vs.currentSlug, sections: () => sectionStoreOf(vs.currentSlug, libraryTurn), itemName: (id) => vs.OBJECTS.find((o) => o.id === id)?.label, offerUndo }) : [];
+  });
   // A note made with one press (whole item, or this moment) that nobody wrote in leaves with its form. A drawn
   // region stays: the outline is work too, and its text can come later.
   let onePressNote: { id: string; place: string } | null = null;
@@ -2432,6 +2437,7 @@
       onbulkdelete={requestBulkDelete}
       bulkWarning={bulkConfirming ? sectionsLosingItems(selection) : null}
       undoNote={exhibitActs.message ? exhibitUndo : undefined}
+      review={toReview.length > 0 ? { line: reviewLine(toReview), onopen: () => (reviewing = "") } : undefined}
       banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
       onbulkdetails={(patches) => details.many(mediaDetails(), patches)}
@@ -2493,7 +2499,7 @@
         sectionId={vs.sectionId} onsection={(id) => { goOn(); fallbackNotice = null; vs.sectionId = id; }} store={sectionStoreOf(vs.currentSlug, libraryTurn)}
         media={{ objectId: vs.currentObjectId, ready: assets.sourceReadyFor(vs.currentSlug, vs.current), source: currentSource, small: currentSmall, canvasId: vs.canvasId, annotations: model.canvasAnnotations, marks: model.dotItems, styleOf: model.styleOfLive, nativeFetch }}
         thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
-        canWrite={canWriteNow} conflictedIds={model.conflictedSectionIds}
+        canWrite={canWriteNow} conflictedIds={model.conflictedSectionIds} onreview={(id) => (reviewing = id)}
         hasNotes={narrativeNotes.length > 0} onpicknote={requestNote} onrequestcite={requestCite}
         onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
         banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
@@ -2615,7 +2621,7 @@
       {/if}
       <!-- What came of an act: ABSENT when there is nothing to say, or while a tool is in the hand, because it moves
            the picture. Below the tools: above them it moved a tool between press and release, and the click was lost. -->
-      {#if !vs.creating && ((ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0)}
+      {#if !vs.creating && ((ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || toReview.length > 0)}
         <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
           {@render exhibitUndo()}
           {#if ingestActivity?.kind === "running"}
@@ -2623,11 +2629,11 @@
           {:else if ingestActivity?.kind === "done"}
             <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} ondismiss={() => messages.dismiss(vs.currentSlug)} />
           {/if}
-          {#if model.noteConflicts.length > 0}
+          {#if toReview.length > 0}
             <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c); Review opens the card-by-card surface. -->
             <span class="ss-merge">
-              <span class="ss-msg">{model.noteConflicts.length} {model.noteConflicts.length === 1 ? "note needs" : "notes need"} a look.</span>
-              <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
+              <span class="ss-msg">{reviewLine(toReview)}</span>
+              <button type="button" class="ss-cancel" onclick={() => (reviewing = "")}>Review</button>
             </span>
           {/if}
         </div>
@@ -2671,7 +2677,7 @@
       {#if EditorParts.current}
         <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} drawing={drawArmed} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
           name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => (readingsOpen = true)}
-          onplace={startPlacing} onunplace={cancelPlacing} ondrop={removePending} onreview={() => (mergeReviewOpen = true)}
+          onplace={startPlacing} onunplace={cancelPlacing} ondrop={removePending} onreview={() => (reviewing = vs.selected ?? "")}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}
           oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} />
       {:else}
@@ -2804,8 +2810,8 @@
 {/if}
 <!-- GLOBAL: MergeReview (Archie-90f1) — opened by the status strip's "Review", source-agnostic over
      however sess.session got its plural heads (a merged zip today; live sync later). -->
-{#if mergeReviewOpen && MergeReviewLazy.current}
-  <MergeReviewLazy.current open={true} onclose={() => (mergeReviewOpen = false)} session={undoWire} conflicts={model.noteConflicts} onchange={resync} />
+{#if reviewing !== null && MergeReviewLazy.current}
+  <MergeReviewLazy.current cases={toReview} first={reviewing} canWrite={canWriteNow} onclose={() => (reviewing = null)} onsettled={focusUndo} status={exhibitActs.message ? exhibitUndo : undefined} />
 {/if}
 <!-- GLOBAL: the onboarding tutorial (embeds docs/learn decks from public/learn). -->
 {#if tutorialOpen && TutorialModalLazy.current}
