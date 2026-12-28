@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface scrim
  * @composes dialog
@@ -48,7 +50,7 @@
     {#if question.onlyHere}<p>“{question.opening}” does not have {question.onlyHere}.</p>{/if}
   </div>
   <p id="replace-copy" role="status">
-    {#if !saved}<span class="warning" aria-hidden="true">⚠</span>{/if}
+    {#if !saved}<span class="warning" aria-hidden="true"><Icon of={icon.alert} /></span>{/if}
     {#if saved}This library is saved in the {copy}.{binding.kind === "file" ? " Make sure that you have that file before you go on." : ""}
     {:else if bound}The {copy} does not have your last changes.
     {:else}This library has no other copy.{/if}
@@ -62,7 +64,7 @@
 </div>
 
 <style>
-  .dialog { width: min(30rem, calc(100vw - var(--space-8))); font-family: var(--font-body); overflow-wrap: anywhere; }
+  .dialog { width: min(30rem, calc(100vw - var(--space-8))); font-family: var(--font-ui); overflow-wrap: anywhere; }
   p { margin: 0 0 var(--space-3); }
   .warning { color: var(--semantic-warning); }
   .problem { color: var(--semantic-error); }

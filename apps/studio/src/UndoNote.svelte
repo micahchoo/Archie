@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface canvas
  * @constraint one line in a band of its host (the overview's band, the editor's status strip), never over the media
@@ -12,11 +14,11 @@
 <p class="note">
   <span id="{uid}-what">{message}</span>
   <button type="button" class="undo" data-undo aria-describedby="{uid}-what" onclick={onundo}>Undo</button>
-  <button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss" title="Dismiss">✕</button>
+  <button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss" title="Dismiss"><Icon of={icon.close} /></button>
 </p>
 
 <style>
-  .note { display: flex; align-items: center; gap: var(--space-3); margin: 0; min-width: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); }
+  .note { display: flex; align-items: center; gap: var(--space-3); margin: 0; min-width: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-canvas-primary); }
   .note > span { overflow-wrap: anywhere; }
   .note button { flex: none; cursor: pointer; }
   .undo { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; padding: var(--space-1) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--accent); border-radius: var(--radius-sm); transition: background 160ms ease; }

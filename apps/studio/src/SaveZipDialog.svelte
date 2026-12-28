@@ -71,18 +71,15 @@
   .dialog { width: min(30rem, calc(100vw - var(--space-8))); }
   .eyebrow { color: var(--ink-paper-muted); }
   .primary {
-    font-family: var(--font-body); font-size: 0.9rem; font-weight: 600;
-    letter-spacing: 0.01em;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600;
     padding: var(--space-2) var(--space-5); border-radius: var(--radius-sm); cursor: pointer;
     background: var(--accent); color: var(--ink-on-accent); border: none;
-    box-shadow: var(--shadow-signal-glow);
     transition: background 160ms ease, box-shadow 160ms ease;
   }
   .primary:hover { background: var(--accent-hover); }
   .primary:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); box-shadow: none; cursor: default; }
   .ghost {
-    font-family: var(--font-body); font-size: 0.9rem; font-weight: 500;
-    letter-spacing: 0.01em;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500;
     padding: var(--space-2) var(--space-5); border-radius: var(--radius-sm); cursor: pointer;
     background: var(--surface-paper-card); color: var(--ink-paper-primary); border: 1px solid var(--border-canvas);
     transition: background 160ms ease, border-color 160ms ease;
