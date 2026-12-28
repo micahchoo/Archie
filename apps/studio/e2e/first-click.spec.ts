@@ -54,6 +54,6 @@ test("a start that is not done takes no input, and shows only the stored library
   await expect(page.getByRole("heading", { name: "My own library" })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: /Mine/ }).first().click();
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Mine" })).toBeVisible();
   await expect(page).toHaveURL(/#\/mine$/);
 });

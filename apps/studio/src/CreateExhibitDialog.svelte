@@ -1565,6 +1565,10 @@
     padding: var(--space-3) var(--space-4) var(--space-4);
     margin: 0 0 var(--space-4);
   }
+  /* The map is 320px wide. A phone has room for it only without the frame. */
+  @media (max-width: 640px) {
+    .extent { min-width: 0; padding-inline: 0; border: 0; }
+  }
   .extent legend {
     padding: 0 var(--space-1);
   }
