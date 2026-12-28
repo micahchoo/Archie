@@ -81,12 +81,18 @@ test("a linked library, which saves itself", async ({ page }) => {
   const letters = ["letters/index.html", "letters/readings.json", "letters/assets/pic.jpg"], mine = [...inEach("old-mill"), ...letters];
   await put(page, "linked", mine);
 
+  await put(page, "linked", [...mine, "index.html"]); // the last one is Archie's, and they changed it
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
   await createLocalArticle(page, "Letters");
   await has("letters-2/manifest.json").toBe(true); // the person's folder has the first name
   await expectMine(page, "linked", mine);
 
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
+  // It was written again, and they can read that until they close it.
+  const told = page.getByText(/^In the folder “linked” you had changed index\.html\. Archie wrote it again/);
+  await expect(told).toBeVisible();
+  await page.locator(".elsewhere").getByRole("button", { name: "Dismiss" }).click();
+  await expect(told).toHaveCount(0);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByRole("button", { name: /^Old mill 5 items/i }).click();
   await page.getByRole("button", { name: "Delete 1…" }).click();

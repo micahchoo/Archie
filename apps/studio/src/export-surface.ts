@@ -220,8 +220,8 @@ export const unprovenText = (paths: readonly string[], before: string): string =
   `${paths.length === 1 ? "This file stays" : "These files stay"} in the folder, because Archie can't tell if it made ${paths.length === 1 ? "it" : "them"}: ${someOf(paths)}. Delete what nobody should see before you ${before}.`;
 
 /** Archie's own files, which the author had changed. The author can want their version back, so they must know. */
-export const changedText = (paths: readonly string[]): string =>
-  `You had changed ${someOf(paths)}. Archie wrote ${paths.length === 1 ? "it" : "them"} again, because an old file can show what you deleted. To keep your version of a picture, add it to your library.`;
+export const changedText = (paths: readonly string[], folder?: string): string =>
+  `${folder ? `In the folder “${folder}” you` : "You"} had changed ${someOf(paths)}. Archie wrote ${paths.length === 1 ? "it" : "them"} again, because an old file can show what you deleted. To keep your version of a picture, add it to your library.`;
 /** The site went into a new folder, and the one of an older Archie is still beside it. */
 export const olderSiteText = (folder: string): string =>
   `The older website in “${folder}” is still there, and it may still have notes that you deleted. Do not put that folder online.`;

@@ -61,7 +61,7 @@ export interface BindingDeps {
   /** The library as it is saved. Its name and its items find its place in a folder. */
   library: () => Library;
   /** Say how an open or a save ended, where it stays until the person has seen it. `ok` = it is no problem. */
-  tell: (message: string, ok?: boolean) => void;
+  tell: (message: string, ok?: boolean, stays?: boolean) => void;
   /** The zip-binding display name to establish on a fresh non-Chromium Save As. */
   zipName: () => string;
 }
@@ -225,7 +225,7 @@ export function createBindingStore(deps: BindingDeps) {
     m.owed = []; m.marker = marker;
     m.removals = m.removals.filter((r) => !removals.includes(r)); // what was deleted during the write waits for the next
     s.error = null; s.stopped = null;
-    if (written.changed?.length) deps.tell(changedText(written.changed), true); // on the library page: nothing has to be done
+    if (written.changed?.length) deps.tell(changedText(written.changed, s.binding.name), true, true);
     const { taken = [], inTheWay = [] } = written, whole = taken.length + inTheWay.length === 0;
     settle(whole ? at : -1, stamped ? token : s.binding.mirrorToken);
     if (whole) return true;
