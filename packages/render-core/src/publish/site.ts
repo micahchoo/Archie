@@ -36,7 +36,7 @@ import { sectionRecordsFromPage } from "../spine/structure-serialize.js";
 import type { SectionLog } from "../spine/structure.js";
 import { asExhibitId, asLibraryId, type ExhibitId } from "../wadm/brand.js";
 import { toHistory } from "../spine/serialize.js";
-import { projectHeads } from "../spine/heads.js";
+import { inListedReading, projectHeads } from "../spine/heads.js";
 import { headsPageFromRecords, headsPagesByReading, citationIdMap, targetSource, recordsByLogicalId } from "../spine/serialize.js";
 import { stamp } from "../migrate/migrate.js";
 import { ARCHIE_LIBRARY_MARKER, classifyArchieMarker, NotAnArchieLibraryError, type ArchieMarker } from "./marker.js";
@@ -997,9 +997,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // `rebaseCanvasId` re-mints only IRIs that provably denote this exhibit's own canvases.
     const objectIds = new Set<string>(exhibit.objects.map((o) => o.id));
     const isObjectId = (id: string) => objectIds.has(id);
-    const heads = projectHeads(log).map((h) => rebaseHeadTarget(h, baseUrl, exhibit.slug, isObjectId));
-    const canvasDir = await exDir.getDirectory("canvas", { create: true });
     const readings = exhibit.readings ?? [];
+    const heads = projectHeads(log).map((h) => inListedReading(rebaseHeadTarget(h, baseUrl, exhibit.slug, isObjectId), readings));
+    const canvasDir = await exDir.getDirectory("canvas", { create: true });
     const collId = (rid: string) => `${baseUrl}${exhibit.slug}/annotations/readings/${rid}.json`;
     // Before readings.json is replaced: that file is the only record of which pages are stale.
     await removeStaleReadings(src, exDir, exhibit);

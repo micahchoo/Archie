@@ -24,7 +24,7 @@ export interface ExhibitTeardownDeps {
   forgetStructure: (slug: string) => void;
   /** `clearExhibitStructure(slug)` — remove the exhibit's on-disk structure rev-log dir (flag-independent). */
   clearStructure: (slug: string) => Promise<void>;
-  /** `clearExhibitAnnotations(slug)` — remove the exhibit's on-disk annotation log. */
+  /** `clearExhibitAnnotations(slug)` — remove the exhibit's on-disk annotation log, and its notes that wait for a place. */
   clearAnnotations: (slug: string) => Promise<void>;
   /** `lib.removeExhibits(slugs)` — ONE meta mutation + ONE persist + ONE signal (the commit point). */
   removeMeta: (slugs: string[]) => Promise<void>;

@@ -14,7 +14,7 @@
 // Sub-cycle A required x,y,w,h on every row — but a spreadsheet author has the COMMENTS, not the
 // pixels (Axis-14 gap: no surveyed repo imports coordinate-free annotations). Sub-cycle B makes the
 // region OPTIONAL: a row with all four region cells blank/absent becomes a PENDING note — text held
-// outside the annotation log until the author draws its box in the editor ("Set area"). This keeps
+// outside the annotation log until the author draws its box in the editor ("Place on image"). This keeps
 // the log-boundary invariant intact (session.ts: no degenerate geometry ever enters the log) while
 // letting the import carry pure text. A row that gives SOME-but-not-all of x,y,w,h (or a non-numeric
 // one) is still an ERROR — skipped — because that's a malformed region, not an omitted one.
@@ -31,7 +31,7 @@ export interface CsvNotePlan {
   reading?: string;
 }
 
-/** A note whose text arrived but whose region did not — staged for "Set area" placement.
+/** A note whose text arrived but whose region did not — staged for "Place on image".
  *  Same shape as CsvNotePlan minus `region` (assigned later by the drawn box). */
 export interface CsvPendingNote {
   objectId: string;
@@ -50,14 +50,14 @@ export interface CsvImportPlan {
 
 /** A starter CSV the author downloads, fills in (Excel/Sheets), and adds back — the "fill in the blank"
  *  on-ramp. Header + example rows seeded with THIS exhibit's real object labels, demonstrating BOTH a
- *  coordinate-free row (→ "needs placement", drawn later with Set area) and a pixel-region row. Pure. */
+ *  coordinate-free row (→ "needs placement", drawn later with "Place on image") and a pixel-region row. Pure. */
 export function buildCsvTemplate(objects: { id: string; label: string; mediaType?: string }[]): string {
   const images = objects.filter((o) => !o.mediaType); // regions/notes via CSV are image-only
   const header = "object,x,y,w,h,comment,tags,reading";
   const rows: string[] = [];
   const a = images[0];
   if (a) {
-    rows.push(`${csvCell(a.label)},,,,,${csvCell("Leave x,y,w,h blank to place this note with Set area")},,`);
+    rows.push(`${csvCell(a.label)},,,,,${csvCell("Leave x,y,w,h blank and draw the box later from the list To place")},,`);
     rows.push(`${csvCell(a.label)},100,100,400,300,${csvCell("Or give a pixel box if you already have one")},example tag,`);
   } else {
     // No image objects yet — still hand back a valid, fillable shape (blank object = the current item).
@@ -108,7 +108,7 @@ export interface CsvImportContext {
 const REQUIRED = ["object", "comment"] as const; // x,y,w,h are OPTIONAL (sub-cycle B: coordinate-free → pending)
 
 /** The three outcomes of reading a row's x,y,w,h cells (sub-cycle B):
- *  - `pending`: all four blank/absent → text held for "Set area" placement,
+ *  - `pending`: all four blank/absent → text held for "Place on image",
  *  - `region`: all four present & valid → a placed note's `[x,y,w,h]`,
  *  - `error`: some-but-not-all, non-numeric, or w/h ≤ 0 → a malformed (not omitted) region. */
 export type RegionResult =
@@ -197,7 +197,7 @@ export function csvMappingMissing(header: readonly string[], grid: readonly stri
 
 /** True when SOME but not all of x,y,w,h is resolvable (grid or name) — every region row would be a
  *  loud skip, so the dialog warns before that happens rather than after. Regions are all-or-nothing:
- *  point all four, or none (and draw boxes later with "Set area"). */
+ *  point all four, or none (and draw boxes later with "Place on image"). */
 export function csvRegionPartiallyPointed(header: readonly string[], grid: readonly string[]): boolean {
   const names = header.map((h) => h.trim().toLowerCase());
   const mapping = csvRoleMapping(grid);
@@ -267,7 +267,7 @@ export function planCsvImport(text: string, ctx: CsvImportContext, mapping?: Csv
     }
     const tags = cell("tags").split(/[|\s]+/).map((t) => t.trim().replace(/^#/, "")).filter(Boolean);
 
-    // Region is OPTIONAL. All four cells blank/absent → PENDING (placed later via "Set area"). All four
+    // Region is OPTIONAL. All four cells blank/absent → PENDING (placed later via "Place on image"). All four
     // present & valid → a placed note. Some-but-not-all (or non-numeric) → an ERROR: a malformed region
     // is not an omitted one, so skip it loudly rather than silently drop the x the author DID type.
     const region = parseRegion((["x", "y", "w", "h"] as const).map((n) => cell(n)) as [string, string, string, string]);
