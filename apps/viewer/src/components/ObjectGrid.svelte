@@ -3,11 +3,13 @@
   // chooses one to read (object-led reading, strategy §27). Deliberately a PLAIN thumbnail grid, NOT
   // the Phase-3 "overview-as-canvas" invention (a zoomable canvas-of-objects) — that stays gated.
   // Selecting a card opens its Reader.
-  import { matchesTitle, metadataRows, type AObject, type RightsFields } from "@render/core";
+  import { onMount, tick } from "svelte";
+  import { metadataRows, type AObject, type RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
   import MetadataRun from "./MetadataRun.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import GridToolbar from "./GridToolbar.svelte";
+  import { foundItems, MANY_ITEMS } from "../exhibit-nav.js";
   import { searchActive } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
 
@@ -19,16 +21,23 @@
     onselect,
     rights,
     query = $bindable(""),
+    opened,
+    last,
   }: {
     title: string;
     summary?: string;
     objects: AObject[];
     countOf: (objectId: string) => number;
-    onselect: (objectId: string) => void;
+    /** `top`: how far the card is from the top of the scrolling area. */
+    onselect: (objectId: string, top: number) => void;
     /** The exhibit-level credit/license (Q5) — shown under the title on this overview. */
     rights?: RightsFields;
     /** The title search. The exhibit keeps it while an item is open. */
     query?: string;
+    /** For a visitor who comes back from an item: the card they opened, which goes to the place it had. */
+    opened?: { id: string; top: number } | undefined;
+    /** And the item they saw last, after Previous and Next. Its card is in view and has the focus. */
+    last?: string | undefined;
   } = $props();
 
   // `metrics` drives the min column width AND the contain-intrinsic-size estimate TOGETHER, so the
@@ -36,12 +45,27 @@
   let density = $state<Density>("comfortable");
   const metrics = $derived(densityMetrics(density));
 
-  // More than this is several screens of cards, so the reader gets a search.
-  const MANY = 24;
   let scroller: HTMLElement | undefined = $state();
-  const many = $derived(objects.length > MANY);
-  const filtering = $derived(many && searchActive(query));
-  const shown = $derived(filtering ? objects.filter((o) => matchesTitle(o.label, query)) : objects);
+  const many = $derived(objects.length > MANY_ITEMS);
+  const shown = $derived(foundItems(objects, query));
+
+  const cards: Record<string, HTMLElement | null> = {};
+  const topOf = (card: HTMLElement) => card.getBoundingClientRect().top - scroller!.getBoundingClientRect().top;
+  onMount(async () => {
+    await tick(); // the density, read by the toolbar, sets the height of the rows
+    const lastCard = last && cards[last];
+    if (!lastCard) return;
+    // By the card, not by a scroll position: a row takes its real height only when it comes into view, so
+    // each pass brings rows into view, and the next one corrects for them.
+    for (let pass = 0; pass < 3; pass++) {
+      const card = opened && cards[opened.id];
+      if (card) scroller!.scrollTop += topOf(card) - opened!.top;
+      lastCard.scrollIntoView({ block: "nearest" });
+      if (pass === 0) lastCard.focus({ preventScroll: true });
+      await new Promise(requestAnimationFrame);
+      if (!scroller) return; // the visitor has already gone on
+    }
+  });
 
   // EXHIBIT-level descriptive metadata (Archie-b50f) — one quiet inline run under the summary. Object
   // metadata is deliberately NOT surfaced here: it belongs to the object you opened, and a per-card
@@ -65,7 +89,7 @@
     <div class="items">
       {#if objects.length > 1}
         <GridToolbar bind:query bind:density {scroller} search={many ? { placeholder: "Search this exhibit…", label: "Search this exhibit by title" } : undefined}>
-          {#if many}<span class="found" role="status">{filtering ? `${shown.length} of ${objects.length} items` : ""}</span>{/if}
+          {#if many}<span class="found" role="status">{searchActive(query) ? `${shown.length} of ${objects.length} items` : ""}</span>{/if}
         </GridToolbar>
       {/if}
       {#if shown.length === 0}
@@ -75,7 +99,7 @@
           {#each shown as obj (obj.id)}
             {@const notes = countOf(obj.id)}
             <li>
-              <button class="object" onclick={() => onselect(obj.id)}>
+              <button class="object" bind:this={cards[obj.id]} onclick={(e) => onselect(obj.id, topOf(e.currentTarget))}>
                 <!-- One designed plate per importable media type (image · video · audio · map). MediaThumbnail
                      prefers the baked raster thumbnail, derives a IIIF-service JPEG, or draws the type's motif. -->
                 <MediaThumbnail object={obj} />
@@ -119,8 +143,8 @@
     transition: transform 200ms ease;
   }
   .object:hover { transform: translateY(-3px); }
-  /* `outline: none` — this box-shadow IS the focus indicator; do not remove it alone. */
-  .object:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+  /* Inside the card: `content-visibility` clips what is drawn outside it. */
+  .object:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
   /* The plate (image · video poster · audio waveform · map motif) lives in MediaThumbnail — it owns the
      4/3 box, contain/cover, and the type badge; the card just clips it to the corner radius. */
