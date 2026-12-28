@@ -127,7 +127,7 @@
         rows="2"
         bind:value={form.credit}
         oninput={() => (form.changeCredit = true)}
-        placeholder="Who to credit when these {noun} are shown or shared"
+        placeholder="Who to credit when {count === 1 ? `this ${one} is` : `these ${noun} are`} shown or shared"
         aria-describedby="bulk-credit-spread bulk-credit-note"
       ></textarea>
     </label>

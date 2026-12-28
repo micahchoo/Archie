@@ -50,7 +50,7 @@
   }
 </script>
 
-<PropsDrawer open={true} title="Media details" {onclose}>
+<PropsDrawer open={true} title="Item details" {onclose}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div bind:this={body} {onkeydown}>
     <div class="which">

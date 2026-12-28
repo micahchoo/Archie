@@ -95,7 +95,7 @@ test('media added to a searched exhibit is in view', async ({ page }) => {
 test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ page }) => {
   await local(page);
   await page.getByRole('button', { name: 'Details — article' }).click();
-  const drawer = page.getByRole('dialog', { name: 'Media details' });
+  const drawer = page.getByRole('dialog', { name: 'Item details' });
   await expect(drawer).toBeVisible();
   await drawer.getByPlaceholder('A short description of this item').fill('A local article description');
   await drawer.getByPlaceholder('Who to credit when this item is shown or shared').fill('Test curator');
@@ -121,7 +121,7 @@ test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ pag
 
   await page.getByRole('link', { name: /^Items/ }).click();
   await page.getByRole('button', { name: 'Details — Renamed article' }).click();
-  const reopened = page.getByRole('dialog', { name: 'Media details' });
+  const reopened = page.getByRole('dialog', { name: 'Item details' });
   await expect(reopened.getByPlaceholder('A short description of this item')).toHaveValue('A local article description');
   await expect(reopened.getByPlaceholder('Who to credit when this item is shown or shared')).toHaveValue('Test curator');
   await expect(reopened.getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);

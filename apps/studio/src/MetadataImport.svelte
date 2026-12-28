@@ -357,10 +357,7 @@
   .text-link {
     align-self: flex-start;
     padding: 6px 0;
-    font-family: var(--font-ui);
     font-size: var(--text-ui-sm);
-    color: var(--accent);
-    text-decoration: underline;
   }
 
   table {
@@ -404,7 +401,8 @@
   }
   /* Four columns do not fit a phone: the item, then under it the field, what it says now, and what it will say. */
   @media (max-width: 640px) {
-    .need:not(:empty) { flex-basis: 100%; }
+    .need { flex-basis: 100%; }
+    .need:empty { flex-basis: 0; } /* or it pushes Import under Cancel */
     .preview thead { display: none; }
     .preview tr { display: block; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-canvas); }
     .preview :is(th, td) { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }

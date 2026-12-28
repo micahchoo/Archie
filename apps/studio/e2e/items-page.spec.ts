@@ -136,7 +136,7 @@ test("Back puts the item where it was, in the grid and in the list; after Next i
 test("a folder of scans gets its names one after another", async ({ page }) => {
   await exhibitOf(page, 5);
   await page.getByRole("button", { name: "Details — scan_01" }).click();
-  const drawer = page.getByRole("dialog", { name: "Media details" }), title = drawer.getByPlaceholder("Name this item");
+  const drawer = page.getByRole("dialog", { name: "Item details" }), title = drawer.getByPlaceholder("Name this item");
   await expect(title).toBeFocused();
   for (const name of ["Harbour", "Market", "Church"]) {
     await page.keyboard.type(name);
@@ -299,7 +299,7 @@ test("Escape in a small menu of the details closes only that menu", async ({ pag
   await exhibitOf(page, 2);
   await giveDetails(page, "Creator,Rights", ["Anna,https://opendatacommons.org/licenses/odbl/1-0/"]);
   await page.getByRole("button", { name: "Details — scan_01" }).click();
-  const drawer = page.getByRole("dialog", { name: "Media details" });
+  const drawer = page.getByRole("dialog", { name: "Item details" });
   await expect(drawer.getByRole("combobox", { name: "License" }).locator("option:checked")).toHaveText("ODbL 1.0"); // not in the menu's own list
   await expect(drawer.getByPlaceholder("A short description of this item")).toBeVisible();
   await drawer.getByRole("tab", { name: /Metadata/ }).click();
