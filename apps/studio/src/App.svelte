@@ -627,7 +627,7 @@
   // A plain plate/rail open must drop any stale beat focus itself: switchObject's focusSectionId reset is
   // guarded by `id === currentObjectId` (early return), so re-opening the object a deep link just landed on
   // (e.g. overview → beat → back → same object's plate) would otherwise leave the old focusSectionId armed —
-  // NarrativeEditor's activeSectionId effect would then steal focus/scroll/pulse on a click that meant
+  // NarrativeEditor's activeSectionId effect would then steal focus/scroll on a click that meant
   // nothing more than "open this object" (code review, Archie-696d follow-up).
   function openObject(objId: string) { editingObjectId = null; vs.switchObject(objId); focusSectionId = null; vs.view = "editor"; }
   // Library-Gallery wall click-through (Phase 3.2): open an object in ITS exhibit's editor. ALWAYS
@@ -821,15 +821,18 @@
   // the section's object and FOCUSES its framed region on the canvas, so the author sees exactly what the
   // section shows — the editor counterpart of the reader's focus={activeSection.start} (NarrativeReader.svelte).
   let focusSectionId = $state<string | null>(null);
-  function navigateToSection(sectionId: string) {
+  let focusSectionIsNew = $state(false); // it was just added, so its title takes the focus
+  function navigateToSection(sectionId: string, isNew = false) {
     const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
     if (!s) return;
     if (s.objectId !== vs.currentObjectId) goOn();
     // rail-jump to the section's object. switchObject early-returns (no-op, INCLUDING skipping its own
     // focusSectionId reset) when already on that object — harmless here because the next line sets
     // focusSectionId unconditionally regardless of which branch switchObject took.
-    vs.switchObject(s.objectId);
-    focusSectionId = sectionId; // set AFTER switchObject → drives the canvas focus fragment + the lit "active" card
+    // A section can outlive its object. It still opens, and the canvas stays where it is.
+    if (vs.OBJECTS.some((o) => o.id === s.objectId)) vs.switchObject(s.objectId);
+    focusSectionIsNew = isNew;
+    focusSectionId = sectionId; // set AFTER switchObject → drives the canvas focus fragment + the open section
   }
   // --- Spine deep link (Archie-696d, decision Archie-da38): each read-only overview spine row is a beat
   // link — "editor at the beat's object with the Narrative panel scrolled to that section". ADR-0024 #1
@@ -837,8 +840,8 @@
   // PLACE pushed is the ordinary editor place (unchanged grammar; browser back lands on the overview place
   // that's already in history — no special-casing needed). WHICH section to focus is transient screen state,
   // carried through the same focusSectionId channel the in-editor "Go to" card control already drives
-  // (navigateToSection, above) — NarrativeEditor turns a focusSectionId change into scroll + a one-shot
-  // highlight pulse. ExhibitOverview only renders a row as a link when the beat's object still exists
+  // (navigateToSection, above) — NarrativeEditor turns a focusSectionId change into scroll and opens
+  // that section. ExhibitOverview only renders a row as a link when the beat's object still exists
   // (degraded rows never call this), so the guard below is belt-and-suspenders against a stale click.
   function openBeat(sectionId: string) {
     const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
@@ -956,18 +959,21 @@
   const canvasFocus = $derived(focusSection && focusSection.objectId === vs.currentObjectId ? (focusSection.start ?? null) : null);
   // Section count for the Narrative accordion header (shown even when that panel is collapsed).
   const narrativeSectionCount = $derived((vs.currentExhibit?.sections ?? []).length);
-  // Section creation lives in App now (NarrativeEditor is display-only): the narrative panel's create row —
-  // OUTSIDE the collapsing body, always reachable — calls these. A new section is anchored to the item you're
-  // viewing; "from a note" seeds object + camera + prose from an existing Note (ADR-0005 model-(A) mitigation).
+  // Section creation lives in App (NarrativeEditor is display-only): the narrative panel's create row calls
+  // these. A new section is anchored to the item you're viewing; "from a note" seeds object + camera + prose
+  // from an existing Note (ADR-0005 model-(A) mitigation). Either one opens with its title ready to type over.
   const newSectionId = () => `s-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
-  function addSection() {
-    if (!vs.currentObjectId) return;
+  function appendSection(seed: Pick<Section, "objectId" | "start" | "prose">) {
     const secs = vs.currentExhibit?.sections ?? [];
-    setSections([...secs, { id: newSectionId(), title: `Section ${secs.length + 1}`, objectId: vs.currentObjectId }]);
+    const id = newSectionId();
+    setSections([...secs, { id, title: `Section ${secs.length + 1}`, ...seed }]);
+    navigateToSection(id, true);
+  }
+  function addSection() {
+    if (vs.currentObjectId) appendSection({ objectId: vs.currentObjectId });
   }
   function addSectionFromNote(n: { objectId: string; start?: string; prose?: string }) {
-    const secs = vs.currentExhibit?.sections ?? [];
-    setSections([...secs, { id: newSectionId(), title: `Section ${secs.length + 1}`, objectId: n.objectId, ...(n.start ? { start: n.start } : {}), ...(n.prose ? { prose: n.prose } : {}) }]);
+    appendSection({ objectId: n.objectId, ...(n.start ? { start: n.start } : {}), ...(n.prose ? { prose: n.prose } : {}) });
   }
 
   // --- Inspector panel (Archie-d48e navigator/inspector split; supersedes the Archie-b671 dock): the RIGHT
@@ -2354,28 +2360,16 @@
       {#if firstAddCueSlug === vs.currentSlug}
         <!-- KEYSTONE matched-pair cue, FIRST-ADD (0→1): the one-time, non-blocking, dismissible note that
              adding beat #1 changed the exhibit's published front door. Sits directly above the spine card so
-             it reads as "about this thing you just did." Dismisses on "Got it" and never re-shows for this
-             exhibit (the localStorage flag set at fire-time). -->
+             it reads as "about this thing you just did", and is one line, because the author is about to write.
+             Dismisses on "Got it" and never re-shows for this exhibit (the localStorage flag set at fire-time). -->
         <div class="narrative-cue" role="status">
-          <p class="nc-msg">This exhibit now opens with your narrative. Visitors see your sections first; the media grid becomes a list they can still reach. <span class="nc-aside">(Remove every section to go back to a plain grid.)</span></p>
+          <p class="nc-msg">Visitors now see your sections first.</p>
           <div class="nc-actions">
             {#if !isTemplate(vs.currentSlug)}
               <!-- An example is left out of every publish, so there is no visitor's view of it to show. -->
               <button type="button" class="nc-preview" onclick={() => (previewSlug = vs.currentSlug)}>Preview how it opens</button>
             {/if}
             <button type="button" class="nc-dismiss" onclick={dismissFirstAddCue} aria-label="Dismiss">Got it</button>
-          </div>
-        </div>
-      {/if}
-      {#if pendingClear?.slug === vs.currentSlug}
-        <!-- KEYSTONE matched-pair cue, LAST-REMOVE (last→0): removing the final section reverts the front
-             door, so confirm first (the only section delete that confirms; non-last deletes are silent).
-             Transient — NOT persisted; it must fire every time the narrative is genuinely cleared. -->
-        <div class="narrative-cue confirm" role="alert" aria-label="Remove the last section">
-          <p class="nc-msg">Remove the last section? Your exhibit will open with the media grid instead.</p>
-          <div class="nc-actions">
-            <button type="button" class="nc-keep" onclick={cancelClear}>Keep it</button>
-            <button type="button" class="nc-remove" onclick={confirmClear}>Remove</button>
           </div>
         </div>
       {/if}
@@ -2389,6 +2383,36 @@
             <span class="panel-note">{narrativeSectionCount > 0 ? `${narrativeSectionCount} ${narrativeSectionCount === 1 ? "section" : "sections"}` : "Not started"}</span>
           </button>
           {#if narrativeOpen}
+            {#if pendingClear?.slug === vs.currentSlug}
+              <!-- KEYSTONE matched-pair cue, LAST-REMOVE (last→0): removing the final section reverts the front
+                   door, so confirm first (the only section delete that confirms; non-last deletes are silent).
+                   Transient — NOT persisted; it must fire every time the narrative is genuinely cleared. -->
+              <div class="narrative-cue confirm" role="alert" aria-label="Remove the last section">
+                <p class="nc-msg">Remove the last section? Your exhibit will open with the media grid instead.</p>
+                <div class="nc-actions">
+                  <button type="button" class="nc-keep" onclick={cancelClear}>Keep it</button>
+                  <button type="button" class="nc-remove" onclick={confirmClear}>Remove</button>
+                </div>
+              </div>
+            {/if}
+            {#if NarrativeEditorLazy.current}
+              <NarrativeEditorLazy.current
+                sections={vs.currentExhibit?.sections ?? []}
+                objects={vs.OBJECTS}
+                currentObjectId={vs.currentObjectId}
+                conflictedIds={model.conflictedSectionIds}
+                activeSectionId={focusSectionId}
+                activeIsNew={focusSectionIsNew}
+                framingId={framingSectionId}
+                cleared={clearedSlug === vs.currentSlug}
+                onchange={setSections}
+                onframe={startFraming}
+                oncancelframe={cancelFraming}
+                onnavigate={navigateToSection}
+                onrequestcite={requestCite}
+              />
+            {/if}
+            <!-- Held at the foot of the view, so section 26 needs no scroll. -->
             <div class="panel-create">
               <button type="button" class="create-add" onclick={addSection} disabled={vs.OBJECTS.length === 0} title="Add a new section to this exhibit's narrative"><span aria-hidden="true">＋</span> Add a section</button>
               {#if narrativeNotes.length > 0}
@@ -2399,22 +2423,6 @@
                 </select>
               {/if}
             </div>
-            {#if NarrativeEditorLazy.current}
-              <NarrativeEditorLazy.current
-                sections={vs.currentExhibit?.sections ?? []}
-                objects={vs.OBJECTS}
-                currentObjectId={vs.currentObjectId}
-                conflictedIds={model.conflictedSectionIds}
-                activeSectionId={focusSectionId}
-                framingId={framingSectionId}
-                cleared={clearedSlug === vs.currentSlug}
-                onchange={setSections}
-                onframe={startFraming}
-                oncancelframe={cancelFraming}
-                onnavigate={navigateToSection}
-                onrequestcite={requestCite}
-              />
-            {/if}
           {/if}
         </div>
       </section>
@@ -3005,7 +3013,8 @@
   .panel-title-row:first-child { margin-top: 0; }
   .panel-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; line-height: 1; color: var(--ink-paper-primary); }
   .panel-note { margin-left: auto; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); letter-spacing: 0.04em; color: var(--ink-paper-muted); }
-  .panel-create { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+  .panel-create { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) calc(-1 * var(--space-5)) 0; padding: var(--space-2) var(--space-5); background: var(--surface-paper); border-top: 1px solid var(--border-paper); }
+  .panel-create .create-add { flex: none; box-shadow: none; }
 
   /* Readings panel — a quiet legend in the object zone: visibility checkbox + swatch + name +
      count + the file-into pen; retired the floating canvas rail. Rows are compact so it reads as SECONDARY. */
@@ -3043,15 +3052,14 @@
   .create-add:hover:not(:disabled) { background: var(--accent-hover); }
   .create-add:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); box-shadow: none; cursor: default; }
   /* "+ from a note…" — a quiet secondary select beside the Add CTA (seed a section from an existing note). */
-  .from-note { font-family: var(--font-ui); font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; padding: var(--space-2); cursor: pointer; background: var(--surface-canvas-raised); color: var(--ink-paper-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease; }
+  .from-note { flex: 0 1 auto; min-width: 0; font-family: var(--font-ui); font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; padding: var(--space-2); cursor: pointer; background: var(--surface-canvas-raised); color: var(--ink-paper-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease; }
   .from-note:hover { border-color: var(--accent-2); color: var(--accent-2); }
 
   /* KEYSTONE matched-pair cue — a quiet teaching note on warm paper, attached above the spine card. Forest
      green reads here (paper, not grey), used only on the accent left-rule; the body stays ink. Non-blocking,
      never a modal. (Sidebar is the paper surface — paper tokens throughout.) */
-  .narrative-cue { display: flex; flex-direction: column; gap: var(--space-2); margin: 0 0 var(--space-3); padding: var(--space-3); background: var(--surface-paper-card); border-left: 3px solid var(--accent); border-radius: var(--radius-md); }
+  .narrative-cue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-3); padding: var(--space-3); background: var(--surface-paper-card); border-left: 3px solid var(--accent); border-radius: var(--radius-md); }
   .narrative-cue .nc-msg { margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-primary); }
-  .narrative-cue .nc-aside { color: var(--ink-paper-secondary); }
   .narrative-cue .nc-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .narrative-cue button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }
   .nc-preview { background: var(--surface-paper); color: var(--ink-paper-secondary); border: 1px solid var(--border-paper-emphasis); }
@@ -3188,9 +3196,10 @@
   .sidebar {
     /* Width = a token so it's responsive by default (clamp) AND drag-resizable (Phase 2 sets --studio-aside-w inline). */
     width: var(--studio-aside-w, clamp(320px, 26vw, 520px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
-    padding: var(--space-5);
+    padding: 0 var(--space-5); /* none above or below: a held row stops at it, and the list would show in the gap */
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
+    scroll-padding: 9rem 0 4.5rem; /* a field that takes the focus, or the line being typed, clears the held header and Add row */
     position: relative; /* holds the hidden reading radios; without it they make the page taller than the window */
   }
   /* Collapsed = give the canvas the whole width (image-first). The divider stays (anti-trap: always expandable). */
@@ -3204,6 +3213,7 @@
     main { flex: none; height: max(24rem, 60vh); }
     .inspector, .sidebar, .sidebar.collapsed { width: auto; padding: var(--space-4) var(--space-5); border-left: 0; border-top: 1px solid var(--border-canvas); overflow: visible; }
     .sidebar { order: 1; }
+    :global(html:has(.panel-create)) { scroll-padding: 5rem 0 4.5rem; } /* the page scrolls here, so it does the job of .sidebar's scroll-padding */
   }
   ul { list-style: none; margin: 0; padding: 0; }
   /* The notes list lives in the inspector now (Archie-d48e), which scrolls as one column — so the list is
