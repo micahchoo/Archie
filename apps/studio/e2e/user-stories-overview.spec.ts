@@ -160,6 +160,19 @@ test('search counts its matches, and select all takes only what is shown', async
   }
 });
 
+test('removing every media item ends the search, so the empty exhibit still offers Add media', async ({ page }) => {
+  await local(page);
+  await expect(page.locator('[data-plate-id]').nth(2)).toBeVisible();
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.keyboard.press('Control+a');
+  await page.getByRole('searchbox', { name: 'Search media titles' }).fill('article');
+  await page.getByRole('button', { name: /^Remove \d+$/ }).click();
+  await page.getByRole('button', { name: /^Confirm — remove/ }).click();
+  await expect(page.locator('[data-plate-id]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add media' })).toBeVisible();
+  await expect(page.getByText(/No titles match/)).toHaveCount(0);
+});
+
 test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ page }) => {
   await local(page);
   await page.getByRole('button', { name: 'Select', exact: true }).click();
