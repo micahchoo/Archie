@@ -49,6 +49,7 @@ function collector(failAt = Infinity) {
       return out;
     },
     events: () => events,
+    sizes: () => chunks.map((c) => c.byteLength),
   };
 }
 
@@ -193,7 +194,7 @@ describe("ZipStreamFilesystem — write-through streaming zip sink", () => {
       const fs = new ZipStreamFilesystem(c.sink);
       const files = Array.from({ length: 6 }, (_, i) => writeBin(fs, `ex/assets/m${i}.bin`, new Uint8Array(100_000).fill(i)));
       await Promise.allSettled(files); // a failed file is refused here; the save's own answer is finish()
-      return { finished: fs.finish(), events: c.events };
+      return { fs, finished: fs.finish(), events: c.events };
     };
     const writesOfGoodSave = async () => {
       const good = await save();
@@ -202,8 +203,9 @@ describe("ZipStreamFilesystem — write-through streaming zip sink", () => {
     };
 
     it("rejects, and does not close the sink, when the last write fails", async () => {
-      const { finished, events } = await save(await writesOfGoodSave());
+      const { fs, finished, events } = await save(await writesOfGoodSave());
       await expect(finished).rejects.toThrow("disk full");
+      await expect(fs.finish(), "a second finish() must not close a broken zip as good").rejects.toThrow();
       expect(events().at(-1)).toBe("failed");
     });
 
@@ -216,6 +218,54 @@ describe("ZipStreamFilesystem — write-through streaming zip sink", () => {
         expect(events().indexOf("failed"), `write ${failAt} of ${writes}`).toBe(events().length - 1);
         expect(events()).toHaveLength(failAt);
       }
+    });
+  });
+
+  // Each write is a trip to the disk's process, so small pieces go out together, up to 256 KB.
+  describe("small pieces share a write", () => {
+    const LIMIT = 256 * 1024;
+
+    it("sends 100 files of 1 KB in at most 3 writes", async () => {
+      const c = collector();
+      const fs = new ZipStreamFilesystem(c.sink);
+      for (let i = 0; i < 100; i++) await writeBin(fs, `n/${i}.json`, new Uint8Array(1024).fill(i));
+      await fs.finish();
+      expect(c.sizes().length).toBeLessThanOrEqual(3);
+      expect(Object.keys(unzipSync(c.bytes()))).toHaveLength(100);
+    });
+
+    it("sends a file of the limit or more as its own write, in its place between small ones", async () => {
+      const c = collector();
+      const fs = new ZipStreamFilesystem(c.sink);
+      const files = [10, LIMIT, 20, LIMIT + 1, 0, 30].map((size, i) => [`${i}.bin`, new Uint8Array(size).fill(i + 1)] as const);
+      for (const [path, bytes] of files) await writeBin(fs, path, bytes);
+      await fs.finish();
+      expect(c.sizes().filter((n) => n >= LIMIT)).toEqual([LIMIT, LIMIT + 1]);
+      const out = unzipSync(c.bytes());
+      expect(Object.keys(out)).toEqual(files.map(([path]) => path));
+      for (const [path, bytes] of files) expect(Buffer.compare(out[path]!, bytes), path).toBe(0);
+    });
+
+    it("on a slow disk, holds less than the limit of the files it has accepted", async () => {
+      let onDisk = 0;
+      const fs = new ZipStreamFilesystem({
+        write: async (chunk) => {
+          await new Promise((r) => setTimeout(r));
+          onDisk += chunk.byteLength;
+        },
+        close: () => {},
+      });
+      const SIZE = 50_000;
+      let accepted = 0;
+      let mostWaiting = 0;
+      await Promise.all(Array.from({ length: 24 }, async (_, i) => {
+        await writeBin(fs, `m${i}.bin`, new Uint8Array(SIZE));
+        accepted += SIZE;
+        mostWaiting = Math.max(mostWaiting, accepted - onDisk);
+      }));
+      expect(mostWaiting).toBeLessThan(LIMIT);
+      await fs.finish();
+      expect(onDisk).toBeGreaterThan(24 * SIZE);
     });
   });
 
