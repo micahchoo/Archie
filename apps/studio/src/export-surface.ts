@@ -50,6 +50,10 @@ export const DESTINATION_BLURB: Readonly<Record<DestinationId, string>> = {
   zip: "One file holding the whole library. Keep it, or send it to someone.",
 };
 
+/** GitHub sign-in cannot run in a browser tab, so there the row says what the author needs first. */
+const GITHUB_PAGES_BLURB_IN_BROWSER =
+  "A free website at your own address. From a browser you need a GitHub account and an access token. The desktop app needs only the account.";
+
 /** The quality tiers, as a fact about the bytes rather than a quality judgement. Archie-4b0a decided the
  *  tier is chosen at publish time; this is the copy for the control. */
 export const TIER_LABEL: Readonly<Record<QualityTier, string>> = {
@@ -107,9 +111,10 @@ export function factsFor(v: DestinationVerdict): string {
  * A tier switch therefore re-states every number on every row — which is the ticket's "differences
  * between destinations are stated as FACTS, not offered as choices", applied to the tier as well.
  */
-export function rowsFor(probe: ArchiveProbe, tier: QualityTier): DestinationRow[] {
+export function rowsFor(probe: ArchiveProbe, tier: QualityTier, { desktop }: { desktop: boolean }): DestinationRow[] {
   const recommended = probe.recommendation;
   return ROW_ORDER.map((id) => {
+    const blurb = id === "github-pages" && !desktop ? GITHUB_PAGES_BLURB_IN_BROWSER : DESTINATION_BLURB[id];
     const v = probe.destinations.find((d) => d.destination === id && d.tier === tier);
     if (!v) {
       // Unreachable against `probeArchive`, which emits all four × both tiers. Stated rather than
@@ -117,7 +122,7 @@ export function rowsFor(probe: ArchiveProbe, tier: QualityTier): DestinationRow[
       return {
         id,
         label: DESTINATION_LABEL[id],
-        blurb: DESTINATION_BLURB[id],
+        blurb,
         available: false,
         reason: "Archie could not work out whether this one fits.",
         facts: "",
@@ -127,7 +132,7 @@ export function rowsFor(probe: ArchiveProbe, tier: QualityTier): DestinationRow[
     return {
       id,
       label: DESTINATION_LABEL[id],
-      blurb: DESTINATION_BLURB[id],
+      blurb,
       available: v.fits,
       reason: v.reason,
       facts: factsFor(v),

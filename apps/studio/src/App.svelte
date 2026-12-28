@@ -2711,7 +2711,7 @@
       ondownload={p.download}
       onenterweb={p.openPublish}
       previewtree={p.previewTree}
-      onexportselfcontained={() => p.exportSelfContained()}
+      onexportselfcontained={(name) => p.exportSelfContained({ name })}
       ondeposit={() => p.depositBag()}
       probe={p.probe}
       probing={p.probing}

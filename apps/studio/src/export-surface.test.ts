@@ -30,7 +30,7 @@ describe("rowsFor — every destination is drawn, always", () => {
   it("returns all four destinations in a fixed order, whatever fits", () => {
     for (const files of [SMALL, HUGE]) {
       for (const tier of ["archival", "web"] as const) {
-        const rows = rowsFor(probeArchive(files, { capabilities: { folderSink: true } }), tier);
+        const rows = rowsFor(probeArchive(files, { capabilities: { folderSink: true } }), tier, { desktop: false });
         expect(rows.map((r) => r.id)).toEqual([...ROW_ORDER]);
       }
     }
@@ -39,7 +39,7 @@ describe("rowsFor — every destination is drawn, always", () => {
   it("a browser with no folder sink still shows the folder row — greyed, with the reason", () => {
     // Firefox / Safari. Before this ticket, "to a local folder" quietly became a .zip download here.
     const probe = probeArchive(SMALL, { capabilities: { folderSink: false } });
-    const rows = rowsFor(probe, "archival");
+    const rows = rowsFor(probe, "archival", { desktop: false });
 
     const folder = rows.find((r) => r.id === "folder")!;
     expect(folder.available).toBe(false);
@@ -58,7 +58,7 @@ describe("rowsFor — every destination is drawn, always", () => {
     for (const folderSink of [true, false]) {
       for (const files of [SMALL, HUGE]) {
         for (const tier of ["archival", "web"] as const) {
-          for (const row of rowsFor(probeArchive(files, { capabilities: { folderSink } }), tier)) {
+          for (const row of rowsFor(probeArchive(files, { capabilities: { folderSink } }), tier, { desktop: false })) {
             expect(row.reason.trim(), `${row.id} @ ${tier} folderSink=${folderSink}`).not.toBe("");
           }
         }
@@ -68,8 +68,8 @@ describe("rowsFor — every destination is drawn, always", () => {
 
   it("switching tier re-states the numbers rather than re-ordering the list", () => {
     const probe = probeArchive(images(600, 6000, 40_000_000), { capabilities: { folderSink: true } });
-    const archival = rowsFor(probe, "archival");
-    const web = rowsFor(probe, "web");
+    const archival = rowsFor(probe, "archival", { desktop: false });
+    const web = rowsFor(probe, "web", { desktop: false });
     expect(web.map((r) => r.id)).toEqual(archival.map((r) => r.id));
     // The web tier re-encodes at 2400px, so the same destination reports fewer bytes.
     const byId = (rs: ReturnType<typeof rowsFor>, id: string) => rs.find((r) => r.id === id)!;
@@ -78,12 +78,19 @@ describe("rowsFor — every destination is drawn, always", () => {
     expect(probe.tiers.web.publishedBytes).toBeLessThan(probe.tiers.archival.publishedBytes);
   });
 
+  it("the GitHub Pages row names the account and the token in a browser, and no token on the desktop", () => {
+    const probe = probeArchive(SMALL, { capabilities: { folderSink: true } });
+    const pages = (desktop: boolean) => rowsFor(probe, "archival", { desktop }).find((r) => r.id === "github-pages")!.blurb;
+    expect(pages(false)).toMatch(/GitHub account and an access token/);
+    expect(pages(true)).not.toMatch(/token|browser/);
+  });
+
   it("exactly one row is marked recommended, and only at the recommended tier", () => {
     const probe = probeArchive(SMALL, { capabilities: { folderSink: true } });
     const rec = probe.recommendation!;
     const other = rec.tier === "archival" ? "web" : "archival";
-    expect(rowsFor(probe, rec.tier).filter((r) => r.recommended).map((r) => r.id)).toEqual([rec.destination]);
-    expect(rowsFor(probe, other).filter((r) => r.recommended)).toHaveLength(0);
+    expect(rowsFor(probe, rec.tier, { desktop: false }).filter((r) => r.recommended).map((r) => r.id)).toEqual([rec.destination]);
+    expect(rowsFor(probe, other, { desktop: false }).filter((r) => r.recommended)).toHaveLength(0);
   });
 });
 
