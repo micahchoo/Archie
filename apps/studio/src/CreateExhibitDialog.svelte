@@ -33,7 +33,7 @@
     routeCollectionPreview, checkedCount, selectedRefs, setAllChecked,
     hydrateRowLabels, skipNote, skipDetail,
     summarizeImport, summarizeFolderImport, LIBRARY_GONE, type ImportSummary,
-    buildFolderRows, selectedLinks, folderSkipNote, type FolderRow,
+    leftOver, newTo, buildFolderRows, selectedLinks, folderSkipNote, type FolderRow,
   } from "./create-exhibit-dialog.js";
   import { isFolderUrl, previewFolder } from "./folder-listing.js";
   import type { CollectionPreview, CollectionImportOutcome, FolderImportOutcome } from "./ingest-flows.js";
@@ -53,6 +53,7 @@
 
   let {
     scope = { kind: "new-exhibit" },
+    here = [],
     prefillFolderFiles = null,
     takelibrary,
     oncreate,
@@ -74,6 +75,8 @@
      *  (Archie-56cf: overview + editor "+ Add media") adds into an existing one and
      *  reveals the Map path. */
     scope?: CreateSurfaceScope;
+    /** The items that the exhibit has, to tell when a manifest is added a second time. */
+    here?: readonly { source: string }[];
     /** Page-level folder drop (LibraryHome's drop target) hands the picked files straight in — the
      *  dialog opens already on the folder path with this folder summarized (Variant B's grafted
      *  trait). A drop onto the open dialog changes it and re-seeds; LibraryHome clears it on close. */
@@ -160,10 +163,14 @@
   let iiifUrl = $state("");
   let iiifStatus = $state<IiifStatus>("idle");
   let iiifMessage = $state("");
-  let iiifPreview = $state<{ title: string; canvases: number; leftOut: LeftOut | undefined } | null>(null);
+  let iiifPreview = $state<{ title: string; canvases: number; repeats: number; leftOut: LeftOut | undefined } | null>(null);
   // The plan behind iiifPreview, handed to the import. Not $state: a deep proxy would wrap every page of the
   // manifest and then end up inside the created objects.
   let iiifPlan: ManifestPlan | undefined;
+  /** Some pages are in the exhibit already, and others are not. */
+  const someHere = $derived(!!iiifPreview && iiifPreview.repeats > 0 && iiifPreview.repeats < iiifPreview.canvases);
+  const allHere = $derived(!!iiifPreview && iiifPreview.repeats > 0 && iiifPreview.repeats === iiifPreview.canvases);
+  let repeat = $state(false); // add those a second time too
   let iiifToken = 0;
   let iiifTimer: ReturnType<typeof setTimeout> | undefined;
   // The in-flight preview fetch, so close/supersede can actually stop the network request (NIT,
@@ -211,10 +218,9 @@
   type ImportPhase =
     | { kind: "idle" }
     | { kind: "running"; done: number; total: number }
-    | { kind: "done"; summary: ImportSummary; outcome: Pick<CollectionImportOutcome, "createdSlugs" | "inOpenLibrary">; total: number };
+    | { kind: "done"; summary: ImportSummary; outcome: Pick<CollectionImportOutcome, "createdSlugs" | "inOpenLibrary">; again?: { label: string; run: () => void } | undefined };
   let importPhase = $state<ImportPhase>({ kind: "idle" });
   let importAbort: AbortController | undefined;
-  const showOutcome = (outcome: CollectionImportOutcome, total: number) => { importPhase = { kind: "done", summary: summarizeImport(outcome, total), outcome, total }; };
 
   // "From a link" path (Archie-32e8 — restores the pre-Archie-56cf URL-add UI onto ingest-flows.ts's
   // addObject). No fetch/sniff preview here (that's what keeps this path cheap) — addObject itself does
@@ -607,12 +613,12 @@
     if (summary.tone === "success" && onimported) {
       onimported({ message: summary.headline, slugs: outcome.createdSlugs, inOpenLibrary: outcome.inOpenLibrary });
       close();
-    } else importPhase = { kind: "done", summary, outcome, total };
+    } else importPhase = { kind: "done", summary, outcome };
   }
 
   function submitIiif() {
     if (!iiifPathValid(iiifStatus, iiifTitleApplies, title)) return;
-    const plan = iiifPlan;
+    const plan = iiifPlan && someHere && !repeat ? newTo(here, iiifPlan) : iiifPlan;
     iiifPlan = undefined; // one use: the import takes the plan's arrays over
     oncreatefrommanifest(iiifUrl.trim(), iiifTitleApplies ? title.trim() : undefined, plan);
     close();
@@ -663,9 +669,10 @@
   // Apply a single-manifest previewManifest result to the manifest-preview state (the pre-Archie-a9e2
   // behaviour) — reused by both the legacy path and the collection route's `manifest` fall-through.
   function applyManifestResult(result: ManifestPreview) {
+    repeat = false;
     if (result.status === "valid") {
       iiifStatus = "valid";
-      iiifPreview = { title: result.title, canvases: result.canvases, leftOut: result.plan.leftOut };
+      iiifPreview = { title: result.title, canvases: result.canvases, repeats: result.canvases - newTo(here, result.plan).objects.length, leftOut: result.plan.leftOut };
       iiifPlan = result.plan;
       // Archie-46bf: prefill from the manifest's label — user edit wins (see applyFolderFiles).
       title = prefillTitle(title, result.title);
@@ -718,27 +725,38 @@
   // the summary state (not a toast) carries the outcome + Undo, because the app has no action-capable toast
   // idiom (ctx.alert is a blocking window.alert that can't hold an "Undo" button) and the dialog is already
   // the natural, focus-trapped, action-capable home for it — no new floating chrome invented (§Surfaces).
-  async function submitCollection() {
-    if (!iiifCollection || !oncreatefromcollection) return;
-    const selected = selectedRefs(iiifCollection.rows);
-    if (selected.length === 0) return;
-    const total = selected.length;
+  // `before`: what an earlier try brought. The summary and Undo are then about both.
+  async function submitCollection(selected: DiscoveredManifest[], before?: { outcome: CollectionImportOutcome; total: number }) {
+    if (!oncreatefromcollection || selected.length === 0) return;
+    const total = before?.total ?? selected.length;
     importAbort = new AbortController();
-    importPhase = { kind: "running", done: 0, total };
+    importPhase = { kind: "running", done: 0, total: selected.length };
+    let outcome: CollectionImportOutcome;
     try {
-      const outcome: CollectionImportOutcome = await oncreatefromcollection(selected, planCache, {
+      outcome = await oncreatefromcollection(selected, planCache, {
         signal: importAbort.signal,
         onProgress: (done, t) => { if (importPhase.kind === "running") importPhase = { kind: "running", done, total: t }; },
       });
-      showOutcome(outcome, total);
     } catch (e) {
       // The batch (newExhibitsFromCollection) NEVER throws today — it always resolves a summary. This guard
       // is cheap insurance against a future wiring change that could reject: without it, importPhase would
       // stick at "running" forever (an unclosable modal with a dead Cancel). Map any rejection to a fatal
       // summary the user can dismiss. The created slugs are unknown on a throw → empty (so no Undo offered).
       const message = e instanceof Error ? e.message : String(e);
-      showOutcome({ createdSlugs: [], skipped: [], incomplete: [], cancelled: false, fatal: message, inOpenLibrary: () => true }, total);
+      outcome = { createdSlugs: [], skipped: [], incomplete: [], cancelled: false, fatal: message, inOpenLibrary: () => true };
     }
+    const left = leftOver(selected, outcome);
+    const both = before ? { ...outcome, createdSlugs: [...before.outcome.createdSlugs, ...outcome.createdSlugs], incomplete: [...before.outcome.incomplete, ...outcome.incomplete] } : outcome;
+    importPhase = {
+      kind: "done", summary: summarizeImport(both, total), outcome: both,
+      again: left.length === 0 || !both.inOpenLibrary() ? undefined : {
+        label: outcome.cancelled ? `Add the other ${left.length}` : `Try ${left.length === 1 ? "it" : `the ${left.length}`} again`,
+        run: () => {
+          if (both.inOpenLibrary()) void submitCollection(left, { outcome: both, total });
+          else importPhase = { kind: "done", summary: LIBRARY_GONE, outcome: both };
+        },
+      },
+    };
   }
   // Cancel a running import — abort the batch's signal (it checks between jobs/commits, keeps the committed
   // prefix, and resolves cancelled). submitCollection's await then flips to the summary. Also the target of
@@ -754,7 +772,7 @@
   function undoImport() {
     if (importPhase.kind !== "done") return;
     const { outcome } = importPhase;
-    if (!outcome.inOpenLibrary()) { importPhase = { ...importPhase, summary: LIBRARY_GONE }; return; }
+    if (!outcome.inOpenLibrary()) { importPhase = { kind: "done", summary: LIBRARY_GONE, outcome }; return; }
     onundoimport?.(outcome.createdSlugs);
     close();
   }
@@ -839,6 +857,7 @@
       {:else if s.createdCount === 0}
         <button type="button" class="btn btn-ghost" onclick={() => (importPhase = { kind: "idle" })}>Back</button>
       {/if}
+      {#if importPhase.again}<button type="button" class="btn btn-ghost" onclick={importPhase.again.run}>{importPhase.again.label}</button>{/if}
       <button type="button" class="btn btn-primary" onclick={close}>Done</button>
     </div>
   {:else if activePath === null}
@@ -997,6 +1016,12 @@
             </span>
           </div>
           {#if iiifPreview.leftOut}<p class="collection-note">{leftOutNote(iiifPreview.leftOut)}</p>{/if}
+          {#if allHere}
+            <p class="collection-note">{iiifPreview.canvases === 1 ? "This item is" : `These ${iiifPreview.canvases} items are`} already here.</p>
+          {:else if someHere}
+            <p class="collection-note">{iiifPreview.repeats} of these {iiifPreview.canvases} items {iiifPreview.repeats === 1 ? "is" : "are"} already here.</p>
+            <label class="grouping-option"><input type="checkbox" bind:checked={repeat} /> Add {iiifPreview.repeats === 1 ? "that one" : `those ${iiifPreview.repeats}`} again too</label>
+          {/if}
         {:else if iiifStatus === "invalid" && iiifMessage}
           <div class="iiif-status invalid" role="alert">{iiifMessage}</div>
         {/if}
@@ -1042,7 +1067,7 @@
         </ul>
         <div class="actions">
           <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-          <button type="button" class="btn btn-primary" disabled={checkedRowCount === 0 || !oncreatefromcollection} onclick={submitCollection}>Create {checkedRowCount} exhibit{checkedRowCount === 1 ? "" : "s"}</button>
+          <button type="button" class="btn btn-primary" disabled={checkedRowCount === 0 || !oncreatefromcollection} onclick={() => void submitCollection(selectedRefs(iiifCollection!.rows))}>Create {checkedRowCount} exhibit{checkedRowCount === 1 ? "" : "s"}</button>
         </div>
       {:else}
         {#if iiifTitleApplies && iiifStatus === "valid"}
@@ -1056,7 +1081,7 @@
         {/if}
         <div class="actions">
           <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-          <button type="button" class="btn btn-primary" disabled={!iiifPathValid(iiifStatus, iiifTitleApplies, title)} onclick={submitIiif}>{createActionLabel(scope)}</button>
+          <button type="button" class="btn btn-primary" disabled={!iiifPathValid(iiifStatus, iiifTitleApplies, title)} onclick={submitIiif}>{allHere ? "Add again" : createActionLabel(scope)}</button>
         </div>
       {/if}
     {:else if activePath === "link"}

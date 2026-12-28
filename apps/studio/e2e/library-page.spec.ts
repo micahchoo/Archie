@@ -161,3 +161,64 @@ test("a link that is not a picture makes nothing; one that is says so, and leads
   await page.getByRole("button", { name: "Open it" }).click();
   await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue("The pier");
 });
+
+/** A IIIF server: `/set` is a collection of four volumes, `/v<n>` a volume of two pages, or three. `cut` says which volumes do not answer. */
+async function iiif(page: Page, cut: (volume: number) => boolean = () => false): Promise<void> {
+  const at = "https://iiif.test", label = (text: string) => ({ none: [text] });
+  await page.route(`${at}/**`, (route) => {
+    const n = Number(/\/v(\d)$/.exec(route.request().url())?.[1] ?? -1);
+    if (n >= 0 && cut(n)) return route.abort();
+    const json = n < 0
+      ? { id: `${at}/set`, type: "Collection", label: label("Set"), items: [1, 2, 3, 4].map((v) => ({ id: `${at}/v${v}`, type: "Manifest", label: label(`Volume ${v}`) })) }
+      : { id: `${at}/v${n}`, type: "Manifest", label: label(`Volume ${n}`), items: Array.from({ length: n === 4 ? 3 : 2 }, (_, p) => ({ id: `${at}/v${n}/${p}`, type: "Canvas", label: label(`page ${p + 1}`), width: 40, height: 30,
+          items: [{ type: "AnnotationPage", items: [{ type: "Annotation", motivation: "painting", body: { type: "Image", id: `${at}/shared-${p}.jpg` } }] }] })) };
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json });
+  });
+}
+
+test("exhibits that a cut network kept back can be asked for again, and one Undo takes both tries away", async ({ page }) => {
+  let down = true;
+  await iiif(page, (volume) => down && volume > 2);
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("From a IIIF link", { exact: true }).click();
+  await page.getByLabel("IIIF link").fill("https://iiif.test/set");
+  await page.getByRole("button", { name: "Create 4 exhibits" }).click();
+  const dialog = page.getByRole("dialog"), volumes = page.locator("main > ul .card").filter({ hasText: "Volume" });
+  await expect(dialog.getByRole("listitem")).toHaveText([/^2 exhibits \(“Volume 3” and “Volume 4”\) — /]);
+  await expect(volumes).toHaveCount(2);
+  down = false;
+  await dialog.getByRole("button", { name: "Try the 2 again" }).click();
+  await expect(dialog.getByText("Created 4 exhibits.")).toBeVisible();
+  await expect(volumes).toHaveCount(4);
+  await dialog.getByRole("button", { name: "Undo import" }).click();
+  await expect(volumes).toHaveCount(0);
+});
+
+test("a manifest that is added a second time says what is here already, and adds it again only when asked", async ({ page }) => {
+  await iiif(page);
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("Start empty", { exact: true }).click();
+  await page.locator("#createTitle").fill("Pages");
+  await page.getByRole("button", { name: "Create exhibit", exact: true }).click();
+  const dialog = page.getByRole("dialog"), items = page.locator("main [data-plate-id]");
+  const paste = async (volume: number) => {
+    await page.getByRole("button", { name: "Add media" }).first().click();
+    await page.getByText("From a IIIF link", { exact: true }).click();
+    await page.getByLabel("IIIF link").fill(`https://iiif.test/v${volume}`);
+    await expect(dialog.getByText("Found it.")).toBeVisible();
+  };
+  await paste(1);
+  await expect(dialog.getByText(/already here/)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Add to exhibit" }).click();
+  await expect(items).toHaveCount(2);
+  await paste(4); // two of its three pages are the same pictures
+  await expect(dialog.getByText("2 of these 3 items are already here.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Add to exhibit" }).click();
+  await expect(items).toHaveCount(3);
+  await paste(1);
+  await expect(dialog.getByText("These 2 items are already here.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Add again" }).click();
+  await expect(items).toHaveCount(5);
+});

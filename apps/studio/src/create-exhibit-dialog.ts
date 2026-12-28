@@ -10,6 +10,7 @@
 // `fetchJsonCapped`, shared with the real import, but this never creates anything: a read-only check
 // the user can back out of for free.
 import { leftOutNote, manifestToExhibit, ManifestImportError, type LeftOut, type ManifestPlan } from "./iiif-import.js";
+import { someNames } from "./file-names.js";
 import { fetchJsonCapped, IiifTooLargeError, type CollectionPreview, type CollectionImportOutcome, type FolderImportOutcome } from "./ingest-flows.js";
 import { urlSegment, type DiscoveredManifest, type TraverseSkip, type SkipReason } from "./collection-import.js";
 import type { PickedFile } from "./folder-import.js";
@@ -402,9 +403,23 @@ export interface ImportSummary {
 const exhibitsWord = (n: number): string => `exhibit${n === 1 ? "" : "s"}`;
 
 /** One failure line: prefer the manifest's own label, fall back to its URL, then the one-line reason. */
-function failureLine(s: { id: string; label?: string; reason: string }): string {
-  const name = s.label && s.label.trim() !== "" ? s.label : s.id;
-  return `${name} — ${s.reason}`;
+/** One line for each reason: a network that is cut gives a hundred times the same one. */
+function failureLines(skipped: CollectionImportOutcome["skipped"]): string[] {
+  const byReason = new Map<string, string[]>();
+  for (const s of skipped) byReason.set(s.reason, [...(byReason.get(s.reason) ?? []), s.label?.trim() ? s.label : s.id]);
+  return [...byReason].map(([reason, names]) => names.length === 1 ? `${names[0]} — ${reason}` : `${names.length} exhibits (${someNames(names)}) — ${reason}`);
+}
+
+/** What an import of `refs` did not bring: what failed, and what it had not come to. It goes through them in order. */
+export function leftOver(refs: readonly DiscoveredManifest[], o: Pick<CollectionImportOutcome, "createdSlugs" | "skipped">): DiscoveredManifest[] {
+  const failed = new Set(o.skipped.map((s) => s.id)), reached = o.createdSlugs.length + o.skipped.length;
+  return refs.filter((r, i) => i >= reached || failed.has(r.id));
+}
+
+/** The pages of a manifest that the exhibit does not have yet. An item from a manifest is its picture's address. */
+export function newTo(here: readonly { source: string }[], plan: ManifestPlan): ManifestPlan {
+  const sources = new Set(here.map((o) => o.source));
+  return { ...plan, objects: plan.objects.filter((o) => !sources.has(o.source)) };
 }
 
 function summarizeLeftOut(incomplete: CollectionImportOutcome["incomplete"]): ImportSummary["leftOut"] {
@@ -448,7 +463,7 @@ export function summarizeFolderImport(o: FolderImportOutcome, total: number): Im
  *  selected (the outcome doesn't carry it — cancel abandons un-fetched slots without recording them). */
 export function summarizeImport(outcome: CollectionImportOutcome, total: number): ImportSummary {
   const created = outcome.createdSlugs.length;
-  const allFailures = outcome.skipped.map(failureLine);
+  const allFailures = failureLines(outcome.skipped);
   const failures = allFailures.slice(0, IMPORT_FAILURE_LIST_CAP);
   const overflow = allFailures.length - failures.length;
   const leftOut = summarizeLeftOut(outcome.incomplete);

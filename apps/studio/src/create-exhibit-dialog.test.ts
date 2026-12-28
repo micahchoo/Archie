@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  summarizeFolderImport, surfaceTitle, createActionLabel, offersStartEmpty, offersMap, offersLink, pickedFromFiles,
+  leftOver, newTo, summarizeFolderImport, surfaceTitle, createActionLabel, offersStartEmpty, offersMap, offersLink, pickedFromFiles,
   emptyPathValid, folderPathValid, iiifPathValid, looksLikeUrl, previewManifest,
   folderTitleFieldApplies, iiifTitleFieldApplies, prefillTitle, linkPathValid,
   routeCollectionPreview, buildPickerRows, checkedCount, selectedRefs, setAllChecked,
@@ -447,12 +447,12 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
     expect(summarizeImport(outcome({ skipped, fatal: "quota" }), 1).title).toBe("Import stopped");
   });
 
-  it("truncates the failure list past the cap and reports the overflow count (…and N more)", () => {
-    const skipped = Array.from({ length: 14 }, (_, i) => ({ id: `https://x/m${i}`, reason: "boom" }));
-    const s = summarizeImport(outcome({ createdSlugs: ["a"], skipped }), 15);
-    expect(s.failures).toHaveLength(IMPORT_FAILURE_LIST_CAP); // exactly 10 named
-    expect(s.overflow).toBe(4); // 14 - 10 elided into "…and 4 more"
-    expect(s.headline).toContain("14 couldn't be imported");
+  it("says a reason once, with the number and three names, however many exhibits it stopped", () => {
+    const skipped = Array.from({ length: 104 }, (_, i) => ({ id: `https://x/m${i}`, label: `Box ${i}`, reason: "Couldn't open that link." }));
+    const s = summarizeImport(outcome({ createdSlugs: ["a"], skipped }), 105);
+    expect(s.failures).toEqual(["104 exhibits (“Box 0”, “Box 1”, “Box 2” and 101 more) — Couldn't open that link."]);
+    expect(s.overflow).toBe(0);
+    expect(s.headline).toContain("104 couldn't be imported");
   });
 
   it("cancelled reads 'Imported X of N before you stopped it' and keeps the committed prefix", () => {
@@ -552,4 +552,20 @@ describe("summarizeFolderImport", () => {
     expect(done({ troubles: ["one", "two"] })).toMatchObject({ tone: "partial", failures: ["one", "two"] });
     expect(done({ createdSlugs: [], files: 0, fatal: "disk full" }).headline).toBe("Couldn't save to this device, so the import stopped. Nothing was added.");
   });
+});
+
+describe("leftOver — what another try is for", () => {
+  const refs = ["a", "b", "c", "d"].map((id) => dm(id));
+  const ids = (o: Parameters<typeof leftOver>[1]) => leftOver(refs, o).map((r) => r.id);
+  it("is what failed, and what the import had not come to", () => {
+    expect(ids({ createdSlugs: ["1", "2"], skipped: [{ id: "b", reason: "x" }, { id: "d", reason: "x" }] })).toEqual(["b", "d"]);
+    expect(ids({ createdSlugs: ["1"], skipped: [{ id: "a", reason: "x" }] })).toEqual(["a", "c", "d"]); // stopped after two
+    expect(ids({ createdSlugs: ["1", "2", "3", "4"], skipped: [] })).toEqual([]);
+  });
+});
+
+it("newTo keeps only the pages that the exhibit does not have", () => {
+  const two: ManifestPlan = { title: "T", objects: [{ source: "https://x/1", label: "1" }, { source: "https://x/2", label: "2" }] };
+  expect(newTo([{ source: "https://x/1" }], two).objects.map((o) => o.label)).toEqual(["2"]);
+  expect(newTo([], two).objects).toHaveLength(2);
 });
