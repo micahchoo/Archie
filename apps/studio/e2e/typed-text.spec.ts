@@ -58,7 +58,7 @@ async function setUp(page: Page): Promise<{ slug: string; item: string }> {
   await openNote(page);
   await addSection(page);
   await page.getByRole("button", { name: /NEW READING/i }).click();
-  await page.getByRole("textbox", { name: "New reading name" }).fill("Colour");
+  await page.getByRole("textbox", { name: "New reading" }).fill("Colour");
   await page.getByRole("dialog").getByRole("button", { name: /Add/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await page.getByRole("tab", { name: /Metadata/ }).click();
@@ -77,7 +77,7 @@ const fields: Record<string, (page: Page) => Promise<Locator>> = {
   "name of a metadata field": renameMetadataField,
   "reading text": async (page) => { // last: its dialog stays open over a move
     await page.getByRole("button", { name: /Manage readings/i }).click();
-    return page.getByRole("textbox", { name: /Wall text for/ });
+    return page.getByRole("textbox", { name: "Wall text" });
   },
 };
 

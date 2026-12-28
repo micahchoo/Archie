@@ -1,6 +1,8 @@
 // Studio note commands: each mutation is an undo action; body edits coalesce during a
 // short typing burst and batch() groups synchronous imports/drags. Session replacement
-// and startWith() reset history. Callers never manage marks or projection reconciliation.
+// and startWith() reset history. A note whose reading the exhibit no longer has is a general note:
+// it reads as one here, and the next write saves it as one, because publishing leaves out a note that
+// names a reading which is not in the list. Callers never manage marks or projection reconciliation.
 
 import {
   AnnotationUndoManager,
@@ -11,6 +13,8 @@ import {
   type NewNote,
   type NoteEdit,
   type LogicalId,
+  type Reading,
+  recordsToWorking,
 } from "@render/core";
 import { matches, typingInField } from "./shortcuts.js";
 
@@ -26,6 +30,11 @@ export interface UndoWire {
   startWith(notes: readonly NewNote[]): void;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  /** Move the notes of one reading to another; `null` is general notes. With `only`, no other note moves.
+   *  Returns the notes that moved. This is part of a change to the readings, which brings its own Undo,
+   *  so note history does not hold it: undo there would name a reading that is gone. A note with two
+   *  competing versions stays until the conflict is settled. */
+  moveReading(from: string | null, to: string | null, only?: readonly LogicalId[]): LogicalId[];
   createNote(input: NewNote): LogicalId;
   editNote(logicalId: LogicalId, changes: NoteEdit): void;
   deleteNote(logicalId: LogicalId): void;
@@ -47,7 +56,25 @@ export interface UndoWire {
   get entries(): AnnotationLog;
 }
 
-export function createUndoWire(getSession: () => AnnotationSession, notify: () => void): UndoWire {
+export function createUndoWire(getSession: () => AnnotationSession, notify: () => void, readings?: () => readonly Reading[]): UndoWire {
+  const isGone = (reading: string | undefined): boolean =>
+    reading !== undefined && readings !== undefined && !readings().some((r) => r.id === reading);
+  let shown: { from: AnnotationRecord[]; under: readonly Reading[] | undefined; notes: AnnotationRecord[] } | null = null;
+  /** The manager's notes, each in a reading that exists. The same array comes back until one side changes. */
+  function notes(): AnnotationRecord[] {
+    const from = manager().notes();
+    const under = readings?.();
+    if (shown?.from !== from || shown.under !== under) {
+      const strip = (r: AnnotationRecord): AnnotationRecord => { const { reading: _gone, ...rest } = r; return rest; };
+      shown = { from, under, notes: from.some((r) => isGone(r.reading)) ? from.map((r) => (isGone(r.reading) ? strip(r) : r)) : from };
+    }
+    return shown.notes;
+  }
+  /** After a write: a note must not be saved in a reading that is gone. */
+  function settle(mgr: AnnotationUndoManager, id: LogicalId): void {
+    const heads = getSession().conflictHeads(id);
+    if (heads.length === 1 && isGone(heads[0]!.reading)) mgr.editNote(id, { reading: null });
+  }
   let current: AnnotationSession | null = null;
   let currentMgr: AnnotationUndoManager;
   let depth = 0;
@@ -74,7 +101,7 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     if (depth === 0) notify();
     return result;
   }
-  const resolve = (id: LogicalId, choice: ResolveChoice = {}) => perform(m => m.resolveNote(id, choice));
+  const resolve = (id: LogicalId, choice: ResolveChoice = {}) => perform(m => { m.resolveNote(id, choice); settle(m, id); });
   return {
     batch<T>(action: () => T): T {
       const mgr = manager();
@@ -94,10 +121,24 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
       current = null; // the next read makes a manager whose history starts here
       notify();
     },
+    moveReading(from, to, only) {
+      const session = getSession();
+      const mgr = manager();
+      typing = null;
+      mgr.mark(`readings:${++sequence}`);
+      const among = only && new Set(only);
+      const ids = session.notes()
+        .filter((r) => (r.reading ?? null) === from && (!among || among.has(r.logicalId)) && session.conflictHeads(r.logicalId).length === 1)
+        .map((r) => r.logicalId);
+      for (const id of ids) session.editNote(id, { reading: to });
+      mgr.resyncLog();
+      notify();
+      return ids;
+    },
     get canUndo() { return manager().canUndo; },
     get canRedo() { return manager().canRedo; },
-    createNote: input => perform(m => m.createNote(input)),
-    editNote: (id, changes) => perform(m => m.editNote(id, changes),
+    createNote: input => perform(m => { const id = m.createNote(input); settle(m, id); return id; }),
+    editNote: (id, changes) => perform(m => { m.editNote(id, changes); settle(m, id); },
       Object.keys(changes).length === 1 && changes.body !== undefined ? id : undefined),
     deleteNote: id => perform(m => m.deleteNote(id)),
     resolve,
@@ -112,8 +153,8 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     },
     undo() { typing = null; manager().undo(); notify(); },
     redo() { typing = null; manager().redo(); notify(); },
-    notes: () => manager().notes(),
-    workingAnnotations: () => manager().workingAnnotations(),
+    notes,
+    workingAnnotations: () => recordsToWorking(notes()),
     conflicts: () => getSession().conflicts(),
     conflictHeads: id => getSession().conflictHeads(id),
     get entries() { return getSession().entries; },

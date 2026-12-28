@@ -9,9 +9,9 @@
 // NOT here (still App-owned): the DOM-bound bits — notesListEl + its marker-follow $effect
 // (scrollIntoView touches the DOM, and bind:this must reference a component-scope variable) and
 // mergeReviewOpen (a modal flag, not a derivation). The pure helpers App still calls directly
-// (oneTarget / selHasSelector / BASE_MARKER) are exported at module level beside the factory.
+// (oneTarget / selHasSelector) are exported at module level beside the factory.
 import {
-  stripMarkdown, readingMarkerStyle, emphasisOf, withZoomBand, readingIdOf, zoomBand,
+  stripMarkdown, BASE_MARKER, readingMarkerStyle, emphasisOf, withZoomBand, readingIdOf, zoomBand,
   isWholeObjectFor, wholeObjectFlagOf, selectorOf, selectorBBox,
   type AnnotationSession, type AnnotationRecord, type W3CAnnotation, type Reading, type Box,
   // Structurally identical to @render/mount's MarkerStyle (core declares the compatibility); the
@@ -70,10 +70,6 @@ export const oneTarget = <T,>(t: T | T[]): T => (Array.isArray(t) ? (t[0] as T) 
 // marginaliaItems + App's setNoteScope).
 export const selHasSelector = (r: AnnotationRecord | undefined): boolean =>
   !!r && typeof r.target !== "string" && r.target.selector != null;
-
-// Live marker styling (Archie-1489) — forest green: the base (reading-less) note default. The studio
-// notes list renders the same swatch (App template), so it lives here with the styling chain.
-export const BASE_MARKER = "#3A8C5D";
 
 /** Overlap of two boxes as IoU ∈ [0,1] — the co-located-note predicate (≥ 0.5 = a stack). Pure. */
 export const bboxIoU = (a: Box, b: Box): number => {
