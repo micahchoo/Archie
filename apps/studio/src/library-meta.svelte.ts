@@ -39,10 +39,19 @@ export type LibraryDirt =
   | { kind: "exhibit-assets"; slug: string } // object added / exhibit created — also rerun byte passes
   | { kind: "exhibit-removed"; slug: string }; // exhibit deleted — prune its `{slug}/` directory
 
-export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?: () => void; onDirty?: (d: LibraryDirt) => void } = {}) {
+const NOTES_STAMP_MS = 60_000;
+
+export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist?: () => void; onDirty?: (d: LibraryDirt) => void } = {}) {
   const s = $state<{ meta: LibraryMeta }>({ meta: initial });
   let lastStored = $state.raw(s.meta); // unsaved = `s.meta` is not this one; every change makes a new object
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** For "Recently changed" in the library. */
+  function stampChanged(slug: string): void { s.meta = patchExhibitIn(s.meta, slug, { changedAt: new Date().toISOString() }); }
+  // Every edit of an exhibit says so here before it is stored, so this is the one place that dates them.
+  const opts = { ...hooks, onDirty(d: LibraryDirt) {
+    if (d.kind === "exhibit" || d.kind === "exhibit-assets") stampChanged(d.slug);
+    hooks.onDirty?.(d);
+  } };
   // Routed through the save queue (worklist 0.1): writes to library.json serialize, and a failure
   // lands in saveStatus instead of vanishing into the `void persist()` sites below.
   async function persist(): Promise<boolean> {
@@ -86,6 +95,16 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
     },
     /** The same for the objects of one exhibit, by object id. */
     patchObjects(slug: string, patches: ReadonlyMap<string, ObjectMetaPatch>) { s.meta = patchObjectsIn(s.meta, slug, patches); opts.onDirty?.({ kind: "exhibit", slug }); schedulePersist(); },
+
+    /** Its notes changed. They have a store of their own, so the whole library.json is written for the date alone:
+     *  only when the order changes by it, or after a minute. */
+    notesChanged(slug: string) {
+      const at = s.meta.exhibits.find((e) => e.slug === slug)?.changedAt ?? "";
+      const newest = s.meta.exhibits.every((e) => (e.changedAt ?? "") <= at);
+      if (newest && Date.now() - Date.parse(at) < NOTES_STAMP_MS) return;
+      stampChanged(slug);
+      schedulePersist();
+    },
 
     // Awaitable — for the sites that `await persistLibrary()` before navigating. The adding ones throw
     // NotStoredError when the write failed. Added media stays on screen: it may carry notes by then, and the
@@ -151,7 +170,7 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
     },
     /** Drop N objects from one exhibit in ONE meta mutation + ONE persist. The caller reports each
      *  removal's asset for orphan cleanup (App.removeItems → bnd.markObjectRemoved) BEFORE calling this, so no onDirty here (that channel is the App's). */
-    async removeObjects(slug: string, ids: ReadonlySet<string> | readonly string[]) { s.meta = removeObjectsIn(s.meta, slug, ids); await persist(); },
+    async removeObjects(slug: string, ids: ReadonlySet<string> | readonly string[]) { s.meta = removeObjectsIn(s.meta, slug, ids); stampChanged(slug); await persist(); },
 
     /** Show the library that the store holds, or that the caller stores next. Not an edit: it is not parked. */
     setMeta(next: LibraryMeta) { s.meta = next; lastStored = s.meta; },

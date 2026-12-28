@@ -1,7 +1,7 @@
 // Phase 3.2 — Library-Gallery data shaping (flatten / cover / filter). matchesTitle itself is render-core's
 // (already tested); here we pin the shaping + that filtering routes through it (case/diacritic-insensitive).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { flattenLibraryImages, coverOf, filterExhibits, filterImages, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
+import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, whyFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
 import { matchesTitle } from "@render/core";
 import type { ExhibitMeta } from "./store.js";
 
@@ -115,6 +115,24 @@ describe("filterExhibits — matches DESCRIPTION as well as title (provenance tr
   });
   it("a query matching neither title nor description excludes the exhibit", () => {
     expect(filterExhibits(trailed(), "no-such-term").map((e) => e.slug)).toEqual([]);
+  });
+});
+
+describe("a search finds an exhibit by its details and by its media", () => {
+  const shelf = (): ExhibitMeta[] => [
+    ...lib(),
+    { id: "e4", slug: "cliffs", title: "Cliff Paths", objects: [] },
+    { id: "e5", slug: "letters", title: "Letters", metadata: [{ property: "dcterms:creator", value: "Ada Clifford" }], objects: [] },
+  ];
+  const search = (q: string) => {
+    const hits = countByExhibit(filterImages(flattenLibraryImages(shelf()), q));
+    return filterExhibits(shelf(), q, hits).map((e) => [e.slug, whyFound(e, q, hits)]);
+  };
+  it("its own words come first, then the exhibits that only hold a match, and each says why it is there", () => {
+    expect(search("cliff")).toEqual([["cliffs", null], ["letters", "found in its details"], ["coast", "1 found"]]);
+  });
+  it("without a query nothing is explained", () => {
+    expect(search("").every(([, why]) => why === null)).toBe(true);
   });
 });
 

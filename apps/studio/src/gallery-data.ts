@@ -85,17 +85,34 @@ export function coverOf(exhibit: ExhibitMeta): Cover | null {
   return { slug: exhibit.slug, objectId: pick.id, source: pick.source, ...(pick.mediaType ? { mediaType: pick.mediaType } : {}), ...mapTiles(pick) };
 }
 
-/** Filter exhibits by title OR description for the cards view (case-insensitive, diacritic-folded — the
- *  same matchesTitle primitive, applied to both fields, so there's ONE matcher not two idioms). Matching
- *  the description is load-bearing: PLAN §8 stamps each imported exhibit's provenance trail ("From: {root}
- *  › {sub-collection}") into its `summary`, and the "search Documents → select all" flatten-mitigation
- *  workflow (§9) only works if that trail is reachable from this box. A missing description (`summary`
- *  undefined) folds to "" → never matches, never throws. Empty / whitespace query returns the input array
- *  unchanged (identity — no needless re-render). */
-export function filterExhibits(exhibits: ReadonlyArray<ExhibitMeta>, query: string): ReadonlyArray<ExhibitMeta> {
+/** An exhibit's own words have the query: its title, its description or its details (creator, place, date…). A
+ *  collection import writes where an exhibit came from into its description, so that is found here too. */
+const inOwnWords = (e: ExhibitMeta, q: string): boolean =>
+  matchesTitle(e.title, q) || matchesTitle(e.summary ?? "", q) || !!e.metadata?.some((m) => matchesTitle(m.value, q));
+
+/** The exhibits that a search finds, each group in the order it came in: first by their own words, then by the
+ *  titles of their media. `mediaHits` has the number of those for each slug (countByExhibit). An empty or
+ *  whitespace query returns the input array itself. */
+export function filterExhibits(exhibits: ReadonlyArray<ExhibitMeta>, query: string, mediaHits?: ReadonlyMap<string, number>): ReadonlyArray<ExhibitMeta> {
   const q = query.trim();
   if (!q) return exhibits;
-  return exhibits.filter((e) => matchesTitle(e.title, q) || matchesTitle(e.summary ?? "", q));
+  const own = exhibits.filter((e) => inOwnWords(e, q));
+  if (!mediaHits) return own;
+  const found = new Set(own);
+  return [...own, ...exhibits.filter((e) => !found.has(e) && mediaHits.has(e.slug))];
+}
+
+/** Why a search shows this exhibit, when its title does not say it. */
+export function whyFound(e: ExhibitMeta, query: string, mediaHits: ReadonlyMap<string, number>): string | null {
+  const q = query.trim();
+  if (!q || matchesTitle(e.title, q)) return null;
+  return inOwnWords(e, q) ? "found in its details" : `${mediaHits.get(e.slug) ?? 0} found`;
+}
+
+export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string, number> {
+  const n = new Map<string, number>();
+  for (const im of images) n.set(im.exhibitSlug, (n.get(im.exhibitSlug) ?? 0) + 1);
+  return n;
 }
 
 /** Filter wall tiles by object title (same primitive as the cards + the overview toolbar — ONE definition,

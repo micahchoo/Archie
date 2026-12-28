@@ -117,6 +117,9 @@ export interface WorkingExhibitMeta extends RightsFields {
   sections?: Section[];
   /** The exhibit's curated Readings (interpretive passes; ADR-0007). */
   readings?: Reading[];
+  /** When the author last changed this exhibit or its notes (ISO), for Studio's "Recently changed" sort. Absent on
+   *  one that has not been changed since Archie began to keep it. */
+  changedAt?: string;
   /** Bundled defaults only — forking ("Keep a copy") strips it, so PRESENCE marks an EXAMPLE. */
   seedVersion?: number;
 }
@@ -159,6 +162,7 @@ const _workingExhibitCarry = {
   layout: "carry", mode: "carry", objects: "carry", sections: "carry", readings: "carry",
   rights: "carry", requiredStatement: "carry", metadata: "carry",
   seedVersion: { drop: "template marker (Playground example); not a Library field — see includeTemplates filter" },
+  changedAt: { drop: "when the author last worked on it is not for readers" },
 } satisfies Record<keyof WorkingExhibitMeta, CarryDisposition>;
 const _workingObjectCarry = {
   id: "carry", source: "carry", label: "carry", summary: "carry", width: "carry", height: "carry",
