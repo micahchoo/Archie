@@ -19,13 +19,14 @@ export function safeKeys(prefix: string): string[] {
   }
 }
 
-/** Write a key; a no-op on any access failure. None of the current call sites need to know whether the
- *  write landed — every one is "best effort, resets to default next load" persistence. */
-export function safeSet(key: string, value: string): void {
+/** Write a key; false on any access failure (private mode, quota denied). Most call sites ignore that: theirs is
+ *  "best effort, resets to default next load" persistence. Parked notes do not. */
+export function safeSet(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
-    /* private mode / quota denied — resets next load, harmless */
+    return false;
   }
 }
 

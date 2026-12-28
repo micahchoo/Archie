@@ -87,7 +87,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
         deps.markExhibitDirty(currentSlug);
       });
       running -= 1;
-      if (!ok) return;
+      if (!ok) { if (mayPersist()) parkUnstored(); return; } // the page can go before the next try
     }
     s.dirty = unstored().length > 0; // an edit can come while its save runs
     deps.autosaveToFolder();
@@ -116,6 +116,11 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
    *  it reloads to take the role, because taking over means that they are wanted. */
   function parkUnstored(): void {
     if (annDir && openSlug) parkNotes(openSlug, unstored());
+  }
+
+  /** Neither store takes these notes: let the browser ask the author before the page goes. */
+  function askIfLost(e: Event): void {
+    if (annDir && openSlug && mayPersist() && !parkNotes(openSlug, unstored())) e.preventDefault();
   }
 
   function forgetCurrent() { cancelPendingSave(); annDir = null; openSlug = null; s.storeReady = false; }
@@ -185,6 +190,9 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       s.storeReady = nextDir !== null;
       s.dirty = unstored().length > 0;
       if (s.dirty) scheduleSave(req.slug);
+      // Here, because App's own listener must run before it: that one takes the text that is still in a field.
+      // To add the same function again does nothing.
+      globalThis.addEventListener?.("beforeunload", askIfLost);
     },
   };
 }

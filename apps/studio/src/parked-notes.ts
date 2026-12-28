@@ -21,9 +21,9 @@ const isRecord = (r: unknown): r is AnnotationRecord =>
   typeof (r as AnnotationRecord | null)?.rev === "string" && typeof (r as AnnotationRecord).logicalId === "string";
 const isLog = (v: unknown): v is AnnotationLog => Array.isArray(v) && v.every(isRecord);
 
-/** Park `records` for `slug`, synchronously, beside what is parked already. */
-export function parkNotes(slug: string, records: AnnotationLog): void {
-  for (const r of records) safeSet(prefixFor(slug) + r.rev, JSON.stringify(r));
+/** Park `records` for `slug`, synchronously, beside what is parked already. False: some could not be parked. */
+export function parkNotes(slug: string, records: AnnotationLog): boolean {
+  return records.map((r) => safeSet(prefixFor(slug) + r.rev, JSON.stringify(r))).every(Boolean);
 }
 
 /** Drop the parked revisions that `stored` holds. Without `stored`, drop all that is parked for `slug`. */
