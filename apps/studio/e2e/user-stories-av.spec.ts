@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
@@ -19,10 +19,11 @@ function seconds(value: string): number {
   return minutes * 60 + sec;
 }
 
-async function openAv(page: import('@playwright/test').Page, kind: 'audio' | 'video') {
+async function openAv(page: Page, kind: 'audio' | 'video', bytes?: Buffer) {
   const fixtureDir = outputFolder(kind);
   const wavPath = `${fixtureDir}/clip.wav`;
-  if (kind === 'audio') writeFileSync(wavPath, makeWav(32_000));
+  if (kind === 'audio') writeFileSync(wavPath, bytes ?? makeWav(32_000));
+  else if (bytes) writeFileSync(`${fixtureDir}/clip.mp4`, bytes);
   else copyFileSync(VIDEO_CLIP, `${fixtureDir}/clip.mp4`);
   await page.goto('/studio/');
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
@@ -50,7 +51,7 @@ test('STU-ANN-013B audio range note saves and reopens', async ({ page }) => {
   await expectNoteSaved(page, 'Audio range note');
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Audio range note');
-  await page.getByRole('button', { name: 'Audio range note' }).click();
+  await page.getByRole('button', { name: 'Audio range note', exact: true }).click();
   const values = await page.locator('fieldset.time input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
   const [start, end] = values.map(seconds);
   expect(start).toBeGreaterThanOrEqual(0);
@@ -64,7 +65,7 @@ test('STU-ANN-013B audio range note saves and reopens', async ({ page }) => {
 test('STU-ANN-013A/D audio seeks and plays, and takes a whole-recording note', async ({ page }) => {
   await openAv(page, 'audio');
   // Until the waveform is ready, a click on it seeks nothing.
-  await expect(page.getByText(/The waveform is the audio timeline/)).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({ timeout: 15000 });
   const wave = await page.locator('.wave').boundingBox();
   if (!wave) throw new Error('audio waveform has no geometry');
   await page.mouse.click(wave.x + wave.width * 0.5, wave.y + wave.height * 0.5);
@@ -90,9 +91,7 @@ test('STU-ANN-014A/B/C video plays, seeks on its timeline, and takes an interval
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
 
-  const track = page.getByRole('group', { name: /Notes timeline/ }).locator('.vt-track');
-  await expect(track.locator('.vt-playhead')).toBeAttached(); // the length is known, so a click can seek
-  const line = await track.boundingBox();
+  const line = await page.getByRole('group', { name: 'Notes timeline' }).boundingBox();
   if (!line) throw new Error('video timeline has no geometry');
   // Not the middle: a click lands on a whole pixel, and half of this 2 s clip rounds down to 0:00.
   await page.mouse.click(line.x + line.width * .75, line.y + line.height * .5);
@@ -126,4 +125,76 @@ test('STU-ANN-014A/B/C video plays, seeks on its timeline, and takes an interval
   expect(boxValues?.[1]).toBeGreaterThanOrEqual(0);
   expect((boxValues?.[0] ?? 0) + (boxValues?.[2] ?? 0)).toBeLessThanOrEqual(100);
   expect((boxValues?.[1] ?? 0) + (boxValues?.[3] ?? 0)).toBeLessThanOrEqual(100);
+});
+
+const addCaptions = (page: Page, vtt: string) =>
+  page.getByLabel(/Add captions/).setInputFiles({ name: 'talk.vtt', mimeType: 'text/vtt', buffer: Buffer.from(vtt) });
+const OVERLAPPING = `WEBVTT
+
+00:00.000 --> 00:00.040
+Cough
+
+00:00.050 --> 00:01.500
+First voice
+
+00:00.500 --> 00:02.000
+Second voice
+
+00:01.500 --> 00:02.000
+First voice again
+`;
+
+for (const kind of ['audio', 'video'] as const) {
+  test(`notes on ${kind} that overlap have a bar each, on a scale, and the selected one is marked`, async ({ page }) => {
+    await openAv(page, kind);
+    await expect(page.locator('.clock')).toHaveText('0:00');
+    await expect(page.locator('.transport')).toContainText(kind === 'audio' ? '0:00 / 0:04' : '0:00 / 0:02');
+    await addCaptions(page, OVERLAPPING);
+    const bars = page.getByRole('group', { name: 'Notes timeline' }).getByRole('button');
+    await expect(bars).toHaveCount(4);
+    const boxes = await bars.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
+    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+      expect(a.r <= b.l + 1 || b.r <= a.l + 1 || a.b <= b.t || b.b <= a.t, `bars overlap: ${JSON.stringify([a, b])}`).toBe(true);
+    }
+    await expect(page.locator('.scale')).toContainText('0:01');
+
+    // The bar in the second row: in one row, the bar above it would take this click.
+    await bars.nth(2).click();
+    await expect(page.getByRole('button', { name: /^Second voice, 0:00 to 0:02/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue('Second voice');
+  });
+
+  test(`a damaged ${kind} file says that it did not load, and offers no timed note`, async ({ page }) => {
+    await openAv(page, kind, Buffer.from('not a recording'));
+    const message = page.locator('main').getByRole('alert');
+    await expect(message).toContainText('This recording did not load.');
+    await expect(message).toContainText('damaged');
+    await expect(page.locator('main')).not.toContainText('[');
+    for (const name of [/^Play$/, /^Mark start$/, /^Add note/]) await expect(page.getByRole('button', { name })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Whole recording/ })).toBeEnabled();
+  });
+}
+
+test('a box on a video is measured against the picture, not the space beside it', async ({ page }) => {
+  await openAv(page, 'video'); // the clip is 320 × 240
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
+  await expect.poll(async () => { const b = (await page.locator('.frame-overlay').boundingBox())!; return b.width / b.height; }).toBeCloseTo(320 / 240, 1);
+});
+
+test('the moment of a section shows on the recording as soon as it is set', async ({ page }) => {
+  await openAv(page, 'audio');
+  await page.getByRole('button', { name: /Narrative Not started/ }).click();
+  await page.getByRole('button', { name: /Add a section/ }).click();
+  await page.getByRole('button', { name: 'Set moment' }).click();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
+  const wave = (await page.locator('.wave').boundingBox())!;
+  await page.mouse.move(wave.x + wave.width * 0.25, wave.y + wave.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(wave.x + wave.width * 0.75, wave.y + wave.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const band = page.locator('.stretch.section');
+  await expect(band).toContainText('Section 1');
+  const shown = (await band.boundingBox())!;
+  expect(shown.x).toBeCloseTo(wave.x + wave.width * 0.25, -1);
+  expect(shown.width).toBeCloseTo(wave.width * 0.5, -1);
 });

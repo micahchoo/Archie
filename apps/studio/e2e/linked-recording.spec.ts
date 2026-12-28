@@ -34,7 +34,7 @@ async function openLinked(page: Page, body: () => Buffer): Promise<void> {
   await page.getByRole("button", { name: /^1 talk$/ }).click();
   await waveformShown(page);
 }
-const waveformShown = (page: Page) => expect(page.getByText(/The waveform is the audio timeline/)).toBeVisible({ timeout: 15_000 });
+const waveformShown = (page: Page) => expect(page.getByRole("button", { name: "Play" })).toBeEnabled({ timeout: 15_000 });
 const decodes = (page: Page) => page.evaluate(() => (window as any).decodes as number);
 /** The lengths, in seconds, of the waveforms that the exhibits keep. `pre-migration` holds an older copy. */
 const keptLengths = (page: Page) => page.evaluate(async () => {
@@ -102,4 +102,19 @@ test("a linked recording whose waveform cannot be kept still opens, plays and ta
   await page.getByRole("button", { name: "Play" }).click();
   await expect(page.locator(".clock")).toHaveText(/0:0[1-4]/);
   expect(pageErrors).toEqual([]);
+});
+
+test("a link that fails says so, and Try again opens the recording once the file is back", async ({ page }) => {
+  const file = makeWav(4 * SECOND);
+  await openLinked(page, () => file);
+  await page.route(LINK, (route) => route.fulfill({ status: 404, body: "gone" }));
+  await page.reload();
+  const message = page.locator("main").getByRole("alert");
+  await expect(message).toContainText("It comes from a link.");
+  await expect(page.getByRole("button", { name: "Play" })).toBeDisabled();
+  await page.unroute(LINK);
+  await page.route(LINK, (route) => route.fulfill({ status: 200, contentType: "audio/wav", headers: { "Access-Control-Allow-Origin": "*" }, body: file }));
+  await page.getByRole("button", { name: "Try again" }).press("Space"); // Space plays a recording, but there is none yet
+  await waveformShown(page);
+  await expect(message).toHaveCount(0);
 });
