@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface canvas
  * @composes ExhibitHeader, Menu, with App's Undo line and the example's banner as snippets
@@ -139,7 +141,7 @@
     else if (matches(e, "⌘A")) { e.preventDefault(); picked = { selection: new Set(free), anchor: null }; }
     else if (matches(e, "⌫") && chosen.length > 0) { e.preventDefault(); remove(); }
   }
-  const glyphOf = (o: ObjectMeta) => (o.mediaType === "video" ? "▶" : o.mediaType === "sound" ? "♪" : "▣");
+  const glyphOf = (o: ObjectMeta) => (o.mediaType === "video" ? icon.play : o.mediaType === "sound" ? icon.music : icon.picture);
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -164,10 +166,10 @@
       <div class="tools">
         <div class="search-field">
           <label>
-            <span class="glass" aria-hidden="true">⌕</span>
+            <span class="glass" aria-hidden="true"><Icon of={icon.search} /></span>
             <input type="search" placeholder="Search notes and tags" aria-label="Search notes and tags" autocomplete="off" data-notes-rest={listed.length > 0 || undefined} bind:value={look.search} oninput={fromTop} />
           </label>
-          {#if look.search}<button type="button" class="clear" onclick={() => { look.search = ""; fromTop(); }} aria-label="Clear search" title="Clear search">✕</button>{/if}
+          {#if look.search}<button type="button" class="clear" onclick={() => { look.search = ""; fromTop(); }} aria-label="Clear search" title="Clear search"><Icon of={icon.close} /></button>{/if}
         </div>
         <div class="sort-field choices">
           {#if readings.length > 0}
@@ -207,7 +209,7 @@
             <span class="picture" aria-hidden="true">
               {#if thumb}<img class:whole={!picture} src={thumb} alt="" loading="lazy" decoding="async" draggable="false" style={picture && placeIn(picture.image)} />
                 {#if picture?.mark}<span class="mark" style={placeIn(picture.mark)}></span>{/if}
-              {:else}<span class="glyph">{glyphOf(r.object)}</span>{/if}
+              {:else}<span class="glyph"><Icon of={glyphOf(r.object)} /></span>{/if}
               {#if selecting && !held}<span class="check" class:on></span>{/if}
             </span>
             <span class="words">
@@ -252,7 +254,7 @@
   .pick, .tray :global(.act) { cursor: pointer; padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); white-space: nowrap; }
   .pick { margin-left: auto; }
   .pick.on { background: var(--accent-muted); border-color: var(--accent); }
-  .none { max-width: 38rem; margin: 0; padding: var(--space-5) var(--space-6); font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
+  .none { max-width: 38rem; margin: 0; padding: var(--space-5) var(--space-6); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-canvas-secondary); }
   .none p { margin: 0 0 var(--space-3); }
 
   .list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
@@ -264,24 +266,24 @@
   .row.on { background: var(--accent-muted); }
   .row:focus-visible { outline-offset: -3px; } /* the row clips what is outside it */
   .row[aria-disabled] { cursor: default; }
-  .picture { position: relative; width: 5.75rem; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 4px; background: var(--surface-canvas-overlay); display: grid; place-items: center; }
+  .picture { position: relative; width: 5.75rem; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius); background: var(--surface-canvas-overlay); display: grid; place-items: center; }
   .picture img { position: absolute; max-width: none; }
   .picture img.whole { inset: 0; width: 100%; height: 100%; object-fit: contain; }
   /* Dark in light, so that it is seen on any picture. */
   .mark { position: absolute; box-sizing: border-box; border: 1.5px solid #fff; outline: 1px solid rgba(0, 0, 0, 0.65); }
   .glyph { font-size: 1.25rem; color: var(--ink-canvas-secondary); }
-  .check { position: absolute; top: 4px; left: 4px; width: 1.15rem; height: 1.15rem; border: 2px solid var(--border-canvas-emphasis); border-radius: 4px; background: var(--surface-canvas-raised); }
+  .check { position: absolute; top: 4px; left: 4px; width: 1.15rem; height: 1.15rem; border: 2px solid var(--border-canvas-emphasis); border-radius: var(--radius); background: var(--surface-canvas-raised); }
   .check.on { background: var(--accent); border-color: var(--accent); }
-  .check.on::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.8rem; color: var(--ink-on-accent); }
+  .check.on::after { content: ""; position: absolute; inset: 0; color: var(--ink-on-accent); background: currentColor; mask: var(--icon-check) center / 85% no-repeat; }
   .words { min-width: 0; }
-  .text { font-family: var(--font-body); font-size: 1.05rem; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+  .text { font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
   .blank { color: var(--ink-canvas-secondary); font-style: italic; }
   .more { display: block; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .more > :not(:last-child) { margin-right: var(--space-2); }
   .item, .kind { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.35; }
   .item { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
   .kind { min-width: 0; display: flex; align-items: center; gap: var(--space-1); color: var(--ink-canvas-secondary); }
-  .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .name { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; line-height: 1.25; }
   .kind :global(.note-mark) { width: 18px; height: 19px; }
 
   .foot { flex: none; position: sticky; bottom: 0; z-index: 20; background: var(--surface-canvas-raised); }
@@ -305,7 +307,7 @@
     .row, .plain .row { grid-template: "picture words words" 1fr "picture item kind" auto / auto minmax(0, 1fr) auto; gap: 0 var(--space-3); padding: var(--space-2) var(--space-4); align-items: center; }
     .picture { grid-area: picture; }
     .words { grid-area: words; }
-    .text { font-size: 1rem; line-height: 1.3; }
+    .text { font-size: var(--text-note); line-height: 1.3; }
     .item { grid-area: item; display: block; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-canvas-secondary); }
     .kind { grid-area: kind; max-width: 9rem; }
     .none { padding-inline: var(--space-4); }

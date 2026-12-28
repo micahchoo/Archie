@@ -96,10 +96,12 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
     });
     line?.setAttribute("points", cornersOf(shape).map((p) => { const at = view.toScreen(p.x, p.y); return `${at.x},${at.y}`; }).join(" "));
     if (!mover) return;
-    // Under the outline, or over it when there is no room. Never inside: there the picture is taken.
+    // Under the outline, or over it when there is no room. Inside it the picture is taken, so only an outline that fills
+    // the height has it there: a control that is cut at the edge is worse.
     const box = overlayBBox(shape), a = view.toScreen(box.x, box.y), b = view.toScreen(box.x + box.w, box.y + box.h);
     const under = b.y + HANDLE, over = a.y - HANDLE, room = view.element.clientHeight - HANDLE / 2;
-    const y = under > room && over > HANDLE / 2 ? over : under;
+    const fills = under > room && over <= HANDLE / 2 && a.y < room;
+    const y = fills ? room : under > room ? over : under;
     mover.style.transform = `translate(${(a.x + b.x) / 2 - HANDLE / 2}px, ${y - HANDLE / 2}px)`;
   };
   const draw = (next: OverlayShape): void => {

@@ -1,4 +1,4 @@
-import { TREE_VIEWER_FONT, TREE_VIEWER_MARK } from "./static-pages.js";
+import { TREE_VIEWER_MARK } from "./static-pages.js";
 import { describe, it, expect, vi } from "vitest";
 import { publishLibrary, libraryToZip, loadLibrary } from "./site.js";
 import { collectFiles } from "./snapshot.js";
@@ -1219,19 +1219,23 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => bundle() });
     const before = await readText(fs, "viewer.html");
     await put("Reader-OLD1.js", `${TREE_VIEWER_MARK}\nexport{}`); // a part of an earlier reader
+    await put("fonts.css", `${TREE_VIEWER_MARK}\n@font-face{font-family:"Old";src:url(./Old.woff2)}`); // and its fonts
+    await put("Old.woff2", "old font");
+    await put("mine.woff2", "the author's own");
     await put("my-counter.js", "/* the author's own */");
     await put("notes.txt", TREE_VIEWER_MARK);
     await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => new Map<string, string | ArrayBuffer>([
-      ["archie-viewer.js", "NEW"], ["chunk-ZZ.js", "new part"], [TREE_VIEWER_FONT, new ArrayBuffer(4)],
+      ["archie-viewer.js", "NEW"], ["chunk-ZZ.js", "new part"], ["New.woff2", new ArrayBuffer(4)],
+      ["fonts.css", `${TREE_VIEWER_MARK}\n@font-face{font-family:"New";src:url(./New.woff2)}`],
     ]) });
     expect((await names(await (await fs.root()).getDirectory("_viewer"))).sort()).toEqual([
-      "file:LARAZ-Regular.woff2", "file:archie-viewer.js", "file:chunk-XY.js", "file:chunk-ZZ.js", "file:my-counter.js", "file:notes.txt",
+      "file:New.woff2", "file:archie-viewer.js", "file:chunk-XY.js", "file:chunk-ZZ.js", "file:fonts.css", "file:mine.woff2", "file:my-counter.js", "file:notes.txt",
     ]); // chunk-XY.js has no mark, so it could be anybody's
     expect(await readText(fs, "_viewer/archie-viewer.js")).toBe("NEW");
     const after = await readText(fs, "viewer.html");
     const version = (html: string) => /archie-viewer\.js\?v=(\w+)/.exec(html)![1];
     expect(version(after)).not.toBe(version(before)); // so that a browser does not use the entry that it kept
-    expect(after).toContain("url(./_viewer/LARAZ-Regular.woff2)");
+    expect(after).toContain("url(./_viewer/New.woff2)");
   });
 
   it("leaves a script in _viewer/ that cannot be read, and publishes", async () => {

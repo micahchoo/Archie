@@ -37,26 +37,29 @@
   }
 </script>
 
-<!-- Search is first, so that the controls that leave during a search do not move it. -->
+<!-- Search is at the far end, or on a phone in the first row, so that the controls that leave during a search do not move it. -->
 <div class="toolbar" class:stays={search} class:opening bind:this={bar}>
-  {#if search}
-    <input class="search" type="search" bind:value={query} oninput={showFromStart} placeholder={search.placeholder} aria-label={search.label} />
-  {/if}
   {@render children?.()}
   {#if !searchActive(query)}
-    <div class="switch density" role="group" aria-label="Grid density">
-      <button type="button" class:on={density === "comfortable"} aria-pressed={density === "comfortable"} onclick={() => setDensity("comfortable")}>Comfortable</button>
-      <button type="button" class:on={density === "compact"} aria-pressed={density === "compact"} onclick={() => setDensity("compact")}>Compact</button>
-    </div>
+    <span class="density">
+      <select aria-label="Grid density" value={density} onchange={(e) => setDensity(e.currentTarget.value as Density)}>
+        <option value="comfortable">Comfortable</option>
+        <option value="compact">Compact</option>
+      </select>
+    </span>
+  {/if}
+  {#if search}
+    <input class="search" type="search" bind:value={query} oninput={showFromStart} placeholder={search.placeholder} aria-label={search.label} />
   {/if}
   {#if opening}<div class="wait"><Status text={opening} /></div>{/if}
 </div>
 
 <style>
   .toolbar {
-    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
-    /* Wider than the grid by its own padding, so that the field and the cards have one left edge. */
-    margin: 0 calc(-1 * var(--space-2)) var(--space-4); padding: var(--space-2); background: var(--surface-paper); border-radius: 0 0 var(--radius-md) var(--radius-md);
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5);
+    /* As wide as the page, so that a card under the bar does not show beside it. */
+    margin: 0 calc(-1 * var(--page-gutter)) var(--space-5); padding: var(--space-1) var(--page-gutter);
+    background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas);
   }
   /* Not in a very short reader (a phone on its side, a high zoom): there the bar would take the cards' room. */
   @container reader (min-height: 25rem) {
@@ -68,36 +71,29 @@
   .opening > :global(*) { visibility: hidden; }
   .opening > .wait { position: absolute; inset: 0; margin: 0; visibility: visible; }
   .search {
-    flex: 1 1 12rem; max-width: 22rem;
-    font-family: var(--font-body); font-size: 1rem; color: var(--ink-paper-primary);
-    padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised);
-    border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-inset-fog);
+    background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius);
+    flex: 0 1 20rem; box-sizing: border-box; min-width: 0; height: var(--control); margin: 2px 0 2px auto; padding: 0 var(--space-3);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary);
   }
-  .search::placeholder { color: var(--ink-paper-secondary); }
 
-  /* A segmented switch. The caller's own switches have the same look. */
-  .toolbar :global(.switch) { display: inline-flex; border-radius: var(--radius-sm); overflow: hidden; }
+  /* One height with the field and without, so that nothing moves when a control comes or goes.
+     What the grid shows is a row of tabs, and how large is a menu after them, as in Studio. */
+  .toolbar :global(.switch) { display: inline-flex; align-items: center; gap: var(--space-5); }
   .toolbar :global(.switch button) {
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary);
-    border: none; padding: var(--space-2) var(--space-4); cursor: pointer;
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs); font-weight: 500;
-    letter-spacing: 0.1em; text-transform: uppercase; transition: color 160ms ease, background 160ms ease;
+    height: 40px; padding: 0; white-space: nowrap; cursor: pointer; background: none; border: 0; border-block: 2px solid transparent;
+    font-family: var(--font-heading); font-size: var(--text-note); word-spacing: 0.08em; color: var(--ink-canvas-secondary);
   }
-  .toolbar :global(.switch button:hover) { color: var(--accent-2); }
-  /* V21: selected is ink weight and a hairline, not an accent fill. The accent is for the focal signal
-     (system.md), and a display setting must not be louder than the title. */
-  .toolbar :global(.switch button.on) {
-    background: var(--surface-canvas); color: var(--ink-paper-primary); font-weight: 600;
-    box-shadow: inset 0 0 0 1px var(--border-paper-emphasis);
+  .toolbar :global(.switch button:is(:hover, .on)) { color: var(--ink-paper-primary); }
+  .toolbar :global(.switch button.on) { border-bottom-color: var(--accent); }
+  .density { display: inline-flex; align-items: center; height: 40px; }
+  .density select {
+    box-sizing: border-box; height: 2rem; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary);
+    background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius);
   }
-
-  /* The switches are at the far end, away from the field and what it found. */
-  @container reader (min-width: 601px) { .toolbar :global(:not(.switch) + .switch) { margin-left: auto; } }
 
   @container reader (max-width: 600px) {
-    /* The bar takes the page's full width: search on one row, the rest on the next. */
-    .toolbar { margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter); border-radius: 0; justify-content: space-between; }
-    .search { flex-basis: 100%; max-width: none; }
-    .toolbar :global(.switch button) { padding-inline: var(--space-2); letter-spacing: 0.03em; }
+    .toolbar { justify-content: space-between; column-gap: var(--space-3); padding-top: var(--space-2); }
+    .search { order: -1; flex-basis: 100%; }
+    .toolbar :global(.switch) { gap: var(--space-3); }
   }
 </style>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface canvas
  * @composes av-annotation
@@ -452,13 +454,13 @@
   <!-- Where you are in the recording, and what the next note will cover. Copy is plain-language for a
        curator — no "in-point / playhead / frame" jargon. -->
   <div class="transport">
-    <button class="play" disabled={status !== "ready"} onclick={togglePlay} aria-label={isPlaying ? "Pause" : "Play"}>{isPlaying ? "⏸ Pause" : "▶ Play"}</button>
+    <button class="play" disabled={status !== "ready"} onclick={togglePlay} aria-label={isPlaying ? "Pause" : "Play"}><Icon of={isPlaying ? icon.pause : icon.play} /> {isPlaying ? "Pause" : "Play"}</button>
     <span class="time"><span class="clock" title="Where you are in the recording">{formatClock(currentTime)}</span>{#if duration}{" / "}<span title="Length of the recording">{formatClock(duration)}</span>{/if}</span>
     {#if markedIn !== null}
-      <span class="chip" title="The note will run from here to the current time">from {formatClock(markedIn)}<button class="x" title="Clear the start mark" aria-label="Clear the start mark" onclick={() => (markedIn = null)}>✕</button></span>
+      <span class="chip" title="The note will run from here to the current time">from {formatClock(markedIn)}<button class="x" title="Clear the start mark" aria-label="Clear the start mark" onclick={() => (markedIn = null)}><Icon of={icon.close} /></button></span>
     {/if}
     {#if isVideo && draftBox}
-      <span class="chip" title="The note will cover this spot on the frame. Drag again to redraw.">box set<button class="x" title="Clear the frame box" aria-label="Clear the frame box" onclick={() => (draftBox = null)}>✕</button></span>
+      <span class="chip" title="The note will cover this spot on the frame. Drag again to redraw.">box set<button class="x" title="Clear the frame box" aria-label="Clear the frame box" onclick={() => (draftBox = null)}><Icon of={icon.close} /></button></span>
     {/if}
     {#if status === "ready"}
       <span class="line" title={activeText}>{activeText || !marking || (!isVideo && drawing !== "drawn") ? activeText : (isVideo ? "Drag on the video to draw a box." : purpose === "moment" ? "Drag on the waveform over what this section plays." : "Drag on the waveform to note a stretch of time.")}</span>
@@ -471,10 +473,10 @@
     <button class="add" disabled={status !== "ready"} onclick={addNote} title={purpose === "moment" ? "This section plays from here" : "Create a note covering this moment"}>{addLabel}</button>
     {#if oncreatewhole}
       <!-- Whole-object Note (ADR-0018): the whole recording, no time range — the AV analogue of "Whole image". -->
-      <button class="mark" onclick={() => oncreatewhole?.()} title="A note about the WHOLE recording — no time range"><span aria-hidden="true">▣</span> Whole recording</button>
+      <button class="mark" onclick={() => oncreatewhole?.()} title="A note about the WHOLE recording — no time range"><Icon of={icon.scan} /> Whole recording</button>
     {/if}
     {#if onimport}
-      <label class="import" title="Add captions (.vtt or .srt) — each line becomes a note at its time"><span aria-hidden="true">⊕</span> Add captions<input type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" onchange={loadTranscript} /></label>
+      <label class="import" title="Add captions (.vtt or .srt) — each line becomes a note at its time"><Icon of={icon.captions} /> Add captions<input type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" onchange={loadTranscript} /></label>
     {/if}
     {#if ondownloadcaptions}
       <span class="download" role="group" aria-label="Download captions">
@@ -500,15 +502,15 @@
   /* Draw-first: the overlay is always the draw surface (no native controls underneath to protect). */
   .frame-overlay { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; }
   .frame-box { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent); background: rgba(240, 99, 28, 0.10); border-radius: var(--radius-sm); pointer-events: none; }
-  .frame-box.sel { border-color: var(--accent); box-shadow: var(--shadow-signal-glow); }
+  .frame-box.sel { border-color: var(--accent); }
   .frame-box.draft { border-style: dashed; border-color: var(--accent-2); background: rgba(92, 107, 190, 0.08); }
   .frame.capturing { outline: 1.5px solid var(--accent); outline-offset: -2px; }
   /* Out of the flow: in it, the drawing would keep its own box from getting lower. */
   .wave-row { position: relative; flex: 1; min-height: 4rem; }
   .wave { position: absolute; inset: var(--space-2) 0; }
 
-  .wave-note { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; pointer-events: none; font-family: var(--font-body); font-size: var(--text-note); color: var(--ink-canvas-secondary); }
-  .media-state { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); overflow: auto; text-align: center; text-wrap: balance; background: var(--surface-canvas-raised); font-family: var(--font-body); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .wave-note { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; pointer-events: none; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); }
+  .media-state { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); overflow: auto; text-align: center; text-wrap: balance; background: var(--surface-canvas-raised); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
   .media-state p { margin: 0; max-width: 32rem; }
   .media-state .title { font-size: var(--text-lede); color: var(--semantic-error); }
 
@@ -516,25 +518,25 @@
   /* A new line comes above the others: the player stands at the bottom, and a control that comes in (Download captions)
      must not move the button that the author is pressing. */
   .markbar { flex-wrap: wrap-reverse; padding-bottom: var(--space-3); }
-  .transport .play, .media-state button { cursor: pointer; font-family: var(--font-ui); font-weight: 500; font-size: var(--text-ui-sm); letter-spacing: 0.02em; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
+  .transport .play, .media-state button { cursor: pointer; font-family: var(--font-ui); font-weight: 500; font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
   .transport .play:hover:not(:disabled), .media-state button:hover { background: var(--surface-canvas-overlay); }
   .transport .play { min-width: 5.75rem; }
   .play:disabled, .markbar button:disabled { cursor: default; opacity: 0.5; }
   .time { font-family: var(--font-ui); font-size: var(--text-note); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
   .clock { color: var(--ink-canvas-primary); }
-  .line { flex: 1 1 12rem; min-width: 0; text-align: right; font-family: var(--font-body); font-size: var(--text-note); color: var(--ink-canvas-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .line { flex: 1 1 12rem; min-width: 0; text-align: right; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  .chip { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent-2); background: var(--accent-2-muted); border-radius: var(--radius-sm); padding: 0 0 0 var(--space-3); }
+  .chip { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--accent-2); background: var(--accent-2-muted); border-radius: var(--radius-sm); padding: 0 0 0 var(--space-3); }
   .chip .x { background: none; border: none; cursor: pointer; color: var(--accent-2); font-size: 0.7rem; min-width: 24px; min-height: 24px; padding: 0; }
   .markbar button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease; }
-  .markbar .mark { background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); font-family: var(--font-ui); letter-spacing: 0.02em; border: 1px solid var(--border-canvas); }
+  .markbar .mark { background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); font-family: var(--font-ui); border: 1px solid var(--border-canvas); }
   .markbar .mark:hover:not(:disabled) { background: var(--surface-canvas-overlay); border-color: var(--border-canvas-emphasis); }
-  .markbar .add { background: var(--accent); color: var(--ink-on-accent); font-family: var(--font-ui); font-weight: 500; letter-spacing: 0.02em; border: none; min-width: 14rem; font-variant-numeric: tabular-nums; }
+  .markbar .add { background: var(--accent); color: var(--ink-on-accent); font-family: var(--font-ui); font-weight: 500; border: none; min-width: 14rem; font-variant-numeric: tabular-nums; }
   .markbar .add:hover:not(:disabled) { background: var(--accent-hover); }
-  .markbar .import { display: inline-flex; align-items: center; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); transition: border-color 0.18s ease, color 0.18s ease; }
+  .markbar .import { display: inline-flex; align-items: center; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); transition: border-color 0.18s ease, color 0.18s ease; }
   .markbar .import:hover { color: var(--accent-2); border-color: var(--accent-2); }
   .markbar .import input { display: none; }
-  .markbar .download { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; color: var(--ink-canvas-secondary); }
+  .markbar .download { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .markbar .download button { color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); }
   .markbar .download button:hover { color: var(--accent-2); border-color: var(--accent-2); }
   .history { margin-left: auto; }

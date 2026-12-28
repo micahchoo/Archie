@@ -57,17 +57,17 @@
 
   form { display: flex; flex-direction: column; gap: var(--space-4); }
   input {
-    font-family: var(--font-body); font-size: 1.1rem; padding: var(--space-3) var(--space-3);
+    font-family: var(--font-ui); font-size: var(--text-lede); padding: var(--space-3) var(--space-3);
     background: var(--surface-canvas); color: var(--ink-paper-primary);
-    border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm);
+    border: 1px solid var(--border-control); border-radius: var(--radius-sm);
   }
   input:focus { outline: none; border-color: var(--accent); }
-  button { font-family: var(--font-ui); font-size: 0.8125rem; font-weight: 500; padding: var(--space-2) var(--space-4); border-radius: var(--radius-sm); cursor: pointer; transition: background 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
+  button { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; padding: var(--space-2) var(--space-4); border-radius: var(--radius-sm); cursor: pointer; transition: background 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
   /* Secondary/ghost — quiet warm paper button, soft border, ink text */
-  .ghost { background: var(--surface-paper-card); color: var(--ink-paper-secondary); border: 1px solid var(--border-canvas-emphasis); font-family: var(--font-ui); letter-spacing: 0.02em; }
+  .ghost { background: var(--surface-paper-card); color: var(--ink-paper-secondary); border: 1px solid var(--border-canvas-emphasis); font-family: var(--font-ui); }
   .ghost:hover { background: var(--surface-paper-hover); color: var(--ink-paper-primary); border-color: var(--border-canvas-emphasis); }
   /* Primary CTA — the single rationed signal: emerald, soft glow, no hard edge */
-  .primary { background: var(--accent); color: var(--ink-on-accent); border: 1px solid var(--accent); font-family: var(--font-ui); font-weight: 600; letter-spacing: 0.02em; box-shadow: var(--shadow-signal-glow); }
+  .primary { background: var(--accent); color: var(--ink-on-accent); border: 1px solid var(--accent); font-family: var(--font-ui); font-weight: 600; }
   .primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
   .primary:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); border-color: transparent; cursor: default; box-shadow: none; }
 </style>

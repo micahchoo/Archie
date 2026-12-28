@@ -1,44 +1,17 @@
-/* Shared atmosphere: gradient ground, bloom, vignette, grain and form chrome for Studio and the Viewer.
-   Depth is built from blur + light, never from a hard offset shadow; content rides on warm-parchment
-   surfaces so text stays legible at any scroll.
+/* The page: its ground, the colour of a selection, and form fields, for Studio and the Viewer.
    Import it immediately before each app's own atmosphere.css, which holds the per-app rules. Page-level
    (html, body), so the embed must not import it. */
+html { background: var(--surface-canvas); }
+body { cursor: default; color: var(--ink-canvas-primary); }
 
-/* ── Ground: the blush→dusk vertical gradient, fixed as a backdrop ── */
-html {
-  background: var(--ground-gradient) fixed;
-  background-color: var(--blush);
-}
-/* Body transparent so the gradient + bloom show through gaps; default cursor (the stillness is the
-   signal — no arcade crosshair here). */
-body { background: transparent; cursor: default; color: var(--ink-canvas-primary); }
+::selection { background: var(--accent-muted); color: var(--ink-canvas-primary); }
 
-/* ── Atmospheric layers — fixed, non-interactive, and all under the content (z-index: -1): painted over it
-   they fade text below its CSS colour, where no CSS contrast check sees it, and tint the pictures. ── */
-html::before, html::after, body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-/* focal bloom — a warm luminous core, screen-blended onto the ground */
-html::before { background: var(--focal-bloom); mix-blend-mode: screen; filter: blur(40px); opacity: 0.85; }
-/* vignette — soft edge darkening pulls focus to the warm center */
-html::after { background: var(--vignette); }
-/* grain — the defining texture */
-body::after {
-  opacity: 0.08; mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-::selection { background: var(--accent-muted); color: var(--ink); }
-
-/* ── Global soft form chrome — warm paper, soft rounded, no hard edges ── */
 input, textarea, select {
   background: var(--surface-canvas-raised);
   color: var(--ink-canvas-primary);
-  border: 1px solid var(--border-canvas-emphasis);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-body);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  font-family: var(--font-ui);
 }
-input:focus, textarea:focus, select:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-muted);
-}
-input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); opacity: 1; }

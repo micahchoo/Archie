@@ -92,12 +92,12 @@
   .notes-page { --row: 5.5rem; height: 100%; overflow-y: auto; box-sizing: border-box; padding: 0 var(--space-6) var(--space-8); background: var(--surface-paper); color: var(--ink-paper-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
   .notes-page > :global(*) { max-width: 72rem; margin-inline: auto; }
   .tools { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) 0; background: var(--surface-paper); border-bottom: 1px solid var(--border-paper); }
-  h1 { margin: 0; font-family: var(--font-body); font-size: 1.25rem; font-weight: 500; }
+  h1 { margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.25rem; font-weight: 400; }
   .found { min-width: 4.5rem; font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); }
-  input, select { box-sizing: border-box; min-height: 36px; font: inherit; color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
+  input, select { box-sizing: border-box; min-height: 36px; font: inherit; color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-control); border-radius: var(--radius-sm); }
   input { flex: 0 1 22rem; min-width: 0; padding: 0 var(--space-3); }
   select { max-width: 16rem; }
-  .none { padding: var(--space-5) 0; font-family: var(--font-body); font-size: 1rem; color: var(--ink-paper-secondary); }
+  .none { padding: var(--space-5) 0; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-secondary); }
 
   ul { margin-block: 0; padding: 0; list-style: none; }
   /* One height for all, so that a row that is not drawn yet has its true place. */
@@ -108,11 +108,11 @@
   .row:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; } /* the row clips what is outside it */
   .words, .kind { min-width: 0; }
   .text, .item { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
-  .text { font-family: var(--font-body); font-size: 1.05rem; line-height: 1.35; }
+  .text { font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.35; }
   .more { display: block; margin-top: 2px; overflow: hidden; white-space: pre; text-overflow: ellipsis; color: var(--ink-paper-secondary); }
   .kind { display: flex; align-items: center; gap: var(--space-1); color: var(--ink-paper-secondary); }
   .kind :global(.note-mark) { width: 18px; height: 19px; }
-  .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .name { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow-wrap: anywhere; line-height: 1.3; }
 
   /* Below this width the item and the reading, which have a column each, leave the words less than half of the row. */
   @container reader (max-width: 60rem) {
@@ -121,7 +121,7 @@
     .row, .row.plain { grid-template: "picture words words" 1fr "picture item kind" auto / auto minmax(0, 1fr) auto; gap: 0 var(--space-3); padding: var(--space-2) 0; }
     .row > :global(.note-picture) { grid-area: picture; }
     .words { grid-area: words; }
-    .text { font-size: 1rem; line-height: 1.3; }
+    .text { font-size: var(--text-note); line-height: 1.3; }
     .item { grid-area: item; display: block; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-paper-secondary); }
     .kind { grid-area: kind; max-width: 10rem; }
   }

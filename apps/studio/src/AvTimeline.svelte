@@ -99,9 +99,9 @@
   .fill .axis { height: 100%; max-height: 26rem; } /* a loud recording, any higher, is a wall of bars */
   .axis { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .scale { flex: none; position: relative; height: 1.375rem; cursor: pointer; }
-  .tick { position: absolute; top: 0; bottom: 0; padding-left: var(--space-1); border-left: 1px solid var(--border-canvas-emphasis); font-family: var(--font-ui); font-size: var(--text-ui-md); font-variant-numeric: tabular-nums; line-height: 1.375rem; color: var(--ink-canvas-secondary); }
+  .tick { position: absolute; top: 0; bottom: 0; padding-left: var(--space-1); border-left: 1px solid var(--border-canvas-emphasis); font-family: var(--font-ui); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; line-height: 1.375rem; color: var(--ink-canvas-secondary); }
   .rows { position: relative; cursor: pointer; }
-  .bar { position: absolute; z-index: 1; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1; color: var(--ink-canvas-primary); background: color-mix(in srgb, var(--note) 28%, var(--surface-canvas-raised)); border: 1px solid var(--note); border-radius: 4px; cursor: pointer; }
+  .bar { position: absolute; z-index: 1; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1; color: var(--ink-canvas-primary); background: color-mix(in srgb, var(--note) 28%, var(--surface-canvas-raised)); border: 1px solid var(--note); border-radius: var(--radius); cursor: pointer; }
   .bar.labelled { padding: 0 var(--space-2); }
   .bar:hover { background: color-mix(in srgb, var(--note) 45%, var(--surface-canvas-raised)); }
   .bar.sel { background: color-mix(in srgb, var(--note) 45%, var(--surface-canvas-raised)); border: 2px solid var(--ink-canvas-primary); z-index: 2; }
@@ -113,7 +113,7 @@
   .stretch.selected { background: color-mix(in srgb, var(--note) 22%, transparent); border-inline: 2px solid var(--note); }
   .stretch.marked { background: var(--accent-2-muted); border-left: 2px solid var(--accent-2); }
   .stretch.section { border: 2px dashed var(--accent-2); }
-  .section span { position: absolute; left: 0; top: 0; padding: 2px var(--space-2); white-space: nowrap; font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-on-accent); background: var(--accent-2); }
+  .section span { position: absolute; left: 0; top: 0; padding: 2px var(--space-2); white-space: nowrap; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-on-accent); background: var(--accent-2); }
   .section span.end { left: auto; right: 0; }
   .playhead { position: absolute; z-index: 4; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink-canvas-primary); }
 </style>

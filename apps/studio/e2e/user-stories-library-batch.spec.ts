@@ -296,11 +296,11 @@ test('the library page shows the author\'s own work first, and each card says on
   await backToLibrary(page);
   await expect(page.getByRole('button', { name: /^Maps 0 items · just now · Hidden from gallery$/ })).toBeVisible();
 
-  // The name says it all to a screen reader, and on the screen it takes two lines and its row stays level.
+  // The name says it all to a screen reader, and on the screen it takes three lines and its row stays level.
   const longCard = page.locator('.card').filter({ hasText: long });
   await expect(longCard).toHaveAccessibleName(`${long} 1 item · just now`);
   const title = await longCard.locator('.title').evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
-  expect(Math.round(title)).toBe(2);
+  expect(Math.round(title)).toBe(3);
   expect((await longCard.boundingBox())!.height).toBe((await card(page, 'Maps').boundingBox())!.height);
 
   // All images: the author's picture, then the examples under their own heading. A search keeps that order.

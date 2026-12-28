@@ -73,7 +73,7 @@ test("Change where this publishes… keeps the site until a publish to another p
   await dialog.locator('[data-action="change-home"]').click();
   await expect(dialog.getByRole("heading", { name: "Where should your website be?" })).toBeVisible();
   await expect(dialog.locator("[data-destination]")).toHaveCount(3);
-  await dialog.getByRole("button", { name: "← Back" }).click();
+  await dialog.getByRole("button", { name: "Back" }).click();
   await expect(home).toBeVisible();
   await page.keyboard.press("Escape");
   await openPublish(page);

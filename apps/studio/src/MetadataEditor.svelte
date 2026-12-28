@@ -4,6 +4,8 @@
 </script>
 
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {paper}
  * @composes {Metadata row editor}
@@ -287,14 +289,14 @@
                at drawer width a reserved column would cost the value field a third of its room. -->
           <div class="actions">
             <button type="button" class="rbtn" title="Add another {label.toLowerCase()}"
-              aria-label="Add another {label.toLowerCase()}" onclick={() => onRepeat(i)}>+</button>
+              aria-label="Add another {label.toLowerCase()}" onclick={() => onRepeat(i)}><Icon of={icon.plus} /></button>
             <button type="button" class="rbtn" title="Move up (Alt+↑)" aria-label="Move {label} up"
-              disabled={!canMove(rows, i, -1)} onclick={() => onMove(i, -1)}>↑</button>
+              disabled={!canMove(rows, i, -1)} onclick={() => onMove(i, -1)}><Icon of={icon.arrowUp} /></button>
             <button type="button" class="rbtn" title="Move down (Alt+↓)" aria-label="Move {label} down"
-              disabled={!canMove(rows, i, 1)} onclick={() => onMove(i, 1)}>↓</button>
+              disabled={!canMove(rows, i, 1)} onclick={() => onMove(i, 1)}><Icon of={icon.arrowDown} /></button>
             <button type="button" class="rbtn rbtn-more" bind:this={menuButtons[row.id]}
               aria-label="More actions for {label}" aria-haspopup="menu" aria-expanded={menuId === row.id}
-              onclick={() => (menuId = menuId === row.id ? null : row.id)}>⋯</button>
+              onclick={() => (menuId = menuId === row.id ? null : row.id)}><Icon of={icon.ellipsis} /></button>
 
             {#if menuId === row.id}
               <div class="row-menu" role="menu" tabindex="-1" aria-label="{label} actions" onkeydown={(e) => onMenuKeydown(e, i)}>
@@ -314,7 +316,7 @@
   <div class="add">
     <button type="button" class="addfield" bind:this={addEl} aria-expanded={pickerOpen}
       onclick={() => (pickerOpen ? void closePicker(true) : void openPicker())}>
-      <span aria-hidden="true">+</span> Add a field
+      <Icon of={icon.plus} /> Add a field
     </button>
 
     {#if pickerOpen}
@@ -389,7 +391,7 @@
 <style>
   .metadata { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   .lead, .hint {
-    margin: 0; font-family: var(--font-body), serif; font-size: 0.75rem; line-height: 1.6;
+    margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.6;
     color: var(--ink-paper-muted, var(--ink-paper-secondary));
   }
 
@@ -406,7 +408,7 @@
      an amber state indicator, not decoration. */
   .spine {
     display: inline-flex; align-items: baseline; gap: var(--space-1); flex: none;
-    font-family: var(--font-ui), sans-serif; font-size: 0.62rem; letter-spacing: 0.04em;
+    font-family: var(--font-ui); font-size: var(--text-ui-xs);
     color: var(--semantic-warning);
   }
   .spine-reset {
@@ -416,13 +418,13 @@
   .spine-reset:hover { color: var(--accent); }
 
   .value, .label-input {
-    font-family: var(--font-body), serif; font-size: 0.85rem; color: var(--ink-paper-primary);
-    background: var(--surface-paper-card); border: 1px solid var(--border-paper);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary);
+    background: var(--surface-paper-card); border: 1px solid var(--border-control);
     border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); width: 100%; box-sizing: border-box;
   }
   .value:focus, .label-input:focus, .picker-search:focus { outline: none; border-color: var(--accent); }
   .label-input {
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm);
     padding: 2px var(--space-2);
   }
 
@@ -437,7 +439,7 @@
   .rbtn {
     border: none; background: var(--surface-paper-card); cursor: pointer;
     width: 1.35rem; height: 1.35rem; line-height: 1; border-radius: var(--radius-sm);
-    font-family: var(--font-ui), sans-serif; font-size: 0.8rem;
+    font-family: var(--font-ui); font-size: var(--text-ui-xs);
     color: var(--ink-paper-secondary);
     transition: color 140ms ease, background 140ms ease;
   }
@@ -453,7 +455,7 @@
   .row-menu button {
     border: none; background: none; cursor: pointer; text-align: left;
     padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm, 0.8125rem);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem);
     color: var(--ink-paper-primary);
   }
   .row-menu button:hover, .row-menu button:focus-visible { background: var(--surface-paper-hover); color: var(--accent); outline: none; }
@@ -462,8 +464,7 @@
 
   .add { position: relative; }
   .addfield {
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm, 0.8125rem);
-    letter-spacing: 0.06em; cursor: pointer; width: 100%;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem); cursor: pointer; width: 100%;
     padding: var(--space-2) var(--space-3);
     background: transparent; color: var(--ink-paper-secondary);
     border: 1px dashed var(--border-paper); border-radius: var(--radius-sm);
@@ -478,7 +479,7 @@
     padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-1);
   }
   .picker-search {
-    font-family: var(--font-ui), sans-serif; font-size: 0.8rem; color: var(--ink-paper-primary);
+    font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-primary);
     background: var(--surface-paper-card); border: 1px solid var(--border-paper);
     border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); width: 100%; box-sizing: border-box;
   }
@@ -490,28 +491,28 @@
   }
   .picker-list button.active { background: var(--surface-paper-hover); }
   .pi-label {
-    font-family: var(--font-ui), sans-serif; font-size: 0.8rem; color: var(--ink-paper-primary);
+    font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-primary);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .picker-list button.active .pi-label { color: var(--accent); }
-  .pi-term { font-family: var(--font-ui), sans-serif; font-size: 0.62rem; color: var(--ink-paper-muted, var(--ink-paper-secondary)); }
+  .pi-term { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted, var(--ink-paper-secondary)); }
   .pi-comment {
     grid-column: 1 / -1;
-    font-family: var(--font-body), serif; font-size: 0.7rem; line-height: 1.5;
+    font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5;
     color: var(--ink-paper-muted, var(--ink-paper-secondary));
   }
   .picker-group { padding: var(--space-2) var(--space-2) var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
   .picker-empty {
-    padding: var(--space-2); font-family: var(--font-body), serif; font-size: 0.75rem;
+    padding: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs);
     color: var(--ink-paper-muted, var(--ink-paper-secondary));
   }
   .picker-list .custom { border-top: 1px solid var(--border-paper); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
   .picker-hint {
-    margin: 0; font-family: var(--font-ui), sans-serif; font-size: 0.62rem; letter-spacing: 0.04em;
+    margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs);
     color: var(--ink-paper-muted, var(--ink-paper-secondary));
   }
   .picker-hint kbd {
-    font-family: var(--font-ui), sans-serif; font-size: 0.6rem;
-    border: 1px solid var(--border-paper); border-radius: 3px; padding: 0 3px;
+    font-family: var(--font-ui); font-size: 0.6rem;
+    border: 1px solid var(--border-paper); border-radius: var(--radius); padding: 0 3px;
   }
 </style>

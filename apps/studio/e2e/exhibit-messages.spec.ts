@@ -77,14 +77,14 @@ test("in the editor a loss has a warning sign, and an addition has a tick", asyn
   await newExhibit(page, "Field notes");
   await opened(page, "Field notes");
   await addFolder(page, await halfGoodFolder(info));
-  await expect(said(page, TORN)).toContainText("⚠");
+  await expect(said(page, TORN).locator("[data-icon=triangle-alert]")).toBeVisible();
   await addFolder(page, await halfGoodFolder(info)); // two items, and with them the column that adds more
   await expect(page.locator("[data-plate-id]")).toHaveCount(2);
   await page.getByRole("button", { name: /^1 / }).first().click();
   await expect(page.getByLabel("This item and its notes")).toBeVisible();
-  await expect(said(page, TORN)).toContainText("⚠");
+  await expect(said(page, TORN).locator("[data-icon=triangle-alert]")).toBeVisible();
   await addFolder(page, resolve(PHOTOS));
-  await expect(said(page, /Added 5 files to “Field notes”\./)).toContainText("✓");
+  await expect(said(page, /Added 5 files to “Field notes”\./).locator("[data-icon=check]")).toBeVisible();
 });
 
 test("a loss stays in its exhibit: not in the next one, and still there on the way back", async ({ page }, info) => {
@@ -118,7 +118,7 @@ test("an import that ends after the author left is said where they are, with the
   await expect(page.getByRole("button", { name: /New exhibit/ }).first()).toBeVisible();
   await expect(page.getByText(TORN)).toHaveCount(0);
   await page.evaluate(() => (window as any).finishImport());
-  await expect(said(page, TORN)).toContainText("⚠");
+  await expect(said(page, TORN).locator("[data-icon=triangle-alert]")).toBeVisible();
 
   await page.getByRole("button", { name: "Open “Field notes”" }).click();
   await opened(page, "Field notes");
@@ -133,7 +133,7 @@ test("files that reached the screen but not the device are not called added", as
   await opened(page, "Field notes");
   await fillTheDevice(page);
   await addFolder(page, PHOTOS);
-  await expect(said(page, /not stored/)).toContainText("⚠");
+  await expect(said(page, /not stored/).locator("[data-icon=triangle-alert]")).toBeVisible();
   await expect(page.getByText(/Added \d+ file/)).toHaveCount(0);
 });
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {dialog}
  * @composes {Conflict resolution dialog}
@@ -60,7 +62,7 @@
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
     <div class="head">
       <h2>{current ? "Two people edited this note" : "Nothing left to review"}</h2>
-      <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
+      <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
     </div>
     {#if current}
       <p class="lede">Keep one version. The other stays in history.{#if conflicts.length > 1} {conflicts.length} notes left to review.{/if}</p>
@@ -78,6 +80,6 @@
   .dialog { width: min(34rem, calc(100vw - var(--space-8))); }
   .side { width: 100%; margin-bottom: var(--space-2); text-align: left; cursor: pointer; padding: var(--space-3); border: 1px solid var(--border-canvas); border-left: 3px solid transparent; border-radius: var(--radius-sm); background: var(--surface-paper); display: flex; flex-direction: column; gap: var(--space-1); transition: background 0.2s ease, border-color 0.2s ease; }
   .side:hover { border-left-color: var(--accent); background: var(--surface-paper-hover); }
-  .who { font-family: var(--font-ui); font-size: 0.65rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); }
-  .text { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.6; color: var(--ink-paper-primary); }
+  .who { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-paper-muted); }
+  .text { font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.6; color: var(--ink-paper-primary); }
 </style>

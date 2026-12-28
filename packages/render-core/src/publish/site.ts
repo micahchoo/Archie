@@ -28,7 +28,8 @@ import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.j
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
 import { fsJsonSource, migratedFsJsonSource, type JsonSource } from "./read.js";
-import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, isOwnNotFoundPage, TREE_VIEWER_DIR, TREE_VIEWER_FONT, TREE_VIEWER_MARK, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE } from "./static-pages.js";
+import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, isOwnNotFoundPage, TREE_VIEWER_DIR, TREE_VIEWER_MARK, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE } from "./static-pages.js";
+import { fontsForPage, readerFontFiles, READER_FONTS_CSS } from "./reader-fonts.js";
 import { citationCff } from "../cite/citation.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
 import { writeJson } from "../spine/page-store.js";
@@ -421,6 +422,17 @@ async function writeFile(dir: FsDirectory, name: string, content: string | Blob 
   await w.close();
 }
 
+/** The text of a file in `_viewer/` that begins with Archie's mark. Else undefined: it is the author's, or is not there. */
+async function ownText(dir: FsDirectory, name: string): Promise<string | undefined> {
+  try {
+    const text = new TextDecoder().decode(await (await dir.getFile(name)).readable());
+    return text.startsWith(TREE_VIEWER_MARK) ? text : undefined;
+  } catch (err) {
+    if (!isNotFound(err)) console.warn(`[publish] ${TREE_VIEWER_DIR}/${name} could not be read, so it stays`, err); // no page asks for it
+    return undefined;
+  }
+}
+
 /**
  * Write the tree's own viewer (Archie-e09d): the embed bundle under `_viewer/`, the `viewer.html`
  * shell, and `.nojekyll`.
@@ -430,28 +442,24 @@ async function writeFile(dir: FsDirectory, name: string, content: string | Blob 
  * absent on exactly the host this feature is aimed at, while working perfectly everywhere else.
  *
  * The scripts that an earlier publish wrote and this reader does not have are removed last: until then the page that
- * is there works. Only a file that begins with Archie's mark goes; any other file in the directory is the author's.
+ * is there works. Only a file that begins with Archie's mark goes, and a font that Archie's own fonts.css named; any other file in the directory is the author's.
  */
 async function writeTreeViewer(root: FsDirectory, files: ViewerBundleFiles, library: Library, generation: string): Promise<void> {
   const dir = await root.getDirectory(TREE_VIEWER_DIR, { create: true });
+  const before = await ownText(dir, READER_FONTS_CSS); // it names the fonts that an earlier publish wrote
+  const text = async (name: string) => { const file = files.get(name); return typeof file === "string" || !file ? file ?? "" : new Blob([file]).text(); };
   for (const [name, content] of files) if (name !== TREE_VIEWER_ENTRY) await writeFile(dir, name, content);
   const entry = files.get(TREE_VIEWER_ENTRY)!;
   await writeFile(dir, TREE_VIEWER_ENTRY, entry); // after the parts it asks for
-  const code = typeof entry === "string" ? entry : await new Blob([entry]).text();
+  const code = await text(TREE_VIEWER_ENTRY);
   const version = generationHash([code]);
-  await writeFile(root, TREE_VIEWER_PAGE, viewerShellHtml(library, { version, generation, font: files.has(TREE_VIEWER_FONT), parts: readerParts(code, (name) => files.has(name)) }));
+  await writeFile(root, TREE_VIEWER_PAGE, viewerShellHtml(library, { version, generation, fonts: fontsForPage(await text(READER_FONTS_CSS)), parts: readerParts(code, (name) => files.has(name)) }));
   // Jekyll off. Empty file; its NAME is the whole signal.
   await writeFile(root, ".nojekyll", "");
 
-  const old: string[] = [];
+  const old: string[] = before ? readerFontFiles(before).filter((name) => !files.has(name)) : [];
   for await (const e of dir.entries()) {
-    if (e.kind !== "file" || !e.name.endsWith(".js") || files.has(e.name)) continue;
-    try {
-      const text = new TextDecoder().decode(await (await dir.getFile(e.name)).readable());
-      if (text.startsWith(TREE_VIEWER_MARK)) old.push(e.name);
-    } catch (err) {
-      console.warn(`[publish] ${TREE_VIEWER_DIR}/${e.name} could not be read, so it stays`, err); // no page asks for it
-    }
+    if (e.kind === "file" && e.name.endsWith(".js") && !files.has(e.name) && await ownText(dir, e.name)) old.push(e.name);
   }
   for (const name of old) await removeIfExists(dir, name);
 }

@@ -31,8 +31,13 @@ function ownRem(css) {
     .replace(/@(?:container|media)[^{]*/g, (query) => query.replace(/([\d.]+)rem\b/g, (_, n) => `${n * 16}px`))
     .replace(/(-?(?:\d+\.?\d*|\.\d+))rem\b/g, "calc($1*var(--rem))");
 }
+/** `--rem` is on the box inside the host. A size token on the host would have no value, so those go to the box too. */
+const sizesOnBox = (css) => css.replace(/:root\s*\{([^}]*)\}/g, (rule, body) => {
+  const sizes = body.match(/--[\w-]+:\s*[\d.]+rem;/g);
+  return sizes ? `${rule}\n.wrap { ${sizes.join(" ")} }` : rule;
+});
 const shadowCss = async (css) => {
-  const { code } = await esbuild.transform(ownRem(css.replace(/:root\b/g, ":host")), { loader: "css", minify: true });
+  const { code } = await esbuild.transform(ownRem(sizesOnBox(css).replace(/:root\b/g, ":host")), { loader: "css", minify: true });
   return code.trim();
 };
 

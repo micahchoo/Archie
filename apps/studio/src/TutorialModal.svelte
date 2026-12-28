@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
  * @composes standalone
@@ -31,7 +33,7 @@
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
     <header>
       <h2>Tutorial</h2>
-      <button bind:this={closeButton} class="close" onclick={onclose} aria-label="Close tutorial">✕</button>
+      <button bind:this={closeButton} class="close" onclick={onclose} aria-label="Close tutorial"><Icon of={icon.close} /></button>
     </header>
     <iframe bind:this={frame} class="frame" src={src} title="Archie onboarding tutorial"></iframe>
     <!-- trapFocus cannot see a Tab pressed in the frame. This stop comes after the frame and sends focus around. -->
@@ -58,7 +60,7 @@
     border-bottom: 1px solid var(--border-canvas, rgba(26, 60, 35, 0.12));
   }
   header h2 {
-    margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 400;
+    margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.3rem; font-weight: 400;
     color: var(--ink-paper-primary);
   }
   .close {

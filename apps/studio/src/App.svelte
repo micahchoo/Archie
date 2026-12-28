@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface root
  * @composes all
@@ -2200,7 +2202,7 @@
        collab-note info strip. Modals/drawers never trigger this — only unresolvable PLACES do. -->
   <div class="collab-note" role="status">
     <span class="cn-msg">{fallbackNotice}</span>
-    <button type="button" class="cn-x" onclick={() => (fallbackNotice = null)} aria-label="Dismiss">✕</button>
+    <button type="button" class="cn-x" onclick={() => (fallbackNotice = null)} aria-label="Dismiss"><Icon of={icon.close} /></button>
   </div>
 {/if}
 <!-- What was just done, and its Undo: in the band of the overview and the narrative, and in the editor's status strip. -->
@@ -2262,7 +2264,7 @@
          banner's tone family at library scale. -->
     <div class="collab-note" role="status">
       <span class="cn-msg">{collabNote}</span>
-      <button type="button" class="cn-x" onclick={() => (collabNote = null)} aria-label="Dismiss">✕</button>
+      <button type="button" class="cn-x" onclick={() => (collabNote = null)} aria-label="Dismiss"><Icon of={icon.close} /></button>
     </div>
   {/if}
   <span class="opening" role="status">{#if opening}<span><Spinner size={12} /> Opening “{opening.title}”…</span>{/if}</span>
@@ -2735,7 +2737,7 @@
   .opening > span { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); animation: opening-late 0.2s 0.3s both; } /* most exhibits open sooner, with no flash of this */
   @keyframes opening-late { from { opacity: 0; } }
   .overview-stage { flex: none; min-height: 100vh; display: flex; background: var(--surface-canvas); }
-  .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
+  .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-ui); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
   /* Playground banner — honest ephemerality. Warm clay-tinted card; the keep action stays a
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
   .playground-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); margin: var(--space-3) var(--space-5); background: var(--accent-3-muted); border: none; border-radius: var(--radius-md); }
@@ -2752,13 +2754,13 @@
     margin: var(--space-4) var(--space-8) 0; padding: var(--space-3) var(--space-4);
     background: var(--accent-3-muted); border: none; border-radius: var(--radius-md);
   }
-  .cn-msg { font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-canvas-primary); }
+  .cn-msg { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-canvas-primary); }
   .cn-x { background: none; border: none; cursor: pointer; padding: 6px var(--space-2); font-size: 1rem; color: var(--ink-canvas-secondary); }
   .cn-x:hover { color: var(--ink-canvas-primary); }
   @media (max-width: 600px) { .playground-banner { flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-4); } .playground-banner .pg-msg { flex-basis: 100%; order: 1; } .playground-banner .pg-tag { flex: 1; } }
-  .pg-tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
-  .pg-msg { flex: 1; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
-  .pg-keep { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.06em; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: background 160ms ease; }
+  .pg-tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; color: var(--ink-canvas-muted); }
+  .pg-msg { flex: 1; font-family: var(--font-ui); font-size: 0.95rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
+  .pg-keep { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: background 160ms ease; }
   .pg-keep:hover { background: var(--surface-canvas-overlay); }
   .pg-keep:disabled { opacity: 0.6; cursor: default; box-shadow: none; }
 
@@ -2771,10 +2773,10 @@
   /* Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. The ONE slim bar above the picture:
      undo and import toasts, conflicts. Canvas-toned
      (it belongs to the canvas region), a soft accent left-rule marks it live. */
-  .status-strip { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-1) var(--space-5); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .status-strip { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-1) var(--space-5); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); font-family: var(--font-ui); font-size: 0.85rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
   .status-strip.problem { box-shadow: inset 3px 0 0 var(--semantic-warning); }
   .status-strip .ss-msg { flex: 0 1 auto; min-width: 0; color: var(--ink-canvas-primary); }
-  .status-strip .ss-cancel { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); display: inline-flex; align-items: center; gap: var(--space-2); transition: background 160ms ease; }
+  .status-strip .ss-cancel { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; padding: var(--space-1) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); display: inline-flex; align-items: center; gap: var(--space-2); transition: background 160ms ease; }
   .status-strip .ss-cancel:hover { background: var(--surface-canvas-overlay); }
   .status-strip .ss-import { display: inline-flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
   .status-strip .ss-merge { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; }
@@ -2791,13 +2793,13 @@
      so it clears the bottom-right OSD locator mini-map. Warm charcoal scrim keeps it legible over map tiles. */
   .map-attribution {
     position: absolute; left: var(--space-2); bottom: var(--space-2); z-index: 25; pointer-events: none;
-    font-family: var(--font-ui, system-ui), sans-serif; font-size: 0.7rem; letter-spacing: 0.02em; color: var(--paper);
+    font-family: var(--font-ui, system-ui), sans-serif; font-size: 0.7rem; color: var(--paper);
     background: rgba(59, 49, 56, 0.55); padding: 3px var(--space-2); border-radius: var(--radius-sm);
   }
   /* The armed canvas wears its mode — soft inset accent ring + crosshair, gone on disarm (scoped to the
      plate so the ring frames the image, never the tool strip above it). */
   main.drawing .canvas-plate { cursor: crosshair; }
-  main.drawing .canvas-plate::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 30; border-radius: var(--radius-md); box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-inset-fog); }
+  main.drawing .canvas-plate::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 30; border-radius: var(--radius-md); box-shadow: inset 0 0 0 2px var(--accent); }
   /* Drag-and-drop import feedback over the canvas */
   main.drag-over .canvas-plate { outline: 2px dashed var(--accent-2); outline-offset: -8px; border-radius: var(--radius-md); }
 
@@ -2814,7 +2816,7 @@
     background: var(--surface-paper); color: var(--ink-paper-primary); border-left: 1px solid var(--border-canvas);
   }
   /* The item's name reads as a title, and shows its field when it is wanted. */
-  .item-name { flex: 1 1 10rem; min-width: 0; box-sizing: border-box; min-height: 32px; margin-left: calc(-1 * var(--space-2)); padding: 0 var(--space-2); font-family: var(--font-body); font-size: 1.125rem; font-weight: 600; line-height: 1.35; color: var(--ink-paper-primary); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); text-overflow: ellipsis; }
+  .item-name { flex: 1 1 10rem; min-width: 0; box-sizing: border-box; min-height: 32px; margin-left: calc(-1 * var(--space-2)); padding: 0 var(--space-2); font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); font-weight: 400; line-height: 1.35; color: var(--ink-paper-primary); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); text-overflow: ellipsis; }
   .item-name:hover:not(:disabled) { border-color: var(--border-paper-emphasis); }
   .item-name:focus { outline: none; background: var(--surface-paper-card); border-color: var(--accent-2); }
   /* No room for a column: the panel has the way to the next item, and the Items page has them all. */

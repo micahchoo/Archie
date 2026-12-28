@@ -70,23 +70,16 @@ describe("studio's tokens ARE the shared floor", () => {
     expect(offenders, "the floor is shadowed inside apps/studio/src").toEqual([]);
   });
 
-  it("the floor carries the prose scale studio promoted onto it, at studio's values", () => {
-    // The two tokens that were studio-only. Values, not presence — a promotion that silently rounded
-    // a size would typecheck, render, and pass every other gate in this repo.
-    expect(tokenValue(canonical, "--text-lede")).toBe("1.0625rem");
-    expect(tokenValue(canonical, "--text-note")).toBe("0.95rem");
+  it("the floor carries the prose scale and the scrim that studio once had alone", () => {
+    expect(tokenValue(canonical, "--text-lede")).toBe("1.125rem");
+    expect(tokenValue(canonical, "--text-note")).toBe("1rem");
+    expect(tokenValue(canonical, "--scrim-dim")).toBe("rgba(23, 38, 27, 0.72)");
   });
 
-  it("the floor carries the modal scrim studio was missing", () => {
-    expect(tokenValue(canonical, "--scrim-dim")).toBe("rgba(26, 60, 35, 0.82)");
-  });
-
-  it("the global .eyebrow keeps the 0.70 contrast fix", () => {
-    // The one VALUE that differed between the copies, and the only visible change unification makes
-    // to studio. 0.55 alpha forest on cream sat ~3:1; a revert would silently re-fail contrast on
-    // the most-repeated label of BOTH apps now, not just one.
+  it("the global .eyebrow has an ink that can be read", () => {
+    // It once was the accent at 55 %, about 3:1. The muted ink is 4.9:1 or more on each ground.
     const rule = /\.eyebrow\s*\{[^}]*\}/.exec(uncommented(canonical))?.[0] ?? "";
-    expect(rule, ".eyebrow rule not found in the canonical file").not.toBe("");
-    expect(rule).toContain("rgba(26, 60, 35, 0.70)");
+    expect(rule).toContain("color: var(--ink-canvas-muted)");
+    expect(tokenValue(canonical, "--ink-canvas-muted")).toBe("#59655C");
   });
 });

@@ -4,6 +4,8 @@
 </script>
 
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface canvas
  * @composes CollectionBar, SelectionBar, overview-selection, order-drag, view-prefs, reorder-state
@@ -166,11 +168,6 @@
 
   // App's banner is where editing is taken over; this names that act.
   const READ_ONLY_MSG = "Read-only — take over editing (banner above) to make changes.";
-  const LAYOUT_INTENT: Record<LayoutType, string> = {
-    single: "full attention",
-    grid: "a wall of media to browse",
-    narrative: "a guided sequence led by your writing",
-  };
 
   const byId = $derived(new Map(objects.map((o) => [o.id, o] as const)));
   const nameOf = (id: string) => byId.get(id)?.label.trim() || "The item";
@@ -510,8 +507,7 @@
 <main class="overview" class:files-over={filesOver} ondragover={onFilesOver} ondragleave={(e) => { if (e.target === e.currentTarget) filesOver = false; }} ondrop={onFilesDrop}>
   <!-- One mounted polite live region for the moves of the grip (docs §1): some AT only announce a CHANGE to existing content. -->
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
-  <ExhibitHeader page="items" {slug} {title} itemCount={objects.length} {noteCount} sectionCount={sections.length}
-    eyebrow={objects.length > 0 ? LAYOUT_INTENT[layout] : ""} {onback} {safety} {actions} />
+  <ExhibitHeader page="items" {slug} {title} itemCount={objects.length} {noteCount} sectionCount={sections.length} {onback} {safety} {actions} />
   {@render banner?.()}
 
   {#if objects.length === 0}
@@ -536,7 +532,7 @@
           {#if objects.length > 1}
             <!-- A place by its number is the way over a long distance, and the way by touch and by keys (WCAG 2.2, 2.5.7). -->
             <form onsubmit={moveSelection}>
-              <label><span class="to">Move</span> to place <input type="number" min="1" max={objects.length} bind:value={place} disabled={!reorderable} title={reorderMessage || undefined} /></label>
+              <label><span class="to">Move to place</span><span class="to-short" aria-hidden="true">Place</span> <input type="number" min="1" max={objects.length} bind:value={place} disabled={!reorderable} title={reorderMessage || undefined} /></label>
               <button type="submit" disabled={!reorderable || !place} title={reorderMessage || undefined}>Move</button>
             </form>
           {/if}
@@ -589,7 +585,7 @@
             </button>
             <!-- A SIBLING of the open button (no button in a button). The label carries the item, so that a page full of
                  pencils stays distinguishable to screen-reader users (Archie-3e0a / Archie-ebf4). -->
-            <button class="details-pencil" title="Details" aria-label={`Details — ${o.label}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => oneditobject(o.id)}>✎</button>
+            <button class="details-pencil" title="Details" aria-label={`Details — ${o.label}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => oneditobject(o.id)}><Icon of={icon.pencil} /></button>
           </div>
         {/each}
       </div>
@@ -612,7 +608,7 @@
                 title={reorderable ? "Drag, or press Enter to move with the keyboard" : reorderMessage}
                 aria-label={lifted?.movingId === o.id
                   ? `Moving ${o.label} — arrow keys to move, Enter to drop, Escape to cancel`
-                  : `Reorder ${o.label}`}>⠿</button>
+                  : `Reorder ${o.label}`}><Icon of={icon.grip} /></button>
             </span>
             <span role="gridcell" class="cell-main">
               <button class="open" data-plate-id={o.id} title={o.label}
@@ -629,7 +625,7 @@
               </button>
             </span>
             <span role="gridcell" class="cell-edit">
-              <button class="details-pencil" title="Details" aria-label={`Details — ${o.label}`} onclick={() => oneditobject(o.id)}>✎</button>
+              <button class="details-pencil" title="Details" aria-label={`Details — ${o.label}`} onclick={() => oneditobject(o.id)}><Icon of={icon.pencil} /></button>
             </span>
           </div>
         {/each}
@@ -639,7 +635,7 @@
     <!-- What can be done next, after the items and not before them. -->
     {#if !narrowed && ingest?.kind !== "running" && canWrite && sortMode === "reading"}
       <div class="below-media">
-        {#if objects.length > 1}<p>Drag {mode === "grid" ? "a media item" : "a row by its ⠿ handle"} to set the reading order, or select it and give its place.</p>{/if}
+        {#if objects.length > 1}<p>Drag {mode === "grid" ? "a media item" : "a row by its handle"} to set the reading order, or select it and give its place.</p>{/if}
         {#if !hasNarrative}
           <p>Guide visitors through the media with your writing. <button type="button" class="text-link" onclick={() => onstartnarrative?.()}>Start the narrative</button></p>
         {/if}
@@ -672,10 +668,10 @@
   .ingest-bar { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); min-height: 3.25rem; padding: var(--space-2) var(--space-3); box-shadow: inset 3px 0 0 var(--accent); }
   .ingest-bar[role="status"] { box-shadow: inset 3px 0 0 var(--border-canvas-emphasis); }
   .ingest-bar.problem { box-shadow: inset 3px 0 0 var(--semantic-warning); }
-  .ib-line { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; }
+  .ib-line { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; }
   /* The filename is the flexible part and can be arbitrarily long; the count must never wrap or shift. */
   .ib-what { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .ib-count { flex: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); letter-spacing: 0.08em; color: var(--ink-canvas-muted); }
+  .ib-count { flex: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-muted); }
   /* appearance:none + BOTH engine pseudo-elements: a native <progress> ignores background/color on the element itself. */
   .ib-track { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 4px; border: none; border-radius: var(--radius-sm); background: var(--accent-muted); color: var(--accent); }
   .ib-track::-webkit-progress-bar { background: var(--accent-muted); border-radius: var(--radius-sm); }
@@ -683,15 +679,15 @@
   .ib-track::-moz-progress-bar { background: var(--accent); border-radius: var(--radius-sm); }
   @media (prefers-reduced-motion: reduce) { .ib-track::-webkit-progress-value { transition: none; } }
 
-  .above-media, .below-media { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .above-media, .below-media { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-canvas-secondary); }
   .above-media { margin: calc(-1 * var(--space-2)) 0 var(--space-3); overflow-wrap: anywhere; }
   .below-media { justify-content: space-between; margin-top: var(--space-8); }
   .above-media p, .below-media p { margin: 0; }
   .no-media { flex: 1; display: grid; place-items: center; padding: var(--space-6); }
   .no-media-frame { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); max-width: 30rem; box-sizing: border-box; padding: var(--space-10) var(--space-8); text-align: center; border: 1.5px dashed var(--border-canvas-emphasis); border-radius: var(--radius-lg); }
-  .no-media h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.75rem; line-height: 1.1; }
-  .no-media p { margin: 0; font-family: var(--font-body); font-size: 1rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
-  .no-media .add-media { height: 2.5rem; padding: 0 var(--space-6); cursor: pointer; font-family: var(--font-ui); font-size: 1rem; font-weight: 600; background: var(--accent); color: var(--ink-on-accent); border: 0; border-radius: var(--radius-sm); }
+  .no-media h2 { margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-weight: 400; font-size: 1.75rem; line-height: 1.1; }
+  .no-media p { margin: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .no-media .add-media { height: 2.5rem; padding: 0 var(--space-6); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; background: var(--accent); color: var(--ink-on-accent); border: 0; border-radius: var(--radius-sm); }
   .no-media .add-media:hover:not([aria-disabled]) { background: var(--accent-hover); }
   .no-media .add-media[aria-disabled] { opacity: 0.45; cursor: default; }
   @media not ((hover: hover) and (pointer: fine)) { .no-media .drop-hint { display: none; } } /* a finger has nothing to drop */
@@ -699,7 +695,7 @@
   .show { max-width: 9rem; } /* its longest option is much longer than the one that is mostly there */
   form { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
   form label { white-space: nowrap; }
-  form input { box-sizing: border-box; width: 4.5rem; height: 2rem; padding: 0 var(--space-2); font: inherit; font-variant-numeric: tabular-nums; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
+  form input { box-sizing: border-box; width: 4.5rem; height: 2rem; padding: 0 var(--space-2); font: inherit; font-variant-numeric: tabular-nums; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius-sm); }
 
   /* --- An item: its picture, its name, and its notes. No frame: the picture has its own edge, as in the library. --- */
   /* Of equal width, so that the row is full. --tile-w and --tile-h (view-prefs) go together: the height is the estimate
@@ -715,14 +711,14 @@
   .frame img { width: 100%; height: 100%; object-fit: cover; }
   .missing { padding: var(--space-2); text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.3; color: var(--ink-canvas-secondary); }
   /* A file name is whole, because look-alikes often differ at the end only. A written title stops after three lines. */
-  .caption { margin-top: var(--space-1); font-family: var(--font-body); font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
+  .caption { margin-top: var(--space-1); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.3; overflow-wrap: anywhere; }
   .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
   .order { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
   .facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); min-height: 1.75rem; align-items: center; padding-right: 2rem; }
   .notes, .use { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
   .none { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .name.none { font-style: italic; }
-  .compact .caption { font-size: 0.9rem; }
+  .compact .caption { font-size: var(--text-ui-sm); }
   /* Quiet: a sign without a box, on the line of the notes. The hit area is larger than the sign. */
   .details-pencil { background: none; border-color: transparent; }
   .details-pencil:hover { border-color: var(--accent); }
@@ -732,7 +728,7 @@
   .selected .plate .frame { outline: 3px solid var(--accent); }
   .checkbox { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; width: 1.15rem; height: 1.15rem; border-radius: var(--radius-sm); border: 2px solid var(--border-canvas-emphasis); background: var(--surface-canvas-raised); }
   .checkbox.checked { background: var(--accent); border-color: var(--accent); }
-  .checkbox.checked::after { content: "✓"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; color: var(--ink-on-accent); }
+  .checkbox.checked::after { content: ""; position: absolute; inset: 0; color: var(--ink-on-accent); background: currentColor; mask: var(--icon-check) center / 90% no-repeat; }
 
   /* --- List: one line for each item, the same line as in the library. --- */
   .row { position: relative; display: flex; align-items: stretch; min-height: 2.875rem; border-bottom: 1px solid var(--border-canvas); content-visibility: auto; contain-intrinsic-size: auto 2.875rem; overflow-clip-margin: 4px; }
@@ -753,8 +749,8 @@
   .open .frame { width: 2.5rem; }
   .open .frame :global(.word) { display: none; } /* no room */
   .open .missing { padding: 0; font-size: 0; }
-  .open .missing::before { content: "✕"; font-size: 0.9rem; }
-  .open .name { flex: 1; min-width: 0; font-family: var(--font-body); font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .open .missing::before { content: ""; width: 1rem; height: 1rem; background: currentColor; mask: var(--icon-close) center / contain no-repeat; }
+  .open .name { flex: 1; min-width: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .open .name.none { font-size: var(--text-ui-sm); }
   .open .use { flex: none; width: 9rem; }
   .open .notes { flex: none; width: 5rem; text-align: right; font-variant-numeric: tabular-nums; }
@@ -763,11 +759,12 @@
 
   /* --- A drag: what moves is dim, a mark shows where it lands, and its new number goes with the pointer. --- */
   .dragging { opacity: 0.4; }
-  .drop-mark { position: fixed; z-index: 11; pointer-events: none; background: var(--accent); border-radius: 2px; }
+  .drop-mark { position: fixed; z-index: 11; pointer-events: none; background: var(--accent); border-radius: var(--radius); }
   .drag-label { position: fixed; z-index: 30; pointer-events: none; padding: var(--space-1) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-on-accent); background: var(--accent); border-radius: var(--radius-sm); }
-  .marquee { position: fixed; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: var(--accent-muted); border-radius: 2px; }
+  .marquee { position: fixed; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: var(--accent-muted); border-radius: var(--radius); }
 
   @media (pointer: coarse) { .grip { width: 2.75rem; } }
+  .to-short { display: none; }
   @media (max-width: 49rem) {
     /* The notes below the name, so that a name has the width of the row. */
     .open { display: grid; grid-template-columns: 1.5rem 2.5rem minmax(0, 1fr); gap: 0 var(--space-3); }
@@ -781,6 +778,7 @@
     form input { width: 2.9rem; padding: 0 var(--space-1); }
     /* All acts in one row. The button next to it says the rest. */
     form .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    form .to-short { display: inline; }
   }
   @media (max-width: 600px) {
     .overview { --edge: var(--space-4); }

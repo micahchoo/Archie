@@ -215,27 +215,26 @@
   .in-place > :is(.ro-note, .danger) { grid-column: 1 / -1; }
   .in-place .fields { gap: var(--space-5); }
   .in-place .remove { width: auto; }
-  h2 { margin: 0 0 var(--space-3); font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; line-height: 1.2; }
+  h2 { margin: 0 0 var(--space-3); font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.25rem; font-weight: 400; line-height: 1.2; }
 
   /* Tab strip — the CmdK view-switcher idiom (underline, no fill), one level quieter for a drawer. */
   .tabs { display: flex; gap: var(--space-3); border-bottom: 1px solid var(--border-paper); }
   .tabs button {
     background: none; border: none; cursor: pointer; padding: var(--space-1) 0 var(--space-2);
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs, 0.7rem); letter-spacing: 0.14em;
-    text-transform: uppercase; color: var(--ink-paper-muted, var(--ink-paper-secondary));
+    font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); color: var(--ink-paper-muted, var(--ink-paper-secondary));
     border-bottom: 2px solid transparent; margin-bottom: -1px;
     transition: color 140ms ease, border-color 140ms ease;
   }
   .tabs button:hover { color: var(--ink-paper-primary); }
   .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
   /* How many fields are actually set — the tab carries the same "Set" signal the drawer triggers do. */
-  .tab-count { margin-left: var(--space-1); font-size: 0.62rem; letter-spacing: 0; }
+  .tab-count { margin-left: var(--space-1); font-size: var(--text-ui-xs); }
   /* Read-only reason (writer lock) — quiet body voice, mirrors the overview's read-only message. */
-  .ro-note { margin: 0; font-family: var(--font-body), serif; font-size: 0.8rem; font-style: italic; color: var(--ink-paper-secondary); }
+  .ro-note { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); font-style: italic; color: var(--ink-paper-secondary); }
   .field { display: flex; flex-direction: column; gap: var(--space-1); }
   input, textarea {
-    font-family: var(--font-body), serif; font-size: 0.85rem; color: var(--ink-paper-primary);
-    background: var(--surface-paper-card); border: 1px solid var(--border-paper);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary);
+    background: var(--surface-paper-card); border: 1px solid var(--border-control);
     border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); width: 100%; box-sizing: border-box;
   }
   textarea { resize: vertical; }
@@ -247,15 +246,14 @@
   .cb-row input[type="checkbox"] {
     width: auto; margin: 2px 0 0; padding: 0; flex: none; accent-color: var(--accent);
   }
-  .cb-text { font-family: var(--font-body), serif; font-size: 0.85rem; color: var(--ink-paper-primary); }
-  .visibility .hint { margin: 0; font-family: var(--font-body), serif; font-size: 0.75rem; color: var(--ink-paper-secondary); }
+  .cb-text { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary); }
+  .visibility .hint { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
 
   /* Destructive remove (3f4c): a quiet soft button that warms into a semantic-error fill on the armed second-click guard. */
   .danger { margin-top: var(--space-1); }
-  .remove-warning { margin: 0 0 var(--space-2); font-family: var(--font-body), serif; font-size: 0.85rem; line-height: 1.5; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
+  .remove-warning { margin: 0 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
   .remove {
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm, 0.8125rem);
-    text-transform: uppercase; letter-spacing: 0.08em;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem);
     padding: var(--space-2) var(--space-3); cursor: pointer; width: 100%;
     background: var(--surface-paper-card); color: var(--semantic-error);
     border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm);

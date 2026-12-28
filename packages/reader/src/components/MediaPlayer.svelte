@@ -84,5 +84,5 @@
   main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   h1:focus:not(:focus-visible) { outline: none; }
   h1:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
-  h1 { margin: 0; padding: var(--space-4) var(--space-4) 0; font-family: var(--font-body); font-size: 1.125rem; font-weight: 600; color: var(--ink-canvas-primary); }
+  h1 { margin: 0; padding: var(--space-4) var(--space-4) 0; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); font-weight: 400; color: var(--ink-canvas-primary); }
 </style>

@@ -1,6 +1,8 @@
 <script lang="ts">
   // The exhibit's items in a column beside the open one, in the place and with the words of the visitor's page: to see
   // what is near, and to go to any of them. Here it also takes new ones.
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import MediaSign from "./MediaSign.svelte";
   import { roveIndex } from "./roving.js";
 
@@ -55,14 +57,14 @@
       </li>
     {/each}
   </ul>
-  <button type="button" class="add" onclick={onadd}><span aria-hidden="true">+</span> Add media</button>
+  <button type="button" class="add" onclick={onadd}><Icon of={icon.plus} /> Add media</button>
 </nav>
 
 <style>
   .item-column { flex: none; width: 112px; box-sizing: border-box; display: flex; flex-direction: column; background: var(--surface-canvas); border-right: 1px solid var(--border-canvas); }
   ul { flex: 1; min-height: 0; margin: 0; padding: var(--space-2); list-style: none; overflow-y: auto; scrollbar-width: thin; }
   li { content-visibility: auto; contain-intrinsic-size: auto 104px; }
-  .item { display: block; width: 100%; padding: 4px; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-md); line-height: 1.3; color: var(--ink-canvas-secondary); }
+  .item { display: block; width: 100%; padding: 4px; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.3; color: var(--ink-canvas-secondary); }
   .thumb { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; background: var(--surface-canvas-overlay) center / cover; }
   .name { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .count { font-size: var(--text-ui-xs); }

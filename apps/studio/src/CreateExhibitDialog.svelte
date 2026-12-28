@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
  * @composes create-exhibit
@@ -782,7 +784,7 @@
     {@const s = importPhase.summary}
     <div class="head">
       <h2>{s.title}</h2>
-      <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
+      <button type="button" class="close-x" onclick={close} aria-label="Close"><Icon of={icon.close} /></button>
     </div>
     <p class="import-summary" class:is-error={s.tone === "fatal" || (s.tone === "partial" && s.createdCount === 0)}>{s.headline}</p>
     {#snippet lineList(lines: string[], overflow: number)}
@@ -807,36 +809,36 @@
   {:else if activePath === null}
     <div class="head">
       <h2>{surfaceTitle(scope)}</h2>
-      <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
+      <button type="button" class="close-x" onclick={close} aria-label="Close"><Icon of={icon.close} /></button>
     </div>
     <div class="path-cards">
       {#if offersStartEmpty(scope)}
         <button type="button" class="path-card" onclick={() => selectPath("empty")}>
-          <span class="glyph" aria-hidden="true">+</span>
+          <span class="glyph" aria-hidden="true"><Icon of={icon.plus} /></span>
           <span class="p-title">Start empty</span>
           <span class="p-desc">Begin with a blank exhibit and add media as you go.</span>
         </button>
       {/if}
       <button type="button" class="path-card" onclick={() => selectPath("folder")}>
-        <span class="glyph" aria-hidden="true">⌸</span>
+        <span class="glyph" aria-hidden="true"><Icon of={icon.folderOpen} /></span>
         <span class="p-title">From this computer</span>
-        <span class="p-desc">Choose images, audio, or video — or a whole folder. Each file becomes an object.</span>
+        <span class="p-desc">Choose images, audio, or video — or a whole folder. Each file becomes an item.</span>
       </button>
       <button type="button" class="path-card" onclick={() => selectPath("iiif")}>
-        <span class="glyph" aria-hidden="true">⇲</span>
+        <span class="glyph" aria-hidden="true"><Icon of={icon.link} /></span>
         <span class="p-title">From a IIIF link</span>
         <span class="p-desc">Paste a IIIF link (from a library or museum site) and Archie fetches its pages for you.</span>
       </button>
       {#if offersLink(scope)}
         <button type="button" class="path-card" onclick={() => selectPath("link")}>
-          <span class="glyph" aria-hidden="true">↗</span>
+          <span class="glyph" aria-hidden="true"><Icon of={icon.arrowUpRight} /></span>
           <span class="p-title">From a link</span>
           <span class="p-desc">Add a picture, audio, or video that lives at a web address — it stays there; Archie only keeps the link.</span>
         </button>
       {/if}
       {#if offersMap(scope)}
         <button type="button" class="path-card" onclick={() => selectPath("map")}>
-          <span class="glyph" aria-hidden="true">◎</span>
+          <span class="glyph" aria-hidden="true"><Icon of={icon.mapPin} /></span>
           <span class="p-title">A map</span>
           <span class="p-desc">Add a world map as a place to annotate — pick a basemap and the area visitors see.</span>
         </button>
@@ -848,9 +850,9 @@
   {:else}
     <div class="head">
       <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From this computer" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
-      <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
+      <button type="button" class="close-x" onclick={close} aria-label="Close"><Icon of={icon.close} /></button>
     </div>
-    <button type="button" class="back-link" onclick={backToMenu}><span aria-hidden="true">‹</span> Back</button>
+    <button type="button" class="back-link" onclick={backToMenu}><Icon of={icon.chevronLeft} /> Back</button>
 
     {#if activePath === "empty"}
       <div class="field">
@@ -864,7 +866,7 @@
     {:else if activePath === "folder"}
       {#if folderSummary}
         <div class="folder-summary">
-          <span class="fs-icon" aria-hidden="true">⌸</span>
+          <span class="fs-icon" aria-hidden="true"><Icon of={icon.folderOpen} /></span>
           <span class="fs-text">
             <span class="fs-name">{folderSummary.name || `${folderSummary.total} files`}</span>
             <span class="fs-counts">{folderSummary.images} image{folderSummary.images === 1 ? "" : "s"} · {folderSummary.audio} audio · {folderSummary.video} video</span>
@@ -1100,7 +1102,7 @@
         <div class="presets">
           {#each REGIONS as r}<button type="button" onclick={() => applyRegion(r.bounds)}>{r.name}</button>{/each}
           <button type="button" class="preset-action" onclick={selectCurrent} title="Set the area to exactly what the map below shows right now"><span aria-hidden="true">⊡</span> Use view</button>
-          <button type="button" onclick={fitToBox} title="Recentre the map below so the whole area fits in view">Fit <span aria-hidden="true">⤢</span></button>
+          <button type="button" onclick={fitToBox} title="Recentre the map below so the whole area fits in view">Fit <Icon of={icon.expand} /></button>
         </div>
         <div class="locator" bind:this={locatorEl} role="application"
           aria-label="Region locator — drag to set the visible area, or type exact edges below"
@@ -1114,7 +1116,7 @@
             {/each}
           </svg>
           <div class="zoom-ctrls">
-            <button type="button" onclick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in">+</button>
+            <button type="button" onclick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in"><Icon of={icon.plus} /></button>
             <button type="button" onclick={() => zoomBy(-1)} aria-label="Zoom out" title="Zoom out">−</button>
           </div>
           <span class="loc-z">z{locZoom}{credit && ` · ${credit}`}</span>
@@ -1164,7 +1166,7 @@
     color: var(--accent);
   }
 
-  .about-items { margin: var(--space-4) 0 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .about-items { margin: var(--space-4) 0 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-canvas-secondary); }
   .path-cards {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -1192,7 +1194,6 @@
   .path-card:hover,
   .path-card:focus-visible {
     border-color: var(--accent);
-    transform: translateY(-1px);
   }
   .path-card .glyph {
     width: 2rem;
@@ -1207,14 +1208,14 @@
     border-radius: var(--radius-sm);
   }
   .path-card .p-title {
-    font-family: var(--font-body);
+    font-family: var(--font-ui);
     font-weight: 600;
-    font-size: 0.95rem;
+    font-size: var(--text-note);
     color: var(--ink-canvas-primary);
   }
   .path-card .p-desc {
-    font-family: var(--font-body);
-    font-size: 0.82rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     line-height: 1.45;
     color: var(--ink-canvas-secondary);
   }
@@ -1229,12 +1230,12 @@
   .field input[type="url"] {
     width: 100%;
     box-sizing: border-box;
-    font-family: var(--font-body);
-    font-size: 1rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-note);
     padding: var(--space-2) var(--space-3);
     background: var(--surface-canvas-raised);
     color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-canvas);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
     transition: border-color 160ms ease, box-shadow 160ms ease;
   }
@@ -1244,8 +1245,8 @@
     box-shadow: 0 0 0 3px var(--accent-muted);
   }
   .field .f-hint {
-    font-family: var(--font-body);
-    font-size: 0.78rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
   .field.has-error input {
@@ -1272,15 +1273,13 @@
     background: var(--accent-muted);
   }
   .dropzone .dz-title {
-    font-family: var(--font-body);
-    font-size: 0.95rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-note);
     color: var(--ink-canvas-primary);
   }
   .dropzone .dz-or {
     font-family: var(--font-ui);
-    font-size: var(--text-ui-md);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-muted);
   }
   .dropzone .dz-choices {
@@ -1290,8 +1289,8 @@
     gap: var(--space-2);
   }
   .dropzone .dz-hint {
-    font-family: var(--font-body);
-    font-size: 0.78rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
     max-width: 26rem;
   }
@@ -1323,24 +1322,24 @@
     gap: 2px;
   }
   .folder-summary .fs-name {
-    font-family: var(--font-body);
+    font-family: var(--font-ui);
     font-weight: 600;
-    font-size: 0.95rem;
+    font-size: var(--text-note);
   }
   .folder-summary .fs-counts {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
   /* Chrome comes from .text-link; only the placement + UI face are local. */
   .folder-summary .fs-change {
     margin-left: auto;
     font-family: var(--font-ui);
-    font-size: 0.78rem;
+    font-size: var(--text-ui-xs);
   }
   .empty-folder-note {
-    font-family: var(--font-body);
-    font-size: 0.82rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--semantic-error);
     margin: 0 0 var(--space-4);
   }
@@ -1358,8 +1357,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    font-family: var(--font-body);
-    font-size: 0.88rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-sm);
     color: var(--ink-canvas-primary);
     padding: var(--space-1) 0;
     cursor: pointer;
@@ -1369,8 +1368,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    font-family: var(--font-body);
-    font-size: 0.82rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
   }
   .iiif-status.checking {
     color: var(--ink-canvas-secondary);
@@ -1395,7 +1394,7 @@
     width: 2.6rem;
     height: 3.4rem;
     flex: none;
-    border-radius: 4px;
+    border-radius: var(--radius);
     background: linear-gradient(160deg, #d8cfbd, #b9ae95);
   }
   .manifest-preview .mp-text {
@@ -1404,13 +1403,13 @@
     gap: 2px;
   }
   .manifest-preview .mp-label {
-    font-family: var(--font-body);
+    font-family: var(--font-ui);
     font-weight: 600;
-    font-size: 0.92rem;
+    font-size: var(--text-ui-sm);
   }
   .manifest-preview .mp-count {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
 
@@ -1423,9 +1422,9 @@
     margin-bottom: var(--space-2);
   }
   .collection-head .ch-title {
-    font-family: var(--font-body);
+    font-family: var(--font-ui);
     font-weight: 600;
-    font-size: 1rem;
+    font-size: var(--text-note);
     color: var(--ink-canvas-primary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1434,13 +1433,13 @@
   .collection-head .ch-count {
     flex: none;
     font-family: var(--font-mono);
-    font-size: 0.78rem;
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
   .collection-note {
     margin: 0 0 var(--space-2);
-    font-family: var(--font-body);
-    font-size: 0.78rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
   /* Skip-detail disclosure (Archie-cbf6 D1): the summary is the quiet note, the detail expands on click/Enter. */
@@ -1458,7 +1457,7 @@
     gap: var(--space-2);
     margin-bottom: var(--space-2);
     font-family: var(--font-ui);
-    font-size: 0.78rem;
+    font-size: var(--text-ui-xs);
   }
   .picker-controls .pc-count {
     color: var(--ink-canvas-muted);
@@ -1467,7 +1466,7 @@
   /* Chrome comes from .text-link; only the UI face is local. */
   .picker-controls .pc-link {
     font-family: var(--font-ui);
-    font-size: 0.78rem;
+    font-size: var(--text-ui-xs);
   }
   .picker-controls .pc-sep {
     color: var(--ink-canvas-muted);
@@ -1504,14 +1503,14 @@
     min-width: 0;
   }
   .picker-row .pr-label {
-    font-family: var(--font-body);
-    font-size: 0.9rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-sm);
     color: var(--ink-canvas-primary);
     word-break: break-word;
   }
   .picker-row .pr-context {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-muted);
   }
 
@@ -1521,14 +1520,14 @@
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-5) var(--space-4);
-    font-family: var(--font-body);
-    font-size: 0.95rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-note);
     color: var(--ink-canvas-primary);
   }
   .import-summary {
     margin: 0 0 var(--space-3);
-    font-family: var(--font-body);
-    font-size: 0.95rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-note);
     line-height: 1.5;
     color: var(--ink-canvas-primary);
   }
@@ -1544,8 +1543,8 @@
     border: 1px solid var(--border-canvas);
     border-radius: var(--radius-md);
     background: var(--surface-canvas-overlay);
-    font-family: var(--font-body);
-    font-size: 0.82rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
   .import-failures li {
@@ -1579,7 +1578,7 @@
   }
   .presets button {
     font-family: var(--font-ui);
-    font-size: 0.78rem;
+    font-size: var(--text-ui-xs);
     padding: 3px var(--space-3);
     border: 1px solid var(--border-canvas-emphasis);
     border-radius: 999px;
@@ -1641,7 +1640,7 @@
   .zoom-ctrls button {
     width: 24px;
     height: 24px;
-    font-size: 1rem;
+    font-size: var(--text-note);
     line-height: 1;
     border: 1px solid var(--border-canvas-emphasis);
     background: rgba(255, 255, 255, 0.92);
@@ -1658,7 +1657,7 @@
     background: rgba(0, 0, 0, 0.55);
     color: #fff;
     padding: 1px 5px;
-    border-radius: 3px;
+    border-radius: var(--radius);
   }
   .bounds {
     display: flex;
@@ -1669,30 +1668,30 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font-family: var(--font-body);
-    font-size: 0.78rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
   .bounds input {
     width: 5.5rem;
-    font-family: var(--font-body);
-    font-size: 0.9rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-sm);
     padding: var(--space-1) var(--space-2);
     background: var(--surface-canvas-raised);
     color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-canvas);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
   }
   .map-hint {
     margin: var(--space-2) 0 0;
-    font-family: var(--font-body);
-    font-size: 0.72rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
   .map-advanced {
     margin-bottom: var(--space-4);
-    font-family: var(--font-body);
-    font-size: 0.85rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-sm);
   }
   .map-advanced summary {
     cursor: pointer;
@@ -1703,12 +1702,12 @@
     width: 100%;
     box-sizing: border-box;
     margin-top: var(--space-2);
-    font-family: var(--font-body);
-    font-size: 0.95rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-note);
     padding: var(--space-2) var(--space-3);
     background: var(--surface-canvas-raised);
     color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-canvas);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
   }
 </style>

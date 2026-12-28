@@ -584,7 +584,7 @@
     .pages a { min-height: 32px; }
   }
 
-  .unavailable { display: grid; place-items: center; box-sizing: border-box; min-height: 100%; padding: var(--space-6); text-align: center; font-family: var(--font-body), sans-serif; font-size: var(--text-lede); color: var(--ink-canvas-primary); background: var(--surface-canvas); }
+  .unavailable { display: grid; place-items: center; box-sizing: border-box; min-height: 100%; padding: var(--space-6); text-align: center; font-family: var(--font-ui), sans-serif; font-size: var(--text-lede); color: var(--ink-canvas-primary); background: var(--surface-canvas); }
   .unavailable p { margin: 0; }
 
   .drift {
@@ -595,7 +595,6 @@
     flex: none; align-self: center;
     margin-top: var(--space-2); padding: 4px var(--space-2);
     font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs); font-weight: 500;
-    text-transform: uppercase; letter-spacing: 0.14em;
     color: var(--semantic-error);
     border: 1px solid var(--border-canvas-emphasis);
     border-radius: var(--radius-sm);

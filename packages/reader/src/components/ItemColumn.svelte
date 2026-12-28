@@ -77,7 +77,7 @@
   .item-column { flex: none; width: 112px; box-sizing: border-box; margin: 0; padding: var(--space-2); overflow-y: auto; scrollbar-width: thin; background: var(--surface-canvas); border-right: 1px solid var(--border-canvas); }
   ul { margin: 0; padding: 0; list-style: none; }
   li { content-visibility: auto; contain-intrinsic-size: auto 96px; }
-  .frame { display: block; width: 100%; padding: 4px; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-canvas-secondary); }
+  .frame { display: block; width: 100%; padding: 4px; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
   .plate { display: block; overflow: hidden; }
   /* The box and ground of MediaThumbnail's `.thumb`, so nothing moves when the thumbnail comes. */
   .blank { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--surface-canvas-overlay); }

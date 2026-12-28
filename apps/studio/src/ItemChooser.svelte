@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {dialog}
  * @composes {GalleryThumb, modality helper}
@@ -38,7 +40,7 @@
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
   <div class="head">
     <h2>{title}</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
+    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
   </div>
   {#if objects.length > 12}
     <input class="find" type="search" bind:this={field} bind:value={query} placeholder="Search titles" aria-label="Search titles"
@@ -61,14 +63,14 @@
 <style>
   .chooser { --dialog-pad: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); width: min(52rem, calc(100vw - var(--space-6))); overflow: hidden; }
   .chooser.many { height: 44rem; } /* a search must not move the dialog */
-  .find { box-sizing: border-box; width: 100%; padding: var(--space-2) var(--space-3); font-family: var(--font-body); font-size: 1rem; color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
+  .find { box-sizing: border-box; width: 100%; padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
   .none:empty { position: absolute; } /* stays in the tree, so its text is announced, but takes no room */
   .items:empty { display: none; }
   .items { list-style: none; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-1); min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); align-content: start; gap: var(--space-2); }
   .items button { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--space-2); text-align: left; cursor: pointer; background: none; border: none; border-radius: var(--radius-md); color: var(--ink-canvas-primary); transition: background 120ms ease; }
   .items button:hover { background: var(--surface-canvas-overlay); }
   .items button[aria-current] { background: var(--accent-muted); }
-  .name { margin-top: var(--space-1); font-family: var(--font-body); font-size: 0.9rem; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+  .name { margin-top: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
   .use { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
-  .none { margin: 0; font-family: var(--font-body); color: var(--ink-canvas-secondary); }
+  .none { margin: 0; font-family: var(--font-ui); color: var(--ink-canvas-secondary); }
 </style>

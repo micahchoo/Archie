@@ -4,11 +4,14 @@ import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { singleFileFonts } from "@render/core";
 import type { ArchieViewerElement } from "@render/reader/element";
 
 export const PACKAGE = fileURLToPath(new URL("../../../packages/archie-viewer/", import.meta.url));
 export const ONE_FILE = `${PACKAGE}dist-single/archie-viewer.single.js`;
-export const FONT = fileURLToPath(new URL("../../studio/public/fonts/LARAZ-Regular.woff2", import.meta.url));
+export const FONTS = fileURLToPath(new URL("../../studio/public/fonts/", import.meta.url));
+/** The fonts as the one-file export holds them. */
+export const inlineFonts = () => singleFileFonts(async (name) => new Uint8Array(await readFile(FONTS + name)).buffer);
 export const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800"><rect width="1000" height="800" fill="#ccd"/><circle cx="150" cy="140" r="40"/><circle cx="850" cy="660" r="40"/></svg>';
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 

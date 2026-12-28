@@ -1,5 +1,5 @@
 // The reader that a published site gets (../reader-files.ts), for Publish to copy and for Preview to run.
-import { TREE_VIEWER_FONT, type ViewerBundleFiles } from "@render/core";
+import { readerFonts, singleFileFonts, type ViewerBundleFiles } from "@render/core";
 import { folder, names } from "virtual:archie-reader";
 import { neededPart } from "./missing-part.svelte.js";
 
@@ -11,13 +11,15 @@ async function read(path: string): Promise<Response> {
   return answer;
 }
 
-const font = async (): Promise<ArrayBuffer> => (await read(`fonts/${TREE_VIEWER_FONT}`)).arrayBuffer();
-export const readerFont = (): Promise<ArrayBuffer> => neededPart(font());
+const font = async (name: string): Promise<ArrayBuffer> => (await read(`fonts/${name}`)).arrayBuffer();
+/** The fonts inside their declarations, for the one-file export. */
+export const inlineFonts = (): Promise<string> => neededPart(singleFileFonts(font));
 
 /** Every file that goes into `_viewer/`. All of them or an error: a part that is missing fails in the visitor's hands. */
 export async function readerFiles(): Promise<ViewerBundleFiles> {
-  const files = [...names.map(async (name) => [name, await (await read(folder + name)).text()] as const), font().then((bytes) => [TREE_VIEWER_FONT, bytes] as const)];
-  return new Map<string, string | ArrayBuffer>(await neededPart(Promise.all(files)));
+  const scripts = Promise.all(names.map(async (name) => [name, await (await read(folder + name)).text()] as const));
+  const [code, fonts] = await neededPart(Promise.all([scripts, readerFonts(font)]));
+  return new Map<string, string | ArrayBuffer>([...code, ...fonts]);
 }
 
 /** Register `<archie-viewer>` in this page. */

@@ -28,10 +28,10 @@
 <style>
   .about-page { height: 100%; overflow-y: auto; box-sizing: border-box; padding: var(--space-6) var(--space-6) var(--space-12); background: var(--surface-paper); color: var(--ink-paper-primary); }
   article { max-width: 44rem; margin: 0 auto; }
-  h1 { margin: 0 0 var(--space-4); font-family: var(--font-body); font-size: 1.75rem; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
-  h2 { margin: var(--space-6) 0 var(--space-2); font-family: var(--font-body); font-size: 1.05rem; font-weight: 600; }
+  h1 { margin: 0 0 var(--space-4); font-family: var(--font-title); font-size: 1.75rem; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
+  h2 { margin: var(--space-6) 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; }
   p { margin: 0; }
-  .summary { font-family: var(--font-body); font-size: var(--text-lede); line-height: 1.6; }
+  .summary { font-family: var(--font-reading); font-size: var(--text-lede); line-height: 1.6; }
   @container reader (max-width: 700px) { .about-page { padding-inline: var(--space-4); } }
   @media print { .about-page { height: auto; overflow: visible; } }
 </style>

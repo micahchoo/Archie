@@ -105,7 +105,6 @@
 
 <main class="gallery" bind:this={main} use:natural>
   <header class="intro">
-    <p class="eyebrow">Gallery · {cards.length} {cards.length === 1 ? "exhibit" : "exhibits"}</p>
     <h1 dir="auto">{title}</h1>
     {#if gallery.library.summary}
       <p bind:this={summaryElement} id={summaryId} dir="auto" class="blurb" class:expanded={place.summaryExpanded}>{gallery.library.summary}</p>
@@ -128,7 +127,7 @@
       <!-- The lens governs BROWSING only, so it hides while a search is live (V6). -->
       {#if wall && !searching}
         <div class="switch views" role="group" aria-label="Gallery view">
-          <button type="button" class:on={place.view === "exhibits"} aria-pressed={place.view === "exhibits"} onclick={() => setView("exhibits")}>Exhibits</button>
+          <button type="button" class:on={place.view === "exhibits"} aria-pressed={place.view === "exhibits"} onclick={() => setView("exhibits")}>Exhibits <span class="n">{cards.length}</span></button>
           <button type="button" class:on={place.view === "wall"} aria-pressed={place.view === "wall"} onclick={() => setView("wall")}>All images</button>
         </div>
       {/if}
@@ -207,54 +206,45 @@
 {/snippet}
 
 <style>
-  /* Gallery wall — warm, lamplit; cards float as invitations (system.md §Exhibit Gallery). */
-  .gallery { max-width: 1040px; margin: 0 auto; padding: var(--space-12) var(--space-6); }
-  .intro { margin-bottom: var(--space-8); max-width: 40rem; }
-  .intro h1 { font-family: var(--font-display); font-weight: 300; font-size: 3rem; line-height: 1.1; margin: var(--space-2) 0 var(--space-3); color: var(--ink-paper-primary); text-shadow: var(--shadow-text-haze); }
-  .blurb { font-family: var(--font-body); font-size: 1.25rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; }
+  /* The sister of Studio's library page: a picture with its own edge, a name, and a quiet line. */
+  .gallery { max-width: 75rem; box-sizing: border-box; margin: 0 auto; --page-gutter: var(--space-6); padding: var(--space-8) var(--page-gutter) var(--space-12); }
+  .intro { margin-bottom: var(--space-6); max-width: 40rem; }
+  .intro h1 { font-family: var(--font-title); font-weight: 400; font-size: var(--text-title); line-height: calc(1em + 4px); margin: 0 0 var(--space-2); color: var(--ink-paper-primary); overflow-wrap: anywhere; }
+  .blurb { font-family: var(--font-ui); font-size: var(--text-lede); line-height: 1.5; color: var(--ink-paper-secondary); margin: 0; }
   .credit-row { margin: var(--space-3) 0 0; }
-  .saved { margin: var(--space-3) 0 0; font-family: var(--font-body); font-size: var(--text-note); color: var(--ink-paper-secondary); }
+  .saved { margin: var(--space-3) 0 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .summary-toggle { display: none; }
+  .n { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); }
 
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--grid-min, 280px), 1fr)); gap: var(--space-6); }
-  .card { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; text-decoration: none; background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-md); overflow: hidden; transition: transform 200ms ease; }
-  .card:hover { transform: translateY(-3px); }
-  /* Group headings in search mode — same quiet uppercase rubric as Studio's LibraryHome results. */
-  .group-head { margin: 0 0 var(--space-4); font-family: var(--font-ui), sans-serif; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-secondary); }
+  .card, .tile { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; text-decoration: none; border-radius: var(--radius); }
+  .card:hover .c-title, .tile:hover :global(.name) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+  .card:focus-visible, .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .group-head { margin: 0 0 var(--space-4); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary); }
   .results .group-head:not(:first-child) { margin-top: var(--space-8); }
 
-  .cover { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background-color: var(--surface-canvas); }
-  .cover-fallback { display: flex; align-items: center; justify-content: center; padding: var(--space-5); box-sizing: border-box; text-align: center; font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; line-height: 1.15; color: var(--ink-canvas-secondary); }
-  .caption { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) var(--space-5) var(--space-5); }
-  .c-title { font-family: var(--font-display); font-size: 1.6rem; font-weight: 400; line-height: 1.15; color: var(--ink-paper-primary); }
-  .mark {
-    display: inline-block; vertical-align: middle; padding: 1px var(--space-2);
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs); font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
-    color: var(--accent); background: var(--accent-muted); border: none; border-radius: var(--radius-sm);
-  }
-  .desc { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.6; color: var(--ink-paper-secondary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .compact .caption { gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-4); }
-  .compact .c-title { font-size: 1.2rem; }
-  .compact .desc { font-size: var(--text-note); line-height: 1.4; }
+  .cover { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background-color: var(--surface-canvas-overlay); border-radius: var(--radius); }
+  .cover-fallback { display: flex; align-items: center; justify-content: center; padding: var(--space-4); box-sizing: border-box; text-align: center; overflow-wrap: anywhere; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); line-height: 1.2; color: var(--ink-canvas-secondary); }
+  .caption, .t-caption { display: flex; flex-direction: column; gap: var(--space-1); }
+  /* LARAZ has one weight and narrow spaces. */
+  .c-title { font-family: var(--font-heading); font-size: var(--text-lede); font-weight: 400; word-spacing: 0.08em; line-height: 1.2; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
+  .mark { display: block; margin-top: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-xs); word-spacing: 0; color: var(--ink-paper-secondary); }
+  .desc { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
   /* All images: the plate and the name of an exhibit's items, so that the captions line up and a tile's
      height does not depend on its picture: the kept scroll position stays true before a picture loads. */
-  .tile { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; text-decoration: none; background: var(--surface-canvas-raised); border-radius: var(--radius-md); overflow: hidden; transition: transform 200ms ease; }
-  .tile:hover { transform: translateY(-3px); }
-  .t-caption { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3); }
-  .t-exhibit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
+  .t-exhibit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
 
-  .empty { font-family: var(--font-body); font-size: 1.25rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-8); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-inset-fog); }
+  .empty { margin: var(--space-6) 0; font-family: var(--font-heading); font-size: var(--text-lede); word-spacing: 0.08em; line-height: 1.5; color: var(--ink-paper-secondary); }
 
   @container reader (max-width: 600px) {
-    .gallery { --page-gutter: var(--space-4); padding: var(--space-6) var(--page-gutter); }
-    .intro { margin-bottom: var(--space-5); }
-    .intro h1 { font-size: 2.25rem; }
-    .blurb { font-size: 1rem; line-height: 1.5; }
+    .gallery { --page-gutter: var(--space-4); padding-top: var(--space-5); }
+    .intro { margin-bottom: var(--space-4); }
+    .intro h1 { font-size: 1.75rem; }
+    .blurb { font-size: var(--text-note); }
     .blurb:not(.expanded) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-    .summary-toggle { display: inline-block; margin-top: var(--space-1); padding: var(--space-2) 0; }
-    .grid { gap: var(--space-3); }
-    .cover { aspect-ratio: 16 / 9; }
-    .compact .c-title { font-size: 1.05rem; }
+    /* 37 px: the page that is built before the app keeps this room for it (index.astro of the Viewer). */
+    .summary-toggle { display: block; padding: var(--space-2) 0; font-size: var(--text-ui-sm); line-height: 1.3125rem; }
+    .grid { gap: var(--space-5) var(--space-3); }
   }
 </style>

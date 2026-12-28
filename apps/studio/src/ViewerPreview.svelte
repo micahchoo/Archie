@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {in-dialog panel}
  * @composes {<archie-viewer> custom element, publish-flows previewTree}
@@ -40,7 +42,7 @@
     onback,
     target,
     lede = "Your finished site. Nothing is published yet.",
-    backlabel = "← Back",
+    backlabel,
   }: Props = $props();
 
   let host = $state<HTMLDivElement | null>(null);
@@ -69,6 +71,8 @@
         el.tabIndex = 0;
         el.setAttribute("role", "region");
         el.setAttribute("aria-label", "Preview of the reader");
+        // A site cannot carry the title face (reader-fonts.ts of render-core), so its preview does not show it.
+        el.style.setProperty("--font-title", "var(--font-heading)");
         el.style.display = "block";
         el.style.height = "100%";
         el.style.minHeight = "0"; // on a phone on its side this box is lower than the reader's own least height
@@ -102,7 +106,7 @@
 </div>
 
 <div class="actions">
-  <button type="button" class="btn btn-ghost" onclick={onback}>{backlabel}</button>
+  <button type="button" class="btn btn-ghost" onclick={onback}>{#if backlabel}{backlabel}{:else}<Icon of={icon.arrowLeft} /> Back{/if}</button>
 </div>
 
 <style>
@@ -111,7 +115,7 @@
     display: flex; flex-direction: column;
     width: min(90rem, calc(100vw - var(--space-8))); height: calc(100dvh - var(--space-8));
   }
-  .stage { position: relative; flex: 1 0 12rem; border: 1px solid #d9cfc4; border-radius: 8px; overflow: hidden; background: var(--paper); }
+  .stage { position: relative; flex: 1 0 12rem; border: 1px solid var(--border-canvas); border-radius: var(--radius); overflow: hidden; background: var(--paper); }
   .lede { margin-bottom: var(--space-3); }
   @media (max-width: 720px), (max-height: 500px) {
     :global(.canvas-dialog):has(> .stage) { --dialog-pad: var(--space-3); width: calc(100vw - var(--space-4)); height: calc(100dvh - var(--space-4)); max-height: none; }
@@ -122,5 +126,5 @@
   .mount { position: absolute; inset: 0; overflow-y: auto; }
   .stage.busy .mount { visibility: hidden; }
   .wait, .err { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 1rem; text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.85rem); }
-  .err { color: #8a2f22; }
+  .err { color: var(--semantic-error); }
 </style>

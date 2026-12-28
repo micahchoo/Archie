@@ -2,6 +2,8 @@
   // Note lightbox — a clicked note tile opens here: a modal carousel of
   // ALL the note's media (image / audio / video) with the note's text beside them. ← → / Esc navigate;
   // backdrop or × close. Audio/video play natively (consistent with MediaPlayer).
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import ProseCites from "./ProseCites.svelte";
   import { dialog } from "../lib/dialog-a11y.js";
   import type { NoteMediaItem } from "@render/core";
@@ -45,11 +47,11 @@
 <!-- The dialog names itself after what it is SHOWING when the author described it (V66) — "Note" alone
      told a screen-reader user nothing about which of the note's images they had just opened. -->
 <div class="lb" role="dialog" aria-modal={reader.modal} aria-label={cur?.alt ? `Note: ${cur.alt}` : "Note"} use:dialog={{ onclose }}>
-  <button class="lb-close" onclick={onclose} aria-label="Close">×</button>
+  <button class="lb-close" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
 
   {#if cur}
     <div class="lb-stage">
-      {#if many}<button class="nav prev" onclick={prev} aria-label="Previous">‹</button>{/if}
+      {#if many}<button class="nav prev" onclick={prev} aria-label="Previous"><Icon of={icon.chevronLeft} /></button>{/if}
 
       {#if !reader.resources.allows(cur.url)}
         <p>{OFFLINE_ITEM}</p>
@@ -67,7 +69,7 @@
         </div>
       {/if}
 
-      {#if many}<button class="nav next" onclick={next} aria-label="Next">›</button>{/if}
+      {#if many}<button class="nav next" onclick={next} aria-label="Next"><Icon of={icon.chevronRight} /></button>{/if}
       {#if many}<span class="counter">{i + 1} / {media.length}</span>{/if}
     </div>
   {/if}
@@ -78,7 +80,7 @@
 </div>
 
 <style>
-  .lb-scrim { position: fixed; inset: 0; background: var(--scrim-dim); backdrop-filter: blur(3px); z-index: 60; }
+  .lb-scrim { position: fixed; inset: 0; background: var(--scrim-dim); z-index: 60; }
   .lb {
     position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%);
     display: flex; flex-direction: column; gap: var(--space-4);
@@ -87,7 +89,7 @@
   .lb-close {
     position: absolute; top: -2px; right: -2px; z-index: 62;
     background: none; border: none; cursor: pointer; color: var(--ink-canvas-secondary);
-    font-family: var(--font-ui, monospace); font-size: 2rem; line-height: 1;
+    font-family: var(--font-ui); font-size: 2rem; line-height: 1;
   }
   .lb-close:hover { color: var(--ink-canvas-primary); }
 
@@ -95,7 +97,7 @@
   .lb-stage img, .lb-stage video { max-width: 100%; max-height: 72cqh; object-fit: contain; border-radius: var(--radius-md); background: var(--surface-canvas-raised); box-shadow: var(--shadow-lift-mid); }
 
   .audio-stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); width: min(40rem, 80cqw); }
-  .audio-stage .now { font-family: var(--font-ui, monospace); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-canvas-secondary); opacity: 0.6; }
+  .audio-stage .now { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-canvas-secondary); opacity: 0.6; }
   .audio-stage audio { width: 100%; }
 
   .nav {
@@ -103,7 +105,7 @@
     width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
     background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary);
     border: 1px solid var(--border-canvas);
-    font-family: var(--font-ui, monospace); font-size: 1.5rem; line-height: 1;
+    font-family: var(--font-ui); font-size: 1.5rem; line-height: 1;
     box-shadow: var(--shadow-lift-low);
     transition: color 160ms ease, box-shadow 160ms ease;
   }
@@ -112,7 +114,7 @@
   .nav.next { right: var(--space-3); }
   .counter {
     position: absolute; bottom: var(--space-3); left: 50%; transform: translateX(-50%);
-    font-family: var(--font-mono, monospace); font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase;
+    font-family: var(--font-mono, monospace); font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary); opacity: 0.62;
     background: var(--surface-canvas-raised); padding: 3px 12px; border-radius: var(--radius-sm);
     box-shadow: var(--shadow-lift-low);
@@ -120,7 +122,7 @@
 
   .lb-text {
     flex-shrink: 0; max-height: 24cqh; overflow: auto;
-    font-family: var(--font-body, serif); font-size: 1.0625rem; line-height: 1.65; color: var(--ink-canvas-primary);
+    font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.65; color: var(--ink-canvas-primary);
     background: var(--surface-canvas-raised); border-left: 3px solid var(--accent);
     border-radius: var(--radius-md); box-shadow: var(--shadow-lift-low); padding: var(--space-3) var(--space-4);
   }

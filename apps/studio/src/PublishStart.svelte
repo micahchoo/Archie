@@ -35,6 +35,6 @@
   .ways { display: flex; flex-direction: column; gap: var(--space-3); }
   .ways button { display: flex; flex-direction: column; gap: var(--space-1); text-align: left; cursor: pointer; padding: var(--space-4); background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-low); transition: background 160ms ease; }
   .ways button:hover { background: var(--surface-paper-hover); }
-  .name { font-family: var(--font-display); font-size: 1.1rem; color: var(--ink-paper-primary); }
-  .blurb { font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-paper-secondary); }
+  .name { font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); color: var(--ink-paper-primary); }
+  .blurb { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
 </style>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface gallery
  * @composes HeaderActions, GalleryWall, GalleryThumb, CreateExhibitDialog, BulkRightsDialog, DetailsEditor, PropsDrawer
@@ -498,7 +500,7 @@
                 <span class="r-name">{r.name}</span>
                 <span class="r-meta">{r.kind} · {ago(r.lastOpened)}{r.reopenable ? "" : " · re-pick to open"}</span>
               </button>
-              {#if r.id !== binding.handleKey}<button class="forget" onclick={() => onforgetrecent(r)} aria-label="Forget {r.name}" title="Remove from recents">×</button>{/if}
+              {#if r.id !== binding.handleKey}<button class="forget" onclick={() => onforgetrecent(r)} aria-label="Forget {r.name}" title="Remove from recents"><Icon of={icon.close} /></button>{/if}
             </li>
           {/each}
         </ul>
@@ -607,7 +609,7 @@
            Expanded while the user owns nothing (examplesDefaultOpen); otherwise one line, until it is put away. -->
       <section class="examples">
         <button type="button" class="examples-head" onclick={() => (examplesOpen = !examplesOpen)} aria-expanded={examplesOpen}>
-          Examples ({galleryView === "wall" ? exampleImages.length : exampleExhibits.length}) <span class="chevron" aria-hidden="true">{examplesOpen ? "▴" : "▾"}</span>
+          Examples ({galleryView === "wall" ? exampleImages.length : exampleExhibits.length}) <span class="chevron" aria-hidden="true"><Icon of={examplesOpen ? icon.chevronUp : icon.chevronDown} /></span>
         </button>
         <button type="button" class="text-link hide-examples" title="“Show examples” in the Library menu brings them back" onclick={hideExamples}>Hide examples</button>
         {#if examplesOpen}
@@ -641,18 +643,18 @@
   header { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) 0 0; }
   .titles { flex: 1 1 18rem; min-width: 0; }
   .eyebrow { margin: 0; }
-  h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  h1 { margin: 2px 0 0; font-family: var(--font-title); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .safety :global(.btn) { min-height: 1.9rem; }
 
   /* Your-name field (Archie-2bf1) — DetailsEditor's field idiom, one level up (library scope, not a form). */
   .identity-field { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-paper); }
   .identity-field input {
-    font-family: var(--font-body), serif; font-size: 0.85rem; color: var(--ink-paper-primary);
-    background: var(--surface-paper-card); border: 1px solid var(--border-paper);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary);
+    background: var(--surface-paper-card); border: 1px solid var(--border-control);
     border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); width: 100%; box-sizing: border-box;
   }
   .identity-field input:focus { outline: none; border-color: var(--accent); }
-  .identity-field .field-hint { margin: 0; font-family: var(--font-body), serif; font-size: 0.8rem; line-height: 1.5; color: var(--ink-paper-secondary); }
+  .identity-field .field-hint { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }
 
   .recents { margin: var(--space-3) 0 0; }
   .recents ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -660,7 +662,7 @@
   .recent { display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-sm) 0 0 var(--radius-sm); transition: background 160ms ease; }
   .recent:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
   .recent:disabled { opacity: 0.5; cursor: default; }
-  .r-name { font-family: var(--font-body); font-size: 0.8rem; color: var(--ink-canvas-primary); }
+  .r-name { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-primary); }
   .r-meta { font-family: var(--font-mono); font-size: var(--text-ui-xs, 0.7rem); color: var(--ink-canvas-secondary); }
   .forget { cursor: pointer; padding: 0 var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-canvas-muted); border: none; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; transition: color 160ms ease; }
   .forget:hover { color: var(--semantic-error); }
@@ -674,16 +676,16 @@
   .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .card.selected .cover { outline: 3px solid var(--accent); outline-offset: 0; border-radius: var(--radius-sm); }
   .cover { display: block; width: 100%; aspect-ratio: 4 / 3; margin-bottom: var(--space-1); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
-  .title { font-family: var(--font-display); font-size: 1.125rem; font-weight: 400; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .title { font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); font-weight: 400; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .meta { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-canvas-secondary); }
   .notes { color: var(--ink-canvas-primary); }
   .checkbox { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; width: 1.15rem; height: 1.15rem; border-radius: var(--radius-sm); border: 2px solid var(--border-canvas-emphasis); background: var(--surface-canvas-raised); }
   .checkbox.checked { background: var(--accent); border-color: var(--accent); }
-  .checkbox.checked::after { content: "✓"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; color: var(--ink-on-accent); }
+  .checkbox.checked::after { content: ""; position: absolute; inset: 0; color: var(--ink-on-accent); background: currentColor; mask: var(--icon-check) center / 90% no-repeat; }
 
 
   .compact { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--space-4) var(--space-3); }
-  .compact .title { font-size: 1rem; }
+  .compact .title { font-size: var(--text-note); }
 
   /* List: one line for each exhibit. The interface face, because names in a list are read, not looked at. */
   .list { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -695,7 +697,7 @@
   .list .card:has(.checkbox) { padding-left: 2rem; }
   .list .checkbox { top: calc(50% - 0.575rem); left: 0.375rem; }
   .list .cover { margin: 0; width: 2.5rem; }
-  .list .title { font-family: var(--font-body); font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; overflow-wrap: normal; word-break: break-all; }
+  .list .title { font-family: var(--font-ui); font-size: var(--text-note); -webkit-line-clamp: 1; line-clamp: 1; overflow-wrap: normal; word-break: break-all; }
   .list .meta { display: contents; }
   .list .meta > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .list .dot { display: none; }
@@ -703,17 +705,17 @@
   .list .count { grid-area: 1 / 4; text-align: right; font-variant-numeric: tabular-nums; }
   .list .when { grid-area: 1 / 5; text-align: right; }
 
-  .lede { margin: 0; max-width: 42rem; font-family: var(--font-body); font-size: 1.25rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
-  .drop-hint, .aside, .no-match, .examples-contract { margin: var(--space-2) 0 0; font-family: var(--font-body); font-size: 1rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .lede { margin: 0; max-width: 42rem; font-family: var(--font-ui); font-size: 1.25rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
+  .drop-hint, .aside, .no-match, .examples-contract { margin: var(--space-2) 0 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
   @media not ((hover: hover) and (pointer: fine)) { .drop-hint { display: none; } } /* a finger has nothing to drop */
-  .group-head { margin: 0 0 var(--space-3); font-family: var(--font-ui); font-size: 1rem; font-weight: 600; scroll-margin-top: 6rem; }
+  .group-head { margin: 0 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; scroll-margin-top: 6rem; }
   .group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .grid ~ .group-head { margin-top: var(--space-10); }
   .all-found { margin: var(--space-5) 0 0; }
   .aside { margin-top: var(--space-6); }
 
   .examples { margin: var(--space-10) 0 0; }
-  .examples-head { padding: 0; cursor: pointer; font-family: var(--font-ui); font-size: 1rem; color: var(--ink-canvas-secondary); background: none; border: 0; }
+  .examples-head { padding: 0; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); background: none; border: 0; }
   .examples-head:hover { color: var(--ink-canvas-primary); }
   .hide-examples { margin-left: var(--space-4); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
   .examples-contract { margin-bottom: var(--space-4); }
@@ -727,7 +729,7 @@
     .library { --edge: var(--space-4); }
     header { gap: 0 var(--space-2); padding-top: var(--space-2); }
     .titles { flex-basis: 0; }
-    h1 { margin: 0; font-size: 1.5rem; -webkit-line-clamp: 1; line-clamp: 1; }
+    h1 { margin: 0; font-size: 1.75rem; }
     .safety { order: 1; flex: 1 0 100%; padding: var(--space-1) 0; }
     .safety :global(.save-state) { width: 100%; justify-content: flex-start; }
     /* One narrow column: the picture beside the words, so that a screen shows seven exhibits and not two. */

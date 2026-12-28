@@ -182,7 +182,7 @@
 <style>
   .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; background: var(--surface-canvas); }
   .bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 36px; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); }
-  .bar p { flex: 1 0 100%; min-width: 0; margin: 0; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.35; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
+  .bar p { flex: 1 0 100%; min-width: 0; margin: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.35; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
   a.name { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
   .view { margin-left: var(--space-2); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .act { flex: none; min-height: 32px; cursor: pointer; padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: border-color 120ms ease; }
@@ -194,7 +194,7 @@
   /* What is outside the view is dimmed. A visitor sees the view as large as it fits. */
   .view-frame { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .view-frame div { position: absolute; box-sizing: border-box; outline: 3px solid var(--accent-2); box-shadow: 0 0 0 200vmax rgb(20 28 22 / 0.5), inset 0 0 0 1px #fff; }
-  .none { display: flex; align-items: center; justify-content: center; height: 100%; margin: 0; padding: var(--space-5); box-sizing: border-box; text-align: center; font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
+  .none { display: flex; align-items: center; justify-content: center; height: 100%; margin: 0; padding: var(--space-5); box-sizing: border-box; text-align: center; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-canvas-secondary); }
   .attribution { position: absolute; right: 0; bottom: 0; margin: 0; padding: 2px var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); }
   @media (max-width: 760px) { .act.quiet { padding-inline: 0; } }
   @media (pointer: coarse) { .act { min-height: 44px; } }

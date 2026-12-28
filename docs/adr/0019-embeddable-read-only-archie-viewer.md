@@ -322,7 +322,7 @@ name, attributes, methods and height messages. The functions that the module als
 and others) are gone: no guide named them.
 
 - **What ships where.** A published site, Studio's preview and the CDN have the same files, `dist/`, unchanged: an entry
-  and parts that load when a visitor needs them. A published site also gets one font. The one-file export has `dist-single/`, because a page from
+  and parts that load when a visitor needs them. A published site also gets the fonts and their licences. The one-file export has `dist-single/`, because a page from
   `file://` cannot load a module. So the first page of a published site loads 91 KB of code in place of 131 KB.
 - **`whole-page`.** On `viewer.html` the reader is the page, so the address, the title and Back are its own. An embed
   never touches them. The attribute is an addition that ADR-0021 permits.
@@ -335,8 +335,11 @@ and others) are gone: no guide named them.
 - **Heights.** A page that gives a height gets that height. Without one, a list is as tall as its content, and a picture
   takes 70% of the window (80% where the reader is narrow), as before.
 - **Fonts.** A shadow root cannot declare a font, and an element must not ask another site for one. So `viewer.html` and
-  the one-file export declare LARAZ, the text font, from their own files (21 KB, an open licence). The two display fonts
-  are left out: the licence of FOP VHS forbids giving the file on, and Vinque Antique is 1.5 MB with all rights reserved.
+  the one-file export declare Source Sans 3, Source Serif 4 and LARAZ (open licences) from their own files, with the rules
+  of Archie's own `fonts.css`. `viewer.html` asks early for the interface's 30 KB only; the others come when a page has text
+  in them. The one file holds the upright Latin faces. FOP VHS, the face of a title, is left out, because its licence
+  forbids giving the file on: there a title is in LARAZ. A later publish removes the fonts that the earlier `fonts.css`
+  named and the new one does not.
 - **Fresh files.** Studio publishes the committed `dist/`, so `build.mjs --check` fails in each pull request when that
   is not what the source builds.
 - **The capability contract above** is a record of the two readers. Its rows are now true by construction, and the gate

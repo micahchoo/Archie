@@ -34,7 +34,7 @@
 
 <style>
   .panel-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); padding: var(--space-3) 0 var(--space-2); }
-  h1 { min-width: 0; margin: 0; font-family: var(--font-body); font-size: 1.125rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  h1 { min-width: 0; margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); font-weight: 400; line-height: 1.35; overflow-wrap: anywhere; }
   h2 { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary); }
   .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   h1:focus:not(:focus-visible) { outline: none; }

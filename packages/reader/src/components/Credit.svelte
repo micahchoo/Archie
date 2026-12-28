@@ -23,7 +23,7 @@
 <style>
   /* Quiet credit line — found, not announced. Recession comes ONLY from the ink token's own alpha, not
      from a second `opacity`: a credit is a MUST-display, and two dims take it below readable contrast. */
-  .credit { display: block; font-family: var(--font-ui), monospace; font-size: 0.72rem; letter-spacing: 0.06em; line-height: 1.5; }
+  .credit { display: block; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; }
   .credit.paper { color: var(--ink-paper-secondary); }
   .credit.canvas { color: var(--ink-canvas-secondary); }
   .licence { overflow-wrap: anywhere; }

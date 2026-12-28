@@ -100,7 +100,7 @@ for (const converts of [true, false]) {
     }, { message: "how far, in screen pixels, the mark is from the red square" }).toBeLessThan(4);
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/note-${converts ? "converted" : "stored"}.png` });
 
-    await dialog.getByRole("button", { name: "← Back" }).click();
+    await dialog.getByRole("button", { name: "Back" }).click();
     await toCopies(dialog);
     await dialog.getByRole("button", { name: /a folder with the reader built in/i }).click();
     await expect(dialog.getByRole("heading", { name: /Your site is in/ })).toBeVisible({ timeout: 30_000 });

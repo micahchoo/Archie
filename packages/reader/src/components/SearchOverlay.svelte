@@ -5,6 +5,8 @@
   // emits `select(noteId)` and ExhibitView's arriveAtNote flips to the right reading + object + fits the
   // camera. The index is built over the FLATTENED note tree (base + every reading page), so a note that
   // lives only in a non-active reading is still findable (note-tree.flattenNotes — the ONE walk).
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import { tagsOfAnnotation, type W3CAnnotation } from "@render/core";
   import { buildSearchIndex, filterResults, locateNotes, type SearchDoc } from "../lib/search-index.js";
   import { flattenNotes } from "../note-tree.js";
@@ -82,7 +84,7 @@
 <div class="finder" role="dialog" aria-modal={reader.modal} aria-labelledby={titleId} use:dialog={{ onclose }}>
   <header class="finder-head">
     <span class="eyebrow" id={titleId}>Find a note</span>
-    <button class="finder-close" onclick={onclose} aria-label="Close finder">×</button>
+    <button class="finder-close" onclick={onclose} aria-label="Close finder"><Icon of={icon.close} /></button>
   </header>
 
   <input
@@ -140,7 +142,7 @@
 
 <style>
   /* Warm dim + blur scrim, matching NoteLightbox — the finder floats over the read. */
-  .finder-scrim { position: fixed; inset: 0; background: var(--scrim-dim); backdrop-filter: blur(3px); z-index: 60; }
+  .finder-scrim { position: fixed; inset: 0; background: var(--scrim-dim); z-index: 60; }
   .finder {
     position: fixed; z-index: 61; top: 12cqh; left: 50%; transform: translateX(-50%);
     width: min(92cqw, 640px); max-height: 76cqh; box-sizing: border-box;
@@ -151,13 +153,13 @@
     box-shadow: var(--shadow-lift-mid);
   }
   .finder-head { display: flex; align-items: baseline; justify-content: space-between; }
-  .eyebrow { font-family: var(--font-ui), monospace; font-size: 0.65rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-paper-muted); }
+  .eyebrow { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; color: var(--ink-paper-muted); }
   .finder-close { background: none; border: none; cursor: pointer; color: var(--ink-paper-muted); font-size: 1.4rem; line-height: 1; padding: 0; transition: color 160ms ease; }
   .finder-close:hover { color: var(--accent); }
 
   .finder-input {
     width: 100%; box-sizing: border-box; padding: var(--space-3) var(--space-4);
-    font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.4;
+    font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.4;
   }
 
   /* Tag facets — quiet mono chips; the active facets fill with the rationed connector accent.
@@ -166,7 +168,7 @@
      would crush the tags to a line of 8px. Only the results shrink. */
   .finder-facets { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; max-height: 20cqh; overflow-y: auto; }
   .facet {
-    font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase;
+    font-family: var(--font-mono); font-size: var(--text-ui-xs);
     color: var(--ink-paper-secondary); background: var(--surface-paper-hover);
     border: 1px solid transparent; border-radius: var(--radius-sm); padding: 2px var(--space-3); cursor: pointer;
     transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
@@ -182,20 +184,20 @@
     padding: var(--space-3) var(--space-4);
     background: var(--surface-paper-card); color: var(--ink-paper-primary);
     border: none; border-left: 3px solid transparent; border-radius: var(--radius-md);
-    font-family: var(--font-body); font-size: 1rem; line-height: 1.45;
+    font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.45;
     transition: background 160ms ease, border-color 160ms ease;
   }
   .result:hover { background: var(--surface-paper-hover); border-left-color: var(--accent); }
   /* The locus line (V106) — quiet mono, above the prose: place first, then what was said there. It
      reads as an eyebrow, not as content, so it never competes with the note body for the eye. */
   .result-locus { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
-  .locus-object { font-family: var(--font-ui), monospace; font-size: 0.65rem; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-secondary); }
+  .locus-object { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; color: var(--ink-paper-secondary); }
   /* The section reads as subordinate to the object it sits on — same scale, lighter ink, own marker. */
-  .locus-section { font-family: var(--font-ui), monospace; font-size: 0.65rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); }
+  .locus-section { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
   .locus-section::before { content: "§ "; }
   .result-body { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .result-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
-  .tag { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); padding: 2px var(--space-3); border-radius: var(--radius-sm); }
+  .tag { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); background: var(--surface-paper-hover); padding: 2px var(--space-3); border-radius: var(--radius-sm); }
 
-  .finder-empty { font-family: var(--font-body); font-size: 0.95rem; color: var(--ink-paper-secondary); padding: var(--space-4); background: var(--surface-paper-hover); border-radius: var(--radius-md); }
+  .finder-empty { font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-secondary); padding: var(--space-4); background: var(--surface-paper-hover); border-radius: var(--radius-md); }
 </style>

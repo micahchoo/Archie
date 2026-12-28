@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import { useReader } from "../reader.svelte.js";
   const { address, library: { publishedAssetUrl } } = useReader();
   // A rich preview of a cited exhibit (the "mini version of the image/media/map" — dogfood feedback).
@@ -18,7 +20,7 @@
   <span class="cc-body">
     <span class="cc-title">{title}</span>
     {#if desc}<span class="cc-desc">{desc}</span>{/if}
-    <span class="cc-go">→ open exhibit</span>
+    <span class="cc-go">Open exhibit <Icon of={icon.arrowRight} /></span>
   </span>
 </a>
 
@@ -31,19 +33,19 @@
     margin: var(--space-3) 0; padding: var(--space-3);
     background: var(--surface-canvas-raised); color: var(--ink-paper-primary);
     border-radius: var(--radius-md);
-    transition: transform 160ms ease;
+    transition: background 160ms ease;
   }
-  .cite-card:hover { transform: translateY(-2px); }
+  .cite-card:hover { background: var(--surface-canvas-overlay); }
   .cc-cover {
     flex: 0 0 auto; width: 84px; align-self: stretch; min-height: 60px;
     background-color: var(--surface-canvas); background-size: cover; background-position: center;
     border-radius: var(--radius-sm);
   }
   .cc-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .cc-title { font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; line-height: 1.15; color: var(--ink-paper-primary); }
+  .cc-title { font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; line-height: 1.3; color: var(--ink-paper-primary); }
   .cc-desc {
-    font-family: var(--font-body); font-size: 0.9rem; line-height: 1.45; color: var(--ink-paper-secondary);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.45; color: var(--ink-paper-secondary);
     overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical;
   }
-  .cc-go { margin-top: auto; font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs); letter-spacing: 0.1em; color: var(--accent-2); }
+  .cc-go { margin-top: auto; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--accent-2); }
 </style>

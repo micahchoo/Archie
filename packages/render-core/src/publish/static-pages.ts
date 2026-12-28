@@ -114,17 +114,10 @@ function ogImageForLibrary(library: Library): string | undefined {
 export const escapeBody = (md: string): string =>
   `<p>${esc(md).replace(/\r?\n\r?\n+/g, "</p>\n<p>").replace(/\r?\n/g, "<br>")}</p>`;
 
-// One shared, deliberately minimal chrome: readable column, no script, archival tone.
-// Verdant Clearing palette (design/design.md v0.4): parchment ground, moss ink, hunter accent, amber
-// reading-label. System sans echoes LARAZ without shipping a webfont on this archival surface.
-// PALETTE NOTE (Archie-ea57): the muted text colour is #5C6B5B and the reading eyebrow #846829, not
-// the design palette's #6B7D6A / #9A7B39. Measured with axe over the built pages, those two failed
-// WCAG 2.1 AA contrast on this ground at 4.01:1 and 3.63:1 against the 4.5:1 requirement for normal
-// text — 676 violating nodes across the 8 published pages, all of them these two tokens. The
-// replacements clear AA on BOTH grounds this page uses (paper #F7F4EC: 5.15 and 4.78; the article
-// tint #EEF1E6: 4.95 and 4.60). Keep any future value here above 4.5:1 on #EEF1E6, the darker of
-// the two — `node scripts/a11y-check.mjs` is the gate.
-const STYLE = `body{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#1A3C23;background:#F7F4EC}h1,h2{line-height:1.2}article{margin:1.5rem 0;padding:0.75rem 1rem;border-left:3px solid #2D5F3A;background:#EEF1E6}article .reading{font-size:0.8rem;text-transform:uppercase;letter-spacing:0.06em;color:#846829}article .tags,footer,.credit{color:#5C6B5B;font-size:0.9rem}a{color:#2D5F3A}dl.meta{margin:0.75rem 0;font-size:0.9rem}dl.meta dt{font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:#5C6B5B}dl.meta dd{margin:0 0 0.5rem}details.versions{margin-top:0.5rem;font-size:0.85rem;color:#5C6B5B}details.versions summary{cursor:pointer}details.versions ol{margin:0.35rem 0 0;padding-left:1.25rem}details.cite{margin:1.5rem 0;font-size:0.9rem}details.cite summary{cursor:pointer}details.cite pre{white-space:pre-wrap;word-break:break-word;margin:0}`;
+// One shared, deliberately minimal chrome: readable column, no script, the visitor's own font. The colours are those of
+// tokens.css. Each one is above 4.5:1 on the ground (#FBFAF6) and on the tint of a note (#F1F2EC), the darker of the two;
+// `node scripts/a11y-check.mjs` is the gate.
+const STYLE = `body{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#17261B;background:#FBFAF6}h1,h2{line-height:1.2}article{margin:1.5rem 0;padding:0.75rem 1rem;border-left:3px solid #2D754C;background:#F1F2EC}article .reading{font-size:0.875rem;color:#7A5A1E}article .tags,footer,.credit{color:#4B574E;font-size:0.9rem}a{color:#2D754C}dl.meta{margin:0.75rem 0;font-size:0.9rem}dl.meta dt{font-size:0.8125rem;color:#4B574E}dl.meta dd{margin:0 0 0.5rem}details.versions{margin-top:0.5rem;font-size:0.85rem;color:#4B574E}details.versions summary{cursor:pointer}details.versions ol{margin:0.35rem 0 0;padding-left:1.25rem}details.cite{margin:1.5rem 0;font-size:0.9rem}details.cite summary{cursor:pointer}details.cite pre{white-space:pre-wrap;word-break:break-word;margin:0}`;
 
 /** The SEO head tags (Q-8): Open Graph + Twitter card + canonical + JSON-LD. Rendered only when a
  *  page supplies `meta`; the bare shell (no meta) keeps the minimal charset/viewport/title head. */
@@ -246,8 +239,9 @@ export function treeViewerBase(depth: number): string {
 /** Every script of the reader begins with this. So a publish can tell a script that an earlier one wrote from a file
  *  that the author put there. packages/archie-viewer/build.mjs writes it. */
 export const TREE_VIEWER_MARK = "/*! Archie reader */";
-/** The one font that the reader's pages need. It goes beside the scripts: no page asks another server for it. */
-export const TREE_VIEWER_FONT = "LARAZ-Regular.woff2";
+
+/** The one font that every first screen shows: the interface's. The others come when a page has text in them. */
+const FIRST_FONT = "source-sans-3-latin-wght-normal.woff2";
 
 /** The scripts of the reader that a place needs beside the entry. A browser learns of a script only from the one before
  *  it, and each of those steps is one more trip, so the page names them all. */
@@ -267,10 +261,6 @@ export function readerParts(entry: string, has: (name: string) => boolean): Read
   }
 }
 
-/** For the page that holds the reader: a shadow root cannot declare a font, but it can use the page's. */
-export const readerFontFace = (url: string): string =>
-  `@font-face{font-family:"LARAZ";font-weight:400 700;font-display:swap;src:url(${url}) format("woff2")}`;
-
 /**
  * The tree's own viewer page: an `<archie-viewer>` that is the whole page, over the tree it sits in.
  *
@@ -289,6 +279,9 @@ export const readerFontFace = (url: string): string =>
  * each preload match the element's own fetch, so the file is downloaded once, and so does `generation`: the reader puts
  * it in the address of every file but `archie.json`, which tells it.
  *
+ * `fonts` are the declarations (`fontsForPage` of reader-fonts.ts). The page asks at once for the interface's font only: each other one
+ * would take the slow line from the scripts, and comes when there is text in it.
+ *
  * `parts` are the reader's scripts, asked for at once: those of every place in the head, those of an exhibit and of an
  * item only when the address names one. A name that is gone from the server costs nothing but that request.
  *
@@ -299,7 +292,7 @@ export const readerFontFace = (url: string): string =>
  *
  * The height is `dvh`, with `vh` for an older browser: on a phone `vh` counts the part behind the address bar.
  */
-export function viewerShellHtml(library: Library, { version, generation, font = false, parts }: { version?: string; generation?: string; font?: boolean; parts?: ReaderParts | undefined } = {}): string {
+export function viewerShellHtml(library: Library, { version, generation, fonts = "", parts }: { version?: string; generation?: string; fonts?: string; parts?: ReaderParts | undefined } = {}): string {
   const g = generation ? `?g=${encodeURIComponent(generation)}` : ""; // as the reader asks for them
   const title = esc(library.title ?? "Library");
   return `<!DOCTYPE html>
@@ -310,7 +303,7 @@ export function viewerShellHtml(library: Library, { version, generation, font = 
 <title>${title}</title>
 <link rel="preload" href="archie.json" as="fetch" crossorigin>
 <link rel="preload" href="exhibits.json${g}" as="fetch" crossorigin>
-${font ? `<link rel="preload" href="./${TREE_VIEWER_DIR}/${TREE_VIEWER_FONT}" as="font" type="font/woff2" crossorigin>\n` : ""}<style>${font ? readerFontFace(`./${TREE_VIEWER_DIR}/${TREE_VIEWER_FONT}`) : ""}html,body{margin:0;height:100%;background:#F7F4EC}archie-viewer{display:block;height:100vh;height:100dvh}.fallback{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#1A3C23}.fallback a{color:#2D5F3A}</style>
+${fonts.includes(FIRST_FONT) ? `<link rel="preload" href="./${TREE_VIEWER_DIR}/${FIRST_FONT}" as="font" type="font/woff2" crossorigin>\n` : ""}<style>${fonts}html,body{margin:0;height:100%;background:#FBFAF6}archie-viewer{display:block;height:100vh;height:100dvh}.fallback{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#17261B}.fallback a{color:#2D754C}</style>
 ${(parts?.start ?? []).map((name) => `<link rel="modulepreload" href="./${TREE_VIEWER_DIR}/${name}">\n`).join("")}<script type="module" src="./${TREE_VIEWER_DIR}/${TREE_VIEWER_ENTRY}${version ? `?v=${version}` : ""}"></script>
 </head>
 <body>

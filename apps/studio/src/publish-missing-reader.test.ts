@@ -3,6 +3,7 @@
 // without a reader must not go out as if all was well. Everything here is real but the files' server, the network, the
 // folder picker and the desktop's own commands.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { MemoryFilesystem, asExhibitId, asLibraryId, asObjectId, collectFiles, type Library } from "@render/core";
 import { stubLocalStorage } from "./stub-local-storage.js";
 
@@ -25,6 +26,8 @@ import { publishDeps } from "./fake-publish-deps.js";
 import { missingPart } from "./missing-part.svelte.js";
 import { createPublishFlows } from "./publish-flows.svelte.js";
 
+const fontsCss = readFileSync("public/fonts/fonts.css", "utf8");
+
 const library: Library = {
   id: asLibraryId("lib"), title: "L",
   exhibits: [{ id: asExhibitId("ex"), slug: "ex", title: "E", objects: [{ id: asObjectId("o1"), source: "https://example.org/iiif/1/info.json", label: "f1", width: 8, height: 6 }] }],
@@ -36,7 +39,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", async (url: string | URL) => {
     const { hostname, pathname } = new URL(url);
     h.asked.push(hostname);
-    return new Response("/*! Archie reader */", { status: h.gone && pathname.endsWith(h.gone) ? 404 : 200 });
+    return new Response(pathname.endsWith("fonts.css") ? fontsCss : "/*! Archie reader */", { status: h.gone && pathname.endsWith(h.gone) ? 404 : 200 });
   });
   URL.createObjectURL = () => { h.downloads++; return "blob:x"; };
   URL.revokeObjectURL = () => {};

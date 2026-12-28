@@ -77,7 +77,7 @@
     display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
     width: 100%; min-height: 36px; text-align: left; background: none; border: none; cursor: pointer;
     padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
-    font-family: var(--font-ui); font-size: 0.95rem; color: var(--ink-canvas-primary);
+    font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-primary);
   }
   .menu button:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
   .menu button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }

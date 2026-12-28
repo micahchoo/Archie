@@ -93,20 +93,20 @@
   .opt:hover { color: var(--ink-paper-primary); }
   .opt[aria-checked="true"] { background: var(--surface-paper-hover); color: var(--ink-paper-primary); font-weight: 600; }
   .count { font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-paper-muted); }
-  .sides { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-width: 0; }
-  .side { flex: 1 1 8rem; display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+  .sides { flex: 1 0 100%; display: grid; gap: var(--space-1); min-width: 0; }
+  .side { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
   .compare { min-height: 32px; font: inherit; }
   .about { min-width: 0; }
   .about[open] { flex: 1 0 100%; }
   summary { min-height: 28px; line-height: 28px; cursor: pointer; list-style: none; }
   summary::-webkit-details-marker { display: none; }
-  summary::before { content: "▸"; display: inline-block; margin-right: var(--space-2); font-size: 0.85em; }
+  summary::before { content: ""; display: inline-block; vertical-align: -0.15em; margin-right: var(--space-1); width: 1em; height: 1em; background: currentColor; mask: var(--icon-chevron-right) center / contain no-repeat; }
   .about[open] > summary::before { transform: rotate(90deg); }
   summary:hover { color: var(--ink-paper-primary); }
   summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: var(--radius-sm); }
-  .about > div { padding: 0 0 var(--space-3); font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-primary); }
+  .about > div { padding: 0 0 var(--space-3); font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.6; color: var(--ink-paper-primary); }
   p { flex: 1 0 100%; margin: var(--space-1) 0; }
-  select { flex: 1; min-width: 0; min-height: 28px; font: inherit; color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
+  select { flex: 1; min-width: 0; min-height: 28px; font: inherit; color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-control); border-radius: var(--radius-sm); }
   /* The system's colours take the background away. */
   @media (forced-colors: active) { .opt[aria-checked="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }
 </style>

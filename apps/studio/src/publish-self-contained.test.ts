@@ -94,11 +94,14 @@ describe("the published tree carries its own reader (Archie-e09d)", () => {
     // Pages runs Jekyll, which owns `_`-prefixed top-level directories — without this guard the
     // whole `_viewer/` disappears on the one host most likely to serve it.
     expect(all).toContain(".nojekyll");
-    // The files of packages/archie-viewer/dist as they are, and the font: a part that is missing fails for a visitor only.
+    // The files of packages/archie-viewer/dist as they are, and the fonts: a part that is missing fails for a visitor only.
     const dist = new URL("../../../packages/archie-viewer/dist/", import.meta.url);
     const parts = readdirSync(dist);
+    // The fonts that the page declares, and their licences. FOP VHS may not be given on.
+    const fonts = readdirSync(new URL("../public/fonts/", import.meta.url)).filter((name) => /^(source-|LARAZ-Regular|OFL|LICENSE|fonts\.css)/.test(name));
+    expect(fonts.length).toBeGreaterThan(20);
     expect(parts.length).toBeGreaterThan(10);
-    expect(all.filter((p) => p.startsWith("_viewer/")).sort()).toEqual([...parts, "LARAZ-Regular.woff2"].map((name) => `_viewer/${name}`).sort());
+    expect(all.filter((p) => p.startsWith("_viewer/")).sort()).toEqual([...parts, ...fonts].map((name) => `_viewer/${name}`).sort());
     for (const name of parts) expect(files[`_viewer/${name}`]).toEqual({ text: readFileSync(new URL(name, dist), "utf8") });
   });
 

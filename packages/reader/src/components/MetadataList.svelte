@@ -67,7 +67,7 @@
   .row { display: flex; flex-direction: column; gap: 2px; }
 
   dt { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
-  dd { margin: 0; font-family: var(--font-body), sans-serif; font-size: 0.86rem; line-height: 1.6; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
+  dd { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
 
   /* Repeat delimiter: a middot in its own fixed gutter, the value block beside it. Because the value
      is a separate flex item, its WRAPPED lines align under the text rather than under the bullet —

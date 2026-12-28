@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {chrome}
  * @composes {standalone — App, above the header of every place}
@@ -31,14 +33,14 @@
 </script>
 
 <div class="save-problem" class:unstored={unstored !== null}>
-  <p role="alert"><span class="glyph" aria-hidden="true">⚠</span> {failedAgain ? "That did not work. " : ""}{unstored !== null ? `${unstored} Until then, a reload loses your last changes.` : mirror}</p>
+  <p role="alert"><span class="glyph" aria-hidden="true"><Icon of={icon.alert} /></span> {failedAgain ? "That did not work. " : ""}{unstored !== null ? `${unstored} Until then, a reload loses your last changes.` : mirror}</p>
   <span class="acts">
     <button type="button" class="btn btn-ghost" disabled={busy} onclick={retry}>{stopped === "changed" && unstored === null ? "Overwrite the folder" : "Try again"}</button>
     {#if unstored !== null}
       <button type="button" class="btn btn-ghost" disabled={busy} onclick={ondownload}>Download a copy</button>
     {:else}
       {#if bound}<button type="button" class="btn btn-ghost" disabled={busy} onclick={onrecover}>Save as a new library</button>{/if}
-      {#if ondismiss}<button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss">✕</button>{/if}
+      {#if ondismiss}<button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss"><Icon of={icon.close} /></button>{/if}
     {/if}
   </span>
 </div>
@@ -51,7 +53,7 @@
     padding: var(--space-2) var(--space-5);
     background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas-emphasis);
   }
-  p { flex: 1 1 24rem; margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); }
+  p { flex: 1 1 24rem; margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-canvas-primary); }
   .glyph { color: var(--semantic-warning); }
   .unstored .glyph { color: var(--semantic-error); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

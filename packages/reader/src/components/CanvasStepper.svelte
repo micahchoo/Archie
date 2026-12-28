@@ -17,6 +17,8 @@
 <script lang="ts">
   // Previous / position / next (Archie-01a6), for items, for the sections of a narrative and for notes. The noun is
   // data. The host decides whether there is anything to step.
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import { onMount } from "svelte";
   import { navPosition, navRegionName, navStepName } from "../product-copy.js";
 
@@ -35,12 +37,12 @@
   <button type="button" class="cn-step" aria-disabled={atEnd(-1)}
     onclick={() => step(-1)}
     aria-label={navStepName(unit, "prev", prevLabel)}
-    title={navStepName(unit, "prev", prevLabel)}><span aria-hidden="true">‹</span></button>
+    title={navStepName(unit, "prev", prevLabel)}><Icon of={icon.chevronLeft} /></button>
   <span class="cn-pos">{navPosition(index, total, unit)}</span>
   <button type="button" class="cn-step" aria-disabled={atEnd(1)}
     onclick={() => step(1)}
     aria-label={navStepName(unit, "next", nextLabel)}
-    title={navStepName(unit, "next", nextLabel)}><span aria-hidden="true">›</span></button>
+    title={navStepName(unit, "next", nextLabel)}><Icon of={icon.chevronRight} /></button>
 </nav>
 
 <style>
@@ -49,14 +51,14 @@
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 28px; min-height: 28px; /* a real touch target, not a glyph's ink box (Fitts) */
     background: none; border: none; padding: 0; cursor: pointer;
-    font-size: 1.05rem; line-height: 1; color: var(--ink-canvas-secondary);
+    font-size: var(--text-note); line-height: 1; color: var(--ink-canvas-secondary);
     border-radius: var(--radius-sm); transition: color 160ms ease;
   }
   .cn-step:hover:not([aria-disabled="true"]) { color: var(--accent-2); }
   .cn-step[aria-disabled="true"] { opacity: 0.32; cursor: default; }
   .cn-step:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
   .cn-pos {
-    font-family: var(--font-ui), sans-serif; font-variant-numeric: tabular-nums;
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
     font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary);
     white-space: nowrap;
   }

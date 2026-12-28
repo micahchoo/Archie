@@ -98,15 +98,15 @@
 
   .row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); }
   .r-label { display: flex; flex-direction: column; gap: var(--space-1); }
-  .r-title { font-family: var(--font-body); font-size: 0.98rem; color: var(--ink-paper-primary); }
-  .r-desc { font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-paper-secondary); }
-  .r-value { font-variant-numeric: tabular-nums; font-size: 0.98rem; color: var(--ink-paper-secondary); white-space: nowrap; }
+  .r-title { font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-primary); }
+  .r-desc { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
+  .r-value { font-variant-numeric: tabular-nums; font-size: var(--text-note); color: var(--ink-paper-secondary); white-space: nowrap; }
   .r-value.warn { color: var(--ink-paper-primary); font-weight: 600; }
 
   .ghost {
     background: none; border: 1px solid var(--border-paper); cursor: pointer;
     padding: var(--space-2) var(--space-4); border-radius: var(--radius-md);
-    font: inherit; font-size: 0.95rem; color: var(--ink-paper-secondary);
+    font: inherit; font-size: var(--text-note); color: var(--ink-paper-secondary);
   }
   .ghost:hover { color: var(--ink-paper-primary); border-color: var(--accent); }
 </style>

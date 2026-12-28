@@ -273,7 +273,7 @@
   .timeline { flex-shrink: 0; padding: 0 var(--space-4) var(--space-4); }
   .tl-label { display: block; margin-bottom: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .tl-track { position: relative; height: 1.5rem; background: var(--surface-canvas-overlay); border: none; border-radius: var(--radius-sm); cursor: pointer; overflow: hidden; }
-  .tl-mark { position: absolute; top: 4px; bottom: 4px; min-width: 3px; box-sizing: border-box; padding: 0; cursor: pointer; background: var(--mist-blue); border: none; border-radius: 2px; transition: background 160ms ease, box-shadow 160ms ease; }
+  .tl-mark { position: absolute; top: 4px; bottom: 4px; min-width: 3px; box-sizing: border-box; padding: 0; cursor: pointer; background: var(--mist-blue); border: none; border-radius: var(--radius); transition: background 160ms ease, box-shadow 160ms ease; }
   .tl-mark:hover { background: var(--accent-3); }
   .tl-mark.active { background: var(--accent); }
   .tl-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; z-index: 2; }
@@ -287,7 +287,7 @@
   .waveform.pending { opacity: 0; }
   /* V29: a notice, not a failure — the recording still plays, it just has no picture. Sits above the
      plate rather than replacing it, so the controls stay exactly where the reader expects them. */
-  .media-notice { margin: 0 0 var(--space-3); max-width: 32rem; font-family: var(--font-body); font-size: 0.9375rem; line-height: 1.5; color: var(--ink-canvas-secondary); text-align: center; }
+  .media-notice { margin: 0 0 var(--space-3); max-width: 32rem; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); text-align: center; }
   /* The wrap hugs the rendered video so the overlay aligns with the frame (boxes are % of the frame). */
   .video-wrap { position: relative; display: inline-block; max-width: 100%; max-height: 100%; line-height: 0; }
   .video-wrap video { display: block; max-width: 100%; max-height: 78cqh; }

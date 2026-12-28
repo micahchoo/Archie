@@ -113,24 +113,18 @@
     border: 1px dashed var(--accent-3-muted);
     border-radius: var(--radius-lg);
   }
-  /* .eyebrow is the global quiet tracked-mono eyebrow (Spline Sans Mono). Keep tracking local. */
-  .eyebrow {
-    letter-spacing: 0.2em;
-  }
   h1 {
     margin: var(--space-1) 0 var(--space-1);
-    font-family: var(--font-display), serif;
-    font-weight: 300;
+    font-family: var(--font-heading); word-spacing: 0.08em;
+    font-weight: 400;
     font-size: 2.75rem;
     line-height: 1.1;
-    letter-spacing: 0.01em;
     color: var(--ink-canvas-primary);
-    text-shadow: var(--shadow-text-haze);
   }
   .lede {
     margin: 0 0 var(--space-2);
-    font-family: var(--font-body), sans-serif;
-    font-size: 1.15rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-lede);
     line-height: 1.6;
     color: var(--ink-canvas-secondary);
   }
@@ -143,19 +137,18 @@
   .cold {
     margin: 0;
     padding: var(--space-2) var(--space-3);
-    font-family: var(--font-body), sans-serif;
-    font-size: 0.8rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     line-height: 1.5;
     color: var(--ink-canvas-primary);
     background: var(--accent-3-muted);
     border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-inset-fog);
   }
   /* Primary CTA is the one rationed signal — composes the global .signal-tile (emerald focal object,
      signal-glow). The local rules below only set sizing — never override .signal-tile's bg/shadow. */
   button.primary {
-    font-family: var(--font-ui), sans-serif;
-    font-size: 0.8125rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     padding: var(--space-2) var(--space-5);
   }
   .err { align-self: stretch; border-radius: var(--radius-md); overflow: hidden; }
@@ -167,8 +160,8 @@
     background: none;
     border: none;
     cursor: pointer;
-    font-family: var(--font-ui), sans-serif;
-    font-size: 0.8125rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -186,8 +179,8 @@
   }
   .wash span {
     padding: var(--space-2) var(--space-4);
-    font-family: var(--font-body), sans-serif;
-    font-size: 1rem;
+    font-family: var(--font-ui);
+    font-size: var(--text-note);
     color: var(--ink-canvas-primary);
     background: var(--surface-canvas-raised);
     border-radius: var(--radius-md);

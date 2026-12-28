@@ -2,6 +2,8 @@
   // The one panel beside a picture or a recording: the item's name and the way to the next one, its readings, its
   // notes, and then what is written about the item itself. The same order and words as the visitor's page. A note opens
   // in its own row, with fields in the place of its text.
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import { matchesTitle, readingLook, stripMarkdown, type AnnotationRecord, type ClientId, type Reading } from "@render/core";
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import { tick, type Snippet } from "svelte";
@@ -102,9 +104,9 @@
   {@render name()}
   {#if vs.OBJECTS.length > 1}
     <span class="stepper" role="group" aria-label="Step through the items">
-      <button type="button" disabled={at <= 0} onclick={() => onstep(-1)} aria-label="Previous item" title="Previous item ( [ )"><span aria-hidden="true">‹</span></button>
+      <button type="button" disabled={at <= 0} onclick={() => onstep(-1)} aria-label="Previous item" title="Previous item ( [ )"><Icon of={icon.chevronLeft} /></button>
       <span class="at" aria-live="polite">Item {at + 1} of {vs.OBJECTS.length}</span>
-      <button type="button" disabled={at >= vs.OBJECTS.length - 1} onclick={() => onstep(1)} aria-label="Next item" title="Next item ( ] )"><span aria-hidden="true">›</span></button>
+      <button type="button" disabled={at >= vs.OBJECTS.length - 1} onclick={() => onstep(1)} aria-label="Next item" title="Next item ( ] )"><Icon of={icon.chevronRight} /></button>
     </span>
   {/if}
 </div>
@@ -119,7 +121,7 @@
       </label>
     {/each}
   {/if}
-  <button type="button" class="text-link quiet" onclick={onreadings}>{#if readings.length === 0}<span aria-hidden="true">+</span> New reading{:else}Manage readings…{/if}</button>
+  <button type="button" class="text-link quiet" onclick={onreadings}>{#if readings.length === 0}<Icon of={icon.plus} /> New reading{:else}Manage readings…{/if}</button>
   {#if !rdg.isVisible(rdg.active)}<p>New notes go to {model.activeReadingLabel}, which is hidden.</p>{/if}
 </div>
 
@@ -277,14 +279,14 @@
   .notes-head { position: sticky; top: 0; z-index: 2; margin: 0 calc(-1 * var(--panel-inset)); padding: 0 var(--panel-inset); background: var(--surface-paper); border-bottom: 1px solid var(--border-paper); }
   .head-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 40px; }
   .who { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
-  .who select { min-height: 28px; font: inherit; color: var(--ink-paper-primary); background: none; border: 1px solid var(--border-paper); border-radius: var(--radius-sm); }
-  input[type="search"] { display: block; box-sizing: border-box; width: 100%; min-height: 32px; margin-bottom: var(--space-2); padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
+  .who select { min-height: 28px; font: inherit; color: var(--ink-paper-primary); background: none; border: 1px solid var(--border-control); border-radius: var(--radius-sm); }
+  input[type="search"] { display: block; box-sizing: border-box; width: 100%; min-height: 32px; margin-bottom: var(--space-2); padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-control); border-radius: var(--radius-sm); }
 
   ul { list-style: none; margin: 0; padding: 0; }
   .notes-list { margin: 0 calc(-1 * var(--space-2)); }
   .notes-list > li { border-bottom: 1px solid var(--border-paper); scroll-margin-top: 41px; }
   .notes-list > li.open { background: var(--surface-paper-hover); }
-  .note-opt { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; box-sizing: border-box; padding: var(--space-2); border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-body); font-size: 1rem; line-height: 1.45; color: var(--ink-paper-primary); }
+  .note-opt { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; box-sizing: border-box; padding: var(--space-2); border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.45; color: var(--ink-paper-primary); }
   .note-opt:hover { background: var(--surface-paper-hover); }
   .words { flex: 1; min-width: 0; padding-top: 3px; }
   .comment { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
@@ -293,8 +295,8 @@
   .meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); overflow-wrap: anywhere; }
   .conflict-badge { font-weight: 600; color: var(--semantic-error); }
   .note-editor-region { padding: 0 var(--space-2) var(--space-2); }
-  .note-editor-region p { margin: 0 0 var(--space-3); font-size: 0.95rem; line-height: 1.5; }
-  .empty { margin: var(--space-4) 0; font-size: 1rem; line-height: 1.5; color: var(--ink-paper-secondary); }
+  .note-editor-region p { margin: 0 0 var(--space-3); font-size: var(--text-note); line-height: 1.5; }
+  .empty { margin: var(--space-4) 0; font-size: var(--text-note); line-height: 1.5; color: var(--ink-paper-secondary); }
 
   .fold { margin: var(--space-2) 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); }
   summary { min-height: 32px; line-height: 32px; cursor: pointer; color: var(--ink-paper-secondary); }
@@ -302,10 +304,10 @@
   .fold .text-link { min-height: 28px; font-size: inherit; }
   .imports > .text-link { display: block; margin-left: var(--space-4); }
   .np-row { padding: var(--space-2) 0; border-top: 1px solid var(--border-paper); }
-  .np-row p { margin: 0; font-family: var(--font-body); font-size: 1rem; line-height: 1.45; }
+  .np-row p { margin: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.45; }
   .np-actions { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-1); }
 
   .about { margin-top: var(--space-4); padding-block: var(--space-4) var(--space-5); border-top: 1px solid var(--border-paper); }
   .about h2 { margin-bottom: var(--space-3); scroll-margin-top: 5rem; }
-  .shown-in { margin: 0 0 var(--space-3); font-size: 0.95rem; line-height: 1.5; color: var(--ink-paper-secondary); }
+  .shown-in { margin: 0 0 var(--space-3); font-size: var(--text-note); line-height: 1.5; color: var(--ink-paper-secondary); }
 </style>

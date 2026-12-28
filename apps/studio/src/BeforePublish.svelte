@@ -62,13 +62,13 @@
 </section>
 
 <style>
-  .before { padding: var(--space-4); background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-md); font-family: var(--font-body); font-size: 0.875rem; line-height: 1.55; color: var(--ink-paper-secondary); }
-  h3 { margin: 0 0 var(--space-2); font-family: var(--font-body); font-size: 0.95rem; font-weight: 600; color: var(--ink-paper-primary); }
+  .before { padding: var(--space-4); background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-md); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.55; color: var(--ink-paper-secondary); }
+  h3 { margin: 0 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; color: var(--ink-paper-primary); }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0; }
   dt { font-weight: 600; color: var(--ink-paper-primary); }
   dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   strong { color: var(--ink-paper-primary); }
-  code { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-primary); }
+  code { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); }
   ul { margin: var(--space-1) 0; padding-left: var(--space-4); }
   @media (max-width: 30rem) { dl { grid-template-columns: 1fr; gap: 0; } dd + dt { margin-top: var(--space-2); } }
 </style>

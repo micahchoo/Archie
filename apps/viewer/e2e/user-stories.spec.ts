@@ -90,33 +90,29 @@ test.describe("focused user-story baseline", () => {
   test("VIEW-054: object-grid density persists after reload", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    const comfortable = page.locator('.density[aria-label="Grid density"] button', { hasText: "Comfortable" });
-    await expect(comfortable).toBeVisible();
+    const density = page.getByRole("combobox", { name: "Grid density" });
+    await expect(density).toHaveValue("compact");
     // Only the exhibit's own credit is on this screen, so it is not labelled with a level (Archie-36e6).
     await expect(page.locator(".credit").first()).toBeVisible();
-    await comfortable.click();
-    await expect(comfortable).toHaveAttribute("aria-pressed", "true");
+    await density.selectOption("comfortable");
     await page.reload();
-    await expect(page.locator('.density[aria-label="Grid density"] button', { hasText: "Comfortable" })).toHaveAttribute("aria-pressed", "true");
+    await expect(density).toHaveValue("comfortable");
   });
 
   test("VIEW-069: image-wall density persists and controls disappear during search", async ({ page }) => {
     await goOffline(page);
     await page.goto("./");
     await page.locator('.views button', { hasText: "All images" }).click();
-    const comfortable = page.locator('.density[aria-label="Grid density"] button', { hasText: "Comfortable" });
+    const density = page.getByRole("combobox", { name: "Grid density" });
     // The wall opens compact: its job is to show everything at once (V20).
-    const chosen = page.locator('.density[aria-label="Grid density"] button.on');
-    await expect(chosen).toHaveText("Compact");
-    await expect(chosen).toHaveAttribute("aria-pressed", "true");
-    await comfortable.click();
-    await expect(comfortable).toHaveAttribute("aria-pressed", "true");
+    await expect(density).toHaveValue("compact");
+    await density.selectOption("comfortable");
     await page.locator("input.search").fill("ros");
-    await expect(page.locator('.density[aria-label="Grid density"]')).toHaveCount(0);
+    await expect(density).toHaveCount(0);
     await page.locator("input.search").fill("");
     await page.reload();
     await page.locator('.views button', { hasText: "All images" }).click();
-    await expect(page.locator('.density[aria-label="Grid density"] button', { hasText: "Comfortable" })).toHaveAttribute("aria-pressed", "true");
+    await expect(density).toHaveValue("comfortable");
   });
 
   test("VIEW-058: keyboard arrows step the open item", async ({ page }) => {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {dialog}
  * @composes {Spinner, ZipExportFields, publish-machine, modality helper}
@@ -968,9 +970,9 @@
           {/if}
           <label class="cb"><input type="checkbox" bind:checked={exportOriginals} />{@render originalsText()}</label>
           {#snippet actions()}
-            {#if destErrorMsg}<p class="err">⚠ {destErrorMsg}</p>{/if}
+            {#if destErrorMsg}<p class="err"><Icon of={icon.alert} /> {destErrorMsg}</p>{/if}
             <div class="actions">
-              <button type="button" class="ghost" onclick={() => (menuPhase = "export")}>← Back</button>
+              <button type="button" class="ghost" onclick={() => (menuPhase = "export")}><Icon of={icon.arrowLeft} /> Back</button>
               <!-- Stay here until the save actually happens (the OS picker is modal anyway) — done-download
                    must never claim a save the user cancelled. -->
               <button class="primary" disabled={exporting || !canExportNow} onclick={saveWorkingCopy}>{exporting ? "Saving…" : "Save copy"}</button>
@@ -1133,7 +1135,7 @@
             <button type="button" class="text-link linkish" onclick={() => machine.openAdvanced()}>Use an access token instead</button>
           </div>
         </div>
-        <div class="actions"><button type="button" class="ghost" onclick={backToChooser}>← Back</button></div>
+        <div class="actions"><button type="button" class="ghost" onclick={backToChooser}><Icon of={icon.arrowLeft} /> Back</button></div>
 
       {:else if machine.state === "device-code"}
         <header>
@@ -1161,7 +1163,7 @@
              (Archie-7d9b): the machine keeps this pending code, and reopening lands right back on this
              screen with the same code — no warning needed. -->
         <div class="actions">
-          <button type="button" class="ghost" onclick={backToChooser}>← Back</button>
+          <button type="button" class="ghost" onclick={backToChooser}><Icon of={icon.arrowLeft} /> Back</button>
           <button type="button" class="ghost" onclick={close}>Cancel</button>
         </div>
 
@@ -1172,7 +1174,7 @@
           <p class="lede">Start again to get a new one.</p>
         </header>
         <div class="actions">
-          <button type="button" class="ghost" onclick={backToChooser}>← Back</button>
+          <button type="button" class="ghost" onclick={backToChooser}><Icon of={icon.arrowLeft} /> Back</button>
           <!-- The code is dead — nothing left here to resume, so Cancel ACKNOWLEDGES (finishWizard) rather
                than just closing, so the next open computes a fresh entry screen instead of re-showing this
                same dead-end sentinel forever. -->
@@ -1262,7 +1264,7 @@
             {/each}
           </ul>
         </div>
-        <div class="actions"><button type="button" class="ghost" onclick={() => machine.useNewName()}>← Back</button></div>
+        <div class="actions"><button type="button" class="ghost" onclick={() => machine.useNewName()}><Icon of={icon.arrowLeft} /> Back</button></div>
 
       {:else if machine.state === "publishing"}
         <header>
@@ -1292,7 +1294,7 @@
                address is what goes in the iframe, so this is the first moment it can be written. -->
           {#if machine.result?.url}
             <div class="details">
-              <button type="button" class="text-link linkish" onclick={() => (showEmbed = !showEmbed)}>{showEmbed ? "▾" : "▸"} Put an exhibit inside another page</button>
+              <button type="button" class="text-link linkish" onclick={() => (showEmbed = !showEmbed)}><Icon of={showEmbed ? icon.chevronDown : icon.chevronRight} /> Put an exhibit inside another page</button>
               {#if showEmbed}
                 <p class="note">Paste this into a blog post, a course page, or your own site — readers get the exhibit without leaving the page.</p>
                 <pre class="cmd"><code>{sitEmbedSnippet}</code></pre>
@@ -1310,13 +1312,13 @@
             <p class="note muted">We couldn't keep you signed in on this computer — you'll sign in again next time.</p>
           {/if}
           <div class="details">
-            <button type="button" class="text-link linkish" onclick={() => (showDomain = !showDomain)}>{showDomain ? "▾" : "▸"} Use your own domain</button>
+            <button type="button" class="text-link linkish" onclick={() => (showDomain = !showDomain)}><Icon of={showDomain ? icon.chevronDown : icon.chevronRight} /> Use your own domain</button>
             {#if showDomain}
               <p class="note">Want <code>library.yoursite.com</code> instead? GitHub Pages lets you point your own domain at this site — you add the domain in the repository's Pages settings and a matching record at your domain host. <a href={CUSTOM_DOMAIN_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, CUSTOM_DOMAIN_DOCS)}>GitHub's guide walks through it.</a></p>
             {/if}
           </div>
           <div class="details">
-            <button type="button" class="text-link linkish" onclick={() => (showDetails = !showDetails)}>{showDetails ? "▾" : "▸"} Details</button>
+            <button type="button" class="text-link linkish" onclick={() => (showDetails = !showDetails)}><Icon of={showDetails ? icon.chevronDown : icon.chevronRight} /> Details</button>
             {#if showDetails}
               <p class="note"><a href={commitUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, commitUrl)}>Commit {machine.result?.commitSha.slice(0, 7)}</a></p>
             {/if}
@@ -1457,7 +1459,7 @@
             <div class="actions">
               <!-- The account above can be scrolled out of view when the button turns on. -->
               <p class="why-not" id="why-not">{#if machine.advWhyNot}{machine.advWhyNot}{:else}Goes to {machine.advSiteUrl}{#if machine.going?.length}. <strong>{machine.going.length} {machine.going.length === 1 ? "thing" : "things"} there will go away</strong>: see “What it replaces”{/if}.{/if}</p>
-              <button type="button" class="ghost" onclick={leaveTokenForm}>← Back</button>
+              <button type="button" class="ghost" onclick={leaveTokenForm}><Icon of={icon.arrowLeft} /> Back</button>
               <button type="submit" class="primary" disabled={!machine.advCanPublish} aria-describedby="why-not">Publish</button>
             </div>
           </form>
@@ -1474,9 +1476,9 @@
         {#if menuPhase === "working"}
           <PublishSteps steps={[{ label: "Writing the files", status: "active", ...(building ? { count: { ...building, of: "items" } } : {}) }]} />
         {:else}
-          <p class="err">⚠ {destErrorMsg}</p>
+          <p class="err"><Icon of={icon.alert} /> {destErrorMsg}</p>
           <div class="actions">
-            <button type="button" class="ghost" onclick={() => (menuPhase = workingFrom)}>← Back</button>
+            <button type="button" class="ghost" onclick={() => (menuPhase = workingFrom)}><Icon of={icon.arrowLeft} /> Back</button>
           </div>
         {/if}
       </div>
@@ -1495,7 +1497,7 @@
   /* The nothing-to-publish screen's one paragraph: the way FORWARD, held apart from the lede (which
      says why there's nothing) so the reader's next action isn't buried in the explanation. */
   .empty-note {
-    font-family: var(--font-body); font-size: 1rem; line-height: 1.6; margin: 0;
+    font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; margin: 0;
     color: var(--ink-paper-primary);
     padding: var(--space-4) var(--space-5);
     border: 1px solid var(--border-paper); border-radius: var(--radius-lg);
@@ -1505,92 +1507,92 @@
   .body, .result { display: flex; flex-direction: column; gap: var(--space-3); }
   .result a { color: var(--accent-2); }
   .share-url {
-    width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: 0.8rem;
+    width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: var(--text-ui-xs);
   }
   .share-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-  .line { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; overflow-wrap: anywhere; }
-  .line.muted { color: var(--ink-paper-muted); font-size: 0.82rem; }
-  code { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-primary); }
-  .cmd { margin: 0; padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); box-shadow: var(--shadow-inset-fog); font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-primary); white-space: pre-wrap; word-break: break-all; }
-  .ok { font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--semantic-success); margin: 0; }
-  .err { font-family: var(--font-ui); font-size: 0.8rem; line-height: 1.5; color: var(--semantic-error); margin: 0; }
+  .line { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; overflow-wrap: anywhere; }
+  .line.muted { color: var(--ink-paper-muted); font-size: var(--text-ui-xs); }
+  code { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); }
+  .cmd { margin: 0; padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); white-space: pre-wrap; word-break: break-all; }
+  .ok { font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.5rem; font-weight: 400; color: var(--semantic-success); margin: 0; }
+  .err { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--semantic-error); margin: 0; }
 
   /* Vertical stack used by the wizard states (intro / device-code / name-site / success / web). */
   .stack { display: flex; flex-direction: column; gap: var(--space-3); }
   .quiet-links { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
   /* Chrome comes from .text-link; only the body font + left alignment are local. */
-  .linkish { text-align: left; font-family: var(--font-body); font-size: 0.875rem; }
+  .linkish { text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-sm); }
   .linkish.inline { display: inline; font-size: inherit; }
 
   /* manual-pages fallback — the three numbered switches on GitHub. */
   .steps { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
-  .steps li { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); }
+  .steps li { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
   .steps a { color: var(--accent-2); }
 
   /* name-site live preview — the calm "your site will live at ___" address. */
-  .preview { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); box-shadow: var(--shadow-inset-fog); }
-  .preview-label { font-family: var(--font-ui); font-size: 0.68rem; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); }
-  .preview-url { font-family: var(--font-mono); font-size: 1rem; color: var(--accent-2); word-break: break-all; }
-  .preview-tip { font-family: var(--font-body); font-size: 0.78rem; line-height: 1.5; color: var(--ink-paper-muted); }
+  .preview { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
+  .preview-label { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; color: var(--ink-paper-muted); }
+  .preview-url { font-family: var(--font-mono); font-size: var(--text-note); color: var(--accent-2); word-break: break-all; }
+  .preview-tip { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-muted); }
 
   /* repo picker — a filterable list of the author's existing sites. */
   .filter {
-    width: 100%; box-sizing: border-box; font-family: var(--font-body); font-size: 0.95rem;
+    width: 100%; box-sizing: border-box; font-family: var(--font-ui); font-size: var(--text-note);
   }
   .repo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); max-height: 16rem; overflow-y: auto; }
   .repo-item {
-    width: 100%; text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: 0.9rem;
+    width: 100%; text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: var(--text-ui-sm);
     padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
     background: var(--surface-paper-card); color: var(--ink-paper-primary); border: 1px solid transparent;
     transition: background 120ms ease, border-color 120ms ease;
   }
   .repo-item:hover { background: var(--surface-paper-hover); border-color: var(--border-canvas); }
-  .repo-empty { font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-paper-muted); padding: var(--space-2) var(--space-3); }
+  .repo-empty { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-muted); padding: var(--space-2) var(--space-3); }
 
   /* Device-code screen — a large, calm monospace code the user copies to GitHub. */
   .code-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
   .code {
     font-family: var(--font-mono); font-size: 2rem; font-weight: 600; letter-spacing: 0.2em;
     padding: var(--space-3) var(--space-4); color: var(--ink-paper-primary);
-    background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); box-shadow: var(--shadow-inset-fog);
+    background: var(--surface-canvas-overlay); border-radius: var(--radius-sm);
   }
-  .waiting { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-body); font-size: 0.9rem; color: var(--ink-paper-secondary); margin: 0; }
+  .waiting { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); margin: 0; }
 
   /* Success hero — the live URL is the focal element. */
   /* Chrome comes from .text-link; the mono face + wrapping are local. It no longer suppresses its
      underline at rest — this is the published URL, the one thing on the panel meant to be clicked. */
-  .hero-url { display: block; font-family: var(--font-mono); font-size: 1.15rem; word-break: break-all; }
+  .hero-url { display: block; font-family: var(--font-mono); font-size: var(--text-lede); word-break: break-all; }
   .hero-actions { display: flex; gap: var(--space-3); }
   .details { margin-top: var(--space-1); }
 
-  .note { font-family: var(--font-body); font-size: 0.78rem; line-height: 1.6; color: var(--ink-paper-muted); margin: 0; }
+  .note { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.6; color: var(--ink-paper-muted); margin: 0; }
   .note.warn { color: var(--ink-paper-secondary); }
   .note a { color: var(--accent-2); }
   /* Checkbox rows (stay-signed-in + citation opt-in). */
   .cb { flex-direction: row; align-items: flex-start; gap: var(--space-2); }
   .cb input { margin-top: 2px; accent-color: var(--accent-2); }
-  .cb-text { font-family: var(--font-body); font-size: 0.8125rem; color: var(--ink-paper-primary); }
+  .cb-text { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); }
   .cb-sub { color: var(--ink-paper-secondary); }
   .own-name { margin-bottom: var(--space-4); }
-  .own-name .cb-sub { font-family: var(--font-body); font-size: 0.8125rem; line-height: 1.5; }
+  .own-name .cb-sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; }
 
 
   /* --- advanced (token) form --- */
   .step { display: flex; flex-direction: column; gap: var(--space-2); }
   .step + .step { padding-top: var(--space-3); border-top: 1px solid var(--border-paper); }
-  .step h3 { margin: 0; font-family: var(--font-body); font-size: 1rem; font-weight: 600; color: var(--ink-paper-primary); }
+  .step h3 { margin: 0; font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; color: var(--ink-paper-primary); }
   .step .line a { color: var(--accent-2); }
   form { display: flex; flex-direction: column; gap: var(--space-3); }
   label { display: flex; flex-direction: column; gap: var(--space-1); }
   input {
-    font-family: var(--font-body); font-size: 1rem; padding: var(--space-2) var(--space-3);
+    font-family: var(--font-ui); font-size: var(--text-note); padding: var(--space-2) var(--space-3);
     background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: 1px solid var(--border-canvas); border-radius: var(--radius-sm);
+    border: 1px solid var(--border-control); border-radius: var(--radius-sm);
   }
   input:focus { outline: none; border-color: var(--accent-2); }
 
   /* A finding that needs no action: one line until it is opened. */
-  .tip { border-top: 1px solid var(--border-paper); padding-top: var(--space-2); font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
+  .tip { border-top: 1px solid var(--border-paper); padding-top: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
   .tip + .tip { margin-top: calc(-1 * var(--space-1)); }
   .tip summary { cursor: pointer; color: var(--ink-paper-primary); border-radius: var(--radius-sm); }
   .tip summary:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -1600,38 +1602,35 @@
   .tip label { margin-top: var(--space-3); }
   form .actions { flex-wrap: wrap; } /* on a phone the reason is a line of its own */
   @media (max-width: 30rem) { form .actions .why-not { flex-basis: 100%; } }
-  .why-not { overflow-wrap: anywhere; flex: 1 1 12rem; align-self: center; margin: 0; font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
+  .why-not { overflow-wrap: anywhere; flex: 1 1 12rem; align-self: center; margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
 
   /* Broken-link warning — quiet warm tint (degradation is recoverable, not an error). */
   .broken { padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-left: 3px solid var(--semantic-warning); border-radius: var(--radius-sm); }
-  .broken .b-head { margin: 0; font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-paper-secondary); }
-  .broken .b-sub { margin: var(--space-1) 0 var(--space-2); font-family: var(--font-body); font-size: 0.78rem; line-height: 1.6; color: var(--ink-paper-secondary); }
+  .broken .b-head { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-paper-secondary); }
+  .broken .b-sub { margin: var(--space-1) 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.6; color: var(--ink-paper-secondary); }
   .broken ul { margin: 0; padding-left: var(--space-4); }
-  .broken li { font-family: var(--font-body); font-size: 0.78rem; line-height: 1.6; color: var(--ink-paper-secondary); }
+  .broken li { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.6; color: var(--ink-paper-secondary); }
   .broken .more { list-style: none; color: var(--ink-paper-muted); }
   /* The severity model, in three weights of the SAME block — a blocker must not look like a fourth
      kind of thing. Warning tint is the middle case above; a blocker escalates the stripe to danger,
      a report drops it to a neutral rule since nothing is wrong. */
   .broken.blocker { border-left-color: var(--semantic-error); }
-  .broken.blocker .b-head { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--ink-paper-primary); }
+  .broken.blocker .b-head { font-size: var(--text-note); color: var(--ink-paper-primary); }
   .broken.report { border-left-color: var(--ink-paper-muted); }
 
   /* The ONE focal action → rationed signal-orange, soft rounded, signal glow. */
   .primary {
-    font-family: var(--font-body); font-size: 0.9rem; font-weight: 600;
-    letter-spacing: 0.01em;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600;
     padding: var(--space-2) var(--space-5); border-radius: var(--radius-sm); cursor: pointer;
     background: var(--accent); color: var(--ink-on-accent); border: none;
-    box-shadow: var(--shadow-signal-glow);
     transition: background 160ms ease, box-shadow 160ms ease;
   }
-  .primary.big { padding: var(--space-3) var(--space-5); font-size: 1rem; }
+  .primary.big { padding: var(--space-3) var(--space-5); font-size: var(--text-note); }
   .primary:hover { background: var(--accent-hover); }
   .primary:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); box-shadow: none; cursor: default; }
   /* Quiet secondary → warm paper, soft border, ink text (the .soft-btn shape). */
   .ghost {
-    font-family: var(--font-body); font-size: 0.9rem; font-weight: 500;
-    letter-spacing: 0.01em;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500;
     padding: var(--space-2) var(--space-5); border-radius: var(--radius-sm); cursor: pointer;
     background: var(--surface-paper-card); color: var(--ink-paper-primary); border: 1px solid var(--border-canvas);
     transition: background 160ms ease, border-color 160ms ease;

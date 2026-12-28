@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {chrome}
  * @composes {standalone — mounts in the header of the library, the overview and the editor}
@@ -131,7 +133,7 @@
 <!-- One element for all states, so that a screen reader hears each change. Its box has one width, so that nothing in the
      header moves when the state changes: the author is about to press there. -->
 <div class="save-state">
-<span class="safety-state {tone}" class:affirm role="status" title={status}>{#if tone === "failed" || tone === "behind"}<span aria-hidden="true">⚠{" "}</span>{/if}{status}</span>
+<span class="safety-state {tone}" class:affirm role="status" title={status}>{#if tone === "failed" || tone === "behind"}<Icon of={icon.alert} />{" "}{/if}{status}</span>
 {#if act}<button type="button" class="btn btn-ghost" onclick={flush}>{act}</button>{/if}
 </div>
 
@@ -139,7 +141,7 @@
   .save-state { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); width: 21rem; min-width: 0; min-height: 1.9rem; }
   .safety-state {
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; line-height: 1.4;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4;
     color: var(--ink-canvas-secondary); transition: color 200ms ease;
   }
   .safety-state.affirm { color: var(--semantic-success); }

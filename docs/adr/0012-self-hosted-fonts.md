@@ -1,6 +1,7 @@
 # ADR-0012 — Self-hosted fonts (drop the Google Fonts runtime dependency)
 
-- **Status:** accepted (2026-06-09, /goal cycle 9)
+- **Status:** accepted (2026-06-09, /goal cycle 9). The faces changed on 2026-12-28: Source Sans 3 for controls, Source
+  Serif 4 for reading, LARAZ for headings, FOP VHS for titles, one token for each in `tokens.css`. The decision stands.
 - **Context:** Every Viewer page and Studio loaded its four families (Cormorant
   Garamond, Crimson Text, Work Sans, JetBrains Mono) from `fonts.googleapis.com`.
   Measured on the published dist (Playwright + Chromium, localhost): the Google

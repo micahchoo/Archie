@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import * as icon from "./icons.js";
   // A draggable divider between a fixed-width side panel and the flexible main area, plus a
   // collapse toggle (image-first looking). The MATH lives in @render/core's panel-resize
   // (headless-tested); this component only measures the live panel width, projects the new width
@@ -99,7 +101,7 @@
   }
 
   // Chevron points toward the panel's hidden direction: it shows where the panel went / will go.
-  const chevron = $derived(side === "right" ? (collapsed ? "‹" : "›") : (collapsed ? "›" : "‹"));
+  const chevron = $derived(side === "right" ? (collapsed ? icon.chevronLeft : icon.chevronRight) : (collapsed ? icon.chevronRight : icon.chevronLeft));
 </script>
 
 <!-- A focusable role="separator" with aria-valuenow IS the ARIA "window splitter" pattern — the spec
@@ -135,7 +137,7 @@
       aria-label={collapsed ? `Show ${label}` : `Hide ${label}`}
       title={collapsed ? `Show ${label}` : `Hide ${label} — image-first`}
       onclick={toggleCollapse}
-    >{chevron}</button>
+    ><Icon of={chevron} /></button>
   {/if}
 </div>
 
@@ -169,7 +171,7 @@
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
     display: flex; align-items: center; justify-content: center;
     width: 20px; height: 20px; padding: 0;
-    font-family: var(--font-ui), sans-serif; font-size: 0.85rem; line-height: 1;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1;
     color: var(--ink-canvas-secondary);
     background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas);
     border-radius: 999px;

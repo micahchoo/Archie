@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {chrome}
  * @composes {HelpMenu, Menu}
@@ -36,7 +38,7 @@
   {:else if narrow.current}
     {#each inMenu as act (act.label)}<button type="button" disabled={act.disabled} onclick={act.run}>{act.label}</button>{/each}
   {:else}
-    <Menu label="Library" class="library-menu" acts={inMenu} data-own-details>Library <span aria-hidden="true">▾</span></Menu>
+    <Menu label="Library" class="library-menu" acts={inMenu} data-own-details>Library <Icon of={icon.chevronDown} /></Menu>
   {/if}
   <HelpMenu {ontutorial} {onshortcuts} {onabout} />
 </div>
@@ -45,7 +47,7 @@
   .library-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .library-actions > button, .library-actions :global(.library-menu) {
     min-height: 1.9rem; padding: var(--space-1) var(--space-3); cursor: pointer; white-space: nowrap;
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.2; letter-spacing: 0.02em;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.2;
     background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
     border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm);
     transition: background 160ms ease;

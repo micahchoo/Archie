@@ -40,7 +40,7 @@
 {/if}
 
 <style>
-  .quality, .misplaced { font-family: var(--font-body); font-size: 0.875rem; line-height: 1.55; color: var(--ink-paper-secondary); }
+  .quality, .misplaced { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.55; color: var(--ink-paper-secondary); }
   summary { cursor: pointer; border-radius: var(--radius-sm); }
   .change { text-decoration: underline; text-underline-offset: 3px; color: var(--accent-2); }
   fieldset { display: flex; flex-direction: column; gap: var(--space-2); border: none; margin: var(--space-2) 0; padding: 0; min-width: 0; }
@@ -50,8 +50,8 @@
   input { margin-top: 0.28rem; flex: none; accent-color: var(--accent-2); }
   .words { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .name { color: var(--ink-paper-primary); }
-  .size { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-muted); }
-  .blurb { font-size: 0.82rem; }
+  .size { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
+  .blurb { font-size: var(--text-ui-xs); }
   .misplaced { padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-left: 3px solid var(--semantic-warning); border-radius: var(--radius-sm); }
   .misplaced p { margin: 0; }
   .misplaced ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }

@@ -57,7 +57,7 @@
   .tile:hover .t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
   .tile:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
   .cap { display: flex; flex-direction: column; gap: 1px; }
-  .cap .t { font-family: var(--font-body); font-size: 0.875rem; line-height: 1.3; color: var(--ink-canvas-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cap .t { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.3; color: var(--ink-canvas-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cap .ex { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wall-empty { margin: var(--space-8) 0; font-family: var(--font-body); font-size: 1.05rem; color: var(--ink-canvas-secondary); text-align: center; }
+  .wall-empty { margin: var(--space-8) 0; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); text-align: center; }
 </style>

@@ -52,7 +52,7 @@ test("preview renders the reader inside the Publish surface", async ({ page }) =
   await expect(host.locator("a.card")).toContainText(/rosettes \(copy\)/i);
 
   // Back returns to the chooser rather than closing the surface (the nested-flow contract).
-  await page.getByRole("button", { name: /← back/i }).click();
+  await page.getByRole("button", { name: /^back$/i }).click();
   await expect(preview).toBeVisible();
 
   expect(consoleErrors, "preview must not log console errors").toEqual([]);

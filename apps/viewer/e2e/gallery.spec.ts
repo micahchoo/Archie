@@ -130,17 +130,17 @@ test.describe("a gallery of many exhibits", () => {
   test("Compact puts two items side by side on a phone, and Comfortable one", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const sideBySide = async (items: Locator) => (await box(items.nth(0))).y === (await box(items.nth(1))).y;
-    const choose = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const choose = (size: string) => page.getByRole("combobox", { name: "Grid density" }).selectOption(size);
     for (const items of ["a.card", "a.tile"]) {
-      if (items === "a.tile") await choose("All images");
-      await choose("Compact");
+      if (items === "a.tile") await page.getByRole("button", { name: "All images", exact: true }).click();
+      await choose("compact");
       expect(await sideBySide(page.locator(items)), items).toBe(true);
-      await choose("Comfortable");
+      await choose("comfortable");
       expect(await sideBySide(page.locator(items)), items).toBe(false);
     }
     await page.goto("./#/voynich");
     await expect(page.locator("button.object").first()).toBeVisible();
-    await choose("Compact");
+    await choose("compact");
     expect(await sideBySide(page.locator("button.object"))).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   });

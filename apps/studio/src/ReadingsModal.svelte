@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface {dialog}
  * @composes {ReadingsEditor, modality helper}
@@ -31,7 +33,7 @@
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
   <div class="head">
     <h2>Readings</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
+    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
   </div>
   <details open={noneAtOpen}>
     <summary>What is a reading?</summary>
@@ -57,8 +59,8 @@
   summary:hover { color: var(--accent-2); }
   .lede em { font-style: italic; color: var(--ink-paper-primary); }
   .points { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
-  .points li { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); }
+  .points li { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
   .points strong { font-weight: 600; color: var(--ink-paper-primary); }
   .body { margin-top: var(--space-4); border-top: 1px solid var(--border-canvas); }
-  .done { font-size: 0.8125rem; letter-spacing: 0.06em; padding: var(--space-2) var(--space-4); }
+  .done { font-size: var(--text-ui-xs); padding: var(--space-2) var(--space-4); }
 </style>

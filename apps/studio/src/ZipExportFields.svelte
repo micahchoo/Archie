@@ -103,31 +103,31 @@
   .fields { display: flex; flex-direction: column; }
   label { display: flex; flex-direction: column; gap: var(--space-1); }
   input {
-    font-family: var(--font-body); font-size: 1rem; padding: var(--space-2) var(--space-3);
+    font-family: var(--font-ui); font-size: var(--text-note); padding: var(--space-2) var(--space-3);
     background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: 1px solid var(--border-canvas); border-radius: var(--radius-sm);
+    border: 1px solid var(--border-control); border-radius: var(--radius-sm);
   }
   input:focus { outline: none; border-color: var(--accent-2); }
   .zip-name { display: flex; align-items: center; gap: var(--space-2); }
   .zip-name input { flex: 1; min-width: 0; }
-  .zip-ext { font-family: var(--font-mono); font-size: 0.85rem; color: var(--ink-paper-muted); }
+  .zip-ext { font-family: var(--font-mono); font-size: var(--text-ui-sm); color: var(--ink-paper-muted); }
   .ex-list { border: 0; margin: var(--space-4) 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .ex-list legend { margin-bottom: var(--space-2); padding: 0; }
   .chooser { background: var(--surface-paper-card); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
-  summary { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; font-family: var(--font-body); font-size: 1rem; }
+  summary { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); }
   summary:hover { background: var(--surface-paper-hover); }
-  summary::before { content: "›"; color: var(--ink-paper-muted); transition: rotate 160ms ease; }
+  summary::before { content: ""; width: 1rem; height: 1rem; color: var(--ink-paper-muted); background: currentColor; mask: var(--icon-chevron-right) center / contain no-repeat; transition: rotate 160ms ease; }
   [open] > summary::before { rotate: 90deg; }
-  .choose { margin-left: auto; font-size: 0.875rem; color: var(--accent-2); }
+  .choose { margin-left: auto; font-size: var(--text-ui-sm); color: var(--accent-2); }
   [open] > summary .choose { visibility: hidden; }
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-1) var(--space-3) var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
   .bulk { display: flex; gap: var(--space-4); }
-  .filter { flex: 1 1 12rem; min-width: 0; font-size: 0.95rem; padding: var(--space-1) var(--space-2); }
+  .filter { flex: 1 1 12rem; min-width: 0; font-size: var(--text-note); padding: var(--space-1) var(--space-2); }
   /* One height for any number of matches: the dialog is centred, so a list that shrinks moves the field you type in. */
   .scroll { height: min(16rem, 30vh); overflow-y: auto; border-top: 1px solid var(--border-canvas); padding: var(--space-1) var(--space-3); }
   .scroll > * { padding: var(--space-1) 0; }
   .cb { flex-direction: row; align-items: flex-start; gap: var(--space-2); }
   .cb input { margin-top: 2px; accent-color: var(--accent-2); padding: 0; }
-  .cb-text { font-family: var(--font-body); font-size: 0.8125rem; color: var(--ink-paper-primary); }
-  .note { font-family: var(--font-body); font-size: 0.78rem; line-height: 1.6; color: var(--ink-paper-muted); margin: 0; }
+  .cb-text { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); }
+  .note { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.6; color: var(--ink-paper-muted); margin: 0; }
 </style>
