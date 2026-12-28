@@ -137,13 +137,14 @@ describe("library-meta store (rune wrapper)", () => {
     ]); // per removed slug only (bnd.markExhibitRemoved is per-slug); absent "nope" queues nothing
   });
 
-  it("bulk patchExhibits applies ONE rights patch to N exhibits in ONE persist + fires exhibit dirt per present slug", async () => {
+  it("bulk patchExhibits applies a rights patch to N exhibits in ONE persist + fires exhibit dirt per present slug", async () => {
     const onDirty = vi.fn();
     const lib = createLibraryStore(
       { title: "L", exhibits: [{ id: "e1", slug: "a", title: "A", objects: [] }, { id: "e2", slug: "b", title: "B", objects: [] }, { id: "e3", slug: "c", title: "C", objects: [] }] },
       { onDirty },
     );
-    await lib.patchExhibits(["a", "c", "nope"], { rights: "http://cc/by" }); // "nope" is not present
+    lib.patchExhibits(new Map(["a", "c", "nope"].map((slug) => [slug, { rights: "http://cc/by" }]))); // "nope" is not present
+    await vi.advanceTimersByTimeAsync(500);
     expect(lib.meta.exhibits.find((e) => e.slug === "a")!.rights).toBe("http://cc/by");
     expect(lib.meta.exhibits.find((e) => e.slug === "c")!.rights).toBe("http://cc/by");
     expect(lib.meta.exhibits.find((e) => e.slug === "b")!.rights).toBeUndefined(); // unselected untouched

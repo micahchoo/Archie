@@ -36,15 +36,14 @@ this drops `metadata`.
 
 ```ts
 // CORRECT — keyed patch of rights + requiredStatement only
-function setObjectRights(next: RightsFields) {
-  lib.patchObject(slug, objId, {
-    rights: next.rights,
-    requiredStatement: next.requiredStatement,
-  });
-}
+const creditAndLicense = (next: RightsFields) => ({
+  rights: next.rights,
+  requiredStatement: next.requiredStatement,
+});
+onrights={(next) => editObject(objId, creditAndLicense(next))}
 ```
 
-NEVER: `lib.patchObject(slug, objId, next)` — a whole-RightsFields spread
+NEVER: `editObject(objId, next)` — a whole-RightsFields spread
 would carry `metadata` into a rights patch and vice versa.
 
 ### 3. Metadata has its OWN write-back callback
@@ -66,7 +65,7 @@ unchecked field is absent from the patch."
 | File | Site | Contract |
 |---|---|---|
 | `RightsEditor.svelte` | `setCredit`, `setLicense` | `{ ...value }` spread mutates one field |
-| `App.svelte` | `setObjectRights`, `setExhibitRights`, `setLibraryRights` | Keyed `{ rights, requiredStatement }` patch |
+| `App.svelte` | `creditAndLicense`, for every `onrights` | Keyed `{ rights, requiredStatement }` patch |
 | `DetailsEditor.svelte` | `onrights` callback | Comment at :48-51 forbids whole-RightsFields replace |
 | `ExhibitOverview.svelte` | `onrights` callback | Comment at :123 |
 | `LibraryHome.svelte` | `onrights` callback | Comment at :141-142 |
