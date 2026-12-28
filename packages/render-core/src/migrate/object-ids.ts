@@ -19,7 +19,8 @@
 //
 // SAFETY protocol (render-core-data-integrity rule 1 — content first, marker LAST):
 //   • SNAPSHOT FIRST: the pre-rewrite id-bearing tree is copied verbatim into `pre-migration/` before a
-//     single byte is rewritten (kept until the USER deletes it — never by this engine). Assets are
+//     single byte is rewritten (kept until the USER deletes it — never by this engine). The copy is made at
+//     the first rewrite, so a library in which nothing is old gets no copy, only the marker. Assets are
 //     excluded (never rewritten). A COMPLETE snapshot (its `snapshot-complete.json` sentinel is present)
 //     is KEPT, never clobbered by a re-run; a partial one is recopied.
 //   • REWRITE the five classes in place.
@@ -41,6 +42,7 @@ import { objIdFromCanvasId } from "../iiif/manifest.js";
 import { WORKING_PROJECT } from "../publish/working.js";
 import { ID_SCHEME_MARKER_FILE, newerArchie, openLibraryDir } from "../publish/library-dir.js";
 import { writeJson } from "../spine/page-store.js";
+import { mapLimit } from "../concurrency.js";
 import { copyDir } from "../fs/copy-tree.js";
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
 import type { CarryDisposition } from "../model/carry.js";
@@ -49,7 +51,7 @@ import type { CarryDisposition } from "../model/carry.js";
 export const LEGACY_ID_SCHEME = 1;
 /** The library-global composed object-id scheme this engine migrates TO. */
 export const CURRENT_ID_SCHEME = 2; // 3 is taken: publish/library-dir.ts
-/** The verbatim pre-migration snapshot directory (kept until the user deletes it). */
+/** The verbatim pre-migration snapshot directory (kept until the user deletes it). Made only when a file changes. */
 export const PRE_MIGRATION_DIR = "pre-migration";
 /** The snapshot's COMPLETION sentinel, written LAST inside `pre-migration/` — the copy's commit point.
  *  Directory existence alone is not proof of a complete multi-file copy (a crash mid-copy leaves a
@@ -70,6 +72,10 @@ const PENDING_FILE = "pending-notes.json";
 // trees (never rewritten — copying their bytes would just bloat the backup).
 const SNAPSHOT_SKIP = new Set([PRE_MIGRATION_DIR, "assets", "assets-thumb", "assets-original"]);
 
+/** History pages in progress at once. Each is a small file, and the time goes into the trips to the store. */
+const PAGES_AT_ONCE = 8;
+
+type WriteJson = (dir: FsDirectory, name: string, data: unknown) => Promise<void>;
 const decode = (b: ArrayBuffer): string => new TextDecoder().decode(b);
 
 export interface MigrateIdsOptions {
@@ -119,7 +125,8 @@ export interface MigrateIdsResult {
   migrated: boolean;
   fromScheme: number;
   toScheme: number;
-  /** True iff this call created `pre-migration/`; false when it was already present (kept) or no migration ran. */
+  /** True iff this call created `pre-migration/`; false when it was already present (kept), when nothing had to
+   *  change, or when no migration ran. */
   snapshotCreated: boolean;
   rewrites: RewriteCounts;
   corrupt: CorruptMigrationFile[];
@@ -208,7 +215,13 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   };
 
   // --- SNAPSHOT FIRST (kept if already complete — first snapshot wins) -------------------------------
-  const snapshotCreated = await ensureSnapshot(projectDir);
+  // Taken just before the first write, so a library that needs no change is not copied. Every write except the
+  // marker goes through `write`. Pages are rewritten several at a time, so they wait for one shared copy.
+  let snapshot: Promise<boolean> | undefined;
+  const write: WriteJson = async (dir, name, data) => {
+    await (snapshot ??= ensureSnapshot(projectDir));
+    await writeJson(dir, name, data);
+  };
 
   // --- 1. object metas + sections-in-library.json (the DEFAULT structure home — the structure rev-log
   //        is flag-OFF by default, so sections live ONLY here unless the flag is on). Each section carries
@@ -244,24 +257,24 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
       }
     }
   }
-  if (libraryChanged) await writeJson(projectDir, LIBRARY_FILE, libraryRaw);
+  if (libraryChanged) await write(projectDir, LIBRARY_FILE, libraryRaw);
 
   // --- 2 + 3 (annotations) & 4 (structure), per exhibit ---------------------------------------------
   for (const [slug, exhibitId] of exhibitIdBySlug) {
     const mapObjId = (id: string): string => (isLegacyObjectId(id) ? composeLegacyObjectId(exhibitId, id) : id);
     const annDir = await exhibitSubdir(projectDir, slug, "annotations");
-    if (annDir) await rewriteAnnotationsDir(annDir, `exhibits/${slug}/annotations`, mapObjId, mapCrossLink, counts, corrupt);
+    if (annDir) await rewriteAnnotationsDir(annDir, `exhibits/${slug}/annotations`, mapObjId, mapCrossLink, counts, corrupt, write);
     const structDir = await exhibitSubdir(projectDir, slug, "structure");
-    if (structDir) await rewriteStructureDir(structDir, `exhibits/${slug}/structure`, exhibitId, mapCrossLink, counts, corrupt);
+    if (structDir) await rewriteStructureDir(structDir, `exhibits/${slug}/structure`, exhibitId, mapCrossLink, counts, corrupt, write);
   }
 
   // --- 5. pending-notes sidecar ---------------------------------------------------------------------
-  await rewritePendingNotes(projectDir, exhibitIdBySlug, counts, corrupt);
+  await rewritePendingNotes(projectDir, exhibitIdBySlug, counts, corrupt, write);
 
   // --- MARKER LAST (the commit point) ---------------------------------------------------------------
   await writeJson(projectDir, ID_SCHEME_MARKER_FILE, { idScheme: CURRENT_ID_SCHEME });
 
-  return { migrated: true, fromScheme, toScheme: CURRENT_ID_SCHEME, snapshotCreated, rewrites: counts, corrupt };
+  return { migrated: true, fromScheme, toScheme: CURRENT_ID_SCHEME, snapshotCreated: (await snapshot) ?? false, rewrites: counts, corrupt };
 }
 
 // --- raw JSON shapes (structural — we touch only id fields, preserving every other byte incl. the DAG) --
@@ -304,6 +317,7 @@ async function rewriteJsonFile(
   path: string,
   transform: (data: unknown) => boolean,
   corrupt: CorruptMigrationFile[],
+  write: WriteJson,
 ): Promise<void> {
   let raw: ArrayBuffer;
   try {
@@ -318,7 +332,22 @@ async function rewriteJsonFile(
     corrupt.push({ path, reason: e instanceof Error ? e.message : String(e) });
     return; // corrupt ≠ absent: skip-and-report, leave the bytes as they are
   }
-  if (transform(data)) await writeJson(dir, name, data);
+  if (transform(data)) await write(dir, name, data);
+}
+
+/** Run `job` for the pages of a history directory, several at a time. It throws the first failure, after the jobs
+ *  in progress have ended (`mapLimit` does not wait for them), so nothing is written behind the caller's back. */
+async function eachPage(histDir: FsDirectory, job: (name: string) => Promise<void>): Promise<void> {
+  const names: string[] = [];
+  for await (const e of histDir.entries()) {
+    if (e.kind === "file" && e.name.endsWith(".json") && e.name !== INDEX_FILE) names.push(e.name);
+  }
+  const failures: unknown[] = [];
+  await mapLimit(names, PAGES_AT_ONCE, async (name) => {
+    if (failures.length > 0) return;
+    try { await job(name); } catch (e) { failures.push(e); }
+  });
+  if (failures.length > 0) throw failures[0];
 }
 
 /** Rewrite an exhibit's whole annotation store: the heads page + every history page. `index.json` (a
@@ -330,20 +359,17 @@ async function rewriteAnnotationsDir(
   mapCrossLink: (t: LinkTarget) => LinkTarget,
   counts: RewriteCounts,
   corrupt: CorruptMigrationFile[],
+  write: WriteJson,
 ): Promise<void> {
   const transform = (data: unknown): boolean => transformAnnotationPage(data, mapObjId, mapCrossLink, counts);
-  await rewriteJsonFile(annDir, HEADS_FILE, `${path}/${HEADS_FILE}`, transform, corrupt);
+  await rewriteJsonFile(annDir, HEADS_FILE, `${path}/${HEADS_FILE}`, transform, corrupt, write);
   let histDir: FsDirectory;
   try {
     histDir = await annDir.getDirectory(HISTORY_DIR);
   } catch {
     return;
   }
-  for await (const e of histDir.entries()) {
-    if (e.kind === "file" && e.name.endsWith(".json") && e.name !== INDEX_FILE) {
-      await rewriteJsonFile(histDir, e.name, `${path}/${HISTORY_DIR}/${e.name}`, transform, corrupt);
-    }
-  }
+  await eachPage(histDir, (name) => rewriteJsonFile(histDir, name, `${path}/${HISTORY_DIR}/${name}`, transform, corrupt, write));
 }
 
 /** Rewrite one annotation page's `items[]`: the canvas-IRI tail on every target (class 2) and the
@@ -434,6 +460,7 @@ async function rewriteStructureDir(
   mapCrossLink: (t: LinkTarget) => LinkTarget,
   counts: RewriteCounts,
   corrupt: CorruptMigrationFile[],
+  write: WriteJson,
 ): Promise<void> {
   let histDir: FsDirectory;
   try {
@@ -442,11 +469,7 @@ async function rewriteStructureDir(
     return;
   }
   const transform = (data: unknown): boolean => transformStructurePage(data, exhibitId, mapCrossLink, counts);
-  for await (const e of histDir.entries()) {
-    if (e.kind === "file" && e.name.endsWith(".json") && e.name !== INDEX_FILE) {
-      await rewriteJsonFile(histDir, e.name, `${path}/${HISTORY_DIR}/${e.name}`, transform, corrupt);
-    }
-  }
+  await eachPage(histDir, (name) => rewriteJsonFile(histDir, name, `${path}/${HISTORY_DIR}/${name}`, transform, corrupt, write));
 }
 
 function transformStructurePage(data: unknown, exhibitId: string, mapCrossLink: (t: LinkTarget) => LinkTarget, counts: RewriteCounts): boolean {
@@ -479,6 +502,7 @@ async function rewritePendingNotes(
   exhibitIdBySlug: Map<string, string>,
   counts: RewriteCounts,
   corrupt: CorruptMigrationFile[],
+  write: WriteJson,
 ): Promise<void> {
   const transform = (data: unknown): boolean => {
     if (!isObject(data)) return false;
@@ -498,7 +522,7 @@ async function rewritePendingNotes(
     }
     return changed;
   };
-  await rewriteJsonFile(projectDir, PENDING_FILE, PENDING_FILE, transform, corrupt);
+  await rewriteJsonFile(projectDir, PENDING_FILE, PENDING_FILE, transform, corrupt, write);
 }
 
 // --- snapshot (verbatim copy of the id-bearing tree; assets excluded, never re-taken) -----------------
