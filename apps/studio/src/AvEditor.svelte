@@ -16,7 +16,7 @@
   import { modality } from "./modality.svelte";
   import { isTauri, fetchRemoteAsBlobUrl } from "./tauri-fs.js";
   import { readPeaks, savePeaks } from "./store.js";
-  import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./ingest-flows.js";
+  import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
 
   let {
     source,
