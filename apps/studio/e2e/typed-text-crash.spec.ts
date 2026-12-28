@@ -122,6 +122,50 @@ test("a tab that crashes while a field is in use: the next start has the words i
   await expect(lost(page)).toHaveCount(0);
 });
 
+test("Undo and Redo of a later edit keep the words that came back, and words that were undone do not come back", async ({ page: first, context }) => {
+  let page = first;
+  await openLocalArticle(page);
+  const item = page.url();
+  const history = (name: "Undo" | "Redo") => page.getByRole("button", { name: `${name} note change` });
+  /** The live notes as they are stored: the last revision of each. */
+  const stored = async () => JSON.stringify((await revisions(page)).at(-1));
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  await editor(page).getByRole("textbox").first().fill("A note");
+  await editor(page).getByRole("button", { name: "Done" }).click();
+  await expect.poll(stored).toContain("A note");
+  await typeInto(await openNote(page), " that came back");
+  await crash(page);
+  page = await startAgain(context, item);
+  let comment = await openNote(page);
+  await expect(comment).toHaveValue("A note that came back");
+  await expect(history("Undo")).toBeDisabled(); // the return is no act of this visit
+  await expect.poll(stored).toContain("A note that came back");
+
+  await comment.fill("A later edit");
+  await comment.blur();
+  await expect.poll(stored).toContain("A later edit");
+  await history("Undo").click();
+  await expect.poll(stored).toContain("A note that came back");
+  await history("Redo").click();
+  await expect.poll(stored).toContain("A later edit");
+  await history("Undo").click();
+  await expect.poll(stored).toContain("A note that came back");
+  await expect(history("Undo")).toBeDisabled();
+
+  await typeInto(comment, ", with words to undo");
+  await comment.blur();
+  await history("Undo").click();
+  await expect(comment).toHaveValue("A note that came back");
+  await expect.poll(() => file(page)).toBeNull(); // the words are in the notes that are stored, and taken back there
+  expect(await stored()).not.toContain("words to undo");
+  expect(JSON.stringify(await revisions(page))).toContain("words to undo");
+  await crash(page);
+  page = await startAgain(context, item);
+  comment = await openNote(page);
+  await expect(comment).toHaveValue("A note that came back");
+  await expect(lost(page)).toHaveCount(0);
+});
+
 test("words whose text was changed since are shown until the person copies them", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openLocalArticle(page);
