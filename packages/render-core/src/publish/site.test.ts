@@ -940,8 +940,8 @@ describe("publishLibrary — archie.json is the COMMIT MARKER, written LAST unde
     const root = await fs.root();
     const marker = JSON.parse(new TextDecoder().decode(await (await root.getFile("archie.json")).readable()));
     expect(marker.generation).toBe("previous");
-    const gallery = new TextDecoder().decode(await (await root.getFile("exhibits.json")).readable());
-    expect(gallery).toContain("updated"); // some existing content has already changed
+    const collection = new TextDecoder().decode(await (await root.getFile("collection.json")).readable());
+    expect(collection).toContain("updated"); // some existing content has already changed
   });
 
   it("commits archie.json strictly after every exhibit's content, even with exhibits fanned out", async () => {

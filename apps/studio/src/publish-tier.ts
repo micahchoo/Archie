@@ -202,16 +202,19 @@ export interface TierNameMap {
 export function tierNameMap(assets: readonly { name: string; format?: string }[], tier: QualityTier, caps: TierCaps): TierNameMap {
   const toPublished = new Map<string, string>();
   const toStored = new Map<string, string>();
+  // A file that cannot be converted is published under its stored name, so no other file may take that name.
+  const storedNames = new Set(assets.map((a) => a.name));
   for (const a of assets) {
     if (toPublished.has(a.name)) continue; // one object per stored asset is the norm; two sharing is fine
     const want = renameForTier(a.name, tierDecision(assetMime(a.name, a.format), tier, caps).ext);
     let candidate = want;
-    if (toStored.has(candidate)) {
+    const taken = () => toStored.has(candidate) || (candidate !== a.name && storedNames.has(candidate));
+    if (taken()) {
       const dot = want.lastIndexOf(".");
       const stem = dot > 0 ? want.slice(0, dot) : want;
       const ext = dot > 0 ? want.slice(dot) : "";
       let n = 2;
-      while (toStored.has(candidate)) candidate = `${stem}-${n++}${ext}`;
+      while (taken()) candidate = `${stem}-${n++}${ext}`;
     }
     toPublished.set(a.name, candidate);
     toStored.set(candidate, a.name);
@@ -272,7 +275,8 @@ export interface TierProjection {
  *
  * Dimensions are computed with the same `fitWithin` the encoder itself uses (`bake.ts:37`,
  * `tiff-transcode.ts:62`), so the manifest's width/height are exactly what the re-encode produces —
- * derived once, purely, rather than waiting on an async encode to find out.
+ * derived once, purely, rather than waiting on an async encode to find out. This is the plan: a file whose
+ * encode fails is published as the stored object instead (`AssetInstead` in render-core).
  */
 export function projectLibraryForTier(lib: Library, tier: QualityTier, caps: TierCaps): TierProjection {
   const stored = new Map<string, Map<string, string>>();
@@ -408,14 +412,8 @@ export function resetTierFallbacks(): void {
  * a publish that ships that JPEG whole. Both routes increment a named counter — see
  * `tierFallbacksByReason`.
  *
- * WHAT A PER-FILE FALLBACK COSTS, stated because it is the one inconsistency this design accepts:
- * the published NAME was fixed purely, before any encode (`projectLibraryForTier`), so a single file
- * whose encode THROWS ships its archival bytes under `folio.webp` with the manifest claiming
- * `image/webp`. It still renders — browsers content-sniff raster `<img>` sources rather than trusting
- * the extension or the served type — and it is counted, so it is visible rather than silent. The
- * alternatives were worse: dropping the object (data loss) or failing the publish (a whole library
- * lost to one bad file). The SYSTEMATIC case, a platform with no encoder at all, does not reach here
- * — `TierCaps` turns it into a clean archival passthrough, name and MIME included.
+ * The name and size were planned before any encode (`projectLibraryForTier`), so the caller must publish a file
+ * that failed here as the stored object and not as the planned one: `getAsset` in `publish-flows` does.
  */
 export async function applyTier(
   src: Blob, decision: TierDecision, enc: TierEncoders, onFallback?: (reason: TierFallbackReason) => void,

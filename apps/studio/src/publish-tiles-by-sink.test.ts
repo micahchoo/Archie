@@ -1,3 +1,5 @@
+// What each kind of copy holds of a large photo.
+//
 // Tiles are asked for by address. A website answers; a zip, a preview and a single file do not, so a large
 // photo that is only reachable through tiles does not show there. These tests pin which copies carry tiles,
 // one call site each. Only the browser's own steps (stored bytes, decode, slice, pickers) are stubbed.
@@ -28,6 +30,10 @@ vi.mock("./store.js", async (importOriginal) => ({
   assetSize: async () => 5,
   readAssetBlob: async () => new Blob(["photo"], { type: "image/jpeg" }),
   readThumbBytes: async () => null,
+}));
+vi.mock("./bake-async.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./bake-async.js")>()),
+  bakeDisplayMasterAsync: async () => { throw new Error("no memory"); },
 }));
 vi.mock("./dzi-slice-pool.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./dzi-slice-pool.js")>()),
@@ -104,5 +110,17 @@ describe("a large photo at full quality", () => {
     const reopened = (await loadLibrary(h.zip!)).library;
     await flowsFor(reopened).localPublishFolder();
     expect(partsOf(await filesOf(h.picked))).toEqual({ photo: true, tiles: true });
+  });
+});
+
+// The two saves of the author's own copy are always at full quality, so nothing is converted there.
+describe("a large photo that cannot be converted to Web quality", () => {
+  const OWN = ["a saved .archie.zip", "the bound folder"];
+  it.each([...WITHOUT.map((s) => [...s, false] as const), ...WITH.map((s) => [...s, true] as const)].filter(([name]) => !OWN.includes(name)))("%s holds it under its stored name", async (_name, write, tiles) => {
+    const flows = flowsFor(library);
+    flows.setTier("web");
+    const paths = await write(flows);
+    expect(partsOf(paths)).toEqual({ photo: true, tiles });
+    expect(paths.filter((p) => p.includes(".webp"))).toEqual([]);
   });
 });

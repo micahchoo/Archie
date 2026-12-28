@@ -133,6 +133,14 @@ describe("naming: the published file name is a pure function of the stored one, 
     expect([...toStored.entries()].sort()).toEqual([["plate-2.webp", "plate.png"], ["plate-3.webp", "plate.tif"], ["plate.webp", "plate.jpg"]]);
   });
 
+  // A photo that cannot be converted is published under its stored name, so no other file may take that name.
+  it("leaves every stored name to its own file, whatever the order", () => {
+    for (const names of [["plate.jpg", "plate.webp", "plate-2.webp"], ["plate-2.webp", "plate.webp", "plate.jpg"]]) {
+      const { toPublished } = tierNameMap(names.map((name) => ({ name })), "web", FULL);
+      expect(Object.fromEntries(toPublished)).toEqual({ "plate.webp": "plate.webp", "plate-2.webp": "plate-2.webp", "plate.jpg": "plate-3.webp" });
+    }
+  });
+
   it("an object's recorded `format` wins over the extension; a generic octet-stream does not", () => {
     expect(assetMime("mystery.tif")).toBe("image/tiff"); // extension, through the importer's own table
     expect(assetMime("mystery.bin", "audio/wav")).toBe("audio/wav"); // recorded format wins
