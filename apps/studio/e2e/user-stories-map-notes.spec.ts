@@ -111,3 +111,17 @@ test("a corner of an outline that is moved on a map changes the stored place too
   await expect.poll(async () => JSON.stringify(await storedPlace(page, "Moved on the map"))).not.toBe(JSON.stringify(before));
   expect(await storedPlace(page, "Moved on the map")).toBeTruthy();
 });
+
+test('a map credit that is pasted as HTML is shown as its text', async ({ page }) => {
+  await page.route(/\/\d+\/\d+\/\d+\.png$/, (route) => route.abort());
+  await openOwnedOverview(page);
+  await page.getByRole('button', { name: 'Add media' }).first().click();
+  await page.getByText('A map', { exact: true }).click();
+  await page.locator('#mapName').fill('Pasted credit');
+  await page.getByText('Advanced: custom tile URL').click();
+  await page.getByPlaceholder(/\{z\}\/\{x\}\/\{y\}/).fill('https://tiles.example.org/{z}/{x}/{y}.png');
+  await page.getByPlaceholder(/Attribution/).fill('&copy; <a href="https://stamen.com">Stamen</a> &amp; friends <img src=x onerror="window.ran = true">');
+  await page.locator('.dialog').getByRole('button', { name: 'Add to exhibit', exact: true }).click();
+  await expect(page.locator('.map-credit')).toHaveText('© Stamen & friends', { timeout: 15000 });
+  expect(await page.evaluate(() => 'ran' in window)).toBe(false);
+});
