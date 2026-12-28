@@ -29,7 +29,8 @@ import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.j
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
 import { fsJsonSource, migratedFsJsonSource, type JsonSource } from "./read.js";
-import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE, type StaticPageOptions } from "./static-pages.js";
+import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, type StaticPageOptions } from "./static-pages.js";
+import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 import { fontsForPage, READER_FONTS_CSS } from "./reader-fonts.js";
 import { citationCff } from "../cite/citation.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";

@@ -7,6 +7,7 @@
 // (Studio passes the SAME snarkdown+DOMPurify pipeline the live Viewer uses — P-1 Q3's no-drift
 // invariant); the default renderer ESCAPES everything (the safe floor for non-DOM contexts).
 
+import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 import type { Library, Exhibit, RightsFields } from "../model/model.js";
 import type { AnnotationRecord } from "../wadm/types.js";
 import { cslItemFor, citationText, apaText, bibtexText, type CslItem } from "../cite/citation.js";
@@ -229,8 +230,6 @@ ${body}
 // actually served under — a user directory, a project subpath, a renamed folder, a mirror.
 // ---------------------------------------------------------------------------------------------
 
-/** The tree's own viewer page, at the tree ROOT. */
-export const TREE_VIEWER_PAGE = "viewer.html";
 /** The directory the embed bundle's files are written into, at the tree ROOT. Underscore-prefixed so
  *  it cannot collide with an exhibit slug. GitHub Pages runs Jekyll by default and Jekyll SKIPS
  *  underscore-prefixed directories — which is exactly why `.nojekyll` is written beside it

@@ -58,7 +58,8 @@ export * from "./publish/library-dir.js";
 // Merge-preserving regen (Archie-9b93): regenerate owned exhibits, CARRY committed ones — index merge.
 export * from "./publish/merge.js";
 // The library landing page builder (ADR-0014) — the merge regen rebuilds it over the merged card set.
-export { libraryPageHtml, TREE_VIEWER_PAGE } from "./publish/static-pages.js";
+export { libraryPageHtml } from "./publish/static-pages.js";
+export { TREE_VIEWER_PAGE } from "./publish/tree-viewer-page.js";
 export { readerFonts, singleFileFonts, fontsForPage, READER_FONTS_CSS } from "./publish/reader-fonts.js";
 // Fixity (Archie-039e): the BagIt RFC 8493 `manifest-sha256.txt` format publishLibrary writes when
 // PublishOptions.fixity is set, and the incremental carry-forward merge that keeps it complete.

@@ -20,7 +20,8 @@ import { parseFixityManifest } from "./fixity.js";
 import { classifyArchieMarker, type ArchieMarker } from "./marker.js";
 import { readerFontFiles, READER_FONTS_CSS } from "./reader-fonts.js";
 import { SEARCH_FILE, isOwnSearchFile } from "./search-file.js";
-import { NOT_FOUND_PAGE, PUBLISHED_WITH, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_MARK, TREE_VIEWER_PAGE, isOwnNotFoundPage } from "./static-pages.js";
+import { NOT_FOUND_PAGE, PUBLISHED_WITH, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_MARK, isOwnNotFoundPage } from "./static-pages.js";
+import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 
 /** At the top of each tree. In a website it is public, so it has only the names of files that are public there too. */
 export const OWN_LIST_FILE = "archie-files.json";
