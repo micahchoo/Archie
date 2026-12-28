@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
  * @composes bulk-rights
@@ -22,6 +20,7 @@
   // erased); checked-but-blank = a deliberate clear-for-all. A muted line names the current spread across
   // the selection (all agree / mixed / none set) so the curator sees what an apply would overwrite.
   import { LICENSES, licenseLabel, type RightsFields } from "@render/core";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import {
     EMPTY_BULK_RIGHTS_FORM,
@@ -87,10 +86,7 @@
   use:scrimmed={{ onClose: onclose }}
   onkeydown={trapFocus}
 >
-  <div class="head">
-    <h2 id="bulk-rights-title">Rights — {count} {noun}</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-  </div>
+  <DialogHead id="bulk-rights-title" title="Rights — {count} {noun}" {onclose} />
   <p class="lede">
     Set the license and credit for the selected {noun} at once. Anything you leave unchecked keeps each
     {one}'s own value.

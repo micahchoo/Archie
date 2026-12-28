@@ -73,7 +73,7 @@ describe("studio's tokens ARE the shared floor", () => {
   it("the floor carries the prose scale and the scrim that studio once had alone", () => {
     expect(tokenValue(canonical, "--text-lede")).toBe("1.125rem");
     expect(tokenValue(canonical, "--text-note")).toBe("1rem");
-    expect(tokenValue(canonical, "--scrim-dim")).toBe("rgba(23, 38, 27, 0.72)");
+    expect(tokenValue(canonical, "--scrim-dim")).toBe("rgba(23, 38, 27, 0.45)");
   });
 
   it("the global .eyebrow has an ink that can be read", () => {

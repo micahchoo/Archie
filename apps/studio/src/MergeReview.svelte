@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
 /**
  * @surface {dialog}
  * @composes {Conflict resolution dialog}
@@ -17,6 +15,7 @@
   // KEEP-BOTH CUT: `keep()` calls session.resolve, which appends a keep-one-head merge node — the DAG
   // preserves the loser in history (MERGE-CONTRACT.md C12); there is no field-level merge here.
   import { commentTextOf, type AnnotationSession, type LogicalId, type AnnotationRecord } from "@render/core";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte.js";
 
   /** The resolution surface this dialog drives — the raw AnnotationSession, or the undo-aware wire
@@ -60,10 +59,7 @@
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Review conflicting notes" tabindex="-1"
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-    <div class="head">
-      <h2>{current ? "Two people edited this note" : "Nothing left to review"}</h2>
-      <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-    </div>
+    <DialogHead title={current ? "Two people edited this note" : "Nothing left to review"} {onclose} />
     {#if current}
       <p class="lede">Keep one version. The other stays in history.{#if conflicts.length > 1} {conflicts.length} notes left to review.{/if}</p>
       {#each heads as h (h.rev)}

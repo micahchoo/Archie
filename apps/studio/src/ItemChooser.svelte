@@ -1,7 +1,5 @@
 <script lang="ts">
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
 /**
  * @surface {dialog}
  * @composes {GalleryThumb, modality helper}
@@ -12,6 +10,7 @@
   import { foldForSearch, searchIn } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import GalleryThumb from "./GalleryThumb.svelte";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
   let { slug, title, objects, currentId, use, onpick, onclose }: {
@@ -42,10 +41,7 @@
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
 <div class="canvas-dialog chooser" class:many={objects.length > 12} role="dialog" aria-modal="true" aria-label={title} tabindex="-1"
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-  <div class="head">
-    <h2>{title}</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-  </div>
+  <DialogHead {title} {onclose} />
   {#if objects.length > 12}
     <input class="find" type="search" bind:this={field} bind:value={query} placeholder="Search titles" aria-label="Search titles"
       onkeydown={(e) => { if (e.key === "Enter" && matches.length === 1) { e.preventDefault(); onpick(matches[0]!.id); } }} />

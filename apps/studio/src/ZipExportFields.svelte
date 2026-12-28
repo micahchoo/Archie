@@ -56,7 +56,8 @@
 <div class="fields" data-scratch>
   <label class="field-head">File name
     <span class="zip-name">
-      <input bind:value={name} autocomplete="off" spellcheck="false" aria-label="File name (the .archie.zip ending is added for you)" />
+      <!-- svelte-ignore a11y_autofocus -->
+      <input autofocus bind:value={name} autocomplete="off" spellcheck="false" aria-label="File name (the .archie.zip ending is added for you)" />
       <span class="zip-ext">.archie.zip</span>
     </span>
   </label>

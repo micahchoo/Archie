@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
  * @composes metadata-import, ColumnMapper
@@ -26,6 +24,7 @@
   // scrim-click/Esc dismissal, focus trap and focus return as BulkRightsDialog, whose field/actions dress
   // this reuses rather than inventing a second dialog idiom.
   import { tick } from "svelte";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import {
     METADATA_TEMPLATE_COLUMNS,
@@ -182,10 +181,7 @@
     onkeydown={trapFocus}
     onpaste={onPaste}
   >
-    <div class="head">
-      <h2 id="metadata-import-title">Import metadata</h2>
-      <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-    </div>
+    <DialogHead id="metadata-import-title" title="Import metadata" {onclose} />
     <p class="lede">
       Add titles, dates, creators and rights to the media items in {exhibitName} from a list that you have.
       You say what each column means. Archie only changes the fields you point at, and nothing is written

@@ -68,3 +68,48 @@ test("Add a field starts with the common fields, and finds one by its everyday n
   await page.getByRole("combobox", { name: "Search metadata fields" }).fill("place");
   await expect(options.first()).toContainText("Spatial Coverage");
 });
+
+/** One title, one × at its right, and the focus inside. `held` names what has the focus when it is not the ×. */
+async function expectOneHead(page: Page, name: string | RegExp, held?: string | RegExp) {
+  const dialog = page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name }));
+  await expect(dialog.getByRole("heading", { level: 2 })).toHaveCount(1);
+  const [title, close] = [dialog.getByRole("heading", { level: 2 }), dialog.getByRole("button", { name: "Close", exact: true })];
+  await expect(close).toHaveCount(1);
+  const [t, c, d] = [(await title.boundingBox())!, (await close.boundingBox())!, (await dialog.boundingBox())!];
+  expect(c.x, "× is at the right of the title").toBeGreaterThanOrEqual(t.x + t.width);
+  expect(d.x + d.width - (c.x + c.width), "× is in the corner").toBeLessThan(28);
+  expect(c.y - d.y, "× is in the corner").toBeLessThan(28);
+  await expect(held === undefined ? close : dialog.getByLabel(held).or(dialog.getByRole("button", { name: held }))).toBeFocused();
+  await expect(page.locator(".canvas-scrim")).toHaveCSS("background-color", "rgba(23, 38, 27, 0.45)");
+  await close.click();
+  await expect(dialog).toHaveCount(0);
+}
+
+test("every window has one head: its title, and × in the corner", async ({ page }) => {
+  await page.addInitScript(() => { delete (window as any).showDirectoryPicker; }); // so that Save asks for a file's name
+  await forkExample(page);
+  await page.getByRole("button", { name: /Manage readings|New reading/ }).click();
+  await expectOneHead(page, "Readings");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expectOneHead(page, "Preview");
+  for (const act of ["Keyboard shortcuts", "About this app"]) {
+    await page.getByRole("button", { name: "Help" }).click();
+    await page.getByRole("menuitem", { name: act }).click();
+    await expectOneHead(page, act);
+  }
+  await page.goto("/studio/#/voynich-rosettes-copy");
+  await page.getByRole("button", { name: /^Details/ }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).focus(); // it opens on the item's title
+  await expectOneHead(page, /./);
+
+  await page.goto("/studio/#/");
+  await page.getByRole("button", { name: /Save to disk/ }).click();
+  await expectOneHead(page, "Save your library", /File name/);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Library details…" }).click();
+  await expectOneHead(page, "Library details");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.locator('[data-exhibit="voynich-rosettes-copy"]').first().click();
+  await page.getByRole("button", { name: /^Delete/ }).click();
+  await expectOneHead(page, /^Delete/, "Cancel"); // Enter by habit loses nothing
+});

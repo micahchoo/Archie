@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
  * @composes standalone
@@ -13,6 +11,7 @@
   import { SHORTCUTS, SHORTCUT_GROUPS, type Shortcut } from "./shortcuts.js";
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return. Esc
   // itself arrives through App's global keydown → modality.handleEsc (the ? key also toggles it there).
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -25,10 +24,7 @@
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabindex="-1"
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-  <div class="head">
-    <h2>Keyboard shortcuts</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-  </div>
+  <DialogHead title="Keyboard shortcuts" {onclose} />
   <div class="groups">
     {#each SHORTCUT_GROUPS as g}
       <section>

@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
   /**
    * @surface dialog
    * @composes column-mapper, ColumnMapper, csv-import
@@ -10,6 +8,7 @@
    *   invariant). Writes nothing itself: Import hands (file, mapping) back to the host, which runs
    *   flows.importNotesCsv and reports through its import note.
    */
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import ColumnMapper from "./ColumnMapper.svelte";
   import { setTargetAt, type MapperOption } from "./column-mapper.js";
@@ -76,10 +75,7 @@
     use:scrimmed={{ onClose: onclose }}
     onkeydown={trapFocus}
   >
-    <div class="head">
-      <h2 id="csv-mapping-title">Map your columns</h2>
-      <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-    </div>
+    <DialogHead id="csv-mapping-title" title="Map your columns" {onclose} />
     <p class="lede">
       “{file.name}” doesn't use Archie's notes columns, so say what each one holds. Nothing is added
       until you choose Import.

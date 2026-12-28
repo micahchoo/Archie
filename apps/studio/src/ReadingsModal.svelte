@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
 /**
  * @surface {dialog}
  * @composes {ReadingsEditor, modality helper}
@@ -13,6 +11,7 @@
   import { untrack } from "svelte";
   import type { Reading } from "@render/core";
   import ReadingsEditor from "./ReadingsEditor.svelte";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
   let { readings, removed, onchange, onremove, onundoremove, onadd, onclose }: {
@@ -31,10 +30,7 @@
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Readings" tabindex="-1"
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-  <div class="head">
-    <h2>Readings</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-  </div>
+  <DialogHead title="Readings" {onclose} />
   <details open={noneAtOpen}>
     <summary>What is a reading?</summary>
     <p class="lede">
@@ -50,7 +46,7 @@
   <div class="body">
     <ReadingsEditor {readings} {removed} {onchange} {onremove} {onundoremove} {onadd} />
   </div>
-  <div class="actions"><button type="button" class="done soft-btn" onclick={onclose}>Done</button></div>
+  <div class="actions"><button type="button" class="btn btn-ghost" onclick={onclose}>Done</button></div>
 </div>
 
 <style>
@@ -62,5 +58,4 @@
   .points li { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
   .points strong { font-weight: 600; color: var(--ink-paper-primary); }
   .body { margin-top: var(--space-4); border-top: 1px solid var(--border-canvas); }
-  .done { font-size: var(--text-ui-xs); padding: var(--space-2) var(--space-4); }
 </style>

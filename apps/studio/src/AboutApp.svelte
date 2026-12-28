@@ -8,6 +8,7 @@
   // What Archie reports about itself: the storage it uses and what it decided at runtime. It is not named
   // Settings, because nothing here can be set. The one act is to remove media that nothing uses. Nothing here
   // edits authored content either: rights and metadata stay on the library and exhibit screens.
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus } from "./modality.svelte";
   import { storageQuota, formatBytes, refreshQuota } from "./storage-quota.svelte.js";
   import type { Snippet } from "svelte";
@@ -46,7 +47,7 @@
 <div class="canvas-scrim" role="presentation" onclick={onclose}></div>
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="About this app" tabindex="-1"
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-  <div class="head"><h2>About this app</h2></div>
+  <DialogHead title="About this app" {onclose} />
 
   <div class="rows">
     <!-- No limit beside it: the limit a browser reports is not the real one
@@ -91,9 +92,6 @@
     </div>
   </div>
 
-  <div class="actions">
-    <button type="button" class="ghost" onclick={onclose}>Close</button>
-  </div>
 </div>
 
 <style>
@@ -108,10 +106,4 @@
   .r-value { font-variant-numeric: tabular-nums; font-size: var(--text-note); color: var(--ink-paper-secondary); white-space: nowrap; }
   .r-value.warn { color: var(--ink-paper-primary); font-weight: 600; }
 
-  .ghost {
-    background: none; border: 1px solid var(--border-paper); cursor: pointer;
-    padding: var(--space-2) var(--space-4); border-radius: var(--radius-md);
-    font: inherit; font-size: var(--text-note); color: var(--ink-paper-secondary);
-  }
-  .ghost:hover { color: var(--ink-paper-primary); border-color: var(--accent); }
 </style>
