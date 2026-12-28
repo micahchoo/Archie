@@ -6,7 +6,7 @@
  * @constraint SafetyState mounts in header (one end-to-end indicator)
  */
   // Studio Library home (Q-7 "Library" — the authoring index). The curator's table of works in
-  // progress: each exhibit is a plate on the dark light table; a dashed tile starts a new one.
+  // progress: each exhibit is a plate on the dark light table; the bar above them starts a new one.
   // Authoring counterpart to the Viewer's Gallery (which is the published, visitor-facing wall).
   //
   // The library HEADER mounts SafetyState (CONTEXT.md → Persistence; Archie-0b7b "one save vocabulary") —
@@ -33,7 +33,7 @@
   import GalleryWall from "./GalleryWall.svelte";
   import SafetyState from "./SafetyState.svelte";
   import type { FolderStop } from "./binding-store.svelte.js";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { flattenLibraryImages, coverOf, filterExhibits, filterImages, createSearchDebouncer } from "./gallery-data.js";
   import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, allSelected, reconcileSelection, type ClickMods } from "./library-selection.js";
@@ -204,7 +204,7 @@
     ...(rights.requiredStatement !== undefined ? { requiredStatement: rights.requiredStatement } : {}),
   }));
 
-  // Archie-2308: own exhibits + the New-exhibit cell lead the browsing grid; bundled Examples sit in their
+  // Archie-2308: own exhibits lead the browsing grid; bundled Examples sit in their
   // own collapsible shelf below (pure split lives in library-home.ts, same reasoning as gallery-data.ts —
   // headless-testable, one definition). A typed search (below) renders one flat "Exhibits (n)" group
   // instead — splitting matches by shelf would fragment a query's results across two headers for no gain.
@@ -221,9 +221,9 @@
   // Unified search (Archie-2308): the box always filters BOTH corpora — filterExhibits/filterImages via
   // the shared matchesTitle primitive. The lens (below) governs BROWSING only, while the query is empty;
   // a non-empty query renders BOTH result groups regardless of lens (W7's silent scope switch eliminated —
-  // Archie-2308 resolution), so the lens toggle itself is hidden while a search is live (nothing left for
-  // it to govern). The lens is a persisted VIEW PREFERENCE (Archie-a9fc / CONTEXT.md Navigation § "View
-  // preference") — last choice wins and survives app restarts, read through the same shared store as
+  // Archie-2308 resolution), so the lens toggle is inactive while a search is live (nothing left for it to
+  // govern) but keeps its place: a bar that loses a control under the typing hand reads as broken.
+  // The lens is a persisted VIEW PREFERENCE (Archie-a9fc / CONTEXT.md Navigation § "View preference") — last choice wins and survives app restarts, read through the same shared store as
   // ExhibitOverview's Grid/List toggle. `gallerySearch` is a bindable prop (transient screen state,
   // ADR-0024 #6 — see $props above), never persisted. The wall reads the library LIVE (flatten OPFS meta)
   // — never the baked images.json (unpublished edits would make it stale).
@@ -251,7 +251,7 @@
   // examplesOpen above): gallerySearch can already be non-empty on mount (App remembers it across a
   // remount), and this is a deliberate one-time snapshot, not a live binding.
   let filterQuery = $state(untrack(() => gallerySearch));
-  const searchDebouncer = createSearchDebouncer((q) => { filterQuery = q; });
+  const searchDebouncer = createSearchDebouncer((q) => { filterQuery = q; void showFromStart(); });
   $effect(() => () => searchDebouncer.cancel()); // no committing into a destroyed component
   function onGallerySearchInput(e: Event) {
     const v = (e.currentTarget as HTMLInputElement).value;
@@ -259,9 +259,24 @@
     searchDebouncer.schedule(v);
   }
 
+  // The bar works from any depth, so what it shows can be replaced far down the page. Start the new set at
+  // its first item; otherwise the browser leaves the person somewhere in the middle of it.
+  let libraryBar = $state<HTMLElement>();
+  async function showFromStart() {
+    await tick();
+    const first = libraryBar?.nextElementSibling;
+    if (!libraryBar || !first) return;
+    const hidden = first.getBoundingClientRect().top - libraryBar.getBoundingClientRect().bottom;
+    if (hidden < 0) window.scrollBy(0, hidden);
+  }
+  function setLens(view: "exhibits" | "wall") {
+    viewPrefs.setGalleryView(view);
+    void showFromStart();
+  }
+
   const shownExhibits = $derived(filterExhibits(exhibits, filterQuery));
   const shownImages = $derived(filterImages(allImages, filterQuery));
-  // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (hides the now-moot
+  // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (rests the now-moot
   // lens) and the body (renders both result groups) into "search results" mode, regardless of the persisted
   // lens. Gated on filterQuery (not the raw gallerySearch) so this mode-switch never outpaces the filtered
   // results it's supposed to be showing — flipping on the instant keystroke would otherwise render the
@@ -295,6 +310,9 @@
   // Exhibit selection only applies where exhibit cards are on screen — the All-images wall (no query) shows
   // media, not exhibits, so Select is hidden there.
   const exhibitsShown = $derived(hasQuery || galleryView !== "wall");
+  // New exhibit is ONE control. It is in the bar, except while the user owns nothing and browses: there
+  // the dashed tile is the invitation, first in an otherwise empty grid.
+  const inviteTile = $derived(ownExhibits.length === 0 && !hasQuery && galleryView !== "wall");
   // ONE source of truth (review FIX 3): when an exhibit disappears (per-card pencil remove) under a live
   // selection, prune it out of the selection STATE itself — not just a derived view — so the count, the
   // card `selected` marks, the Esc rung, and the bulk actions all read the same `selection`. Guarded
@@ -621,34 +639,18 @@
     </li>
   {/snippet}
 
-  {#snippet newExhibitCell()}
-    <li>
-      <button type="button" class="new" onclick={() => openCreate()}>
-        <span class="plus" aria-hidden="true">+</span>
-        <span class="label">New exhibit</span>
-      </button>
-    </li>
-  {/snippet}
-
-  <!-- Unified search bar (Archie-2308): always visible once there's any exhibit; the box always filters
-       BOTH corpora. The Exhibits/All-images lens governs BROWSING only — hidden while a query is live,
-       since search already shows both groups regardless of lens (nothing left for it to govern). -->
+  <!-- The library bar: sticky, because the page itself scrolls and a large library is many screens long.
+       View and Select on the left, search and New exhibit on the right, so a control that comes or goes on
+       the left cannot move the search field. The box always filters BOTH corpora (Archie-2308). -->
   {#if exhibits.length > 0}
+  <div class="library-bar" bind:this={libraryBar}>
     <div class="gallery-bar">
-      {#if !hasQuery}
-        <div class="views" role="group" aria-label="Library view">
-          <button type="button" class:on={galleryView === "exhibits"} aria-pressed={galleryView === "exhibits"} onclick={() => viewPrefs.setGalleryView("exhibits")}>Exhibits</button>
-          {#if allImages.length > 0}
-            <button type="button" class:on={galleryView === "wall"} aria-pressed={galleryView === "wall"} onclick={() => viewPrefs.setGalleryView("wall")}>All images</button>
-          {/if}
-        </div>
-      {/if}
-      <label class="g-search">
-        <span class="glass" aria-hidden="true">⌕</span>
-        <input type="search" value={gallerySearch} oninput={onGallerySearchInput}
-          placeholder="Search your library"
-          aria-label="Search exhibits and media" />
-      </label>
+      <div class="views" role="group" aria-label="Library view" title={hasQuery ? "Search looks in exhibits and images" : undefined}>
+        <button type="button" class:on={!hasQuery && galleryView === "exhibits"} aria-pressed={galleryView === "exhibits"} disabled={hasQuery} onclick={() => setLens("exhibits")}>Exhibits</button>
+        {#if allImages.length > 0}
+          <button type="button" class:on={!hasQuery && galleryView === "wall"} aria-pressed={galleryView === "wall"} disabled={hasQuery} onclick={() => setLens("wall")}>All images</button>
+        {/if}
+      </div>
       <!-- Multi-select entry (Phase 2, §9). Only where exhibit cards are on screen (hidden on the
            All-images wall) and there's something selectable. Toggles select-mode; a live selection also
            surfaces the bar below via the power path (⌘/ctrl-click) without this. -->
@@ -656,8 +658,16 @@
         <button type="button" class="select-toggle" class:on={selectMode} aria-pressed={selectMode}
           onclick={toggleSelectMode}>{selectMode ? "Done" : "Select"}</button>
       {/if}
+      <label class="g-search">
+        <span class="glass" aria-hidden="true">⌕</span>
+        <input type="search" value={gallerySearch} oninput={onGallerySearchInput}
+          placeholder="Search your library"
+          aria-label="Search exhibits and media" />
+      </label>
+      {#if !inviteTile}
+        <button type="button" class="new-exhibit" onclick={() => openCreate()}><span aria-hidden="true">+</span> <span>New exhibit</span></button>
+      {/if}
     </div>
-  {/if}
 
   <!-- Selection summary bar (Phase 2, §9): the count + Select-all-in-view + Clear. Visible whenever
        select-mode is on OR a selection exists (the ⌘A / ctrl-click power path) — but ONLY where exhibit
@@ -675,7 +685,7 @@
         <!-- Bulk rights edit (Phase 2, §9 / Archie-d2cc): the ONE bulk-edit action — license + credit only
              (title/description stay per-exhibit). Enabled once anything is selected; opens the scrimmed
              BulkRightsDialog scoped to those exhibits. "Rights" mirrors the header's rights vocabulary. -->
-        <button type="button" class="sel-btn primary" onclick={() => (bulkRightsOpen = true)} disabled={selectedCount === 0 || readOnly} title={readOnlyWhy}>
+        <button type="button" class="sel-btn" onclick={() => (bulkRightsOpen = true)} disabled={selectedCount === 0 || readOnly} title={readOnlyWhy}>
           Rights…
         </button>
         <!-- Bulk delete (Phase 2, §9 / Archie-ddaa): the destructive sibling, sat at the trailing edge. Reuses the
@@ -689,6 +699,8 @@
         </button>
       </span>
     </div>
+  {/if}
+  </div>
   {/if}
 
   <!-- Bulk rights dialog (Phase 2, §9). Scoped to the current selection; selection persists after apply
@@ -718,10 +730,17 @@
   {:else if galleryView === "wall"}
     <GalleryWall images={allImages} query="" {onopenobject} />
   {:else}
-    <!-- Browsing (Archie-2308 item 4): the user's own exhibits + the New-exhibit cell lead the grid. -->
+    <!-- Browsing (Archie-2308 item 4): the user's own exhibits lead the grid. -->
     <ul class="grid">
       {#each ownExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
-      {@render newExhibitCell()}
+      {#if inviteTile}
+        <li>
+          <button type="button" class="new" onclick={() => openCreate()}>
+            <span class="plus" aria-hidden="true">+</span>
+            <span class="label">New exhibit</span>
+          </button>
+        </li>
+      {/if}
     </ul>
 
     {#if exampleExhibits.length > 0}
@@ -867,14 +886,26 @@
      the Library opens the create dialog pre-populated — this is the whole-surface affordance for it. */
   .library.drag-over { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-muted); }
 
-  /* --- Two-views-one-search bar (Phase 3.2): a quiet row between the header and the grid/wall. --- */
-  .gallery-bar { max-width: 60rem; margin: 0 auto var(--space-5); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+  /* --- The library bar: full-bleed, so a card never shows beside it, with its content on the 60rem column. --- */
+  .library-bar {
+    margin: 0 calc(-1 * var(--space-8)) var(--space-2); padding: var(--space-2) calc(var(--space-8) + max(0px, 50% - 30rem));
+  }
+  /* Not on a very short screen (a phone on its side, a high zoom): there the bar would take the cards' room. */
+  @media (min-height: 25rem) {
+    .library-bar { position: sticky; top: 0; z-index: 10; background: var(--surface-canvas); }
+    /* A focused card is scrolled clear of the bar, never under it. */
+    :global(html:has(.library-bar)) { scroll-padding-top: 12rem; }
+  }
+  .gallery-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
   .views { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
   .views button { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: 6px var(--space-4); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; }
   .views button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
-  .g-search { display: inline-flex; align-items: center; gap: var(--space-2); padding: 4px var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
+  .views button:disabled { opacity: 0.5; cursor: default; }
+  .g-search { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); padding: 4px var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
   .g-search .glass { color: var(--ink-canvas-muted); font-size: 0.9rem; }
   .g-search input { background: none; border: none; outline: none; color: var(--ink-canvas-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); width: 12rem; }
+  .new-exhibit { flex: none; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; letter-spacing: 0.02em; padding: 6px var(--space-4); background: var(--accent); color: var(--ink-on-accent); border: 1px solid var(--accent); border-radius: var(--radius-sm); transition: background 160ms ease; }
+  .new-exhibit:hover { background: var(--accent-hover); }
   .g-search input::placeholder { color: var(--ink-canvas-muted); }
 
   /* --- Exhibit multi-select (Phase 2, §9) — quiet chrome that borrows the overview's idiom. --- */
@@ -888,9 +919,17 @@
   .select-toggle:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .select-toggle.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); }
 
+  /* Narrow: view and Select on one row, search and New exhibit on the next, whichever of them are there. */
+  @media (max-width: 52rem) {
+    .gallery-bar { gap: var(--space-2); }
+    .views button, .select-toggle { padding-inline: var(--space-2); letter-spacing: 0.08em; }
+    .g-search { flex: 1 1 calc(100% - 10rem); min-width: 0; }
+    .g-search input { width: 100%; }
+  }
+
   /* Selection summary bar: the count + Select-all/Clear + the bulk actions. Mirrors ExhibitOverview's
      .selection-tray look. */
-  .selection-bar { max-width: 60rem; margin: 0 auto var(--space-5); display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); }
+  .selection-bar { margin-top: var(--space-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); }
   .sel-count { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; letter-spacing: 0.02em; color: var(--ink-canvas-primary); }
   .sel-btn {
     font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; cursor: pointer;
@@ -899,9 +938,6 @@
   }
   .sel-btn:hover:not(:disabled) { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); background: var(--surface-canvas-overlay); }
   .sel-btn:disabled { opacity: 0.5; cursor: default; }
-  /* The bulk-action button in the trailing .sel-actions slot reads as the primary act on the selection. */
-  .sel-btn.primary { color: var(--ink-on-accent); background: var(--accent); border-color: var(--accent); font-weight: 600; }
-  .sel-btn.primary:hover:not(:disabled) { color: var(--ink-on-accent); background: var(--accent-hover); border-color: var(--accent-hover); }
   /* Destructive bulk action (Archie-ddaa): a quiet error-tinted button that warms into a semantic-error fill on
      hover and on the armed second-click guard — the toolbar echo of DetailsEditor's per-exhibit .remove (3f4c). */
   .sel-btn.danger { color: var(--semantic-error); }
