@@ -67,6 +67,8 @@ test("autosave removes a deleted item's files, then a deleted exhibit's director
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByRole("button", { name: /^voynich 4 items/i }).click();
   await page.getByRole("button", { name: "Delete 1…" }).click();
+  await expect(page.getByRole("alertdialog").or(page.getByRole("dialog"))).toContainText(`It also goes from your folder “${FOLDER}”. To keep a copy, cancel and copy that folder first.`);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/delete.png` });
   await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
   await expect
     .poll(async () => (await folderFiles(page)).filter((p) => p.startsWith(`${slug}/`)), { timeout: 15_000 })

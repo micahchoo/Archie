@@ -236,7 +236,7 @@
     exhibits: () => lib.meta.exhibits,
     baseUrl: BASE,
     initialSlug: DEFAULT_EXHIBITS[0]!.slug,
-    onObjectSwitch: () => { placingPendingId = null; },
+    onObjectSwitch: () => { placingPendingId = null; rdg.itemChanged(); },
     onLeave: (part) => {
       typed.commit();
       if (part !== "selected") dropEmptyNote(); // an edit empties `selected` for a moment, and the form stays
@@ -2290,6 +2290,7 @@
   <DeleteExhibitsDialogLazy.current
     exhibits={deleting}
     all={lib.meta.exhibits.every((e) => isTemplate(e.slug) || deleting.includes(e))}
+    folder={bnd.binding.kind === "folder" && bnd.stopped !== "changed" ? bnd.binding.name ?? null : null}
     ondelete={() => { const slugs = deletingSlugs; deletingSlugs = []; unlessReadOnly(deleteExhibits(slugs)); }}
     onclose={() => (deletingSlugs = [])}
   />
@@ -2544,10 +2545,7 @@
     {/snippet}
     <!-- For the player, which makes the notes of a recording. -->
     {#snippet filingInto()}
-      <label class="into">in <select aria-label="New notes go to" value={rdg.active} onchange={(e) => rdg.setActive(e.currentTarget.value)}>
-        <option value="base">General notes</option>
-        {#each currentReadings as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
-      </select></label>
+      {#if EditorParts.current}<EditorParts.current.NotesInto readings={currentReadings} into={rdg.active} oninto={(id) => rdg.setActive(id)} />{/if}
     {/snippet}
     {#snippet undoControls()}
       {#if EditorParts.current}<EditorParts.current.UndoControls newest={newestAct === "notes" ? "note change" : newestAct?.message() ?? null} canRedo={notesRedoable} {undoAt} {redoAt} onundo={undoNewest} onredo={redoNotes} />{/if}
@@ -2845,9 +2843,6 @@
   .pg-keep:disabled { opacity: 0.6; cursor: default; box-shadow: none; }
 
   /* Where the notes of a recording go, in the player's own row. */
-  .into { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
-  .into select { min-width: 2.5rem; max-width: 14rem; min-height: 32px; font: inherit; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
-  .into select:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
   .tools-place { flex: none; height: 40px; background: var(--surface-canvas-raised); }
 
   /* Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. The ONE slim bar above the picture:

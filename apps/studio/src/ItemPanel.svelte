@@ -126,7 +126,8 @@
     {/each}
   {/if}
   <button type="button" class="text-link quiet" onclick={onreadings}>{#if readings.length === 0}<Icon of={icon.plus} /> New reading{:else}Manage readings…{/if}</button>
-  {#if !rdg.isVisible(rdg.active)}<p>New notes go to {model.activeReadingLabel}, which is hidden.</p>{/if}
+  {#if !rdg.isVisible(rdg.active)}<p>New notes go to {model.activeReadingLabel}, which is hidden.</p>
+  {:else if rdg.active !== BASE}<p class="narrow">New notes go to {model.activeReadingLabel}. <button type="button" class="text-link quiet" onclick={() => rdg.setActive(BASE)}>Back to General notes</button></p>{/if}
 </div>
 
 <div class="notes-head">
@@ -259,6 +260,9 @@
 {/if}
 
 <style>
+  /* Where the row of tools has no room for the name (MarkTools). */
+  .narrow { display: none; }
+  @media (max-width: 760px) { .narrow { display: block; } }
   /* The sizes and gaps of the visitor's panel (packages/reader: PanelHead, NoteControls, NoteList). */
   .title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); padding: var(--space-2) 0 var(--space-1); }
   .stepper { display: inline-flex; align-items: center; margin-left: calc(-1 * var(--space-2)); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); white-space: nowrap; }

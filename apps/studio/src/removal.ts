@@ -36,16 +36,18 @@ export function removedItemsMessage(labels: readonly string[], notes: number): s
 
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** What a deletion takes, before it happens. `all` = no exhibit of the author's own is left. */
-export function deletionQuestion(exhibits: readonly ExhibitMeta[], all: boolean): { title: string; takes: string; button: string } {
+/** What a deletion takes, before it happens. `all` = no exhibit of the author's own is left. `folder`: the one that the
+ *  library saves to by itself, so the files go from there too, and an author who saved must not take it for a backup. */
+export function deletionQuestion(exhibits: readonly ExhibitMeta[], all: boolean, folder: string | null = null): { title: string; takes: string; button: string } {
   const n = exhibits.length, items = exhibits.reduce((sum, e) => sum + e.objects.length, 0);
   const media = items === 0 ? "" : `${count(items, "media item")} and all notes`;
   const names = exhibits.map((e) => e.title);
-  if (n === 1) return { title: `Delete ${quoted(names)}?`, takes: media && `It goes with its ${media}.`, button: "Delete exhibit" };
+  const there = folder === null ? "" : ` ${n === 1 ? "It also goes" : "They also go"} from your folder “${folder}”. To keep a copy, cancel and copy that folder first.`;
+  if (n === 1) return { title: `Delete ${quoted(names)}?`, takes: `${media && `It goes with its ${media}.`}${there}`.trim(), button: "Delete exhibit" };
   const shown = n > 4 ? `${quoted(names.slice(0, 3))} and ${n - 3} more` : quoted(names);
   return {
     title: `Delete ${all ? "all " : ""}${n} exhibits?`,
-    takes: `${shown}${media && `, with their ${media}`}.`,
+    takes: `${shown}${media && `, with their ${media}`}.${there}`,
     button: `Delete ${n} exhibits`,
   };
 }

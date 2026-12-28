@@ -10,14 +10,16 @@
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { deletionQuestion } from "./removal.js";
 
-  let { exhibits, all, ondelete, onclose }: {
+  let { exhibits, all, folder, ondelete, onclose }: {
     exhibits: readonly ExhibitMeta[];
     /** They are all the exhibits that the author has. */
     all: boolean;
+    /** The folder that the library saves to by itself, and so the exhibits go from it too. Null: there is none. */
+    folder: string | null;
     ondelete: () => void;
     onclose: () => void;
   } = $props();
-  const question = $derived(deletionQuestion(exhibits, all));
+  const question = $derived(deletionQuestion(exhibits, all, folder));
   /** `detail` counts the clicks on one spot: 2 is the rest of the double click that opened this dialog. */
   const once = (act: () => void) => (e: MouseEvent) => { if (e.detail < 2) act(); };
 </script>
