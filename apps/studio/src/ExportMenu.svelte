@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Export a copy…" — the ARTIFACT half of the publish surface (Q-15).
+  // "Export…" — the ARTIFACT half of the publish surface (Q-15).
   //
   // WHY THIS IS ITS OWN COMPONENT. The c367 wall answered two different questions in one column:
   // "where does my site live?" (a place that stays updated) and "give me a file of this shape" (an
@@ -130,5 +130,4 @@
   .x-desc { font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; color: var(--ink-paper-secondary); }
   .x-facts { font-family: var(--font-ui); font-size: 0.75rem; color: var(--ink-paper-muted); }
   .x-reason { font-family: var(--font-body); font-size: 0.8rem; line-height: 1.45; color: var(--ink-paper-muted); }
-  .actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
 </style>

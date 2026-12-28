@@ -53,7 +53,7 @@ try {
   assert.equal(await page.getByRole("alert").count(), 0, "a healthy page shows no notice");
 
   publishGone = true;
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: "Publish library", exact: true }).click();
   await alert("Part of Archie didn't load. Reload to continue.").waitFor();
   assert.ok(blocked > 0, "the Publish files were never requested");
   console.log("  [PASS] a missing part shows the notice");
@@ -90,7 +90,7 @@ try {
   assert.equal(await samePage(), false);
   assert.equal(await title.inputValue(), "Renamed just before the reload");
   await page.getByRole("list", { name: "Notes on this object" }).getByText("Written just before the reload").waitFor();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("button", { name: "Publish library", exact: true }).click();
   await page.getByRole("dialog", { name: "Publish" }).waitFor();
   console.log("  [PASS] Reload keeps the edits, returns to the same place, and Publish opens");
 } finally {

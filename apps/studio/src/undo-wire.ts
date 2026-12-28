@@ -1,11 +1,12 @@
 // Studio note commands: each mutation is an undo action; body edits coalesce during a
 // short typing burst and batch() groups synchronous imports/drags. Session replacement
 // and startWith() reset history. A note whose reading the exhibit no longer has is a general note:
-// it reads as one here, and the next write saves it as one, because publishing leaves out a note that
-// names a reading which is not in the list. Callers never manage marks or projection reconciliation.
+// it reads as one here, and the next write saves it as one, or a later reading of that name would take it.
+// Callers never manage marks or projection reconciliation.
 
 import {
   AnnotationUndoManager,
+  inListedReading,
   type AnnotationSession,
   type AnnotationLog,
   type AnnotationRecord,
@@ -68,8 +69,7 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     const from = manager().notes();
     const under = readings?.();
     if (shown?.from !== from || shown.under !== under) {
-      const strip = (r: AnnotationRecord): AnnotationRecord => { const { reading: _gone, ...rest } = r; return rest; };
-      shown = { from, under, notes: from.some((r) => isGone(r.reading)) ? from.map((r) => (isGone(r.reading) ? strip(r) : r)) : from };
+      shown = { from, under, notes: under && from.some((r) => isGone(r.reading)) ? from.map((r) => inListedReading(r, under)) : from };
     }
     return shown.notes;
   }

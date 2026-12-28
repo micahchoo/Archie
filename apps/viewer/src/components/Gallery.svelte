@@ -13,6 +13,8 @@
   import { type Density, densityMetrics } from "../grid-density.js";
   import Credit from "./Credit.svelte";
   import GridToolbar from "./GridToolbar.svelte";
+  import ItemName from "./ItemName.svelte";
+  import MediaThumbnail from "./MediaThumbnail.svelte";
 
   let { gallery, imageIndex = null, place = $bindable(galleryStart()), scroller }: {
     gallery: ExhibitsJson;
@@ -185,17 +187,14 @@
   <ul class="grid" class:compact={density === "compact"} style:--grid-min={minCol}>
     {#each items as img (`${img.exhibitSlug}/${img.objectId}`)}
       {@const exhibit = titles.get(img.exhibitSlug) ?? ""}
+      {@const picture = publishedAssetUrl(img.thumbnail) ?? ""}
       <li>
-        <a class="tile" href={address({ view: "exhibit", slug: img.exhibitSlug, objectId: img.objectId })} title={`${img.title || "Untitled"} — ${exhibit}`} onclick={remember}>
-          <span class="plate">
-            {#if img.thumbnail && !failed.has(`${img.exhibitSlug}/${img.objectId}`)}
-              <img src={publishedAssetUrl(img.thumbnail)} alt="" loading="lazy" decoding="async" onerror={() => markFailed(`${img.exhibitSlug}/${img.objectId}`)} />
-            {:else}
-              No preview
-            {/if}
+        <a class="tile" href={address({ view: "exhibit", slug: img.exhibitSlug, objectId: img.objectId })} onclick={remember}>
+          <MediaThumbnail object={{ ...img, thumbnail: picture, source: picture }} />
+          <span class="t-caption">
+            <ItemName name={img.title || "Untitled"} />
+            <span class="t-exhibit" title={exhibit}>{exhibit}</span>
           </span>
-          <span class="t-title">{img.title || "Untitled"}</span>
-          <span class="t-exhibit">{exhibit}</span>
         </a>
       </li>
     {/each}
@@ -233,15 +232,12 @@
   .compact .c-title { font-size: 1.2rem; }
   .compact .desc { font-size: var(--text-note); line-height: 1.4; }
 
-  /* All-images wall: one plate shape, as on an exhibit's objects, so that the captions line up and a tile's
+  /* All images: the plate and the name of an exhibit's items, so that the captions line up and a tile's
      height does not depend on its picture: the kept scroll position stays true before a picture loads. */
-  .tile { display: flex; flex-direction: column; text-decoration: none; background: var(--surface-canvas-raised); border-radius: var(--radius-md); overflow: hidden; padding-bottom: var(--space-3); transition: transform 200ms ease; }
+  .tile { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; text-decoration: none; background: var(--surface-canvas-raised); border-radius: var(--radius-md); overflow: hidden; transition: transform 200ms ease; }
   .tile:hover { transform: translateY(-3px); }
-  .plate { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; margin-bottom: var(--space-2); overflow: hidden; background: var(--surface-canvas); font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); color: var(--ink-paper-muted); }
-  .plate img { display: block; width: 100%; height: 100%; object-fit: contain; }
-  .t-title, .t-exhibit { padding: 0 var(--space-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .t-title { font-family: var(--font-display); font-size: 1rem; line-height: 1.3; color: var(--ink-paper-primary); }
-  .t-exhibit { font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
+  .t-caption { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3); }
+  .t-exhibit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
 
   .empty { font-family: var(--font-body); font-size: 1.25rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-8); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-inset-fog); }
 

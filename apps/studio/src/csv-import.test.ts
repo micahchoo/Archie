@@ -107,7 +107,7 @@ describe("planCsvImport — the dialect", () => {
   });
 });
 
-describe("planCsvImport — coordinate-free notes (sub-cycle B: pending → Set area)", () => {
+describe("planCsvImport — coordinate-free notes (sub-cycle B: pending → Place on image)", () => {
   it("no region columns at all → every row is PENDING, carrying tags + reading", () => {
     const csv = [
       "object,comment,tags,reading",

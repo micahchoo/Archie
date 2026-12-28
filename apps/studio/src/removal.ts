@@ -15,7 +15,7 @@ export function putBack<T extends { id: string }>(now: readonly T[], before: rea
   return out;
 }
 
-const quoted = (names: readonly string[]): string => names.map((n) => `“${n}”`).join(", ");
+export const quoted = (names: readonly string[]): string => names.map((n) => `“${n}”`).join(", ");
 
 /** The sections that a removal leaves without their item, as one sentence. Null = no section shows these items. */
 export function sectionsLosing(ids: ReadonlySet<string>, sections: readonly Section[]): string | null {

@@ -1,8 +1,8 @@
 // Bulk rights edit (collection-import Phase 2, plan §9 / Archie-d2cc): apply ONE license + credit patch
-// across a SELECTION of exhibits — the field an institutional bulk import actually needs to set uniformly.
+// across a SELECTION of exhibits or media items — the field an institutional bulk import actually needs to set uniformly.
 // Title/description are deliberately NOT bulk-editable (bulk title is nonsense; bulk description would
 // stomp per-exhibit provenance — plan §9). Pure so the mixed-state → patch logic is testable headless; the
-// chrome is BulkRightsDialog.svelte, the write is the library store's patchExhibits.
+// chrome is BulkRightsDialog.svelte, the write (with its Undo) is App's details.many.
 //
 // MIXED-STATE POLICY (plan §9 "keep it simple but never silently erase"): each of the two fields is gated
 // by an EXPLICIT "change this field" flag.
@@ -35,11 +35,11 @@ export const EMPTY_BULK_RIGHTS_FORM: BulkRightsForm = {
 /** A rights patch where a field may be SET or explicitly CLEARED — the `RightsFields` projection of
  *  library-meta-reducers' `ExhibitMetaPatch` (a present key with an `undefined` value is a deliberate
  *  clear, legal under `exactOptionalPropertyTypes`; assignable to `ExhibitMetaPatch` when threaded to
- *  lib.patchExhibits). */
+ *  the store). */
 export type RightsFieldsPatch = { [K in keyof RightsFields]?: RightsFields[K] | undefined };
 
 /** The patch a submit builds — ONLY the gated fields, each carrying its KEY (present-with-`undefined` = a
- *  deliberate clear; absent = leave unchanged). Fed straight to patchExhibitsIn / lib.patchExhibits, where
+ *  deliberate clear; absent = leave unchanged). Applied by applyPatch in library-meta-reducers, where
  *  `{ ...e, ...patch }` overwrites exactly the present keys and leaves the rest alone.
  *  INVARIANT (Archie-5a9b metadata audit): the patch NEVER carries a `metadata` key — a bulk license/credit
  *  stamp must never clobber an exhibit's Dublin Core entries. If bulk metadata editing ever ships, it gets

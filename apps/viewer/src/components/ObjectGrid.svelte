@@ -7,6 +7,7 @@
   import { metadataRows, type AObject, type RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
   import Facts from "./Facts.svelte";
+  import ItemName from "./ItemName.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import GridToolbar from "./GridToolbar.svelte";
   import { foundItems, MANY_ITEMS } from "../exhibit-nav.js";
@@ -112,7 +113,7 @@
                      prefers the baked raster thumbnail, derives a IIIF-service JPEG, or draws the type's motif. -->
                 <MediaThumbnail object={obj} />
                 <span class="caption">
-                  <span class="label" title={obj.label}>{obj.label}</span>
+                  <ItemName name={obj.label} />
                   {#if notes > 0}<span class="count">{notes} {notes === 1 ? "note" : "notes"}</span>{/if}
                 </span>
               </button>
@@ -142,7 +143,7 @@
      renders only what's near the viewport; `auto` in contain-intrinsic-size remembers each card's real
      size after first render so scrolling never jumps. Pairs with the plate's loading="lazy". The intrinsic
      estimate tracks density (via --grid-intrinsic) so a Compact grid reserves the shorter card height. */
-  .grid > li { content-visibility: auto; contain-intrinsic-size: auto var(--grid-intrinsic, 360px); }
+  .grid > li { content-visibility: auto; contain-intrinsic-size: auto var(--grid-intrinsic, 270px); }
 
   .object {
     display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; cursor: pointer; text-align: left;
@@ -156,20 +157,13 @@
 
   /* The plate (image · video poster · audio waveform · map motif) lives in MediaThumbnail — it owns the
      4/3 box, contain/cover, and the type badge; the card just clips it to the corner radius. */
-  .caption { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4) var(--space-5) var(--space-5); }
-  /* Clamp a long archival title to 2 lines so card heights stay near the contain-intrinsic-size estimate
-     and the gallery wall reads even (#14); the full title lives in the title attribute. */
-  .label { font-family: var(--font-display); font-size: 1.6rem; font-weight: 400; line-height: 1.15; color: var(--ink-canvas-primary); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .caption { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3); }
   .count { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-canvas-muted); }
 
   /* Empty state on warm paper */
   .empty { max-width: 60rem; margin: 0 auto; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); padding: var(--space-6); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-inset-fog); }
 
-  /* Two Compact columns on a phone: the caption fits its narrower card. */
   @media (max-width: 600px) {
     .grid.compact { gap: var(--space-3); }
-    .compact > li { contain-intrinsic-size: auto 200px; }
-    .compact .caption { padding: var(--space-3); }
-    .compact .label { font-size: 1.1rem; }
   }
 </style>

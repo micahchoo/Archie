@@ -11,7 +11,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { WORKING_PROJECT, WORKING_IRI_BASE } from "@render/core";
 import { fakeOpfs, fakeOpfsRoot } from "./fake-opfs.js";
-import { initLiveSource, loadGallery, loadPublishedExhibit, isLiveSlug, openExhibitWasReplaced } from "./published.js";
+import { initLiveSource, loadGallery, loadImageIndex, loadPublishedExhibit, isLiveSlug, openExhibitWasReplaced } from "./published.js";
 
 // Real-looking JPEG magic bytes — a non-zero byte length the blob-URL stub records, so the
 // assertion proves the cover mints over the actual thumbnail bytes, not an empty Blob.
@@ -140,6 +140,14 @@ describe("the images of a live library stay on disk until an exhibit is opened",
   const nodeFetch = globalThis.fetch;
   const dead = (n: number, slug = "mine") => `${WORKING_IRI_BASE}${slug}/assets/${n}.jpg`;
   const masters = (reads: string[]) => reads.filter((p) => p.includes("/assets/"));
+
+  it("All images shows each one, and reads none of them before it is on the screen", async () => {
+    const { disk } = await galleryShown();
+    disk.reads.length = 0;
+    const index = (await loadImageIndex())!;
+    expect(disk.reads).toEqual([]);
+    expect(await Promise.all(index.images.map(async (i) => (await nodeFetch(i.thumbnail!)).text()))).toEqual(["old thumb 1", "old thumb 2", "old thumb 3"]);
+  });
 
   it("the gallery reads no full-size image, and an exhibit reads its own once", async () => {
     const { disk } = await galleryShown();

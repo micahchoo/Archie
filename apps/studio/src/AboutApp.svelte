@@ -39,10 +39,10 @@
   void refreshQuota(); // the figure is the size now, not at the last save
 </script>
 
-<div class="scrim" role="presentation" onclick={onclose}></div>
-<div class="dialog" role="dialog" aria-modal="true" aria-label="About this app" tabindex="-1"
+<div class="canvas-scrim" role="presentation" onclick={onclose}></div>
+<div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="About this app" tabindex="-1"
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-  <h2>About this app</h2>
+  <div class="head"><h2>About this app</h2></div>
 
   <div class="rows">
     <!-- No limit beside it: the limit a browser reports is not the real one
@@ -92,21 +92,9 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; background: rgba(26, 60, 35, 0.28); z-index: 100; }
-  .dialog {
-    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 101;
-    width: min(38rem, calc(100vw - var(--space-6))); display: flex; flex-direction: column;
-    gap: var(--space-5); padding: var(--space-6);
-    background: var(--surface-paper-card); border-radius: var(--radius-lg);
-    box-shadow: 0 24px 60px rgba(26, 60, 35, 0.22);
-    /* The Publish surface shipped without these and could not be scrolled at all once a fourth card
-       crossed the viewport — fixed + transform-centred means overflow leaves BOTH edges unreachable.
-       Any new dialog gets them from the start. */
-    max-height: calc(100vh - var(--space-8)); overflow-y: auto; overscroll-behavior: contain;
-  }
-  h2 { font-family: var(--font-display); font-size: 1.5rem; margin: 0; color: var(--ink-paper-primary); }
+  .dialog { width: min(38rem, calc(100vw - var(--space-6))); }
 
-  .rows { display: flex; flex-direction: column; gap: var(--space-3); }
+  .rows { margin-block: var(--space-2) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 
   .row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); }
   .r-label { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -115,7 +103,6 @@
   .r-value { font-variant-numeric: tabular-nums; font-size: 0.98rem; color: var(--ink-paper-secondary); white-space: nowrap; }
   .r-value.warn { color: var(--ink-paper-primary); font-weight: 600; }
 
-  .actions { display: flex; justify-content: flex-end; gap: var(--space-3); }
   .ghost {
     background: none; border: 1px solid var(--border-paper); cursor: pointer;
     padding: var(--space-2) var(--space-4); border-radius: var(--radius-md);

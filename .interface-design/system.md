@@ -79,7 +79,7 @@ Shallow. Elevation is conveyed through:
 ## Typography
 
 **Display:** Cormorant Garamond or Georgia — exhibit titles, section headings. Serif, sharp, scholarly but warm.
-**Body:** Crimson Text or Georgia — note bodies, prose, long-form reading. Serif, high legibility at text sizes.
+**Body:** Crimson Text or Georgia — note bodies, prose, long-form reading, the names of items and files in a grid. Serif, high legibility at text sizes.
 **UI:** Work Sans or system-ui — buttons, labels, chrome, form fields. Sans-serif, clear at small sizes.
 **Mono:** JetBrains Mono or ui-monospace — tags, technical identifiers, revision hashes.
 
@@ -138,7 +138,9 @@ Three zones, left-to-right:
 
 **Narrow screens** (below 900px, or a desktop window at 200% zoom): headers wrap, and the zones stack in one scrolling page — canvas, notes, then the exhibit sidebar. The page never scrolls sideways, because fixed dialogs are placed against the page width.
 
-**Header:** Breadcrumb back to Library, exhibit title (wordmark), tool palette (Select | Rect | Polygon), layer filter dropdown, save state + action buttons (Save, Import, Download, Publish).
+**Header:** Breadcrumb back to Library, exhibit title (wordmark), tool palette (Select | Rect | Polygon), layer filter dropdown, save state.
+
+**The library actions** end the header on every screen, at the top right, in one look and one order: Preview, Publish library, Export…, Help (`LibraryActions.svelte`). They are quiet buttons, because each screen has its own filled button. Publish library has the accent as its edge and text. Preview opens at the exhibit on screen. On a phone they are one row.
 
 **Object rail:** Horizontal scroll of object thumbnails with labels + note counts. Active object gets the accent border. "+ Object" dashed affordance at the end. Drop zone for image files.
 
@@ -221,6 +223,7 @@ Shown when the Viewer holds no library yet (a deployed shell with no baked tree,
 
 - Annotation shapes on the canvas use **stroke-over-stroke** (1px light inner + 1px dark outer) for cross-background legibility. No image analysis needed for v1.
 - The popup is NOT a modal — it dismisses on click-away or selecting a different annotation. Selection state IS popup open-state.
+- **Studio dialogs** share one shell, `.canvas-dialog` in `apps/studio/src/atmosphere.css`. A dialog taller than the window scrolls between its title (`.head`, or the `h2` in its `header`) and its `.actions` row, which must be the last thing in it. A line shows at an edge only while there is more behind it.
 - Long annotation bodies: popup caps at `max-height: 78vh; overflow-y: auto`. Sidebar note cards clamp to 3 lines with `line-clamp`. Full body visible in the WADM form (sidebar) or drawer detail (Viewer).
 - "Lots of annotations" means the sidebar list needs to be fast-scannable: a head that stays with the count and the named order (oldest first; by time on a recording), the time or map position on each card, layer/tag chips, and a text filter from 8 notes. Notes that wait for a place sit above the list of their own item.
 - The Library-level Gallery and the published Gallery share one data source (`exhibits.json`) but render differently: Studio = dark table, Viewer = warm wall.
@@ -300,6 +303,9 @@ Author all copy in **curator voice** (name the action + what it produces; no med
     It names what goes, and its button says how many. It never opens under the pointer's second click, and Cancel has
     the focus. The Undo line is at the foot of the library, also while other exhibits are opened. It ends with the page
     or the library, which is why the question stays.
+  - **Details: Undo, on the same line.** A spreadsheet import, the rights of many (exhibits or media items) and each
+    field of a details form are one act each. Typing is one act, offered when the author leaves the field, so the line
+    never comes while they write. Undo puts back only what nobody changed since.
   - **Object removal tombstones its notes** via `session.deleteNote` (append-only, ADR-0003 — recoverable
     through history; orphaned tombstones simply don't project). NOT a hard drop; `clearExhibitAnnotations`
     is per-exhibit, too broad. Removing an exhibit = `clearExhibitAnnotations(slug)` + drop from `exhibits[]`.

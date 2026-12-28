@@ -25,7 +25,7 @@ const IDENTITY_KEY = "archie.displayName.v1";
 
 test.setTimeout(90_000);
 
-/** Pre-seed the identity so the publish click never meets the name prompt. */
+/** A person who gave a name, so the working copy does not ask for one. */
 async function seedIdentity(page: Page) {
   await page.addInitScript((key) => {
     try { localStorage.setItem(key, "E2E Tester"); } catch { /* private mode */ }

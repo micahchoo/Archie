@@ -347,10 +347,8 @@ async function captureStudioStates(browser, viewport) {
     await page.waitForTimeout(400);
   });
 
-  // studio-publish — the Publish dialog. `button.publish-signal` ("Publish", the primary half of the
-  // Q-15 split entry; "Export a copy…" is its sibling) lives in the
-  // EDITOR view header (App.svelte view === "editor"; the `{:else}` block at the exhibit/object
-  // crumb), so descend into the object editor first, then click it.
+  // studio-publish — the Publish dialog. `button.publish-signal` ("Publish library", LibraryActions.svelte) is in
+  // the header of every screen. The picture shows it over the object editor.
   await studioEditorOne(browser, viewport, "studio-publish", async (page) => {
     const pub = page.locator("button.publish-signal").first();
     try { await pub.waitFor({ state: "visible", timeout: 5000 }); } catch {}

@@ -160,3 +160,19 @@ test("Save works from the moment the stored library is on screen, however late t
   });
   expect(saved).toContain("A stored title");
 });
+
+test("a read-only tab can preview the exhibit and export a copy", async ({ context }) => {
+  await context.addInitScript(() => { delete (window as any).showDirectoryPicker; delete (window as any).showSaveFilePicker; });
+  const { b } = await twoTabs(context);
+  await b.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = b.getByRole("dialog", { name: "Preview" });
+  await expect(preview.locator("archie-viewer").getByRole("heading", { level: 1 })).toBeVisible({ timeout: 40_000 });
+  await expect(preview.getByRole("alert")).toHaveCount(0);
+  await b.keyboard.press("Escape");
+
+  await b.getByRole("button", { name: "Export…" }).click();
+  const surface = b.getByRole("dialog", { name: "Publish" });
+  await surface.locator('[data-export="zip"]').click();
+  await Promise.all([b.waitForEvent("download"), surface.getByRole("button", { name: "Save copy" }).click()]);
+  await expect(takeOver(b)).toBeVisible(); // it did not take the other tab's place
+});

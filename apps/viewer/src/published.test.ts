@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
 import {
-  openPortableLibrary, closePortableLibrary, isPortable, loadGallery, loadPublishedExhibit,
+  openPortableLibrary, closePortableLibrary, isPortable, loadGallery, loadImageIndex, loadPublishedExhibit,
   modeFromProbe, probeViewerMode, bootErrorMessage, openLibraryFromFile, openLibraryFromSrc, mergeGalleries, toServingOrigin, publishedAssetUrl,
   setHostedTreeBase, hostedTreeBase } from "./published.js";
 import { BASE as CANONICAL_BASE } from "./published-base.js";
@@ -68,6 +68,12 @@ describe("published.ts hosted/portable seam (PV-2a)", () => {
     expect(ex.title).toBe("Voynich");
     expect(ex.objects[0]!.source.startsWith("blob:")).toBe(true); // embedded media resolved via the core seam
     expect(Array.isArray(ex.readings)).toBe(true);
+  });
+
+  it("an opened file shows its own pictures in the gallery and in All images", async () => {
+    await openZip();
+    const pictures = [(await loadGallery()).exhibits[0]!.cover!, (await loadImageIndex())!.images[0]!.thumbnail!];
+    for (const picture of pictures) expect(new Uint8Array(await (await fetch(picture)).arrayBuffer())).toEqual(PNG_BYTES);
   });
 
   it("a superseded concurrent load self-revokes its blobs, keeping the live exhibit's (revoke-race guard)", async () => {

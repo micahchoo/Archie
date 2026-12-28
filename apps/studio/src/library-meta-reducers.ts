@@ -12,22 +12,22 @@ type ClearableKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? K : never }[
  *  non-`undefined` under `exactOptionalPropertyTypes`, so `{ rights: undefined }` is rejected), a present
  *  `undefined` on an optional key is legal here — the type form of the reducers' "absent key = leave, present-
  *  `undefined` = clear" convention. But `{ title: undefined }` / `{ id: undefined }` are COMPILE ERRORS: a
- *  present-`undefined` required key would be DELETED by applyExhibitPatch, corrupting the exhibit. Built by
+ *  present-`undefined` required key would be DELETED by applyPatch, corrupting the exhibit. Built by
  *  omitting the clearable keys from `Partial` (an intersection would re-narrow away the `| undefined`) and
  *  re-adding them widened. `Partial<ExhibitMeta>` stays assignable, so existing set-only callers are unaffected.
- *  See `applyExhibitPatch` for how CLEAR is realized (the key is DROPPED, matching RightsEditor's `delete`). */
-export type ExhibitMetaPatch =
-  Omit<Partial<ExhibitMeta>, ClearableKeys<ExhibitMeta>> &
-  { [K in ClearableKeys<ExhibitMeta>]?: ExhibitMeta[K] | undefined };
+ *  See `applyPatch` for how CLEAR is realized (the key is DROPPED, matching RightsEditor's `delete`). */
+type MetaPatch<T> = Omit<Partial<T>, ClearableKeys<T>> & { [K in ClearableKeys<T>]?: T[K] | undefined };
+export type ExhibitMetaPatch = MetaPatch<ExhibitMeta>;
+export type ObjectMetaPatch = MetaPatch<ObjectMeta>;
 
-/** Apply a SET/CLEAR patch to one exhibit, returning a clean value: absent key = leave (base value kept),
+/** Apply a SET/CLEAR patch to one exhibit or object, returning a clean value: absent key = leave (base value kept),
  *  present-`undefined` = clear (key dropped), present value = set. Dropping the cleared key (rather than
  *  storing `undefined`) matches the model's convention — RightsEditor clears via `delete next.rights`, and
  *  `exactOptionalPropertyTypes` forbids an `undefined`-valued optional in the result — so a naive
  *  `{ ...e, ...fields }` spread (which would widen `rights` to `string | undefined`) can't be used. The lone
- *  cast is sound: the loop leaves no `undefined`-valued key, so `next` is a well-formed ExhibitMeta. */
-function applyExhibitPatch(e: ExhibitMeta, fields: ExhibitMetaPatch): ExhibitMeta {
-  const next: ExhibitMeta = { ...e };
+ *  cast is sound: the loop leaves no `undefined`-valued key, so `next` is well-formed. */
+function applyPatch<T extends object>(e: T, fields: MetaPatch<T>): T {
+  const next: T = { ...e };
   const bag = next as unknown as Record<string, unknown>; // a same-reference view for the dynamic-key set/clear below
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined) delete bag[key];
@@ -46,25 +46,20 @@ export function patchExhibitIn(meta: LibraryMeta, slug: string, fields: Partial<
   return { ...meta, exhibits: meta.exhibits.map((e) => (e.slug === slug ? { ...e, ...fields } : e)) };
 }
 
-/** Apply ONE patch to a SET of exhibits in one pass (bulk rights edit, collection-import Phase 2 — the
- *  plural sibling of patchExhibitIn). Matched slugs get the set/clear patch applied (via applyExhibitPatch);
- *  unmatched exhibits keep identity; unknown slugs are ignored. Empty slug set OR empty patch → the SAME meta
- *  ref (no spurious persist/re-render), cf. removeExhibitsIn / removeObjectsIn. One map over `slugs` (a Set)
- *  so a large selection is O(exhibits), not O(exhibits × slugs). NB: a patch key present with an `undefined`
- *  value (a bulk clear — e.g. `{ rights: undefined }`) IS a non-empty patch and DOES clear; only a `{}` with
- *  no own keys is the no-op. */
-export function patchExhibitsIn(meta: LibraryMeta, slugs: ReadonlySet<string> | readonly string[], fields: ExhibitMetaPatch): LibraryMeta {
-  const hit = slugs instanceof Set ? slugs : new Set(slugs);
-  if (hit.size === 0 || Object.keys(fields).length === 0) return meta;
-  return { ...meta, exhibits: meta.exhibits.map((e) => (hit.has(e.slug) ? applyExhibitPatch(e, fields) : e)) };
+/** Patch many exhibits in one pass, each with its own set/clear patch, by slug. Unmatched exhibits keep identity,
+ *  and unknown slugs are ignored. No patch at all → the SAME meta ref (no spurious persist/re-render). */
+export function patchExhibitsIn(meta: LibraryMeta, patches: ReadonlyMap<string, ExhibitMetaPatch>): LibraryMeta {
+  if (patches.size === 0) return meta;
+  return { ...meta, exhibits: meta.exhibits.map((e) => { const p = patches.get(e.slug); return p ? applyPatch(e, p) : e; }) };
 }
 
-/** Patch one object (matched by id) within one exhibit (matched by slug). */
-export function patchObjectIn(meta: LibraryMeta, slug: string, objId: string, fields: Partial<ObjectMeta>): LibraryMeta {
+/** The same for the objects of one exhibit (matched by slug), by object id. */
+export function patchObjectsIn(meta: LibraryMeta, slug: string, patches: ReadonlyMap<string, ObjectMetaPatch>): LibraryMeta {
+  if (patches.size === 0) return meta;
   return {
     ...meta,
     exhibits: meta.exhibits.map((e) =>
-      e.slug === slug ? { ...e, objects: e.objects.map((o) => (o.id === objId ? { ...o, ...fields } : o)) } : e,
+      e.slug === slug ? { ...e, objects: e.objects.map((o) => { const p = patches.get(o.id); return p ? applyPatch(o, p) : o; }) } : e,
     ),
   };
 }

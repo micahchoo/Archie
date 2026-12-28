@@ -573,6 +573,17 @@ describe("publishLibrary — Readings emit per-reading AnnotationPages + collect
     expect(coll.type).toBe("AnnotationCollection");
     expect(coll.label.en[0]).toBe("Cipher");
   });
+
+  it("publishes a note whose reading is not in the list as a general note", async () => {
+    for (const readings of [exV.readings, []]) {
+      const fs = new MemoryFilesystem();
+      const log = appendNew([], { target: rCanvas, body: { type: "TextualBody", value: "left behind" }, reading: "gone", lastEditor: alice, modifiedAt: "t", now: 1 }).log;
+      await publishLibrary(fs, { ...libV, exhibits: [{ ...exV, readings }] }, () => log, { baseUrl: rbase });
+      const base = await readJson(fs, "v/canvas/o1/annotations.json");
+      expect(base.items.map((a: { body: { value: string } }) => a.body.value)).toEqual(["left behind"]);
+      expect(JSON.stringify(base)).not.toContain("gone"); // a reader would look for that reading
+    }
+  });
 });
 
 describe("publishLibrary — incompleteCanvases (IIIF Pres 3 §5.3 dimensions advisory)", () => {

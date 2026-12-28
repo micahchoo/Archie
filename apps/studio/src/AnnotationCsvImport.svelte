@@ -101,7 +101,7 @@
     {:else if regionWarning}
       <p class="note">
         If you point a region column, point all four (x, y, w, h) — or none, and draw each box later
-        with “Set area”.
+        from the list “To place”.
       </p>
     {/if}
 
@@ -116,6 +116,5 @@
   /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
   .dialog {
     width: min(760px, 94vw);
-    max-height: 88vh;
   }
 </style>

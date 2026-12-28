@@ -5,19 +5,18 @@
  * @constraint single-scrim invariant: opening REPLACES any prior scrimmed surface; no close-confirmation (autosave makes dismissal lossless)
  */
   // Bulk rights edit (collection-import Phase 2, plan §9 / Archie-d2cc): set ONE license + credit across
-  // the SELECTED exhibits at once — the field an institutional bulk import needs to stamp uniformly. Only
-  // license + credit are bulk-editable; title/description stay per-exhibit (bulk title is nonsense; bulk
-  // description would stomp provenance — plan §9), so they are absent here on purpose.
+  // the SELECTED exhibits or media items at once — the field an institutional bulk import needs to stamp
+  // uniformly. Only license + credit are bulk-editable; title/description stay with each one (bulk title is
+  // nonsense; bulk description would stomp provenance — plan §9), so they are absent here on purpose.
   //
   // A scrimmed surface via the shared modality helper (Archie-5968, CONTEXT.md → Surfaces): same
   // scrim-click/Esc dismissal + focus trap/return as CreateExhibitDialog. NO close-confirmation — a rights
-  // edit is not destructive and autosave makes dismissal lossless (the two-step guard is only for the
-  // DELETE path). The field set + vocabulary MIRROR the single-exhibit RightsEditor (same `LICENSES` source,
+  // edit has an Undo and autosave makes dismissal lossless. The field set + vocabulary MIRROR the single-exhibit RightsEditor (same `LICENSES` source,
   // same "License" + "Attribution / credit" labels) — not a second rights idiom; the only bulk-specific
   // addition is the per-field "Change …" gate.
   //
   // MIXED-STATE POLICY (bulk-rights.ts): each field is gated by an explicit "Change …" checkbox and its
-  // input is DISABLED until checked. Unchecked = leave every exhibit's own value untouched (never silently
+  // input is DISABLED until checked. Unchecked = leave every one's own value untouched (never silently
   // erased); checked-but-blank = a deliberate clear-for-all. A muted line names the current spread across
   // the selection (all agree / mixed / none set) so the curator sees what an apply would overwrite.
   import { LICENSES, licenseLabel, type RightsFields } from "@render/core";
@@ -35,12 +34,15 @@
 
   let {
     selected,
+    noun: one,
     onapply,
     onclose,
   }: {
-    /** The rights of every selected exhibit — drives the count + the current-spread hints. */
+    /** What is selected: “exhibit” or “media item”. */
+    noun: string;
+    /** The rights of everything that is selected — drives the count + the current-spread hints. */
     selected: RightsFields[];
-    /** Emit the built patch (only the gated fields). The host forwards to lib.patchExhibits(slugs, patch). */
+    /** Emit the built patch (only the gated fields). The host applies it, with an Undo. */
     onapply: (patch: RightsFieldsPatch) => void;
     onclose: () => void;
   } = $props();
@@ -48,7 +50,7 @@
   let form = $state<BulkRightsForm>({ ...EMPTY_BULK_RIGHTS_FORM });
 
   const count = $derived(selected.length);
-  const noun = $derived(count === 1 ? "exhibit" : "exhibits");
+  const noun = $derived(count === 1 ? one : `${one}s`);
   const dirty = $derived(bulkRightsFormDirty(form));
   const licenseSpread = $derived(summarizeLicenses(selected));
   const creditSpread = $derived(summarizeCredits(selected));
@@ -61,7 +63,7 @@
   const licenseHint = $derived(spreadHint(licenseSpread, "no license set", (uri) => licenseLabel(uri) ?? uri));
   const creditHint = $derived(spreadHint(creditSpread, "no credit set", (value) => `“${value}”`));
 
-  // The reconcile $effect in LibraryHome can prune the selection to empty while this dialog is open (a card
+  // LibraryHome can prune the selection to empty while this dialog is open (a card
   // removed elsewhere) — an apply over zero exhibits is a no-op the button must not offer.
   const canApply = $derived(dirty && count > 0);
 
@@ -89,7 +91,7 @@
   </div>
   <p class="lede">
     Set the license and credit for the selected {noun} at once. Anything you leave unchecked keeps each
-    exhibit's own value.
+    {one}'s own value.
   </p>
 
   <div class="field">
@@ -139,7 +141,6 @@
   /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
   .dialog {
     width: min(520px, 92vw);
-    max-height: 86vh;
   }
 
   .field {

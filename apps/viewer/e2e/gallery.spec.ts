@@ -105,6 +105,28 @@ test.describe("a gallery of many exhibits", () => {
     await expect(tiles.getByText("The Whole Manuscript", { exact: true })).toHaveCount(1);
   });
 
+  test("a long file name is whole, and in the face of plain text", async ({ page }) => {
+    const NAMES = ["scan_1013", "scan_1040"].map((n) => `${n}_final_edited_version_of_the_second_accession_box_12_folder_${n}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route(/\/images\.json/, async (route) => {
+      const response = await route.fetch();
+      const index = await response.json();
+      NAMES.forEach((title, i) => { index.images[i].title = title; });
+      await route.fulfill({ response, json: index });
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "All images" }).click();
+    for (const name of NAMES) {
+      const label = page.getByText(name, { exact: true });
+      expect(await label.evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        const [words, tile] = [text.getBoundingClientRect(), el.closest("a")!.getBoundingClientRect()];
+        return { cut: el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflow !== "visible", inside: words.right <= tile.right && words.bottom <= tile.bottom, face: getComputedStyle(el).fontFamily === getComputedStyle(document.body).fontFamily };
+      })).toEqual({ cut: false, inside: true, face: true });
+    }
+  });
+
   test("Compact puts two items side by side on a phone, and Comfortable one", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const sideBySide = async (items: Locator) => (await box(items.nth(0))).y === (await box(items.nth(1))).y;

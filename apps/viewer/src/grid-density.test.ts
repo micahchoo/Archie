@@ -17,10 +17,10 @@ function fakeLocalStorage() {
 
 describe("densityMetrics — min column width and intrinsic size move together", () => {
   it("comfortable matches the established grid defaults", () => {
-    expect(densityMetrics("comfortable")).toEqual({ minCol: "280px", intrinsic: "360px" });
+    expect(densityMetrics("comfortable")).toEqual({ minCol: "280px", intrinsic: "270px" });
   });
   it("compact packs smaller — both metrics shrink", () => {
-    expect(densityMetrics("compact")).toEqual({ minCol: "min(180px, 50% - var(--space-6) / 2)", intrinsic: "260px" });
+    expect(densityMetrics("compact")).toEqual({ minCol: "min(180px, 50% - var(--space-6) / 2)", intrinsic: "190px" });
   });
 });
 

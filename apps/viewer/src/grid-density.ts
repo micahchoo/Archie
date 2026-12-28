@@ -13,12 +13,12 @@ const KEY = "archie:gridDensity";
 
 /** The grid metrics for a density: `minCol` feeds `minmax(<minCol>, 1fr)`, `intrinsic` feeds
  *  `contain-intrinsic-size: auto <intrinsic>`. Compact packs more, smaller cards; comfortable is the
- *  established default (matches ObjectGrid's prior 280px / 360px). Compact is never fewer than two columns:
+ *  established default. The height is that of the picture (4:3) and a name of two lines. Compact is never fewer than two columns:
  *  half the grid less half its gap, which a 390px phone needs. */
 export function densityMetrics(d: Density): { minCol: string; intrinsic: string } {
   return d === "compact"
-    ? { minCol: "min(180px, 50% - var(--space-6) / 2)", intrinsic: "260px" }
-    : { minCol: "280px", intrinsic: "360px" };
+    ? { minCol: "min(180px, 50% - var(--space-6) / 2)", intrinsic: "190px" }
+    : { minCol: "280px", intrinsic: "270px" };
 }
 
 /** Read the persisted density. Default COMPACT when unset, unrecognized, or localStorage is
