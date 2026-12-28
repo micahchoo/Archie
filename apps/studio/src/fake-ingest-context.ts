@@ -68,9 +68,9 @@ export function makeCtx(overrides: Partial<IngestContext> = {}) {
     },
     // Non-navigating create (Archie-cbf6): pushes the exhibit + returns its slug WITHOUT moving currentSlug —
     // mirrors App's createExhibitInLibrary. The collection batch uses this so it never opens each exhibit.
-    newExhibitInLibrary: async (title: string) => {
+    newExhibitInLibrary: async (title: string, content: Partial<ExhibitMeta>) => {
       const slug = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "exhibit";
-      exhibits.push({ id: `ex-${slug}`, slug, title, objects: [] } as unknown as ExhibitMeta);
+      exhibits.push({ objects: [], ...content, id: `ex-${slug}`, slug, title } as unknown as ExhibitMeta);
       return slug;
     },
     openExhibit: async (slug: string) => { currentSlug = slug; },

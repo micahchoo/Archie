@@ -1139,7 +1139,7 @@
   // newExhibit (which then opens it) and the collection-import batch (which must NOT open each of N exhibits:
   // opening 520 editors would thrash sess.open/thumb resolution AND unmount the create dialog that hosts the
   // import's progress/summary, since LibraryHome only renders at `view === "library"`). Archie-cbf6.
-  async function createExhibitInLibrary(title: string): Promise<string> {
+  async function createExhibitInLibrary(title: string, content: Partial<ExhibitMeta> = {}): Promise<string> {
     const base = slugify(title, "exhibit");
     // "sample" is RESERVED (Issue 19e): openExhibitAnnotationsDir special-cases that slug to the LEGACY
     // top-level {project}/annotations/ dir (the pre-multi-exhibit SAMPLE_SLUG path), so a user exhibit
@@ -1148,7 +1148,7 @@
     while (slug === "sample" || lib.meta.exhibits.some((e) => e.slug === slug)) slug = `${base}-${n++}`;
     // No `layout` written (ADR-0016): the leading surface is DERIVED from content by resolveLayout
     // (sections → narrative, >1 object → grid, else single). The field is deprecated; Studio never writes it.
-    await lib.addExhibit({ id: `ex-${slug}`, slug, title: title.trim() || "Untitled exhibit", objects: [] });
+    await lib.addExhibit({ objects: [], ...content, id: `ex-${slug}`, slug, title: title.trim() || "Untitled exhibit" });
     return slug;
   }
   async function newExhibit(title: string) {

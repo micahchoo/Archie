@@ -272,8 +272,9 @@ export interface IngestContext {
   /** Create an exhibit in the library and return its slug WITHOUT navigating into it (Archie-cbf6). The
    *  collection batch uses this instead of `newExhibit`: opening each of N imported exhibits would thrash the
    *  session/thumb machinery AND unmount the create dialog that hosts the import's progress/summary (it only
-   *  renders at the Library view). `newExhibit` = this + openExhibit, so the single-manifest path is unchanged. */
-  newExhibitInLibrary: (title: string) => Promise<string>;
+   *  renders at the Library view). `newExhibit` = this + openExhibit. The exhibit is created whole, in one save:
+   *  when that save fails, nothing of it stays, and this throws. */
+  newExhibitInLibrary: (title: string, content: Partial<ExhibitMeta>) => Promise<string>;
   openExhibit: (slug: string) => Promise<void>;
   /** rev++ / dirty / scheduleSave — fired after a bulk note import. */
   bump: () => void;
@@ -975,52 +976,30 @@ export function createIngestFlows(ctx: IngestContext) {
       run.end();
     }
   }
+  /** The manifest's own descriptive data, for an exhibit made from it (Archie-c6bf): summary / rights / credit on
+   *  the NATIVE fields, the mapped `metadata` pairs on the entries. Only for a FRESH exhibit: addManifestToExhibit
+   *  does NOT use it, because an import into an existing exhibit must not overwrite its authored fields. */
+  const detailsOf = (plan: ManifestPlan): Partial<ExhibitMeta> => ({
+    ...(plan.summary !== undefined ? { summary: plan.summary } : {}),
+    ...(plan.rights !== undefined ? { rights: plan.rights } : {}),
+    ...(plan.requiredStatement !== undefined ? { requiredStatement: plan.requiredStatement } : {}),
+    ...(plan.metadata && plan.metadata.length ? { metadata: plan.metadata } : {}),
+  });
+  // One manifest: open the new exhibit first, then add its pages in steps, so the person sees them arrive.
+  async function createExhibitFromPlan(plan: ManifestPlan, title: string): Promise<void> {
+    const sameLibrary = pinLibrary();
+    await ctx.newExhibit(title);
+    if (!sameLibrary()) return; // what the open library has at this address is not this exhibit
+    const slug = ctx.currentSlug(), details = detailsOf(plan);
+    if (Object.keys(details).length > 0) ctx.lib.patchExhibit(slug, details);
+    await importManifestObjects(plan, slug);
+  }
   // IIIF manifest URL → NEW exhibit (contributor-broadening ②, Archie-bc01): one paste bootstraps from any
   // institutional IIIF collection. Objects reference the REMOTE images (service base preferred), so
   // nothing is downloaded: the manifest's dims ride along and no OPFS bytes are written.
   // `title` (Archie-46bf) is the dialog's optional override of the manifest's own label — used only
   // when non-blank, so a caller that never offers the title field (or leaves it untouched) sees the
   // exact same derived-name behavior as before.
-  // The plan→exhibit TAIL shared by the single-manifest flow and the collection batch (Archie-656a): mint
-  // the exhibit, optionally stamp a provenance description onto its `summary`, then append the plan's
-  // objects. Returns the created slug (the collection batch records it for undo). Both opts are passed only
-  // by the collection path — newExhibitFromManifest omits them, so its behavior is byte-identical to the
-  // old inline `newExhibit + importManifestObjects` pair. patchExhibit's write coalesces into the append's
-  // persist below (a valid plan always has ≥1 object, so the summary is always flushed durably).
-  // `onCreated` fires the INSTANT the exhibit is minted (before the append that can throw), so the batch
-  // can sweep a half-minted exhibit for undo even when a later storage write rejects — see the drain catch.
-  // `navigate` (Archie-cbf6): the single-manifest flow lands the user IN the new exhibit (newExhibit →
-  // openExhibit); the collection batch passes `false` so it does NOT open each of N exhibits (opening 520
-  // editors would thrash session/thumb loading AND unmount the dialog hosting the import's progress/summary,
-  // which only renders at the Library view). newExhibitInLibrary creates + returns the slug without nav.
-  async function createExhibitFromPlan(plan: ManifestPlan, title: string, opts: { summary?: string; onCreated?: (slug: string) => void; navigate?: boolean } = {}): Promise<string> {
-    const sameLibrary = pinLibrary();
-    let slug: string;
-    if (opts.navigate ?? true) {
-      await ctx.newExhibit(title);
-      slug = ctx.currentSlug();
-    } else {
-      slug = await ctx.newExhibitInLibrary(title);
-    }
-    opts.onCreated?.(slug);
-    if (!sameLibrary()) return slug; // what the open library has at this address is not this exhibit
-    // Stamp the manifest's own descriptive data onto the minted exhibit (Archie-c6bf): summary /
-    // rights / credit land on the NATIVE fields, the mapped `metadata` pairs on the entries. The
-    // collection batch's provenance description (opts.summary) WINS over the manifest's own summary —
-    // it's the caller's deliberate stamp (PLAN §6). Per-object entries ride importManifestObjects's
-    // `{ ...o }` spread. Safe on a FRESH exhibit only — addManifestToExhibit deliberately does NOT
-    // stamp these (importing into an existing exhibit must not overwrite its authored fields).
-    const summary = opts.summary ?? plan.summary;
-    const stamp = {
-      ...(summary !== undefined ? { summary } : {}),
-      ...(plan.rights !== undefined ? { rights: plan.rights } : {}),
-      ...(plan.requiredStatement !== undefined ? { requiredStatement: plan.requiredStatement } : {}),
-      ...(plan.metadata && plan.metadata.length ? { metadata: plan.metadata } : {}),
-    };
-    if (Object.keys(stamp).length > 0) ctx.lib.patchExhibit(slug, stamp);
-    await importManifestObjects(plan, slug);
-    return slug;
-  }
   // Say what the finished single-manifest import did not bring, in the note the CSV and file imports use.
   function reportLeftOut({ objects, leftOut }: ManifestPlan) {
     if (leftOut) ctx.setImportNote(`Added ${objects.length} media item${objects.length === 1 ? "" : "s"}. ${leftOutNote(leftOut)}`, "problem");
@@ -1134,7 +1113,7 @@ export function createIngestFlows(ctx: IngestContext) {
     let nextCommit = 0; // lowest slot not yet committed/skipped — the reorder buffer's read cursor
     let cancelled = false;
     // A commit (storage-side) failure message, once one occurs. FATAL by design: a commit throw means the
-    // OPFS write path is broken (appendObject/persist rejected), which won't heal within this batch — so we
+    // OPFS write path is broken (the save of the exhibit failed), which won't heal within this batch — so we
     // stop launching and stop committing rather than grind through hundreds more doomed writes. Distinct
     // from `cancelled` (user abort) and from per-manifest `skipped` (manifest-side): the dialog shows a
     // storage-problem message, but STILL gets `createdSlugs` (the undo record for what did commit).
@@ -1157,22 +1136,16 @@ export function createIngestFlows(ctx: IngestContext) {
           const ref = selected[i]!;
           const { plan, reason } = slots[i]!;
           if (plan) {
-            let mintedSlug: string | null = null; // set by onCreated the instant newExhibit succeeds
             try {
-              const slug = await createExhibitFromPlan(plan, plan.title, { summary: "From: " + ref.trail.join(" › "), onCreated: (s) => { mintedSlug = s; }, navigate: false });
-              createdSlugs.push(slug);
+              // The trail of the collection wins over the manifest's own summary (PLAN §6).
+              createdSlugs.push(await ctx.newExhibitInLibrary(plan.title, {
+                ...detailsOf(plan), summary: "From: " + ref.trail.join(" › "), objects: plan.objects.map((o) => ({ id: mintObjectId(), ...o })),
+              }));
               if (plan.leftOut) incomplete.push({ title: plan.title, leftOut: plan.leftOut });
             } catch (e) {
-              // The commit threw — a STORAGE-side failure, not a manifest-side one. ctx.newExhibit may have
-              // ALREADY minted the exhibit before the append rejected, so this slot must NEVER be retried:
-              // advance past it and mark the batch fatal so no further slot commits. The function still
-              // RETURNS its summary — a poisoned store never makes this reject.
-              // ORPHAN SWEEP: if the exhibit WAS minted (mintedSlug set), record its slug in createdSlugs so
-              // the undo batch removes the half-imported exhibit; if newExhibit itself threw, mintedSlug is
-              // null → nothing to sweep. createdSlugs and skipped OVERLAP by design for a fatal slot —
-              // createdSlugs = "slugs undo should remove", skipped = "manifests that didn't fully import";
-              // a slot that minted an exhibit then failed its append is BOTH.
-              if (mintedSlug) createdSlugs.push(mintedSlug);
+              // A STORAGE-side failure, not a manifest-side one. The exhibit was not created, so there is nothing
+              // of it to undo. This slot must NEVER be retried: advance past it and mark the batch fatal. The
+              // function still RETURNS its summary — a poisoned store never makes this reject.
               fatal = e instanceof Error ? e.message : String(e);
               skipped.push({ id: ref.id, ...(ref.label !== undefined ? { label: ref.label } : {}), reason: "Couldn't save this exhibit to this device — import stopped." });
               nextCommit++; // step past the poisoned slot BEFORE bailing so no re-entrant drain retries it
