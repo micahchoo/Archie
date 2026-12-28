@@ -15,15 +15,21 @@ interface DownscaleMsg { kind: "downscale"; id: number; file: Blob; maxDim: numb
 /** A thumbnail tolerates more compression than the master. Same value in bake.ts. */
 const THUMB_QUALITY = 0.8;
 
-/** Shared encode tail: draw `source` into a target-sized OffscreenCanvas and encode. Returns the canvas
- *  too, so a thumbnail can be drawn from the master's pixels. */
-async function encode(source: ImageBitmap | OffscreenCanvas, width: number, height: number, mime: string, quality: number) {
+/** Shared encode tail: draw `source` into a target-sized OffscreenCanvas and encode. With `thumbDim`, also
+ *  make the thumbnail, from the master's own pixels. The canvas is emptied at the end, because its pixels
+ *  (about 17 MB) otherwise stay until garbage collection, and a publish makes hundreds before that. */
+async function encode(source: ImageBitmap | OffscreenCanvas, width: number, height: number, mime: string, quality: number, thumbDim?: number): Promise<{ blob: Blob; thumb: Blob | null | undefined }> {
   const canvas = new OffscreenCanvas(width, height);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("bake-worker: 2D canvas context unavailable");
-  ctx.drawImage(source, 0, 0, width, height);
-  const lossy = mime === "image/jpeg" || mime === "image/webp";
-  return { blob: await canvas.convertToBlob(lossy ? { type: mime, quality } : { type: mime }), canvas };
+  try {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("bake-worker: 2D canvas context unavailable");
+    ctx.drawImage(source, 0, 0, width, height);
+    const lossy = mime === "image/jpeg" || mime === "image/webp";
+    const blob = await canvas.convertToBlob(lossy ? { type: mime, quality } : { type: mime });
+    return { blob, thumb: await thumbFrom(canvas, thumbDim, mime) };
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
 }
 
 /** bake.ts's `thumbFrom`: `source` holds the master's pixels; null = already small; undefined = not asked
@@ -40,6 +46,9 @@ async function thumbFrom(source: ImageBitmap | OffscreenCanvas, dim: number | un
   }
 }
 
+// Nothing can say which job this was, so report it the one way that ends them all: as a worker error.
+self.onmessageerror = () => { throw new Error("a bake request could not be read"); };
+
 self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) => {
   const msg = e.data;
   const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
@@ -49,8 +58,7 @@ self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) =>
       const bmp = await createImageBitmap(msg.file, { imageOrientation: "from-image" });
       try {
         const t = msg.maxDim > 0 ? fitWithin(bmp.width, bmp.height, msg.maxDim) : { width: bmp.width, height: bmp.height };
-        const { blob, canvas } = await encode(bmp, t.width, t.height, msg.mime, msg.quality);
-        const thumb = await thumbFrom(canvas, msg.thumbDim, msg.mime);
+        const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, msg.quality, msg.thumbDim);
         post({ kind: "done", id: msg.id, blob, thumb, width: t.width, height: t.height });
       } finally { bmp.close(); }
       return;
@@ -74,8 +82,7 @@ self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) =>
         return;
       }
       const t = fitWithin(bmp.width, bmp.height, msg.maxDim);
-      const { blob, canvas } = await encode(bmp, t.width, t.height, msg.mime, 0.92);
-      const thumb = await thumbFrom(canvas, msg.thumbDim, msg.mime);
+      const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, 0.92, msg.thumbDim);
       post({ kind: "done", id: msg.id, blob, thumb, width: t.width, height: t.height });
     } finally { bmp.close(); }
   } catch (err) {
