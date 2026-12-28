@@ -1060,6 +1060,68 @@ describe("imageDims — takes the size as soon as the browser knows it", () => {
   });
 });
 
+describe("imageDims — a server that takes the question and never answers", () => {
+  const origImage = (globalThis as { Image?: unknown }).Image;
+  let srcs: string[];
+  /** Knows its size `after` this many ms; a silent one never does. `onload` never comes. */
+  const pictures = (after: (src: string) => number | null) => {
+    (globalThis as { Image?: unknown }).Image = class {
+      naturalWidth = 0;
+      naturalHeight = 0;
+      set src(v: string) {
+        srcs.push(v);
+        const ms = v ? after(v) : null;
+        if (ms !== null) setTimeout(() => { this.naturalWidth = 4000; this.naturalHeight = 3000; }, ms);
+      }
+    };
+  };
+  beforeEach(() => { srcs = []; vi.useFakeTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    (globalThis as { Image?: unknown }).Image = origImage;
+  });
+  const probe = () => {
+    let dims: { w: number; h: number } | null | undefined;
+    void createIngestFlows(makeCtx().ctx).imageDims("https://host/pic.jpg", true).then((d) => { dims = d; });
+    return () => dims;
+  };
+
+  it("gives up after 20 seconds, stops the download, and leaves no timer", async () => {
+    pictures(() => null);
+    const dims = probe();
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(dims()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(dims()).toBeNull();
+    expect(srcs).toEqual(["https://host/pic.jpg", ""]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps the size of a slow picture that answers just before that", async () => {
+    pictures(() => 19_900);
+    const dims = probe();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(dims()).toEqual({ w: 4000, h: 3000 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not hold a list of links: all are added in order, and the message counts those without a size", async () => {
+    pictures((src) => (src.includes("silent") ? null : 10));
+    const { ctx, exhibits, switchTo, notes } = makeCtx();
+    exhibits.push({ id: "ex-a", slug: "a", title: "A", objects: [] } as unknown as ExhibitMeta);
+    switchTo("a");
+    const flows = createIngestFlows(ctx);
+    void flows.addUrlObjects(["one", "silent", "three"].map((label) => ({ source: `https://host/${label}.jpg`, label })));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(exhibits[0]!.objects.map((o) => [o.label, o.width])).toEqual([["one", 4000], ["silent", undefined], ["three", 4000]]);
+    expect(notes.at(-1)).toBe("Added 3 linked images to “A” — they stay on their server; Archie keeps the links. The size of 1 image could not be read.");
+
+    void flows.addUrlObjects([{ source: "https://host/four.jpg", label: "four" }]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(notes.at(-1)).toBe("Added 1 linked image to “A” — they stay on their server; Archie keeps the links.");
+  });
+});
+
 // ── The view is steered ONCE per import, not once per chunk (Archie-4855) ────────────────────────
 // The bug: `beginBatch`'s chunk flush called setCurrentObjectId every IMPORT_PERSIST_CHUNK (25) files.
 // Each move fires App.svelte's rail effect — `scrollIntoView({ behavior: "smooth" })` — plus a
@@ -1342,4 +1404,42 @@ describe("addUrlObjects — size probes overlap inside each persist window", () 
     expect(sizes).toEqual([25, 5]);
     expect(saved().map((o) => o.label)).toEqual(linksOf(30).map((l) => l.label));
   });
+
+  // What can happen to the exhibit while a server is slow to answer.
+  const meanwhile = {
+    "the exhibit is deleted": (exhibits: ExhibitMeta[]) => { exhibits.splice(0, 1); },
+    "another library is opened, with an exhibit at the same address": (exhibits: ExhibitMeta[]) => {
+      exhibits.splice(0, 1, { id: "ex-own", slug: "a", title: "Own A", objects: [] } as unknown as ExhibitMeta);
+      openedLibrary("lib-other");
+    },
+  };
+  for (const [what, happens] of Object.entries(meanwhile)) {
+    describe(`when ${what}`, () => {
+      beforeEach(() => openedLibrary("lib-first"));
+      afterEach(() => forgetLibraryForTests());
+
+      it("one link is not added, and nothing says that it was", async () => {
+        const { exhibits, flows, notes } = start({ itemOpen: () => true });
+        const run = flows.addObject("https://host/scans/1.jpg", "leaf");
+        await idle();
+        happens(exhibits);
+        await drain();
+        await run;
+        expect(exhibits.flatMap((e) => e.objects)).toEqual([]);
+        expect(notes.join()).not.toContain("Added");
+      });
+
+      it("a list of links stops, and nothing says that they were added", async () => {
+        const { exhibits, flows, notes } = start();
+        const run = flows.addUrlObjects(linksOf(60));
+        await idle();
+        happens(exhibits);
+        await drain();
+        await run;
+        expect(exhibits.flatMap((e) => e.objects)).toEqual([]);
+        expect(probed).toHaveLength(25); // the group that it had begun, and none after it
+        expect(notes.join()).not.toContain("Added");
+      });
+    });
+  }
 });

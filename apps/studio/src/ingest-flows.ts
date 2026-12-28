@@ -60,6 +60,8 @@ const PHOTOS_AT_ONCE = 2;
 const DECODE_AHEAD_MAX_EDGE = 9000;
 /** Above the usual 0.92: a publish at full quality cuts a photo over 4096 px into tiles, which encodes it once more. */
 const TURNED_QUALITY = 0.95;
+/** How long an image server may take until the size is known. A stop costs the item its size for good, so it is long. */
+const IMAGE_SIZE_TIMEOUT_MS = 20_000;
 const THUMB_DIM = 640; // grid/overview thumbnail longest-edge px — covers retina plates, tiny vs the master
 
 // A remote IIIF manifest is JSON, not media — even a huge institutional collection's manifest runs a
@@ -316,6 +318,7 @@ export function createIngestFlows(ctx: IngestContext) {
         const size = () => ({ w: img.naturalWidth, h: img.naturalHeight });
         const settle = (dims: { w: number; h: number } | null) => {
           clearInterval(watch);
+          clearTimeout(limit);
           img.onload = img.onerror = null;
           resolve(dims);
         };
@@ -325,6 +328,12 @@ export function createIngestFlows(ctx: IngestContext) {
           settle(size());
           if (!shownNext) img.src = ""; // stops the download
         }, 25);
+        // A server can take the question and never answer. The item is then added without its size, as for an
+        // image that does not load. Waiting on would add nothing, and hold back the links after it.
+        const limit = setTimeout(() => {
+          settle(null);
+          img.src = "";
+        }, IMAGE_SIZE_TIMEOUT_MS);
         img.onload = () => settle(size());
         img.onerror = () => settle(null);
         img.src = probeSrc;
@@ -457,7 +466,9 @@ export function createIngestFlows(ctx: IngestContext) {
     if (!ex) return;
     const id = mintObjectId(); // library-global ULID — unique regardless of live meta, so no cross-flow collision (Archie-9ea8)
     const mt = mediaTypeFromSource(src); // .mp3/.mp4/… → sound/video; else image (OSD)
+    const stays = pinExhibit(ex.slug);
     const dims = mt === "image" ? await imageDims(src, true) : null; // dimension-probe only makes sense for images
+    if (!stays()) return;
     const name = label.trim() || "Untitled object";
     await appendObject({ id, source: src, label: name, ...(dims ? { width: dims.w, height: dims.h } : {}), ...(mt !== "image" ? { mediaType: mt } : {}) }, undefined, ex.slug);
     if (ctx.itemOpen()) ctx.setImportNote(`Added “${name}” to “${ex.title}”.`); // it is not on screen, so say so
@@ -480,7 +491,7 @@ export function createIngestFlows(ctx: IngestContext) {
     ctx.setImportNote("");
     const targetSlug = opened.slug;
     const batch = beginBatch(targetSlug);
-    let added = 0;
+    let added = 0, sizeless = 0;
     const sameLibrary = pinLibrary();
     const run = importRuns.begin();
     try {
@@ -497,7 +508,9 @@ export function createIngestFlows(ctx: IngestContext) {
           const mt = mediaTypeFromSource(src);
           return { src, label, mt, dims: mt === "image" ? await imageDims(src, at === 0) : null }; // best-effort, same as addObject
         });
+        if (!batch.stays()) break;
         for (const { src, label, mt, dims } of probed) {
+          if (mt === "image" && !dims) sizeless++;
           batch.add({
             id: mintObjectId(),
             source: src,
@@ -514,8 +527,10 @@ export function createIngestFlows(ctx: IngestContext) {
       run.end();
     }
     if (!sameLibrary()) { ctx.setImportNote(LIBRARY_REPLACED, "problem"); return; }
-    const where = exhibitBySlug(targetSlug)?.title ?? "this exhibit";
-    if (added > 0) ctx.setImportNote(`Added ${added} linked image${added === 1 ? "" : "s"} to “${where}” — they stay on their server; Archie keeps the links.`);
+    const where = exhibitBySlug(targetSlug)?.title;
+    if (where === undefined || added === 0) return; // the exhibit was deleted, and the links with it
+    const unread = sizeless > 0 ? ` The size of ${sizeless} image${sizeless === 1 ? "" : "s"} could not be read.` : "";
+    ctx.setImportNote(`Added ${added} linked image${added === 1 ? "" : "s"} to “${where}” — they stay on their server; Archie keeps the links.${unread}`);
   }
   // Add-map modal (Phase 3 / Q3 — invented UX, human-gated): a Map is an Object whose source is its tile
   // template and which carries the tileSource descriptor (medium = Map). The modal supplies template + bounds.
