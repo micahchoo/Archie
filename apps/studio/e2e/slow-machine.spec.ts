@@ -50,19 +50,26 @@ test("the details drawer asks for both of its parts at once", async ({ page }) =
 });
 
 test("a recording can be played as soon as Play says so", async ({ page }) => {
-  await page.addInitScript(() => {
-    const decode = BaseAudioContext.prototype.decodeAudioData;
-    const held = new Promise<void>((resolve) => { (window as any).release = resolve; });
-    BaseAudioContext.prototype.decodeAudioData = async function (...args) { await held; return decode.apply(this, args); };
-  });
   const folder = outputFolder("slow-audio");
   writeFileSync(`${folder}/clip.wav`, makeWav(32_000));
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, folder);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await page.getByRole("button", { name: /^1 clip$/ }).click();
+  const item = page.getByRole("button", { name: /^1 clip$/ });
+  await expect(item).toBeVisible();
+  // The recording itself is held, not its waveform: Play does not wait for that (waveform-late.spec.ts). And only
+  // now, because the import reads the length of the file in the same way.
+  await page.evaluate(() => {
+    const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src")!;
+    const held = new Promise<void>((resolve) => { (window as any).release = resolve; });
+    Object.defineProperty(HTMLMediaElement.prototype, "src", {
+      ...src, set(this: HTMLMediaElement, url: string) { (window as any).asked = true; void held.then(() => src.set!.call(this, url)); },
+    });
+  });
+  await item.click();
   const play = page.getByRole("button", { name: "Play" });
+  await page.waitForFunction(() => (window as any).asked);
   await expect(play).toBeDisabled();
   await release(page);
   await play.click();
