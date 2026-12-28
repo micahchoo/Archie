@@ -93,15 +93,12 @@
     heading  LARAZ           a short line that a person looks at: a name or a heading, at 18 px or more, and a page's tab
     ui       Source Sans 3   what a person uses or scans: controls, labels, counts, tables, help
     reading  Source Serif 4  what an author wrote to be read: notes, narrative, descriptions
-    LARAZ has one weight, narrow spaces and only the letters of English. "Archie Heading" takes the rest from Source Sans.
-    "Archie Icons" holds line icons on the characters that the app uses as signs; it goes when components have their own. ── */
- --font-ui: "Archie Icons", "Archie UI", system-ui, sans-serif;
- --font-reading: "Archie Icons", "Archie Text", Georgia, serif;
- --font-heading: "Archie Icons", "Archie Heading", system-ui, sans-serif;
+    LARAZ has one weight, narrow spaces and only the letters of English. "Archie Heading" takes the rest from Source Sans. ── */
+ --font-ui: "Archie UI", system-ui, sans-serif;
+ --font-reading: "Archie Text", Georgia, serif;
+ --font-heading: "Archie Heading", system-ui, sans-serif;
  --font-title: "FOP VHS", "Archie Heading", system-ui, sans-serif;
- --font-body: var(--font-ui);
- --font-display: var(--font-heading);
- --font-display-2: var(--font-reading);
+ --font-body: var(--font-ui); /* ViewerShell and App still say this name */
  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
  /* ── Five sizes: 13 for a detail, 14 for controls, 16 for reading, 18 for a lead and small headings, 32 for a title. ── */
@@ -138,12 +135,13 @@
  /* ── A shadow is for what floats over other things: a menu, a drawer, a dialog. ── */
  --shadow-lift-low: 0 1px 2px rgba(23, 38, 27, 0.14);
  --shadow-lift-mid: 0 4px 16px -2px rgba(23, 38, 27, 0.18);
- /* Nothing glows. The names stay until no component has them. */
- --shadow-signal-glow: none;
- --shadow-text-haze: none;
- --shadow-inset-fog: none;
- --ground-gradient: none;
- --signal-sheen: var(--accent);
+
+ /* ── Icons for a rule that draws its own sign (a tick, an arrow), as a mask: the colour is the text's. The rest are in
+    render-svelte's icons.ts. ── */
+ --icon-check: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>');
+ --icon-close: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>');
+ --icon-chevron-down: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>');
+ --icon-chevron-right: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>');
 
  /* ── Marks on a picture ── */
  --annotation-halo-stroke: rgba(255, 255, 255, 0.75);
@@ -158,7 +156,7 @@
 
 body {
  margin: 0;
- font-family: var(--font-body);
+ font-family: var(--font-ui);
  color: var(--ink-canvas-primary);
 }
 
@@ -169,28 +167,3 @@ body {
  font-weight: 400;
  color: var(--ink-canvas-muted);
 }
-
-/* ── Roles that a component does not say itself yet. They set a token on the element, and its own rule uses it. ── */
-/* Title. Below 28 px the same name is a heading. */
-h1 { --font-display: var(--font-title); --font-body: var(--font-heading); }
-.row h1 { --font-display: var(--font-heading); }
-@media (max-width: 600px) { .titles h1 { --font-display: var(--font-heading); } }
-.about-page h1 { --font-body: var(--font-title); }
-/* Heading. LARAZ has one weight, so what stands in for a missing letter must have that weight too. */
-.sections h2 button, .item-name { --font-body: var(--font-heading); }
-.overview .empty { --font-body: var(--font-heading); }
-.canvas-dialog > :is(.head, header) > h2 { font-family: var(--font-heading) !important; }
-h1, .sections h2 button, .item-name, .canvas-dialog > :is(.head, header) > h2, .no-media h2, .section .title textarea,
-.card :is(.title, .c-title) { font-weight: 400 !important; word-spacing: 0.08em; }
-/* The pages of an exhibit and of the library: Archie's own few words, so LARAZ is clear at 16 px too. A count is not. */
-[aria-label="Pages of this exhibit"] a, [aria-label="Library view"] button { --font-ui: var(--font-heading); font-weight: 400 !important; word-spacing: 0.08em; }
-[aria-label="Pages of this exhibit"] a span, [aria-label="Library view"] button span { font-family: var(--font-body); }
-/* Too small for a heading: a label. */
-.x-title, .b-head, .d-title, .cite-card { --font-display: var(--font-ui); }
-/* Reading. A link card in a text is a control, not a part of the text. */
-.prose, .prose-body, .note-body, .passage, :is(.about-page, .overview) .summary, .note-row, .note-opt, .wadm > textarea, li .text { --font-body: var(--font-reading); }
-.cite-card { --font-body: var(--font-ui); }
-
-/* TRIAL ONLY. Components still space and capitalise their labels, each in its own rule. This stands in for the removal
-   of those rules, and goes with them. */
-*, *::before, *::after { letter-spacing: 0 !important; text-transform: none !important; }

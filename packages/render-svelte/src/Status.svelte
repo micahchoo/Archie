@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import * as icon from "./icons.js";
   // The one way to say that something is on its way, or that it failed. A block fills the place of what is
   // missing; a strip is one row above what is still there. A failure says what to do and has the button for it.
   let { text, error = false, strip = false, action }: {
@@ -10,7 +12,7 @@
 </script>
 
 <div class="status" class:error class:strip role={error ? "alert" : "status"}>
-  <span class="sign" aria-hidden="true">{error ? "⚠" : ""}</span>
+  <span class="sign" aria-hidden="true">{#if error}<Icon of={icon.alert} />{/if}</span>
   <p>{text}</p>
   {#if action}<button type="button" class="soft-btn" onclick={action.run}>{action.label}</button>{/if}
 </div>
@@ -20,7 +22,7 @@
     display: flex; align-items: center; justify-content: center; gap: var(--space-3);
     height: 100%; padding: var(--space-6);
     background: var(--surface-canvas); color: var(--ink-canvas-primary);
-    font-family: var(--font-body), sans-serif; font-size: var(--text-lede); line-height: 1.5;
+    font-family: var(--font-ui); font-size: var(--text-lede); line-height: 1.5;
   }
   .status.error:not(.strip) { flex-direction: column; text-align: center; }
   p { margin: 0; max-width: 34rem; overflow-wrap: anywhere; text-wrap: pretty; }

@@ -14,5 +14,5 @@
 
 <style>
   .note-mark { flex: none; width: 28px; height: 29px; }
-  text { fill: #1a1a1a; font-family: system-ui, sans-serif; font-weight: 700; }
+  text { fill: #1a1a1a; font-family: var(--font-ui); font-weight: 700; }
 </style>
