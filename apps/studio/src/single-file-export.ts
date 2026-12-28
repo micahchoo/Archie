@@ -8,7 +8,7 @@
 //
 // The bundle is the IIFE build (packages/archie-viewer/dist-single), NOT the shipped ESM one, for the
 // same reason at the script level: browsers refuse ES **module** scripts from file://.
-import { escapeHtml, readerFontFace, toBase64 } from "@render/core";
+import { escapeHtml, toBase64 } from "@render/core";
 
 /**
  * Neutralize `</script` inside inlined JS.
@@ -25,8 +25,8 @@ function inlineSafe(js: string): string {
 export interface SingleFileExportInput {
   /** The IIFE viewer bundle's source text (packages/archie-viewer/dist-single). */
   bundle: string;
-  /** The reader's font, as woff2. */
-  font: Uint8Array;
+  /** The reader's `@font-face` rules, with the fonts inside them. */
+  fonts: string;
   /** The library as `.archie.zip` bytes — the portable format the element's openFile already reads. */
   libraryBytes: Uint8Array;
   /** Document title. The library's own title; falls back to a neutral one. */
@@ -53,7 +53,7 @@ function libraryParts(bytes: Uint8Array): string {
  * by then the first one can tell. Base64 contains no `<`, so the library needs no escaping: only the bundle and the
  * title do.
  */
-export function buildSingleFileHtml({ bundle, font, libraryBytes, title }: SingleFileExportInput): string {
+export function buildSingleFileHtml({ bundle, fonts, libraryBytes, title }: SingleFileExportInput): string {
   const docTitle = escapeHtml(title?.trim() || "Archie library");
   return `<!doctype html>
 <html lang="en">
@@ -61,11 +61,11 @@ export function buildSingleFileHtml({ bundle, font, libraryBytes, title }: Singl
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${docTitle}</title>
 <style>
-  ${readerFontFace(`data:font/woff2;base64,${toBase64(font)}`)}
-  html, body { margin: 0; height: 100%; background: #f6efe9; }
+  ${fonts}
+  html, body { margin: 0; height: 100%; background: #fbfaf6; }
   archie-viewer { display: block; height: 100vh; height: 100dvh; }
-  .opening { position: fixed; inset: 40% 1rem auto; margin: 0; text-align: center; font: 16px/1.5 system-ui, sans-serif; color: #1a3c23; }
-  .boot-error { font: 16px/1.5 system-ui, sans-serif; color: #8a2f22; padding: 2rem; }
+  .opening { position: fixed; inset: 40% 1rem auto; margin: 0; text-align: center; font: 16px/1.5 system-ui, sans-serif; color: #17261b; }
+  .boot-error { font: 16px/1.5 system-ui, sans-serif; color: #ae3f2c; padding: 2rem; }
 </style>
 <body>
 <script>

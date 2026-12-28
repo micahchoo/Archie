@@ -98,7 +98,6 @@
  --font-reading: "Archie Text", Georgia, serif;
  --font-heading: "Archie Heading", system-ui, sans-serif;
  --font-title: "FOP VHS", "Archie Heading", system-ui, sans-serif;
- --font-body: var(--font-ui); /* ViewerShell and App still say this name */
  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
  /* ── Five sizes: 13 for a detail, 14 for controls, 16 for reading, 18 for a lead and small headings, 32 for a title. ── */

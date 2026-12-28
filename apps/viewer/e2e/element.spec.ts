@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { decodeContentState, encodeContentState } from "@render/core";
 import { buildSingleFileHtml } from "../../studio/src/single-file-export.js";
 import { canvasInk } from "./offline.js";
-import { FONT, go, hold, ONE_FILE, openContracts, openPage, PUBLISHED, publishedZip } from "./element.js";
+import { go, hold, inlineFonts, ONE_FILE, openContracts, openPage, PUBLISHED, publishedZip } from "./element.js";
 
 const viewer = (page: Page) => page.locator("archie-viewer");
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
@@ -292,7 +292,7 @@ test.describe("the page and the element leave each other alone", () => {
   const HOSTILE = `<style>
     html { font-size: 62.5%; } * { font-family: "Comic Sans MS", cursive; color: red; }
     body { background: #111; color: #cde; font: italic 30px/3 serif; letter-spacing: .3em; word-spacing: 1em; text-align: right; text-transform: uppercase; text-indent: 3em; direction: rtl; white-space: pre; cursor: wait; visibility: visible; }
-    :root { --accent: red; --space-4: 90px; --surface-paper: #000; --font-body: cursive; --text-lede: 60px; }
+    :root { --accent: red; --space-4: 90px; --surface-paper: #000; --font-ui: cursive; --text-lede: 60px; }
     button, a, input, p, h1, ul, li, div, .card, .shell, .reader, .open-note { all: unset !important; display: none !important; }
     .wrap, .fill { background: red !important; }
   </style>`;
@@ -427,13 +427,14 @@ test.describe("where a page or a browser is strict", () => {
     try {
       const libraryBytes = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
       // What Studio exports, with this element in it.
-      await writeFile(join(dir, "export.html"), buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), font: await readFile(FONT), libraryBytes }));
+      await writeFile(join(dir, "export.html"), buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), fonts: await inlineFonts(), libraryBytes }));
       const errors: string[] = [], remote: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("request", (r) => { if (/^(http|file)/.test(r.url())) remote.push(r.url()); });
       await page.goto(pathToFileURL(join(dir, "export.html")).href);
       await viewer(page).locator("a.card", { hasText: "Archie, Annotated" }).click();
       await expect.poll(() => canvasInk(page)).toBeGreaterThan(50);
+      expect(await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replaceAll('"', "")))).toEqual(expect.arrayContaining(["Archie UI", "Archie Heading", "Archie Text"]));
       expect(errors).toEqual([]);
       expect(remote).toEqual([pathToFileURL(join(dir, "export.html")).href]);
       await expect(page.getByText("Opening the library…")).toHaveCount(0);
@@ -446,7 +447,7 @@ test.describe("where a page or a browser is strict", () => {
     const dir = await mkdtemp(join(tmpdir(), "archie-element-"));
     try {
       const libraryBytes = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
-      const of = async (bytes: Uint8Array) => buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), font: await readFile(FONT), libraryBytes: bytes });
+      const of = async (bytes: Uint8Array) => buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), fonts: await inlineFonts(), libraryBytes: bytes });
       const open = async (html: string) => {
         await writeFile(join(dir, "export.html"), html);
         await page.goto(pathToFileURL(join(dir, "export.html")).href);

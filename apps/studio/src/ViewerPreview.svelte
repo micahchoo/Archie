@@ -71,6 +71,8 @@
         el.tabIndex = 0;
         el.setAttribute("role", "region");
         el.setAttribute("aria-label", "Preview of the reader");
+        // A site cannot carry the title face (reader-fonts.ts of render-core), so its preview does not show it.
+        el.style.setProperty("--font-title", "var(--font-heading)");
         el.style.display = "block";
         el.style.height = "100%";
         el.style.minHeight = "0"; // on a phone on its side this box is lower than the reader's own least height

@@ -44,7 +44,7 @@ The hash applies to the entry file, not its imported chunks or library data.
 Each build has its own hash. This is the hash of `dist/archie-viewer.js` in the current source:
 
 ```html
-integrity="sha384-CgDCun7K9/68r820x7Yy/VWGsBrH03nIyUupbuBOIVt+APga6LpnyBqdZYXHaySO"
+integrity="sha384-WliAUBOpBTgGaaYR9wha69y/EvzIczDYHAJktLELq+5f7+p4rNVaG54i2OSIH5l5"
 ```
 
 For a self-hosted build, deploy all files from `packages/archie-viewer/dist/` together.
@@ -127,11 +127,13 @@ The viewer has its own light ground, colours and text style on every page, also 
 To change the ground behind the gallery and the items, set `background` on the element. Its ink stays dark.
 Its text follows the size that the visitor chose in the browser. The `font-size` of your page does not change it.
 The viewer uses the fonts of the visitor's system, and asks no other site for one.
-For Archie's own text font, put [LARAZ-Regular.woff2](../apps/studio/public/fonts/LARAZ-Regular.woff2) on your site and declare it in your page:
+For Archie's own fonts, put the files of [apps/studio/public/fonts](../apps/studio/public/fonts) whose names begin with `source-`, `LARAZ-Regular`, `OFL` and `LICENSE` on your site, with `fonts.css` beside them, and link that file:
 
-```css
-@font-face { font-family: LARAZ; src: url("/fonts/LARAZ-Regular.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+```html
+<link rel="stylesheet" href="/fonts/fonts.css">
 ```
+
+A browser then loads only the parts whose letters a page shows. Do not copy `FOPVHS.woff2`, the font of large titles: its licence forbids giving it on. Delete its line from `fonts.css`, and those titles are in LARAZ.
 
 ## Offline
 

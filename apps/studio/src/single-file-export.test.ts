@@ -9,15 +9,15 @@ import { toBase64 } from "@render/core";
 import { buildSingleFileHtml } from "./single-file-export.js";
 
 const bundle = 'console.log("viewer bundle");';
-const font = new Uint8Array([0x77, 0x4f, 0x46, 0x32]); // "wOF2"
+const fonts = '@font-face{font-family:"A";src:url(data:font/woff2;base64,d09GMg==)}';
 const libraryBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]); // "PK\x03\x04" + filler
 
 describe("buildSingleFileHtml", () => {
   it("inlines the bundle and the library — nothing is fetched at run time", () => {
-    const html = buildSingleFileHtml({ font, bundle, libraryBytes, title: "Field Notes" });
+    const html = buildSingleFileHtml({ fonts, bundle, libraryBytes, title: "Field Notes" });
     expect(html).toContain('console.log("viewer bundle")');
     expect(html).toContain(toBase64(libraryBytes));
-    expect(html).toContain(`url(data:font/woff2;base64,${toBase64(font)})`);
+    expect(html).toContain(fonts);
     // No relative fetch/XHR/src of a sibling file: every one of these is refused from file://.
     expect(html).not.toMatch(/fetch\(["']\.\//);
     expect(html).not.toMatch(/<script[^>]+src=/i);
@@ -25,7 +25,7 @@ describe("buildSingleFileHtml", () => {
   });
 
   it("round-trips the library bytes through the base64 payload", () => {
-    const html = buildSingleFileHtml({ font, bundle, libraryBytes });
+    const html = buildSingleFileHtml({ fonts, bundle, libraryBytes });
     const payload = /type="application\/vnd\.archie\.library\+base64">([^<]*)</.exec(html)?.[1] ?? "";
     const bin = atob(payload.trim());
     expect(Uint8Array.from(bin, (c) => c.charCodeAt(0))).toEqual(libraryBytes);
@@ -33,7 +33,7 @@ describe("buildSingleFileHtml", () => {
 
   it("holds a large library in parts that together are its bytes", () => {
     const large = new Uint8Array(3 * 1024 * 1024 + 1).map((_, i) => i % 251);
-    const html = buildSingleFileHtml({ font, bundle, libraryBytes: large });
+    const html = buildSingleFileHtml({ fonts, bundle, libraryBytes: large });
     const parts = [...html.matchAll(/type="application\/vnd\.archie\.library\+base64">([^<]*)</g)].map((m) => Buffer.from(m[1]!, "base64"));
     expect(parts.map((part) => part.length)).toEqual([3 * 1024 * 1024, 1]);
     expect(Buffer.concat(parts).equals(large)).toBe(true);
@@ -42,27 +42,27 @@ describe("buildSingleFileHtml", () => {
   it("neutralizes </script> inside the bundle so the document cannot truncate", () => {
     // The HTML tokenizer ends a <script> at the first `</script` in raw text — it does not parse JS
     // string literals. Minified code carrying that sequence would cut the document mid-bundle.
-    const html = buildSingleFileHtml({ font, bundle: 'var s = "</script>";', libraryBytes });
+    const html = buildSingleFileHtml({ fonts, bundle: 'var s = "</script>";', libraryBytes });
     expect(html).toContain(String.raw`var s = "<\/script>";`);
     // Exactly four closing script tags: the first words, payload, bundle, boot — none smuggled in by the bundle text.
     expect(html.match(/<\/script>/g)).toHaveLength(4);
   });
 
   it("escapes the title rather than injecting it", () => {
-    const html = buildSingleFileHtml({ font, bundle, libraryBytes, title: '<img src=x onerror="alert(1)">' });
+    const html = buildSingleFileHtml({ fonts, bundle, libraryBytes, title: '<img src=x onerror="alert(1)">' });
     expect(html).not.toContain("<img src=x");
     expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
   });
 
   it("falls back to a neutral title rather than an empty <title>", () => {
-    expect(buildSingleFileHtml({ font, bundle, libraryBytes, title: "   " })).toContain("<title>Archie library</title>");
-    expect(buildSingleFileHtml({ font, bundle, libraryBytes })).toContain("<title>Archie library</title>");
+    expect(buildSingleFileHtml({ fonts, bundle, libraryBytes, title: "   " })).toContain("<title>Archie library</title>");
+    expect(buildSingleFileHtml({ fonts, bundle, libraryBytes })).toContain("<title>Archie library</title>");
   });
 
   it("surfaces a boot failure instead of leaving the reader looking merely empty", () => {
     // Without this the element sits on its drop zone, which reads as "empty library" rather than
     // "this file is broken" — the same absent-vs-failed distinction render-core-data-integrity draws.
-    expect(buildSingleFileHtml({ font, bundle, libraryBytes })).toContain("This archive couldn't be opened");
+    expect(buildSingleFileHtml({ fonts, bundle, libraryBytes })).toContain("This archive couldn't be opened");
   });
 });
 
@@ -70,7 +70,7 @@ describe("buildSingleFileHtml", () => {
 describe("the deposit copy's size — the basis of the cap", () => {
   it("the document grows ~1.35x the library — the number the cap is set against", () => {
     // 4 bytes → 8 base64 chars is the format's floor; at scale the ratio is 4/3 plus the wrapper.
-    const html = buildSingleFileHtml({ font, bundle: "", libraryBytes: new Uint8Array(3000) });
+    const html = buildSingleFileHtml({ fonts, bundle: "", libraryBytes: new Uint8Array(3000) });
     const payload = /base64">([^<]*)</.exec(html)?.[1] ?? "";
     expect(payload.length).toBe(4000); // 3000 bytes → 4000 chars, exactly 4/3
   });
