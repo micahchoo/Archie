@@ -81,7 +81,7 @@ describe("ZipFilesystem — seam + zip serialization round-trip", () => {
 });
 
 // Strategy item 5.1 — cap decompression in fromZip (the file-drop path). Before this guard, the
-// local drop flow (apps/studio/src/ingest-flows.ts, apps/viewer/src/published.ts → fromZip) fed
+// local drop flow (apps/studio/src/ingest-flows.ts, packages/reader/src/published.ts → fromZip) fed
 // attacker-controlled bytes straight into unzipSync with NO ceiling — a zip bomb (a few KB that
 // declares GBs uncompressed) would OOM the tab. (The ?src= fetch path already had a 256MB cap; this
 // closes the matching High on the drop path.) The guard reads the central-directory metadata via

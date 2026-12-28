@@ -35,7 +35,7 @@ function isPrecompressed(path: string): boolean {
 
 /**
  * Decompression caps for `fromZip` — zip-bomb defense on the file-drop path (strategy 5.1). The
- * file-drop flow (`apps/studio/src/ingest-flows.ts`, `apps/viewer/src/published.ts`) feeds
+ * file-drop flow (`apps/studio/src/ingest-flows.ts`, `packages/reader/src/published.ts`) feeds
  * attacker-controlled bytes straight into `unzipSync`; without a ceiling a few-KB archive that
  * DECLARES gigabytes uncompressed would OOM the tab. The `?src=` fetch path already had a 256MB
  * byte cap at the network layer; these caps close the matching gap on the drop path, where the

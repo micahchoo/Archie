@@ -32,6 +32,11 @@ check. Either one alone is enough. The shipped `dist/archie-viewer.js` opened wi
   export the barrel needs takes the same shape.
 - The same boundary holds for `av-player.ts` (`element.ts:405`) — don't statically import it either.
 
+## The next element
+
+`src/next.ts` (`build-next.mjs`) has the same boundary at another place: `ViewerShell.svelte` in `packages/reader` imports
+`ExhibitView.svelte` with `import()`. Anything that the shell or the gallery imports statically is on the page-load path.
+
 ## The gate
 
 `node build.mjs --check` ratchets **`eagerGzKB`** — the gz total of the entry's transitive

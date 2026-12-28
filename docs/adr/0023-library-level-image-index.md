@@ -8,7 +8,7 @@ The Library-level **Gallery** (the reserved glossary term — `.scratch/CONTEXT.
 an **all-images wall**: every Object across every Exhibit, browsable and searchable, with
 **Studio/Viewer parity** (grill decision, `docs/plans/SCALE-GALLERY-PLAN.md`). Studio can build
 this view from OPFS directly. The published Viewer cannot: its library landing reads only
-`exhibits.json` (`apps/viewer/src/published.ts:200-213`), a projection that knows Exhibit titles
+`exhibits.json` (`packages/reader/src/published.ts:200-213`), a projection that knows Exhibit titles
 and counts but nothing about individual Objects.
 
 Two ways for the published wall to learn what Objects exist:

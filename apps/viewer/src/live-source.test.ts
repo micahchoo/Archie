@@ -11,9 +11,10 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { WORKING_PROJECT, WORKING_IRI_BASE } from "@render/core";
 import { fakeOpfs, fakeOpfsRoot } from "./fake-opfs.js";
-import { createOpenLibrary } from "./published.js";
+import { createOpenLibrary } from "@render/reader/library";
+import { HOME } from "./home-library.js";
 
-const { initLiveSource, loadGallery, loadImageIndex, loadPublishedExhibit, isLiveSlug, openExhibitWasReplaced } = createOpenLibrary();
+const { initLiveSource, loadGallery, loadImageIndex, loadPublishedExhibit, isLiveSlug, openExhibitWasReplaced } = createOpenLibrary(HOME);
 
 // Real-looking JPEG magic bytes — a non-zero byte length the blob-URL stub records, so the
 // assertion proves the cover mints over the actual thumbnail bytes, not an empty Blob.

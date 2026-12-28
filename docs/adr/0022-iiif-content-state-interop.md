@@ -25,7 +25,7 @@ only by its own route grammar, invisible to the viewers a IIIF-publishing instit
 ## Decision
 
 The `<archie-viewer>` element accepts an **`iiif-content`** attribute carrying a base64url IIIF
-Presentation 3 Content State. The interop pipeline (`packages/archie-viewer/src/content-state.ts`,
+Presentation 3 Content State. The interop pipeline (`packages/reader/src/content-state.ts`,
 pure + headless-testable):
 
 - **Decode via the existing codec.** `decodeContentState` (deeplink.ts) is the **validity gate** —

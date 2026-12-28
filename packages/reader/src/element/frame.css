@@ -1,0 +1,44 @@
+/* The box that stands between the page and the reader. The build turns every `rem` of the reader into `--rem`,
+   because a page may set its own size on `html`. */
+:host { display: block; position: relative; min-height: 320px; flex-shrink: 1000; }
+:host([hidden]) { display: none; }
+/* `container-type` below hides from the page how wide the reader's content is, so a flex row, a dialog or a float
+   would give it no width. This line of two dashes says: narrow if it must be, and as wide as the window if it may.
+   A sibling keeps its own width, because the reader is the one that shrinks. */
+:host::before {
+  all: initial; display: block; height: 0; overflow: hidden; visibility: hidden;
+  content: "- -"; font-size: 1px; word-spacing: 100vw;
+}
+
+/* A shadow root stops the page's selectors and not what is inherited: `all` stops that too. */
+.wrap {
+  all: initial; direction: ltr; unicode-bidi: isolate; /* `all` leaves these two out */
+  box-sizing: border-box; display: flex; flex-direction: column;
+  height: 100%; min-height: inherit; max-height: inherit;
+  container-type: inline-size;
+  color: var(--ink-canvas-primary); background: var(--surface-canvas);
+  cursor: default; font-family: var(--font-body), sans-serif;
+}
+/* `--own` is the height that counts when the page gives none: that of what is shown, or for a picture this. */
+.frame { --own: max(70vh, 320px); position: relative; flex: 1 1 var(--own); min-height: 0; }
+@container (max-width: 767.98px) { .frame { --own: max(80svh, 420px); } }
+/* The reader needs a definite height, and must not itself push the frame. */
+.fill { position: absolute; inset: 0; overflow: hidden; }
+
+/* From @render/core/atmosphere.css, which is for a page. */
+::selection { background: var(--accent-muted); color: var(--ink); }
+input, textarea, select {
+  background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
+  border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); font-family: var(--font-body);
+}
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-muted); }
+input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); }
+
+/* On paper nothing scrolls, and a browser cannot break a box that does: it leaves the sheet empty or cuts the box off.
+   So a list is there in the flow of the page, at its whole height, also where the page gave it another. */
+@media print {
+  .wrap:has(> .list) { display: block; height: auto; max-height: none; }
+  .list, .list > .fill, .list .shell.shell, .list .route.route { display: block; position: static; height: auto; overflow: visible; }
+  .list .shell.shell { container-type: inline-size; contain: none; }
+}
+@media print { :host(:state(list)) { height: auto !important; max-height: none !important; } }

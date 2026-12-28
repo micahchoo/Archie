@@ -1,6 +1,7 @@
 ---
 paths:
   - "apps/viewer/src/**"
+  - "packages/reader/src/**"
   - "apps/studio/src/**"
   - "packages/render-*/src/**"
 tags: [state, cancellation, guards, animation]

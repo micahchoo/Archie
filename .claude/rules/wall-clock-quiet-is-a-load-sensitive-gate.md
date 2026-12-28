@@ -1,6 +1,7 @@
 ---
 paths:
   - "apps/viewer/src/**"
+  - "packages/reader/src/**"
   - "apps/studio/src/**"
   - "packages/render-*/src/**"
   - "apps/viewer/e2e/**"

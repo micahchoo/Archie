@@ -2,7 +2,7 @@
 
 Status: accepted (2026-05-27)
 
-The portable Viewer (ADR-0008) consumes the loaded `Filesystem` via a **data-provider branch in `apps/viewer/src/published.ts`**: hosted → `fetch(`${PUBLISHED}/…`)`; portable → `loadPortableExhibit(fs, slug)`, which reads the same data out of the in-memory `ZipFilesystem` and mints `blob:` object URLs for embedded `/assets/` media — rewriting **both** `object.source` and the `/assets/` tokens inside note-body markdown — with a `revoke()` lifecycle. Chosen over a Service Worker that would intercept `${BASE_URL}published/*` (leaving `published.ts` and every component literally unchanged).
+The portable Viewer (ADR-0008) consumes the loaded `Filesystem` via a **data-provider branch in `packages/reader/src/published.ts`**: hosted → `fetch(`${PUBLISHED}/…`)`; portable → `loadPortableExhibit(fs, slug)`, which reads the same data out of the in-memory `ZipFilesystem` and mints `blob:` object URLs for embedded `/assets/` media — rewriting **both** `object.source` and the `/assets/` tokens inside note-body markdown — with a `revoke()` lifecycle. Chosen over a Service Worker that would intercept `${BASE_URL}published/*` (leaving `published.ts` and every component literally unchanged).
 
 ## Evidence
 

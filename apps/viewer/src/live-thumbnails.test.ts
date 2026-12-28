@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { seededMemoryFs } from "./fake-opfs.js";
-import { treeAssetBlobUrl } from "./published.js";
+import { treeAssetBlobUrl } from "@render/reader/library";
 
 // Archie-f34b — a LIVE (OPFS-fronted) exhibit rendered no thumbnails.
 //

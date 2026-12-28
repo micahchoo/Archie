@@ -7,7 +7,7 @@
 // link to another library, or to an exhibit) or not yet in its final form (an exhibit's list of items).
 import Status from "@render/svelte/Status.svelte";
 import AppWindow from "./AppWindow.svelte";
-import { EXHIBIT_FAILED, LIBRARY_FAILED, OPENING_EXHIBIT, OPENING_LIBRARY } from "../status-copy.js";
+import { EXHIBIT_FAILED, LIBRARY_FAILED, OPENING_EXHIBIT, OPENING_LIBRARY } from "@render/reader/status-copy";
 import { OWN_LIBRARY_HERE } from "../own-library.js";
 const { page } = Astro.props as { page: "gallery" | "exhibit" };
 // Canonical builds (build-gh-pages.sh sets PUBLIC_CANONICAL_ORIGIN) bake their expected origin

@@ -13,6 +13,9 @@ dist/
 # tree (that is how a8e228a shipped a root dist/ whose entry 404s on every chunk it imports).
 !/dist/
 !/packages/archie-viewer/dist/
+# The next <archie-viewer> (build-next.mjs): nothing ships it yet.
+/packages/archie-viewer/dist-next/
+/packages/archie-viewer/dist-single-next/
 build/
 # Onboarding tutorial decks, synced from docs/learn by apps/studio/scripts/sync-learn.mjs
 # (canonical source is docs/learn; this copy is a build artifact).

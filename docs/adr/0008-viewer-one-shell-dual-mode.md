@@ -6,7 +6,7 @@ The Viewer is the single client-routed "one smart hall" shell (ADR-0002 / CONTEX
 
 ## Considered options
 
-- **Separate portable-viewer build** — rejected: §216 already commits to one runtime-data shell, the data seam is a single file (`apps/viewer/src/published.ts`), and a second build would duplicate routing/chrome and fork the term "Viewer."
+- **Separate portable-viewer build** — rejected: §216 already commits to one runtime-data shell, the data seam is a single file (`packages/reader/src/published.ts`), and a second build would duplicate routing/chrome and fork the term "Viewer."
 - **Explicit mode flag/route** — rejected: adds a config surface and a way to be in the "wrong" mode; data-presence is the honest signal.
 
 ## Consequences

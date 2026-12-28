@@ -139,7 +139,7 @@ Changing `offline` refreshes the resource view in the current build.
 
 The attribute does not cache missing media or control requests from the surrounding page.
 The runtime and its module chunks must also be available locally for disconnected use.
-The [resource policy](../packages/archie-viewer/src/resource-policy.ts) defines the current restrictions.
+The [resource policy](../packages/reader/src/resource-policy.ts) defines the current restrictions.
 The [capability matrix](../docs/CAPABILITIES.md) compares delivery modes and verification limits.
 
 ## IIIF Content State

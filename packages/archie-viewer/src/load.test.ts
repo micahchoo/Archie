@@ -24,7 +24,7 @@ import {
 } from "@render/core";
 
 // A minimal one-exhibit, one-object library, published to a ZipFilesystem, serialized to zip bytes.
-// Donor: apps/viewer/src/published.test.ts buildArchiveBytes — the canonical fixture shape (branded
+// Donor: packages/reader/src/published.test.ts buildArchiveBytes — the canonical fixture shape (branded
 // ids, getLog as the 3rd positional arg, fs.toZip()).
 const SLUG = "alpha";
 const library: Library = {

@@ -136,7 +136,7 @@ source → the existing honest placeholder/label cover. No request is added on t
 happy path and no derive goes async. The ONE definition (the ADR-0013 point above)
 is `thumbnailCandidates` in `packages/render-core/src/iiif/thumb-fallback.ts`
 (exported via the `@render/core` barrel), consumed by both grid surfaces:
-`apps/viewer/src/components/MediaThumbnail.svelte`
+`packages/reader/src/components/MediaThumbnail.svelte`
 (attempt-indexed `onerror` stepping), and the embed's
 `packages/archie-viewer/src/element.ts` `objectCoverHtml`/`#wireCoverFallbacks`
 (the remaining rungs ride `data-srcs`). The viewer Gallery's wall/covers need no
@@ -383,7 +383,7 @@ rest).
 
 **Effort.** S. **Files.** `apps/studio/src/ExhibitOverview.svelte` (clean),
 `apps/studio/src/App.svelte` (the WIP that blocked it landed in `8341381` — no
-split needed, do both plates now). **Prior art.** `apps/viewer/src/components/Gallery.svelte:35-38`
+split needed, do both plates now). **Prior art.** `packages/reader/src/components/Gallery.svelte:35-38`
 (the broken-cover fallback, audit gap #10 — already fixed on the viewer side);
 `MediaThumbnail.svelte:19-28`.
 

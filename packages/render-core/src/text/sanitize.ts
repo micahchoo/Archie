@@ -21,7 +21,9 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
 /** Sanitize an HTML body value for safe rendering. Empty/non-string -> "". */
 export function sanitizeHtml(dirty: string): string {
   if (typeof dirty !== "string" || dirty.length === 0) return "";
-  return DOMPurify.sanitize(dirty, { USE_PROFILES: { html: true } });
+  // A style can cover the reader (`position: fixed`), and load from a server also where the page is offline. A
+  // `<style>` in the app is one for the whole page.
+  return DOMPurify.sanitize(dirty, { USE_PROFILES: { html: true }, FORBID_TAGS: ["style"], FORBID_ATTR: ["style"] });
 }
 
 /**
