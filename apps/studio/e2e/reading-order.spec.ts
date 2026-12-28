@@ -72,7 +72,7 @@ test.describe("Set the active sort as the reading order (Archie-3b9f)", () => {
 
     // A filtered view is a subset, so committing it would have to invent a rule for the objects you cannot
     // see. Disabled with a reason, not hidden, so "why can't I?" has an answer where it is asked.
-    const search = page.getByLabel("Search media titles");
+    const search = page.getByLabel("Search items");
     await search.fill("a");
     await expect(commit(page)).toBeDisabled();
     await expect(commit(page)).toHaveAttribute("title", /Clear the search first/);

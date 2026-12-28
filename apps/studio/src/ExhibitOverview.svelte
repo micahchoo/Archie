@@ -17,8 +17,11 @@
   // Opening one goes to the editor. ADR-0009: the order here is the canonical reading order, so this is a real
   // authoring act and not only a view.
   import { onMount, tick, type Snippet } from "svelte";
-  import { foldForSearch, searchIn, type LayoutType, type RightsFields, type Section } from "@render/core";
+  import { foldForSearch, itemWords, searchIn, type LayoutType, type Section } from "@render/core";
+  import type { ObjectMeta } from "./store.js";
   import type { DetailsPatches } from "./details-edits.js";
+  import { foundLine } from "./found-line.js";
+  import { coverOf } from "./gallery-data.js";
   import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
@@ -46,7 +49,7 @@
     type MoveState,
   } from "./overview-move-mode.js";
 
-  type OverviewObject = RightsFields & { id: string; label: string; source: string; mediaType?: "image" | "sound" | "video" };
+  type OverviewObject = ObjectMeta;
 
   let {
     slug,
@@ -140,7 +143,7 @@
     /** Give every selected item the same license or credit. */
     onbulkrights: (patch: RightsFieldsPatch) => void;
     /** Details for many media items in one act with one Undo: a patch for each item id. */
-    onbulkdetails?: (patches: DetailsPatches) => void;
+    onbulkdetails?: (patches: DetailsPatches, said?: string) => void;
     /** Report what is on the screen, in its order, UP to App, so shift-range and ⌘A never take an item that a filter
      *  hides, which a bulk delete would then remove unseen. */
     onvisible: (orderedIds: string[]) => void;
@@ -148,7 +151,7 @@
     safety?: Snippet;
     /** Preview, Publish, Export and Help: the group that ends every header. */
     actions?: Snippet;
-    /** The title search, the sort and the filter. Bindable, so App keeps them while an item is open in the editor. */
+    /** The search, the sort and the filter. Bindable, so App keeps them while an item is open in the editor. */
     search?: string;
     sortMode?: OverviewSortMode;
     /** Show only the items that still lack this. */
@@ -198,16 +201,18 @@
   const lacking = $derived((Object.keys(LACKS) as Lack[]).map((id) => ({ id, option: LACKS[id].option, n: objects.filter(LACKS[id].has).length })));
   const orderIndexOf = $derived(new Map(objects.map((o, i) => [o.id, i])));
   const byName = new Intl.Collator(undefined, { numeric: true }); // "Plate 2" before "Plate 10", as in the library
-  const titles = $derived(objects.map((o) => foldForSearch(o.label)));
-  const titleSearch = $derived(searchIn(titles, search));
+  const words = $derived(objects.map((o) => foldForSearch(itemWords(o))));
+  const found = $derived(searchIn(words, search));
   const displayObjects = $derived.by(() => {
-    let shown = search.trim() ? objects.filter((_, i) => titleSearch.finds(titles[i]!)) : objects;
+    let shown = search.trim() ? objects.filter((_, i) => found.finds(words[i]!)) : objects;
     if (lack !== "all") shown = shown.filter(LACKS[lack].has);
     if (sortMode === "name") return [...shown].sort((a, b) => byName.compare(a.label, b.label));
     if (sortMode === "recent") return [...shown].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // "" (none) sorts last
     return shown; // reading order = canonical
   });
   const searching = $derived(search.trim() !== "");
+  /** The picture that the library shows for this exhibit. One item alone is it without saying so. */
+  const coverId = $derived(objects.length > 1 ? coverOf({ id: slug, slug, title, layout, objects })?.objectId : undefined);
   const narrowed = $derived(searching || lack !== "all");
   // Without media there is no field and no menu, so what was typed or chosen there must not hide the next media.
   $effect(() => { if (objects.length === 0) { search = ""; lack = "all"; } });
@@ -265,10 +270,11 @@
   // Archie-3b9f: turn the active sort INTO the reading order.
   const commitSortAvailable = $derived(canWrite && canCommitSort(sortMode, search, lack !== "all"));
   const commitSortReason = $derived(canWrite ? commitSortBlockedMessage(sortMode, search, lack !== "all") : READ_ONLY_MSG);
+  const ORDERED_BY: Record<OverviewSortMode, string> = { reading: "reading", name: "their names", recent: "their newest notes" };
   function commitSortAsReadingOrder(): void {
     if (!commitSortAvailable) return;
     const next = displayObjects.map((o) => o.id);
-    if (!sameOrder(ids, next)) onreorder(next, { id: next[0]!, message: `The items are in the order of ${sortMode === "name" ? "their names" : "their newest notes"}.` });
+    if (!sameOrder(ids, next)) onreorder(next, { id: next[0]!, message: `The items are in the order of ${ORDERED_BY[sortMode]}.` });
     sortMode = "reading"; // the view and the canonical order are now the same thing
   }
 
@@ -414,6 +420,7 @@
 
   const BulkRightsDialogLazy = lazyComponent(() => import("./BulkRightsDialog.svelte"));
   let bulkRightsOpen = $state(false); // transient, like the selection itself
+  const selected = $derived(objects.filter((o) => selection.has(o.id)));
 
   // --- Files dropped on the page go into this exhibit, as they make a new one in the library. ---
   let filesOver = $state(false);
@@ -498,16 +505,19 @@
   {:else}<span class="name" dir="auto">{#each o.label.split(/(?<=[_.-])/) as part}{part}<wbr />{/each}</span>{/if}
 {/snippet}
 
-{#snippet notes(o: OverviewObject)}
+<!-- Only what this item has. "No notes" under each of a hundred items says nothing: the Show menu counts them. -->
+{#snippet facts(o: OverviewObject)}
   {@const n = noteCountOf(o.id)}
-  {#if mediaWord(o.mediaType)}<span class="sr-only">{mediaWord(o.mediaType)}</span>{/if}
-  <span class="notes" class:none={n === 0}>{n === 0 ? "No notes" : `${n} ${n === 1 ? "note" : "notes"}`}</span>
+  {#if mediaWord(o.mediaType)}<span class="sr-only">{mediaWord(o.mediaType)}</span>{" "}{/if}
+  {#if n > 0}<span class="notes">{n} {n === 1 ? "note" : "notes"}</span>{" "}{/if}
+  {#if o.id === coverId}<span class="none" title="The library shows this picture for the exhibit">Cover</span>{" "}{/if}
+  {#if searching}{@const why = foundLine(o, search, found)}{#if why}<span class="none why" dir="auto">{why}</span>{" "}{/if}{/if}
 {/snippet}
 
 {#snippet picture(o: OverviewObject)}
   {@const thumb = thumbFor(o)}
   {#if noPicture(o)}<span class="missing">Picture does not load</span>
-  {:else if thumb}<img src={thumb} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => (failed = new Set(failed).add(o.id))} />
+  {:else if thumb}<img src={thumb} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => (failed = new Set(failed).add(o.id))} />{#if o.mediaType === "video"}<MediaSign mediaType="video" onPicture />{/if}
   {:else}<MediaSign mediaType={o.mediaType} />{/if}
 {/snippet}
 
@@ -534,7 +544,7 @@
     </div>
   {:else}
   <div class="page">
-    <CollectionBar bind:this={bar} {search} onsearch={(text) => (search = text)} searchLabel="Search media titles" placeholder="Search titles"
+    <CollectionBar bind:this={bar} {search} onsearch={(text) => { search = text; fromStart(); }} searchLabel="Search items" placeholder="Search items"
       count={narrowed ? `${displayObjects.length} of ${objects.length}` : ""} selecting={selectMode || selection.size > 0} {tools} main={addMedia}>
       <!-- selectMode OR a live off-mode selection (⌘A / ctrl-click power path): this is the only place of that warning. -->
       {#if selectMode || selection.size > 0}
@@ -556,10 +566,10 @@
       {@render importing()}
     </CollectionBar>
 
-    <div class="close"><CloseMatches search={{ close: titleSearch.close && displayObjects.length > 0 }} query={search} /></div>
+    <div class="close"><CloseMatches search={{ close: found.close && displayObjects.length > 0 }} query={search} /></div>
     {#if displayObjects.length === 0}
       <p class="above-media">
-        {#if searching}No titles match “{search.trim()}”.
+        {#if searching}No items match “{search.trim()}”.
         {:else if lack !== "all"}{LACKS[lack].none} <button type="button" class="text-link" onclick={() => (lack = "all")}>Show all items</button>{/if}
       </p>
     {:else if reorderMessage || sortMode !== "reading" || (showHint && !selectMode)}
@@ -593,7 +603,7 @@
               <span class="frame">{@render picture(o)}</span>
               <!-- With a narrative, a bare number here would read as a section number, so it gives way to one. -->
               <span class="caption" class:title={/\s/.test(o.label.trim())}>{#if !hasNarrative}<span class="order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>{" "}{/if}{@render name(o)}</span>
-              {" "}<span class="facts">{@render notes(o)}{#if use.has(o.id)}{" "}<span class="use">{use.get(o.id)}</span>{/if}</span>
+              {" "}<span class="facts">{@render facts(o)}{#if use.has(o.id)}{" "}<span class="use">{use.get(o.id)}</span>{/if}</span>
             </button>
             <!-- A SIBLING of the open button (no button in a button). The label carries the item, so that a page full of
                  pencils stays distinguishable to screen-reader users (Archie-3e0a / Archie-ebf4). -->
@@ -633,7 +643,7 @@
                 <span class="frame">{@render picture(o)}</span>
                 {@render name(o)}
                 {#if hasNarrative}<span class="use">{use.get(o.id) ?? ""}</span>{/if}
-                {@render notes(o)}
+                <span class="facts">{@render facts(o)}</span>
               </button>
             </span>
             <span role="gridcell" class="cell-edit">
@@ -663,7 +673,7 @@
   <UndoLine note={undoNote} />
   {#if bulkRightsOpen && canWrite && BulkRightsDialogLazy.current}
     <BulkRightsDialogLazy.current
-      selected={objects.filter((o) => selection.has(o.id)).map(rightsOf)}
+      selected={selected.map(rightsOf)}
       noun="media item"
       onapply={(patch) => { onbulkrights(patch); bulkRightsOpen = false; }}
       onclose={() => (bulkRightsOpen = false)}
@@ -683,7 +693,7 @@
   .ib-line { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; }
   /* The filename is the flexible part and can be arbitrarily long; the count must never wrap or shift. */
   .ib-what { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .ib-count { flex: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-muted); }
+  .ib-count { flex: none; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   /* appearance:none + BOTH engine pseudo-elements: a native <progress> ignores background/color on the element itself. */
   .ib-track { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 4px; border: none; border-radius: var(--radius-sm); background: var(--accent-muted); color: var(--accent); }
   .ib-track::-webkit-progress-bar { background: var(--accent-muted); border-radius: var(--radius-sm); }
@@ -719,7 +729,7 @@
   .plate { position: relative; display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0; cursor: pointer; text-align: left; color: inherit; background: none; border: 0; border-radius: var(--radius-sm); -webkit-user-drag: none; user-select: none; }
   .plate:hover .name, .open:hover .name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
   .plate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .frame { display: flex; align-items: center; justify-content: center; flex: none; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
+  .frame { position: relative; display: flex; align-items: center; justify-content: center; flex: none; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
   .frame img { width: 100%; height: 100%; object-fit: cover; }
   .missing { padding: var(--space-2); text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.3; color: var(--ink-canvas-secondary); }
   /* A file name is whole, because look-alikes often differ at the end only. A written title stops after three lines. */
@@ -729,6 +739,7 @@
   .facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); min-height: 1.75rem; align-items: center; padding-right: 2rem; }
   .notes, .use { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
   .none { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
+  .why { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .name.none { font-style: italic; }
   .compact .caption { font-size: var(--text-ui-sm); }
   /* Quiet: a sign without a box, on the line of the notes. The hit area is larger than the sign. */
@@ -760,12 +771,13 @@
   .open .order { flex: none; min-width: 2.25rem; text-align: right; }
   .open .frame { width: 2.5rem; }
   .open .frame :global(.word) { display: none; } /* no room */
+  .open .frame :global(.on-picture) { font-size: 0.7rem; inset: auto auto 2px 2px; }
   .open .missing { padding: 0; font-size: 0; }
   .open .missing::before { content: ""; width: 1rem; height: 1rem; background: currentColor; mask: var(--icon-close) center / contain no-repeat; }
   .open .name { flex: 1; min-width: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .open .name.none { font-size: var(--text-ui-sm); }
   .open .use { flex: none; width: 9rem; }
-  .open .notes { flex: none; width: 5rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .open .facts { flex: none; max-width: 45%; min-height: 0; padding: 0; justify-content: flex-end; font-variant-numeric: tabular-nums; }
   .selecting .open { padding-left: 1.75rem; }
   .open .checkbox { top: calc(50% - 0.575rem); left: 0.25rem; }
 
@@ -778,13 +790,13 @@
   @media (pointer: coarse) { .grip { width: 2.75rem; } }
   .to-short { display: none; }
   @media (max-width: 49rem) {
-    /* The notes below the name, so that a name has the width of the row. */
+    /* The facts below the name, so that a name has the width of the row. */
     .open { display: grid; grid-template-columns: 1.5rem 2.5rem minmax(0, 1fr); gap: 0 var(--space-3); }
     .open .order, .open .frame { grid-row: 1 / 3; }
     .open .name { grid-column: 3; align-self: end; }
     .open .order { min-width: 1.5rem; }
     .open .use { display: none; }
-    .open .notes { grid-column: 3; align-self: start; width: auto; text-align: left; }
+    .open .facts { grid-column: 3; align-self: start; max-width: none; justify-content: flex-start; }
     .open .name { -webkit-line-clamp: 3; line-clamp: 3; }
     form { gap: var(--space-1); }
     form input { width: 2.9rem; padding: 0 var(--space-1); }

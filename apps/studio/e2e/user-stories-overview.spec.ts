@@ -35,7 +35,7 @@ test('STU-VIEW-001/002/003 list and density survive a reload, and search filters
   await page.reload();
   await expect(view).toHaveValue('compact');
 
-  const search = page.getByRole('searchbox', { name: 'Search media titles' });
+  const search = page.getByRole('searchbox', { name: 'Search items' });
   await search.fill('article');
   const filteredMedia = page.getByRole('group', { name: 'Media items — reading order' });
   await expect(filteredMedia.getByRole('button', { name: /^1 article\b/ })).toBeVisible();
@@ -44,7 +44,7 @@ test('STU-VIEW-001/002/003 list and density survive a reload, and search filters
   await expect(filteredMedia.locator('.plate[title="balneological"]')).toBeVisible();
 });
 
-const find = (page: import('@playwright/test').Page) => page.getByRole('searchbox', { name: 'Search media titles' });
+const find = (page: import('@playwright/test').Page) => page.getByRole('searchbox', { name: 'Search items' });
 const sort = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: 'Sort media items' });
 const plates = (page: import('@playwright/test').Page) => page.locator('button.plate[data-plate-id]');
 const itemOpen = (page: import('@playwright/test').Page) => page.getByLabel('Item name');
@@ -144,7 +144,7 @@ test('search counts its matches, and select all takes only what is shown', async
   const plates = page.locator('[data-plate-id]');
   await expect(plates.nth(2)).toBeVisible(); // more than one item, so a part and the whole differ
   const all = await plates.count();
-  const field = page.getByRole('searchbox', { name: 'Search media titles' });
+  const field = page.getByRole('searchbox', { name: 'Search items' });
   const addMedia = page.getByRole('button', { name: 'Add media' });
   const selected = (n: number) => page.getByRole('toolbar', { name: 'Selection actions' }).getByText(`${n} selected`, { exact: true });
   const selectAll = async () => { await field.blur(); await page.keyboard.press('Control+a'); };
@@ -157,7 +157,7 @@ test('search counts its matches, and select all takes only what is shown', async
     await selectAll();
     await expect(selected(0)).toBeVisible();
     await expect(page.getByText(`0 of ${all}`, { exact: true })).toBeVisible();
-    await expect(page.getByText('No titles match “zebra”.')).toBeVisible();
+    await expect(page.getByText('No items match “zebra”.')).toBeVisible();
     await expect(addMedia).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Clear search', exact: true }).last().click();
@@ -182,11 +182,11 @@ test('removing every media item ends the search, so the empty exhibit still offe
   await expect(page.locator('[data-plate-id]').nth(2)).toBeVisible();
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await page.keyboard.press('Control+a');
-  await page.getByRole('searchbox', { name: 'Search media titles' }).fill('article');
+  await page.getByRole('searchbox', { name: 'Search items' }).fill('article');
   await page.getByRole('button', { name: /^Remove \d+$/ }).click();
   await expect(page.locator('[data-plate-id]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add media' })).toBeVisible();
-  await expect(page.getByText(/No titles match/)).toHaveCount(0);
+  await expect(page.getByText(/No items match/)).toHaveCount(0);
 });
 
 test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ page }) => {

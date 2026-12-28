@@ -165,7 +165,8 @@ test("what an item lacks is on the item, and the page can show only those", asyn
   await page.reload();
   const lost = page.locator("main [data-row]").nth(3);
   await expect(lost).toContainText("No name");
-  await expect(lost).toContainText("No notes");
+  await expect(page.locator("main [data-row]").filter({ hasText: "No notes" })).toHaveCount(0); // said once, in the menu
+  await expect(show(page).getByRole("option", { name: "No notes (4)" })).toBeAttached();
   await expect(lost).toContainText("Picture does not load");
   await expect(page.getByText("Picture does not load").filter({ visible: true })).toHaveCount(1);
 
@@ -242,6 +243,26 @@ async function giveDetails(page: Page, columns: string, lines: string[]) {
   await dialog.getByRole("button", { name: /^Import \d+ media items?$/ }).click();
   await expect(dialog).toHaveCount(0);
 }
+const find = (page: Page) => page.getByRole("searchbox", { name: "Search items" });
+
+test("the search reads the description and the details", async ({ page }) => {
+  await exhibitOf(page, 5);
+  await giveDetails(page, "Description,Date", ["A letter,undated", "The old mill,3 May 1887", ",c. 1890", "A letter,", ",1887"]);
+  await find(page).fill("mill");
+  await expect.poll(() => order(page)).toEqual(["scan_02"]);
+  await expect(page.locator("main [data-row]")).toContainText("The old mill");
+  await find(page).fill("1887");
+  await expect.poll(() => order(page)).toEqual(["scan_02", "scan_05"]);
+});
+  await expect.poll(() => order(page)).toEqual(["scan_05", "scan_02", "scan_03", "scan_01", "scan_04"]);
+  await expect(page.locator("main [data-row]").nth(1)).toContainText("3 May 1887"); // the order explains itself
+  await expect(page.locator("main [data-row]").nth(4)).toContainText("No date");
+  await page.getByRole("button", { name: "Set as reading order" }).click();
+  await expect(page.getByText("The items are in the order of their dates.")).toBeVisible();
+  await expect(sort(page)).toHaveValue("reading");
+  await undo(page).click();
+  await expect.poll(() => order(page)).toEqual(names(5));
+});
 
 test("Escape in a small menu of the details closes only that menu", async ({ page }) => {
   await exhibitOf(page, 2);
