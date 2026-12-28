@@ -12,7 +12,7 @@ export interface CollectionOptions {
 
 export function toCollection(library: Library, opts: CollectionOptions = {}): IIIFCollection {
   const baseUrl = opts.baseUrl ?? "";
-  const items: IIIFCollectionItem[] = library.exhibits.map((e) => [e, chosenCover(e)] as const).map(([e, cover]) => ({
+  const items: IIIFCollectionItem[] = library.exhibits.filter((e) => !e.unlisted).map((e) => [e, chosenCover(e)] as const).map(([e, cover]) => ({
     id: `${baseUrl}${e.slug}/manifest.json`,
     type: "Manifest",
     label: langMap(e.title),

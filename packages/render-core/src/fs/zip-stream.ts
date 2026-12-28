@@ -522,6 +522,7 @@ class StreamDir implements FsDirectory {
  * small structural (JSON/HTML) files in memory for read-back. Publish INTO it, then call `finish()`.
  */
 export class ZipStreamFilesystem implements Filesystem {
+  readonly writeOnce = true;
   private readonly state: StreamState;
   /** `limits` is injectable ONLY so tests can trip the format guard cheaply — production always
    *  streams under the canonical `ZIP_FORMAT_LIMITS`. `stampedAt` is the time every entry carries;

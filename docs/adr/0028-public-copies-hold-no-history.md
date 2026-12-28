@@ -32,10 +32,10 @@ at full quality.
 - **The coordinates in a public history are those of the pictures in that copy.**
 - **A publish removes the history files of an earlier publish**, also those of exhibits that are gone.
 - **A website that is written again has no file of the last one.** The publish makes a list of what it wrote. At the
-  end it deletes each other file in the directories that Archie makes in an exhibit: pictures and tiles of another
-  quality, files of removed items, histories, pages of removed readings. It compares with its own list and not with
-  the old manifest, because that knows only the last names. A file with a name that Archie does not make stays. A
-  publish that stops half-way deletes nothing. This is also what `rclone sync` does (`--delete-after`).
+  end it deletes what an earlier publish wrote and this one did not: pictures and tiles of another quality, files of
+  removed items, histories, pages of removed readings. What proves that Archie wrote a file: see
+  [ADR-0029](0029-archie-deletes-only-its-own-files.md). A publish that stops half-way deletes nothing. This is also
+  what `rclone sync` does (`--delete-after`).
 - **A file at the top that not every library has goes when the library has it no more**: `CITATION.cff`, `404.html`,
   `manifest-sha256.txt`. One that the author wrote stays, and Archie does not write over it.
 - **The id of a new reading does not hold its name.** The id is in public file names and does not change with the

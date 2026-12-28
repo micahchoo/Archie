@@ -99,7 +99,7 @@ describe("a website that is written again", () => {
     // The disk is full when the reader's page is written, after every exhibit.
     const root = await fs.root();
     const full2 = { root: async () => ({
-      getFile: async (name, o) => { if (name === "sitemap.xml" && o?.create) throw new Error("ENOSPC"); return root.getFile(name, o); },
+      getFile: async (name, o) => { if (name === "sitemap.xml") throw new Error("ENOSPC"); return root.getFile(name, o); },
       getDirectory: (name, o) => root.getDirectory(name, o), remove: (name) => root.remove(name), entries: () => root.entries(),
     } satisfies FsDirectory) } as Filesystem;
     await expect(publish(lib([film]), web, full2)).rejects.toThrow("ENOSPC");

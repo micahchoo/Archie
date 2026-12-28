@@ -28,17 +28,18 @@ async function thumbs(fs: MemoryFilesystem): Promise<string[]> {
 }
 const manifest = async (fs: MemoryFilesystem) => JSON.parse(new TextDecoder().decode(await (await (await (await fs.root()).getDirectory("a")).getFile("manifest.json")).readable()));
 /** A tree from an Archie that gave the poster the recording's name. */
-async function olderTree(): Promise<MemoryFilesystem> {
+async function olderTree(film = "clip.mp4"): Promise<MemoryFilesystem> {
   const fs = new MemoryFilesystem();
-  await publish(fs, library("clip.mp4"));
+  await publish(fs, library(film));
   const dir = await thumbDir(fs);
   for (const name of await thumbs(fs)) await dir.remove(name);
-  const w = await (await dir.getFile("clip.mp4", { create: true })).writable();
+  const w = await (await dir.getFile(film, { create: true })).writable();
   await w.write(JPEG); await w.close();
   const m = await manifest(fs);
-  m.items[0].thumbnail = [{ id: `${BASE}a/assets-thumb/clip.mp4`, type: "Image" }];
+  m.items[0].thumbnail = [{ id: `${BASE}a/assets-thumb/${film}`, type: "Image" }];
   const mw = await (await (await (await fs.root()).getDirectory("a")).getFile("manifest.json", { create: true })).writable();
   await mw.write(JSON.stringify(m)); await mw.close();
+  await (await fs.root()).remove("archie-files.json"); // that Archie wrote no list
   return fs;
 }
 
@@ -57,7 +58,7 @@ it("publishes a poster under a picture's name, and says that it is a JPEG", asyn
 
 it.each<[string, () => Promise<MemoryFilesystem>]>([
   ["a new copy", async () => { const fs = new MemoryFilesystem(); await publish(fs, library("clip.mp4")); return fs; }],
-  ["a copy from an older Archie", olderTree],
+  ["a copy from an older Archie", () => olderTree()],
 ])("opens the poster of %s as a picture", async (_name, tree) => {
   const { exhibit, revoke } = await loadPortableExhibit(await tree(), "a");
   const poster = resolveObjectURL(exhibit.objects[0]!.thumbnail!)!;
@@ -75,9 +76,10 @@ it("keeps the poster of an older folder when only the text is written again, and
 });
 
 it("removes the poster with its recording, under the older name too", async () => {
-  const fs = await olderTree();
-  await publish(fs, library("clip.mp4", "photo.png"));
-  expect(await thumbs(fs)).toEqual(["clip.mp4", "clip.mp4.jpg", "photo.png"]);
-  await publish(fs, library("photo.png"), { removedObjects: [{ slug: "a", objId: "o0", assetName: "clip.mp4" }] });
+  const film = "01KX0000000000000000000001-clip.mp4"; // Archie's own kind of name
+  const fs = await olderTree(film);
+  await publish(fs, library(film, "photo.png"));
+  expect(await thumbs(fs)).toEqual([film, `${film}.jpg`, "photo.png"]);
+  await publish(fs, library("photo.png"), { removedObjects: [{ slug: "a", objId: "o0", assetName: film }] });
   expect(await thumbs(fs)).toEqual(["photo.png"]);
 });

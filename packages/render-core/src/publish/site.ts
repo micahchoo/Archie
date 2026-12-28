@@ -49,6 +49,7 @@ import { thumbFileName } from "./thumb-name.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { HashingFilesystem, type FixityRecord } from "../fs/hashing.js";
 import { RecordingDir } from "../fs/recording-dir.js";
+import { OwnFiles, SITE_ENTRIES, asDiskCompares, isOwnManifest, saysItIsOurs } from "./own-files.js";
 import { FIXITY_MANIFEST_NAME, formatFixityManifest, mergeFixity, parseFixityManifest, type FixityEntry } from "./fixity.js";
 
 export interface PublishOptions {
@@ -357,6 +358,13 @@ export interface PublishResult {
   /** Exhibits of an earlier publish that are gone from the library. Their folders are still here, with their pages,
    *  notes and pictures, and go online with the rest. Empty without {@link PublishOptions.presentOnly}. */
   leftExhibits: LeftExhibit[];
+  /** Exhibits that were NOT written: the folder with that name has files that Archie did not make. */
+  taken: LeftExhibit[];
+  /** Files that were not written, because another file is there that Archie did not make. */
+  inTheWay: string[];
+  /** Files in Archie's own directories that stay because nothing proves that Archie made them. They go online with a
+   *  site. Without {@link PublishOptions.presentOnly} only those of `inTheWay` are looked for. */
+  unproven: string[];
   /**
    * The fixity manifest this publish wrote, as records — present only when
    * {@link PublishOptions.fixity} was set. Exactly the lines of `manifest-sha256.txt`, plus each
@@ -464,7 +472,7 @@ async function ownText(dir: FsDirectory, name: string): Promise<string | undefin
  * The scripts that an earlier publish wrote and this reader does not have are removed last: until then the page that
  * is there works. Only a file that begins with Archie's mark goes, and a font that Archie's own fonts.css named; any other file in the directory is the author's.
  */
-async function writeTreeViewer(root: FsDirectory, files: ViewerBundleFiles, library: Library, generation: string): Promise<void> {
+async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBundleFiles, library: Library, generation: string): Promise<void> {
   const dir = await root.getDirectory(TREE_VIEWER_DIR, { create: true });
   const before = await ownText(dir, READER_FONTS_CSS); // it names the fonts that an earlier publish wrote
   const text = async (name: string) => { const file = files.get(name); return typeof file === "string" || !file ? file ?? "" : new Blob([file]).text(); };
@@ -478,6 +486,7 @@ async function writeTreeViewer(root: FsDirectory, files: ViewerBundleFiles, libr
   await writeFile(root, ".nojekyll", "");
 
   const old: string[] = before ? readerFontFiles(before).filter((name) => !files.has(name)) : [];
+  for (const name of old) own.vouchFor(`${TREE_VIEWER_DIR}/${name}`);
   for await (const e of dir.entries()) {
     if (e.kind === "file" && e.name.endsWith(".js") && !files.has(e.name) && await ownText(dir, e.name)) old.push(e.name);
   }
@@ -508,30 +517,6 @@ async function removeIfExists(dir: FsDirectory, name: string): Promise<void> {
 /** `{slug}/section-prose.json`: section id → authored prose. Written from 25 to 27 December 2026 only; the
  *  Range's `archie:prose` replaced it. It is still read, and the next write of the exhibit removes it. */
 const OLD_SECTION_PROSE_FILE = "section-prose.json";
-/** Everything publishLibrary writes directly inside `{slug}/`, besides the `{name}_files` pyramids. */
-const EXHIBIT_ENTRIES = new Set([
-  "annotations", "assets", "assets-original", "assets-thumb", "canvas", "index.html", "readings.json",
-  OLD_SECTION_PROSE_FILE, "structure",
-]);
-/** Everything publishLibrary writes at the top of a site, besides a folder for each exhibit. */
-export const SITE_ENTRIES: ReadonlySet<string> = new Set([
-  ".nojekyll", "archie.json", "CITATION.cff", "collection.json", "exhibits.json", FIXITY_MANIFEST_NAME, "images.json",
-  "index.html", NOT_FOUND_PAGE, "sitemap.txt", "sitemap.xml", TREE_VIEWER_DIR, TREE_VIEWER_PAGE,
-]);
-/** Delete a published exhibit, and only that. The tree can sit in a folder the user picked, where a
- *  directory of their own may share the slug, and this delete cannot be undone. So a directory with no
- *  manifest is not ours, and anything else inside one that is stays. The manifest goes last, so a prune
- *  that failed part-way is recognised and finished by the next publish. */
-async function removeExhibit(root: FsDirectory, slug: string): Promise<void> {
-  const dir = await getDirOptional(root, slug);
-  if (!dir) return;
-  const names: string[] = [];
-  for await (const e of dir.entries()) names.push(e.name);
-  if (!names.includes("manifest.json")) return;
-  const ours = names.filter((n) => EXHIBIT_ENTRIES.has(n) || n.endsWith("_files"));
-  for (const n of [...ours, "manifest.json"]) await removeIfExists(dir, n);
-  if (ours.length + 1 === names.length) await removeIfExists(root, slug);
-}
 /** Remove a directory that a prune left empty. One with anything else in it stays. */
 async function removeIfEmpty(parent: FsDirectory, name: string): Promise<void> {
   const dir = await getDirOptional(parent, name);
@@ -558,35 +543,6 @@ async function removeStaleReadings(src: JsonSource, exDir: FsDirectory, exhibit:
   for (const id of stale) await removeIfExists(collections, `${id}.json`);
   await removeIfEmpty(annotationsDir, "readings");
 }
-/** Is this the manifest of an exhibit that Archie wrote in the folder `slug`? A folder of the author's own can hold
- *  one from another program. Ours has the addresses that Archie makes. */
-const isOwnManifest = (manifest: IIIFManifest | null, slug: string): manifest is IIIFManifest => {
-  if (!manifest || typeof manifest.id !== "string" || !manifest.id.endsWith(`${slug}/manifest.json`) || !Array.isArray(manifest.items)) return false;
-  const canvases = `${manifest.id.slice(0, -"manifest.json".length)}canvas/`;
-  return manifest.items.every((canvas) => typeof canvas?.id === "string" && canvas.id.startsWith(canvases));
-};
-/** The directories in `{slug}/` that Archie makes, and the files that it puts in them. Any other name is the author's. */
-const OWN_DIRECTORY = /^(?:assets|assets-thumb|assets-original|canvas(?:\/[^/]+)?|(?:annotations|structure)(?:\/(?:history|readings))?|[^/]+_files(?:\/\d+)?)$/;
-const OWN_FILE = /^(?:(?:assets|assets-thumb|assets-original|canvas(?:\/[^/]+)?|(?:annotations|structure)(?:\/(?:history|readings))?)\/[^/]+|[^/]+_files\/\d+\/\d+_\d+\.\w+|(?:readings|section-prose)\.json)$/;
-/**
- * Delete each file of an exhibit that Archie made and that is not part of the site now. False = nothing is left in
- * `dir`, and then the caller deletes the directory as a whole: a pyramid can have thousands of tiles.
- */
-async function removeLeftovers(dir: FsDirectory, path: string, stays: (path: string) => boolean): Promise<boolean> {
-  const gone: string[] = [];
-  let left = path === "";
-  const entries: { name: string; kind: "file" | "directory" }[] = [];
-  for await (const e of dir.entries()) entries.push(e);
-  for (const { name, kind } of entries) {
-    const at = path + name;
-    const keep = kind === "file" ? !OWN_FILE.test(at) || stays(at)
-      : !OWN_DIRECTORY.test(at) || await removeLeftovers(await dir.getDirectory(name), `${at}/`, stays) || at === "canvas"; // `canvas` marks an exhibit of ours
-    if (keep) left = true; else gone.push(name);
-  }
-  if (left) for (const name of gone) await removeIfExists(dir, name);
-  return left;
-}
-const asDiskCompares = (name: string): string => name.normalize("NFC").toLowerCase(); // a disk can keep the old spelling of a new file
 /**
  * Which files of the exhibit are part of the site now: those that this run wrote (`written`), and those that its
  * manifest names, because a run can leave the pictures as they are. An item whose file could not be read this time
@@ -624,13 +580,8 @@ async function leftExhibitsIn(root: FsDirectory, src: JsonSource, library: Libra
 }
 /** Such an exhibit keeps its folder and its pages: only the author can say that they must go. The histories in it
  *  go. No page shows them, and they hold what the author deleted. */
-async function removeHistories(root: FsDirectory, left: readonly LeftExhibit[]): Promise<void> {
-  for (const { slug } of left) {
-    const dir = await root.getDirectory(slug);
-    const annotations = await getDirOptional(dir, "annotations");
-    if (annotations) await removeIfExists(annotations, "history");
-    await removeIfExists(dir, "structure");
-  }
+async function removeHistories(own: OwnFiles, left: readonly LeftExhibit[]): Promise<void> {
+  for (const { slug } of left) if (await own.claim(slug) === "ours") await own.sweepExhibit(slug, (path) => !/^(?:annotations|structure)\/history\//.test(path));
 }
 /** Delete the section history of an exhibit that has none now. This may be the only copy, so one file that
  *  cannot be read, or that `writeStructure` did not write, keeps all of it. The index goes last: a removal
@@ -655,15 +606,13 @@ async function removeStaleStructure(src: JsonSource, exDir: FsDirectory, exhibit
   await removeIfEmpty(exDir, "structure");
 }
 /** A file at the top of the tree that not every write has: write it, or remove the one of an earlier write when
- *  `text` is undefined. One that the author made (`isOurs` says no), or that cannot be read, stays as it is. */
-async function putOrRemove(root: FsDirectory, name: string, text: string | undefined, isOurs: (text: string) => boolean): Promise<void> {
+ *  `text` is undefined. One that the author made or changed, or that cannot be read, stays as it is. */
+async function putOrRemove(root: FsDirectory, name: string, text: string | undefined): Promise<void> {
   try {
-    if (!isOurs(new TextDecoder().decode(await (await root.getFile(name)).readable()))) return;
+    if (!saysItIsOurs(name, new TextDecoder().decode(await (await root.getFile(name)).readable()))) return;
   } catch (e) { if (!isNotFound(e)) return; }
   if (text === undefined) await removeIfExists(root, name); else await writeFile(root, name, text);
 }
-/** A list of checksums of a whole tree. The author's own bag has a file of this name too, for other files. */
-const isOwnFixityManifest = (text: string): boolean => { try { return parseFixityManifest(text).some((e) => e.path === "exhibits.json"); } catch { return false; } };
 /** The byte count of `name` in `dir`; 0 when it is not there. */
 async function storedSize(dir: FsDirectory, name: string): Promise<number> {
   try { return await (await dir.getFile(name)).size(); } catch (e) {
@@ -769,7 +718,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const written: string[] = []; // the files of this run: a website must have no others
   const target: Filesystem = opts.presentOnly ? { root: async () => new RecordingDir(await sink.root(), written) } : sink;
   const hashing = opts.fixity === true ? new HashingFilesystem(target) : null;
-  const fs: Filesystem = hashing ?? target;
+  // Every write and every removal below goes through it, so each file that Archie did not make stays (ADR-0029).
+  const own = await OwnFiles.open(hashing ?? target);
+  const fs: Filesystem = own;
   const src = fsJsonSource(fs); // for the incremental recover-from-existing-manifest path
   const root = await fs.root();
   // Before the first write or removal: this version would drop what a newer one stored. ONLY a newer marker
@@ -801,6 +752,15 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // marker written FIRST validates a tree that a crash mid-publish left torn; writing it last makes it the
   // completion marker. In-place republish retains the prior marker until this pass completes;
   // marker-last alone does not isolate readers from partially replaced existing content.
+  //
+  // An exhibit whose folder has files of the author's own is left out, and the caller says so: its page would replace
+  // theirs. Nothing else has to wait for that.
+  const taken: LeftExhibit[] = [];
+  for (const { slug, title } of library.exhibits) if (await own.claim(slug) === "taken") taken.push({ slug, title });
+  if (taken.length > 0) library = { ...library, exhibits: library.exhibits.filter((e) => !taken.some((t) => t.slug === e.slug)) };
+  const known = new Set<string>(); // the exhibits that Archie wrote here before
+  for (const { slug } of opts.presentOnly ? library.exhibits : []) if (await getDirOptional(root, slug)) known.add(slug);
+  if (!sink.writeOnce) await own.begin();
   await writeJson(root, "collection.json", toCollection(library, { baseUrl }));
 
   // What a link can point at, over EVERY exhibit of this copy: a link in one exhibit may target a note in
@@ -853,7 +813,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // Decoupled from `incremental`: runs on full writes too (a full republish overwrites but never removes).
   // Removing a MISSING entry is a no-op. A list of removals can be older than the library, and the write below may
   // be unable to read a file again: so what the library has stays.
-  for (const slug of opts.removedExhibits ?? []) if (!library.exhibits.some((e) => e.slug === slug)) await removeExhibit(root, slug);
+  for (const slug of opts.removedExhibits ?? []) if (!library.exhibits.some((e) => e.slug === slug)) await own.removeExhibit(slug);
   for (const r of opts.removedObjects ?? []) {
     const exDir = await getDirOptional(root, r.slug);
     if (!exDir) continue;
@@ -886,14 +846,10 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // images.json) and the archie.json COMMIT MARKER below — the marker-LAST ordering contract (Issue 25b) is
   // preserved exactly, now "strictly after ALL exhibits" rather than "after the last serial exhibit".
   const writtenAgain: Library["exhibits"] = []; // as the site has them now
-  // A manifest can be torn. The list of a tree with Archie's marker names its exhibits as well.
-  const before = opts.presentOnly && /^(current|older)/.test(classifyArchieMarker(existing).kind) ? await src.getOptional<{ exhibits?: { slug?: unknown }[] }>("exhibits.json").catch(() => null) : null;
-  const listed = new Set(Array.isArray(before?.exhibits) ? before.exhibits.map((e) => e?.slug) : []);
   await mapLimit(library.exhibits, PUBLISH_CONCURRENCY, async (exhibit) => {
     if (inc && !inc.exhibits.has(exhibit.slug)) return; // incremental: only dirty exhibits are (re)written
     const exDir = await root.getDirectory(exhibit.slug, { create: true });
-    // Before this write puts its own manifest there: without one, the folder and what is in it are the author's.
-    const again = opts.presentOnly === true && (listed.has(exhibit.slug) || isOwnManifest(await src.getOptional<IIIFManifest>(`${exhibit.slug}/manifest.json`).catch(() => null), exhibit.slug));
+    const again = known.has(exhibit.slug);
     let runAssets = !inc || inc.reassets.has(exhibit.slug); // rerun the expensive asset-copy + tiling passes?
 
     let manifestExhibit = exhibit;
@@ -1293,36 +1249,37 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
 
   // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
   // cannot exist without it, and well before the archie.json commit marker.
-  if (viewerFiles) await writeTreeViewer(root, viewerFiles, library, generation);
+  if (viewerFiles) await writeTreeViewer(own, root, viewerFiles, library, generation);
   // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
   await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
-  await putOrRemove(root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined, isOwnNotFoundPage);
+  await putOrRemove(root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined);
   // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
   // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
   // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
   // one is worse than none: it teaches every downstream tool a wrong fact with the repo's authority
   // behind it. `citationCff` returns undefined in that case; no file, no stub, and none of an earlier write.
   const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
-  await putOrRemove(root, "CITATION.cff", cff, isOwnCitationFile);
+  await putOrRemove(root, "CITATION.cff", cff);
   // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
   // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
   await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
   await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, opts.publishedAt));
-  if (!hashing) await putOrRemove(root, FIXITY_MANIFEST_NAME, undefined, isOwnFixityManifest); // its sums are of the last tree
+  if (!hashing) await putOrRemove(root, FIXITY_MANIFEST_NAME, undefined); // its sums are of the last tree
   // The folder of a website is online, so what the last publish left and this one does not have must go (ADR-0028):
   // pictures of another quality, files of removed items, histories. Only now, when the whole new site is there: a write
   // that stopped before this point took nothing away.
   let leftExhibits: LeftExhibit[] = [];
   if (opts.presentOnly) {
     leftExhibits = await leftExhibitsIn(root, src, library);
-    await removeHistories(root, leftExhibits);
+    await removeHistories(own, leftExhibits);
     await mapLimit(writtenAgain, PUBLISH_CONCURRENCY, async (exhibit) => {
       const inside = `${exhibit.slug}/`;
       const mine = written.flatMap((path) => (path.startsWith(inside) ? path.slice(inside.length) : []));
       const unread = missingAssets.flatMap((m) => (m.exhibitSlug === exhibit.slug ? m.name : []));
-      await removeLeftovers(await root.getDirectory(exhibit.slug), "", partOfSite(mine, exhibit, baseUrl, unread));
+      await own.sweepExhibit(exhibit.slug, partOfSite(mine, exhibit, baseUrl, unread));
     });
   }
+  await own.finish(generation, opts.presentOnly === true);
   // FIXITY MANIFEST — SECOND-TO-LAST (Archie-039e). Every payload byte is on disk by this point; the
   // marker below is still the commit point. The two orderings this sits between are both load-bearing:
   //   • AFTER all content — a manifest cannot list a file that has not been written;
@@ -1342,7 +1299,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   }
 
   await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, ...(opts.presentOnly ? { history: "present" as const } : {}) });
-  return { brokenLinks, incompleteCanvases, missingAssets, missingOriginals, unscaledSelectors, danglingRefs, leftExhibits, ...(fixity !== undefined ? { fixity } : {}) };
+  return { brokenLinks, incompleteCanvases, missingAssets, missingOriginals, unscaledSelectors, danglingRefs, leftExhibits, taken, inTheWay: own.inTheWay, unproven: [...new Set([...own.inTheWay, ...own.unproven])].sort(), ...(fixity !== undefined ? { fixity } : {}) };
 }
 
 /** Read the tree's existing `manifest-sha256.txt`, or `[]` when there is none / it cannot be read.

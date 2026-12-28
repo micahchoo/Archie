@@ -480,6 +480,7 @@ describe("intra-Library links — resolved on the heads projection, raw in the c
       const manifest = await readJson(fs, "lk/manifest.json");
       for (const r of manifest.structures) delete r["archie:prose"];
       await seedWritableFs(fs, { "lk/manifest.json": JSON.stringify(manifest), "lk/section-prose.json": JSON.stringify(sidecar) });
+      await (await fs.root()).remove("archie-files.json"); // no Archie of that time wrote it
     };
 
     it("the Range carries the authored text beside the published text, only where the two differ", async () => {
@@ -967,11 +968,17 @@ describe("a folder another Archie wrote", () => {
     expect(await collectFiles(root)).toEqual(before);
   });
 
-  it.each([["torn", "{"], ["not Archie's", '{"format":"other","version":9}']])("a marker that is %s does not block the next write", async (_, text) => {
+  it("a torn marker does not block the next write", async () => {
     const fs = new MemoryFilesystem();
-    await writeMarker(fs, text);
+    await writeMarker(fs, "{");
     await publishLibrary(fs, library, getLog);
     expect((await loadLibrary(fs)).library.exhibits.map((e) => e.slug)).toEqual(["a", "b"]);
+  });
+  it("another program's file with the name of the marker stays, and the caller hears that this copy is not complete", async () => {
+    const fs = new MemoryFilesystem(), theirs = '{"format":"other","version":9}';
+    await writeMarker(fs, theirs);
+    expect((await publishLibrary(fs, library, getLog)).inTheWay).toEqual(["archie.json"]);
+    expect(await readText(fs, ["archie.json"])).toBe(theirs);
   });
 });
 
