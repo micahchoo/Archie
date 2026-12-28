@@ -136,11 +136,15 @@ Three zones, left-to-right:
 └────────────────────────────────┴───────────────────────┘
 ```
 
+**Medium windows** (900 to 1200px): two open panels would leave the image a third of the window. The exhibit sidebar starts as a 28px edge tab with its name, and the notes stay open. The author's own choice is stored and wins.
+
 **Narrow screens** (below 900px, or a desktop window at 200% zoom): headers wrap, and the zones stack in one scrolling page — canvas, notes, then the exhibit sidebar. The page never scrolls sideways, because fixed dialogs are placed against the page width.
 
 **Header:** Breadcrumb back to Library, exhibit title (wordmark), tool palette (Select | Rect | Polygon), layer filter dropdown, save state + action buttons (Save, Import, Download, Publish).
 
-**Object rail:** Horizontal scroll of object thumbnails with labels + note counts. Active object gets the accent border. "+ Object" dashed affordance at the end. Drop zone for image files.
+**Object rail:** One row, 70px: previous, "4 of 120" and next, then the scrolling thumbnails, then collapse. The stepper stands outside the scroller, so it covers no picture; the position leads back to the open item. Each tile has a fixed width, its label, and a note count only when it has notes. The active object gets the accent border.
+
+**Tool strip:** One row above the canvas, never two: "New note in <reading>", Box, Outline, Whole image, then undo, redo and zoom. In a narrow strip the signs go first, then the zoom, then the words of the reading. The reading leads to the Readings panel.
 
 **Canvas:** The OSD viewer. Fills available space. Dark background. Drawing mode overlays the annotation tool (crosshair cursor in accent color). Annotation shapes render as stroke-over-stroke outlines (1px light + 1px dark). Selected annotation shows accent outline + popup at region.
 

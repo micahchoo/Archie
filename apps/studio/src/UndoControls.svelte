@@ -1,10 +1,7 @@
 <script lang="ts">
-  // UndoControls (Archie-9da0) — the note-undo affordance plus the SESSION-SCOPE disclosure.
-  //
-  // DECISION ON RECORD (Archie-69a6 human grill, 2026-07-28): undo is deliberately session-scoped —
-  // it does NOT survive save+reload, because the overlay is memory and the append-only log (ADR-0003)
-  // is the only durable thing. This component states that limit in the surface rather than solving
-  // durability; the same property is pinned by undo.test.ts ("THE BOUNDARY").
+  // Undo and Redo for notes. Undo is session-scoped by decision (Archie-69a6, 2026-07-28): the stack is memory,
+  // and the append-only log (ADR-0003) is the only durable thing. undo.test.ts pins the property ("THE BOUNDARY").
+  // The limit is said where it is asked for, on the buttons and in the shortcuts help, not on the image's own row.
   let { canUndo, canRedo, onundo, onredo }: {
     canUndo: boolean;
     canRedo: boolean;
@@ -14,33 +11,17 @@
 </script>
 
 <div class="undo-controls" role="group" aria-label="Note history">
-  <button type="button" disabled={!canUndo} onclick={onundo} title="Undo the last note change (⌘Z)">↶ Undo</button>
-  <button type="button" disabled={!canRedo} onclick={onredo} title="Redo a note change you undid (⇧⌘Z)">↷ Redo</button>
-  <span class="scope-note">Undo is temporary. Reopening restores saved notes.</span>
+  <button type="button" disabled={!canUndo} onclick={onundo} aria-label="Undo note change" title="Undo the last note change (⌘Z), until you reload Archie"><span aria-hidden="true">↶</span></button>
+  <button type="button" disabled={!canRedo} onclick={onredo} aria-label="Redo note change" title="Redo a note change you undid (⇧⌘Z)"><span aria-hidden="true">↷</span></button>
 </div>
 
 <style>
-  .undo-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-  }
+  .undo-controls { display: flex; align-items: center; }
   button {
-    border: 1px solid var(--border-canvas);
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border-radius: 6px;
-    padding: 0.2rem 0.55rem;
-    font: inherit;
-    white-space: nowrap;
-    cursor: pointer;
+    min-width: 32px; min-height: 32px; padding: 0; background: none; border: none; border-radius: var(--radius-sm);
+    font-size: 1.25rem; line-height: 1; color: var(--ink-canvas-primary); cursor: pointer;
   }
-  button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .scope-note {
-    color: var(--ink-canvas-secondary);
-    font-size: 0.8rem;
-  }
+  button:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
+  button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+  button:disabled { opacity: 0.32; cursor: default; }
 </style>
