@@ -87,6 +87,21 @@ describe("deadline — the INTENT_MAX_MS backstop", () => {
     expect(h.observes).toBe(1); // the backstop asked "so where are we actually?"
   });
 
+  it("a slow scroll keeps its intent while it still gets closer, and only then", () => {
+    const h = harness();
+    h.intent.arm(300, "smooth");
+    h.scrollTop = 100;
+    h.advance(INTENT_MAX_MS - 1);
+    expect(h.intent.onScroll()).toBe(true); // closer: the wait starts again
+    h.advance(INTENT_MAX_MS - 1);
+    expect(h.intent.active()).toBe(true);
+    h.scrollTop = 50;
+    expect(h.intent.onScroll()).toBe(true); // farther away: it does not
+    h.advance(1);
+    expect(h.intent.active()).toBe(false);
+    expect(h.observes).toBe(1);
+  });
+
   it("the deadline is consulted lazily too — a clock past INTENT_MAX_MS ends the intent even if no timer fired", () => {
     const h = harness();
     h.scrollTop = 100;
@@ -162,6 +177,36 @@ describe("arrival — reached-or-passed ends the suppression", () => {
     const h = harness();
     expect(h.intent.onScroll()).toBe(false);
     expect(h.intent.active()).toBe(false);
+  });
+});
+
+describe("holds — the section that was asked for stands until the column moves away", () => {
+  it("holds at the target after arrival, and lets go for good once the column leaves it", () => {
+    const h = harness();
+    h.intent.arm(300, "smooth");
+    h.scrollTop = 298; // the first frame inside the band...
+    h.intent.onScroll();
+    h.scrollTop = 300; // ...and the last one of the same scroll
+    h.intent.onScroll();
+    expect(h.intent.holds()).toBe(true);
+    h.scrollTop = 250; // the reader scrolls away
+    expect(h.intent.holds()).toBe(false);
+    h.scrollTop = 300; // and back: now it is the reader's own position
+    expect(h.intent.holds()).toBe(false);
+  });
+
+  it("holds where there was nowhere to scroll, and not where an intent was overshot or abandoned", () => {
+    const h = harness();
+    h.scrollTop = 300;
+    h.intent.arm(300, "smooth"); // two sections can share the column's end
+    expect(h.intent.holds()).toBe(true);
+    h.intent.arm(600, "smooth");
+    h.scrollTop = 700;
+    h.intent.onScroll();
+    expect(h.intent.holds()).toBe(false);
+    h.intent.arm(300, "smooth");
+    h.intent.input();
+    expect(h.intent.holds()).toBe(false);
   });
 });
 

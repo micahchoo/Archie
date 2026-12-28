@@ -12,6 +12,10 @@ To edit an example and keep your changes:
 2. Select **Keep a copy**.
 3. Edit the copy.
 
+When you have two or more exhibits of your own, **Sort** shows them in library order, by name, or by
+number of items, largest first. Archie remembers your choice. It changes only what you see: a published
+library keeps library order.
+
 To create an empty exhibit:
 
 1. Select **New exhibit** in the library.

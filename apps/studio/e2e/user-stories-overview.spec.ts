@@ -121,6 +121,57 @@ test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ pag
   await expect(reopened.locator('input.value')).toHaveValue('Metadata probe');
 });
 
+test('search counts its matches, and select all takes only what is shown', async ({ page }) => {
+  await local(page);
+  const plates = page.locator('[data-plate-id]');
+  await expect(plates.nth(2)).toBeVisible(); // more than one item, so a part and the whole differ
+  const all = await plates.count();
+  const field = page.getByRole('searchbox', { name: 'Search media titles' });
+  const addMedia = page.getByRole('button', { name: 'Add media' }); // the toolbar's, and the tile's
+  const selected = (n: number) => page.getByRole('toolbar', { name: 'Selection actions' }).getByText(`${n} selected`, { exact: true });
+  const selectAll = async () => { await field.blur(); await page.keyboard.press('Control+a'); };
+
+  for (const view of ['Grid', 'List']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    await expect(addMedia).toHaveCount(2);
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await field.fill('zebra');
+    await expect(plates).toHaveCount(0);
+    await selectAll();
+    await expect(selected(0)).toBeVisible();
+    await expect(page.getByText(`0 of ${all}`, { exact: true })).toBeVisible();
+    await expect(page.getByText('No titles match “zebra”.')).toBeVisible();
+    await expect(addMedia).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Clear search', exact: true }).last().click();
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+    await expect(plates).toHaveCount(all);
+
+    await field.fill('article');
+    await expect(page.getByText(`1 of ${all}`, { exact: true })).toBeVisible();
+    await selectAll();
+    await expect(selected(1)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Clear search', exact: true }).click(); // it stays when the field has no focus
+    await selectAll();
+    await expect(selected(all)).toBeVisible();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+  }
+});
+
+test('removing every media item ends the search, so the empty exhibit still offers Add media', async ({ page }) => {
+  await local(page);
+  await expect(page.locator('[data-plate-id]').nth(2)).toBeVisible();
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.keyboard.press('Control+a');
+  await page.getByRole('searchbox', { name: 'Search media titles' }).fill('article');
+  await page.getByRole('button', { name: /^Remove \d+$/ }).click();
+  await expect(page.locator('[data-plate-id]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add media' })).toBeVisible();
+  await expect(page.getByText(/No titles match/)).toHaveCount(0);
+});
+
 test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ page }) => {
   await local(page);
   await page.getByRole('button', { name: 'Select', exact: true }).click();
@@ -188,4 +239,69 @@ test('cards, plates and rows have designed edges, one left edge, and an open slo
   await page.getByRole('button', { name: /Exhibits/ }).first().click();
   await expect(page.locator('button.card').first()).toBeVisible();
   expect(await rawButtons()).toEqual([]);
+});
+
+test('at 390 px and at 200% zoom every control and dialog of an exhibit is on the screen', async ({ page }) => {
+  test.setTimeout(60_000);
+  const LONG = 'Textile Oral History Portraits, collected by the Neighbourhood Archive Project (second accession)';
+  /** Controls with an edge off the screen. The filmstrip scrolls by itself, so its thumbnails do not count. */
+  const offScreen = () => page.locator('button, select, input, textarea').evaluateAll((controls) => controls
+    .filter((c) => c.checkVisibility() && !c.closest('.objects'))
+    .filter((c) => { const { left, right, width } = c.getBoundingClientRect(); return width > 1 && (left < 0 || right > innerWidth); })
+    .map((c) => c.getAttribute('aria-label') ?? c.textContent!.trim()));
+  const fits = async () => {
+    expect(await offScreen()).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  };
+
+  await local(page);
+  await page.getByRole('button', { name: /^Details — voynich/i }).click();
+  const details = page.getByRole('dialog', { name: 'Exhibit details' });
+  await details.getByPlaceholder('Name this exhibit').fill(LONG);
+  await details.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+
+  // A section that shows the first item, so that its removal asks.
+  await page.getByRole('button', { name: /^1 article$/ }).click();
+  await page.getByRole('button', { name: /^Narrative / }).click();
+  await page.getByRole('button', { name: /Add a section/ }).click();
+  await page.getByRole('textbox', { name: 'Section title' }).fill(LONG);
+  await page.getByRole('textbox', { name: 'Section title' }).press('Tab');
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+
+  for (const size of [{ width: 390, height: 844 }, { width: 720, height: 450 }]) {
+    await page.setViewportSize(size);
+    await fits();
+    expect((await page.getByRole('button', { name: /Exhibits/ }).boundingBox())!.y + await page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(8); // nothing is cut at the top
+    // The bars above the media do not squeeze them out: a whole row of media still shows.
+    expect((await page.getByRole('group', { name: 'Media items — reading order' }).boundingBox())!.height).toBeGreaterThan(200);
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await expect(page.locator('.list')).toBeVisible();
+    await fits();
+    await page.getByRole('button', { name: 'Grid', exact: true }).click();
+
+    // The question before a removal is the longest text in the bar for selected media.
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await page.getByRole('button', { name: /^1 article$/ }).click();
+    await page.getByRole('button', { name: 'Remove 1', exact: true }).click();
+    await expect(page.getByRole('alert').getByText('shows this item')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove 1 anyway' })).toBeInViewport({ ratio: 1 });
+    await fits();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+
+    await page.getByRole('button', { name: /Add media/ }).first().click();
+    await page.getByRole('dialog').getByText('A map', { exact: true }).click();
+    await expect(page.getByRole('application', { name: /Region locator/ })).toBeVisible();
+    await fits();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^1 article$/ }).click();
+    const canvas = page.locator('.canvas-plate');
+    await expect(canvas).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
+    await fits();
+    expect((await canvas.boundingBox())!.width).toBe(size.width); // the picture is not a strip between two panels
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  }
 });

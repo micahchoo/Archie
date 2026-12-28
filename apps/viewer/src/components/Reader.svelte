@@ -17,6 +17,7 @@
   import MetadataRun from "./MetadataRun.svelte";
   import MetadataList from "./MetadataList.svelte";
   import { loadAsideWidth, loadAsideCollapsed, saveAside, type AsideState } from "../aside-persistence.js";
+  import { stacked } from "../stacked.js";
   import { metadataRows } from "@render/core";
   import type { MarkerStyle } from "@render/svelte";
   import { commentOfAnnotation as commentOf, arrivalPulseIntensity, withArrivalPulse, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type RightsFields, type W3CAnnotation, type Reading, type TileSourceDescriptor } from "@render/core";
@@ -30,6 +31,8 @@
   const ASIDE_COLLAPSED_KEY = "archie.readerAsideCollapsed.v1";
   let asideWidth = $state<number | null>(loadAsideWidth(ASIDE_W_KEY));
   let asideCollapsed = $state<boolean>(loadAsideCollapsed(ASIDE_COLLAPSED_KEY));
+  // Stacked, the panel has no divider to bring it back, so a collapse chosen on a wide screen waits.
+  const asideHidden = $derived(asideCollapsed && !stacked.current);
 
   let {
     object,
@@ -375,7 +378,7 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="reader">
+<div class="reader" class:stacked={stacked.current}>
   <!-- THE STAGE (ADR-0019 layout row). A flex COLUMN: the canvas chrome bar · the canvas · the open
        note. Every one of those used to be `position: absolute` over `main`; now the canvas is one row
        among siblings and nothing can be on top of it. The nearest corpus shape is clover-iiif's
@@ -480,7 +483,9 @@
 
   <!-- min/max match the aside's responsive clamp(320px … 560px) so a resize can't escape the designed
        reading-measure (#14) — the floor and ceiling are the same numbers the CSS clamp uses. -->
+  {#if !stacked.current}
   <ResizeDivider side="right" label="notes" min={320} max={560} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={(s: AsideState) => saveAside(ASIDE_W_KEY, ASIDE_COLLAPSED_KEY, s)} />
+  {/if}
   <!-- Collapsed = the docked note row is the sole note surface (object nav is canvas chrome in BOTH
        states now — Archie-01a6), so the clipped aside (width:0, overflow:hidden) must leave the a11y
        tree + tab order too: `inert` stops its note list and its "Back to Exhibit" footer being
@@ -518,7 +523,7 @@
     {/if}
   {/snippet}
 
-  <aside class:collapsed={asideCollapsed} inert={asideCollapsed} style:--reader-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
+  <aside class:collapsed={asideHidden} inert={asideHidden} style:--reader-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
     {#if onback && !objectNav}
       <button class="exhibit-back soft-btn" onclick={() => onback?.()}>← Back to Exhibit</button>
     {/if}

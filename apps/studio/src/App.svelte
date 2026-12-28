@@ -23,7 +23,7 @@
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
   import HelpMenu from "./HelpMenu.svelte";
-  // Settings' diagnostics readouts (L4) — the pool width and fallback counter come from the modules
+  // About this app's diagnostics — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
   import { bakePoolSize, bakeFallbackCount } from "./bake-async.js";
   import { poolAvailable } from "./dzi-slice-pool.js";
@@ -54,7 +54,7 @@
   import { createLibraryStore, signalLibraryChanged } from "./library-meta.svelte.js";
   import { ReadOnlyTabError, enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import StorageBar from "./StorageBar.svelte";
-  import { refreshQuota } from "./storage-quota.svelte.js";
+  import { refreshQuota, storageQuota } from "./storage-quota.svelte.js";
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
@@ -132,7 +132,7 @@
   const MetadataImportLazy = lazyComponent(() => import("./MetadataImport.svelte"));
   const AnnotationCsvImportLazy = lazyComponent(() => import("./AnnotationCsvImport.svelte"));
   const ReadingsModalLazy = lazyComponent(() => import("./ReadingsModal.svelte"));
-  const SettingsLazy = lazyComponent(() => import("./Settings.svelte"));
+  const AboutAppLazy = lazyComponent(() => import("./AboutApp.svelte"));
   const SaveZipDialogLazy = lazyComponent(() => import("./SaveZipDialog.svelte"));
   const CreateExhibitDialogLazy = lazyComponent(() => import("./CreateExhibitDialog.svelte"));
   const ShortcutsHelpLazy = lazyComponent(() => import("./ShortcutsHelp.svelte"));
@@ -1042,19 +1042,18 @@
   let selectMode = $state(false); // App-owned so the Esc ladder can exit it (§5) — the toolbar toggles it
   let bulkConfirming = $state(false); // armed second-click guard for bulk delete (inline, on-brand — DetailsEditor idiom)
   // A takeover from the other tab can flip this tab read-only while a bulk delete sits armed — the
-  // now-disabled tray button would keep its "Confirm — remove N" label. Disarm on the flip; the
+  // now-disabled tray button would keep its "Remove N anyway" label. Disarm on the flip; the
   // requestBulkDelete gate already blocks the commit path either way.
   $effect(() => { if (!canWriteNow) bulkConfirming = false; });
   // The VISIBLE object order (filtered/sorted) as ExhibitOverview renders it — reported up via onvisible.
   // Shift-range + ⌘A run over THIS, not the canonical array, so they never touch objects hidden by the
   // active filter (canonical ranging would silently select filtered-out items a bulk delete then removes
-  // unseen). Falls back to canonical before the overview has reported (e.g. select-all with no toolbar use).
+  // unseen). An empty list means that nothing is shown: the overview always reports when it opens.
   let visibleIds = $state<string[]>([]);
-  const rangeIds = () => (visibleIds.length ? visibleIds : vs.OBJECTS.map((o) => o.id));
   function clearSel() { selection = new Set(); selAnchor = null; bulkConfirming = false; }
   function onOverviewSelect(id: string, mods: ClickMods) {
     bulkConfirming = false; // changing the selection disarms a pending bulk delete
-    const r = applyClick({ selection, anchor: selAnchor }, id, mods, rangeIds());
+    const r = applyClick({ selection, anchor: selAnchor }, id, mods, visibleIds);
     selection = r.selection; selAnchor = r.anchor;
   }
   function onOverviewMarquee(ids: string[]) {
@@ -1064,7 +1063,7 @@
   }
   function selectAllObjects() {
     bulkConfirming = false;
-    const r = selectAllIds(rangeIds()); // all VISIBLE when filtered; the full set when not
+    const r = selectAllIds(visibleIds);
     selection = r.selection; selAnchor = r.anchor;
   }
   async function bulkRemove(ids: ReadonlySet<string>) {
@@ -1259,9 +1258,12 @@
   // onzoom, itself MountSurface.getZoomRatio — the ratio zoomBand bands). Defaults to 1 (home/fit) so
   // the tool strip reads "1×" before the canvas has mounted, matching the eventual at-rest value.
   let zoomRatio = $state(1);
-  // When set, the NEXT drawn box/outline re-targets THIS note (Scope control's "Draw a region" / "Redraw
-  // bounds", ADR-0018) instead of creating a new note. Cleared after the draw. null = ordinary create.
-  let retargetingNoteId = $state<string | null>(null);
+  // The note that the next draw changes. A note that is deleted or undone meanwhile is not here, and the draw makes a new one.
+  const redrawn = $derived.by(() => { void epochTick; return vs.redrawing === null ? undefined : undoWire.notes().find((r) => r.logicalId === vs.redrawing); });
+  const redrawnName = $derived.by(() => {
+    const text = redrawn ? stripMarkdown(commentOf(redrawn)).trim() : "";
+    return text.length > 48 ? `${text.slice(0, 47).trimEnd()}…` : text || "Untitled note";
+  });
   // Coordinate-free CSV imports (Archie-79c0 sub-cycle B): notes whose TEXT arrived without a region,
   // staged exhibit-scoped (persisted via the pending-notes sidecar) until the author draws each box.
   // `placingPendingId` arms that draw — geometry comes from onCreate, exactly like narrative framing.
@@ -1574,11 +1576,10 @@
     }
     // Re-target the OPEN note (ADR-0018): the Scope control's "Draw a region" (whole→region) and "Redraw
     // bounds" (replace a region's geometry) arm a draw that EDITS the open note's target instead of making a
-    // new note. Only fires when explicitly armed (retargetingNoteId), so an ordinary draw still creates.
-    if (retargetingNoteId) {
+    // new note. Only fires when explicitly armed (vs.redraw), so an ordinary draw still creates.
+    if (redrawn) {
       const cgeo = isMapCurrent ? geoOf(a) ?? null : undefined;
-      undoWire.editNote(retargetingNoteId as LogicalId, { target: oneTarget(a.target), ...(cgeo !== undefined ? { geo: cgeo } : {}) });
-      retargetingNoteId = null;
+      undoWire.editNote(redrawn.logicalId, { target: oneTarget(a.target), ...(cgeo !== undefined ? { geo: cgeo } : {}) });
       vs.creating = null;
       return;
     }
@@ -1607,9 +1608,8 @@
       undoWire.editNote(vs.editing as LogicalId, { target: srcOf(model.sel!.target) ?? vs.canvasId, ...(isMapCurrent ? { geo: null } : {}) });
     } else {
       // "Draw a region" (whole→region) OR "Redraw bounds" (replace a region): arm a draw that re-targets
-      // THIS note. Default to a box; the toolbar can switch to Outline before drawing (retarget persists).
-      retargetingNoteId = vs.editing;
-      vs.creating = "rectangle";
+      // THIS note. Default to a box; the toolbar can switch to Outline before drawing (the redraw persists).
+      vs.redraw(vs.editing);
     }
   }
   // Geometry edit on canvas → re-derive geo-truth on a Map (null clears it if the new shape is unparseable).
@@ -1756,11 +1756,11 @@
   }
   let helpOpen = $state(false); // the `?` shortcuts cheat-sheet
   let tutorialOpen = $state(false); // the onboarding tutorial modal (embeds the learn decks)
-  let settingsOpen = $state(false); // the Settings panel (door: the editor's HelpMenu)
-  // Runtime facts the Settings panel READS (L4 — diagnostics, never knobs). Passed as a thunk so the
+  let aboutOpen = $state(false); // About this app (door: the HelpMenu)
+  // Runtime facts About this app READS (diagnostics, never knobs). Passed as a thunk so the
   // panel reads them when it opens rather than this component re-deriving them on every tick;
   // bakeFallbackCount in particular is a plain module counter, not reactive state.
-  function settingsDiagnostics() {
+  function appDiagnostics() {
     return {
       bakeWorkers: bakePoolSize(),
       bakeFallbacks: bakeFallbackCount(),
@@ -2125,6 +2125,7 @@
     onbulkdelete={(slugs) => unlessReadOnly(removeExhibitsById(slugs))}
     ontutorial={() => (tutorialOpen = true)}
     onshortcuts={() => (helpOpen = true)}
+    onabout={() => (aboutOpen = true)}
     identity={identity ?? ""}
     onidentity={setIdentity}
     bind:gallerySearch
@@ -2220,30 +2221,26 @@
     <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> Overview</button>
     <!-- Breadcrumb: Exhibit › Object — surfaces the two scales (the spine lives at the exhibit level, notes
          at the object level; the crumb names where you are). -->
-    <h1 class="wordmark">{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb">› {vs.current.label}</span>{/if}<span class="sub">Studio</span>
-    <span class="spacer"></span>
+    <div class="place"><h1 class="wordmark">{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb">› {vs.current.label}</span>{/if}</div>
     <!-- ADR-0011: no persistent tool palette. Selection is ambient; drawing arms only from a CREATE act
          ("New note" in the notes pane, or narrative camera framing). -->
-    {@render safetyState()}
-    <!-- ONE entry point, two verbs (Q-15): the primary publishes the library to its home (or runs the
-         first-run setup); the menu reaches the artifact exports. They were one dialog carrying both,
-         which is what made that surface unreadable. -->
-    <div class="publish-entry">
-      <button class="publish-signal" onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
-      <button class="publish-more" data-action="export-a-copy" aria-label="Export a copy"
-        onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
+    <div class="hdr-actions">
+      {@render safetyState()}
+      <!-- ONE entry point, two verbs (Q-15): the primary publishes the library to its home (or runs the
+           first-run setup); the menu reaches the artifact exports. They were one dialog carrying both,
+           which is what made that surface unreadable. -->
+      <div class="publish-entry">
+        <button class="publish-signal" onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
+        <button class="publish-more" data-action="export-a-copy" aria-label="Export a copy"
+          onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
+      </div>
+      <HelpMenu ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)}
+        onabout={() => (aboutOpen = true)} />
     </div>
-    <HelpMenu ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)}
-      onsettings={() => (settingsOpen = true)} />
   </header>
 
   {#if readingsOpen && ReadingsModalLazy.current}
     <ReadingsModalLazy.current readings={currentReadings} palette={READING_PALETTE} onchange={setReadings} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
-  {/if}
-
-  {#if settingsOpen && SettingsLazy.current}
-    <SettingsLazy.current onclose={() => (settingsOpen = false)}
-      libraryName={lib.meta.title || PROJECT_TITLE} diagnostics={settingsDiagnostics} />
   {/if}
 
   {#if isTemplate(vs.currentSlug)}
@@ -2298,16 +2295,16 @@
   <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Between the rail and the canvas: the ONE
        slim bar the rail's non-nav cargo moved into — mode banners (framing / drawing) and import toasts,
        off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
-  {#if framingSectionId || vs.creating || importStatus || importNote || lastRemoval || model.noteConflicts.length > 0}
+  {#if framingSectionId || vs.creating || importStatus || importNote || lastRemoval || model.noteConflicts.length > 0 || storageQuota.level === "critical"}
     <div class="status-strip" role="status">
       {#if framingSectionId}
         <span class="ss-tag">Setting the view</span>
         <span class="ss-msg">{isAvCurrent ? "Mark a moment on the recording to set where this section opens — the view, not a note." : "Draw a box to set what this section shows — the view, not a note."}</span>
         <button type="button" class="ss-cancel" onclick={cancelFraming}>Cancel <kbd>Esc</kbd></button>
       {:else if vs.creating}
-        <span class="ss-tag">Drawing a region</span>
-        <span class="ss-msg">Draw the {vs.creating === "rectangle" ? "box" : "outline"} on the {isMapCurrent ? "map" : "image"} — it becomes your note’s place{isMapCurrent ? ", anchored to its longitude/latitude" : ""}. Drag pans again once you’ve drawn.</span>
-        <span class="ss-into" title="This note files into the active reading (the pen in the readings panel).">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
+        <span class="ss-tag">{redrawn ? "Changing a note" : "New note"}</span>
+        <span class="ss-msg">Draw the {vs.creating === "rectangle" ? "box" : "outline"} on the {isMapCurrent ? "map" : "image"} — it becomes {redrawn ? `the new place of “${redrawnName}”` : "your new note’s place"}{isMapCurrent ? ", anchored to its longitude/latitude" : ""}. Drag pans again once you’ve drawn.</span>
+        {#if !redrawn}<span class="ss-into" title="This note files into the active reading (the pen in the readings panel).">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>{/if}
         <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
       {/if}
       {#if lastRemoval}{@render removedNote()}{/if}
@@ -2325,10 +2322,13 @@
           <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
         </span>
       {/if}
+      <StorageBar inline />
     </div>
   {/if}
 
-  <div class="body">
+  <!-- reading-flow: on a narrow screen the parts are stacked in another order; Tab follows it. Here, because the
+       CSS check does not know the property yet. -->
+  <div class="body" style:reading-flow="flex-visual">
     <!-- ONE WADM form definition (ADR-0006) — never forked. The inspector's selected note card expands in
          place by {@render}-ing this snippet (Archie-d48e). Declared at .body scope so the inspector site can
          reach it; a single definition keeps the edit form identical wherever it hosts. -->
@@ -2535,24 +2535,22 @@
                fires immediately (no armed draw mode). (Converting an EXISTING note is the Scope control in the
                note form, not here.) -->
           <button type="button" class="ts-tool" onclick={() => createWholeObjectNote()} title={isMapCurrent ? "Note on the whole map (no region)" : "Note on the whole image (no region)"}><span aria-hidden="true">▣</span> Whole {isMapCurrent ? "map" : "image"}</button>
-          <span class="ts-right">
-            <!-- Filing-into indicator: the destination reading (the pen is set in the navigator's Readings
-                 panel). Hidden WHILE drawing (creating) — the status strip shows its own "filing into" then,
-                 so keeping this would double it (review nit Archie-d48e). -->
-            {#if !vs.creating}
-              <span class="ts-into" title="New notes file into the active reading — set the pen (✎) in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
-            {/if}
-            <!-- Scale cue (Archie-93fd): HOW FAR IN, the locator's missing companion. Quiet chrome ON
-                 the tool strip's own row — never floating over the artefact (Archie-a9fc, same rule this
-                 strip itself follows). aria-live so a screen-reader user can hear the zoom level change
-                 without it stealing focus; formatZoomRatio (the SAME formatter the viewer reader uses)
-                 is the one place "3.2×" gets built, so the two surfaces read the number identically.
-                 Note undo/redo (Archie-9da0) shares the row's right edge — the strip is the notes-action
-                 surface — and the disclosure states the session-scope limit (the Archie-69a6 decision)
-                 in the surface itself. -->
-            <UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={() => undoWire.undo()} onredo={() => undoWire.redo()} />
-            <span class="ts-zoom" aria-live="polite"><span class="ts-zoom-label">Zoom</span> {formatZoomRatio(zoomRatio)}</span>
-          </span>
+          <!-- Filing-into indicator: the destination reading (the pen is set in the navigator's Readings
+               panel). Hidden WHILE drawing (creating) — the status strip shows its own "filing into" then,
+               so keeping this would double it (review nit Archie-d48e). -->
+          {#if !vs.creating}
+            <span class="ts-into" title="New notes file into the active reading — set the pen (✎) in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
+          {/if}
+          <!-- Scale cue (Archie-93fd): HOW FAR IN, the locator's missing companion. Quiet chrome ON
+               the tool strip's own row — never floating over the artefact (Archie-a9fc, same rule this
+               strip itself follows). aria-live so a screen-reader user can hear the zoom level change
+               without it stealing focus; formatZoomRatio (the SAME formatter the viewer reader uses)
+               is the one place "3.2×" gets built, so the two surfaces read the number identically.
+               Note undo/redo (Archie-9da0) shares the row's right edge — the strip is the notes-action
+               surface — and the disclosure states the session-scope limit (the Archie-69a6 decision)
+               in the surface itself. -->
+          <UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={() => undoWire.undo()} onredo={() => undoWire.redo()} />
+          <span class="ts-zoom" aria-live="polite"><span class="ts-zoom-label">Zoom</span> {formatZoomRatio(zoomRatio)}</span>
         </div>
       {/if}
       <div class="canvas-plate">
@@ -2830,6 +2828,10 @@
 {#if helpOpen && ShortcutsHelpLazy.current}
   <ShortcutsHelpLazy.current onclose={() => (helpOpen = false)} />
 {/if}
+<!-- GLOBAL: About this app — the storage in use, and what the app decided at runtime. -->
+{#if aboutOpen && AboutAppLazy.current}
+  <AboutAppLazy.current onclose={() => (aboutOpen = false)} diagnostics={appDiagnostics} />
+{/if}
 <!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by maybePromptIdentity, never at boot. -->
 {#if identityPromptOpen && IdentityPromptLazy.current}
   <IdentityPromptLazy.current open={true} onsave={onIdentitySave} onskip={onIdentitySkip} />
@@ -2843,11 +2845,10 @@
 {#if tutorialOpen && TutorialModalLazy.current}
   <TutorialModalLazy.current onclose={() => (tutorialOpen = false)} />
 {/if}
-<!-- GLOBAL: the storage chip — fixed bottom-right corner, under every view (library / overview /
-     editor). Shows absolute origin usage and goes critical on a WITNESSED write failure (reported by
-     ingest-flows' persistAsset seam) — never a fraction of estimate().quota, which is a privacy
+<!-- Storage is full: said in the corner here, and in the status strip in the editor. Only after a WITNESSED
+     write failure (ingest-flows' persistAsset seam), never from estimate().quota, which is a privacy
      constant (docs/research/browser-storage-quota.md). -->
-<StorageBar />
+{#if vs.view !== "editor"}<StorageBar />{/if}
 </div>
 {/if}
 
@@ -2858,11 +2859,15 @@
 
   /* Header — a soft warm-paper band, separated by tone + a whisper-soft border (no hard frame) */
   header {
-    display: flex; align-items: baseline; gap: var(--space-3);
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3);
     padding: var(--space-3) var(--space-5);
     background: var(--surface-canvas-raised);
     border-bottom: 1px solid var(--border-canvas);
   }
+  /* Exhibit and object share the room that the controls leave. When that is less than the basis, the row wraps. */
+  .place { flex: 1 1 14rem; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .place h1 { display: inline; }
+  .hdr-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
   /* Wordmark / title → Fraunces, low weight, sentence case (no uppercase, no text-shadow) */
   .wordmark { font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--ink-canvas-primary); letter-spacing: 0; margin: 0; }
   /* Fixed: the author may have scrolled far down to the card that opens. */
@@ -2871,10 +2876,9 @@
   @keyframes opening-late { from { opacity: 0; } }
   h1.wordmark { font-weight: 300; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
   .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
-  .spacer { flex: 1; }
   /* Vertically centres the full-width ~80vh overview band (breathing room above/below; no frame). */
-  .overview-stage { min-height: 100vh; display: flex; align-items: center; background: var(--surface-canvas); }
-  .exhibit-back { background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
+  .overview-stage { flex: none; min-height: 100vh; display: flex; align-items: center; background: var(--surface-canvas); }
+  .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
   .exhibit-back:hover { color: var(--accent-2); }
   .no-objects { font-family: var(--font-ui); font-size: 0.78rem; color: var(--ink-canvas-secondary); align-self: center; }
   .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
@@ -2941,17 +2945,15 @@
      text at AA (≈5:1; the base --accent-2 fill only reached 3.6:1). Reinforces the status strip's mode banner. */
   .tool-strip .ts-tool.armed { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); border-color: var(--accent-2-paper-hover); }
   .tool-strip .ts-tool.armed:hover { border-color: var(--accent-2); }
-  /* Filing-into echo (read-only) — the destination reading, right-aligned; the pen itself is in the Readings panel. */
-  /* Right-aligned group (review Archie-93fd): the filing-into echo AND the scale cue share the strip's
-     trailing edge — one auto-margin group instead of two competing ones. */
-  .tool-strip .ts-right { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-3); }
-  .tool-strip .ts-into { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
+  /* Filing-into echo (read-only) — the destination reading; the pen itself is in the Readings panel. It and the
+     scale cue end the rows they fall on. Each part wraps whole, so a narrow strip never breaks a word. */
+  .tool-strip .ts-into { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
   .tool-strip .ts-rd { font-weight: 500; letter-spacing: 0; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-left-width: 3px; border-radius: var(--radius-sm); padding: 1px var(--space-2); }
   .tool-strip .ts-rd .ts-rd-num { font-family: var(--font-mono); color: var(--ink-canvas-secondary); }
   /* Scale cue (Archie-93fd) — quiet: small mono figure, muted ink (not the strip's ink-primary text),
      no border/fill/shadow. Deliberately the LEAST visually weighted thing on the strip — it answers a
      question ("how far in?") nobody has to ask most of the time. */
-  .tool-strip .ts-zoom { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.02em; color: var(--ink-canvas-muted); white-space: nowrap; }
+  .tool-strip .ts-zoom { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.02em; color: var(--ink-canvas-muted); white-space: nowrap; }
   .tool-strip .ts-zoom-label { font-family: var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; }
 
   /* Navigator accordion row (Archie-d48e) — a collapsed panel header that toggles open: the ▸ caret, the
@@ -3186,6 +3188,16 @@
   }
   /* Collapsed = give the canvas the whole width (image-first). The divider stays (anti-trap: always expandable). */
   .sidebar.collapsed { width: 0; min-width: 0; padding: 0; border-left: 0; overflow: hidden; }
+  /* The two panels take about 620px. Below 900px the picture between them would be the narrowest of the three,
+     so the parts stack: picture, notes, exhibit. The page scrolls. */
+  @media (max-width: 899.98px) {
+    .app:has(> .body) { height: auto; min-height: 100vh; }
+    .body { flex-direction: column; }
+    .body > :global(:is(.resize-divider, .marginalia-rail)) { display: none; }
+    main { flex: none; height: max(24rem, 60vh); }
+    .inspector, .sidebar, .sidebar.collapsed { width: auto; padding: var(--space-4) var(--space-5); border-left: 0; border-top: 1px solid var(--border-canvas); overflow: visible; }
+    .sidebar { order: 1; }
+  }
   ul { list-style: none; margin: 0; padding: 0; }
   /* The notes list lives in the inspector now (Archie-d48e), which scrolls as one column — so the list is
      natural height (no nested 45vh scroll) and the expanded in-place editor is never boxed into a sub-pane. */
@@ -3228,7 +3240,6 @@
   .conflict-badge { font-family: var(--font-ui); font-size: 0.65rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--semantic-error); }
   /* Filter-by-editor lens (Archie-90f1) — DetailsEditor's field idiom, one row, sits under Readings. */
   .editor-filter { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; }
-  .editor-filter .field-head { font-family: var(--font-ui); font-size: 0.7rem; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); }
   .editor-filter select {
     font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-paper-primary);
     background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-sm);

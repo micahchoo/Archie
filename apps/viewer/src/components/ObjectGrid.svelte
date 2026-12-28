@@ -62,7 +62,7 @@
     <!-- empty state — an exhibit with no objects yet -->
     <p class="empty">Nothing in this exhibit yet.</p>
   {:else}
-    <ul class="grid" style:--grid-min={metrics.minCol} style:--grid-intrinsic={metrics.intrinsic}>
+    <ul class="grid" class:compact={density === "compact"} style:--grid-min={metrics.minCol} style:--grid-intrinsic={metrics.intrinsic}>
       {#each objects as obj (obj.id)}
         <li>
           <button class="object" onclick={() => onselect(obj.id)}>
@@ -137,4 +137,12 @@
 
   /* Empty state on warm paper */
   .empty { max-width: 60rem; margin: 0 auto; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); padding: var(--space-6); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-inset-fog); }
+
+  /* Two Compact columns on a phone: the caption fits its narrower card. */
+  @media (max-width: 600px) {
+    .grid.compact { gap: var(--space-3); }
+    .compact > li { contain-intrinsic-size: auto 200px; }
+    .compact .caption { padding: var(--space-3); }
+    .compact .label { font-size: 1.1rem; }
+  }
 </style>

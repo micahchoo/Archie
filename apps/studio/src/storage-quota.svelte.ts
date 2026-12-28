@@ -1,4 +1,4 @@
-// Storage telemetry for the bottom chip — REFRAMED after docs/research/browser-storage-quota.md.
+// Storage telemetry (StorageBar, About this app) — see docs/research/browser-storage-quota.md.
 //
 // The first cut showed usage as a fraction of `estimate().quota`. That number is a privacy constant
 // (Chromium reports `usage + 10 GiB`, kStaticStorageQuota), so the fraction was structurally unable
@@ -14,7 +14,7 @@
 // NATIVE (Archie-623e Phase 3): under isTauri() the whole chip subsystem is INERT. The desktop working
 // store is a native folder with no quota and no eviction, and `navigator.storage.estimate().usage` would
 // report only OPFS CACHE residue (not the real folder library) — worse than nothing. So refreshQuota
-// leaves usage null (the chip's `unknown` branch renders nothing), requestPersistence skips persist()
+// leaves usage null (About this app then shows no figure), requestPersistence skips persist()
 // (no eviction to exempt from), and a write failure does NOT raise the "storage full" chip: on native fs
 // the throw is ENOSPC/EACCES, not QuotaExceededError, and it surfaces through the normal save-error path
 // (enqueueSave → saveStatus), not this predictor.
@@ -44,7 +44,7 @@ export function formatBytes(n: number): string {
 }
 
 /** Re-read origin usage. Never throws and never blocks: an engine without `estimate()` (or one that
- *  refuses it in a private window) leaves usage null and the chip hides — never a fabricated zero.
+ *  refuses it in a private window) leaves usage null and no figure shows — never a fabricated zero.
  *  NOTE: only `usage` is read; `quota` is deliberately ignored (it's the privacy constant). */
 export async function refreshQuota(): Promise<void> {
   if (isTauri()) { s.usage = null; return; } // native folder: no quota — estimate() would show only OPFS cache

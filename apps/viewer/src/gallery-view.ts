@@ -54,6 +54,23 @@ export function unlistedSlugSet(cards: readonly { slug: string; unlisted?: boole
 }
 
 /**
+ * Which exhibits are saved only in this browser: one sentence for the gallery, and the slugs whose cards
+ * need a mark. When most exhibits have the same place, the mark goes on the others.
+ */
+export function savedOnlyHere(slugs: readonly string[], isLive: (slug: string) => boolean): { sentence: string | null; marked: ReadonlySet<string> } {
+  const here = slugs.filter(isLive);
+  if (here.length === 0) return { sentence: null, marked: new Set() };
+  if (here.length === slugs.length) {
+    return { sentence: here.length === 1 ? "This exhibit is saved only in this browser." : `All ${here.length} exhibits are saved only in this browser.`, marked: new Set() };
+  }
+  const elsewhere = slugs.filter((slug) => !isLive(slug));
+  return {
+    sentence: `${here.length} of ${slugs.length} exhibits ${here.length === 1 ? "is" : "are"} saved only in this browser.`,
+    marked: new Set(here.length <= elsewhere.length ? here : elsewhere),
+  };
+}
+
+/**
  * Is a search live? (audit V6 — the read-side twin of Studio's W7.)
  *
  * The lens used to govern what the box searched, signalled ONLY by a placeholder swap

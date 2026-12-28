@@ -84,14 +84,6 @@
     gap: var(--space-2);
     margin-bottom: var(--space-5);
   }
-  .field-head {
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-xs, 0.7rem);
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.18em;
-    color: var(--ink-canvas-muted);
-  }
   .control {
     display: flex;
     flex-direction: column;
