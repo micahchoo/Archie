@@ -48,9 +48,10 @@ export function applyCanvasA11y(viewer: A11yViewerLike): void {
     canvas.setAttribute("aria-label", CANVAS_LABEL);
     // `role="application"` would tell a screen reader to pass arrow keys straight through, which is
     // what OSD wants — but it also suppresses browse-mode entirely for everything inside, and the
-    // overlays underneath ARE browsable controls. `img` is the honest role: this is a picture the
-    // reader can move around, and its operable parts carry their own roles.
-    if (!canvas.getAttribute("role")) canvas.setAttribute("role", "img");
+    // overlays underneath ARE browsable controls. `img` hides them: the children of an image are
+    // presentational, so a browser may leave the marks out of the accessibility tree. `group` takes a
+    // name and keeps its children.
+    if (!canvas.getAttribute("role")) canvas.setAttribute("role", "group");
   }
   const root = viewer.element ?? null;
   if (!root) return;
