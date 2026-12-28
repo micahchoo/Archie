@@ -35,13 +35,13 @@
   import type { FolderStop } from "./binding-store.svelte.js";
   import { tick, untrack } from "svelte";
   import { flattenLibraryImages, coverOf, filterExhibits, filterImages, createSearchDebouncer } from "./gallery-data.js";
-  import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits } from "./library-home.js";
+  import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits, sortExhibits } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, allSelected, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { modality } from "./modality.svelte";
   import { typingInField } from "./shortcuts.js";
   import { saveStatus } from "./save-queue.svelte.js";
   import { hasRealWorkIn } from "./safety-state.svelte.js";
-  import { viewPrefs } from "./view-prefs.svelte.js";
+  import { viewPrefs, type LibrarySort } from "./view-prefs.svelte.js";
   import { receiveFolderDrop } from "./folder-drop.js";
   import { isTauri } from "./tauri-fs.js";
 
@@ -208,7 +208,11 @@
   // own collapsible shelf below (pure split lives in library-home.ts, same reasoning as gallery-data.ts —
   // headless-testable, one definition). A typed search (below) renders one flat "Exhibits (n)" group
   // instead — splitting matches by shelf would fragment a query's results across two headers for no gain.
-  const { own: ownExhibits, examples: exampleExhibits } = $derived(partitionExhibits(exhibits, isTemplate));
+  // The sort is a view preference, like the lens. It applies only where its control is offered, from two own
+  // exhibits up, so a remembered choice never orders a library that does not say so.
+  const canSort = $derived(exhibits.filter((e) => !isTemplate(e.slug)).length > 1);
+  const sorted = $derived(sortExhibits(exhibits, canSort ? viewPrefs.librarySort : "library"));
+  const { own: ownExhibits, examples: exampleExhibits } = $derived(partitionExhibits(sorted, isTemplate));
   // Seeded once from the pure predicate (library-home.ts) — expanded while the user owns nothing, so the
   // playground is what they see first. A later manual toggle is the user's own call from then on, never
   // silently re-decided by a render some unrelated prop change triggers — `untrack` says that on purpose
@@ -273,8 +277,12 @@
     viewPrefs.setGalleryView(view);
     void showFromStart();
   }
+  function setSort(e: Event) {
+    viewPrefs.setLibrarySort((e.currentTarget as HTMLSelectElement).value as LibrarySort);
+    void showFromStart();
+  }
 
-  const shownExhibits = $derived(filterExhibits(exhibits, filterQuery));
+  const shownExhibits = $derived(filterExhibits(sorted, filterQuery));
   const shownImages = $derived(filterImages(allImages, filterQuery));
   // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (rests the now-moot
   // lens) and the body (renders both result groups) into "search results" mode, regardless of the persisted
@@ -640,7 +648,7 @@
   {/snippet}
 
   <!-- The library bar: sticky, because the page itself scrolls and a large library is many screens long.
-       View and Select on the left, search and New exhibit on the right, so a control that comes or goes on
+       View, Sort and Select on the left, search and New exhibit on the right, so a control that comes or goes on
        the left cannot move the search field. The box always filters BOTH corpora (Archie-2308). -->
   {#if exhibits.length > 0}
   <div class="library-bar" bind:this={libraryBar}>
@@ -651,6 +659,16 @@
           <button type="button" class:on={!hasQuery && galleryView === "wall"} aria-pressed={galleryView === "wall"} disabled={hasQuery} onclick={() => setLens("wall")}>All images</button>
         {/if}
       </div>
+      {#if exhibitsShown && canSort}
+        <label class="sort-field">
+          <span>Sort</span>
+          <select value={viewPrefs.librarySort} onchange={setSort} aria-label="Sort exhibits">
+            <option value="library">Library order</option>
+            <option value="name">Name</option>
+            <option value="items">Number of items</option>
+          </select>
+        </label>
+      {/if}
       <!-- Multi-select entry (Phase 2, §9). Only where exhibit cards are on screen (hidden on the
            All-images wall) and there's something selectable. Toggles select-mode; a live selection also
            surfaces the bar below via the power path (⌘/ctrl-click) without this. -->
@@ -921,12 +939,19 @@
   .select-toggle:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .select-toggle.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); }
 
-  /* Narrow: view and Select on one row, search and New exhibit on the next, whichever of them are there. */
-  @media (max-width: 52rem) {
+  /* Narrow: view, Sort and Select on one row, search and New exhibit on the next, whichever of them are there. */
+  @media (max-width: 63.5rem) {
     .gallery-bar { gap: var(--space-2); }
     .views button, .select-toggle { padding-inline: var(--space-2); letter-spacing: 0.08em; }
     .g-search { flex: 1 1 calc(100% - 10rem); min-width: 0; }
     .g-search input { width: 100%; }
+  }
+  /* Phone: Sort and Select get a row between those two. The view row then scrolls away and the other rows
+     stay, so the bar takes no more of the screen than without Sort. Keyboard focus brings the view row back. */
+  @media (max-width: 35rem) {
+    .sort-field { flex: 1 1 calc(100% - 6rem); min-width: 0; }
+    .sort-field select { flex: 1; min-width: 0; }
+    .library-bar:has(.sort-field):not(:has(.views :focus-visible)) { top: calc(-1.75rem - var(--space-2)); }
   }
 
   /* Selection summary bar: the count + Select-all/Clear + the bulk actions. Mirrors ExhibitOverview's

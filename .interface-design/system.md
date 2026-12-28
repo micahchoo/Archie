@@ -105,7 +105,7 @@ Font stack: `--font-display: "Cormorant Garamond", Georgia, serif; --font-body: 
 The Studio is a single SPA with two scales:
 
 ### Library Home
-`Library › exhibits grid` — card grid on gallery-wall background. Each card: cover thumbnail, title, object count, slug. One sticky bar above the grid: view, Select, search, New exhibit. New exhibit is one control: in the bar, or a dashed tile while the user has no exhibits.
+`Library › exhibits grid` — card grid on gallery-wall background. Each card: cover thumbnail, title, object count, slug. One sticky bar above the grid: view, Sort, Select, search, New exhibit. New exhibit is one control: in the bar, or a dashed tile while the user has no exhibits.
 
 ### Exhibit Workspace
 Three zones, left-to-right:

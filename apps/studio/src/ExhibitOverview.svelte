@@ -634,8 +634,8 @@
         <span class="glass" aria-hidden="true">⌕</span>
         <input type="search" placeholder="Search titles" bind:value={search} aria-label="Search media titles" />
       </label>
-      <label class="tb-field">
-        <span class="tb-lbl">Sort</span>
+      <label class="sort-field">
+        <span>Sort</span>
         <select bind:value={sortMode} aria-label="Sort media items">
           <option value="reading">Reading order</option>
           <option value="name">Name</option>
@@ -1250,14 +1250,11 @@
   .tb-search .glass { color: var(--ink-canvas-muted); font-size: 0.9rem; }
   .tb-search input { background: none; border: none; outline: none; color: var(--ink-canvas-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); width: 11rem; }
   .tb-search input::placeholder { color: var(--ink-canvas-muted); }
-  .tb-field { display: inline-flex; align-items: center; gap: var(--space-2); }
   /* Archie-3b9f: same visual weight as the toolbar's other controls — this is a deliberate action, not
      a primary call to action, so it must not out-shout the sort it sits beside. */
   .tb-commit { font: inherit; padding: var(--space-1) var(--space-3); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); cursor: pointer; white-space: nowrap; }
   .tb-commit:hover:not(:disabled) { background: var(--surface-canvas); }
   .tb-commit:disabled { opacity: 0.5; cursor: not-allowed; }
-  .tb-lbl { font-family: var(--font-ui); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-canvas-muted); }
-  .tb-field select { background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); padding: 4px var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; }
   .tb-select { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease, background 160ms ease; }
   .tb-select:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .tb-select.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
