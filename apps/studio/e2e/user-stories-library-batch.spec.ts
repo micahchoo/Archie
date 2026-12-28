@@ -34,7 +34,7 @@ test('STU-LIB-002/003/009 the chosen view, search, and Select all each cover the
   await expect(allImages).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await expect(allImages).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Exhibits', exact: true }).click();
+  await page.getByRole('button', { name: 'Exhibits (3)', exact: true }).click();
   for (const title of ['Alpha', 'Beta', 'Gamma']) await expect(card(page, title)).toBeVisible();
 
   const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
@@ -107,7 +107,7 @@ test('STU-LIB-010A/B bulk rights and bulk delete change only the selected exhibi
 });
 
 test('the library bar stays in reach: one New exhibit, search, and the selection controls, at any scroll position', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 640 }); // a phone: every card is a row, so three exhibits are a long page
+  await page.setViewportSize({ width: 390, height: 520 }); // a phone: every card is a row, so three exhibits are a long page
   const newExhibit = page.getByRole('button', { name: /New exhibit/ });
   const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
   const toEnd = async () => {
@@ -129,6 +129,7 @@ test('the library bar stays in reach: one New exhibit, search, and the selection
 
   // A new view or a search starts at its first result, not in the middle of the page the person left.
   await page.getByRole('button', { name: 'All images', exact: true }).click();
+  await page.getByRole('button', { name: /^\W*Examples/ }).click(); // closed while the library has work of its own
   await toEnd();
   await expect(newExhibit).toHaveCount(1);
   await search.fill('Alpha');
@@ -139,7 +140,7 @@ test('the library bar stays in reach: one New exhibit, search, and the selection
 });
 
 test('the keyboard keeps its place in a scrolled library: a bar control does not move the page, and a card stops below the bar', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 480 });
+  await page.setViewportSize({ width: 390, height: 440 });
   await seedThree(page);
   const newExhibit = page.getByRole('button', { name: /New exhibit/ });
   const scrollY = () => page.evaluate(() => window.scrollY);
@@ -239,4 +240,55 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
   // A sort is a view: what is stored, and so what is published, keeps its order.
   const own = (await storedExhibits(page)).map((e) => e.title).filter((t) => /^(Plates|Atlas)/.test(t));
   expect(own).toEqual(['Plates 10', 'Plates 2', 'Atlas']);
+});
+
+test('the library page shows the author\'s own work first, and each card says only what the exhibit is', async ({ page }) => {
+  const intro = page.getByText('An exhibit is a collection of annotated media');
+  const notice = page.getByText(/kept unless you keep a copy|changes aren't kept/);
+  const long = 'Textile Oral History Portraits, collected by the Neighbourhood Archive Project (second accession)';
+  const description = 'Photographs and letters from the harbour, 1948 to 1961.';
+
+  await page.goto('/studio/');
+  await expect(intro).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Exhibits', exact: true })).toBeVisible(); // six examples are not the author's: no count
+  await expect(notice).toHaveCount(1);
+
+  await page.getByRole('button', { name: /New exhibit/ }).click();
+  await chooseFiles(page, [resolve(voynich, readdirSync(voynich).find((f) => f.endsWith('.jpg'))!)]);
+  await page.getByRole('dialog').getByRole('textbox').first().fill(long);
+  await page.getByRole('button', { name: 'Create exhibit', exact: true }).click();
+  await expect(page.getByRole('heading', { name: long })).toBeVisible();
+  await page.getByRole('button', { name: /Exhibits/ }).first().click();
+  await createEmpty(page, 'Maps');
+  await expect(intro).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Exhibits (2)', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Details — Library' }).click();
+  await page.getByRole('dialog').getByPlaceholder('A short description of this library').fill(description);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('main').getByText(description, { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Details — Maps' }).click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: /Hide this exhibit/ }).check();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Maps 0 media items · Hidden from gallery', exact: true })).toBeVisible();
+
+  // The name says it all to a screen reader, and on the screen it takes two lines and its row stays level.
+  const longCard = page.getByRole('button', { name: `${long} 1 media item`, exact: true });
+  const title = await longCard.locator('.title').evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+  expect(Math.round(title)).toBe(2);
+  expect((await longCard.boundingBox())!.height).toBe((await card(page, 'Maps').boundingBox())!.height);
+
+  // All images: the author's picture, then the examples under their own heading. A search keeps that order.
+  await page.getByRole('button', { name: 'All images', exact: true }).click();
+  const tiles = page.locator('.tile');
+  await expect(tiles).toHaveCount(1);
+  await expect(tiles).toContainText(long);
+  await page.getByRole('button', { name: /^\W*Examples/ }).click();
+  await expect(tiles.nth(1)).toContainText('The Rosettes');
+  await expect(tiles.first()).toContainText(long);
+  await expect(notice).toHaveCount(1);
+  await page.getByRole('searchbox', { name: 'Search exhibits and media' }).fill('e');
+  await expect(page.locator('.results .card .title').first()).toHaveText(long);
+  await expect(page.locator('.results .card').filter({ hasText: 'The Rosettes' })).toContainText('Example');
 });
