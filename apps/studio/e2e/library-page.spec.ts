@@ -71,7 +71,7 @@ test("on a phone the place of the work is said without a press, and all acts on 
   await seed(page, 30);
   await expect(page.getByText("Saved · only in this browser")).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "More", exact: true }).click();
-  for (const act of ["Preview", "Publish library", "Export…", "Open a library…", "Library details…"]) await expect(page.getByRole("button", { name: act, exact: true })).toBeInViewport({ ratio: 1 });
+  for (const act of ["Preview", "Publish library", "Export…", "Open a library file…", "Open a library folder…", "Library details…"]) await expect(page.getByRole("button", { name: act, exact: true })).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Library details…" }).click();
   await expect(page.getByRole("dialog", { name: "Library details" })).toBeVisible();
   await page.keyboard.press("Escape");

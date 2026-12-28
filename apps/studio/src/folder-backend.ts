@@ -8,11 +8,12 @@
 // gesture.
 // Mirrors the headless-core / app-glue split documented in binding.ts.
 
-import { FsaFilesystem, type Filesystem } from "@render/core";
+import { FsaFilesystem, type Filesystem, type Library } from "@render/core";
 import { supportsFolderPicker, pickFolder } from "./binding.js";
 import { putHandle, getHandle, deleteHandle, queryPermission, requestPermission } from "./handles-db.js";
 import { isTauri, pickTauriFolder, makeTauriFilesystem } from "./tauri-fs.js";
 import { folderNameFromPath } from "./folder-native.js";
+import type { PlaceFor } from "./folder-place.js";
 
 /** A folder-bound Project resolved to the Filesystem seam plus its reopen descriptor. */
 export interface FolderBinding {
@@ -41,6 +42,37 @@ export async function pickFolderBinding(): Promise<FolderBinding | null> {
   const key = crypto.randomUUID();
   await putHandle(key, handle); // browser: remember the handle for cross-session reopen
   return { fs: new FsaFilesystem(handle), name: handle.name, key };
+}
+
+/** A folder inside `parent`, with a reopen key of its own. */
+export async function folderIn(parent: FolderBinding, name: string, create = false): Promise<FolderBinding> {
+  if (isTauri()) {
+    await (await parent.fs.root()).getDirectory(name, { create }); // it also refuses an unsafe name
+    const path = `${parent.key.replace(/[/\\]+$/, "")}/${name}`;
+    return { fs: await makeTauriFilesystem(path), name, key: path };
+  }
+  const handle = await (await getHandle(parent.key))!.getDirectoryHandle(name, { create });
+  const key = crypto.randomUUID();
+  await putHandle(key, handle);
+  return { fs: new FsaFilesystem(handle), name: handle.name, key };
+}
+
+/** Where in the folder that the person chose the library, or its site, goes: in that folder itself, or in one of its
+ *  own `inside` it, so that nothing of theirs is written over (folder-place.ts has the rule). Throws the reason. */
+export async function placeIn(chosen: FolderBinding, library: Library, as: PlaceFor): Promise<FolderBinding & { inside?: string }> {
+  let name: string | null;
+  try {
+    name = await (await import("./folder-place.js")).placeInside(chosen.fs, library, as, chosen.name);
+    if (name === null) return chosen;
+    const own = await folderIn(chosen, name, true);
+    void forgetFolderBinding(chosen.key);
+    return { ...own, inside: chosen.name };
+  } catch (e) {
+    if (e instanceof (await import("./folder-place.js")).WrongFolderError) { void forgetFolderBinding(chosen.key); throw e; }
+    console.error("No place could be made in the chosen folder", e);
+    void forgetFolderBinding(chosen.key);
+    throw new Error(`Archie couldn't make a folder in “${chosen.name}”, and nothing was written there. Choose another folder, one where you may save files.`, { cause: e });
+  }
 }
 
 /** Re-open a remembered folder by its key. Null = lost / no access (browser security). `ask` = prompt for the

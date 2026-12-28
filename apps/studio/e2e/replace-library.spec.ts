@@ -118,9 +118,9 @@ for (const door of ["folder", "recent", "zip"] as const) {
       await libraryMenu(page, "Recent libraries…");
       await page.locator("button.recent").filter({ hasText: FOLDER }).first().click();
     } else if (door === "folder") {
-      await libraryMenu(page, "Open a library…");
+      await libraryMenu(page, "Open a library folder…");
     } else {
-      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library…")]);
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library file…")]);
       await chooser.setFiles({ name: "saved.archie.zip", mimeType: "application/zip", buffer: readFileSync(zip!) });
     }
     await answerReplace(page);
@@ -135,7 +135,7 @@ for (const door of ["folder", "recent", "zip"] as const) {
 test("the first folder autosave after opening it does not put the old exhibit's notes in it", async ({ page }) => {
   await twoLibraries(page, "folder");
   await visitX(page);
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
 
@@ -177,7 +177,7 @@ test("no space for the new library: the old one stays, open and complete, and th
   await twoLibraries(page, "folder");
   await visitX(page);
   await onIncomingWrite(page, "heads.json", "fail once");
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await reached(page);
   await expect(page.getByRole("status")).toContainText([/not enough space.*Your library was not changed/s]);
@@ -191,7 +191,7 @@ test("a reload in the middle of opening a library shows the old one, whole; the 
   await twoLibraries(page, "folder");
   await visitX(page);
   await onIncomingWrite(page, "library.json", "never end"); // the last file of the incoming library
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await reached(page);
   expect(await librariesStored(page)).toHaveLength(2);
@@ -203,7 +203,7 @@ test("a reload in the middle of opening a library shows the old one, whole; the 
   await visitX(page);
   expect(await notesOfX(page)).toEqual({ texts: BROWSER, damaged: 0 });
 
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => librariesStored(page)).toEqual([expect.stringMatching(/^lib-/)]); // and now the old one
@@ -259,7 +259,7 @@ test("a read-only tab starts again when the other tab opens another library", as
   await reader.goto("/studio/");
   await expect(reader.getByRole("button", { name: "Take over editing" })).toBeVisible({ timeout: 20_000 });
   await reader.evaluate(() => { (window as any).__before = true; });
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => reader.evaluate(() => (window as any).__before).catch(() => true), { timeout: 20_000 }).toBeUndefined();

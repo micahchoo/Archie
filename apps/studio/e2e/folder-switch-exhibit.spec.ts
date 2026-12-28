@@ -281,7 +281,7 @@ test("a library opened over the open exhibit keeps its own notes", async ({ page
 
   await goToExhibit(page, "");
   const before = await folderToken(page, OTHER);
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   // The confirmed replace ends by naming the opened folder as this library's place.
   await expect(page.getByText(new RegExp(`Saved · .*${OTHER}`))).toBeVisible({ timeout: 30_000 });

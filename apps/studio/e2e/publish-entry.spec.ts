@@ -134,14 +134,20 @@ test("only a working copy asks for a name; another person's library also does", 
   const adasLibrary = await saveCopy();
   await surface.getByRole("button", { name: "Done" }).click();
 
-  // A person with no name opens it: her notes make the name matter, so Studio asks. A skip stores nothing.
+  // A person with no name opens it: her notes make the name matter, so Studio asks at their first note. A skip
+  // stores nothing.
   await page.evaluate((key) => localStorage.removeItem(key), IDENTITY_KEY);
   await page.goto("/studio/#/");
   await page.reload();
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library…")]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library file…")]);
   await chooser.setFiles({ name: "ada.archie.zip", mimeType: "application/zip", buffer: adasLibrary });
   await answerReplace(page);
-  await expect(ask).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Saved · file/)).toBeVisible({ timeout: 60_000 });
+  await expect(ask).toHaveCount(0);
+  await page.locator("button.card").first().click();
+  await page.getByRole("button", { name: /^1 f85v/ }).click();
+  await page.getByRole("button", { name: "Whole image" }).click();
+  await expect(ask).toBeVisible();
   await ask.getByRole("button", { name: "Skip for now" }).click();
   await expect(ask).toHaveCount(0);
 

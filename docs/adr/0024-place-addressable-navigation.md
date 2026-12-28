@@ -76,3 +76,9 @@ sharing belongs to the published viewer.
   Notes page keeps its search, filters, sort and scroll as transient state (point 6),
   so Back from a note returns to its row. One note is not a place: a selection is
   never in the address (point 1).
+- **Amendment (2026-12-28): the library page offers the last place.** Point 5 stays: a bare
+  address is Library Home. A browser now remembers the last place inside an exhibit, as the
+  desktop app does, and the library page offers it in one line, "Go on with {exhibit}, {page}",
+  until the author goes somewhere. It does not open that place by itself, because in a browser
+  the address says what opens. Tropy, a desktop app, does open the last project at the start
+  (`src/main/tropy.js`, `openMostRecentProject`).

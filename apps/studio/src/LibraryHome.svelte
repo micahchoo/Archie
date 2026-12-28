@@ -66,7 +66,10 @@
     actions,
     opening = false,
     recents,
-    onopenproject,
+    onopenfile,
+    onopenfolder,
+    takelibrary,
+    goOn,
     onopenrecent,
     onforgetrecent,
     onclose,
@@ -128,7 +131,13 @@
     /** An exhibit is on its way and will replace this screen, so nothing may be started here. */
     opening?: boolean;
     recents: RecentProject[];
-    onopenproject: () => void;
+    onopenfile: () => void;
+    /** Absent where the browser cannot open a folder. */
+    onopenfolder?: (() => void) | undefined;
+    /** Were these dropped or chosen files a library? App then opened it, or said what to do. */
+    takelibrary: (files: File[]) => Promise<boolean>;
+    /** The place where the last visit stopped. */
+    goOn?: { label: string; run: () => void } | undefined;
     onopenrecent: (r: RecentProject) => void;
     onforgetrecent: (r: RecentProject) => void;
     onclose: () => void;
@@ -214,7 +223,8 @@
   }
   // What a person can do with the library as a whole, beside Preview, Publish and Export.
   const libraryActs = $derived<MenuAct[]>([
-    { label: "Open a library…", run: onopenproject, disabled: bindingBusy || readOnly },
+    { label: "Open a library file…", run: onopenfile, disabled: bindingBusy || readOnly },
+    ...(onopenfolder ? [{ label: "Open a library folder…", run: onopenfolder, disabled: bindingBusy || readOnly }] : []),
     ...(recents.length > 0 ? [{ label: recentsOpen ? "Close recent libraries" : "Recent libraries…", run: toggleRecents }] : []),
     ...(binding.kind !== "unbound" ? [{ label: `Stop saving to this ${binding.kind}`, run: onclose, disabled: bindingBusy || readOnly }] : []),
     { label: "Library details…", run: () => (rightsOpen = true) },
@@ -408,7 +418,7 @@
   async function onLibraryDrop(e: DragEvent) {
     e.preventDefault();
     libraryDragOver = false;
-    await receiveFolderDrop(e, openCreate);
+    await receiveFolderDrop(e, (files) => void takelibrary(files).then((taken) => { if (!taken) openCreate(files); }));
   }
 
   // How long ago, for a last change and a last opening. After a month a number of days says less than the date.
@@ -482,6 +492,7 @@
     {#if createOpen && CreateExhibitDialogLazy.current}
     <CreateExhibitDialogLazy.current
       prefillFolderFiles={createPrefillFolder}
+      {takelibrary}
       {oncreate}
       {oncreatefromfolder}
       {oncreatefrommanifest}
@@ -536,6 +547,7 @@
     </li>
   {/snippet}
 
+  {#if goOn}<p class="go-on"><button type="button" class="text-link" onclick={goOn.run}>Go on with {goOn.label}</button></p>{/if}
   <!-- The box always filters BOTH corpora (Archie-2308). -->
   <CollectionBar bind:this={bar} search={ownExhibits.length + exampleExhibits.length > 0 ? gallerySearch : undefined} onsearch={onGallerySearch}
     searchLabel="Search exhibits and images" placeholder="Search exhibits and images" selecting={selectMode}
@@ -591,6 +603,12 @@
   {:else if ownExhibits.length === 0}
     <p class="lede">An exhibit is a collection of annotated media — images, audio, video, or maps you mark up with notes. Create one any time.</p>
     {#if !readOnly && !isTauri()}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
+    {#if !readOnly}
+      <p class="sent">Did somebody send you a library?
+        <button type="button" class="text-link" onclick={onopenfile} disabled={bindingBusy}>Open a library file…</button>
+        {#if onopenfolder}<button type="button" class="text-link" onclick={onopenfolder} disabled={bindingBusy}>Open a library folder…</button>{/if}
+      </p>
+    {/if}
   {/if}
   <ul class="grid {view}">
     {#each hasQuery ? shownExhibits : ownExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
@@ -709,7 +727,10 @@
   .list .when { grid-area: 1 / 5; text-align: right; }
 
   .lede { margin: 0; max-width: 42rem; font-family: var(--font-ui); font-size: 1.25rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
-  .drop-hint, .aside, .no-match, .examples-contract { margin: var(--space-2) 0 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .go-on { margin: var(--space-3) 0 0; }
+  .go-on button, .sent button { font-family: var(--font-ui); font-size: var(--text-note); text-align: left; overflow-wrap: anywhere; }
+  .sent button { margin-right: var(--space-2); }
+  .sent, .drop-hint, .aside, .no-match, .examples-contract { margin: var(--space-2) 0 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
   @media not ((hover: hover) and (pointer: fine)) { .drop-hint { display: none; } } /* a finger has nothing to drop */
   .group-head { margin: 0 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; scroll-margin-top: 6rem; }
   .group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }

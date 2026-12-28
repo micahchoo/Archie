@@ -146,7 +146,7 @@ test("with three tabs, each reloads at most once and one of them writes", async 
   for (const page of [b, c]) {
     await expect(takeOver(page)).toBeVisible();
     await libraryButton(page).click();
-    await expect(page.getByRole("menuitem", { name: "Open a library…" })).toBeDisabled(); // it would replace the writer's work
+    await expect(page.getByRole("menuitem", { name: "Open a library folder…" })).toBeDisabled(); // it would replace the writer's work
     await page.keyboard.press("Escape");
   }
   await a.close();
