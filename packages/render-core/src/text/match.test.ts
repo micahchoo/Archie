@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { matchesTitle } from "./match.js";
+import { foldForSearch, matchesTitle, searchFor, searchIn } from "./match.js";
 
 describe("matchesTitle — shared title-search primitive (spike-0004 §4)", () => {
   it("is case-insensitive", () => {
@@ -24,5 +24,55 @@ describe("matchesTitle — shared title-search primitive (spike-0004 §4)", () =
     expect(matchesTitle("anything", "")).toBe(true);
     expect(matchesTitle("anything", "   ")).toBe(true);
     expect(matchesTitle("", "")).toBe(true);
+  });
+});
+
+describe("searchFor — what is typed in any search field", () => {
+  const note = "The horse was called Captain. Bread was 1 shilling in 1962.";
+  it("finds a text that has every word, in any order", () => {
+    for (const q of ["horse captain", "captain horse", "bread 1962", "  HORSE   capt "]) expect(matchesTitle(note, q), q).toBe(true);
+    expect(matchesTitle(note, "horse milk")).toBe(false);
+  });
+  it("counts a number beside another word from its first digit", () => {
+    const found = (q: string) => ["Plate 1", "Plate 12", "Plate 21", "plate_001", "Plate 101"].filter((t) => matchesTitle(t, q));
+    expect(found("plate 1")).toEqual(["Plate 1", "Plate 12", "plate_001", "Plate 101"]);
+    expect(found("1")).toHaveLength(5);
+  });
+  it("takes words in quotation marks as they stand, and curly marks too", () => {
+    for (const q of ['"was called"', "“was  called” horse", "«was called»", '"was cal']) expect(matchesTitle(note, q), q).toBe(true);
+    for (const q of ['"horse captain"', '"called was"', '"was called" milk']) expect(matchesTitle(note, q), q).toBe(false);
+    expect(matchesTitle(note, '"')).toBe(true); // the first mark of what is still to be typed
+  });
+  it("knows the phrase itself from its words apart", () => {
+    expect(searchFor("Horse was").findsPhrase(foldForSearch(note))).toBe(true);
+    expect(searchFor("horse captain").findsPhrase(foldForSearch(note))).toBe(false);
+  });
+});
+
+describe("searchIn, when nothing in the list has what was typed", () => {
+  const texts = ["The Voynich manuscript, f85v", "Rosettes of page 86", "A herb with a leaf", "Constantinople, plate 12"].map(foldForSearch);
+  const found = (query: string) => { const s = searchIn(texts, query); return { close: s.close, at: texts.flatMap((t, i) => (s.finds(t) ? [i] : [])) }; };
+  const none = { close: false, at: [] };
+
+  it("forgives one slip in a word of five letters or more, and two from nine on", () => {
+    expect(found("Voynitch")).toEqual({ close: true, at: [0] });
+    expect(found("roseta")).toEqual({ close: true, at: [1] });
+    expect(found("voynihc")).toEqual({ close: true, at: [0] }); // a swapped pair
+    expect(found("vonich")).toEqual({ close: true, at: [0] });
+    expect(found("constentinopel")).toEqual({ close: true, at: [3] });
+    expect(found("vaynitch")).toEqual(none); // two slips in eight letters
+  });
+  it("keeps the other words as they were typed", () => {
+    expect(found("voynitch f85v")).toEqual({ close: true, at: [0] });
+    expect(found("voynitch f86v")).toEqual(none);
+    expect(found("constantinopel 2")).toEqual(none);
+  });
+  it("does not guess at a short word, a number, a shelf mark or a phrase", () => {
+    for (const query of ["leef", "hreb", "86012", "f85w", "ms-f85w", '"voynitch"', '"voynitch manuscript"']) expect(found(query), query).toEqual(none);
+  });
+  it("looks at the start of words only", () => expect(found("tinopla")).toEqual(none));
+  it("does not guess while one text has it", () => {
+    expect(searchIn([...texts, "voynitch"], "voynitch").close).toBe(false);
+    expect(found("")).toEqual({ close: false, at: [0, 1, 2, 3] });
   });
 });

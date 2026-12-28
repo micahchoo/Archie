@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 /**
@@ -26,7 +27,7 @@
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, whyFound, createSearchDebouncer } from "./gallery-data.js";
+  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, createSearchDebouncer } from "./gallery-data.js";
   import { examplesDefaultOpen, partitionExhibits, sortExhibits, type LibraryPlace } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { modality } from "./modality.svelte";
@@ -278,14 +279,15 @@
     showFromStart();
   }
 
-  const shownImages = $derived(filterImages(allImages, filterQuery));
+  const found = $derived(searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery));
+  const shownImages = $derived(filterImages(allImages, filterQuery, found));
   // One letter finds thousands of images, and each letter would draw them all. The first two rows or so say if the
   // search is right; the person asks for the rest.
   const FIRST_FOUND = 24;
   let allFoundFor = $state(""); // the search whose images are all asked for
   const foundImages = $derived(allFoundFor === filterQuery ? shownImages : shownImages.slice(0, FIRST_FOUND));
   const mediaHits = $derived(countByExhibit(filterQuery.trim() ? shownImages : []));
-  const shownExhibits = $derived([ownExhibits, exampleExhibits].flatMap((shelf) => filterExhibits(shelf, filterQuery, mediaHits)));
+  const shownExhibits = $derived([ownExhibits, exampleExhibits].flatMap((shelf) => filterExhibits(shelf, filterQuery, mediaHits, found)));
   // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (the now-moot lens
   // becomes the way to each group of results) and the body (renders both result groups) into "search results" mode, regardless of the persisted
   // lens. Gated on filterQuery (not the raw gallerySearch) so this mode-switch never outpaces the filtered
@@ -513,7 +515,7 @@
     {@const cover = coverOf(ex)}
     {@const canSelect = !isTemplate(ex.slug)}
     {@const selected = selection.has(ex.slug)}
-    {@const why = whyFound(ex, filterQuery, mediaHits)}
+    {@const why = whyFound(ex, filterQuery, mediaHits, found)}
     {@const notes = [
       ...(hasQuery && isTemplate(ex.slug) ? ["Example"] : []),
       ...(why ? [why] : []),
@@ -583,6 +585,7 @@
     <!-- One list for browsing and for a search (Archie-2308: that one is over both corpora, whatever the lens), so that
          a letter in the search field moves the cards and does not draw each of them, with its picture, again. -->
     {#if hasQuery}
+    <CloseMatches search={found} query={filterQuery} />
     <h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
     {#if shownExhibits.length === 0}<p class="no-match">No exhibits match “{filterQuery.trim()}”.</p>{/if}
   {:else if ownExhibits.length === 0}

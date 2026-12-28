@@ -1,5 +1,5 @@
 // The notes of one exhibit, one row for each, as the Notes page lists, finds and orders them.
-import { foldForSearch, mediaFragmentOfAnnotation, commentTextOf, selectorOf, selectorBBox, stripMarkdown, tagsOf, type AnnotationRecord, type Box } from "@render/core";
+import { foldForSearch, searchIn, mediaFragmentOfAnnotation, commentTextOf, selectorOf, selectorBBox, stripMarkdown, tagsOf, type AnnotationRecord, type Box, type Search } from "@render/core";
 import type { ObjectMeta } from "./store.js";
 import { byStart } from "./note-heads.js";
 import { placeLabel } from "./geo-notes.js";
@@ -51,11 +51,11 @@ export function noteRows(notes: readonly AnnotationRecord[], objects: readonly O
   });
 }
 
+export const searchRows = (rows: readonly NoteRow[], query: string): Search => searchIn(rows.map((r) => r.find), query);
 /** The rows that the author asked for. An id begins with the time at which its note was made, so an edit does not
  *  move a note away from where its author left it. */
-export function listedRows(rows: readonly NoteRow[], look: Pick<NotesLook, "search" | "reading" | "itemId" | "order">): NoteRow[] {
-  const wanted = foldForSearch(look.search.trim());
-  const found = rows.filter((r) => (!look.reading || r.reading === look.reading) && (!look.itemId || r.object.id === look.itemId) && r.find.includes(wanted));
+export function listedRows(rows: readonly NoteRow[], look: Pick<NotesLook, "search" | "reading" | "itemId" | "order">, search = searchRows(rows, look.search)): NoteRow[] {
+  const found = rows.filter((r) => (!look.reading || r.reading === look.reading) && (!look.itemId || r.object.id === look.itemId) && search.finds(r.find));
   return look.order === "newest" ? found.sort((a, b) => (a.id < b.id ? 1 : -1)) : found;
 }
 

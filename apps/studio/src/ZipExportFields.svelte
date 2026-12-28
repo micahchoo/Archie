@@ -11,8 +11,9 @@
  * @variants {compact, full}
  * @constraint {paper surface: warm tokens (--surface-paper, --ink-paper-*)}
  */
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import type { Snippet } from "svelte";
-  import { matchesTitle } from "@render/core";
+  import { foldForSearch, searchIn } from "@render/core";
   import { selectedCount, type ExportExhibit } from "./zip-export-opts.js";
 
   let {
@@ -37,7 +38,9 @@
   /** The most rows both dialogs show without a scroll. A longer list starts folded: "all" is the usual answer. */
   const OPEN_LIST_MAX = 8;
   let filter = $state("");
-  const shown = $derived(exhibits.filter((e) => matchesTitle(e.title, filter)));
+  const titles = $derived(exhibits.map((e) => foldForSearch(e.title)));
+  const search = $derived(searchIn(titles, filter));
+  const shown = $derived(exhibits.filter((_, i) => search.finds(titles[i]!)));
   // As in the library: Select all takes what the filter shows, Select none clears everything, so no
   // exhibit stays ticked out of sight.
   const selectShown = () => { for (const e of shown) selected[e.slug] = true; };
@@ -78,6 +81,7 @@
             </span>
           </div>
           <div class="scroll">
+            <CloseMatches {search} query={filter} />
             {@render rows(shown)}
             {#if shown.length === 0}<p class="note">No exhibits match “{filter.trim()}”.</p>{/if}
           </div>

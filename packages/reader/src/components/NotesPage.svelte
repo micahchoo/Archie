@@ -1,10 +1,11 @@
 <script lang="ts">
   // All notes of the exhibit in one list, whatever item they are on: to find one, and to read it on its item. Studio's
   // Notes page has the same row and the same way back.
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { onMount, untrack } from "svelte";
   import { readingLook, type AObject, type Reading } from "@render/core";
   import type { NotesPlace } from "../exhibit-place.js";
-  import { foundRows, noteRows, type NoteRow } from "../note-page.js";
+  import { foundRows, noteRows, searchRows, type NoteRow } from "../note-page.js";
   import type { NoteTreeData } from "../note-tree.js";
   import { useReader } from "../reader.svelte.js";
   import NoteMark from "@render/svelte/NoteMark.svelte";
@@ -30,7 +31,8 @@
   let field = $state<HTMLInputElement>();
 
   const rows = $derived(noteRows(data, objects));
-  const found = $derived(foundRows(rows, query, chosen));
+  const search = $derived(searchRows(rows, query));
+  const found = $derived(foundRows(rows, query, chosen, search));
   /** Only what has notes: a choice never leads to an empty list by itself. */
   const kinds = $derived([{ id: "general", name: "General notes" }, ...readings].filter((k) => rows.some((r) => r.reading === k.id)));
   const nameOf = (id: string) => kinds.find((k) => k.id === id)?.name ?? "";
@@ -67,6 +69,7 @@
       </select>
     {/if}
   </div>
+  <CloseMatches search={{ close: search.close && found.length > 0 }} {query} />
   {#if found.length === 0}
     <p class="none">No notes match. <button type="button" class="text-link" onclick={showAll}>Show all notes</button></p>
   {:else}

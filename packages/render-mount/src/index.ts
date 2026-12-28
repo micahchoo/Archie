@@ -26,6 +26,7 @@ export { type NativeFetch } from "./osd-open.js";
 // Scale cue (Archie-93fd): the "3.2×" zoom-magnitude formatter, paired with MountSurface.getZoomRatio
 // (surface.ts) — the ONE place both apps' canvas chrome derive the SAME text for the SAME ratio.
 export { formatZoomRatio } from "@render/core";
+export { outlineByDragging } from "./drawing-gestures.js";
 
 // Zoom band (worklist 1.1): the ratio→coarse-band thresholds. The mount stamps the band on the
 // container dataset AND a host can call this to weight marks by band through the style channel

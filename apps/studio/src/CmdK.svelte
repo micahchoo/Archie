@@ -13,7 +13,9 @@
   // the note-writing surface — and each candidate is a catalog card in the exact idiom of the sidebar
   // note cards (forest-green active border = the "link affordance" accent, system.md §19). Presentation
   // only: the parent builds the entries (incl. the encoded `archie:` ref) and performs the insertion.
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
+  import { foldForSearch, searchIn } from "@render/core";
   import type { CmdEntry } from "./cmdk-entry.js";
 
   let {
@@ -35,11 +37,9 @@
   let active = $state(0);
   let view = $state<"search" | "browse">("search"); // Search = text list · Browse = thumbnail tiles (one picker, two views)
 
-  const filtered = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    if (q.length === 0) return entries;
-    return entries.filter((e) => `${e.label} ${e.exhibitTitle} ${e.exhibitSlug}`.toLowerCase().includes(q));
-  });
+  const texts = $derived(entries.map((e) => foldForSearch(`${e.text ?? e.label} ${e.exhibitTitle} ${e.exhibitSlug}`))); // once, and not at each key
+  const search = $derived(searchIn(texts, query));
+  const filtered = $derived(query.trim() ? entries.filter((_, i) => search.finds(texts[i]!)) : entries);
 
   // Keep `active` in range as the filter narrows. (Initial focus is the modality helper's job —
   // `use:scrimmed` focuses the search input, the first focusable in the panel.)
@@ -79,6 +79,7 @@
       <button type="button" role="tab" class:on={view === "browse"} aria-selected={view === "browse"} onclick={() => (view = "browse")}><span aria-hidden="true">▦</span> Browse</button>
     </div>
 
+    <div class="close"><CloseMatches {search} {query} /></div>
     {#if view === "search"}
       <ul class="results">
         {#if filtered.length === 0}
@@ -155,6 +156,7 @@
   }
 
   /* Results — catalog cards, the sidebar note-card idiom */
+  .close { position: relative; padding: 0 var(--space-5); color: var(--ink-paper-secondary); }
   .results { list-style: none; margin: 0; padding: var(--space-2); overflow-y: auto; }
   .results button {
     display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: var(--space-3);

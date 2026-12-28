@@ -143,6 +143,38 @@ async function noteOnSquare(page: Page): Promise<void> {
 }
 const openNote = (page: Page) => page.getByRole("list", { name: "Notes on this item" }).locator(".note-opt").first().click();
 
+test("a tool in the hand waits for the image: a drag moves nothing, and then the tool draws without another press", async ({ page }) => {
+  await importPictures(page);
+  const answer = holdSharp(INFO);
+  await openItem(page, "wide");
+  const before = await squareOf(plate(page), "small"), box = (await plate(page).boundingBox())!;
+  await page.getByRole("button", { name: /^Box/ }).click();
+  const tools = page.locator(".mark-tools"), notes = page.getByRole("list", { name: "Notes on this item" }).locator(".note-opt");
+  await expect(tools).toContainText("Wait for the image…");
+  const drag = () => drawBox(page, [box.x + before.left, box.y + before.top], [box.x + before.right + 40, box.y + before.bottom + 40]);
+  await drag();
+  same(await squareOf(plate(page), "small"), before, 1);
+  await expect(notes).toHaveCount(0);
+  expect(await page.evaluate(() => { const at = document.querySelector(".canvas-plate")!.getBoundingClientRect(); return getComputedStyle(document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2)!).cursor; })).toBe("wait");
+
+  answer();
+  await expect(tools).toContainText("Draw a box on the image");
+  await drag();
+  await expect(page.locator(".note-editor-region")).toBeVisible();
+  await expect(notes).toHaveCount(1);
+});
+
+test("a tool in the hand does not wait for an image that failed", async ({ page }) => {
+  await importPictures(page);
+  const answer = holdSharp();
+  await openItem(page, "wide");
+  await page.getByRole("button", { name: /^Outline/ }).click();
+  await expect(page.locator(".mark-tools")).toContainText("Wait for the image…");
+  answer(503);
+  await page.getByRole("button", { name: "Try again" }).click({ trial: true });
+  await expect(page.locator(".mark-tools")).not.toContainText("Wait for");
+});
+
 test("the item page shows the small picture at once, and the sharp one in its place", async ({ page }) => {
   await importPictures(page);
   const answer = holdSharp();

@@ -5,10 +5,11 @@
   // emits `select(noteId)` and ExhibitView's arriveAtNote flips to the right reading + object + fits the
   // camera. The index is built over the FLATTENED note tree (base + every reading page), so a note that
   // lives only in a non-active reading is still findable (note-tree.flattenNotes — the ONE walk).
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import { tagsOfAnnotation, type W3CAnnotation } from "@render/core";
-  import { buildSearchIndex, filterResults, locateNotes, type SearchDoc } from "../lib/search-index.js";
+  import { buildSearchIndex, filterResults, searchNotes, locateNotes, type SearchDoc } from "../lib/search-index.js";
   import { flattenNotes } from "../note-tree.js";
   import { dialog } from "../lib/dialog-a11y.js";
   import { useReader } from "../reader.svelte.js";
@@ -68,7 +69,8 @@
   }
 
   // PURE filter (search-index.filterResults): tags OR each other (union), the text query ANDs that union.
-  const results = $derived<SearchDoc[]>(filterResults(index, query, activeTags));
+  const search = $derived(searchNotes(index, query));
+  const results = $derived<SearchDoc[]>(filterResults(index, query, activeTags, search));
 
   function choose(noteId: string): void {
     onselect(noteId); // ExhibitView.arriveAtNote — flips reading + object + fits camera
@@ -110,6 +112,7 @@
     </div>
   {/if}
 
+  <CloseMatches search={{ close: search.close && results.length > 0 }} {query} />
   <ul class="finder-results">
     {#each results as r (r.id)}
       {@const where = placeOf.get(r.id)}
@@ -119,7 +122,7 @@
                `SearchHit.jsx:120-125` renders the canvas label inline above each hit's snippet, which
                is what a relevance-ranked list needs. clover-iiif's `ContentSearch.tsx:83-88` header-
                per-canvas idiom is the better shape for ITS list and the wrong one for ours — it
-               groups by `target.source.id` (`:50-58`), and grouping a MiniSearch result set by object
+               groups by `target.source.id` (`:50-58`), and grouping the results by object
                would reorder it by place instead of by match quality. Section naming follows quire,
                the one corpus system that labels a hit by narrative unit rather than by canvas
                (`content/_assets/javascript/application/index.js:108-109`). -->
@@ -152,6 +155,8 @@
     border: none; border-radius: var(--radius-lg, var(--radius-md));
     box-shadow: var(--shadow-lift-mid);
   }
+  .finder > :global(.close-matches) { padding: 0; } /* the column has its own gaps, and none for an empty line */
+  .finder > :global(.close-matches:empty) { margin-bottom: calc(-1 * var(--space-3)); }
   .finder-head { display: flex; align-items: baseline; justify-content: space-between; }
   .eyebrow { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; color: var(--ink-paper-muted); }
   .finder-close { background: none; border: none; cursor: pointer; color: var(--ink-paper-muted); font-size: 1.4rem; line-height: 1; padding: 0; transition: color 160ms ease; }

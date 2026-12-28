@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 /**
@@ -8,6 +9,7 @@
  * @constraint {single-scrim invariant; one press chooses, so there is no confirm button}
  */
   import { onMount } from "svelte";
+  import { foldForSearch, searchIn } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import GalleryThumb from "./GalleryThumb.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
@@ -25,7 +27,9 @@
   } = $props();
 
   let query = $state("");
-  const matches = $derived(objects.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase())));
+  const names = $derived(objects.map((o) => foldForSearch(o.label)));
+  const search = $derived(searchIn(names, query));
+  const matches = $derived(objects.filter((_, i) => search.finds(names[i]!)));
   let field = $state<HTMLInputElement | null>(null);
   let list = $state<HTMLUListElement | null>(null);
   onMount(() => {
@@ -46,6 +50,7 @@
     <input class="find" type="search" bind:this={field} bind:value={query} placeholder="Search titles" aria-label="Search titles"
       onkeydown={(e) => { if (e.key === "Enter" && matches.length === 1) { e.preventDefault(); onpick(matches[0]!.id); } }} />
   {/if}
+  <CloseMatches {search} {query} />
   <ul class="items" bind:this={list}>
     {#each matches as o (o.id)}
       <li>
@@ -66,6 +71,8 @@
   .find { box-sizing: border-box; width: 100%; padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
   .none:empty { position: absolute; } /* stays in the tree, so its text is announced, but takes no room */
   .items:empty { display: none; }
+  .chooser > :global(.close-matches) { padding: 0; } /* the column has its own gaps, and none for an empty line */
+  .chooser > :global(.close-matches:empty) { margin-bottom: calc(-1 * var(--space-3)); }
   .items { list-style: none; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-1); min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); align-content: start; gap: var(--space-2); }
   .items button { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--space-2); text-align: left; cursor: pointer; background: none; border: none; border-radius: var(--radius-md); color: var(--ink-canvas-primary); transition: background 120ms ease; }
   .items button:hover { background: var(--surface-canvas-overlay); }

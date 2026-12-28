@@ -49,3 +49,18 @@ test("an import that ends while an author has an item open does not move them to
   const targets = (await persistedTargets(page)).map((n) => String(n.target).split("/").at(-1));
   expect(targets).toEqual([item, item]);
 });
+
+test("the page does not say that there are no media while they come in", async ({ page }) => {
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.evaluate(() => {
+    (window as any).saidEmpty = 0;
+    new MutationObserver(() => { if (document.querySelector(".ingest-bar .ib-line") && document.querySelector(".no-media h2")) (window as any).saidEmpty++; }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    (window as any).sawBar = false;
+    new MutationObserver(() => { if (document.querySelector("main.overview .ingest-bar .ib-line")) (window as any).sawBar = true; }).observe(document.body, { childList: true, subtree: true });
+  });
+  await chooseFolder(page, resolve(process.cwd(), "public/voynich"));
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect(page.getByRole("button", { name: /^1 article\b/ })).toBeVisible();
+  expect(await page.evaluate(() => [(window as any).sawBar, (window as any).saidEmpty])).toEqual([true, 0]);
+});

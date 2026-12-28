@@ -71,6 +71,15 @@
   const isFirstVisit = untrack(() => sections.length === 0); // what a narrative is stays in view while the author writes, and does not move the text
   const firstId = $derived(none ? newSectionId() : "");
   const shown = $derived<readonly Section[]>(!none ? sections : canWrite && objects[0] ? [{ id: firstId, title: "", objectId: objects[0].id }] : []);
+  // It is stored when the author leaves it. Before that there is the place for the next section already.
+  let begunId = $state("");
+  const begun = $derived(none && begunId === firstId);
+  function noteBegun(article: Element | null) {
+    if (!none) return;
+    const was = begun;
+    begunId = [...(article?.querySelectorAll<HTMLTextAreaElement>("[data-field]") ?? [])].some((field) => field.value.trim()) ? firstId : "";
+    if (begun && !was) void tick().then(() => column?.querySelector(".end")?.scrollIntoView({ block: "nearest" })); // a long paste ends below the screen
+  }
   function write(id: string, fields: Partial<Section>) {
     if (own.sections().some((s) => s.id === id)) edits.update(id, fields);
     else if (id === firstId && Object.values(fields).some(Boolean)) edits.add(0, { title: "", ...fields, id });
@@ -267,7 +276,7 @@
     <main class="text" bind:this={column} inert={stageOver} onkeydown={onColumnKey}
       onwheel={() => (byHand = true)} ontouchmove={() => (byHand = true)} onpointerdown={(e) => { if (e.target === column) byHand = true; }}
       onfocusin={(e) => { const id = sectionOf(e.target as HTMLElement); if (id) { byHand = false; workOn(id); } }}
-      oninput={(e) => { const id = sectionOf(e.target as HTMLElement); if (id) { byHand = false; workOn(id); } }}>
+      oninput={(e) => { const id = sectionOf(e.target as HTMLElement); if (id) { byHand = false; workOn(id); noteBegun(articleOf(id) ?? null); } }}>
       {#if sections.length > 1 && listFolds.current}
         <details class="contents">
           <summary>{sections.length} sections</summary>
@@ -314,7 +323,7 @@
 
       {#if canWrite && objects.length > 0}
         <div class="end">
-          {#if !none}{@render addHere(sections.length, "Add a section", "add-last")}
+          {#if !none || begun}{@render addHere(sections.length, "Add a section", "add-last")}
           {:else if hasNotes}<button type="button" class="add-last" onclick={() => addFromNote(0)}>Start from a note…</button>{/if}
         </div>
       {/if}
@@ -357,7 +366,7 @@
   .columns.alone { grid-template-columns: minmax(0, 38rem); }
   .list { min-height: 0; display: flex; flex-direction: column; padding: var(--space-5) var(--space-3); border-right: 1px solid var(--border-canvas); }
 
-  .text { position: relative; min-width: 0; overflow-y: auto; background: var(--surface-paper); color: var(--ink-paper-primary); padding: var(--space-5) var(--space-6) 30vh; scroll-padding-top: 3rem; }
+  .text { position: relative; min-width: 0; overflow-y: auto; background: var(--surface-paper); color: var(--ink-paper-primary); padding: var(--space-5) var(--space-6) 30vh; scroll-padding-block: 3rem 6rem; }
   .lead { margin: 0 0 var(--space-5); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-paper-secondary); }
   article { position: relative; padding-bottom: var(--space-2); scroll-margin: var(--space-5); outline: none; }
   article:not(:has(> .gap)) + article { margin-top: var(--space-5); }

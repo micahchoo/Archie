@@ -41,6 +41,8 @@ describe("the list of all notes", () => {
   });
   it("finds text and tags, whatever the case and the accents", () => {
     expect(ids({ search: " BOAT at agua" })).toEqual(["02"]);
+    expect(ids({ search: "agua boat" })).toEqual(["02"]);
+    expect(ids({ search: '"agua boat"' })).toEqual([]);
     expect(ids({ search: "#harb" })).toEqual(["02"]);
     expect(ids({ search: "**" })).toEqual([]);
   });

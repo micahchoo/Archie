@@ -6,7 +6,7 @@ import { goOffline } from "./offline.js";
 
 const link = (page: Page, name: string) => page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name, exact: true });
 const rows = (page: Page) => page.locator(".notes-page li");
-const found = (page: Page) => page.locator(".notes-page").getByRole("status");
+const found = (page: Page) => page.locator(".notes-page .found");
 const list = (page: Page) => page.locator(".notes-page");
 const top = (page: Page) => list(page).evaluate((el) => el.scrollTop);
 
@@ -57,6 +57,33 @@ test("the notes are found by their words and tags, and by their reading", async 
   await page.getByRole("button", { name: "Show all notes" }).click();
   await expect(rows(page)).toHaveCount(55);
   await expect(field).toBeFocused();
+});
+
+test("a word with a typing mistake finds what is close, and the list says so", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/voynich-reading/notes");
+  const field = page.getByRole("searchbox", { name: "Search notes and tags" }), close = page.getByRole("status").filter({ hasText: "These are close" });
+  await field.fill("manuscript");
+  const right = await rows(page).count();
+  expect(right).toBeGreaterThan(0);
+  await expect(close).toHaveCount(0);
+  await field.fill("manuscirpt");
+  await expect(close).toHaveText("Nothing has “manuscirpt”. These are close:");
+  expect(await rows(page).count()).toBeGreaterThanOrEqual(right);
+  await field.fill('"manuscirpt"');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(close).toHaveCount(0);
+
+  await field.fill("Voynitch");
+  await expect(close).toHaveText("Nothing has “Voynitch”. These are close:");
+  await expect(rows(page).filter({ hasText: "Voynich" }).first()).toBeVisible();
+
+  // The library: its exhibits and its images are one list.
+  await page.goto("./#/");
+  await page.locator("input.search").fill("roseta");
+  await expect(close).toHaveText("Nothing has “roseta”. These are close:");
+  await expect(page.locator("a.card").filter({ hasText: "The Rosettes" })).toBeVisible();
+  await expect(page.locator("a.tile").filter({ hasText: /rosette/i }).first()).toBeVisible();
 });
 
 test("a note opens on its item, and Back leads to its row: same search, same place", async ({ page }) => {

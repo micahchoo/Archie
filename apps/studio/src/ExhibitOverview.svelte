@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 /**
@@ -16,7 +17,7 @@
   // Opening one goes to the editor. ADR-0009: the order here is the canonical reading order, so this is a real
   // authoring act and not only a view.
   import { onMount, tick, type Snippet } from "svelte";
-  import type { LayoutType, RightsFields, Section } from "@render/core";
+  import { foldForSearch, searchIn, type LayoutType, type RightsFields, type Section } from "@render/core";
   import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
@@ -194,9 +195,10 @@
   const lacking = $derived((Object.keys(LACKS) as Lack[]).map((id) => ({ id, option: LACKS[id].option, n: objects.filter(LACKS[id].has).length })));
   const orderIndexOf = $derived(new Map(objects.map((o, i) => [o.id, i])));
   const byName = new Intl.Collator(undefined, { numeric: true }); // "Plate 2" before "Plate 10", as in the library
+  const titles = $derived(objects.map((o) => foldForSearch(o.label)));
+  const titleSearch = $derived(searchIn(titles, search));
   const displayObjects = $derived.by(() => {
-    const q = search.trim().toLowerCase();
-    let shown = q ? objects.filter((o) => o.label.toLowerCase().includes(q)) : objects;
+    let shown = search.trim() ? objects.filter((_, i) => titleSearch.finds(titles[i]!)) : objects;
     if (lack !== "all") shown = shown.filter(LACKS[lack].has);
     if (sortMode === "name") return [...shown].sort((a, b) => byName.compare(a.label, b.label));
     if (sortMode === "recent") return [...shown].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // "" (none) sorts last
@@ -516,12 +518,15 @@
   {#if objects.length === 0}
     {@render importing()}
     <!-- The dashed frame of the viewer's empty hall: one invitation, one action. -->
+    {@const coming = !!ingest && ingest.kind !== "done"}
     <div class="no-media">
       <div class="no-media-frame">
-        <h2>No media yet</h2>
-        <p>{canWrite ? "Add images, sound or video from a folder or a link, or add a map." : READ_ONLY_MSG}</p>
+        {#if !coming}
+          <h2>No media yet</h2>
+          <p>{canWrite ? "Add images, sound or video from a folder or a link, or add a map." : READ_ONLY_MSG}</p>
+        {/if}
         {@render addMedia()}
-        {#if onfiles}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
+        {#if onfiles && !coming}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
       </div>
     </div>
   {:else}
@@ -548,6 +553,7 @@
       {@render importing()}
     </CollectionBar>
 
+    <div class="close"><CloseMatches search={{ close: titleSearch.close && displayObjects.length > 0 }} query={search} /></div>
     {#if displayObjects.length === 0}
       <p class="above-media">
         {#if searching}No titles match “{search.trim()}”.

@@ -114,9 +114,6 @@ importers:
       isomorphic-dompurify:
         specifier: ^3.18.0
         version: 3.18.0
-      minisearch:
-        specifier: ^7.2.0
-        version: 7.2.0
       openseadragon:
         specifier: ^5.0.1
         version: 5.0.1
@@ -182,9 +179,6 @@ importers:
       '@render/svelte':
         specifier: workspace:*
         version: link:../render-svelte
-      minisearch:
-        specifier: ^7.2.0
-        version: 7.2.0
       wavesurfer.js:
         specifier: ^7.12.7
         version: 7.12.7
@@ -2604,9 +2598,6 @@ packages:
 
   micromark@4.0.2:
     resolution: {integrity: sha512-zpe98Q6kvavpCr1NPVSCMebCKfD7CA2NqZ+rykeNhONIJBpc1tFKt9hucLGwha3jNTNI8lHpctWJWoimVF4PfA==}
-
-  minisearch@7.2.0:
-    resolution: {integrity: sha512-dqT2XBYUOZOiC5t2HRnwADjhNS2cecp9u+TJRiJ1Qp/f5qjkeT5APcGPjHw+bz89Ms8Jp+cG4AlE+QZ/QnDglg==}
 
   mri@1.2.0:
     resolution: {integrity: sha512-tzzskb3bG8LvYGFF/mDTpq3jpI6Q9wc3LEmBaghu+DdCssd1FakN7Bc0hVNmEyGq1bq3RgfkCb3cmQLpNPOroA==}
@@ -5903,8 +5894,6 @@ snapshots:
       micromark-util-types: 2.0.2
     transitivePeerDependencies:
       - supports-color
-
-  minisearch@7.2.0: {}
 
   mri@1.2.0: {}
 

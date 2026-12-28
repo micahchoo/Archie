@@ -11,6 +11,7 @@
     ".": "./src/index.ts",
     "./Canvas.svelte": "./src/Canvas.svelte",
     "./ReadCanvas.svelte": "./src/ReadCanvas.svelte",
+    "./CloseMatches.svelte": "./src/CloseMatches.svelte",
     "./Status.svelte": "./src/Status.svelte",
     "./NoteMark.svelte": "./src/NoteMark.svelte",
     "./Icon.svelte": "./src/Icon.svelte",

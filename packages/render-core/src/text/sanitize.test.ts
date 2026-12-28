@@ -50,6 +50,12 @@ describe("renderMarkdown", () => {
     expect(out).not.toContain("archie:"); // internal scheme never reaches display
     expect(out).not.toContain("<a"); // unwrapped — no dead anchor element
   });
+  it("keeps an empty line between two paragraphs, and leaves lists, headings and code as they were", () => {
+    expect(renderMarkdown("One.\n\n**Two.**\n\n\nThree.  \nA line.")).toBe("One.<br><br><strong>Two.</strong><br><br>Three.<br>A line.");
+    expect(renderMarkdown("### Head\n\nText\n\n- a\n- b")).toBe("<h3>Head</h3>Text<br><ul><li>a</li><li>b</li></ul>");
+    expect(renderMarkdown("```\na\n\nb\n```")).toContain("a\n\nb");
+  });
+
   it("returns empty string for empty / non-string input", () => {
     expect(renderMarkdown("")).toBe("");
     expect(renderMarkdown(undefined as unknown as string)).toBe("");

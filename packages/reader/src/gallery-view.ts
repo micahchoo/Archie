@@ -1,9 +1,9 @@
 // Library Gallery view logic (SCALE-GALLERY Phase 3.3 / spike-0004 §2, §4). Pure, headless — the
 // component (Gallery.svelte) owns chrome; this owns "which views exist" and "what a search shows".
-// One search box filters BOTH corpora by TITLE via the shared `matchesTitle` primitive (case- and
-// diacritic-insensitive substring — @render/core), so exhibit-card and image-wall search behave identically.
+// One search box filters BOTH corpora by TITLE via the shared search of @render/core (case- and
+// diacritic-insensitive), so exhibit-card and image-wall search behave identically.
 
-import { matchesTitle, type ImageIndex } from "@render/core";
+import { foldForSearch, searchFor, searchIn, type ImageIndex, type Search } from "@render/core";
 
 /** The Gallery's two views: exhibit cards (always) and the all-images wall (only when an index loaded). */
 export type GalleryView = "exhibits" | "wall";
@@ -33,9 +33,11 @@ export function hasWall(index: ImageIndex | null | undefined): boolean {
 }
 
 /** Entries filtered by title (empty/whitespace query → all). */
-export function filterByTitle<T extends { title: string }>(entries: readonly T[], query: string): T[] {
-  return entries.filter((e) => matchesTitle(e.title, query));
+export function filterByTitle<T extends { title: string }>(entries: readonly T[], query: string, search = searchFor(query)): T[] {
+  return entries.filter((e) => search.finds(foldForSearch(e.title)));
 }
+/** The search for all that the gallery shows: it forgives a typing mistake only when neither the exhibits nor the images have it. */
+export const searchTitles = (entries: readonly { title: string }[], query: string): Search => searchIn(entries.map((e) => foldForSearch(e.title)), query);
 
 /**
  * The LISTED enumeration (Archie-77b2): the public hall shows only cards the producer did NOT mark
