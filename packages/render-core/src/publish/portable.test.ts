@@ -117,6 +117,52 @@ describe("portable read seam (ADR-0010) over a ZipFilesystem", () => {
     revoke();
   });
 
+  // Zips saved before the writer stopped cutting tiles still hold them. A tile is asked for by address, and
+  // nothing answers at a zip's address, so only the photo's own file can show.
+  const tiledZip = async (baseUrl: string, withPhoto = true) => {
+    const fs = new ZipFilesystem();
+    const lib: Library = {
+      id: asLibraryId("L"), title: "Lib",
+      exhibits: [{ id: asExhibitId("e1"), slug: SLUG, title: "V", objects: [{ id: asObjectId("o1"), source: "/assets/big.jpg", label: "Big", width: 5000, height: 4000 }] }],
+    };
+    await publishLibrary(fs, lib, () => [], {
+      baseUrl,
+      getAsset: async () => PNG_BYTES.slice().buffer,
+      tileObject: async () => ({
+        descriptor: { kind: "dzi", width: 5000, height: 4000, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath: "x" },
+        tiles: new Map([["0/0_0.jpg", new Blob(["t"])]]),
+      }),
+    });
+    if (!withPhoto) await (await (await (await fs.root()).getDirectory(SLUG)).getDirectory("assets")).remove("big.jpg");
+    return openArchive(fs.toZip());
+  };
+  it.each(["", BASE])("shows a tiled photo from its own file (base %j)", async (baseUrl) => {
+    const { exhibit, revoke } = await loadPortableExhibit(await tiledZip(baseUrl), SLUG);
+    expect(exhibit.objects[0]!.source).toMatch(/^blob:/);
+    expect(exhibit.objects[0]!.tileSource).toBeUndefined();
+    revoke();
+  });
+
+  it("keeps the tiles of a photo whose own file is not in the zip, because they may still load from the site", async () => {
+    const { exhibit, revoke } = await loadPortableExhibit(await tiledZip(BASE, false), SLUG);
+    expect(exhibit.objects[0]!.tileSource).toMatchObject({ kind: "dzi", filesPath: `${BASE}${SLUG}/big.jpg_files` });
+    revoke();
+  });
+
+  it("keeps the network tiles of a map that also has its own picture", async () => {
+    const tileSource = { kind: "xyz" as const, template: "https://tiles.example/{z}/{x}/{y}.png", maxZoom: 4 };
+    const fs = new ZipFilesystem();
+    const lib: Library = {
+      id: asLibraryId("L"), title: "Lib",
+      exhibits: [{ id: asExhibitId("e1"), slug: SLUG, title: "V", objects: [{ id: asObjectId("o1"), source: `/assets/${ASSET_NAME}`, label: "map", tileSource }] }],
+    };
+    await publishLibrary(fs, lib, () => [], { baseUrl: BASE, getAsset: async () => PNG_BYTES.slice().buffer });
+    const { exhibit, revoke } = await loadPortableExhibit(openArchive(fs.toZip()), SLUG);
+    expect(exhibit.objects[0]!.source).toMatch(/^blob:/);
+    expect(exhibit.objects[0]!.tileSource).toMatchObject({ kind: "xyz" });
+    revoke();
+  });
+
   it("rewrites note-body /assets/ media to a blob: URL (the NoteMedia/NoteLightbox m.url sink)", async () => {
     const { exhibit, revoke } = await loadPortableExhibit(openArchive(await buildArchiveBytes()), SLUG);
     const notes = exhibit.annotationsByObject.o1!;
