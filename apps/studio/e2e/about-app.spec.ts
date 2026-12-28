@@ -26,7 +26,7 @@ const createExhibit = async (page: Page) => {
   await page.getByText("From this computer", { exact: true }).click();
   await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await expect(page.getByRole("button", { name: /^1 article$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^1 article\b/ })).toBeVisible();
   await expect(page.getByText(/^Adding “/)).toHaveCount(0);
 };
 
@@ -102,7 +102,7 @@ test("an import that does not fit says so once, in the overview and in the edito
   await expect(full).toBeVisible();
   await expect(page.locator(".safety-state")).toHaveText("Saved · only in this browser"); // no work is at risk
 
-  await page.getByRole("button", { name: /^1 article$/ }).click();
+  await page.getByRole("button", { name: /^1 article\b/ }).click();
   await expect(page.locator(".status-strip").getByText("couldn't be stored on this device. Free some space")).toBeVisible();
   await expect(full).toHaveCount(1);
 });

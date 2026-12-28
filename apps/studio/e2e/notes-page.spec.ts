@@ -75,8 +75,8 @@ test("the list runs from the newest note or by item, and shows one reading or on
   const runs = (await itemsShown(page)).filter((name, i, all) => name !== all[i - 1]);
   expect(new Set(runs).size).toBe(runs.length); // all notes of one item together
   await toPage(page, "Items");
-  await expect(page.locator(".plate .lbl").first()).toBeVisible();
-  const plates = await page.locator(".plate .lbl").evaluateAll((all) => all.map((p) => p.textContent!.trim()));
+  await expect(page.locator(".plate .name").first()).toBeVisible();
+  const plates = await page.locator(".plate .name").evaluateAll((all) => all.map((p) => p.textContent!.trim()));
   await toPage(page, "Notes");
   expect(runs).toEqual(plates.filter((p) => runs.includes(p))); // and it is still sorted so
 

@@ -49,7 +49,7 @@ test("sample overview text has sufficient contrast and identifies authored title
   await page.evaluate(() => document.fonts.ready);
 
   // Read the actual laid-out title, not its hover tooltip or accessible name.
-  const title = page.locator(".plate .lbl").first();
+  const title = page.locator(".plate .caption").first();
   await expect(title).toContainText("Big Buck Bunny");
   const titleSize = await title.evaluate((element) => ({
     height: element.getBoundingClientRect().height,

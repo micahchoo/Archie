@@ -61,6 +61,7 @@
     onaddmap,
     onaddlink,
     onaddlinks,
+    onimportmetadata,
     onclose,
   }: {
     /** Archie-beb6's scope parameter. "new-exhibit" (LibraryHome) mints a new exhibit; "add-to-exhibit"
@@ -116,6 +117,9 @@
      *  exhibit). Optional alongside onaddlink; absent → a trailing-slash URL still previews but the
      *  picker's confirm is disabled (same degrade idiom as oncreatefromcollection). */
     onaddlinks?: (links: { source: string; label: string }[]) => void;
+    /** What is known about the items, from a spreadsheet (Archie-3754): it adds to items that are there, so the host offers
+     *  it only for an exhibit that has some. */
+    onimportmetadata?: (() => void) | undefined;
     onclose: () => void;
   } = $props();
 
@@ -838,6 +842,9 @@
         </button>
       {/if}
     </div>
+    {#if onimportmetadata}
+      <p class="about-items">Are the names, dates and credits of these items in a spreadsheet? <button type="button" class="text-link" onclick={onimportmetadata}>Import metadata…</button></p>
+    {/if}
   {:else}
     <div class="head">
       <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From this computer" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
@@ -1157,6 +1164,7 @@
     color: var(--accent);
   }
 
+  .about-items { margin: var(--space-4) 0 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
   .path-cards {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

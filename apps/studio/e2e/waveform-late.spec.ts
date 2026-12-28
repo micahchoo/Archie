@@ -30,7 +30,7 @@ async function open(page: Page): Promise<void> {
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, folder);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await page.getByRole("button", { name: /^1 a$/ }).click();
+  await page.getByRole("button", { name: /^1 a\b/ }).click();
 }
 const held = (page: Page) => expect.poll(() => page.evaluate(() => (window as any).held.length)).toBeGreaterThan(0);
 const decide = (page: Page, works: boolean) => page.evaluate((w) => (window as any).held.shift()(w), works);

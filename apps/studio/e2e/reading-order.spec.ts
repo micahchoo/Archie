@@ -14,7 +14,7 @@ import { test, expect, type Page } from "@playwright/test";
 // sort alone — a sorted view leaves the numbers scrambled, which is the pre-fix state.
 
 const commit = (page: Page) => page.getByRole("button", { name: "Set as reading order" });
-const undo = (page: Page) => page.getByRole("button", { name: "Undo reading order" });
+const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
 const sort = (page: Page) => page.getByLabel("Sort media items");
 
 async function openFirstExhibit(page: Page): Promise<void> {
@@ -56,8 +56,16 @@ async function visibleLabels(page: Page): Promise<string[]> {
 test.describe("Set the active sort as the reading order (Archie-3b9f)", () => {
   test("a sort can become the reading order, a search blocks it, and undo puts the old order back", async ({ page }) => {
     await openFirstExhibit(page);
+    const first = await visibleLabels(page);
+    expect(first.length).toBeGreaterThanOrEqual(2);
+    // The pages of the example are in the order of their names (f1r before f18v), so another order comes first.
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await page.locator("button.plate[data-plate-id]").first().click();
+    await page.getByRole("spinbutton", { name: "Move to place" }).fill("3");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect.poll(() => visibleLabels(page)).not.toEqual(first);
     const before = await visibleLabels(page);
-    expect(before.length).toBeGreaterThanOrEqual(2);
     await expect(commit(page)).toHaveCount(0); // committing reading order onto itself is a no-op
     await sort(page).selectOption("name");
     await expect(commit(page)).toBeEnabled();

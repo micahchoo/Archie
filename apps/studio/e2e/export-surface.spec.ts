@@ -272,7 +272,7 @@ test("in a large library, Export and Save keep their button in view, and one exh
   await page.getByLabel("Choose a folder of media").setInputFiles(folder);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await page.locator("button.card").filter({ hasText: "Album 01" }).first().click({ timeout: 30_000 });
-  await page.getByRole("button", { name: "1 scan-1", exact: true }).click();
+  await page.getByRole("button", { name: /^1 scan-1\b/ }).click();
 
   await page.getByRole("button", { name: "More", exact: true }).click(); // a phone
   await openExport(page);

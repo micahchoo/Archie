@@ -1,0 +1,77 @@
+<script lang="ts">
+/**
+ * @surface drawer
+ * @composes PropsDrawer, DetailsEditor
+ * @variants one item, one of several (steps), read-only
+ */
+  // The facts of an item, over the Items page. The next item is one key away, so that a folder of scans gets its names
+  // in one go: the picture, its name, Enter.
+  import { onMount, tick } from "svelte";
+  import type { MetadataEntry, RightsFields } from "@render/core";
+  import DetailsEditor from "./DetailsEditor.svelte";
+  import PropsDrawer from "./PropsDrawer.svelte";
+  import { rightsOf } from "./rights-of.js";
+
+  let { item, ids, thumb, onitem, onclose, readonly, ...rest }: {
+    item: RightsFields & { id: string; label: string; summary?: string };
+    /** The items as the page showed them when this opened. A name can move an item in that view, not here. */
+    ids: readonly string[];
+    thumb: string;
+    onitem: (id: string) => void;
+    onclose: () => void;
+    readonly: boolean;
+    ontitle: (v: string) => void;
+    onsummary: (v: string) => void;
+    onrights: (next: RightsFields) => void;
+    onmetadata: (next: MetadataEntry[]) => void;
+    removeWarning: string | null;
+    onremove: (() => void) | undefined;
+  } = $props();
+
+  const at = $derived(ids.indexOf(item.id));
+  let body: HTMLElement;
+  const title = () => body.querySelector<HTMLInputElement>("fieldset input");
+  function toTitle() { title()?.focus({ preventScroll: true }); title()?.select(); }
+  onMount(() => { if (!readonly && matchMedia("(hover: hover)").matches) toTitle(); }); // by touch the keyboard would cover the drawer
+  async function step(by: number) {
+    const id = ids[at + by];
+    if (id === undefined) return;
+    const typing = document.activeElement === title();
+    onitem(id);
+    await tick();
+    if (typing) toTitle();
+  }
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key !== "Enter" || e.isComposing || e.target !== title() || at === ids.length - 1) return;
+    e.preventDefault();
+    void step(e.shiftKey ? -1 : 1);
+  }
+</script>
+
+<PropsDrawer open={true} title="Media details" {onclose}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div bind:this={body} {onkeydown}>
+    <div class="which">
+      {#if thumb}{#key thumb}<img src={thumb} alt="" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/key}{/if}
+      {#if ids.length > 1 && at >= 0}
+        <div class="steps">
+          <button type="button" onclick={() => void step(-1)} disabled={at === 0} aria-label="Previous item" title="Previous item">‹</button>
+          <span role="status">{at + 1} of {ids.length}</span>
+          <button type="button" onclick={() => void step(1)} disabled={at === ids.length - 1} aria-label="Next item" title="Next item (Enter in the title)">›</button>
+        </div>
+      {/if}
+    </div>
+    {#key item.id}
+      <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" {readonly} {...rest} />
+    {/key}
+  </div>
+</PropsDrawer>
+
+<style>
+  .which { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); min-height: 2rem; margin-bottom: var(--space-4); }
+  img { max-width: 60%; max-height: 9rem; border-radius: var(--radius-sm); }
+  .steps { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-paper-secondary); }
+  button { width: 2.25rem; height: 2.25rem; padding: 0; cursor: pointer; font-size: 1.25rem; line-height: 1; color: var(--ink-paper-primary); background: none; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: 0.4; cursor: default; }
+</style>

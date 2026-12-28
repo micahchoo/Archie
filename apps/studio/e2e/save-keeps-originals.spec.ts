@@ -73,7 +73,7 @@ test("a saved file brings the photo back in another browser, and a shared copy h
 
   // From here on in the second browser: the link to the photo came back too, or no copy would have it.
   await other.locator("button.card").filter({ hasText: "photos" }).first().click();
-  await other.getByRole("button", { name: /^1 turned$/ }).click();
+  await other.getByRole("button", { name: /^1 turned\b/ }).click();
   await openExport(other);
   const dialog = other.getByRole("dialog", { name: "Publish" });
   const share = async (withOriginals: boolean) => {
@@ -109,7 +109,7 @@ test("a linked folder holds the photo until its item is removed", async ({ page 
   await expect.poll(() => originals(page, FOLDER), { timeout: 20_000 }).toEqual([photo.toString("base64")]);
 
   await page.getByRole("button", { name: "Select", exact: true }).click();
-  await page.getByRole("button", { name: /^1 turned$/ }).click();
+  await page.getByRole("button", { name: /^1 turned\b/ }).click();
   await page.getByRole("button", { name: "Remove 1" }).click();
   await expect.poll(() => originals(page, FOLDER), { timeout: 20_000 }).toEqual([]);
 });

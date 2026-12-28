@@ -32,6 +32,10 @@
   import { isTauri } from "./tauri-fs.js";
   import { viewPrefs, type LibrarySort, type OverviewDensity } from "./view-prefs.svelte.js";
   import { receiveFolderDrop } from "./folder-drop.js";
+  import CollectionBar from "./CollectionBar.svelte";
+  import SelectionBar from "./SelectionBar.svelte";
+  import UndoLine from "./UndoLine.svelte";
+  import ViewSelect from "./ViewSelect.svelte";
 
   // Closed drawers and dialogs are not part of the library's first paint. Load each surface only
   // after its trigger is used so the landing bundle contains the cards and controls it actually shows.
@@ -248,49 +252,28 @@
   // examplesOpen above): gallerySearch can already be non-empty on mount (App remembers it across a
   // remount), and this is a deliberate one-time snapshot, not a live binding.
   let filterQuery = $state(untrack(() => gallerySearch));
-  const searchDebouncer = createSearchDebouncer((q) => { filterQuery = q; void showFromStart(); });
+  const searchDebouncer = createSearchDebouncer((q) => { filterQuery = q; showFromStart(); });
   $effect(() => () => searchDebouncer.cancel()); // no committing into a destroyed component
-  function onGallerySearchInput(e: Event) {
-    const v = (e.currentTarget as HTMLInputElement).value;
-    gallerySearch = v;
-    searchDebouncer.schedule(v);
+  function onGallerySearch(text: string) {
+    gallerySearch = text;
+    searchDebouncer.schedule(text);
   }
 
-  // The bar works from any depth, so what it shows can be replaced far down the page. Start the new set at
-  // its first item; otherwise the browser leaves the person somewhere in the middle of it.
-  let libraryBar = $state<HTMLElement>();
-  async function showFromStart() {
-    await tick();
-    const first = libraryBar?.nextElementSibling;
-    if (!libraryBar || !first) return;
-    const hidden = first.getBoundingClientRect().top - libraryBar.getBoundingClientRect().bottom;
-    if (hidden < 0) window.scrollBy(0, hidden);
-  }
+  let bar = $state<CollectionBar>();
+  const showFromStart = () => void tick().then(() => bar?.showFromStart());
   /** To one of the two groups that a search found, past however many the other one has. */
   function showGroup(id: string) {
     const head = document.getElementById(id);
     head?.scrollIntoView();
     head?.focus({ preventScroll: true });
   }
-  function clearSearch() {
-    gallerySearch = "";
-    searchDebouncer.schedule("");
-    searchInput?.focus();
-  }
-  let searchInput = $state<HTMLInputElement>();
   function setLens(view: "exhibits" | "wall") {
     viewPrefs.setGalleryView(view);
-    void showFromStart();
+    showFromStart();
   }
   function setSort(e: Event) {
     viewPrefs.setLibrarySort((e.currentTarget as HTMLSelectElement).value as LibrarySort);
-    void showFromStart();
-  }
-  function setView(e: Event) {
-    const v = (e.currentTarget as HTMLSelectElement).value as "list" | OverviewDensity;
-    viewPrefs.setOverviewMode(v === "list" ? "list" : "grid");
-    if (v !== "list") viewPrefs.setOverviewDensity(v);
-    void showFromStart();
+    showFromStart();
   }
 
   const shownImages = $derived(filterImages(allImages, filterQuery));
@@ -435,6 +418,25 @@
   }
 </script>
 
+{#snippet tools()}
+  {#if canArrange}
+    <label class="sort-field">
+      <select value={viewPrefs.librarySort} onchange={setSort} aria-label="Sort exhibits">
+        <option value="library">Library order</option>
+        <option value="recent">Recently changed</option>
+        <option value="name">Name</option>
+        <option value="items">Number of items</option>
+      </select>
+    </label>
+    <ViewSelect label="View exhibits as" onview={showFromStart} />
+  {/if}
+  <!-- Multi-select entry (Phase 2, §9). Only where there is something selectable. A live selection also surfaces the
+       selection bar by the power path (⌘/ctrl-click) without this. -->
+  {#if selectable.length > 0}
+    <button type="button" aria-pressed={selectMode} onclick={toggleSelectMode}>{selectMode ? "Done" : "Select"}</button>
+  {/if}
+{/snippet}
+
 <svelte:window onkeydown={onSelectionKey} />
 
 <main
@@ -530,91 +532,39 @@
     </li>
   {/snippet}
 
-  <!-- The library bar: sticky, because the page itself scrolls and a large library is many screens long.
-       Lens, Sort, View and Select on the left, search and New exhibit on the right, so a control that comes or goes on
-       the left cannot move the search field. The box always filters BOTH corpora (Archie-2308). -->
-  <div class="library-bar" class:selecting={selectMode} bind:this={libraryBar}>
-    <div class="gallery-bar">
+  <!-- The box always filters BOTH corpora (Archie-2308). -->
+  <CollectionBar bind:this={bar} search={ownExhibits.length + exampleExhibits.length > 0 ? gallerySearch : undefined} onsearch={onGallerySearch}
+    searchLabel="Search exhibits and images" placeholder="Search exhibits and images" selecting={selectMode}
+    tools={exhibitsShown && ownExhibits.length > 0 ? tools : undefined}>
+    {#snippet views()}
       {#if hasQuery}
-      <div class="views" role="group" aria-label="Search results">
+      <div role="group" aria-label="Search results">
         <button type="button" disabled={shownExhibits.length === 0} onclick={() => showGroup("found-exhibits")}>Exhibits</button>
         <button type="button" disabled={shownImages.length === 0} onclick={() => showGroup("found-images")}>Images</button>
       </div>
       {:else}
-      <div class="views" role="group" aria-label="Library view">
+      <div role="group" aria-label="Library view">
         <button type="button" class:on={galleryView === "exhibits"} aria-pressed={galleryView === "exhibits"} onclick={() => setLens("exhibits")}>Exhibits{#if ownExhibits.length > 0}{" "}<span class="n">{ownExhibits.length}</span>{/if}</button>
         {#if allImages.length > 0}
           <button type="button" class:on={galleryView === "wall"} aria-pressed={galleryView === "wall"} onclick={() => setLens("wall")}>All images</button>
         {/if}
       </div>
       {/if}
-      {#if exhibitsShown && ownExhibits.length > 0}
-      <div class="tools">
-      {#if canArrange}
-        <label class="sort-field">
-          <select value={viewPrefs.librarySort} onchange={setSort} aria-label="Sort exhibits">
-            <option value="library">Library order</option>
-            <option value="recent">Recently changed</option>
-            <option value="name">Name</option>
-            <option value="items">Number of items</option>
-          </select>
-        </label>
-        <label class="sort-field">
-          <select value={view} onchange={setView} aria-label="View exhibits as">
-            <option value="comfortable">Comfortable</option>
-            <option value="compact">Compact</option>
-            <option value="list">List</option>
-          </select>
-        </label>
-      {/if}
-      <!-- Multi-select entry (Phase 2, §9). Only where exhibit cards are on screen (hidden on the
-           All-images wall) and there's something selectable. Toggles select-mode; a live selection also
-           surfaces the bar below via the power path (⌘/ctrl-click) without this. -->
-      {#if selectable.length > 0}
-        <button type="button" class="select-toggle" class:on={selectMode} aria-pressed={selectMode}
-          onclick={toggleSelectMode}>{selectMode ? "Done" : "Select"}</button>
-      {/if}
-      </div>
-      {/if}
-      {#if ownExhibits.length + exampleExhibits.length > 0}
-      <div class="search-field">
-        <label>
-          <input type="search" value={gallerySearch} oninput={onGallerySearchInput} bind:this={searchInput}
-            placeholder="Search exhibits and images"
-            aria-label="Search exhibits and images" />
-        </label>
-        {#if gallerySearch}<button type="button" class="clear" onclick={clearSearch} aria-label="Clear search" title="Clear search">✕</button>{/if}
-      </div>
-      {/if}
-      <button type="button" class="new-exhibit" onclick={() => openCreate()}>New exhibit</button>
-    </div>
+    {/snippet}
+    {#snippet main()}<button type="button" onclick={() => openCreate()}>New exhibit</button>{/snippet}
 
-  <!-- Selection summary bar (Phase 2, §9): the count + Select-all-in-view + Clear. Visible whenever
-       select-mode is on OR a selection exists (the ⌘A / ctrl-click power path) — but ONLY where exhibit
-       cards are on screen (review FIX 1: never over the All-images wall). Select-all respects the active
-       search — `selectable` is the on-screen, non-template set — so "search Documents → Select all" acts on
-       only the filtered exhibits. -->
+  <!-- Visible whenever select-mode is on OR a selection exists (the ⌘A / ctrl-click power path), but ONLY where exhibit
+       cards are on screen (review FIX 1: never over the All-images wall). Select-all respects the active search:
+       `selectable` is the on-screen, non-template set. -->
   {#if exhibitsShown && ((selectMode && selectable.length > 0) || selectedCount > 0)}
-    <div class="selection-bar" role="toolbar" aria-label="Exhibit selection">
-      <span class="sel-count" aria-live="polite">{selectedCount} selected</span>
-      <button type="button" class="sel-btn" onclick={selectAllInView}>
-        Select all ({selectable.length})
-      </button>
-      <button type="button" class="sel-btn" onclick={clearLibrarySelection}>Clear</button>
-      <span class="sel-actions">
-        <!-- Bulk rights edit (Phase 2, §9 / Archie-d2cc): the ONE bulk-edit action — license + credit only
-             (title/description stay per-exhibit). Enabled once anything is selected; opens the scrimmed
-             BulkRightsDialog scoped to those exhibits. "Rights" mirrors the header's rights vocabulary. -->
-        <button type="button" class="sel-btn" onclick={() => (bulkRightsOpen = true)} disabled={selectedCount === 0 || readOnly} title={readOnlyWhy}>
-          Rights…
-        </button>
-        <!-- App asks before it deletes, in a dialog: never a second click on this spot. -->
-        <button type="button" class="sel-btn danger" onclick={() => ondelete([...selection])}
-          disabled={selectedCount === 0 || readOnly} title={readOnlyWhy}>Delete{selectedCount > 0 ? ` ${selectedCount}` : ""}…</button>
-      </span>
-    </div>
+    <SelectionBar label="Exhibit selection" count={selectedCount} all={selectable.length} allChosen={false} onall={selectAllInView} onclear={clearLibrarySelection}>
+      <!-- Bulk rights edit (Phase 2, §9 / Archie-d2cc): license + credit only (title/description stay per-exhibit). -->
+      <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={readOnly} title={readOnlyWhy}>Rights…</button>
+      <!-- App asks before it deletes, in a dialog: never a second click on this spot. -->
+      <button type="button" class="danger" onclick={() => ondelete([...selection])} disabled={readOnly} title={readOnlyWhy}>Delete {selectedCount}…</button>
+    </SelectionBar>
   {/if}
-  </div>
+  </CollectionBar>
 
   <!-- Bulk rights dialog (Phase 2, §9). Scoped to the current selection; selection persists after apply
        (the modality helper closes/returns focus; onbulkrights → App does the one write and offers its Undo). -->
@@ -675,7 +625,7 @@
   {/if}
 
   <!-- At the foot of the window, because a delete can start at any depth of a long library. -->
-  <div class="undo-line" role="status">{#if undoNote && !opening}<div class="undo-card">{@render undoNote()}</div>{/if}</div>
+  <UndoLine note={opening ? undefined : undoNote} />
 </main>
 
 <style>
@@ -716,49 +666,7 @@
   .forget { cursor: pointer; padding: 0 var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-canvas-muted); border: none; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; transition: color 160ms ease; }
   .forget:hover { color: var(--semantic-error); }
 
-  .undo-line { position: fixed; inset: auto var(--space-4) var(--space-4); z-index: 21; display: flex; justify-content: center; pointer-events: none; }
-  .undo-card { pointer-events: auto; padding: var(--space-3) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); }
-
-  /* --- The bar: which view, how it is arranged, search and New exhibit. Full-bleed, so nothing shows beside it. --- */
-  .library-bar { --row: 2.5rem; margin: 0 calc(-1 * var(--edge)) var(--space-5); padding: var(--space-1) var(--edge); background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas); }
-  /* Not on a very short screen (a phone on its side, a high zoom): there the bar would take the cards' room. */
-  @media (min-height: 25rem) {
-    .library-bar { position: sticky; top: 0; z-index: 10; }
-    /* A focused card is scrolled clear of the bar, never under it. On what follows the bar, not as the page's
-       scroll-padding: that also counts for the bar's own controls, and each focus there would move the page. */
-    .library-bar ~ :global(* :is(a, button)) { scroll-margin-top: 12rem; }
-  }
-  .gallery-bar { display: flex; align-items: center; gap: 0 var(--space-3); flex-wrap: wrap; }
-  .gallery-bar > * { flex: none; }
-  .views { display: flex; gap: var(--space-5); min-width: 12.5rem; margin-right: var(--space-2); } /* the same in a search, so that nothing beside it moves */
-  .views button { height: var(--row); padding: 3px 0 0; white-space: nowrap; cursor: pointer; font-family: var(--font-ui); font-size: 1rem; color: var(--ink-canvas-secondary); background: none; border: 0; border-bottom: 3px solid transparent; transition: color 160ms ease; }
-  .views button:hover:not(:disabled), .views button.on { color: var(--ink-canvas-primary); }
-  .views button.on { font-weight: 600; border-bottom-color: var(--accent); }
-  .views button:disabled { opacity: 0.5; cursor: default; }
   .n { margin-left: 2px; font-size: var(--text-ui-sm); font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
-  .tools { display: flex; gap: var(--space-2); }
-  .sort-field select, .select-toggle, .gallery-bar .search-field, .new-exhibit { box-sizing: border-box; height: 2rem; }
-  .select-toggle, .sel-btn {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: 0 var(--space-3); color: var(--ink-canvas-primary);
-    background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm);
-    transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
-  }
-  .select-toggle:hover, .sel-btn:hover:not(:disabled) { border-color: var(--border-canvas-emphasis); background: var(--surface-canvas-overlay); }
-  .select-toggle.on { background: var(--accent-muted); border-color: var(--accent); }
-  /* One ring, round the whole field: the one of the input alone lay inside it like a second box. */
-  .gallery-bar .search-field:focus-within { outline: 2px solid var(--accent); }
-  .gallery-bar .search-field input:focus-visible { outline: none; box-shadow: none; }
-  .gallery-bar .search-field { flex: 0 1 17rem; min-width: 11.5rem; margin-left: auto; }
-  .new-exhibit { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; padding: 0 var(--space-4); background: var(--accent); color: var(--ink-on-accent); border: 0; border-radius: var(--radius-sm); transition: background 160ms ease; }
-  .new-exhibit:hover { background: var(--accent-hover); }
-
-  .selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-1) 0 var(--space-2); }
-  .sel-count { min-width: 6rem; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .sel-btn { height: 2rem; }
-  .sel-btn:disabled { opacity: 0.5; cursor: default; }
-  .sel-btn.danger { color: var(--semantic-error); }
-  .sel-btn.danger:hover:not(:disabled) { color: var(--ink-on-accent); background: var(--semantic-error); border-color: transparent; }
-  .sel-actions { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
 
   /* --- An exhibit: its picture, its name, and what it holds. No frame: the picture has its own edge. --- */
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: var(--space-6) var(--space-5); }
@@ -811,22 +719,7 @@
   .hide-examples { margin-left: var(--space-4); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
   .examples-contract { margin-bottom: var(--space-4); }
 
-  /* Less wide: the ways to look on one row, search and New exhibit on the next. */
-  @media (max-width: 68rem) {
-    .gallery-bar .search-field { flex: 1 1 calc(100% - 10rem); }
-    .search-field, .search-field ~ .new-exhibit { margin-block: var(--space-1); }
-  }
-  /* A phone, or a narrow window: the views, the arrangement and the search each have a row. The first two scroll away
-     and the search stays, with New exhibit. Keyboard focus in them, or a selection, brings them back. */
   @media (max-width: 49rem) {
-    .views, .tools { flex: 1 0 100%; margin: 0; }
-    .sort-field { flex: 1 1 auto; min-width: 0; }
-    .sort-field select { padding-inline: var(--space-1); }
-    .sort-field select { width: 100%; min-width: 0; }
-    .library-bar:has(.search-field) { top: calc(-1 * var(--row) - var(--space-1)); }
-    .library-bar:has(.search-field):has(.tools) { top: calc(-1 * var(--row) - 2rem - var(--space-1)); }
-    .library-bar:has(.search-field):is(.selecting, :has(:is(.views, .tools) :focus-visible)) { top: 0; }
-    .library-bar:has(.search-field) { padding-bottom: var(--space-1); }
     .list .card { grid-template-columns: 2.5rem minmax(0, 1fr) auto; column-gap: var(--space-3); }
     .list .notes, .list .when { display: none; }
     .list .count { grid-area: 1 / 3; }

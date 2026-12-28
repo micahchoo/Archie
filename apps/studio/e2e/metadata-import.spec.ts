@@ -25,6 +25,7 @@ async function openOverview(page: Page) {
 test.describe("bulk metadata import", () => {
   test("a spreadsheet drives the mapping step and the preview", async ({ page }) => {
     await openOverview(page);
+    await page.getByRole("button", { name: "Add media" }).click();
     await page.getByRole("button", { name: "Import metadata…" }).click();
     const dialog = page.getByRole("dialog", { name: "Import metadata" });
     await expect(dialog.getByText("nothing is written until you choose Import")).toBeVisible();

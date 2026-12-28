@@ -184,34 +184,34 @@ test.describe("Studio place navigation (Archie-d80f)", () => {
     await expect(grid).toBeVisible();
 
     // Precondition: the grid actually overflows, else the assertion below would pass trivially at 0.
-    const overflow = await grid.evaluate((el) => el.scrollHeight - el.clientHeight);
+    const overflow = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
     expect(overflow, "grid must overflow for the scroll-restore assertion to mean anything").toBeGreaterThan(40);
 
-    // Scroll down with a REAL wheel gesture (not a programmatic scrollTop set, which never dispatches a
-    // 'scroll' event) so the live report + the unmount backstop are exercised the way a user drives them.
+    // Scroll down with a REAL wheel gesture, so that it is remembered the way a person drives it.
     await grid.hover();
+    const scrolled = () => page.evaluate(() => scrollY);
+    const from = await scrolled(); // to hover is to bring its middle into view
     await page.mouse.wheel(0, 260);
-    await expect.poll(async () => grid.evaluate((el) => el.scrollTop), { timeout: 2000 }).toBeGreaterThan(0);
-    const saved = await grid.evaluate((el) => el.scrollTop);
-    expect(saved, "scroll did not take").toBeGreaterThan(0);
+    await expect.poll(scrolled, { timeout: 2000 }).toBe(from + 260); // and has stopped
 
-    // Open an object (in-app hash change so the Map survives), confirm the editor, then history-back.
-    // Discover a real plate id from the DOM rather than assuming an id scheme — ADR-0026 moved seeds
-    // from ordinal o1..oN to ULID-based ids, and this test must survive either.
-    const targetId = await grid.evaluate((el) => el.querySelectorAll("[data-plate-id]")[4]?.getAttribute("data-plate-id"));
-    expect(targetId, "expected at least 5 plates in the seeded exhibit").toBeTruthy();
-    await page.evaluate((id) => { location.hash = `#/voynich/o/${id}`; }, targetId);
+    // Open an item that is whole in the window, as a person does, confirm the editor, then history-back.
+    const at = await page.locator("main [data-plate-id]").evaluateAll((all) => all.findIndex((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top > 200 && r.bottom < innerHeight;
+    }));
+    expect(at).toBeGreaterThan(0);
+    const item = page.locator("main [data-plate-id]").nth(at);
+    const top = () => item.evaluate((el) => el.getBoundingClientRect().top);
+    const saved = await top();
+    await item.click();
     await expect(page.getByLabel("This item and its notes")).toBeVisible();
     await page.goBack();
     await expect(grid).toBeVisible();
 
-    // Back on the overview, the grid is restored to where we left it (within a few px for the restore
-    // effect's 1px guard + sub-pixel rounding) — NOT reset to the top.
-    await expect
-      .poll(async () => grid.evaluate((el) => el.scrollTop), { timeout: 2000 })
-      .toBeGreaterThan(saved - 5);
-    const restored = await grid.evaluate((el) => el.scrollTop);
-    expect(Math.abs(restored - saved), `restored ${restored} vs saved ${saved}`).toBeLessThanOrEqual(5);
+    // Back on the overview, the item is where it was in the window. (Not the page's offset: the hint of the first
+    // visit is gone, and tiles that were never drawn have an estimated height.)
+    await expect(item).toBeFocused();
+    await expect.poll(async () => Math.abs(await top() - saved), { timeout: 2000 }).toBeLessThanOrEqual(5);
 
     expect(errs.pageErrors, errs.pageErrors.join(" | ")).toEqual([]);
   });

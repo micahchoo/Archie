@@ -8,14 +8,15 @@
 export type OverviewSortMode = "reading" | "name" | "recent";
 
 /** True when a plate/row drag actually reorders the canonical array — reading-order sort, no search text. */
-export function isReorderable(sortMode: OverviewSortMode, search: string): boolean {
-  return sortMode === "reading" && search.trim() === "";
+export function isReorderable(sortMode: OverviewSortMode, search: string, filtered = false): boolean {
+  return sortMode === "reading" && search.trim() === "" && !filtered;
 }
 
 /** Why reordering is off right now. Names only the condition(s) that block it, so nobody is told to
  *  clear a sort they never set. "" when reordering is available, so every caller can render it
  *  directly without its own isReorderable branch. */
-export function reorderBlockedMessage(sortMode: OverviewSortMode, search: string): string {
+export function reorderBlockedMessage(sortMode: OverviewSortMode, search: string, filtered = false): string {
+  if (filtered) return "Reordering is off while only some items are shown — show all items to turn it back on.";
   const searchActive = search.trim() !== "";
   const sortActive = sortMode !== "reading";
   if (searchActive && sortActive) return "Reordering is off while search and sort are active — clear the search and switch back to reading order to turn it back on.";
@@ -32,13 +33,14 @@ export function reorderBlockedMessage(sortMode: OverviewSortMode, search: string
  *  them by some rule nobody asked for. Both are destructive in a way the author can't preview, which is
  *  exactly the hazard `isReorderable`'s own comment is about. Disabling is the honest option, and it
  *  keeps ONE rule for "a filtered view can't be turned into an order". */
-export function canCommitSort(sortMode: OverviewSortMode, search: string): boolean {
-  return sortMode !== "reading" && search.trim() === "";
+export function canCommitSort(sortMode: OverviewSortMode, search: string, filtered = false): boolean {
+  return sortMode !== "reading" && search.trim() === "" && !filtered;
 }
 
 /** Why the commit action is unavailable, or "" when it is available — same channel and same voice as
  *  `reorderBlockedMessage`, so the two never drift into describing the same state differently. */
-export function commitSortBlockedMessage(sortMode: OverviewSortMode, search: string): string {
+export function commitSortBlockedMessage(sortMode: OverviewSortMode, search: string, filtered = false): string {
+  if (filtered) return "Show all items first — committing this view would move objects you can't see.";
   if (search.trim() !== "") return "Clear the search first — a filtered view is only part of the exhibit, so committing it would move objects you can't see.";
   if (sortMode === "reading") return "This already IS the reading order.";
   return "";

@@ -1,8 +1,8 @@
 // Studio editor asset-URL resolution — the masters-on-demand cut out of App.svelte (SCALE-GALLERY
 // Phase 1.2). Owns the OPFS `/assets/{name}` → blob: URL machinery the canvas + rail + overview read:
 //
-//   thumbUrls        — objId → baked THUMBNAIL blob (rail/overview plate). Resolved EAGERLY for the
-//                      whole exhibit at open — the grid needs every plate.
+//   thumbUrls        — objId → baked THUMBNAIL blob (rail/overview plate). Resolved for the whole exhibit at
+//                      open: the first ones before it opens, the others while it is open already.
 //   railFallbackUrls — objId → MASTER blob standing in for a missing thumbnail (a legacy import that
 //                      predates thumb-baking, or an image already smaller than THUMB_DIM). The eager
 //                      wave mints these only for the no-thumb subset — normally EMPTY, since modern
@@ -45,19 +45,24 @@ export interface AssetUrlDeps {
   resolveNativeAv?: (slug: string, name: string) => Promise<string | null>;
 }
 
+/** One after another in groups of this size: a read of 1000 files at once holds the page for more than half a second. The
+ *  first group is more than a screen shows. */
+const PLATES_AT_ONCE = 60;
+
 export function createAssetUrls(deps: AssetUrlDeps) {
   const s = $state<{
     thumbUrls: Record<string, string>;
     railFallbackUrls: Record<string, string>;
+    missing: Record<string, true>; // images whose file is not in the store
     masterSlug: string | null; // which EXHIBIT the slot's object belongs to (object ids repeat across exhibits)
     masterId: string | null; // which object's master fills the slot
     masterUrl: string | null; // the current object's canvas/OSD master blob
     masterReady: boolean; // the current object's source is resolved (the canvas mount gate)
-  }>({ thumbUrls: {}, railFallbackUrls: {},masterSlug: null, masterId: null, masterUrl: null, masterReady: false });
+  }>({ thumbUrls: {}, railFallbackUrls: {}, missing: {}, masterSlug: null, masterId: null, masterUrl: null, masterReady: false });
   // Monotonic mint token: ensureMaster stamps each call, and a resolve commits only if still current —
   // a rapid switch bumps the token, so an in-flight older mint drops its URL instead of clobbering.
   let mintSeq = 0;
-  let waves = 0; // the same for resolveThumbs: one exhibit's plates must not replace those of a later one
+  let plateSeq = 0; // the same for the groups of plates: another exhibit, or none, ends them
 
   const revokeAll = (m: Record<string, string>) => { for (const u of Object.values(m)) deps.revoke(u); };
   function revokeThumbs() {
@@ -65,6 +70,8 @@ export function createAssetUrls(deps: AssetUrlDeps) {
     revokeAll(s.railFallbackUrls);
     s.thumbUrls = {};
     s.railFallbackUrls = {};
+    s.missing = {};
+    ++plateSeq;
   }
   function revokeMaster() {
     if (s.masterUrl) deps.revoke(s.masterUrl);
@@ -91,6 +98,8 @@ export function createAssetUrls(deps: AssetUrlDeps) {
     },
     /** The rail/overview plate URL for an object (baked thumb, else a master fallback). "" until resolved. */
     thumbFor(id: string): string { return s.thumbUrls[id] ?? s.railFallbackUrls[id] ?? ""; },
+    /** Is the picture of this object gone from the store? False while it is not known. */
+    isMissing(id: string): boolean { return id in s.missing; },
     /** The canvas/OSD source for the (current) object: a non-asset's own URL, or the minted master slot. */
     canvasSource(slug: string, obj: AssetObject | undefined): string {
       if (!obj) return "";
@@ -99,32 +108,33 @@ export function createAssetUrls(deps: AssetUrlDeps) {
     },
 
     /**
-     * EAGER thumb wave at exhibit open. Resolves every asset's rail/overview plate — baked thumbnails
-     * for the common case, plus a master fallback for the no-thumb subset (legacy imports; normally
-     * empty). Masters for VIEWING are NOT minted here anymore — that's ensureMaster's job, per object.
-     * Injected into exhibit-session's atomic `open` (awaited before the swap, so plates resolve with it).
+     * The plates of an exhibit at open: baked thumbnails for the common case, plus a master fallback for the no-thumb
+     * subset (legacy imports; normally empty). Masters for VIEWING are NOT minted here: that is ensureMaster's job.
+     * Injected into exhibit-session's atomic `open` (awaited before the swap), so it resolves with the first group; the
+     * others follow by themselves.
      */
     async resolveThumbs(slug: string, objs: ReadonlyArray<AssetObject>): Promise<void> {
-      const wave = ++waves;
       revokeThumbs();
       // Also drop the master slot on exhibit open (belt-and-braces vs. object-id reuse across exhibits, and
       // it restores the blank-during-open canvas; the current object's master re-mints via ensureMaster).
       revokeMaster();
-      const assets = objs
-        .map((o) => ({ o, name: deps.assetName(o.source) }))
-        .filter((a): a is { o: AssetObject; name: string } => a.name !== null);
-      const thumbs = await Promise.all(assets.map(async (a) => ({ a, url: await deps.readThumb(slug, a.name) })));
-      // No baked thumb → fall back to the master AS the plate, but only for objects that HAVE a plate
-      // (images); AV objects paint no plate, so minting their master here is pure waste.
-      const need = thumbs.filter((t) => !t.url && paintsPlate(t.a.o));
-      const fallbacks = await Promise.all(need.map(async (t) => ({ id: t.a.o.id, url: await deps.readMaster(slug, t.a.name) })));
-      const thumbMap: Record<string, string> = {};
-      for (const t of thumbs) if (t.url) thumbMap[t.a.o.id] = t.url;
-      const fbMap: Record<string, string> = {};
-      for (const f of fallbacks) if (f.url) fbMap[f.id] = f.url;
-      if (wave !== waves) { revokeAll(thumbMap); revokeAll(fbMap); return; }
-      s.thumbUrls = thumbMap;
-      s.railFallbackUrls = fbMap;
+      const seq = plateSeq;
+      const assets = objs.flatMap((o) => { const name = deps.assetName(o.source); return name === null ? [] : [{ o, name }]; });
+      const group = async (at: number): Promise<void> => {
+        await Promise.all(assets.slice(at, at + PLATES_AT_ONCE).map(async ({ o, name }) => {
+          const thumb = await deps.readThumb(slug, name);
+          // No baked thumb → the master AS the plate, but only for what HAS a plate: AV objects paint none.
+          const url = thumb ?? (paintsPlate(o) ? await deps.readMaster(slug, name) : null);
+          if (seq !== plateSeq) { if (url) deps.revoke(url); return; }
+          if (s.thumbUrls[o.id]) { if (url) deps.revoke(url); } // an import has set it (setPlate)
+          else if (url) (thumb ? s.thumbUrls : s.railFallbackUrls)[o.id] = url;
+          else if (paintsPlate(o)) s.missing[o.id] = true;
+        }));
+      };
+      await group(0);
+      void (async () => {
+        for (let at = PLATES_AT_ONCE; at < assets.length && seq === plateSeq; at += PLATES_AT_ONCE) await group(at);
+      })().catch((e) => console.warn("[assets] some pictures of the exhibit could not be read", e));
     },
 
     /**
@@ -185,7 +195,8 @@ export function createAssetUrls(deps: AssetUrlDeps) {
     setPlate(id: string, url: string): void {
       const prev = s.thumbUrls[id];
       if (prev && prev !== url) deps.revoke(prev);
-      s.thumbUrls = { ...s.thumbUrls, [id]: url };
+      s.thumbUrls[id] = url;
+      delete s.missing[id];
     },
 
     /** Free every blob: URL and reset — leaving an exhibit (backToLibrary) or deleting the loaded one. */

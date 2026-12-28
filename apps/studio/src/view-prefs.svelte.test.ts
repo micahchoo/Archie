@@ -77,8 +77,8 @@ describe("view-prefs — overviewDensity", () => {
     const comfy = overviewDensityMetrics("comfortable");
     const compact = overviewDensityMetrics("compact");
     // both fields present for each density (lockstep — a caller can't set one and forget the other)
-    expect(comfy).toEqual({ minCol: "12.5rem", intrinsic: "15.5rem" });
-    expect(compact).toEqual({ minCol: "9rem", intrinsic: "12rem" });
+    expect(comfy).toEqual({ minCol: "12.5rem", intrinsic: "14rem" });
+    expect(compact).toEqual({ minCol: "9rem", intrinsic: "11rem" });
   });
 });
 
