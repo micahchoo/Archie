@@ -4,7 +4,7 @@
 // with its own library-building (publishLibrary/loadLibrary/libraryToZip) — this module stays free of
 // App's internals so the capability seam is isolated. Browser-verified (FSA / localStorage / download).
 
-import { parseRecents, serializeRecents, ZipStreamFilesystem, type Binding, type RecentProject, type ZipFilesystem, type Filesystem } from "@render/core";
+import { parseRecents, serializeRecents, type Binding, type RecentProject, type ZipFilesystem, type Filesystem } from "@render/core";
 import { isTauri, saveTauriFile, openTauriStreamingZipSave } from "./tauri-fs.js";
 import { safeGet, safeSet, safeRemove, readJson, writeJson } from "./persisted.js";
 import { slugify } from "./slug.js";
@@ -203,6 +203,7 @@ async function sweepStaleStaged(dir: StagedDirLike): Promise<void> {
  */
 export async function openOpfsStagedZipSave(filename: string, env: StagedSaveEnv = realStagedEnv): Promise<StreamingZipTarget> {
   const name = filename.endsWith(".archie.zip") ? filename : `${filename}.archie.zip`;
+  const { ZipStreamFilesystem } = await import("./library-tree.js");
   const dir = await env.dir();
   await sweepStaleStaged(dir);
   const tmpName = `${Date.now().toString(36)}-${name}`; // unique per export; sweep-aged by mtime
@@ -246,6 +247,7 @@ export async function openStreamingZipSave(filename: string): Promise<StreamingZ
   const name = filename.endsWith(".archie.zip") ? filename : `${filename}.archie.zip`;
   if (isTauri()) return openTauriStreamingZipSave(name);
   if (!supportsFileStreamSave()) return openOpfsStagedZipSave(name);
+  const { ZipStreamFilesystem } = await import("./library-tree.js"); // before the picker: a failure leaves no empty file
   let handle: FileSystemFileHandle;
   try {
     handle = await (window as unknown as SavePicker).showSaveFilePicker({

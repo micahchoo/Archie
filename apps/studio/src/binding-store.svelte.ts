@@ -5,7 +5,7 @@
 // The disk primitives are injected (publish-flows.svelte.ts, ingest-flows.ts).
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts): the $state container is never
 // reassigned, so getters stay live across the module boundary.
-import { isNotFound, loadLibrary, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
+import { isNotFound, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
 import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding, isSameFolder } from "./folder-backend.js";
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
@@ -14,7 +14,7 @@ import { writerFs } from "./writer-only-fs.js";
 import { newMirrorToken, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
-export type LoadedLibrary = Awaited<ReturnType<typeof loadLibrary>>;
+export type LoadedLibrary = Awaited<ReturnType<typeof import("./library-tree.js").loadLibrary>>;
 
 /** One object pending orphan cleanup (spike-0002). */
 type RemovedObject = { slug: string; objId: string; assetName?: string };
@@ -240,8 +240,11 @@ export function createBindingStore(deps: BindingDeps) {
   async function openFolder(fb: { fs: Filesystem; name: string; key: string }): Promise<void> {
     await enqueueSave(FOLDER_QUEUE, FOLDER_LABEL, async () => {}); // a write that still runs may be to this very folder
     const token = await readMirrorToken(fb.fs); // before the content: a change after this must show
+    // On its own: a part that did not load must not be read as a folder that is no library.
+    const tree = await import("./library-tree.js").catch(() => null);
+    if (!tree) { replaceFailed(fb.name, "part of Archie didn't load"); return; }
     let loaded: LoadedLibrary;
-    try { loaded = await loadLibrary(fb.fs); }
+    try { loaded = await tree.loadLibrary(fb.fs); }
     catch (e) {
       // A disk that did not answer says nothing about what the folder holds. (A desktop file error is a string.)
       const known = refusalIn(e) !== null || (!isNotFound(e) && (e instanceof DOMException || typeof e === "string"));

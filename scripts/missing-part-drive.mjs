@@ -16,6 +16,7 @@ const BASE = process.env.STUDIO_BASE ?? "/studio/";
 const DIST = fileURLToPath(new URL("../apps/studio/dist/", import.meta.url));
 const MIME = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json", ".svg": "image/svg+xml" };
 let publishGone = false;
+let editorGone = false;
 let blocked = 0;
 const server = createServer(async (req, res) => {
   const url = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -23,7 +24,8 @@ const server = createServer(async (req, res) => {
   const rel = url.slice(BASE.length) || "index.html";
   const isPublish = /^assets\/(Publish|publish-flows)[.-].*\.js$/.test(rel);
   if (publishGone && isPublish) blocked += 1;
-  const body = publishGone && isPublish ? null : await readFile(path.join(DIST, rel)).catch(() => null);
+  const isEditor = /^assets\/editor-parts[.-].*\.js$/.test(rel);
+  const body = (publishGone && isPublish) || (editorGone && isEditor) ? null : await readFile(path.join(DIST, rel)).catch(() => null);
   if (!body) return res.writeHead(404).end();
   res.writeHead(200, { "content-type": MIME[path.extname(rel)] ?? "application/octet-stream" }).end(body);
 });
@@ -94,6 +96,21 @@ try {
   await page.getByRole("button", { name: "Publish library", exact: true }).click();
   await page.getByRole("dialog", { name: "Publish" }).waitFor();
   console.log("  [PASS] Reload keeps the edits, returns to the same place, and Publish opens");
+
+  // What the first page leaves out is fetched once it is idle, before anything asks for it.
+  const fresh = await (await browser.newContext()).newPage();
+  const ahead = ["editor-parts", "library-tree"].map((name) => fresh.waitForResponse((r) => r.url().includes(`/assets/${name}-`) && r.ok()));
+  await fresh.goto(studio);
+  await Promise.all(ahead);
+  console.log("  [PASS] the library page fetches the editor and the library reader ahead");
+
+  editorGone = true;
+  const bare = await (await browser.newContext()).newPage();
+  await bare.goto(`${studio}#/voynich-rosettes/o/ex-voynich.o9`);
+  await bare.getByRole("alert").filter({ hasText: "Part of Archie didn't load. Reload to continue." }).waitFor();
+  await bare.getByRole("button", { name: /Whole image/ }).click();
+  await bare.locator(".note-editor-region, .inspector").getByText("This part of Archie didn't load. Reload to try again.").waitFor();
+  console.log("  [PASS] without the editor's part, the item opens and says that a part did not load");
 } finally {
   await browser.close();
   server.close();
