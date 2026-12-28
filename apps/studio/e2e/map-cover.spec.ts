@@ -39,7 +39,7 @@ async function expectLoaded(img: Locator) {
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
 }
 
-test("Studio home shows a map from its world tile, on the exhibit's cover and on the All images wall", async ({ context }) => {
+test("Studio home shows a map from its world tile, on the exhibit's cover and on the All items wall", async ({ context }) => {
   const { home, tiles } = await homeWithMapExhibit(context);
 
   await test.step("the home page shows a map exhibit's cover from one world tile", async () => {
@@ -51,9 +51,9 @@ test("Studio home shows a map from its world tile, on the exhibit's cover and on
     expect(tiles).toEqual([WORLD_TILE]);
   });
 
-  await test.step("the All images wall shows a map from its world tile", async () => {
+  await test.step("the All items wall shows a map from its world tile", async () => {
     tiles.length = 0;
-    await home.getByRole("button", { name: "All images", exact: true }).click();
+    await home.getByRole("button", { name: /^All items/ }).click();
     const tile = home.locator("[data-object]").filter({ hasText: "London map" });
     await tile.scrollIntoViewIfNeeded();
     await expectLoaded(tile.locator("img"));

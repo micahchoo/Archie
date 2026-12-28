@@ -176,7 +176,7 @@ test("Back while an exhibit opens slowly shows the one before it, with its own p
 
   await openExhibit(page, a);
   await goToExhibit(page, "");
-  await page.getByRole("button", { name: "All images" }).click();
+  await page.getByRole("button", { name: /^All items/ }).click();
   const endOfImage = await openSlowly(page, b, () => page.locator(`button.tile[data-exhibit="${b}"]`).first().click());
   await page.goBack();
   await expect(plates(page).first()).toBeVisible();

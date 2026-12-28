@@ -20,8 +20,11 @@ sorts them by last change, by name, by number of items, or in library order. A s
 as pictures, as small pictures, or as a list with one line for each. Archie remembers both choices. They change
 only what you see: a published library keeps library order.
 
-The search finds exhibits by their title, description and details, and images by their title. It does not
-search notes. To search the notes of an exhibit, open that exhibit.
+The search finds exhibits and items by their title, description and details, and notes by their text and tags.
+The results stand in three groups: exhibits, items and notes. When the title does not show why an item was found, a
+line under it says where the word is. Select a note to open its item.
+
+**All items** shows the items of all exhibits, one exhibit after the other.
 
 The **Library** menu has what you do with the library as a whole: **Export…**, **Open a library file…**, **Open a library folder…**
 (in a browser that can open folders), your recent libraries, and **Library details…** for its title, description, credit and license. On a phone these are

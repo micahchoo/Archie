@@ -15,7 +15,7 @@
   // The header has the places of an exhibit's header (ExhibitHeader): the name, the save status, the acts on the
   // whole library, and below them the ways to look at it.
   import type { ExhibitMeta } from "./store.js";
-  import type { AnnotationLog, Binding, MetadataEntry, RecentProject, RightsFields } from "@render/core";
+  import { searchFor, type AnnotationLog, type Binding, type MetadataEntry, type RecentProject, type RightsFields } from "@render/core";
   import { lazyComponent } from "./lazy.svelte.js";
   import type { RightsFieldsPatch } from "./bulk-rights.js";
   import { rightsOf } from "./rights-of.js";
@@ -25,9 +25,12 @@
   import HeaderActions from "./HeaderActions.svelte";
   import type { MenuAct } from "./Menu.svelte";
   import GalleryThumb from "./GalleryThumb.svelte";
+  import FoundNotes from "./FoundNotes.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, createSearchDebouncer } from "./gallery-data.js";
+  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
+  import type { LibraryNote } from "./library-notes.js";
+  import { openLibraryId } from "./open-library.js";
   import { examplesDefaultOpen, partitionExhibits, sortExhibits, type LibraryPlace } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { modality } from "./modality.svelte";
@@ -81,6 +84,7 @@
     ontitle,
     onsummary,
     onbulkrights,
+    loadnotes,
     ondelete,
     undoNote,
     onopenobject,
@@ -291,14 +295,50 @@
     showFromStart();
   }
 
-  const found = $derived(searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery));
+  // The notes are read at the first typed letter, once for each visit to this page: they can change only elsewhere.
+  // The library can be replaced while this page stays, and then the notes are other ones.
+  let libraryNotes = $state.raw<readonly LibraryNote[] | null>(null);
+  let notesFailed = $state(false);
+  let readFor: { library: string | null } | undefined;
+  async function readNotes() {
+    if (!loadnotes || (readFor && readFor.library === openLibraryId())) return;
+    const mine = (readFor = { library: openLibraryId() });
+    libraryNotes = null;
+    notesFailed = false;
+    try {
+      const [{ notesOfLibrary, findNotes }, logs] = await Promise.all([import("./library-notes.js"), loadnotes()]);
+      if (mine !== readFor) return;
+      findIn = findNotes;
+      libraryNotes = notesOfLibrary(exhibits, logs);
+    } catch (e) {
+      console.warn("[library] the notes could not be read for the search", e);
+      if (mine === readFor) notesFailed = true;
+    }
+  }
+  let findIn: typeof import("./library-notes.js").findNotes | undefined;
+  $effect(() => { void exhibits; if (gallerySearch.trim()) untrack(() => void readNotes()); });
+  const keyOf = (slug: string, objectId: string) => `${slug}/${objectId}`;
+  const itemAt = $derived(new Map<string, GalleryImage>(libraryNotes ? allImages.map((im) => [keyOf(im.exhibitSlug, im.objectId), im]) : []));
+  const itemOf = (n: LibraryNote) => itemAt.get(keyOf(n.exhibitSlug, n.object.id))!;
+  /** Not of an exhibit that was deleted since they were read, or that is hidden. */
+  const notesHere = $derived((libraryNotes ?? []).filter(itemOf));
+  const lookingInNotes = $derived(!!loadnotes && !libraryNotes && !notesFailed);
+
+  // Before the notes are here nobody knows that nothing has the word, so nothing is guessed.
+  const found = $derived(lookingInNotes ? searchFor(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, notesHere));
+  const shownNotes = $derived(findIn?.(notesHere, filterQuery, found) ?? []);
+  const FIRST_NOTES = 12;
+  let allNotesFor = $state("");
+  const foundNotes = $derived(allNotesFor === filterQuery ? shownNotes : shownNotes.slice(0, FIRST_NOTES));
   const shownImages = $derived(filterImages(allImages, filterQuery, found));
   // One letter finds thousands of images, and each letter would draw them all. The first two rows or so say if the
   // search is right; the person asks for the rest.
   const FIRST_FOUND = 24;
   let allFoundFor = $state(""); // the search whose images are all asked for
   const foundImages = $derived(allFoundFor === filterQuery ? shownImages : shownImages.slice(0, FIRST_FOUND));
-  const mediaHits = $derived(countByExhibit(filterQuery.trim() ? shownImages : []));
+  // An exhibit is also found by the titles of its items. Not by their details: one creator can be in all exhibits, and
+  // all of these would stand before the items.
+  const mediaHits = $derived(countByExhibit(filterQuery.trim() ? shownImages.filter((im) => found.finds(im.titleKey)) : []));
   const shownExhibits = $derived([ownExhibits, exampleExhibits].flatMap((shelf) => filterExhibits(shelf, filterQuery, mediaHits, found)));
   // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (the now-moot lens
   // becomes the way to each group of results) and the body (renders both result groups) into "search results" mode, regardless of the persisted
@@ -552,19 +592,20 @@
   {#if goOn}<p class="go-on"><button type="button" class="text-link" onclick={goOn.run}>Go on with {goOn.label}</button></p>{/if}
   <!-- The box always filters BOTH corpora (Archie-2308). -->
   <CollectionBar bind:this={bar} search={ownExhibits.length + exampleExhibits.length > 0 ? gallerySearch : undefined} onsearch={onGallerySearch}
-    searchLabel="Search exhibits and images" placeholder="Search exhibits and images" selecting={selectMode}
+    searchLabel="Search exhibits, items and notes" placeholder="Search exhibits, items and notes" selecting={selectMode}
     tools={exhibitsShown && ownExhibits.length > 0 ? tools : undefined}>
     {#snippet views()}
       {#if hasQuery}
       <div role="group" aria-label="Search results">
-        <button type="button" disabled={shownExhibits.length === 0} onclick={() => showGroup("found-exhibits")}>Exhibits</button>
-        <button type="button" disabled={shownImages.length === 0} onclick={() => showGroup("found-images")}>Images</button>
+        {#each [["Exhibits", shownExhibits.length], ["Items", shownImages.length], ["Notes", shownNotes.length]] as const as [name, n]}
+          <button type="button" disabled={n === 0} onclick={() => showGroup(`found-${name.toLowerCase()}`)}>{name} <span class="n">{n}</span></button>
+        {/each}
       </div>
       {:else}
       <div role="group" aria-label="Library view">
         <button type="button" class:on={galleryView === "exhibits"} aria-pressed={galleryView === "exhibits"} onclick={() => setLens("exhibits")}>Exhibits{#if ownExhibits.length > 0}{" "}<span class="n">{ownExhibits.length}</span>{/if}</button>
         {#if allImages.length > 0}
-          <button type="button" class:on={galleryView === "wall"} aria-pressed={galleryView === "wall"} onclick={() => setLens("wall")}>All images</button>
+          <button type="button" class:on={galleryView === "wall"} aria-pressed={galleryView === "wall"} onclick={() => setLens("wall")}>All items{#if ownImages.length > 0}{" "}<span class="n">{ownImages.length}</span>{/if}</button>
         {/if}
       </div>
       {/if}
@@ -600,8 +641,8 @@
          a letter in the search field moves the cards and does not draw each of them, with its picture, again. -->
     {#if hasQuery}
     <CloseMatches search={found} query={filterQuery} />
-    <h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
-    {#if shownExhibits.length === 0}<p class="no-match">No exhibits match “{filterQuery.trim()}”.</p>{/if}
+    {#if shownExhibits.length > 0}<h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
+    {:else if shownImages.length === 0 && shownNotes.length === 0 && !lookingInNotes}<p class="no-match">Nothing in this library has “{filterQuery.trim()}”.</p>{/if}
   {:else if ownExhibits.length === 0}
     <p class="lede">An exhibit is a collection of annotated media — images, audio, video, or maps you mark up with notes. Create one any time.</p>
     {#if !readOnly && !isTauri()}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
@@ -620,12 +661,21 @@
 {/if}
 
 {#if hasQuery}
-    <h2 class="group-head" id="found-images" tabindex="-1">Images ({shownImages.length})</h2>
-    <GalleryWall images={foundImages} query={filterQuery} {onopenobject} />
-    {#if foundImages.length < shownImages.length}
-      <button type="button" class="sel-btn all-found" onclick={() => (allFoundFor = filterQuery)}>Show all {shownImages.length} images</button>
+    {#if shownImages.length > 0}
+      <h2 class="group-head" id="found-items" tabindex="-1">Items ({shownImages.length})</h2>
+      <GalleryWall images={foundImages} why={(im) => whyItemFound(im, filterQuery, found)} {onopenobject} />
+      {#if foundImages.length < shownImages.length}
+        <button type="button" class="all-found" onclick={() => (allFoundFor = filterQuery)}>Show all {shownImages.length} items</button>
+      {/if}
     {/if}
-    <p class="aside">Notes are not searched here. Open an exhibit to search its notes.</p>
+    {#if shownNotes.length > 0}
+      <h2 class="group-head" id="found-notes" tabindex="-1">Notes ({shownNotes.length})</h2>
+      <FoundNotes notes={foundNotes} {itemOf} query={filterQuery} {onopenobject} />
+      {#if foundNotes.length < shownNotes.length}
+        <button type="button" class="all-found" onclick={() => (allNotesFor = filterQuery)}>Show all {shownNotes.length} notes</button>
+      {/if}
+    {/if}
+    <p class="aside" role="status">{lookingInNotes ? "Looking in the notes…" : notesFailed ? "The notes could not be read, so they are not searched." : ""}</p>
   {:else}
     {#if exampleExhibits.length > 0}
       <!-- Examples shelf (Archie-2308 item 4): a bundled playground, separated from the user's own work.
@@ -686,7 +736,7 @@
   .recent:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
   .recent:disabled { opacity: 0.5; cursor: default; }
   .r-name { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-primary); }
-  .r-meta { font-family: var(--font-mono); font-size: var(--text-ui-xs, 0.7rem); color: var(--ink-canvas-secondary); }
+  .r-meta { font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); color: var(--ink-canvas-secondary); }
   .forget { cursor: pointer; padding: 0 var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-canvas-muted); border: none; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; transition: color 160ms ease; }
   .forget:hover { color: var(--semantic-error); }
 
@@ -736,9 +786,10 @@
   @media not ((hover: hover) and (pointer: fine)) { .drop-hint { display: none; } } /* a finger has nothing to drop */
   .group-head { margin: 0 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; scroll-margin-top: 6rem; }
   .group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-  .grid ~ .group-head { margin-top: var(--space-10); }
-  .all-found { margin: var(--space-5) 0 0; }
-  .aside { margin-top: var(--space-6); }
+  .grid:not(:empty) ~ .group-head, .group-head ~ .group-head { margin-top: var(--space-10); }
+  .all-found { display: block; margin: var(--space-5) 0 0; min-height: 2rem; padding: 0 var(--space-3); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
+  .all-found:hover { background: var(--surface-canvas-overlay); }
+  .aside:not(:empty) { margin-top: var(--space-6); }
 
   .examples { margin: var(--space-10) 0 0; }
   .examples-head { padding: 0; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); background: none; border: 0; }

@@ -201,13 +201,13 @@ for (const [device, width] of [["a computer", 1200], ["a phone", 390]] as const)
     const toLibrary = page.locator("header .back");
     const image = page.getByRole("button", { name: /scan_02/ }).first();
     await toLibrary.click();
-    await page.getByRole("button", { name: "All images", exact: true }).click();
+    await page.getByRole("button", { name: /^All items/ }).click();
     for (const back of [() => page.goBack(), () => toLibrary.click()]) {
       await image.click();
       await expect(page.getByLabel("This item and its notes")).toBeVisible();
       await expect(page).toHaveURL(/\/o\//);
       await back();
-      await expect(page.getByRole("button", { name: "All images", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("button", { name: /^All items/ })).toHaveAttribute("aria-pressed", "true");
       await expect(image).toBeFocused();
     }
   });

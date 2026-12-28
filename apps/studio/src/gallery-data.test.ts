@@ -1,7 +1,7 @@
 // Phase 3.2 — Library-Gallery data shaping (flatten / cover / filter). matchesTitle itself is render-core's
 // (already tested); here we pin the shaping + that filtering routes through it (case/diacritic-insensitive).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, whyFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
+import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
 import { matchesTitle } from "@render/core";
 import { DEFAULT_EXHIBITS } from "./seed-data.js";
 import type { ExhibitMeta } from "./store.js";
@@ -134,10 +134,36 @@ describe("a search finds an exhibit by its details and by its media", () => {
     return filterExhibits(shelf(), q, hits).map((e) => [e.slug, whyFound(e, q, hits)]);
   };
   it("its own words come first, then the exhibits that only hold a match, and each says why it is there", () => {
-    expect(search("cliff")).toEqual([["cliffs", null], ["letters", "found in its details"], ["coast", "1 image found"]]);
+    expect(search("cliff")).toEqual([["cliffs", null], ["letters", "found in its details"], ["coast", "1 item found"]]);
   });
   it("without a query nothing is explained", () => {
     expect(search("").every(([, why]) => why === null)).toBe(true);
+  });
+});
+
+describe("a search finds an item by all of its words", () => {
+  const shelf: ExhibitMeta[] = [{ id: "e1", slug: "letters", title: "Letters", objects: [
+    { id: "dated", source: "/a", label: "scan_0042", metadata: [{ property: "dcterms:date", value: "3 May 1887" }] },
+    { id: "told", source: "/b", label: "scan_0043", summary: "Sent from Hull to a cousin in Riga after the long and very hard winter of 1887, when the river froze." },
+    { id: "named", source: "/c", label: "Hull, 1887" },
+    { id: "other", source: "/d", label: "scan_0044" },
+  ] }];
+  const find = (q: string) => {
+    const images = flattenLibraryImages(shelf), search = searchLibrary(shelf, images, q);
+    return filterImages(images, q, search).map((im) => [im.objectId, whyItemFound(im, q, search)]);
+  };
+  it("by its date and its description, after the items that have it in the title, and says where it was found", () => {
+    expect(find("1887")).toEqual([
+      ["named", null],
+      ["dated", "Date: 3 May 1887"],
+      ["told", "Description: … and very hard winter of 1887, when the river froze."],
+    ]);
+  });
+  it("by words that are in different places", () => {
+    expect(find("0042 may")).toEqual([["dated", "Date: 3 May 1887"]]);
+  });
+  it("by a word with a slip in it", () => {
+    expect(find("wintre")).toEqual([["told", "Description: Sent from Hull to a cousin in Riga after the long and very hard winter of 1887, when the river froze."]]);
   });
 });
 
