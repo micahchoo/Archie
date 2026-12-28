@@ -46,7 +46,7 @@
   @media (max-width: 49rem) {
     .selection { gap: var(--space-2); }
     .n { min-width: 5rem; }
-    .acts { margin-left: 0; }
-    .selection :global(button) { padding: 0 var(--space-2); }
+    .acts { margin-left: 0; gap: var(--space-1); }
+    .selection :global(button) { padding: 0 6px; }
   }
 </style>

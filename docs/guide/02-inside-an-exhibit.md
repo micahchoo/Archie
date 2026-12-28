@@ -1,9 +1,20 @@
 # Inside an exhibit
 
 Every exhibit opens on its **Items** page, including empty exhibits and exhibits with
-one object. The page shows the objects as a grid or a list. Each one has its number of
-notes. **No notes**, **No name**, and **Picture does not load** say what an object
-still lacks. To see only those objects, use the menu that says **All items**.
+one object. The page shows the objects as a grid or a list. Each one shows how
+many notes it has, and **Cover** marks the picture that your library shows for the exhibit. To see only
+the objects that have no notes, no name, or a picture that does not load, use the menu that says **All items**.
+
+The search finds an object by its title, its description, and its details, such as a date or a tag. The first menu
+puts the objects in order by name, by date, or by their newest notes. Dates can be free text: Archie reads the year
+in “c. 1890” or “3 May 1887”, and puts objects without a year last.
+
+To give many objects the same tags:
+
+1. Select **Select**, and then the objects.
+2. Select **Add tags…** and type the tags with commas between them.
+
+Tags are kept in the field **Subject (tags)** of each object, and visitors see them there.
 
 To add media:
 

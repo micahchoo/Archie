@@ -85,6 +85,8 @@ test("the chosen items go to a place by its number, on a phone too", async ({ pa
   await expect(acts.getByRole("button", { name: /Remove|Rights|Move/ })).toHaveCount(0); // nothing to do with nothing
   await item(page, "scan_20").click();
   await item(page, "scan_22").click();
+  const tops = await acts.locator(".acts button").evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1); // all acts in one row
   await acts.getByRole("spinbutton", { name: "Move to place" }).fill("3");
   await page.keyboard.press("Enter");
   await expect.poll(() => order(page).then((o) => o.slice(0, 5))).toEqual(["scan_01", "scan_02", "scan_20", "scan_22", "scan_03"]);
@@ -264,6 +266,33 @@ test("the search reads the description and the details, and the date gives an or
   await expect(sort(page)).toHaveValue("reading");
   await undo(page).click();
   await expect.poll(() => order(page)).toEqual(names(5));
+});
+
+test("the chosen items get a tag, are found by it, and Undo takes it away again", async ({ page }) => {
+  await exhibitOf(page, 5);
+  await giveDetails(page, "Subject,Creator", ["Letters,Anna", ",Anna", ",Anna", ",Anna", ",Anna"]);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  for (const name of ["scan_01", "scan_02", "scan_04"]) await item(page, name).click();
+  const open = page.getByRole("button", { name: "Add tags…" }), dialog = page.getByRole("dialog", { name: "Add tags to 3 items" });
+  const tags = dialog.getByRole("textbox", { name: "Tags (comma-separated)" });
+  await open.click();
+  await expect(tags).toBeFocused();
+  await tags.fill("Harbour, flood");
+  await dialog.getByRole("button", { name: "Letters" }).click(); // used in this exhibit already
+  await tags.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  const subjects = () => page.evaluate(async () => {
+    const meta = await (await import("/studio/src/store.ts" as string)).loadLibraryMeta();
+    return meta.exhibits.find((e: any) => e.title === "Scans").objects.map((o: any) => (o.metadata ?? []).map((m: any) => m.value).join());
+  });
+  await expect.poll(subjects).toEqual(["Letters,Harbour,flood,Anna", "Anna,Letters,Harbour,flood", "Anna", "Anna,Letters,Harbour,flood", "Anna"]
+    .map((line) => expect.stringMatching(new RegExp(`^${line.split(",").map((w) => `(?=.*${w})`).join("")}.{${line.length}}$`)))); // each one time
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await find(page).fill("harbour");
+  await expect.poll(() => order(page)).toEqual(["scan_01", "scan_02", "scan_04"]);
+  await undo(page).click();
+  await expect(page.getByText("No items match “harbour”.")).toBeVisible();
+  await expect.poll(subjects).toEqual([expect.stringMatching(/^(Letters,Anna|Anna,Letters)$/), "Anna", "Anna", "Anna", "Anna"]);
 });
 
 test("Escape in a small menu of the details closes only that menu", async ({ page }) => {

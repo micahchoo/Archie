@@ -21,6 +21,7 @@
   import type { ObjectMeta } from "./store.js";
   import type { DetailsPatches } from "./details-edits.js";
   import { byDate, dateOf } from "./item-date.js";
+  import { addTags, tagsInUse } from "./item-tags.js";
   import { foundLine } from "./found-line.js";
   import { coverOf } from "./gallery-data.js";
   import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
@@ -81,6 +82,7 @@
     undoNote,
     banner,
     onbulkrights,
+    onbulkdetails,
     onvisible,
     safety,
     actions,
@@ -143,7 +145,7 @@
     banner?: Snippet | undefined;
     /** Give every selected item the same license or credit. */
     onbulkrights: (patch: RightsFieldsPatch) => void;
-    /** Details for many media items in one act with one Undo: a patch for each item id. */
+    /** Details for many media items in one act with one Undo: a patch for each item id, and what the line with Undo says. */
     onbulkdetails?: (patches: DetailsPatches, said?: string) => void;
     /** Report what is on the screen, in its order, UP to App, so shift-range and ⌘A never take an item that a filter
      *  hides, which a bulk delete would then remove unseen. */
@@ -422,7 +424,14 @@
 
   const BulkRightsDialogLazy = lazyComponent(() => import("./BulkRightsDialog.svelte"));
   let bulkRightsOpen = $state(false); // transient, like the selection itself
+  const AddTagsDialogLazy = lazyComponent(() => import("./AddTagsDialog.svelte"));
+  let tagsOpen = $state(false);
   const selected = $derived(objects.filter((o) => selection.has(o.id)));
+  function giveTags(tags: string[]) {
+    tagsOpen = false;
+    const patches = addTags(selected, tags), n = patches.size;
+    if (n > 0) onbulkdetails?.(patches, `Added ${tags.map((t) => `“${t}”`).join(", ")} to ${n} ${n === 1 ? "item" : "items"}.`);
+  }
 
   // --- Files dropped on the page go into this exhibit, as they make a new one in the library. ---
   let filesOver = $state(false);
@@ -477,7 +486,7 @@
        can still leave it. -->
   <button type="button" aria-pressed={selectMode} aria-disabled={(!canWrite && !selectMode) || undefined}
     onclick={() => { if (canWrite || selectMode) onselectmode(); }}
-    title={canWrite || selectMode ? "Select several media items to credit, move or remove together" : READ_ONLY_MSG}>{selectMode ? "Done" : "Select"}</button>
+    title={canWrite || selectMode ? "Select several media items to tag, credit, move or remove together" : READ_ONLY_MSG}>{selectMode ? "Done" : "Select"}</button>
 {/snippet}
 
 <!-- An import that was started here. In the bar it stays in sight at any depth; the first import has no bar yet. -->
@@ -561,6 +570,8 @@
               <button type="submit" disabled={!reorderable || !place} title={reorderMessage || undefined}>Move</button>
             </form>
           {/if}
+          <button type="button" onclick={() => (tagsOpen = true)} disabled={!canWrite}
+            title={canWrite ? "Add tags to the selected media items" : READ_ONLY_MSG} aria-label="Add tags…"><span class="long">Add tags…</span><span class="short">Tags…</span></button>
           <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={!canWrite}
             title={canWrite ? "Set one credit and license on the selected media items" : READ_ONLY_MSG}>Rights…</button>
           <button type="button" class="danger" class:confirming={bulkWarning} onclick={onbulkdelete} disabled={!canWrite}
@@ -683,6 +694,9 @@
       onclose={() => (bulkRightsOpen = false)}
     />
   {/if}
+  {#if tagsOpen && canWrite && AddTagsDialogLazy.current}
+    <AddTagsDialogLazy.current count={selected.length} known={tagsInUse(objects)} onapply={giveTags} onclose={() => (tagsOpen = false)} />
+  {/if}
 </main>
 
 <style>
@@ -792,7 +806,7 @@
   .marquee { position: fixed; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: var(--accent-muted); border-radius: var(--radius); }
 
   @media (pointer: coarse) { .grip { width: 2.75rem; } }
-  .to-short { display: none; }
+  .to-short, .short { display: none; }
   @media (max-width: 49rem) {
     /* The facts below the name, so that a name has the width of the row. */
     .open { display: grid; grid-template-columns: 1.5rem 2.5rem minmax(0, 1fr); gap: 0 var(--space-3); }
@@ -806,7 +820,8 @@
     form input { width: 2.9rem; padding: 0 var(--space-1); }
     /* All acts in one row. The button next to it says the rest. */
     form .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    form .to-short { display: inline; }
+    form .to-short, .short { display: inline; }
+    .long { display: none; }
   }
   @media (max-width: 600px) {
     .overview { --edge: var(--space-4); }
