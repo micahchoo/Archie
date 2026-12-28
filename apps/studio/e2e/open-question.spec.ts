@@ -56,6 +56,7 @@ test("an older copy of this library: the question names the note it lacks, and S
   await expect(question).toContainText(/is saved in the file/); // the browser may still ask where to put it
   await expect(button(page, "Save first")).toHaveCount(0);
   await page.keyboard.press("Tab"); // the focus stayed in the question
+  // × is first by Tab because it is first for a screen reader too, and it does what Cancel does. Cancel has the first focus.
   await expect(button(page, "Close")).toBeFocused();
   await button(page, "Replace").click();
   await expect(page.getByText(/Saved · .*from-ada\.archie\.zip/)).toBeVisible();
