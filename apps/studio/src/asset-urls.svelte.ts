@@ -98,6 +98,8 @@ export function createAssetUrls(deps: AssetUrlDeps) {
     },
     /** The rail/overview plate URL for an object (baked thumb, else a master fallback). "" until resolved. */
     thumbFor(id: string): string { return s.thumbUrls[id] ?? s.railFallbackUrls[id] ?? ""; },
+    /** The same without the fallback: a full image in its place is not a small one. */
+    bakedThumbFor(id: string): string | undefined { return s.thumbUrls[id]; },
     /** Is the picture of this object gone from the store? False while it is not known. */
     isMissing(id: string): boolean { return id in s.missing; },
     /** The canvas/OSD source for the (current) object: a non-asset's own URL, or the minted master slot. */
