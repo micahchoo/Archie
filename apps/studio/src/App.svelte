@@ -726,8 +726,8 @@
   // The full ordering rationale (forgetCurrent Archie-79be; structure.forget + clearExhibitStructure Archie-2a9a;
   // content-first / meta-last) lives with the sequence in exhibit-teardown.ts.
   // It refuses, with nothing torn down, in a read-only tab: call it through unlessReadOnly.
-  function removeExhibitsById(slugs: string[]) {
-    return teardownAndRemoveExhibits(
+  async function removeExhibitsById(slugs: string[]) {
+    const putLogsBack = await teardownAndRemoveExhibits(
       {
         keepLogs: async (slug) => {
           if (slug === sess.openSlug) { await sess.save(slug); sess.parkUnstored(); } // a save that failed leaves notes
@@ -750,6 +750,7 @@
       slugs,
     );
     for (const slug of slugs) messages.forget(slug); // or a new exhibit of the same name inherits them
+    return putLogsBack;
   }
 
   let deletingSlugs = $state<string[]>([]); // the exhibits that the open question is about
