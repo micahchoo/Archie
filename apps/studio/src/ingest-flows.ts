@@ -41,6 +41,7 @@ import { recordImportFreshness } from "./import-freshness.js";
 import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
 import { rectSel } from "./seed-data.js";
 import { assertMayPersist, enqueueSave, FOLDER_QUEUE, holdSaves } from "./save-queue.svelte.js";
+import { TYPING_QUEUE } from "./typing-draft.svelte.js";
 import { requestPersistence } from "./storage-quota.svelte.js";
 import type { LibraryStore } from "./library-meta.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
@@ -1328,7 +1329,7 @@ export function createIngestFlows(ctx: IngestContext) {
         meta = JSON.parse(text!) as LibraryMeta;
       }
       const old = ctx.lib.meta.exhibits.flatMap((e) => [`ann:${e.slug}`, `structure:${e.slug}`]);
-      await holdSaves([FOLDER_QUEUE, "library-meta", "pending-notes", ...old], async () => {
+      await holdSaves([FOLDER_QUEUE, "library-meta", "pending-notes", TYPING_QUEUE, ...old], async () => {
         await staged?.commit();
         // At once after it: a save that ran in between would put the old library's text into the new one.
         libraryIsStored(text);

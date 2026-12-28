@@ -1,0 +1,86 @@
+// Gives the words that typing-draft.svelte.ts kept back to the note, section, reading or item that they were typed in.
+// Only over a text that they were typed over: when it is another one now, that one is newer and stays, and the person
+// is told and gets the words to copy. Apart from the rest, because hardly any start needs it.
+import { AnnotationSession, asClientId, commentTextOf, tagsOf, type AnnotationRecord, type LogicalId, type W3CBody } from "@render/core";
+import { loadLastBinding, saveLastBinding } from "./binding.js";
+import { hasParkedNotes, parkedNotes, parkNotes } from "./parked-notes.js";
+import { safeGet } from "./persisted.js";
+import { openExhibitAnnotationsDir, type ExhibitMeta, type LibraryMeta } from "./store.js";
+import type { Draft } from "./typing-draft.svelte.js";
+
+type Row = { id: string } & Record<string, unknown>;
+const tagList = (text: string): string[] => text.split(",").map((t) => t.trim()).filter(Boolean);
+/** The store has all of the words. */
+const holds = (stored: string, d: Draft, part: string): boolean =>
+  part === "tags" ? tagList(d.text).every((t) => tagList(stored).includes(t)) : stored.includes(d.text.trim());
+const isOver = (stored: string, d: Draft): boolean => d.over.some((o) => o.trim() === stored.trim());
+
+/** True: the words are in their place, or were there already. */
+async function toNote(d: Draft, id: LogicalId, part: string): Promise<boolean> {
+  const dir = await openExhibitAnnotationsDir(d.slug);
+  if (!dir) return false;
+  const session = await AnnotationSession.load(dir, () => asClientId(safeGet("archie.displayName.v1") || "anonymous"));
+  if (session.loadCorruption.length > 0) return false; // a write over a damaged history would make it worse
+  session.importChanges(parkedNotes(d.slug));
+  const text = (r: AnnotationRecord) => (part === "tags" ? tagsOf(r).join(", ") : commentTextOf(r) ?? "");
+  const heads = session.conflictHeads(id), head = heads[0];
+  if (!head) return false;
+  // The author deleted it with these words in it.
+  if (heads.every((h) => h.deleted)) return session.entries.some((r) => r.logicalId === id && holds(text(r), d, part));
+  if (heads.length > 1 || !isOver(text(head), d)) return heads.some((h) => holds(text(h), d, part));
+  const known = new Set(session.entries.map((r) => r.rev));
+  const body: W3CBody[] = [
+    { type: "TextualBody", value: part === "tags" ? commentTextOf(head) ?? "" : d.text, purpose: "commenting" },
+    ...(part === "tags" ? tagList(d.text) : tagsOf(head)).map((value) => ({ type: "TextualBody" as const, value, purpose: "tagging" as const })),
+  ];
+  session.editNote(id, { body });
+  const made = session.entries.filter((r) => !known.has(r.rev));
+  parkNotes(d.slug, made);
+  return made.every((r) => parkedNotes(d.slug).some((p) => p.rev === r.rev)); // this browser may refuse to park
+}
+
+/** The exhibit with the words in it, or the same one when it had them. Null: they have no place. */
+function toExhibit(ex: ExhibitMeta, d: Draft, [kind, id, part, objectId]: string[]): ExhibitMeta | null {
+  const list = ({ section: "sections", reading: "readings", item: "objects" } as const)[kind as "section"];
+  if (!list || !id || !part) return null;
+  const rows = (ex[list] ?? []) as unknown as Row[];
+  const row = rows.find((r) => r.id === id);
+  const text = part === "title" ? d.text.replace(/\s*\n\s*/g, " ") : part === "prose" && kind === "section" ? d.text : d.text.trim(); // as the field gives it
+  if (!row) {
+    // The first section is stored with the first words in it.
+    if (kind !== "section" || rows.length > 0 || !d.over.includes("") || !ex.objects.some((o) => o.id === objectId)) return null;
+    return { ...ex, sections: [{ id, title: "", objectId: objectId!, ...{ [part]: text } }] };
+  }
+  const stored = String(row[part] ?? "");
+  if (!isOver(stored, d)) return holds(stored, d, part) ? ex : null;
+  if (text === stored || (!text && (part === "name" || part === "label"))) return ex; // a name is never empty
+  const { [part]: _old, ...rest } = row;
+  const next = text || kind === "section" ? { ...row, [part]: text } : rest;
+  const edited: object = { [list]: rows.map((r) => (r === row ? next : r)) };
+  return { ...ex, ...edited, changedAt: new Date().toISOString() };
+}
+
+export async function giveBack(drafts: readonly Draft[], library: LibraryMeta): Promise<{ meta: LibraryMeta; drafts: Draft[]; lost: Draft[] }> {
+  let meta = library;
+  const back: Draft[] = [], lost: Draft[] = [];
+  for (const d of drafts) {
+    const ex = meta.exhibits.find((e) => e.slug === d.slug && e.objects.some((o) => o.id === d.item));
+    const field = d.field.split(" ");
+    let done = false;
+    try {
+      if (d.lost) done = false;
+      else if (ex && field[0] === "note") done = await toNote(d, field[1] as LogicalId, field[2]!);
+      else if (ex) {
+        const next = toExhibit(ex, d, field);
+        done = next !== null;
+        if (next && next !== ex) meta = { ...meta, exhibits: meta.exhibits.map((e) => (e === ex ? next : e)) };
+      }
+    } catch (e) { console.error("[typing] these words could not go back", e); }
+    if (done) back.push(d);
+    else if (d.text.trim()) lost.push({ ...d, lost: true });
+  }
+  // Nobody makes an edit here that would say so: the copy in a bound folder does not have the words.
+  const { saved: _, ...bound } = loadLastBinding();
+  if (bound.kind !== "unbound" && (meta !== library || back.some((d) => hasParkedNotes(d.slug)))) saveLastBinding(bound);
+  return { meta, drafts: back, lost };
+}

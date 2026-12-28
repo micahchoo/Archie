@@ -8,7 +8,9 @@
   import { onMount } from "svelte";
   import { markdownIn, passageMarkdown, passageNodes } from "./passage-text.js";
 
-  let { value, label, placeholder, disabled = false, onchange, onrequestcite }: {
+  let { draft, value, label, placeholder, disabled = false, onchange, onrequestcite }: {
+    /** Where its words go back to after a crash (typing-draft.svelte.ts). */
+    draft: string;
     value: string;
     label: string;
     placeholder: string;
@@ -30,7 +32,10 @@
     if (passageMarkdown(el) !== known) el.replaceChildren(...passageNodes(markdown));
     empty = passageMarkdown(el) === "";
   }
-  onMount(() => show(value));
+  onMount(() => {
+    show(value);
+    Object.defineProperty(el, "value", { get: () => passageMarkdown(el) }); // as every other field has it (typing-draft.svelte.ts)
+  });
   $effect(() => show(value));
 
   function store() {
@@ -144,7 +149,7 @@
 <svelte:document onselectionchange={endRename} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events (only stops a link from leaving Studio when the text is read-only) -->
-<div bind:this={el} class="passage" class:empty data-placeholder={placeholder} data-field
+<div bind:this={el} class="passage" class:empty data-placeholder={placeholder} data-field data-draft={draft}
   contenteditable={!disabled} role="textbox" tabindex={disabled ? -1 : 0} aria-multiline="true" aria-label={label} aria-placeholder={placeholder}
   aria-readonly={disabled || undefined} spellcheck="true"
   oninput={() => (empty = passageMarkdown(el) === "")} onbeforeinput={onBeforeInput} oncopy={onCopy} oncut={onCopy} onpaste={onPaste} ondrop={(e) => e.preventDefault()}

@@ -4,7 +4,8 @@ type Node = Map<string, Node | string>;
 
 /** Test helper: an OPFS root over nested Maps, stubbed onto `navigator.storage`, for tests that need the
  *  real store modules. The node env has none. As in OPFS, a write lands when it closes. */
-export function stubOpfs(): { text(path: string): string | undefined; put(path: string, text: string): void; dump(): string } {
+export function stubOpfs(): { text(path: string): string | undefined; put(path: string, text: string): void; dump(): string; full(is: boolean): void } {
+  let full = false;
   const root: Node = new Map();
   const absent = (name: string) => new DOMException(`missing ${name}`, "NotFoundError");
   const child = (dir: Node, name: string, create: boolean | undefined, make: () => Node | string) => {
@@ -21,6 +22,7 @@ export function stubOpfs(): { text(path: string): string | undefined; put(path: 
       return {
         getFile: async () => new File([dir.get(name) as string], name),
         createWritable: async () => {
+          if (full) throw new DOMException("no space left", "QuotaExceededError");
           let next = "";
           return { write: async (data: string | Blob) => { next += typeof data === "string" ? data : await data.text(); }, close: async () => { dir.set(name, next); } };
         },
@@ -46,6 +48,8 @@ export function stubOpfs(): { text(path: string): string | undefined; put(path: 
     text: (path) => { const { dir, leaf } = walk(path, false); return dir?.get(leaf) as string | undefined; },
     put: (path, text) => { const { dir, leaf } = walk(path, true); dir!.set(leaf, text); },
     /** Every file with its content, and every directory: two equal dumps mean that nothing was written. */
+    /** A full device refuses each write, and still removes files. */
+    full: (is) => { full = is; },
     dump: () => JSON.stringify([...root], (_k, v: unknown) => (v instanceof Map ? [...v] : v)),
   };
 }

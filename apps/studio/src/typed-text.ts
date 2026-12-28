@@ -4,14 +4,23 @@
 // late. The text is then lost, or lands on whatever the cursor names by then. So whoever moves the cursor, or
 // closes the page, asks for the text first. Prior art: the closing page did this alone (App's parkPending).
 
+import { typing } from "./typing-draft.svelte.js";
+import type { DraftDeps, keepDrafts } from "./typing-keep.js";
+
 export interface TypedText {
   /** Give the text of the field to its owner now. The field keeps the focus, so an author can type on. */
   commit(): void;
   /** Drop it: its owner is gone, and what is in its place must not get the text. */
   forget(): void;
+  /** The message about words of the last visit that have no place now, or null. */
+  readonly Notice: typeof typing.Notice;
 }
 
-export function createTypedText(page: EventTarget): TypedText {
+/** With `drafts`, the text is also kept on this device while it is typed (typing-keep.ts, which loads while the
+ *  library is read: it is not in the startup bundle). */
+export function createTypedText(page: EventTarget, drafts?: DraftDeps): TypedText {
+  let kept: ReturnType<typeof keepDrafts> | undefined;
+  if (drafts) void import("./typing-keep.js").then((m) => { kept = m.keepDrafts(page, drafts); }, (e: unknown) => console.error("[typing] words in a field are not kept in this visit", e));
   let field: EventTarget | null = null; // typed in, and its text not given yet
   // Dealt with here, and nothing typed in them since. A `change` for the same text is still to come: from the
   // browser, or from an editable element that a browser blurs as it takes it off the page. The owner has the
@@ -21,7 +30,7 @@ export function createTypedText(page: EventTarget): TypedText {
   page.addEventListener("input", (e) => { field = e.target; settled.delete(e.target!); }, true);
   page.addEventListener("change", (e) => {
     if (settled.has(e.target!)) e.stopImmediatePropagation();
-    else field = null;
+    else { field = null; kept?.left(e.target!); }
   }, true);
   function take(give: boolean) {
     const from = field;
@@ -30,5 +39,5 @@ export function createTypedText(page: EventTarget): TypedText {
     if (give) from.dispatchEvent(new Event("change", { bubbles: true }));
     settled.add(from);
   }
-  return { commit: () => take(true), forget: () => take(false) };
+  return { commit: () => take(true), forget: () => { kept?.forget(); take(false); }, get Notice() { return typing.Notice; } };
 }

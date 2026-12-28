@@ -69,8 +69,9 @@ const LIBRARY_FILE = "library.json";
 const HEADS_FILE = "heads.json";
 const PENDING_FILE = "pending-notes.json";
 // Excluded from the snapshot: the snapshot dir itself (don't recurse into it), and the name-keyed asset
-// trees (never rewritten — copying their bytes would just bloat the backup).
-const SNAPSHOT_SKIP = new Set([PRE_MIGRATION_DIR, "assets", "assets-thumb", "assets-original"]);
+// trees (never rewritten — copying their bytes would just bloat the backup). And the words that Studio keeps while
+// an author types: a backup must not hold unfinished words.
+const SNAPSHOT_SKIP = new Set([PRE_MIGRATION_DIR, "assets", "assets-thumb", "assets-original", "typing.json"]);
 
 /** History pages in progress at once. Each is a small file, and the time goes into the trips to the store. */
 const PAGES_AT_ONCE = 8;

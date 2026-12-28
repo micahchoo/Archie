@@ -12,7 +12,10 @@
   // ⌘S is universal "flush now", owned HERE (not by each mount site): only one place is on screen, so one
   // `<svelte:window onkeydown>` per live instance is exactly one live handler app-wide.
   import { computeSafetyState } from "./safety-state.svelte.js";
+  import { bindingLocationLabel } from "./library-home.js";
   import { matches } from "./shortcuts.js";
+  import { isTauri } from "./tauri-fs.js";
+  import { typing } from "./typing-draft.svelte.js";
   import type { Binding } from "@render/core";
   import type { FolderStop } from "./binding-store.svelte.js";
   import type { SaveHealth } from "./save-queue.svelte.js";
@@ -75,7 +78,7 @@
     : bindingStopped === "unreachable" ? "Allow access to save" : bindingKind === "unbound" ? "Save to disk" : "Save (⌘S)");
 
   /** The store has the work, and the bound copy does not, and will not without the person. */
-  const behind = $derived(bindingDirty && (safety === "action-needed" || safety === "failed"));
+  const behind = $derived(typing.words === "kept" || bindingDirty && (safety === "action-needed" || safety === "failed"));
   const settled = $derived(
     bindingKind !== "unbound" ? `${behind ? "Not yet in" : "Saved ·"} ${destination}`
     : stores ? `Saved · ${hasRealWork ? "only in " : ""}${destination}` : "Not kept · this browser has no storage");
@@ -86,6 +89,8 @@
     safety === "read-only" ? "Read-only"
     : lost ? "Not saved"
     : example ? "Example · edits aren't kept"
+    : typing.words === "unkept" ? "Not saved yet"
+    : stores && typing.words === "waiting" ? `Saving… · ${bindingLocationLabel({ kind: "unbound" }, isTauri())}`
     : saving ? `Saving… · ${destination}` : settled);
   const tone = $derived(
     safety === "read-only" ? "read-only"
@@ -106,7 +111,8 @@
 
   function flush(): void {
     if (safety === "read-only" || (example && safety !== "failed")) return;
-    if (safety === "saved") flashSaved();
+    if (typing.words && bindingKind !== "unbound" && !bindingBusy) onflush(); // it takes the words from the field first
+    else if (safety === "saved") flashSaved();
     else if (safety === "failed" || safety === "action-needed") onflush();
     // "saving": nothing to do — the act is already underway.
   }

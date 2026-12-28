@@ -50,7 +50,7 @@
   {/each}
 {/snippet}
 
-<div class="fields">
+<div class="fields" data-scratch>
   <label class="field-head">File name
     <span class="zip-name">
       <input bind:value={name} autocomplete="off" spellcheck="false" aria-label="File name (the .archie.zip ending is added for you)" />

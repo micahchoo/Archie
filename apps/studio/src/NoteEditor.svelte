@@ -186,6 +186,7 @@
   <textarea
    bind:this={commentEl}
    id="note-comment-{editing}"
+   data-draft="note {editing} comment"
    value={comment}
    oninput={() => (typed = true)}
    onkeydown={onCommentKey}
@@ -195,6 +196,7 @@
  </div>
  <label class="field-head"
   >Tags (comma-separated)<input
+   data-draft="note {editing} tags"
    value={tags}
    onchange={(e) =>
     applyForm(comment, (e.currentTarget as HTMLInputElement).value)}
