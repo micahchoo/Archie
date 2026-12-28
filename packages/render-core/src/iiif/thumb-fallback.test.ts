@@ -56,14 +56,12 @@ describe("thumbnailCandidates — non-IIIF sources have exactly one derived form
     expect(thumbnailCandidates({ source: "blob:abc" })).toEqual(["blob:abc"]);
   });
 
-  it("a dzi tileSource yields its level-0 tile, nothing else", () => {
+  it("a photo with tiles shows the photo, because the top tile of a pyramid is one pixel", () => {
     const dzi: DziTileSource = {
       kind: "dzi", width: 8000, height: 6000, tileSize: 254, overlap: 1,
       format: "image/jpeg", filesPath: "/ex/obj1_files",
     };
-    expect(thumbnailCandidates({ tileSource: dzi, source: "https://iiif.example.org/img" })).toEqual([
-      "/ex/obj1_files/0/0_0.jpg",
-    ]);
+    expect(thumbnailCandidates({ tileSource: dzi, source: "/ex/assets/obj1.jpg" })).toEqual(["/ex/assets/obj1.jpg"]);
   });
 
   it("an xyz basemap yields its shallowest world tile, nothing else", () => {

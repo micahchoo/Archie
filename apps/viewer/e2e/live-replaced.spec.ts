@@ -53,6 +53,14 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText("Old image 1").first()).toBeVisible();
 });
 
+test("All images shows the pictures of the library in this browser", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "All images" }).click();
+  const mine = page.locator("a.tile", { hasText: "Old exhibit" });
+  await expect(mine).toHaveCount(3);
+  for (let i = 0; i < 3; i++) await expect(mine.nth(i).locator("img")).toHaveJSProperty("naturalWidth", 300);
+});
+
 test("an open exhibit opens again at the same image when another library takes its place", async ({ page }) => {
   await store(page, { dir: "lib-new", slug: "mine", tag: "New", replaces: "lib-old" });
   await expect(page.getByText("Another library was opened in Studio")).toBeVisible();

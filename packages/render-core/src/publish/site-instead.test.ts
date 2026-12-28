@@ -49,7 +49,7 @@ it("describes the object that getAsset gives instead, everywhere", async () => {
   expect(files["ex/canvas/o1/annotations.json"]).toContain("xywh=pixel:1000,1000,500,500");
   expect(files["ex/manifest.json"]).toContain("xywh=pixel:1000,1000,500,500");
   expect(JSON.parse(files["exhibits.json"]!).exhibits[0].cover).toBe("ex/assets-thumb/plate.jpg");
-  expect(JSON.parse(files["images.json"]!).images[0]).toMatchObject({ width: 4000, height: 3000, thumbnail: "https://x.org/ex/assets-thumb/plate.jpg" });
+  expect(JSON.parse(files["images.json"]!).images[0]).toMatchObject({ width: 4000, height: 3000, thumbnail: "ex/assets-thumb/plate.jpg" });
 });
 
 it("gives a copy with another photo in it another generation, so a reader's cache lets go of the old one", async () => {

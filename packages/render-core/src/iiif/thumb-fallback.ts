@@ -15,7 +15,7 @@ import { iiifServiceBase, resolveTileSource, thumbnailUrl, type TileSourceDescri
 export interface ThumbnailSource {
   /** A baked display thumbnail, when one exists (local imports; remote/IIIF objects carry none). */
   thumbnail?: string | undefined;
-  /** Explicit tile-source hint (xyz basemap / baked dzi pyramid) — classified ahead of `source`. */
+  /** A map (`xyz`) is drawn from this. A `dzi` pyramid is not: its top tile is one pixel. */
   tileSource?: TileSourceDescriptor | undefined;
   /** The raw source string (image URL / IIIF base / info.json). */
   source: string;
@@ -28,7 +28,7 @@ export interface ThumbnailSource {
  *
  * Order:
  *   1. the baked `thumbnail` (already renderable; a dead baked URL still degrades onward);
- *   2. non-IIIF sources (plain raster / blob: / data: / xyz tile / dzi level-0 tile) have exactly one
+ *   2. non-IIIF sources (plain raster / blob: / data: / xyz tile) have exactly one
  *      derived form — `thumbnailUrl`'s answer — so the chain ends there;
  *   3. a IIIF service: the sized `{base}/full/{width},/0/default.jpg` (level 1/2), then the static
  *      `{base}/full/full/0/default.jpg` a level-0 host pre-generates;
@@ -42,10 +42,10 @@ export function thumbnailCandidates(object: ThumbnailSource, width = 480): strin
   };
   if (object.thumbnail) push(object.thumbnail);
 
-  const src = object.tileSource ?? object.source;
+  const src = object.tileSource?.kind === "xyz" ? object.tileSource : object.source;
   const t = resolveTileSource(src);
   if (t.kind !== "iiif") {
-    // image / xyz / dzi: thumbnailUrl already yields the one renderable form.
+    // image / xyz: thumbnailUrl already yields the one renderable form.
     push(thumbnailUrl(src, width));
     return out;
   }
