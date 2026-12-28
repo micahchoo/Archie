@@ -314,7 +314,7 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
     await page.getByRole('button', { name: /^Section 1 article$/ }).click();
     const canvas = page.locator('.canvas-plate');
     await expect(canvas).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish library', exact: true })).toBeVisible();
     await fits();
     expect((await canvas.boundingBox())!.width).toBe(size.width); // the picture is not a strip between two panels
     await page.getByRole('button', { name: 'Overview', exact: true }).click();

@@ -145,4 +145,16 @@ test("the token form comes back with the repository and branch of the last publi
   await expect(dialog.getByLabel("Branch")).toHaveValue("docs-site"); // a publish replaces all that is on it
   await expect(dialog.getByLabel(/Access token/)).toHaveValue("");
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("not-a-real-token");
+
+  // The browser's Back closes the dialog without its own Close, and forgets a token that was typed.
+  await page.goto("/studio/#/");
+  await page.goto("/studio/#/voynich-rosettes-copy");
+  await expect(page.getByRole("button", { name: "Exhibits" })).toBeVisible();
+  dialog = await openForm();
+  await dialog.getByLabel(/Access token/).fill("not-a-real-token");
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  dialog = await openForm();
+  await expect(dialog.getByLabel("Repository")).toHaveValue("rosettes");
+  await expect(dialog.getByLabel(/Access token/)).toHaveValue("");
 });

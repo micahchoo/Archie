@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
  * @surface gallery
- * @composes SafetyState, GalleryWall, GalleryThumb, HelpMenu, CreateExhibitDialog, BulkRightsDialog, DetailsEditor, PropsDrawer
+ * @composes SafetyState, GalleryWall, GalleryThumb, CreateExhibitDialog, BulkRightsDialog, DetailsEditor, PropsDrawer
  * @variants populated, empty; bound, unbound; binding states (idle/busy/error)
  * @constraint SafetyState mounts in header (one end-to-end indicator)
  */
@@ -28,7 +28,6 @@
   import type { CollectionPreview, CollectionImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest } from "./collection-import.js";
   import type { ManifestPlan } from "./iiif-import.js";
-  import HelpMenu from "./HelpMenu.svelte";
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import SafetyState from "./SafetyState.svelte";
@@ -90,9 +89,6 @@
     onbulkrights,
     ondelete,
     undoNote,
-    ontutorial,
-    onshortcuts,
-    onabout,
     onopenobject,
     identity = "",
     onidentity,
@@ -172,10 +168,6 @@
     ondelete: (slugs: string[]) => void;
     /** What was just deleted or changed, with its Undo. */
     undoNote?: Snippet | undefined;
-    /** Help menu actions (threaded from App): open the onboarding tutorial / the shortcuts cheat-sheet / About this app. */
-    ontutorial: () => void;
-    onshortcuts: () => void;
-    onabout: () => void;
     /** All-images wall click-through (Phase 3.2): open an object in ITS exhibit's editor. App owns the
      *  cross-exhibit navigation (openExhibit → object → editor); this only signals which object. */
     onopenobject: (slug: string, objId: string) => void;
@@ -475,7 +467,6 @@
           title="Details — title, description, credit & license for the whole library"
           aria-label={`Details — ${libTitle && libTitle.trim() ? libTitle : "Library"}`}
           >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
-        <HelpMenu {ontutorial} {onshortcuts} {onabout} />
       </div>
     </div>
     {#if librarySummary?.trim()}
