@@ -21,6 +21,7 @@ import type { AnnotationLog } from "../wadm/types.js";
 import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
 import type { Exhibit, AObject } from "../model/model.js";
+import { readReadings } from "../model/colour.js";
 import type { CarryDisposition } from "../model/carry.js";
 import { assertNoLibraryYet, openLibraryDir } from "./library-dir.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
@@ -189,7 +190,7 @@ export function workingToLibrary(meta: WorkingLibraryMeta, opts: WorkingToLibrar
       ...(ex.layout ? { layout: ex.layout } : {}),
       ...(ex.mode ? { mode: ex.mode } : {}),
       ...(ex.sections && ex.sections.length ? { sections: ex.sections } : {}),
-      ...(ex.readings && ex.readings.length ? { readings: ex.readings } : {}),
+      ...(ex.readings && ex.readings.length ? { readings: readReadings(ex.readings) } : {}),
       ...rightsOf(ex),
       objects: ex.objects.map((o) => ({
         id: asObjectId(o.id), source: o.source, label: o.label,

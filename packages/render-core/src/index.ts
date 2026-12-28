@@ -96,6 +96,7 @@ export * from "./exif/read.js";
 
 // Authoring domain model (Library / Exhibit / Object) — the IIIF projections derive from it.
 export * from "./model/model.js";
+export * from "./model/colour.js";
 export * from "./model/layout.js";
 // DCMI Metadata Terms vocabulary data (Dublin Core pipeline, Archie-c6bf): the 55 dcterms
 // properties + import aliases + native-field exclusions + per-level default field sets.

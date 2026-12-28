@@ -7,7 +7,7 @@
   // section → #/<slug>/s/<id>, note → #/<slug>/a/<id>, region → #/<slug>/a/<id>?xywh=…. Carries the load-bearing `cite-card` class
   // so it opts OUT of the prose ¶ link-scent (the readers' :not(.cite-card) selectors) like ExhibitCiteCard.
   // A region cite shows only its kind badge.
-  import { routeToHash, type ClassifiedCite, type ExhibitsJson } from "@render/core";
+  import { cssImage, routeToHash, type ClassifiedCite, type ExhibitsJson } from "@render/core";
 
   let { cite, label, entry }: {
     cite: ClassifiedCite;
@@ -22,7 +22,7 @@
 </script>
 
 <a class="cite-card cite-card--{cite.kind}" {href} title={`Open ${label}`}>
-  <span class="cc-cover" class:cc-crop={cite.kind === "region"} style={img ? `background-image:url(${img})` : ""} aria-hidden="true">
+  <span class="cc-cover" class:cc-crop={cite.kind === "region"} style:background-image={img && cssImage(img)} aria-hidden="true">
     <span class="cc-kind">{kindLabel}</span>
   </span>
   <span class="cc-body">

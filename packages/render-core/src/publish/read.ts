@@ -6,6 +6,7 @@ import { rightsFromIIIF } from "../iiif/rights.js";
 import type { IIIFManifest } from "../iiif/presentation.js";
 import type { Filesystem } from "../fs/seam.js";
 import type { AObject, Reading } from "../model/model.js";
+import { readReadings } from "../model/colour.js";
 import type { W3CAnnotation } from "../wadm/types.js";
 import type { PortableExhibit } from "./portable.js";
 import { NotAnArchieLibraryError, classifyArchieMarker, type ArchieMarker } from "./marker.js";
@@ -309,7 +310,7 @@ export async function readExhibitTree(src: JsonSource, slug: string, transform?:
 
   const readingsResult = await readingsRead;
   if (!readingsResult.ok) onOptionalFail(readingsPath, readingsResult.error);
-  const readings: Reading[] = readingsResult.ok ? (readingsResult.value ?? []) : [];
+  const readings = readReadings(readingsResult.ok ? readingsResult.value : []);
 
   // PERF: prefer the annotation items publishLibrary already embedded INLINE in this (just-downloaded)
   // manifest over re-fetching the standalone `annotations.json` sidecars — those fetches are pure
