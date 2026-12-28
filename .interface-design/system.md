@@ -107,6 +107,9 @@ The Studio is a single SPA with two scales:
 ### Library Home
 `Library › exhibits grid` — card grid on gallery-wall background. The author's own exhibits come first, then the examples. Each card: cover thumbnail, title (two lines at most), item count, and "Hidden from gallery" when that is so. One sticky bar above the grid: view, Sort, Select, search, New exhibit. New exhibit is one control: in the bar, or a dashed tile while the user has no exhibits.
 
+### Exhibit Overview
+The media start in the top quarter of the window: header, one toolbar, then one line of text (a hint that can be followed now, or the invitation to a narrative). A narrative adds one line of sections. **Add media** is the only filled button. An empty exhibit shows one dashed frame with that button, and no toolbar.
+
 ### Exhibit Workspace
 Three zones, left-to-right:
 

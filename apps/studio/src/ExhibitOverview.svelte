@@ -205,11 +205,11 @@
   const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? id;
 
   // Reading intent per derived reading-mode (Archie-1f0e): name what the VISITOR experiences, not the
-  // feature. `layout` is the DERIVED LayoutType — now the canonical render-core resolveLayoutType result
-  // (ADR-0016 single source), display-only here. The exhaustive Record over the unchanged LayoutType
-  // union keeps this total.
+  // feature. The eyebrow's last segment; an empty exhibit has none. `layout` is the DERIVED LayoutType — now
+  // the canonical render-core resolveLayoutType result (ADR-0016 single source), display-only here. The
+  // exhaustive Record over the unchanged LayoutType union keeps this total.
   const LAYOUT_INTENT: Record<LayoutType, string> = {
-    single: "one media item, full attention",
+    single: "full attention",
     grid: "a wall of media to browse",
     narrative: "a guided sequence led by your writing",
   };
@@ -234,25 +234,19 @@
   // First-use-only "click to open" hint (canvas-first-use.ts): teaches the open gesture once, then hides
   // permanently after the first plate open. Seeded once at mount from the persisted flag, same idiom as
   // App.svelte's FIRST_ADD_KEY local $state seed. (The pan/zoom legend it used to sit beside was retired
-  // with the spatial canvas; drag-to-reorder guidance is a standing hint line, not first-use chrome.)
+  // with the spatial canvas.)
   let showHint = $state(!hintSeen());
 
-  // --- Toolbar: search / sort (Phase 2). the bound `search` and `sortMode` props. VIEW-only — these never
+  // --- Toolbar: search / sort (Phase 2): the bound `search` and `sortMode` props. VIEW-only — these never
   // touch the canonical `objects` array (sort is a view, never a reorder — plan :21). `displayObjects`
   // folds filter→sort ONCE; both render blocks iterate it. ---
-  // Eyebrow honesty (O6): the header's last segment names the ACTIVE arrangement — "reading order" only
-  // while the view really is reading order; otherwise it echoes the sort dropdown's own label.
-  const sortEyebrow = $derived(
-    sortMode === "name" ? "sorted by name" : sortMode === "recent" ? "sorted by recently annotated" : "reading order",
-  );
   // Reorder is meaningless outside canonical order — a drop index in a filtered/sorted view ≠ canonical
   // index. So drag is live ONLY in reading order with no active search; otherwise the grip/legend say why.
   // Pure predicates live in reorder-state.ts (tested headless) — this $derived is its only caller here,
-  // plus the grid hint, the list-mode hint, AND the list grip's title all share reorderMessage
-  // below (never !reorderable / "clear search & sort" duplicated as separate, driftable copies).
+  // plus the one hint line AND the list grip's title share reorderMessage below.
   // The writer lock joins the same gate (O1): read-only makes drag/move-mode inert through the ONE
   // predicate every drag/lift path already consults, and the read-only reason rides the SAME message
-  // channel the search/sort block reasons use (grid hint, list hint, grip title) — not a parallel one.
+  // channel the search/sort block reasons use (hint line, grip title) — not a parallel one.
   const READ_ONLY_MSG = "Read-only — take over editing (banner above) to make changes.";
   const reorderable = $derived(canWrite && isReorderable(sortMode, search));
   // "" while reorderable; otherwise the ACCURATE reason (read-only outranks search/sort — clearing a
@@ -260,6 +254,20 @@
   // fixed "Clear search & sort to reorder" wrongly told a search-only user to also clear a sort they'd
   // never touched).
   const reorderMessage = $derived(canWrite ? reorderBlockedMessage(sortMode, search) : READ_ONLY_MSG);
+
+  // The one line above the media. It gives an instruction only when the person can follow it.
+  const hint = $derived.by(() => {
+    if (objects.length === 0) return canWrite ? "" : READ_ONLY_MSG; // a sort left on has no control to turn it off
+    if (reorderMessage) return reorderMessage;
+    if (showHint && !selectMode) return "Click a media item to open it and add notes."; // in select-mode a click selects
+    if (objects.length < 2) return "";
+    if (hasNarrative) return "Visitors follow your section order — dragging here sets the fallback grid order.";
+    return mode === "grid" ? "Drag a media item to set the reading order." : "Drag a row by its ⠿ handle to set the reading order.";
+  });
+
+  // The narrative is optional (ADR-0016), so its invitation is quiet, and it makes way for an import, a search
+  // and a sort.
+  const inviteNarrative = $derived(objects.length > 0 && !hasNarrative && !ingest && isReorderable(sortMode, search));
 
   // Archie-3b9f — "Set as reading order". Sort was deliberately scoped as a pure VIEW
   // (see the toolbar comment above), which left no way to say "this arrangement IS the order" without
@@ -279,7 +287,7 @@
     if (!commitSortAvailable) return;
     undoOrder = objects.map((o) => o.id);
     onreorder(displayObjects.map((o) => o.id)); // the SAME commit channel a drag drop uses
-    sortMode = "reading"; // the view and the canonical order are now the same thing (eyebrow honesty, O6)
+    sortMode = "reading"; // the view and the canonical order are now the same thing
   }
   function undoCommitSort(): void {
     if (!undoOrder) return;
@@ -591,6 +599,15 @@
   });
 </script>
 
+<!-- The one filled button of the screen: in the toolbar, or in the empty exhibit, never in both. -->
+{#snippet addMedia()}
+  <button type="button" class="btn btn-primary add-media" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
+    onclick={() => { if (canWrite) onaddobject(); }}
+    title={canWrite ? "Add media to this exhibit" : READ_ONLY_MSG}>
+    <span aria-hidden="true">＋</span> Add media
+  </button>
+{/snippet}
+
 <main class="overview">
   <!-- One mounted polite live region for keyboard move-mode position announcements (docs §1). Stays in the
        DOM always (text-toggled, never {#if}-mounted) so AT reliably announces each change (some AT only
@@ -600,9 +617,8 @@
   <header>
     <button class="back" onclick={onback}><span aria-hidden="true">←</span> Exhibits</button>
     <div class="titles">
-      <p class="eyebrow">Exhibit · {objects.length} {objects.length === 1 ? "media item" : "media items"} · {sortEyebrow}</p>
+      <p class="eyebrow">Exhibit · {objects.length} {objects.length === 1 ? "media item" : "media items"}{#if objects.length > 0}&nbsp;· {LAYOUT_INTENT[layout]}{/if}</p>
       <h1 {title}>{title}</h1>
-      <p class="intent">{LAYOUT_INTENT[layout]}</p>
     </div>
     <!-- The one save UI (Archie-0b7b / Archie-c76d) — the SAME SafetyState the editor + library headers
          mount, threaded in as a snippet so App keeps the save/binding wiring. Its ⌘S handler is live while
@@ -649,20 +665,6 @@
           <option value="recent">Recently annotated</option>
         </select>
       </label>
-      <!-- Archie-3b9f: turn the current sort INTO the reading order. Disabled (with the reason as its
-           title) rather than hidden, so the affordance is discoverable from the sorted view where you
-           actually want it — and so "why can't I?" is answerable without guessing. -->
-      {#if undoOrder}
-        <button type="button" class="tb-commit" onclick={undoCommitSort}>Undo reading order</button>
-      {:else if sortMode !== "reading"}
-        <button
-          type="button"
-          class="tb-commit"
-          disabled={!commitSortAvailable}
-          title={commitSortReason}
-          onclick={commitSortAsReadingOrder}
-        >Set as reading order</button>
-      {/if}
       <div class="tb-seg" role="group" aria-label="Overview mode">
         <button type="button" class:on={mode === "grid"} aria-pressed={mode === "grid"} onclick={() => viewPrefs.setOverviewMode("grid")} title="Scrollable grid">Grid</button>
         <button type="button" class:on={mode === "list"} aria-pressed={mode === "list"} onclick={() => viewPrefs.setOverviewMode("list")} title="Plain list">List</button>
@@ -676,18 +678,11 @@
           <button type="button" class:on={density === "compact"} aria-pressed={density === "compact"} onclick={() => viewPrefs.setOverviewDensity("compact")}>Compact</button>
         </div>
       {/if}
-      <!-- Persistent add (O7): the growth action stays reachable at 52 items instead of sinking below the
-           fold with the trailing plate/row (which stays — it's also the END drop target). Same handler. -->
-      <button type="button" class="tb-add" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
-        onclick={() => { if (canWrite) onaddobject(); }}
-        title={canWrite ? "Add media to this exhibit" : READ_ONLY_MSG}>
-        <span aria-hidden="true">＋</span> Add media
-      </button>
-      <!-- The catalogue-spreadsheet door (Archie-3754), beside Add media because both grow this exhibit:
+      <!-- The catalogue-spreadsheet door (Archie-3754), in the toolbar with Add media because both grow this exhibit:
            one adds the pictures, the other adds what is known about them. Absent when the host offers no
            handler (read-only tabs), so it is never an inert control. -->
       {#if onimportmetadata}
-        <button type="button" class="tb-add" onclick={() => onimportmetadata?.()}
+        <button type="button" class="chip" onclick={() => onimportmetadata?.()}
           title="Add titles, dates, creators and rights to these media items from a spreadsheet">
           Import metadata…
         </button>
@@ -704,12 +699,15 @@
         title={canWrite || selectMode ? "Select several media items to reorder or remove together" : READ_ONLY_MSG}>
         Select
       </button>
+      <!-- Persistent add (O7): the growth action stays reachable at 52 items. Last, at the right, where the
+           library has New exhibit. -->
+      {@render addMedia()}
     </div>
   {/if}
 
   <!-- Ingest feedback — the overview's OWN import surface. App carries the same signals (importStatus /
        importNote) but renders them only inside its editor-branch status strip, so an import started from
-       THIS screen's Add-media affordances (.tb-add / .plate.add / .li-add → onaddobject) used to show the
+       THIS screen's Add media button (onaddobject) used to show the
        user nothing at all, for its whole duration.
        Deliberately a real flex child, NOT a modal and NOT an overlay: `.overview` is a fixed-height flex
        column whose only scrolling descendant is `.grid-scroll` / `.list`, so a band here is structurally
@@ -717,7 +715,7 @@
        covering live plates — the same call `.selection-tray` makes and documents below, after an earlier
        position:absolute version covered the last plate row.
        Placed directly under the toolbar for proximity to the ＋ Add media button that started the run, and
-       OUTSIDE the `objects.length > 0` gates gating the toolbar and narrative strip: the first import into
+       OUTSIDE the `objects.length > 0` gates gating the toolbar and narrative: the first import into
        an EMPTY exhibit is the longest one a user ever runs, and it is exactly when both of those are absent. -->
   {#if ingest}
     <div class="ingest-bar" class:settled={ingest.kind === "done"}>
@@ -761,60 +759,83 @@
     </div>
   {/if}
 
-  <!-- Narrative at the overview scale (staging spec §5). 0 sections → an invitation to start; ≥1 → the
-       ordered spine, read-only here (beats are authored on the object canvas, §56 — a row drops into it). -->
-  {#if objects.length > 0}
-    {#if !hasNarrative}
-      <div class="narrative-strip invite">
-        <div class="ns-text">
-          <p class="ns-eyebrow">Exhibit narrative</p>
-          <p class="ns-line">Guide visitors through the media with your writing.</p>
-        </div>
-        <button class="ns-start" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
-          title={canWrite ? undefined : READ_ONLY_MSG}
-          onclick={() => { if (canWrite) onstartnarrative?.(); }}><span aria-hidden="true">＋</span> Start the narrative</button>
-      </div>
-    {:else}
-      <div class="narrative-strip spine">
-        <p class="ns-eyebrow">Exhibit narrative · {sections.length} {sections.length === 1 ? "section" : "sections"}</p>
-        <ol class="ns-spine">
-          {#each sections as s, i (s.id)}
-            {@const beatObjectExists = objects.some((o) => o.id === s.objectId)}
-            <li>
-              {#if beatObjectExists}
-                <!-- Beat deep link (Archie-696d): real button semantics → keyboard-activable (Enter/Space),
-                     real focus ring. Jumps to the editor at this beat's object with the Narrative panel
-                     scrolled + highlighted on this section — NOT just "open the media item" anymore. -->
-                <button class="ns-beat" onclick={() => onopenbeat(s.id)} title="Open this section in the editor">
-                  <span class="ns-n">{i + 1}</span>
-                  <span class="ns-title">{s.title || `Section ${i + 1}`}</span>
-                  <span class="ns-with">{objectLabel(s.objectId)}</span>
-                </button>
-              {:else}
-                <!-- Requirement 5 (degrade gracefully): the beat's media item was removed but its section
-                     wasn't pruned (deleteObjectNotesAndMeta drops the object, not orphaned sections). No
-                     sensible editor target exists for it, so the row goes inert rather than link to a
-                     nonexistent object — never a button/link, so it's out of the tab order too. -->
-                <div class="ns-beat ns-beat-gone" title="This section's media item was removed">
-                  <span class="ns-n">{i + 1}</span>
-                  <span class="ns-title">{s.title || `Section ${i + 1}`}</span>
-                  <span class="ns-with">Media item removed</span>
-                </div>
-              {/if}
-            </li>
-          {/each}
-        </ol>
-      </div>
-    {/if}
+  <!-- The narrative spine at the overview scale (staging spec §5): one line, read-only here (beats are
+       authored on the object canvas, §56 — a section drops into it). Many sections scroll sideways. -->
+  {#if objects.length > 0 && hasNarrative}
+    <div class="narrative-strip">
+      <p class="ns-eyebrow">Exhibit narrative · {sections.length} {sections.length === 1 ? "section" : "sections"}</p>
+      <ol class="ns-spine">
+        {#each sections as s, i (s.id)}
+          {@const beatObjectExists = objects.some((o) => o.id === s.objectId)}
+          <li>
+            {#if beatObjectExists}
+              <!-- Beat deep link (Archie-696d): real button semantics → keyboard-activable (Enter/Space),
+                   real focus ring. Jumps to the editor at this beat's object with the Narrative panel
+                   scrolled + highlighted on this section — NOT just "open the media item" anymore. -->
+              <button class="ns-beat" onclick={() => onopenbeat(s.id)} title={`${s.title || `Section ${i + 1}`} — open this section in the editor, at ${objectLabel(s.objectId)}`}>
+                <span class="ns-n">{i + 1}</span>
+                <span class="ns-title">{s.title || `Section ${i + 1}`}</span>
+              </button>
+            {:else}
+              <!-- Requirement 5 (degrade gracefully): the beat's media item was removed but its section
+                   wasn't pruned (deleteObjectNotesAndMeta drops the object, not orphaned sections). No
+                   sensible editor target exists for it, so the row goes inert rather than link to a
+                   nonexistent object — never a button/link, so it's out of the tab order too. -->
+              <div class="ns-beat ns-beat-gone" title="This section's media item was removed">
+                <span class="ns-n">{i + 1}</span>
+                <span class="ns-title">{s.title || `Section ${i + 1}`}</span>
+                <span class="ns-with">Media item removed</span>
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ol>
+    </div>
   {/if}
 
-  <!-- One standing line above the media: the search found nothing, or why reordering is off, or how to reorder. -->
+  <!-- One line above the media: the search found nothing, or a hint that can be followed. -->
   {#if noMatch}
-    <p class="grid-hint no-match">No titles match “{search.trim()}”. <button type="button" onclick={clearSearch}>Clear search</button></p>
-  {:else}
-    <p class="grid-hint">{reorderMessage || (hasNarrative ? "Visitors follow your section order — dragging here sets the fallback grid order." : mode === "grid" ? "Drag a media item to set the reading order." : "Drag a row by its ⠿ handle to set the reading order.")}</p>
+    <div class="above-media">
+      <p class="no-match">No titles match “{search.trim()}”. <button type="button" class="text-link" onclick={clearSearch}>Clear search</button></p>
+    </div>
+  {:else if hint || inviteNarrative || (undoOrder && objects.length > 0)}
+    <div class="above-media">
+      <div class="am-hint">
+        {#if hint}<p>{hint}</p>{/if}
+        <!-- Archie-3b9f: turn the current sort INTO the reading order. Disabled (with the reason as its
+             title) rather than hidden, so the affordance is discoverable from the sorted view where you
+             actually want it — and so "why can't I?" is answerable without guessing. -->
+        {#if undoOrder && objects.length > 0}
+          <button type="button" class="tb-commit" onclick={undoCommitSort}>Undo reading order</button>
+        {:else if sortMode !== "reading" && objects.length > 0}
+          <button
+            type="button"
+            class="tb-commit"
+            disabled={!commitSortAvailable}
+            title={commitSortReason}
+            onclick={commitSortAsReadingOrder}
+          >Set as reading order</button>
+        {/if}
+      </div>
+      {#if inviteNarrative}
+        <p>Guide visitors through the media with your writing.
+          <button type="button" class="text-link" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
+            title={canWrite ? undefined : READ_ONLY_MSG}
+            onclick={() => { if (canWrite) onstartnarrative?.(); }}>Start the narrative</button></p>
+      {/if}
+    </div>
   {/if}
-  {#if mode === "grid"}
+
+  {#if objects.length === 0}
+    <!-- The dashed frame of the viewer's empty hall: one invitation, one action. -->
+    <div class="no-media">
+      <div class="no-media-frame">
+        <h2>No media yet</h2>
+        <p>Add images, sound or video from a folder or a link, or add a map.</p>
+        {@render addMedia()}
+      </div>
+    </div>
+  {:else if mode === "grid"}
     <!-- Scrollable, virtualized grid (SCALE-GALLERY): a normal overflow-y scroll region, NOT a pan/zoom
          viewport. The container carries only the marquee pointer handlers (select-mode background
          rubber-band) + the scroll-position report; the roving-tabindex keydown lives on the plate BUTTONS
@@ -890,16 +911,13 @@
               onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); oneditobject(o.id); }}>✎</button>
           </div>
         {/each}
-        {#if !searching}
-          <button class="plate add" class:over={overId === END} class:ro={!canWrite}
-            aria-disabled={!canWrite || undefined} title={canWrite ? undefined : READ_ONLY_MSG}
-            ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }}
+        <!-- The end drop zone is there only during a drag, so at rest nothing looks like one more item. -->
+        {#if dragId}
+          <div class="plate move-end" class:over={overId === END}
+            ondragover={(e) => { e.preventDefault(); overId = END; }}
             ondrop={(e) => { e.preventDefault(); commit(END); }}
             ondragleave={() => { if (overId === END) overId = null; }}
-            onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (canWrite) onaddobject(); }}>
-            <span class="frame add-frame"><span class="glyph" aria-hidden="true">{dragId ? "↧" : "+"}</span></span>
-            <span class="caption"><span class="lbl">{dragId ? "Move to end" : "Add media"}</span></span>
-          </button>
+            role="presentation" aria-hidden="true">↧ Move to end</div>
         {/if}
       </div>
 
@@ -909,11 +927,6 @@
         <div class="marquee" aria-hidden="true" style={`left:${marqueeRect.left}px; top:${marqueeRect.top}px; width:${marqueeRect.width}px; height:${marqueeRect.height}px;`}></div>
       {/if}
     </div>
-    <!-- First-use "click to open" hint (canvas-first-use.ts): teaches the open gesture once, then hides
-         permanently after the first plate open. A sibling under the scroll region so it stays visible. -->
-    {#if showHint && !noMatch}
-      <p class="hint">Click a media item to open and add notes</p>
-    {/if}
   {:else if !noMatch}
     <!-- List mode: the same media in a single vertical column — the most legible place to set sequence, and
          the home of the keyboard move-mode grip. Same drag-to-reorder as the grid. -->
@@ -983,17 +996,13 @@
           </span>
         </div>
       {/each}
-      <!-- Trailing "add / move-to-end" affordance — a real grid row (role=row > gridcell) rather than a
-           role=presentation div holding a focusable button as a direct grid child, so the grid's owned
-           structure stays honest (review S3). It doubles as the END drop target for pointer reorder. -->
-      {#if !searching}
-        <div class="end" role="row" tabindex="-1" class:over={overId === END} ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }} ondrop={(e) => { e.preventDefault(); commit(END); }} ondragleave={() => { if (overId === END) overId = null; }}>
-          <span role="gridcell" class="cell-main">
-            <button class="li-add" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
-              title={canWrite ? undefined : READ_ONLY_MSG}
-              onclick={() => { if (canWrite) onaddobject(); }}>{#if dragId}<span aria-hidden="true">↧</span> Move to end{:else}<span aria-hidden="true">+</span> Add media{/if}</button>
-          </span>
-        </div>
+      <!-- As in the grid: the end drop zone is there only during a drag. -->
+      {#if dragId}
+        <div class="move-end" class:over={overId === END}
+          ondragover={(e) => { e.preventDefault(); overId = END; }}
+          ondrop={(e) => { e.preventDefault(); commit(END); }}
+          ondragleave={() => { if (overId === END) overId = null; }}
+          role="presentation" aria-hidden="true">↧ Move to end</div>
       {/if}
     </div>
   {/if}
@@ -1032,10 +1041,9 @@
 
 <style>
   /* The exhibit at the overview scale — plates as soft warm paper on the atmospheric ground (Soft Static). */
-  /* Full-width band, vertically centred by .overview-stage (App). */
   /* A minimum, not a height: where the bars above the media take most of a small screen, the media keep 18rem
      (.grid-scroll, .list) and the page scrolls. */
-  .overview { display: flex; flex-direction: column; min-height: max(92vh, 36rem); width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
+  .overview { display: flex; flex-direction: column; min-height: max(100vh, 36rem); width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
 
   /* Ingest band — a pinned chrome band in the same family as .narrative-strip / .toolbar: full-bleed,
      --space-6 gutter, one hairline separator. min-height is set to the TALLEST state (the two-row running
@@ -1070,26 +1078,18 @@
     .ib-track::-webkit-progress-value { transition: none; }
   }
 
-  /* Narrative strip — sits between the header and the grid/list; quiet, on the dark canvas ground. The invite
-     variant is a one-line CTA; the spine variant a capped, scrollable read-only list (authored elsewhere). */
-  .narrative-strip { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
-  .narrative-strip.spine { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+  /* Narrative strip — the section spine on one line, between the toolbar and the media (authored elsewhere). */
+  .narrative-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
   .ns-eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-canvas-muted); }
-  .narrative-strip .ns-text { display: flex; flex-direction: column; gap: 2px; }
-  .ns-line { margin: 0; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
-  /* "Start the narrative" — the ONE rationed signal-orange CTA at this scale (mirrors NarrativeEditor's Add).
-     Grouped WITH the invite text (O4: proximity) — no margin-left:auto pushing it to the far edge; the
-     strip's own gap is the separation. */
-  .ns-start { cursor: pointer; font-family: var(--font-body); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; padding: var(--space-2) var(--space-4); background: var(--accent); color: var(--ink-on-accent); border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-signal-glow); transition: background 140ms ease; }
-  .ns-start:hover { background: var(--accent-hover); }
-  /* The ordered spine: numbered, scrollable, each row a quiet button that opens the item it's shown with. */
-  .ns-spine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); max-height: 22vh; overflow-y: auto; }
+  /* The ordered spine: numbered, each section a quiet button that opens the item it's shown with. */
+  .ns-spine { flex: 1 1 16rem; min-width: 0; list-style: none; margin: 0; padding: 4px; display: flex; gap: var(--space-2); overflow-x: auto; } /* padding: room for the focus ring */
+  .ns-spine li { flex: none; max-width: 16rem; }
   /* The left-border channel is the RESTING cue (house pattern: MergeReview .side, CmdK .results button).
      Without it the spine reads as a static numbered list — every row was transparent-on-transparent and
      announced itself only on hover, which touch and keyboard users never trigger. */
-  .ns-beat { display: flex; align-items: baseline; gap: var(--space-3); width: 100%; text-align: left; cursor: pointer; padding: var(--space-1) var(--space-2); background: transparent; border: none; border-left: 2px solid var(--border-canvas); border-radius: var(--radius-sm); color: inherit; transition: background 140ms ease, border-left-color 140ms ease; }
+  .ns-beat { display: flex; align-items: baseline; gap: var(--space-2); width: 100%; box-sizing: border-box; text-align: left; cursor: pointer; padding: var(--space-1) var(--space-2); background: transparent; border: none; border-left: 2px solid var(--border-canvas); border-radius: var(--radius-sm); color: inherit; transition: background 140ms ease, border-left-color 140ms ease; }
   .ns-beat:hover { background: var(--surface-canvas-raised); border-left-color: var(--accent-2); }
-  .ns-beat .ns-n { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--accent-2); min-width: 1.25rem; }
+  .ns-beat .ns-n { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--accent-2); }
   .ns-beat .ns-title { flex: 1; font-family: var(--font-display); font-size: 1.05rem; font-weight: 400; color: var(--ink-canvas-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ns-beat .ns-with { font-family: var(--font-mono); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-canvas-muted); white-space: nowrap; }
   /* A row whose beat object was removed (requirement 5): inert, not a link — dimmed + no pointer/hover
@@ -1101,14 +1101,13 @@
 
   /* The title takes the room that the controls leave. When that is less than its basis, the row wraps. */
   header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
-  /* One quiet chip family; the saturated CTA stays rationed to "Start the narrative". */
-  .back, .chip, .tb-add { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
-  .back:hover, .chip:hover, .tb-add:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
+  /* One quiet chip family; the filled button stays rationed to Add media. */
+  .back, .chip { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
+  .back:hover, .chip:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .back { white-space: nowrap; }
   .titles { flex: 1 1 24rem; min-width: 0; }
   .titles .eyebrow { margin: 0; }
   .titles h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .titles .intent { margin: 4px 0 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-canvas-muted); }
   .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
   .chip.rights { display: inline-flex; align-items: center; gap: var(--space-1); }
   .chip.rights.set { border-color: var(--accent-2-muted); }
@@ -1128,17 +1127,22 @@
   /* No --focal-bloom here (O10): the raw green radial painted through the card gaps, tinting central
      plates as a false selection/freshness signal that also drifted with scroll — decorative gradients
      don't pass through content cards. The .overview surface shows through instead. */
-  .grid-scroll { position: relative; flex: 1 1 0px; min-height: 18rem; overflow-y: auto; overflow-anchor: none; padding: var(--space-6); }
+  .grid-scroll { position: relative; flex: 1 1 0px; min-height: 18rem; overflow-y: auto; overflow-anchor: none; padding: var(--space-4) var(--space-6) var(--space-12); } /* bottom: the last row clears the storage chip */
   /* Flex-wrap of fixed-width plates; --plate-w (density) sets the width, so a Compact column packs more per
      row. flex-start (not centre) reads as a browsable grid, not a small centred cluster. */
   .grid { display: flex; flex-wrap: wrap; gap: var(--space-6); align-content: flex-start; }
-  /* Reorder guidance — a quiet standing line above the grid or the list; the accurate blocked
-     reason (search/sort/read-only) or the drag instruction. Replaces the retired canvas legend +
-     reorder-state box. INSTRUCTION voice (O8): sentence case in body face, a step up from the caps
-     metadata-label voice (eyebrows, counts) — guidance styled as a label doesn't get read. */
-  .grid-hint { max-width: 100%; margin: var(--space-4) var(--space-6) 0; padding: 0; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  /* The one line above the media: the hint, and the invitation to a narrative. INSTRUCTION voice (O8): sentence
+     case in body face, a step up from the caps metadata-label voice (eyebrows, counts) — guidance styled as a
+     label doesn't get read. */
+  .above-media { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-6); padding: var(--space-3) var(--space-6) 0; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .above-media p { margin: 0; }
   .no-match { color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
-  .no-match button { margin-left: var(--space-2); padding: var(--space-1) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
+  .am-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-height: 1.5rem; } /* the height of the button, so the media do not move when it comes */
+  .no-media { flex: 1; display: grid; place-items: center; padding: var(--space-6); }
+  .no-media-frame { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); max-width: 30rem; box-sizing: border-box; padding: var(--space-10) var(--space-8); text-align: center; border: 1.5px dashed var(--border-canvas-emphasis); border-radius: var(--radius-lg); }
+  .no-media h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.75rem; line-height: 1.1; }
+  .no-media .add-media { margin: 0; }
+  .no-media p { margin: 0; font-family: var(--font-body); font-size: 1rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
 
   .plate { position: relative; display: flex; flex-direction: column; gap: var(--space-2); width: var(--plate-w, 12.5rem); cursor: pointer; text-align: left; padding: var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-md); transition: background 160ms ease; }
   /* No lift: a plate sits ON the overview, it does not float. The raised fill separates it at rest;
@@ -1162,9 +1166,7 @@
   .caption .lbl .lbl-tail { flex: none; white-space: nowrap; }
   .caption .lbl.authored, .li-lbl.authored { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; }
   .caption .cnt { font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-canvas-muted); }
-  .plate.add { background: transparent; box-shadow: none; border: 1px dashed var(--border-canvas-emphasis); justify-content: center; }
-  .plate.add:hover { background: var(--surface-canvas-raised); }
-  .add-frame { background: transparent; border: 1px dashed var(--border-canvas-emphasis); }
+  .move-end { box-sizing: border-box; align-items: center; justify-content: center; font-family: var(--font-body); color: var(--ink-canvas-secondary); background: transparent; border: 1px dashed var(--border-canvas-emphasis); border-radius: var(--radius-md); }
   .plate[draggable="true"] { cursor: grab; }
   .plate[draggable="true"]:active { cursor: grabbing; }
   /* Drag-to-reorder feedback (grid): dragged plate dims; drop target shows a quiet signal insert-before bar. */
@@ -1186,7 +1188,7 @@
   .plate-edit {
     position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1;
   }
-  .plate.add.over { border-color: var(--accent); border-style: solid; color: var(--accent); }
+  .move-end.over { border-color: var(--accent); border-style: solid; color: var(--accent); }
   /* Leading "insert before first" drop zone (grid): it lies in the grid's left padding, and its negative
      margins cancel its width and its gap, so no plate moves for it. Shows the same accent insert bar as a
      plate's .over state. Not virtualized (no content-visibility) — a reserved-height sentinel would break
@@ -1195,24 +1197,20 @@
   .dropstart.armed { border: 1px dashed var(--border-canvas-emphasis); }
   .dropstart.over { border-color: var(--accent); border-style: solid; box-shadow: inset -4px 0 0 var(--accent); }
 
-  /* First-use "click to open" hint — a quiet line under the grid (in normal flow, always visible).
-     Instruction voice (O8), same treatment as .grid-hint. */
-  .hint { margin: var(--space-3) var(--space-6) var(--space-5); font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); pointer-events: none; }
-
   /* List mode. */
-  .list { list-style: none; margin: 0; padding: var(--space-4) var(--space-6) var(--space-6); overflow-y: auto; flex: 1 1 0px; min-height: 18rem; max-width: 48rem; }
+  .list { list-style: none; margin: 0; padding: var(--space-4) var(--space-6) var(--space-12); overflow-y: auto; flex: 1 1 0px; min-height: 18rem; max-width: 48rem; }
   .list > div { position: relative; display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); } /* relative: anchors the overlaid .cell-edit (O9) */
   /* PERF (SCALE-GALLERY Phase 1.3): skip layout/paint/decode of off-screen rows in a large list — the
      same treatment the Viewer's ObjectGrid uses (ObjectGrid.svelte). `auto` remembers each row's real
      height after first render so the scrollbar never jumps; the fixed estimate covers never-seen rows.
-     Scoped OFF the zero-height drop sentinels (dropstart-row / end) — reserving a row's height for them
+     Scoped OFF the drop zones (dropstart-row / move-end) — reserving a row's height for them
      would break the insert-line affordance. */
   /* One fixed row height (Archie-a9fc chrome trim retired the density slider that used to feed this via
      --row-h; 3.3rem is the former slider's midpoint value). */
-  .list > div:not(.dropstart-row):not(.end) { content-visibility: auto; contain-intrinsic-size: auto 3.3rem; overflow-clip-margin: 4px; }
+  .list > div:not(.dropstart-row):not(.move-end) { content-visibility: auto; contain-intrinsic-size: auto 3.3rem; overflow-clip-margin: 4px; }
   /* :not(.row-edit) — the row-open button gets the fixed row height, but the trailing Details pencil
      must stay the shared .details-pencil 1.85rem square (review fix: min-height was beating its height). */
-  .list > div:not(.dropstart-row):not(.end) button:not(.row-edit) { min-height: 3.3rem; box-sizing: border-box; }
+  .list > div:not(.dropstart-row):not(.move-end) button:not(.row-edit) { min-height: 3.3rem; box-sizing: border-box; }
   .list > div.dragging { opacity: 0.4; }
   .list > div.over { box-shadow: 0 -3px 0 var(--accent); } /* insert-before line */
   /* Leading "insert before first" drop zone (list): collapsed until a drag is active. */
@@ -1234,7 +1232,7 @@
   .list > div.moving { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-md); }
   .list > div button { display: flex; flex: 1; align-items: center; gap: var(--space-4); text-align: left; cursor: pointer; padding: var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-md); color: inherit; transition: transform 180ms ease; }
   .list > div button:hover { transform: translateY(-2px); }
-  .list > div.end.over button { border: 1px solid var(--accent); color: var(--accent); }
+  .list > div.move-end { padding: var(--space-3); }
   .li-order { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.14em; color: var(--ink-canvas-muted); min-width: 1.5rem; }
   /* A real <img> child now (gap 8) — overflow:hidden clips it to the radius (a background clipped to
      the border-box for free; a child element doesn't), object-fit keeps the old center/cover crop. */
@@ -1258,8 +1256,6 @@
     transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease;
   }
   .list > div .row-edit:hover { color: var(--accent); border-color: var(--accent); transform: none; }
-  .li-add { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px dashed var(--border-canvas-emphasis); border-radius: var(--radius-md); padding: var(--space-3); cursor: pointer; width: 100%; transition: color 160ms ease, border-color 160ms ease; }
-  .li-add:hover { color: var(--ink-canvas-primary); border-color: var(--accent); }
 
   /* --- Organizing toolbar (Phase 2) — one quiet row under the header: find · sort · select. --- */
   .toolbar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); flex-wrap: wrap; }
@@ -1275,9 +1271,10 @@
   .tb-search input::placeholder { color: var(--ink-canvas-muted); }
   /* Archie-3b9f: same visual weight as the toolbar's other controls — this is a deliberate action, not
      a primary call to action, so it must not out-shout the sort it sits beside. */
-  .tb-commit { font: inherit; padding: var(--space-1) var(--space-3); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); cursor: pointer; white-space: nowrap; }
+  .tb-commit { font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); cursor: pointer; white-space: nowrap; }
   .tb-commit:hover:not(:disabled) { background: var(--surface-canvas); }
   .tb-commit:disabled { opacity: 0.5; cursor: not-allowed; }
+  .add-media { margin-left: auto; }
   .tb-select { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease, background 160ms ease; }
   .tb-select:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .tb-select.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -1319,17 +1316,15 @@
      the APG Grid structure and tab order are untouched. The open button reserves right padding so the
      note count never underlaps the pencil. */
   .list > div .cell-edit { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); }
-  .list > div:not(.end) .cell-main button { padding-right: 3.25rem; }
+  .list > div .cell-main button { padding-right: 3.25rem; }
 
   /* --- Read-only (O1, writer lock): mutating affordances stay VISIBLE but inert — muted, unresponsive to
      hover, layout unchanged (never hidden: the user should still see what taking over editing restores).
      Click handlers guard on canWrite; aria-disabled carries the state to AT; the per-control cancels
      below out-specify each live hover rule so an inert control doesn't beckon. --- */
   .ro, .ro:hover { opacity: 0.45; cursor: default; }
-  .plate.add.ro:hover { background: transparent; box-shadow: none; transform: none; }
-  .ns-start.ro:hover { background: var(--accent); }
-  .li-add.ro:hover { color: var(--ink-canvas-secondary); border-color: var(--border-canvas-emphasis); transform: none; }
-  .tb-add.ro:hover, .tb-select.ro:hover { color: var(--ink-canvas-secondary); border-color: var(--border-canvas); }
+  .add-media.ro:hover { background: var(--accent); }
+  .tb-select.ro:hover { color: var(--ink-canvas-secondary); border-color: var(--border-canvas); }
 
   /* Marquee rubber-band — a faint accent-tinted rectangle over the grid while background-dragging in select-mode. */
   .marquee { position: absolute; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: var(--accent-muted); border-radius: 2px; }
