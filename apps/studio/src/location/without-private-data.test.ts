@@ -17,6 +17,11 @@ const box = (type: string, ...parts: (number[] | Uint8Array)[]) => { const body 
 const jpegWith = (...segments: [marker: number, body: Uint8Array][]) =>
   bytesOf([0xff, 0xd8], ...segments.flatMap(([m, b]) => [[0xff, m, ...u16(b.length + 2)], b]), codedPicture(fixture("phone.jpg")));
 
+const text0 = (s: string) => bytesOf(text(s));
+/** A TIFF of one directory, with these entries of up to four bytes. */
+const tiffWith = (...entries: [tag: number, type: number, value: number[]][]) =>
+  bytesOf(text("MM"), u16(42), u32(8), u16(entries.length), ...entries.map(([tag, type, value]) => [...u16(tag), ...u16(type), ...u32(type === 4 ? 1 : 4), ...value]), u32(0));
+
 describe("a file that says where it was taken", () => {
   it.each(["phone.jpg", "geo.png", "geo.webp", "geo.tif", "geo.avif", "geo.gif", "geo.mov", "geo.mp4", "geo.webm"])("%s loses the place, and nothing else", async (name) => {
     const before = fixture(name);
@@ -140,9 +145,66 @@ describe("a file that says whose it is, and with what it was made", () => {
     expect([count(out, "PPPP"), count(out, "MMMM") > 0, unsure]).toEqual([0, true, false]);
   });
 
+  it.each<[string, number, string]>([
+    ["GoPro", 0xe6, "GoPro\0DEVC\0\x01\0\x10CASNc\x01\0\x0eSECRET4021337"],
+    ["an unknown maker", 0xe7, "SECRET"],
+    ["Olympus", 0xec, "[camera info] SECRET"],
+    ["a program, in the name of Photoshop 2.5", 0xed, "Adobe_Photoshop2.5:8BIMSECRET"],
+  ])("a part of a JPEG that no reader needs is emptied: %s", async (_name, marker, body) => {
+    const { out, unsure } = await clean(jpegWith([marker, text0(body)]));
+    expect([secrets(out), unsure]).toEqual([0, false]);
+    expect(codedPicture(out)).toEqual(codedPicture(fixture("phone.jpg")));
+  });
+
+  it("the parts of a JPEG that a reader needs stay as they are", async () => {
+    const plain = new Blob([jpegWith([0xe0, text0("JFIF\0\x01\x01\0\0\x01\0\x01\0\0")], [0xe2, text0("ICC_PROFILE\0\x01\x01profile")], [0xe2, text0("urn:iso:std:iso:ts:21496:-1\0\0\0\0\0")],
+      [0xea, text0("AROT\0\0\0\0\0\x01")], [0xeb, text0("JP\0\x01\0\0\0\x01\0\0\0\x10jumb map")], [0xee, text0("Adobe\0d\0\0\0\0\x01")])]);
+    expect(await withoutPrivateData(plain, "x.jpg", () => { throw new Error("unsure"); })).toBe(plain);
+  });
+
+  it("the copyright in Photoshop's note for the web stays, its comment does not", async () => {
+    const { out } = await clean(jpegWith([0xec, bytesOf(text("Ducky"), u16(1), u16(4), u32(60), u16(2), u16(6), text("SECRET"), u16(3), u16(4), text("KEEP"), u16(0))]));
+    expect([secrets(out), count(out, "KEEP")]).toEqual([0, 1]);
+  });
+
+  it("what lies behind a picture goes, but not the video and its marks", async () => {
+    const photo = jpegWith(), png = fixture("owner.png"), marks = bytesOf([0, 0, 0x30, 0x0a, 16, 0, 0, 0], text("MotionPhoto_Data"));
+    const behind = bytesOf(text("AXS!SECRET city"), marks, box("ftyp", text("isom"), u32(0)), box("mdat", text("film")), [0, 0, 0x01, 0x0b, 8, 0, 0, 0], text("MCC_DataSECRET"), text("SEFH"), u32(107), u32(0), u32(12), text("SEFT"));
+    const { out, unsure } = await clean(bytesOf(photo, behind));
+    expect([secrets(out), count(out, "MotionPhoto_Data"), count(out, "film"), count(out, "SEFH"), out.length, unsure]).toEqual([0, 1, 1, 1, photo.length + behind.length, false]);
+    expect(secrets((await clean(bytesOf(png, text("SECRET")))).out)).toBe(0);
+  });
+
+  it("a second picture that the front does not name goes: it is a preview, or the photo from before an edit", async () => {
+    const photo = jpegWith(), second = bytesOf([0xff, 0xd8, 0xff, 0xda, 0, 2], text("SECOND"), [0xff, 0xd9]);
+    expect(count((await clean(bytesOf(photo, second))).out, "SECOND")).toBe(0);
+    const named = jpegWith([0xe1, bytesOf(text("http://ns.adobe.com/xap/1.0/\0"), text("<x:a xmlns:x='u'><Container:Directory/></x:a>"))]);
+    expect(count((await clean(bytesOf(named, second))).out, "SECOND")).toBe(1);
+  });
+
+  it("a table between two scans does not look like the end of the picture", async () => {
+    const whole = bytesOf(jpegWith().subarray(0, -2), [0xff, 0xc4, 0, 6, 0xff, 0xd9, 1, 2, 0xff, 0xda, 0, 2], text("more of the picture"), [0xff, 0xd9]);
+    const plain = new Blob([whole]);
+    expect(await withoutPrivateData(plain, "x.jpg", () => { throw new Error("unsure"); })).toBe(plain);
+  });
+
+  it("a program's own chunk in a PNG goes, the moving pictures and the brightness map stay", async () => {
+    const chunk = (type: string, body: string) => bytesOf(u32(body.length), text(type), text(body), u32(0));
+    const png = fixture("owner.png");
+    const { out, unsure } = await clean(bytesOf(png.subarray(0, 33), chunk("prVW", "SECRET"), chunk("acTL", "moving"), chunk("gmAP", "bright"), png.subarray(33)));
+    expect([secrets(out), count(out, "prVW"), count(out, "moving"), count(out, "bright"), unsure]).toEqual([0, 0, 1, 1, false]);
+  });
+
+  it("a recording whose length was never filled in keeps its sound", async () => {
+    const wav = fixture("owner.wav");
+    wav.writeUInt32LE(0, 4);
+    const { out } = await clean(wav);
+    expect(Buffer.from(out.subarray(-2000)).equals(fixture("owner.wav").subarray(-2000))).toBe(true);
+  });
+
   it("Content Credentials go, in all their segments", async () => {
     const segment = (n: number, body: string): [number, Uint8Array] => [0xeb, bytesOf(text("JP"), u16(1), u32(n), u32(500), text("jumb"), text(body))];
-    const { out, unsure } = await clean(jpegWith(segment(1, "\0\0\0\x1ejumdc2pa Ada"), segment(2, "more of Ada")));
+    const { out, unsure } = await clean(jpegWith(segment(1, "\0\0\0\x1ejumdc2pa Ada"), segment(3, "\0\0\0\x1djumdcacb\0\x11\0\x10\x80\0\0\xaa\0\x388\x9bq\x03cai\0Ada"), segment(2, "more of Ada")));
     expect([count(out, "Ada"), unsure]).toEqual([0, false]);
   });
 
@@ -168,7 +230,10 @@ describe("a file that Archie cannot clean is reported", () => {
   it.each<[string, Uint8Array<ArrayBuffer>]>([
     ["a GoPro track with a place for every moment", track("gpmd")],
     ["a drone's captions with a place for every moment", bytesOf(track("tx3g", box("stco", u32(0), u32(1), u32(120))), new Uint8Array(20), text("GPS(13.37,52.51,34)"))],
-    ["a serial number in a part that Archie does not know", jpegWith([0xec, bytesOf(text("[camera] Serial No=4021337"))])],
+    ["the measurement of a FLIR camera", jpegWith([0xe1, text0("FLIR\0\x01\0\0T0123456789")])],
+    ["the measurement of an InfiRay camera", jpegWith([0xe2, text0("\x01\0\0\0IJPEG\0")], [0xe4, text0("\0\0T0123456789")])],
+    ["the raw file of a camera", tiffWith([0xc612, 1, [1, 4, 0, 0]])],
+    ["a photo in a TIFF with a smaller page", tiffWith([0x00fe, 4, u32(1)], [0x010f, 2, [65, 0, 0, 0]])],
     ["an MP3 tag that is cut short", fixture("owner.mp3").subarray(0, 400)],
     ["a FLAC whose fields run past their end", bytesOf(text("fLaC"), [0x84], u32(12).slice(1), [0, 0, 0, 0, 9, 0, 0, 0, 99, 0, 0, 0])],
     ["an unknown kind of file", bytesOf(text("not a picture at all"))],

@@ -17,6 +17,8 @@ const WINDOW = 64 * 1024;
 /** The largest block of metadata that is held in memory. A real one is far smaller. */
 export const MAX_BLOCK = 32 * 1024 * 1024;
 
+const ZEROS = new Uint8Array(256 * 1024);
+
 export function blobSource(blob: Blob): Source {
   // Most reads are a few bytes, and each one is a round trip to the browser's store: keep the last part.
   let start = 0;
@@ -73,6 +75,11 @@ export class Findings {
   wipe(src: Source, at: number, length: number, max: number): void {
     if (at + length > src.size || length > max) this.unsure = true;
     else if (length > 0) this.replace(src, at, new Uint8Array(length));
+  }
+
+  /** Fill with zeros what no reader needs, however long it is. The caller knows where it ends. */
+  clear(src: Source, at: number, length: number): void {
+    for (const end = Math.min(at + length, src.size); at < end; at += ZEROS.length) this.replace(src, at, ZEROS.subarray(0, end - at));
   }
 
   /** Run one part of the walk. A damaged part ends there, and the rest of the file is still walked.

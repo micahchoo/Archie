@@ -4,7 +4,7 @@ import { cleanBytes, cleanPieces, fromLatin1, join, latin1, lookForSigns, part, 
 import { matroska } from "./matroska.js";
 import { exif, iptc, jpegHeader, photoshop, tiff, xmp } from "./metadata.js";
 import { flac, id3, ogg, tagged } from "./sound.js";
-import { FILM_FIELD, hasSigns, staysByName, WAV_FIELD } from "./what-stays.js";
+import { BEHIND_PICTURE, FILM_FIELD, GIF_PART, hasSigns, MORE_PICTURES, pngChunkStays, RIFF_PART, staysByName, WAV_FIELD } from "./what-stays.js";
 
 const STEP = 256 * 1024;
 /** A field of a film or a recording that goes. */
@@ -23,21 +23,61 @@ const picture: Walk = async (src, find) => {
 async function jpegImage(src: Source, find: Findings): Promise<number> {
   let at = await jpegHeader(src, find);
   if (at === null) return src.size;
-  // The picture ends at the first FF D9. The coder never writes those two bytes as picture data.
+  // The picture ends at FF D9. The coder never writes FF as picture data without a zero behind it, but between two
+  // scans there are tables, and those can hold any bytes.
   while (at < src.size) {
     const bytes = await src.read(at, STEP);
     let i = bytes.indexOf(0xff);
-    while (i >= 0 && i + 1 < bytes.length && bytes[i + 1] !== 0xd9) i = bytes.indexOf(0xff, i + 1);
-    if (i >= 0 && i + 1 < bytes.length) return at + i + 2;
+    while (i >= 0 && i + 1 < bytes.length && (bytes[i + 1]! <= 1 || (bytes[i + 1]! >= 0xd0 && bytes[i + 1]! <= 0xd7) || bytes[i + 1] === 0xff)) i = bytes.indexOf(0xff, i + 1);
+    if (i >= 0 && i + 1 < bytes.length) {
+      if (bytes[i + 1] === 0xd9) return at + i + 2;
+      const size = await src.read(at + i + 2, 2);
+      if (size.length < 2) break;
+      const length = view(size).getUint16(0);
+      if (bytes[i + 1]! >= 0xe0) find.clear(src, at + i + 4, length - 2); // metadata does not belong here
+      at += i + 2 + length;
+      continue;
+    }
     if (bytes.length < 2) break;
     at += bytes.length - 1; // an FF can be the last byte of this part
   }
   return src.size; // cut short in the picture: nothing comes after it
 }
 
-const jpeg: Walk = async (src, find) => trailer(src, await jpegImage(src, find), find);
+const jpeg: Walk = async (src, find) => {
+  const end = await jpegImage(src, find);
+  if (end < src.size) await behind(src, end, find, MORE_PICTURES.test(latin1(await src.read(0, Math.min(end, STEP)))));
+};
 
-/** What some phones put after the picture: more pictures, or a short video. */
+/** What lies behind a picture. More pictures and a short video stay and are cleaned; the rest becomes zeros, so that
+ *  the places which the front names stay right. `pictures` = the front says that there are more. Without that, a
+ *  second picture is a preview, or the photo from before an edit. */
+async function behind(src: Source, from: number, find: Findings, pictures = false): Promise<void> {
+  let at = from;
+  while (at < src.size) {
+    const text = latin1(await src.read(at, STEP));
+    const next = (pictures ? /\xff\xd8\xff|[^]{4}ftyp/ : /[^]{4}ftyp/).exec(text);
+    // A name can lie across the join of two parts.
+    const end = next ? next.index : at + text.length < src.size ? text.length - 4200 : text.length;
+    let done = 0;
+    const clear = (to: number) => { if (/[^\0]/.test(text.slice(done, to))) find.clear(src, at + done, to - done); };
+    for (const m of text.slice(0, end).matchAll(BEHIND_PICTURE)) { clear(m.index); done = m.index + m[0].length; }
+    clear(end);
+    at += end;
+    if (next) at += await inside(src, at, find, next[0].length === 3);
+  }
+}
+
+/** Clean the picture or the film that starts at `at`. Returns its length. */
+async function inside(src: Source, at: number, find: Findings, isPicture: boolean): Promise<number> {
+  const gone = find.replacedTo(src, at); // a preview that the header named
+  if (gone !== null) return gone - at;
+  let length = 0;
+  await find.attempt(async () => { length = await (isPicture ? jpegImage : boxes)(part(src, at), find); });
+  return Math.max(length, 8);
+}
+
+/** What lies behind a film or a sound. The end of those is less certain, so nothing unknown is taken out. */
 async function trailer(src: Source, from: number, find: Findings): Promise<void> {
   let at = from;
   while (at < src.size) {
@@ -50,21 +90,14 @@ async function trailer(src: Source, from: number, find: Findings): Promise<void>
       at += bytes.length - 40; // a name can lie across the join
       continue;
     }
-    const gone = find.replacedTo(src, at + next.index); // a preview that the header named
-    if (gone !== null) { at = gone; continue; }
-    const inner = part(src, at + next.index);
-    const walk = next[0].length === 3 ? jpegImage : boxes;
-    let length = 0;
-    await find.attempt(async () => { length = await walk(inner, find); });
-    at += next.index + Math.max(length, 8);
+    at += next.index;
+    at += await inside(src, at, find, next[0].length === 3);
   }
 }
 
 // — PNG —
 
 const PNG_HEAD = 8;
-/** Content Credentials, and what Fireworks keeps for itself: a preview and the layers. */
-const PNG_PRIVATE = new Set(["caBX", "prVW", "mkBF", "mkBS", "mkBT", "mkTS"]);
 
 const png: Walk = async (src, find) => {
   let at = PNG_HEAD;
@@ -73,13 +106,13 @@ const png: Walk = async (src, find) => {
     const length = view(head).getUint32(0);
     const type = latin1(head.subarray(4));
     const data = at + 8;
-    if (type === "IEND") return trailer(src, data + 4, find);
+    if (type === "IEND") return behind(src, data + 4, find);
     if (type === "eXIf" || type === "tEXt" || type === "zTXt" || type === "iTXt") {
       if (length > MAX_BLOCK || data + length > src.size) { find.unsure = true; return; }
       const old = (await src.read(data, length)).slice();
       const cleaned = type === "eXIf" ? await cleanBytes(old, exif, find) : await pngText(type, old, find);
       if (cleaned) find.replace(src, at, cleaned.length === 0 ? cleaned : pngChunk(type, cleaned), length + 12);
-    } else if (PNG_PRIVATE.has(type)) {
+    } else if (!pngChunkStays(type)) {
       if (data + length > src.size) { find.unsure = true; return; }
       find.replace(src, at, new Uint8Array(0), length + 12);
     } else if (!/^(?:IHDR|PLTE|IDAT|fdAT|iCCP)$/.test(type)) await lookForSigns(part(src, data, Math.min(length, STEP)), find);
@@ -181,15 +214,20 @@ const riff: Walk = async (src, find) => {
     else if (/^(?:XMP |_PMX|aXML)$/.test(type)) await cleanPieces(src, [{ at: at + 8, length }], xmp, find);
     else if (/^id3 $/i.test(type)) await find.attempt(async () => { await id3(inner, 0, find, picture); });
     else if (type === "bext") for (const [from, size] of BEXT_PRIVATE) find.wipe(inner, from, Math.max(0, Math.min(size, inner.size - from)), MAX_FIELD);
-    // Content Credentials; and a recorder's own notes: its number, its user, the names of the files.
-    else if (type === "C2PA" || type === "iXML") {
+    // Among them Content Credentials, and a recorder's own notes (iXML): its number, its user, the names of the files.
+    else if (!RIFF_PART.test(type)) {
       find.replace(src, at, fromLatin1("JUNK"));
-      find.wipe(inner, 0, length, MAX_FIELD);
-    } else if (type === "LIST" && latin1(await inner.read(0, 4)) === "INFO") await find.attempt(() => infoList(inner, find));
-    else if (!/^(?:VP8.|ALPH|ANIM|ANMF|ICCP|data|fmt )$/.test(type)) await lookForSigns(inner, find, 0, STEP);
+      find.clear(inner, 0, length);
+    } else if (type === "LIST") {
+      const kind = latin1(await inner.read(0, 4));
+      if (kind === "INFO") await find.attempt(() => infoList(inner, find));
+      else if (kind === "adtl" || kind === "wavl") await lookForSigns(inner, find, 0, STEP); // names of the marks, and sound
+      else find.clear(inner, 4, length - 4); // a camera's own notes
+    } else if (!/^(?:VP8.|ALPH|ANIM|ANMF|ICCP|data|fmt )$/.test(type)) await lookForSigns(inner, find, 0, STEP);
     at += 8 + length + (length & 1);
   }
-  await trailer(src, end, find);
+  if (latin1(await src.read(8, 4)) === "WEBP") await behind(src, end, find);
+  else await trailer(src, end, find); // a recorder that was cut off leaves the length out, and the sound lies here
 };
 
 /** Broadcast WAV: the recorder's reference, which has its serial number, the UMID, which has its network address, and
@@ -217,15 +255,18 @@ const gif: Walk = async (src, find) => {
   for (;;) {
     if (at >= src.size) return; // cut short in the picture
     const kind = await byte(at);
-    if (kind === 0x3b) return trailer(src, at + 1, find);
+    if (kind === 0x3b) return behind(src, at + 1, find);
     if (kind === 0x2c) at = await blocksEnd(at + 11 + table(await byte(at + 9)));
     else if (kind === 0x21) {
       const end = await blocksEnd(at + 2);
       // XMP lies here as plain text. A space is also a step that a GIF reader can take through it.
-      if (latin1(await src.read(at + 3, 11)) === "XMP DataXMP") await cleanPieces(src, [{ at: at + 14, length: end - at - 14 }], xmp, find);
-      else if (await byte(at + 1) === 0xfe) {
-        for (let k = at + 2, n = await byte(k); n > 0; k += 1 + n, n = await byte(k)) find.replace(src, k + 1, new Uint8Array(n).fill(0x20)); // a comment
-      }
+      const application = latin1(await src.read(at + 3, 11));
+      const blank = async (from: number, fill: number) => {
+        for (let k = from, n = await byte(k); n > 0; k += 1 + n, n = await byte(k)) find.replace(src, k + 1, new Uint8Array(n).fill(fill));
+      };
+      if (application === "XMP DataXMP") await cleanPieces(src, [{ at: at + 14, length: end - at - 14 }], xmp, find);
+      else if (await byte(at + 1) === 0xfe) await blank(at + 2, 0x20); // a comment
+      else if (await byte(at + 1) === 0xff && !GIF_PART.test(application)) await blank(at + 14, 0);
       at = end;
     } else { find.unsure = true; return; }
   }
@@ -288,7 +329,10 @@ async function boxes(src: Source, find: Findings): Promise<number> {
   });
   return end;
 }
-const film: Walk = async (src, find) => trailer(src, await boxes(src, find), find);
+const film: Walk = async (src, find) => {
+  if (latin1(await src.read(8, 3)) === "crx") find.unsure = true; // the raw file of a Canon, with large previews
+  await trailer(src, await boxes(src, find), find);
+};
 
 /** `file` is where the positions in the boxes count from. */
 async function walkBoxes(src: Source, find: Findings, file: Source, depth: number, privateKeys?: ReadonlySet<number>, userData = false): Promise<void> {
@@ -440,7 +484,7 @@ export function walkFor(head: Uint8Array): Walk | null {
   if (/^[^]{4}(?:ftyp|moov|mdat|wide|free|skip|pnot)/.test(s)) return film;
   if (/^(?:\xef\xbb\xbf)?\s*<(?:[?!]|svg)/i.test(s)) return svg;
   if (s.startsWith("\x1aE\xdf\xa3")) return matroska(picture);
-  if (/^(?:ID3|\xff[\xe0-\xff])/.test(s)) return tagged(picture); // MP3 and AAC
+  if (/^(?:ID3|\xff[\xe0-\xff][\0-\xef])/.test(s)) return tagged(picture); // MP3 and AAC
   if (s.startsWith("fLaC")) return flac(picture);
   if (s.startsWith("OggS")) return ogg(picture);
   if (s.startsWith("BM")) return other;
