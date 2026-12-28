@@ -769,6 +769,7 @@
            missing handler — an unavailable row still renders, carrying its own reason. -->
       <ExportMenu
         {probe}
+        {tier}
         canFolder={folderSupported}
         {depositing}
         onzip={openZipOptions}
