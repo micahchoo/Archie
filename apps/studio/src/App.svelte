@@ -434,7 +434,7 @@
     onDemoted: () => {
       typed.commit();
       vs.creating = placingPendingId = null; // the tool leaves the hand, and what would still write closes
-      cmdkOpen = readingsOpen = mergeReviewOpen = false;
+      cmdkOpen = readingsOpen = false; reviewing = null;
       sess.parkUnstored(); // notes from the last moments of writing; the next start stores them
       lib.parkUnsaved(); // and sections, names and the like
       if (fallbackNotice === PROMOTED_NOTICE) fallbackNotice = null;
@@ -1847,7 +1847,7 @@
 
   // --- WADM form helpers ---
   const commentOf = (r: AnnotationRecord) => commentTextOf(r) ?? "";
-  // Constructed after commentOf, which the model takes as a dependency. UI-only state (notesListEl, mergeReviewOpen) stays in App.
+  // Constructed after commentOf, which the model takes as a dependency. UI-only state (notesListEl, reviewing) stays in App.
   const model = createEditorModel({
     session: () => undoWire, // its notes are the stored ones, each in a reading that exists
     vs,
@@ -2453,7 +2453,7 @@
       onbulkdelete={requestBulkDelete}
       bulkWarning={bulkConfirming ? sectionsLosingItems(selection) : null}
       undoNote={exhibitActs.message ? exhibitUndo : undefined}
-      review={toReview.length > 0 ? { line: reviewLine(toReview), onopen: () => (reviewing = "") } : undefined}
+      review={toReview.length > 0 ? { line: reviewLine(toReview), onopen: () => { if (mayWrite()) reviewing = ""; } } : undefined}
       banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
       onbulkdetails={(patches, said) => details.many(mediaDetails(), patches, said)}
@@ -2480,7 +2480,7 @@
       <!-- Read-only (UX-CRITIQUE O1/B3): fields disabled with a reason line, remove withheld. Viewing stays legitimate. -->
       <ItemDetailsLazy.current
         item={editingObject} ids={editingIds} readonly={!canWriteNow}
-        thumb={editingObject.mediaType && editingObject.mediaType !== "image" ? "" : thumbSrc(editingObject)}
+        thumb={itemThumb(editingObject)}
         onitem={(id) => (editingObjectId = id)}
         onclose={() => (editingObjectId = null)}
         ontitle={(v) => renameObject(editingObject!.id, v)}
@@ -2514,8 +2514,8 @@
         slug={vs.currentSlug} title={vs.currentExhibit.title} sections={vs.currentExhibit.sections ?? []} objects={vs.OBJECTS} {noteCount}
         sectionId={vs.sectionId} onsection={(id) => { goOn(); fallbackNotice = null; vs.sectionId = id; }} store={sectionStoreOf(vs.currentSlug, libraryTurn)}
         media={{ objectId: vs.currentObjectId, ready: assets.sourceReadyFor(vs.currentSlug, vs.current), source: currentSource, small: currentSmall, canvasId: vs.canvasId, annotations: model.canvasAnnotations, marks: model.dotItems, styleOf: model.styleOfLive, nativeFetch }}
-        thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
-        canWrite={canWriteNow} conflictedIds={model.conflictedSectionIds} onreview={(id) => (reviewing = id)}
+        thumbFor={itemThumb}
+        canWrite={canWriteNow} conflictedIds={model.conflictedSectionIds} onreview={(id) => { if (mayWrite()) reviewing = id; }}
         hasNotes={narrativeNotes.length > 0} onpicknote={requestNote} onrequestcite={requestCite}
         onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
         banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
@@ -2531,7 +2531,7 @@
       <NotesPageLazy.current
         slug={vs.currentSlug} title={vs.currentExhibit.title} notes={model.exhibitNotes} ready={notesAreHere} objects={vs.OBJECTS} sectionCount={vs.currentExhibit.sections?.length ?? 0}
         readings={currentReadings} canvasIdOf={vs.canvasIdOf} look={notesLook} store={noteStore}
-        thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
+        thumbFor={itemThumb}
         canWrite={canWriteNow && !isTemplate(vs.currentSlug)} conflictedIds={model.conflictedNoteIds}
         onopen={(id) => { goOn(); openNote(id); }} onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
         banner={isTemplate(vs.currentSlug) ? exampleToRead : undefined} status={exhibitActs.message ? exhibitUndo : undefined}
