@@ -129,7 +129,7 @@ describe("a search finds an exhibit by its details and by its media", () => {
     return filterExhibits(shelf(), q, hits).map((e) => [e.slug, whyFound(e, q, hits)]);
   };
   it("its own words come first, then the exhibits that only hold a match, and each says why it is there", () => {
-    expect(search("cliff")).toEqual([["cliffs", null], ["letters", "found in its details"], ["coast", "1 found"]]);
+    expect(search("cliff")).toEqual([["cliffs", null], ["letters", "found in its details"], ["coast", "1 image found"]]);
   });
   it("without a query nothing is explained", () => {
     expect(search("").every(([, why]) => why === null)).toBe(true);

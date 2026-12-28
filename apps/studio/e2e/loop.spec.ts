@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { trackErrors } from "./track-errors.js";
 import { outputFolder } from "./output-folder.js";
 import { answerReplace } from "./replace-answer.js";
+import { openExport } from "./exhibit-pages.js";
 
 // Core-loop gate (Archie-c9ac). Drives the REAL Studio App through a real browser to prove the
 // author's central path end-to-end: CREATE a note → PUBLISH locally → the published ARTIFACT carries
@@ -137,7 +138,7 @@ test.describe("Studio core loop: create → publish (Archie-c9ac)", () => {
 
     // The zip is an artifact, not a home, so it is reached through "Export a copy…" (Q-15), which opens
     // the surface on the export menu. The save ends in an <a download> anchor (openOpfsStagedZipSave).
-    await page.locator('[data-action="export-a-copy"]').click();
+    await openExport(page);
     const dialog = page.getByRole("dialog", { name: "Publish" });
     await expect(dialog).toBeVisible();
     // Wait for a real element rather than counting, so hydration timing cannot make this vacuous

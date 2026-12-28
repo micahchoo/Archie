@@ -106,7 +106,8 @@ export function filterExhibits(exhibits: ReadonlyArray<ExhibitMeta>, query: stri
 export function whyFound(e: ExhibitMeta, query: string, mediaHits: ReadonlyMap<string, number>): string | null {
   const q = query.trim();
   if (!q || matchesTitle(e.title, q)) return null;
-  return inOwnWords(e, q) ? "found in its details" : `${mediaHits.get(e.slug) ?? 0} found`;
+  const n = mediaHits.get(e.slug) ?? 0;
+  return inOwnWords(e, q) ? "found in its details" : `${n} ${n === 1 ? "image" : "images"} found`;
 }
 
 export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string, number> {

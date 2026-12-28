@@ -12,9 +12,20 @@ To edit an example and keep your changes:
 2. Select **Keep a copy**.
 3. Edit the copy.
 
-When you have two or more exhibits of your own, **Sort** shows them in library order, by name, or by
-number of items, largest first. Archie remembers your choice. It changes only what you see: a published
-library keeps library order.
+If you do not need the examples, select **Hide examples**. To see them again, select **Library**, then
+**Show examples**.
+
+Your own exhibits come first, and the one you changed last is at the top. When you have two or more, a menu
+sorts them by last change, by name, by number of items, or in library order. A second menu shows them
+as pictures, as small pictures, or as a list with one line for each. Archie remembers both choices. They change
+only what you see: a published library keeps library order.
+
+The search finds exhibits by their title, description and details, and images by their title. It does not
+search notes. To search the notes of an exhibit, open that exhibit.
+
+The **Library** menu has what you do with the library as a whole: **Export…**, **Open a library…**, your recent
+libraries, and **Library details…** for its title, description, credit and license. On a phone these are
+under **⋯**.
 
 To create an empty exhibit:
 

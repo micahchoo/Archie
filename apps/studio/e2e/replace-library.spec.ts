@@ -6,6 +6,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { CORE_URL } from "./persisted-targets.js";
 import { expectStored } from "./stored-text.js";
 import { answerReplace } from "./replace-answer.js";
+import { libraryButton, libraryMenu } from "./exhibit-pages.js";
 
 const FOLDER = "picked-folder";
 type Notes = { texts: string[]; damaged: number };
@@ -51,7 +52,7 @@ async function notesOfX(page: Page, where: "browser" | "folder" = "browser"): Pr
   }, { coreUrl: CORE_URL, where, folder: FOLDER });
 }
 
-const libraryShown = (page: Page) => expect(page.getByRole("button", { name: "Open a library…" })).toBeVisible({ timeout: 20_000 });
+const libraryShown = (page: Page) => expect(libraryButton(page)).toBeVisible({ timeout: 20_000 });
 /** Until this tab has the writer role it refuses to save, and its first start then stores its own library. */
 const started = async (page: Page) => {
   await libraryShown(page);
@@ -114,12 +115,12 @@ for (const door of ["folder", "recent", "zip"] as const) {
     expect((await notesOfX(page)).texts).toEqual(BROWSER);
 
     if (door === "recent") {
-      await page.getByRole("button", { name: /Recents/ }).click();
+      await libraryMenu(page, "Recent libraries…");
       await page.locator("button.recent").filter({ hasText: FOLDER }).first().click();
     } else if (door === "folder") {
-      await page.getByRole("button", { name: "Open a library…" }).click();
+      await libraryMenu(page, "Open a library…");
     } else {
-      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a library…" }).click()]);
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library…")]);
       await chooser.setFiles({ name: "saved.archie.zip", mimeType: "application/zip", buffer: readFileSync(zip!) });
     }
     await answerReplace(page);
@@ -134,12 +135,12 @@ for (const door of ["folder", "recent", "zip"] as const) {
 test("the first folder autosave after opening it does not put the old exhibit's notes in it", async ({ page }) => {
   await twoLibraries(page, "folder");
   await visitX(page);
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await answerReplace(page);
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
 
   // A new title is stored and then mirrored. The first mirror of a folder writes all of it.
-  await page.getByRole("button", { name: /^Details — .*Library/ }).click();
+  await libraryMenu(page, "Library details…");
   await page.getByRole("textbox", { name: "Title" }).fill("Renamed library");
   const titleInFolder = () => page.evaluate(async ({ coreUrl, folder }) => {
     const core = await import(/* @vite-ignore */ coreUrl);
@@ -176,7 +177,7 @@ test("no space for the new library: the old one stays, open and complete, and th
   await twoLibraries(page, "folder");
   await visitX(page);
   await onIncomingWrite(page, "heads.json", "fail once");
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await answerReplace(page);
   await reached(page);
   await expect(page.getByRole("status")).toContainText([/not enough space.*Your library was not changed/s]);
@@ -190,7 +191,7 @@ test("a reload in the middle of opening a library shows the old one, whole; the 
   await twoLibraries(page, "folder");
   await visitX(page);
   await onIncomingWrite(page, "library.json", "never end"); // the last file of the incoming library
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await answerReplace(page);
   await reached(page);
   expect(await librariesStored(page)).toHaveLength(2);
@@ -202,7 +203,7 @@ test("a reload in the middle of opening a library shows the old one, whole; the 
   await visitX(page);
   expect(await notesOfX(page)).toEqual({ texts: BROWSER, damaged: 0 });
 
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await answerReplace(page);
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => librariesStored(page)).toEqual([expect.stringMatching(/^lib-/)]); // and now the old one
@@ -258,7 +259,7 @@ test("a read-only tab starts again when the other tab opens another library", as
   await reader.goto("/studio/");
   await expect(reader.getByRole("button", { name: "Take over editing" })).toBeVisible({ timeout: 20_000 });
   await reader.evaluate(() => { (window as any).__before = true; });
-  await page.getByRole("button", { name: "Open a library…" }).click();
+  await libraryMenu(page, "Open a library…");
   await answerReplace(page);
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => reader.evaluate(() => (window as any).__before).catch(() => true), { timeout: 20_000 }).toBeUndefined();

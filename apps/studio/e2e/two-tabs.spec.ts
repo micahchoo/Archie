@@ -4,6 +4,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { persistedTargets } from "./persisted-targets.js";
 import { expectStored } from "./stored-text.js";
+import { libraryButton, libraryMenu, openExport } from "./exhibit-pages.js";
 
 test.setTimeout(90_000);
 
@@ -47,7 +48,7 @@ async function restarts(page: Page, act: () => Promise<unknown>, writes = true):
 async function editLibrary(page: Page, field: string | RegExp, text: string): Promise<void> {
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
-  await page.getByRole("button", { name: /^Details — .*Library/ }).click();
+  await libraryMenu(page, "Library details…");
   await page.getByRole("textbox", { name: field }).first().fill(text);
   await expectStored(page, text);
 }
@@ -136,7 +137,7 @@ test("with three tabs, each reloads at most once and one of them writes", async 
     const page = await context.newPage();
     page.on("load", () => starts.set(page, (starts.get(page) ?? 0) + 1));
     await page.goto("/studio/");
-    await expect(page.getByRole("button", { name: "Open a library…" })).toBeVisible();
+    await expect(libraryButton(page)).toBeVisible();
     return page;
   };
   const a = await open();
@@ -144,7 +145,9 @@ test("with three tabs, each reloads at most once and one of them writes", async 
   const b = await open(), c = await open();
   for (const page of [b, c]) {
     await expect(takeOver(page)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Open a library…" })).toBeDisabled(); // it would replace the writer's work
+    await libraryButton(page).click();
+    await expect(page.getByRole("menuitem", { name: "Open a library…" })).toBeDisabled(); // it would replace the writer's work
+    await page.keyboard.press("Escape");
   }
   await a.close();
   const banner = (page: Page) => page.getByRole("status").getByRole("button", { name: /^(Take over editing|Reload and edit)$/ });
@@ -172,7 +175,7 @@ test("Save works from the moment the stored library is on screen, however late t
   });
   await page.goto("/studio/");
   await expectStored(page, '"exhibits"');
-  await page.getByRole("button", { name: /^Details — .*Library/ }).click();
+  await libraryMenu(page, "Library details…");
   await page.getByRole("textbox", { name: "Title" }).first().fill("A stored title");
   await expectStored(page, "A stored title");
   await page.reload();
@@ -196,7 +199,7 @@ test("a read-only tab can preview the exhibit and export a copy", async ({ conte
   await expect(preview.getByRole("alert")).toHaveCount(0);
   await b.keyboard.press("Escape");
 
-  await b.getByRole("button", { name: "Export…" }).click();
+  await openExport(b);
   const surface = b.getByRole("dialog", { name: "Publish" });
   await surface.locator('[data-export="zip"]').click();
   await Promise.all([b.waitForEvent("download"), surface.getByRole("button", { name: "Save copy" }).click()]);

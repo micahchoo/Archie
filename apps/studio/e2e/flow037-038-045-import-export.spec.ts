@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
 import { chooseFolder } from "./from-computer.js";
+import { openExport } from "./exhibit-pages.js";
 
 async function openLocalArticle(page: import("@playwright/test").Page) {
   await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Baseline Tester"));
@@ -51,7 +52,7 @@ test("FLOW-037/038 a CSV note survives a reload, and a W3C annotation file adds 
 test("FLOW-045 downloads a single HTML file that opens and contains the library reader", async ({ page, context }, testInfo) => {
   await openLocalArticle(page);
   await expect(page.locator('[data-action="export-a-copy"]')).toBeVisible();
-  await page.locator('[data-action="export-a-copy"]').click();
+  await openExport(page);
   const dialog = page.getByRole("dialog", { name: "Publish" });
   const [download] = await Promise.all([
     page.waitForEvent("download", { timeout: 30_000 }),

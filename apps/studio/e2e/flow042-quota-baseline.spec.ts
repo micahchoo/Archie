@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
+import { libraryMenu } from "./exhibit-pages.js";
 
 test.setTimeout(120_000);
 
@@ -41,7 +42,7 @@ test("FLOW-042 surfaces a quota write failure and retries successfully", async (
   await page.goto("/studio/#/");
   await page.getByRole("button", { name: /Save to disk/ }).click();
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
-  await page.getByRole("button", { name: "Details — Library" }).click();
+  await libraryMenu(page, "Library details…");
   const details = page.getByRole("dialog", { name: /Library details/ });
   await page.evaluate(() => { (window as unknown as { __archieFailNextWrite: boolean }).__archieFailNextWrite = true; });
   await details.getByRole("textbox").first().fill("FLOW042 recovered title");
@@ -52,7 +53,7 @@ test("FLOW-042 surfaces a quota write failure and retries successfully", async (
   await expectStored(page, "FLOW042 recovered title");
   await expect(page.getByText(/Saved · folder/)).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: /Details —/ }).first().click();
+  await libraryMenu(page, 'Library details…');
   await expect(page.getByRole("dialog", { name: /Library details/ }).getByRole("textbox").first()).toHaveValue("FLOW042 recovered title");
   expect(pageErrors).toEqual([]);
 });

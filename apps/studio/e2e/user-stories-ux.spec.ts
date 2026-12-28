@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { openLocalArticle } from './local-article.js';
 import { serveRosettes } from './local-rosettes.js';
 import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
+import { openExport } from './exhibit-pages.js';
 
 test('STU-UX-001/002/007 Help lists the shortcuts, Escape returns focus to it, and it opens the tutorial', async ({ page }) => {
   await page.goto('/studio/');
@@ -130,7 +131,7 @@ test('the cite palette leaves out the examples, and an export says which link ha
   await expect(palette).toHaveCount(0);
   await expectNoteSaved(page, text);
 
-  await page.locator('[data-action="export-a-copy"]').click();
+  await openExport(page);
   const dialog = page.getByRole('dialog', { name: 'Publish' });
   await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
   await dialog.getByText('1 cited link has nowhere to go').click();
@@ -155,7 +156,7 @@ test('a kept copy of an example links to itself, keeps its whole-image notes, an
 
   await page.goto('/studio/#/voynich-rosettes-copy/o/ex-voynich.o9');
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Of it all');
-  await page.locator('[data-action="export-a-copy"]').click();
+  await openExport(page);
   const dialog = page.getByRole('dialog', { name: 'Publish' });
   await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
   // Only the link to the other example, which the copy cannot mend. It also shows that the whole-image note is in the export.
@@ -183,12 +184,12 @@ test('STU-UX-005 second tab is read-only, then promotes after writer closes', as
   await writer.getByRole('button', { name: 'Create exhibit', exact: true }).click();
   await expect(writer.getByRole('heading', { level: 1, name: 'Two tab probe' })).toBeVisible(); // the library screen has an "Exhibits" button too
   await writer.getByRole('button', { name: /Exhibits/ }).first().click();
-  await expect(writer.getByRole('button', { name: /Two tab probe 0 media items/ })).toBeVisible();
+  await expect(writer.getByRole('button', { name: /Two tab probe 0 items/ })).toBeVisible();
 
   const reader = await context.newPage();
   await reader.goto('/studio/');
-  await expect(reader.getByRole('button', { name: /Two tab probe 0 media items/ })).toBeVisible();
-  await reader.getByRole('button', { name: /Two tab probe 0 media items/ }).click();
+  await expect(reader.getByRole('button', { name: /Two tab probe 0 items/ })).toBeVisible();
+  await reader.getByRole('button', { name: /Two tab probe 0 items/ }).click();
   await expect(reader.locator('span.safety-state.read-only')).toBeVisible({ timeout: 8000 });
   await expect(reader.getByRole('button', { name: 'Take over editing' })).toBeVisible();
 
