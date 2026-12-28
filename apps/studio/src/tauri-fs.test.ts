@@ -235,6 +235,26 @@ describe("tauri streaming zip — openTauriStreamingZipSave", () => {
     await expect(target.finish()).rejects.toThrow(/bytes/);
   });
 
+  it("finish rejects when the disk fills during the last write, and abort removes the file", async () => {
+    h.savePath = "/home/u/exports/lib.archie.zip";
+    const save = async () => {
+      const target = (await openTauriStreamingZipSave("x.archie.zip"))!;
+      const file = await (await target.fs.root()).getFile("archie.json", { create: true });
+      const w = await file.writable();
+      await w.write("{}");
+      await w.close(); // the file is accepted before the disk has it, so only finish() can report the loss
+      return target;
+    };
+    await (await save()).finish();
+    const whole = h.files.get(h.savePath)!.byteLength;
+
+    h.keep = fullAfter(whole - 1);
+    const target = await save();
+    await expect(target.finish()).rejects.toThrow("No space left on device");
+    await target.abort();
+    expect([...h.files.keys()]).toEqual([]);
+  });
+
   it("abort removes the partial export", async () => {
     h.savePath = "/home/u/exports/partial.archie.zip";
     const target = (await openTauriStreamingZipSave("x.archie.zip"))!;

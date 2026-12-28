@@ -19,8 +19,10 @@
 // Concurrency: `publishLibrary` writes CONCURRENTLY (bounded fan-out across exhibits/objects).
 // Commits are serialized internally through a `tail` promise chain so entries never interleave
 // in the stream — each entry's bytes are contiguous — while any number of writers may close
-// concurrently. Each `close()` resolves only once its entry has drained to the sink, which both bounds
-// memory (a slow disk can't queue the whole archive back into RAM) and provides natural backpressure.
+// concurrently. Small pieces wait until they fill one write (`WRITE_BYTES`), so a `close()` can resolve
+// while less than that still waits; only `finish()` says that everything is written. The `close()` that
+// fills the write waits for the sink, and the ones behind it wait too, which both bounds memory (a slow
+// disk can't queue the whole archive back into RAM) and provides natural backpressure.
 
 import { strToU8 } from "fflate";
 import { bufferedWritable, concat } from "./buffered-writable.js";
@@ -342,6 +344,10 @@ export function buildEocdTail(
   return out;
 }
 
+/** Small pieces go to the sink together, up to this size in one write. A larger limit saves little more
+ *  time, and it keeps and copies more bytes. */
+const WRITE_BYTES = 256 * 1024;
+
 /** The shared, mutable core: the hand-written zip encoder, the serialization queue, and the read-back
  *  surface. No zip library is used here (see the module doc for why) — every byte is built from
  *  offset/size/crc values this class tracks itself. */
@@ -349,8 +355,8 @@ class StreamState {
   /** Read-back surface — text-written (structural) files only. Bounded by structural size. */
   readonly structural = new Map<string, Uint8Array>();
   private readonly outbox: Uint8Array[] = [];
-  /** Set once a commit's own drain rejects, so the chain fails FAST for every later commit rather than
-   *  doing wasted work against a sink that has already failed. */
+  /** Set once a write to the sink rejects. The bytes it lost can belong to an earlier file, whose `close()`
+   *  has already resolved, so every later commit and `finish()` must reject: nothing else reports the loss. */
   private failed = false;
   /** Serializes concurrent commits: each awaits the previous, so entries never interleave. */
   private tail: Promise<void> = Promise.resolve();
@@ -358,6 +364,8 @@ class StreamState {
   private readonly cdEntries: CdEntry[] = [];
   /** Entry bytes emitted into the archive so far — the offset of the next entry, then of the central directory. */
   private written = 0;
+  /** How many of those the sink was given. The rest wait in `outbox`. */
+  private sent = 0;
   /** One time for the whole archive, so its bytes never depend on how long the export took. */
   private readonly dt: number;
 
@@ -372,7 +380,8 @@ class StreamState {
   /**
    * Commit ONE entry into the archive. Chained onto `tail` so — even under concurrent `close()` calls
    * — exactly one file is header→pushed→drained at a time, and the drain awaits the sink before the
-   * next commit runs. Resolves once this entry has been written to the sink.
+   * next commit runs. Resolves once this entry is written, or waits with less than `WRITE_BYTES` in all
+   * for a later commit or `finish()` to write it.
    *
    * Format guard (Archie-1cf0): entries past `limits.maxEntries`, and bytes past `limits.maxBytes` (in
    * EITHER an entry's own size or its local-header offset), switch that dimension to Zip64 rather than
@@ -401,20 +410,37 @@ class StreamState {
     return run;
   }
 
-  private async drain(): Promise<void> {
-    while (this.outbox.length) await this.sink.write(this.outbox.shift()!);
+  /** Each write to the sink is a trip to the disk's process, and most pieces are small (a header, a note
+   *  file). So they wait here until they fill one write. A piece of `WRITE_BYTES` or more goes out alone,
+   *  without a copy. The caller must await this: no write runs in the background, where its error is lost. */
+  private async drain(last = false): Promise<void> {
+    if (!last && this.written - this.sent < WRITE_BYTES) return;
+    this.sent = this.written;
+    const pieces = this.outbox.splice(0);
+    for (let i = 0; i < pieces.length;) {
+      let end = i + 1;
+      let size = pieces[i]!.length;
+      while (end < pieces.length && size + pieces[end]!.length <= WRITE_BYTES) size += pieces[end++]!.length;
+      await this.sink.write(concat(pieces.slice(i, end))); // `concat` returns a lone piece as it is
+      i = end;
+    }
   }
 
-  /** Flush all queued entries, emit the central directory, and close the sink. Call once every write
-   *  has resolved (the publish pass has returned). */
+  /** Write the entries that still wait, then the central directory, and close the sink. Call once every
+   *  write has resolved (the publish pass has returned). Only this says that the archive is whole. */
   async finish(): Promise<void> {
-    await this.tail; // every queued entry committed + drained
+    await this.tail; // every queued entry committed; the last of them can still wait in `outbox`
     if (this.failed) throw new Error("zip stream aborted after a prior write failure");
     const cdOffset = this.written; // content first, index LAST (render-core-data-integrity #1)
     const cd = concat(this.cdEntries.map((e) => buildCentralDirectoryEntry(e, this.limits.maxBytes)));
     const tail = buildEocdTail(this.cdEntries.length, cd.length, cdOffset, this.limits.maxEntries, this.limits.maxBytes);
     this.outbox.push(cd, tail);
-    await this.drain();
+    try {
+      await this.drain(true);
+    } catch (e) {
+      this.failed = true;
+      throw e;
+    }
     await this.sink.close();
   }
 }
