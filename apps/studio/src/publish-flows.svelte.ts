@@ -555,6 +555,16 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const doubts = new Map<string, PlaceDoubt>(); // one entry per file, however often it is read
     // Loaded on the first publish: a save never needs it.
     const withoutPrivateData = forOthers ? (await neededPart(import("./location/without-private-data.js"))).withoutPrivateData : null;
+    const { withCredits } = forOthers ? await neededPart(import("./location/credits.js")) : { withCredits: null };
+    /** The kept original of a photo that Archie turned upright, by its file. */
+    const originals = new Map(lib.exhibits.flatMap((e) => e.objects.flatMap((o) => (o.originalName && o.source.startsWith(ASSET_PREFIX) ? [[`${e.slug}/${o.source.slice(ASSET_PREFIX.length)}`, o.originalName] as const] : []))));
+    /** `picture` with the text that a canvas does not write: creator, rights, caption, date. A photo that was turned
+     *  before Archie kept that text has it in its original only. */
+    const credited = async (picture: Blob, slug: string, name: string, ...from: Blob[]): Promise<Blob> => {
+      const original = originals.get(`${slug}/${name}`);
+      if (!withCredits || (from.length === 0 && !original)) return picture;
+      return withCredits(picture, ...from, async () => (original ? readOriginalBlob(slug, original) : null));
+    };
     const outgoing = async (file: Blob, slug: string, name: string): Promise<Blob> => withoutPrivateData
       ? withoutPrivateData(file, name, () => doubts.set(`${slug}/${name}`, { exhibitSlug: slug, name }))
       : file;
@@ -582,7 +592,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // The poster of a video is already a small JPEG, and is published as one (`thumbFileName`). By the video's
       // name it would go to the video converter.
       const poster = !report && thumbFileName(stored) !== stored;
-      if (tier === "archival" || poster || (!report && unconverted.has(`${slug}/${stored}`))) return outgoing(src, slug, stored);
+      // Only the full picture gets its credits back. Thumbnails and tiles lie beside it, are many, and would each grow by 2 to 4 KB.
+      const asStored = async () => outgoing(report ? await credited(src, slug, stored) : src, slug, stored);
+      if (tier === "archival" || poster || (!report && unconverted.has(`${slug}/${stored}`))) return asStored();
       // The stored name is the honest MIME source: `Blob.type` is "" for an OPFS read on some
       // backends, and the extension is what ingest itself agreed the file was (`assetMime`).
       const srcMime = assetMime(stored, src.type || undefined);
@@ -591,7 +603,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // would be exactly the silent fallback this engine is not allowed to have.
       const decision = tierDecision(srcMime, tier, caps);
       let fell = false;
-      // A new WebP is made from pixels, so it has no place. A video encoder copies the place into its output.
+      // A new WebP is made from pixels, and `withCredits` cleans what it adds. A video encoder copies the place into its output.
       const toWebp = decision.action === "image-webp";
       const encodeVideo = enc.encodeVideo && (async (file: Blob, target: VideoTargetParams): Promise<Blob> => {
         const id = `${slug}/${stored}`;
@@ -604,11 +616,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       });
       // Not a thumbnail: it has the name of its photo, and it is quick to make.
       const encodeImage = report && enc.encodeImage && (async (file: Blob, maxDim: number, quality: number): Promise<Blob> =>
-        (await convertedPhotos.once({ library: openLibraryId(), slug, name: stored, file, target: { maxDim, quality } }, async () => ({ media: await enc.encodeImage!(file, maxDim, quality), unsure: false }))).media);
+        (await convertedPhotos.once({ library: openLibraryId(), slug, name: stored, file, target: { maxDim, quality } }, async () => ({ media: await credited(await enc.encodeImage!(file, maxDim, quality), slug, stored, file), unsure: false }))).media);
       const out = await applyTier(toWebp ? src : await outgoing(src, slug, stored), decision, { ...enc, ...(encodeVideo ? { encodeVideo } : {}), ...(encodeImage ? { encodeImage } : {}) }, (reason) => { fell = true; if (report) kept.set(`${slug}/${stored}`, reason); });
       if (report && fell && decision.action !== "passthrough") unconverted.add(`${slug}/${stored}`);
       else if (report && toWebp) reencoded.add(`${slug}/${published}`);
-      return toWebp && fell ? outgoing(out, slug, stored) : out;
+      return toWebp && fell ? asStored() : out;
     };
     const objectKey = (slug: string, id: string) => `${slug}/${id}`; // an object id is only unique within its exhibit
     const authored = new Map(lib.exhibits.flatMap((e) => e.objects.map((o) => [objectKey(e.slug, o.id), o] as const)));

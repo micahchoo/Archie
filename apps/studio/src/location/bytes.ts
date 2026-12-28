@@ -61,8 +61,14 @@ export function fromLatin1(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** Called with each block of data that a walk comes to, before it is cleaned. `field` = the text of a PNG, whose name is in `name`. */
+export type OnBlock = (kind: "exif" | "xmp" | "iptc" | "photoshop" | "field", block: Source, name?: string) => Promise<void>;
+
+export const utf8 = (s: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(s);
+
 /** What a walk through one file found: the bytes to replace, and whether private data may be left. */
 export class Findings {
+  constructor(readonly onBlock?: OnBlock) {}
   private readonly edits: Edit[] = [];
   /** A part could not be read or understood, or holds private data that Archie cannot take out. */
   unsure = false;
@@ -140,7 +146,7 @@ export type Walk = (src: Source, find: Findings) => Promise<unknown>;
 
 /** Clean bytes that are in memory, and that nobody else holds: they may change. Null = nothing to take out. */
 export async function cleanBytes(bytes: Uint8Array<ArrayBuffer>, walk: Walk, find: Findings): Promise<Uint8Array<ArrayBuffer> | null> {
-  const inner = new Findings();
+  const inner = new Findings(find.onBlock);
   await inner.attempt(async () => { await walk(bytesSource(bytes), inner); });
   const out = inner.found ? inner.apply(bytes) : null;
   if (inner.unsure) find.unsure = true;

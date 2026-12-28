@@ -1,6 +1,6 @@
 // The files that Archie takes in, each walked to the metadata inside it. The bytes of the picture, the sound
 // and the film are stepped over.
-import { cleanBytes, cleanPieces, fromLatin1, join, latin1, lookForSigns, part, view, MAX_BLOCK, type Findings, type Source, type Walk } from "./bytes.js";
+import { bytesSource, cleanBytes, cleanPieces, fromLatin1, join, latin1, lookForSigns, part, utf8, view, MAX_BLOCK, type Findings, type Source, type Walk } from "./bytes.js";
 import { matroska } from "./matroska.js";
 import { exif, iptc, jpegHeader, photoshop, tiff, xmp } from "./metadata.js";
 import { flac, id3, ogg, tagged } from "./sound.js";
@@ -125,7 +125,10 @@ async function pngText(type: string, data: Uint8Array<ArrayBuffer>, find: Findin
   const keyEnd = data.indexOf(0);
   const key = latin1(data.subarray(0, Math.max(0, keyEnd)));
   const raw = /^Raw profile type (exif|APP1|xmp|iptc|8bim)$/i.exec(key)?.[1]?.toLowerCase();
-  if (!raw && key !== "XML:com.adobe.xmp") return staysByName(key) || /^Raw profile type ic[cm]$/i.test(key) ? null : new Uint8Array(0);
+  const plain = !raw && key !== "XML:com.adobe.xmp";
+  const stays = !plain || staysByName(key) || /^Raw profile type ic[cm]$/i.test(key);
+  if (!stays) return new Uint8Array(0);
+  if (plain && !find.onBlock) return null;
   let from = keyEnd + 1;
   let packed = type === "zTXt";
   if (packed) from++; // the method
@@ -136,6 +139,7 @@ async function pngText(type: string, data: Uint8Array<ArrayBuffer>, find: Findin
   const body = data.slice(from);
   const text = packed ? await through(new DecompressionStream("deflate"), body) : body;
   if (!text) { find.unsure = true; return null; }
+  if (plain) { await find.onBlock!("field", bytesSource(type === "iTXt" ? text : utf8(latin1(text))), key); return null; }
   const cleaned = raw ? await hexProfile(text, find) : await cleanBytes(text, xmp, find);
   if (!cleaned) return null;
   return join([data.subarray(0, from), packed ? (await through(new CompressionStream("deflate"), cleaned))! : cleaned]);
@@ -181,7 +185,7 @@ const profile: Walk = async (src, find) => {
   return xmp(src, find);
 };
 
-function pngChunk(type: string, data: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+export function pngChunk(type: string, data: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   const body = join([fromLatin1(type), data]);
   const out = new Uint8Array(body.length + 8);
   view(out).setUint32(0, data.length);

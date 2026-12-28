@@ -22,3 +22,11 @@ export const count = (bytes: Uint8Array, text: string): number => Buffer.from(by
 
 /** The coded picture of a JPEG, from its last start-of-scan. Equal bytes here are equal pixels. */
 export const codedPicture = (jpeg: Uint8Array): Buffer => { const b = Buffer.from(jpeg); return b.subarray(b.lastIndexOf(Buffer.from([0xff, 0xda]))); };
+
+/** Pictures as a canvas writes them, 24 by 32 pixels, with no text in them. `lossless` is a WebP too, and see-through. */
+export const DRAWN = Object.fromEntries(Object.entries({
+  "jpg": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAgABgDASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAMF/8QAFRABAQAAAAAAAAAAAAAAAAAAABL/xAAXAQEBAQEAAAAAAAAAAAAAAAAABgEF/8QAFREBAQAAAAAAAAAAAAAAAAAAABT/2gAMAwEAAhEDEQA/AMiikqKZMo6FaEqCYoSopOilFM4VClCdBMUP/9k=",
+  "png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAgAQMAAAAykCp7AAAAA1BMVEUAgIBxQSaxAAAADElEQVQI12NgGFgAAACAAAElMfVGAAAAAElFTkSuQmCC",
+  "webp": "UklGRkIAAABXRUJQVlA4IDYAAAAQAwCdASoYACAAPu1wsVKppiSiqAgBMB2JZQDBzBanFAAA/uUK7ZQJ63/62+ivyZXzSovOOAA=",
+  "lossless": "UklGRhwAAABXRUJQVlA4TBAAAAAvF8AHEAdQwChgAQMR0f8A",
+}).map(([kind, base64]) => [kind, Buffer.from(base64, "base64")])) as Record<"jpg" | "png" | "webp" | "lossless", Buffer<ArrayBuffer>>;

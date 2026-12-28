@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFilesystem, ZipFilesystem, collectFiles, orientationTransform, readExifOrientation, workingToLibrary, type FileContent, type Filesystem } from "@render/core";
 
-const h = vi.hoisted(() => ({ out: null as null | Filesystem | Record<string, FileContent>, html: "", encodes: true }));
+const h = vi.hoisted(() => ({ out: null as null | Filesystem | Record<string, FileContent>, html: "", encodes: true, webp: "new pixels" as BlobPart }));
 vi.mock("@render/core", async (original) => ({
   ...(await original<typeof import("@render/core")>()),
   publishToGitHub: async (files: Record<string, FileContent>) => { h.out = files; return { commitUrl: "c", pagesUrl: "p", pagesEnabled: true }; },
@@ -21,11 +21,11 @@ vi.mock("./folder-backend.js", async (original) => ({
 }));
 vi.mock("./bake-async.js", async (original) => ({
   ...(await original<typeof import("./bake-async.js")>()),
-  bakeDisplayMasterAsync: async () => { if (!h.encodes) throw new Error("no canvas"); return { blob: new Blob(["new pixels"], { type: "image/webp" }), width: 48, height: 32 }; },
+  bakeDisplayMasterAsync: async () => { if (!h.encodes) throw new Error("no canvas"); return { blob: new Blob([h.webp], { type: "image/webp" }), width: 48, height: 32 }; },
 }));
 
 import { publishDeps } from "./fake-publish-deps.js";
-import { codedPicture, count, fixture, placeIn } from "./location/evidence.js";
+import { codedPicture, count, DRAWN, fixture, placeIn } from "./location/evidence.js";
 import { forgetLibraryForTests } from "./open-library.js";
 import { createPublishFlows } from "./publish-flows.svelte.js";
 import { resetSaveQueueForTests } from "./save-queue.svelte.js";
@@ -58,6 +58,7 @@ async function media(): Promise<Record<string, Uint8Array>> {
 beforeEach(async () => {
   h.out = null;
   h.encodes = true;
+  h.webp = "new pixels";
   stubLocalStorage();
   resetSaveQueueForTests();
   forgetLibraryForTests();
@@ -156,5 +157,43 @@ describe("a file that Archie cannot clean", () => {
     expect(f.placeDoubts.map((d) => d.name)).not.toContain("o1-phone.jpg");
     await f.downloadProjectZip();
     expect(f.placeDoubts).toEqual([]);
+  });
+});
+
+describe("a photo that Archie turned upright", () => {
+  // As an import stored it before it kept the credits: only the original has them.
+  beforeEach(async () => {
+    await saveAssetFile("a", "o2-turned.png", new Blob([DRAWN.jpg]));
+    await saveOriginalFile("a", "o2-phone.jpg", new Blob([fixture("owner.jpg")]));
+    h.webp = DRAWN.webp;
+  });
+  const LINES = ["KEEP creator", "KEEP rights", "KEEP credit", "https://KEEP.example/licence", "KEEP caption", "2024:05:06 07:08:09"];
+
+  it.each(shared.flatMap(([name, , send]) => (["archival", "web"] as const).map((tier) => [name, tier, send] as const)))("%s at quality %s says who made it, and nothing private", async (_name, tier, send) => {
+    const f = flows();
+    f.setTier(tier);
+    await send(f);
+    const files = Object.entries(await media()).filter(([path]) => /^assets\/o2-turned/.test(path));
+    expect(files).toHaveLength(1);
+    const [, photo] = files[0]!;
+    expect(LINES.filter((line) => count(photo, line) === 0)).toEqual([]);
+    expect(count(photo, "SECRET")).toBe(0);
+    expect([1, null]).toContain(readExifOrientation(Uint8Array.from(photo).buffer));
+    expect(f.placeDoubts).toEqual([]);
+  });
+
+  it("goes out without its credits when the original is gone", async () => {
+    const meta = structuredClone(META);
+    meta.exhibits[0]!.objects[1]!.provenance!.originalName = "gone.jpg";
+    const f = createPublishFlows(publishDeps(() => workingToLibrary(meta)));
+    await f.localPublishFolder();
+    expect(DRAWN.jpg.equals((await media())["assets/o2-turned.png"]!)).toBe(true);
+  });
+
+  it("stays as it is in the author's own save", async () => {
+    await flows().downloadProjectZip();
+    const files = await media();
+    expect(DRAWN.jpg.equals(files["assets/o2-turned.png"]!)).toBe(true);
+    expect(fixture("owner.jpg").equals(files["assets-original/o2-phone.jpg"]!)).toBe(true);
   });
 });
