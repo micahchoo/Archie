@@ -82,7 +82,7 @@
   // through the wire so it lands in the projection-overlay history, plus the ⌘Z/⇧⌘Z window binding
   // (registry rows in shortcuts.ts) and the tool-strip affordance (UndoControls).
   import { createUndoWire, installUndoKeyboard } from "./undo-wire.js";
-  import { bindingLocationLabel } from "./library-home.js";
+  import { bindingLocationLabel, type LibraryPlace } from "./library-home.js";
   import UndoControls from "./UndoControls.svelte";
   import Filmstrip from "./Filmstrip.svelte";
   import { hasRealWorkIn } from "./safety-state.svelte.js";
@@ -252,6 +252,7 @@
   let ovScrollInitial = $state(0); // the offset handed DOWN to restore on enter (set only by restoreOverviewScroll)
   let ovScrollSlug = ""; // the exhibit the CURRENT overview grid belongs to — the map key for its scroll writes
   let gallerySearch = $state("");
+  let libraryPlace = $state.raw<LibraryPlace>(); // where the library page was left, and by which exhibit
   // The overview's search and sort last from the overview to an item and back, no longer: a filter that the
   // author has forgotten makes media look lost. Opening an exhibit and adding media both show all of it.
   let overviewSearch = $state("");
@@ -598,6 +599,7 @@
   // mode + density are persisted view preferences read live by the child; scroll is the transient here.)
   function enterOverview(slug: string) {
     restoreOverviewScroll(slug);
+    if (vs.view === "library") libraryPlace = { top: window.scrollY, slug };
     vs.view = "overview";
   }
   async function backToLibrary() {
@@ -605,6 +607,7 @@
     await save();
     assets.revokeAll(); // free the previous exhibit's blob: URLs (thumbs + master slot)
     editingObjectId = null; // drop any overview pencil edit-cursor as we leave the overview
+    if (libraryPlace?.slug !== vs.currentSlug) libraryPlace = { top: libraryPlace?.top ?? 0, slug: vs.currentSlug }; // opened by its address
     vs.view = "library";
   }
   // Overview ↔ object (invention #1): descend from a plate into close annotation, then climb back. Going
@@ -622,6 +625,7 @@
   // The card path already re-opens same-slug via openExhibit — pay the same (cheap) cost.
   async function openObjectInExhibit(slug: string, objId: string) {
     await openExhibit(slug);
+    if (libraryPlace) libraryPlace = { ...libraryPlace, objectId: objId };
     openObject(objId);
   }
   async function backToOverview() { editingObjectId = null; await save(); enterOverview(vs.currentSlug); }
@@ -1299,7 +1303,7 @@
   // markDirty + scheduleSave ride the SAME edge, so a future session mutation can no longer
   // forget persistence the way a forgotten bump() call silently did.
   let epochTick = $state(0);
-  $effect(() => onEpochChange(() => { epochTick += 1; sess.markDirty(); scheduleSave(); }));
+  $effect(() => onEpochChange(() => { epochTick += 1; sess.markDirty(); scheduleSave(); if (sess.openSlug && !isTemplate(sess.openSlug)) lib.notesChanged(sess.openSlug); }));
   // Force a re-read WITHOUT a log write — no atom moves, so the tick bridge alone won't fire.
   // Used by the refused-drag/delete gates below (the marker must snap back to the log's truth)
   // and by consumers whose onchange contract predates the epoch edge (MergeReview, ingest-flows).
@@ -2013,6 +2017,7 @@
       structure.reset();
       libraryActs.clear();
       forgetFailedSaves();
+      libraryPlace = undefined;
       vs.currentSlug = lib.meta.exhibits[0]!.slug;
       vs.view = "library";
       pendingNotes = [];
@@ -2304,6 +2309,7 @@
     identity={identity ?? ""}
     onidentity={setIdentity}
     bind:gallerySearch
+    cameFrom={libraryPlace}
   />
 {:else if vs.view === "overview" && vs.currentExhibit}
   <div class="overview-stage">

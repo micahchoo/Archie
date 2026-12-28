@@ -44,9 +44,16 @@ export function partitionExhibits<T extends { slug: string }>(
   return { own, examples };
 }
 
+/** A place on the library page: how far down, and the exhibit (or its media item on the wall) that was opened there. */
+export interface LibraryPlace { top: number; slug: string; objectId?: string }
+
 /** The exhibits in the order the person chose to SEE. A view: the stored library order, which is also the
  *  published order, never changes. Exhibits that compare equal keep library order. */
-export function sortExhibits<T extends { title: string; objects: ReadonlyArray<unknown> }>(exhibits: ReadonlyArray<T>, sort: LibrarySort): ReadonlyArray<T> {
+export function sortExhibits<T extends { title: string; changedAt?: string; objects: ReadonlyArray<unknown> }>(exhibits: ReadonlyArray<T>, sort: LibrarySort): ReadonlyArray<T> {
+  if (sort === "recent") {
+    const at = (e: T) => Date.parse(e.changedAt ?? "") || 0; // no date, or one that cannot be read, is the oldest
+    return [...exhibits].sort((a, b) => at(b) - at(a));
+  }
   if (sort === "name") return [...exhibits].sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }));
   if (sort === "items") return [...exhibits].sort((a, b) => b.objects.length - a.objects.length);
   return exhibits;

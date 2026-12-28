@@ -161,6 +161,8 @@ describe.each([
       image: `new ${slug}`, thumbnail: `new ${slug}`, original: `new ${slug}`,
     })));
     expect(await inStore()).toEqual(["id-scheme.json", expect.stringMatching(/^lib-/)]);
+    // The copy does not say when an exhibit changed. Its newest note does.
+    for (const e of (await loadLibraryMeta())!.exhibits) expect(e.changedAt, e.slug).toMatch(/^\d{4}-\d\d-\d\dT/);
   });
 
   it("the page dies at any change of the store: the next start shows one library, whole", async () => {
