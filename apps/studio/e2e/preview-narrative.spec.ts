@@ -3,21 +3,21 @@ import { openLocalArticle } from "./local-article.js";
 
 test.setTimeout(60_000); // the first preview pays for the viewer's lazy import and a full site projection
 
-test("the first-section cue previews this exhibit's narrative, with edits made a moment ago", async ({ page }) => {
+test("Preview opens at this exhibit's narrative, with edits made a moment ago", async ({ page }) => {
   await openLocalArticle(page);
   await page.getByText("Narrative", { exact: true }).click();
   await page.getByRole("button", { name: "Add a section" }).click();
   await page.getByRole("textbox", { name: "Section title" }).fill("Where the ink begins");
   await page.getByRole("textbox", { name: "Section prose" }).fill("The first stroke is the darkest.");
 
-  const open = page.getByRole("button", { name: "Preview how it opens" });
+  const open = page.getByRole("button", { name: "Preview", exact: true });
   await open.click();
-  const dialog = page.getByRole("dialog", { name: "Preview how it opens" });
+  const dialog = page.getByRole("dialog", { name: "Preview" });
   await expect(dialog).toBeVisible();
   await expect(page.locator(".canvas-scrim")).toHaveCount(1);
 
   const reader = dialog.locator("archie-viewer");
-  // Lands on THIS exhibit, on its narrative, as the cue above the button promises (ADR-0016).
+  // Lands on THIS exhibit, on its narrative, because it has sections (ADR-0016).
   await expect(reader.getByText("Where the ink begins").first()).toBeVisible({ timeout: 40_000 });
   await expect(reader.getByText("The first stroke is the darkest.").first()).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/preview-first.png` });
@@ -51,7 +51,7 @@ test("the preview opens with Prev and Next in view, below a credit line", async 
     await page.getByRole("button", { name: "Add a section" }).click();
     await page.getByRole("textbox", { name: "Section title" }).last().fill(title);
   }
-  await page.getByRole("button", { name: "Preview how it opens" }).click();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
 
   const reader = page.locator("archie-viewer");
   const next = reader.getByRole("button", { name: /next/i });

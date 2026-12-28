@@ -37,7 +37,7 @@ The save indicator shows whether work is saved, in progress, or needs attention.
 desktop app. A linked file needs an explicit **Save** after further edits.
 
 A save holds your photos exactly as you added them, so it is also your backup. To send a copy to
-someone else, use **Publish** → **Export a copy** → **A working copy**. That `.archie.zip` leaves out
+someone else, use **Export…** → **A working copy**. That `.archie.zip` leaves out
 the places where your photos were taken. Neither one includes media from remote sources. If you clear site data, browser storage can disappear.
 
 → Next: [Inside an exhibit](02-inside-an-exhibit.md)
