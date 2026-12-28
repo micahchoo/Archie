@@ -64,12 +64,8 @@ test("the preview opens with Prev and Next in view, below a credit line", async 
 
 /** Write a story of two sections, each with its own text, in the exhibit that is open. */
 async function writeStory(page: Page): Promise<void> {
-  await page.getByText("Narrative", { exact: true }).click();
-  for (const [title, prose] of STORY) {
-    await page.getByRole("button", { name: "Add a section" }).click();
-    await page.getByRole("textbox", { name: "Section title" }).last().fill(title);
-    await page.getByRole("textbox", { name: "Section prose" }).last().fill(prose);
-  }
+  await toNarrative(page);
+  for (const [title, prose] of STORY) await writeSection(page, title, prose);
 }
 const STORY = [
   ["Where the ink begins", "The first stroke is the darkest."],
@@ -81,6 +77,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     await openLocalArticle(page);
     await writeStory(page);
     await page.setViewportSize(size);
+    if (size.width === 390) await page.getByRole("button", { name: "More", exact: true }).click(); // one row on a phone
     await page.getByRole("button", { name: "Preview", exact: true }).click();
 
     const reader = page.locator("archie-viewer");

@@ -1057,7 +1057,11 @@
   async function keepCopy() {
     const ex = lib.meta.exhibits.find((e) => e.slug === vs.currentSlug);
     if (!ex || !isTemplate(vs.currentSlug)) return;
-    keeping = true;
+    // The copy is taken now and stored after it. What is typed in between would be in the example only, so the page
+    // takes nothing until the copy is open.
+    typed.commit();
+    (document.activeElement as HTMLElement | null)?.blur();
+    keeping = document.body.inert = true;
     try {
       const copy = copyOfExample(ex, undoWire.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
       await lib.addExhibit(copy.exhibit);
@@ -1068,12 +1072,13 @@
         if (inNarrative) openNarrative();
       } finally { resumeSync(); syncUrl(); }
       undoWire.startWith(copy.notes);
+      document.body.inert = false;
       await save();
     } catch (e) {
       if (!(e instanceof NotStoredError)) throw e;
       window.alert(e.message);
     } finally {
-      keeping = false;
+      keeping = document.body.inert = false;
     }
   }
   // Create an exhibit in the library and return its slug — WITHOUT navigating into it. The shared core of

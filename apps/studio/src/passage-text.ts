@@ -21,16 +21,32 @@ export function passageNodes(markdown: string): Node[] {
   return nodes;
 }
 
-/** What the author sees, as markdown again. Without the line breaks at the end: a browser keeps one there to
- *  give the caret a line, and they mean nothing in markdown. */
-export function passageMarkdown(root: Node): string {
-  const read = (node: Node): string => {
-    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
-    if (node.nodeName === "BR") return "\n";
-    const inside = [...node.childNodes].map(read).join("");
+/** What stands in the element, as markdown. A line is what a visitor sees as one, whichever elements a browser made
+ *  for it: a block starts on a new line, and a break at the end of a line is that line's own end. */
+export function markdownIn(root: Node): string {
+  let text = "", line = 0; // where the content of the open block starts
+  let due = false; // a block has ended, and something can still follow
+  const add = (more: string) => { if (more) { text += due ? `\n${more}` : more; due = false; } };
+  const edge = () => { if (text.length > line && !text.endsWith("\n")) due = true; line = text.length; };
+  function read(node: Node) {
     const ref = (node as HTMLElement).dataset?.ref;
-    if (ref) return inside.trim() ? `[${inside.replace(/[[\]\n]/g, " ")}](${ref})` : "";
-    return (node.nodeName === "DIV" || node.nodeName === "P") && node.previousSibling ? `\n${inside}` : inside;
-  };
-  return [...root.childNodes].map(read).join("").trimEnd();
+    if (node.nodeType === Node.TEXT_NODE) add(node.nodeValue ?? "");
+    else if (node.nodeName === "BR") add("\n");
+    else if (ref) { const name = markdownIn(node).replace(/[[\]\n]/g, " "); if (name.trim()) add(`[${name}](${ref})`); }
+    else {
+      const block = node.nodeName === "DIV" || node.nodeName === "P";
+      if (block) edge();
+      node.childNodes.forEach(read);
+      if (block) edge();
+    }
+  }
+  root.childNodes.forEach(read);
+  return text;
 }
+
+/** The passage to store. Without the line breaks at the end: a browser keeps one there to give the caret a line, and
+ *  they mean nothing in markdown. */
+export const passageMarkdown = (root: Node): string => markdownIn(root).trimEnd();
+
+/** A passage as plain words, for a field that has no links. */
+export const namesOnly = (markdown: string): string => markdown.replace(LINK, (all, image, name) => (image ? all : name));

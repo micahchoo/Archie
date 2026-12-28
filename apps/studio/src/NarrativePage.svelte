@@ -19,6 +19,7 @@
   import SectionStage, { type StageMedia } from "./SectionStage.svelte";
   import ItemChooser from "./ItemChooser.svelte";
   import Menu from "./Menu.svelte";
+  import { namesOnly } from "./passage-text.js";
   import { sectionUse } from "./section-use.js";
   import { createSectionEdits, newSectionId, type SectionEditsDeps } from "./section-edits.js";
   import { liftRow, moveRow, moveAnnouncement } from "./overview-move-mode.js";
@@ -93,6 +94,7 @@
 
   let column = $state<HTMLElement>();
   const articleOf = (id: string) => column?.querySelector<HTMLElement>(`[data-section-id="${CSS.escape(id)}"]`);
+  const sectionOf = (el: Element | null) => el?.closest<HTMLElement>("[data-section-id]")?.dataset.sectionId;
   let byHand = false; // the scroll that is going on was made by the author, and not by the page or by typing
   async function goTo(id: string, focus: "section" | "title" | null = "section") {
     byHand = false;
@@ -165,6 +167,13 @@
     edits.remove(id);
     workOn((sections[place] ?? sections[place - 1])?.id ?? null); // the text that is now where the author looks
   }
+  /** A passage goes to the clipboard as markdown, and a title has no links. */
+  function pasteInTitle(e: ClipboardEvent) {
+    const text = e.clipboardData?.getData("text/plain") ?? "", words = namesOnly(text);
+    if (words === text) return;
+    e.preventDefault();
+    document.execCommand("insertText", false, words);
+  }
   let announce = $state("");
   /** One place up or down, for a pointer that cannot drag (WCAG 2.5.7). */
   async function step(id: string, way: -1 | 1) {
@@ -205,7 +214,7 @@
   const passages: Record<string, PassageField | undefined> = $state({});
   function onKey(e: KeyboardEvent) {
     if (e.isComposing || e.defaultPrevented || modality.hasScrim || modality.hasFloater) return;
-    if (matches(e, "⌘K") && current && canWrite && !stageOver) { e.preventDefault(); passages[current.id]?.cite(); }
+    if (matches(e, "⌘K") && current && canWrite && !stageOver) { e.preventDefault(); passages[sectionOf(document.activeElement) ?? current.id]?.cite(); } // the cursor stays where it is while the page scrolls
     if (!matches(e, "Esc")) return;
     // One step back, and never off the page: the author is in the middle of a sentence.
     if (stage?.stopSetting()) e.preventDefault();
@@ -254,8 +263,8 @@
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <main class="text" bind:this={column} inert={stageOver} onkeydown={onColumnKey}
       onwheel={() => (byHand = true)} ontouchmove={() => (byHand = true)} onpointerdown={(e) => { if (e.target === column) byHand = true; }}
-      onfocusin={(e) => { const id = (e.target as HTMLElement).closest<HTMLElement>("[data-section-id]")?.dataset.sectionId; if (id) { byHand = false; workOn(id); } }}
-      oninput={(e) => { const id = (e.target as HTMLElement).closest<HTMLElement>("[data-section-id]")?.dataset.sectionId; if (id) { byHand = false; workOn(id); } }}>
+      onfocusin={(e) => { const id = sectionOf(e.target as HTMLElement); if (id) { byHand = false; workOn(id); } }}
+      oninput={(e) => { const id = sectionOf(e.target as HTMLElement); if (id) { byHand = false; workOn(id); } }}>
       {#if sections.length > 1 && listFolds.current}
         <details class="contents">
           <summary>{sections.length} sections</summary>
@@ -290,7 +299,7 @@
           <!-- As tall as its text: a hidden copy (data-text) shares its grid cell. field-sizing: content would do it
                alone, but Firefox and the desktop webview do not have it. -->
           <div class="title" data-text={s.title}>
-            <textarea rows="1" data-field value={s.title} placeholder="Section title" aria-label={`Title of section ${i + 1}`} disabled={locked}
+            <textarea rows="1" data-field value={s.title} onpaste={pasteInTitle} placeholder="Section title" aria-label={`Title of section ${i + 1}`} disabled={locked}
               oninput={(e) => { e.currentTarget.parentElement!.dataset.text = e.currentTarget.value; }}
               onchange={(e) => write(s.id, { title: e.currentTarget.value.replace(/\s*\n\s*/g, " ") })}
               onkeydown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); articleOf(s.id)?.querySelector<HTMLElement>(".passage")?.focus(); } }}></textarea>

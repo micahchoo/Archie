@@ -1,15 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { drawBox } from './draw-box.js';
 import { openFromComputer } from './from-computer.js';
 import { openLocalArticle } from './local-article.js';
 import { addSection, passageOf, sectionAct, sections, stage, titleOf, titles, toNarrative, writeSection } from './narrative-page.js';
 import { CORE_URL } from './persisted-targets.js';
-import { expectStored } from './stored-text.js';
+import { expectStored, readStored } from './stored-text.js';
 import { trackErrors } from './track-errors.js';
 import { makeWav } from './wav.js';
 
+const pasteInto = (field: Locator, type: string, data: string) => field.evaluate((el, [type, data]) => {
+  const clipboardData = new DataTransfer();
+  clipboardData.setData(type!, data!);
+  el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+}, [type, data]);
 const onItems = (page: Page) => expect(page.getByRole('combobox', { name: 'View media items as' })).toBeVisible();
 /** The narrative page of an exhibit of five items, with these sections. */
 async function openNarrative(page: Page, names: string[] = []) {
@@ -95,6 +100,20 @@ test('the notes of an item are off beside the text, and the view of a section is
   await expect(stage(page)).toContainText('Part of the image, in the frame');
   await expect.poll(async () => { const b = await frame.boundingBox(); return b && b.width / b.height; }).toBeCloseTo((media.width * 0.2) / (media.height * 0.1), 0);
   await expect(frame).toBeInViewport({ ratio: 1 });
+});
+
+test('the frame of a view waits for the picture, and does not lie over what the canvas says', async ({ page }) => {
+  let answer = false;
+  await page.route(/\.(jpe?g|png|webp)(\?|$)/, (route) => (answer ? route.continue() : route.abort()));
+  await page.goto('/studio/#/voynich-reading/s/s2');
+  await expect(stage(page)).toContainText('Part of the image, in the frame');
+  const again = stage(page).getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  await expect(stage(page).locator('.view-frame')).toHaveCount(0);
+  answer = true;
+  await again.click();
+  await expect(stage(page).locator('.view-frame')).toBeVisible();
+  await expect(again).toHaveCount(0);
 });
 
 test('looking at the empty narrative stores nothing, and a visitor still gets the media first', async ({ page }) => {
@@ -286,11 +305,7 @@ test('text keeps its paragraphs, and a link shows as its name', async ({ page })
 test('the name of a link is typed over, and what does not fit in a name goes beside it', async ({ page }) => {
   await openNarrative(page, ['One']);
   const field = passageOf(page, 1), text = '[old](https://a.test/x) end';
-  const paste = (type: string, data: string) => field.evaluate((el, [type, data]) => {
-    const clipboardData = new DataTransfer();
-    clipboardData.setData(type!, data!);
-    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
-  }, [type, data]);
+  const paste = (type: string, data: string) => pasteInto(field, type, data);
   /** The passage again as `text`, with this part of the link's name selected. */
   const again = async (from: number, to: number) => {
     await field.click();
@@ -330,6 +345,112 @@ test('the name of a link is typed over, and what does not fit in a name goes bes
   await page.keyboard.press('ArrowRight');
   await page.keyboard.type('.');
   await gives('[old](https://a.test/x). end');
+});
+
+/** The texts of the sections as they are stored. */
+const stored = (page: Page): Promise<string[] | undefined> => readStored(() => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
+  .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.map((s: any) => s.prose ?? '')));
+
+test.describe('cut, copy and paste', () => {
+  const text = 'See [the bath](https://e.org/bath) here.';
+  /** What a copy of the selection puts on the clipboard. Read from the event: not every browser lets a page read the clipboard. */
+  const copied = async (page: Page) => {
+    const text = page.evaluate(() => new Promise<string>((done) => document.addEventListener('copy', (e) => done(e.clipboardData!.getData('text/plain')), { once: true })));
+    await press(page, 'c');
+    return text;
+  };
+  const press = async (page: Page, ...keys: string[]) => { for (const key of keys) await page.keyboard.press(`ControlOrMeta+${key}`); };
+  /** Select from a place in one text of the first passage to a place in another: 0 = "See ", 1 = the name, 2 = " here.". */
+  const select = (page: Page, from: [number, number], to: [number, number]) => passageOf(page, 1).evaluate((el, [from, to]) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), texts: Node[] = [];
+    while (walker.nextNode()) if (walker.currentNode.nodeValue) texts.push(walker.currentNode);
+    (el as HTMLElement).focus();
+    getSelection()!.setBaseAndExtent(texts[from![0]!]!, from![1]!, texts[to![0]!]!, to![1]!);
+  }, [from, to]);
+  /** Section 1 holds `text`, and the cursor is in it. */
+  async function start(page: Page) {
+    await openNarrative(page, ['One', 'Two']);
+    await passageOf(page, 1).click();
+    await pasteInto(passageOf(page, 1), 'text/plain', text);
+    await titleOf(page, 1).focus();
+    await expect.poll(() => stored(page)).toEqual([text, '']);
+    await passageOf(page, 1).click();
+  }
+  const gives = async (page: Page, first: string, second = '') => {
+    await titleOf(page, 1).focus(); // text is stored when the author leaves it
+    await expect.poll(() => stored(page)).toEqual([first, second]);
+  };
+
+  test('a cut passage comes back with its links, by paste and by Undo', async ({ page }) => {
+    await start(page);
+    for (const back of ['v', 'z']) {
+      await press(page, 'a', 'x');
+      await gives(page, '');
+      await passageOf(page, 1).click();
+      await press(page, back);
+      await gives(page, text);
+      await passageOf(page, 1).click();
+    }
+  });
+
+  test('a copied passage keeps its links in another section, and a title takes only their names', async ({ page }) => {
+    await start(page);
+    await press(page, 'a', 'c');
+    await passageOf(page, 2).click();
+    await press(page, 'v');
+    await gives(page, text, text);
+    await titleOf(page, 2).click();
+    await press(page, 'a', 'v');
+    await titleOf(page, 1).focus();
+    await expect.poll(() => titles(page)).toEqual(['One', 'See the bath here.']);
+  });
+
+  test('a selection that starts or ends in the name of a link keeps the link', async ({ page }) => {
+    await start(page);
+    await select(page, [1, 4], [2, 5]); // "bath here"
+    expect(await copied(page)).toBe('[bath](https://e.org/bath) here');
+    await select(page, [0, 0], [1, 3]); // "See the"
+    expect(await copied(page)).toBe('See [the](https://e.org/bath)');
+    await passageOf(page, 2).click();
+    await press(page, 'v');
+    await gives(page, text, 'See [the](https://e.org/bath)');
+    await select(page, [1, 0], [1, 8]); // the whole name is the link
+    expect(await copied(page)).toBe('[the bath](https://e.org/bath)');
+    await select(page, [1, 4], [1, 8]); // a part of the name is a word
+    expect(await copied(page)).toBe('bath');
+    await select(page, [1, 4], [2, 5]);
+    await press(page, 'x');
+    await gives(page, 'See [the ](https://e.org/bath).', 'See [the](https://e.org/bath)');
+  });
+});
+
+test('⌘K cites in the section that has the cursor, also when the author has scrolled to another', async ({ page }) => {
+  await openNarrative(page, []);
+  const long = Array.from({ length: 25 }, (_, i) => `Line ${i + 1}.`).join(' It goes on for a while, so that the page scrolls. ');
+  for (const name of ['One', 'Two', 'Three']) { await writeSection(page, name); await passageOf(page, await sections(page).count()).fill(long); }
+  await passageOf(page, 1).click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.type('Start ');
+  await page.mouse.wheel(0, 20_000);
+  await expect(list(page).locator('[aria-current]')).toContainText('Three');
+  await expect(passageOf(page, 1)).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
+  await palette.getByRole('textbox').fill('herbal');
+  await page.keyboard.press('Enter');
+  await expect(passageOf(page, 1).locator('a')).toHaveText('herbal');
+  await expect(passageOf(page, 1)).toBeFocused();
+  await expect(list(page).locator('[aria-current]')).toContainText('One');
+  await titleOf(page, 1).focus();
+  await expect.poll(async () => (await stored(page))?.map((prose) => prose.replace(/Line 1\.[^]*/, 'Line 1.'))).toEqual([expect.stringMatching(/^Start \[herbal\]/), 'Line 1.', 'Line 1.']);
+});
+
+test('text that comes in as one piece keeps its paragraphs', async ({ page }) => {
+  await openNarrative(page, ['One']);
+  await passageOf(page, 1).click();
+  await page.keyboard.insertText('one\n\ntwo\nthree'); // dictation and phone keyboards
+  await page.keyboard.press('Tab');
+  await expect.poll(() => stored(page)).toEqual(['one\n\ntwo\nthree']);
 });
 
 test('a key that an input method uses does not leave the field', async ({ page }) => {

@@ -203,6 +203,7 @@ test("text typed in an exhibit does not land in its copy when Back leaves for th
   await page.goto("/studio/#/voynich-reading/narrative");
   await page.getByRole("button", { name: "Keep a copy" }).click();
   await expect(page).toHaveURL(/#\/voynich-reading-copy\/narrative$/);
+  await passageOf(page, 2).click(); // waits until the copy takes text
   await passageOf(page, 2).fill("Written in the copy.");
   await page.keyboard.press("Tab");
   const copy = async () => (await storedSections(page, "voynich-reading-copy")).map((s) => s.prose);
@@ -216,4 +217,26 @@ test("text typed in an exhibit does not land in its copy when Back leaves for th
   await page.keyboard.press("Tab");
   await expect.poll(async () => (await copy())[0]).toBe("The first one.");
   expect((await copy())[1]).toBe("Written in the copy.");
+});
+
+test("what is on the screen when Keep a copy is done is in the copy, also what was typed while it was stored", async ({ page }) => {
+  await page.goto("/studio/#/voynich-reading/narrative");
+  await typeInto(passageOf(page, 2), " Tried.");
+  await page.evaluate(() => { // a slow disk
+    const open = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (...args) { await new Promise((done) => setTimeout(done, 400)); return open.apply(this, args); };
+  });
+  const keep = page.getByRole("button", { name: "Keep a copy" });
+  await keep.click();
+  const at = (await passageOf(page, 2).boundingBox())!;
+  await page.mouse.click(at.x + 60, at.y + 10);
+  await page.keyboard.type("More");
+  expect(page.url()).toMatch(/voynich-reading\/s\//); // still storing
+  const seen = await passageOf(page, 2).innerText();
+  await expect(page).toHaveURL(/#\/voynich-reading-copy\//);
+  await expect.poll(async () => (await storedSections(page, "voynich-reading-copy"))[1]?.prose).toBe(seen);
+  expect(seen).toContain(" Tried.");
+  await typeInto(passageOf(page, 2), " Mine."); // and the page takes text again
+  await page.keyboard.press("Tab");
+  await expect.poll(async () => (await storedSections(page, "voynich-reading-copy"))[1]?.prose).toBe(`${seen} Mine.`);
 });

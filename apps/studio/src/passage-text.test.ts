@@ -17,6 +17,16 @@ describe("a passage, written in place", () => {
     el.innerHTML = "One<br>Two<div>Three</div><br><br>";
     expect(passageMarkdown(el)).toBe("One\nTwo\nThree");
   });
+  it("counts a line as a visitor sees it, whichever elements the browser made for it", () => {
+    const el = document.createElement("div");
+    for (const [html, text] of [
+      ["one<div><br></div><div>two</div>", "one\n\ntwo"],
+      ["<div>one</div>two", "one\ntwo"],
+      ["one<br><div>two</div>", "one\ntwo"],
+      ["<div>one<br><br></div><div>two</div>", "one\n\ntwo"],
+      ["<div><div>one</div></div><div>two</div>", "one\ntwo"],
+    ]) { el.innerHTML = html!; expect(passageMarkdown(el), html).toBe(text); }
+  });
   it("drops a link whose name was deleted", () => {
     const el = through("See [x](archie:a) here");
     el.querySelector("a")!.textContent = "";

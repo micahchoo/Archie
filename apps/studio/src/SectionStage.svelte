@@ -105,6 +105,7 @@
   const annotations = $derived((void drawn, [...notes, ...viewMark]));
   const HIDDEN: MarkerStyle = { fillOpacity: 0, strokeOpacity: 0, strokeWidth: 0 };
   const styleOf = $derived((id: string) => (id === VIEW ? HIDDEN : media.styleOf(id)));
+  let picture = $state(false);
   let mediaBox = $state<HTMLElement>();
   let frame = $state<{ left: number; top: number; width: number; height: number } | null>(null);
   function onRects(rects: Record<string, { left: number; top: number; right: number; bottom: number } | null>) {
@@ -163,12 +164,12 @@
     {:else}
       {#key media.canvasId}
         {#if CanvasLazy.current}
-          <CanvasLazy.current bind:this={canvas} source={media.source} canvasId={media.canvasId} {annotations} {focus} {styleOf} rectIds={[VIEW]} onmarkerrects={onRects}
+          <CanvasLazy.current bind:this={canvas} source={media.source} canvasId={media.canvasId} {annotations} {focus} {styleOf} rectIds={[VIEW]} onmarkerrects={onRects} onpicture={(here) => (picture = here)}
             {...item.tileSource ? { tileSource: item.tileSource } : {}} {...media.nativeFetch ? { nativeFetch: media.nativeFetch } : {}}
             drawing={setting} oncreate={(a) => set((a.target as { selector?: { value?: string } }).selector?.value)} />
         {:else}{@render loading(CanvasLazy)}{/if}
       {/key}
-      {#if frame && !setting}<div class="view-frame" aria-hidden="true"><div style={`left:${frame.left}px;top:${frame.top}px;width:${frame.width}px;height:${frame.height}px`}></div></div>{/if}
+      {#if frame && picture && !setting}<div class="view-frame" aria-hidden="true"><div style={`left:${frame.left}px;top:${frame.top}px;width:${frame.width}px;height:${frame.height}px`}></div></div>{/if}
       {#if item.tileSource?.kind === "xyz" && item.tileSource.attribution}<p class="attribution">{item.tileSource.attribution}</p>{/if}
     {/if}
   </div>

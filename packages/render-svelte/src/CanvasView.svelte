@@ -28,6 +28,7 @@
     frame,
     onzoom,
     onfail,
+    onpicture,
     dots,
   }: {
     /** Opens the media in the element and gives the surface that draws the notes. */
@@ -66,6 +67,9 @@
     onzoom?: (ratio: number) => void;
     /** The media could not be opened. The canvas says so itself; this is for a host that waits for it. */
     onfail?: () => void;
+    /** Whether there is a picture to see. A host that draws over the picture must not draw over what the canvas says
+     *  in its place. */
+    onpicture?: (here: boolean) => void;
     /** LOD reading aid (Archie-c1d9): a location dot per note. At the FAR band a small dot is drawn at
      *  each marker's on-screen centre (a region outline is near-invisible at fit-width); the dots hide in
      *  mid/near where the real marks carry the signal. The SAME set is plotted inside the OSD navigator
@@ -124,6 +128,7 @@
   let status = $state<"loading" | "ready" | "error">("loading");
   // An open viewer is blank until the first part of the picture is here.
   let picture = $state<"waiting" | "here" | "failed">("waiting");
+  $effect(() => onpicture?.(picture === "here"));
   const what = $derived(tileSource ? "map" : "image");
   const failure = $derived(`This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`);
 

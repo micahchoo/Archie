@@ -289,7 +289,9 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
   for (const size of [{ width: 390, height: 844 }, { width: 720, height: 450 }]) {
     await page.setViewportSize(size);
     await fits();
-    expect((await page.getByRole('button', { name: /Exhibits/ }).boundingBox())!.y + await page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(0); // nothing is cut at the top
+    // Nothing is cut at the top. Measured on the name and not on the back button: on a phone that is an area of
+    // 44 px for a finger, which goes nearer to the edge than its arrow.
+    expect((await page.getByRole('heading', { level: 1, name: LONG }).boundingBox())!.y + await page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(8);
     // The bars above the media do not squeeze them out: a whole row of media still shows.
     expect((await page.getByRole('group', { name: 'Media items — reading order' }).boundingBox())!.height).toBeGreaterThan(200);
     await page.getByRole('combobox', { name: 'View media items as' }).selectOption('list');

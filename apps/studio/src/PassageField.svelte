@@ -6,7 +6,7 @@
  * @constraint looks like the text it is, not like a field; stores markdown, on `change`, like every other field (typed-text.ts)
  */
   import { onMount } from "svelte";
-  import { passageMarkdown, passageNodes } from "./passage-text.js";
+  import { markdownIn, passageMarkdown, passageNodes } from "./passage-text.js";
 
   let { value, label, placeholder, disabled = false, onchange, onrequestcite }: {
     value: string;
@@ -108,6 +108,18 @@
     for (let i = 0; i < breaks; i++) document.execCommand("insertLineBreak");
     ours = false;
   }
+  /** The clipboard gets markdown, as every field of Archie takes it. The browser's own plain text has no links. */
+  function onCopy(e: ClipboardEvent) {
+    const selection = getSelection()!;
+    if (selection.isCollapsed || !el.contains(selection.anchorNode) || !el.contains(selection.focusNode)) return;
+    const range = selection.getRangeAt(0).cloneRange(), link = linkAt(range.commonAncestorContainer);
+    if (link && range.toString() === link.textContent) range.selectNode(link); // a whole name is the link, a part of it is words
+    const holder = document.createElement("div");
+    holder.append(range.cloneContents()); // a link that is cut through is a link in it too
+    e.preventDefault();
+    e.clipboardData?.setData("text/plain", markdownIn(holder));
+    if (e.type === "cut" && !disabled) document.execCommand("delete");
+  }
   function onPaste(e: ClipboardEvent) {
     e.preventDefault();
     const text = e.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n");
@@ -135,7 +147,7 @@
 <div bind:this={el} class="passage" class:empty data-placeholder={placeholder} data-field
   contenteditable={!disabled} role="textbox" tabindex={disabled ? -1 : 0} aria-multiline="true" aria-label={label} aria-placeholder={placeholder}
   aria-readonly={disabled || undefined} spellcheck="true"
-  oninput={() => (empty = passageMarkdown(el) === "")} onbeforeinput={onBeforeInput} onpaste={onPaste} ondrop={(e) => e.preventDefault()}
+  oninput={() => (empty = passageMarkdown(el) === "")} onbeforeinput={onBeforeInput} oncopy={onCopy} oncut={onCopy} onpaste={onPaste} ondrop={(e) => e.preventDefault()}
   onclick={(e) => { if ((e.target as HTMLElement).closest("a")) e.preventDefault(); }}
   onblur={onBlur} onchange={store}></div>
 
