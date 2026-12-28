@@ -5,7 +5,7 @@
   // opened `.archie.zip`). Mode is detected at boot: try to load a library; on "no baked tree" (404)
   // show the empty hall; a `?src=` (ADR-0009) opens a hosted zip first.
   // It fills the element that it is mounted in, and takes nothing from the page around that but `host`.
-  import { onMount, setContext } from "svelte";
+  import { flushSync, onMount, setContext } from "svelte";
   import { on } from "svelte/events";
   import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
@@ -107,6 +107,9 @@
     if (!hash?.startsWith("#/") || link!.target || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (hash === host.read().hash) return;
+    // The same click can select what the link stands in, such as a section. Its address is written first, so
+    // that Back returns to the link.
+    flushSync();
     host.push({ hash, state: null });
     sync();
   }
