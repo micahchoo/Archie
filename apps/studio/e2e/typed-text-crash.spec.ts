@@ -19,10 +19,10 @@ const status = (page: Page) => page.locator(".safety-state");
 const editor = (page: Page) => page.locator(".note-editor-region");
 const notes = (page: Page) => page.getByRole("list", { name: "Notes on this object" });
 const lost = (page: Page) => page.getByText(/^Words you typed before Archie closed/);
-const file = (page: Page) => page.evaluate(async () => {
+const file = (page: Page) => readStored(() => page.evaluate(async () => {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
   return dir.getFileHandle("typing.json").then((f) => f.getFile()).then((f) => f.text(), () => null);
-});
+}));
 /** The revisions of all notes on the exhibit in view, oldest first. */
 const revisions = (page: Page): Promise<{ deleted?: boolean }[]> => readStored(() => page.evaluate(async ([slug, coreUrl]) => {
   const store = await import("/studio/src/store.ts" as string);
