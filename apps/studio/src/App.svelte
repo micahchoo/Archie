@@ -1222,9 +1222,12 @@
   // onzoom, itself MountSurface.getZoomRatio — the ratio zoomBand bands). Defaults to 1 (home/fit) so
   // the tool strip reads "1×" before the canvas has mounted, matching the eventual at-rest value.
   let zoomRatio = $state(1);
-  // When set, the NEXT drawn box/outline re-targets THIS note (Scope control's "Draw a region" / "Redraw
-  // bounds", ADR-0018) instead of creating a new note. Cleared after the draw. null = ordinary create.
-  let retargetingNoteId = $state<string | null>(null);
+  // The note that the next draw changes. A note that is deleted or undone meanwhile is not here, and the draw makes a new one.
+  const redrawn = $derived.by(() => { void epochTick; return vs.redrawing === null ? undefined : undoWire.notes().find((r) => r.logicalId === vs.redrawing); });
+  const redrawnName = $derived.by(() => {
+    const text = redrawn ? stripMarkdown(commentOf(redrawn)).trim() : "";
+    return text.length > 48 ? `${text.slice(0, 47).trimEnd()}…` : text || "Untitled note";
+  });
   // Coordinate-free CSV imports (Archie-79c0 sub-cycle B): notes whose TEXT arrived without a region,
   // staged exhibit-scoped (persisted via the pending-notes sidecar) until the author draws each box.
   // `placingPendingId` arms that draw — geometry comes from onCreate, exactly like narrative framing.
@@ -1530,11 +1533,10 @@
     }
     // Re-target the OPEN note (ADR-0018): the Scope control's "Draw a region" (whole→region) and "Redraw
     // bounds" (replace a region's geometry) arm a draw that EDITS the open note's target instead of making a
-    // new note. Only fires when explicitly armed (retargetingNoteId), so an ordinary draw still creates.
-    if (retargetingNoteId) {
+    // new note. Only fires when explicitly armed (vs.redraw), so an ordinary draw still creates.
+    if (redrawn) {
       const cgeo = isMapCurrent ? geoOf(a) ?? null : undefined;
-      undoWire.editNote(retargetingNoteId as LogicalId, { target: oneTarget(a.target), ...(cgeo !== undefined ? { geo: cgeo } : {}) });
-      retargetingNoteId = null;
+      undoWire.editNote(redrawn.logicalId, { target: oneTarget(a.target), ...(cgeo !== undefined ? { geo: cgeo } : {}) });
       vs.creating = null;
       return;
     }
@@ -1563,9 +1565,8 @@
       undoWire.editNote(vs.editing as LogicalId, { target: srcOf(model.sel!.target) ?? vs.canvasId, ...(isMapCurrent ? { geo: null } : {}) });
     } else {
       // "Draw a region" (whole→region) OR "Redraw bounds" (replace a region): arm a draw that re-targets
-      // THIS note. Default to a box; the toolbar can switch to Outline before drawing (retarget persists).
-      retargetingNoteId = vs.editing;
-      vs.creating = "rectangle";
+      // THIS note. Default to a box; the toolbar can switch to Outline before drawing (the redraw persists).
+      vs.redraw(vs.editing);
     }
   }
   // Geometry edit on canvas → re-derive geo-truth on a Map (null clears it if the new shape is unparseable).
@@ -2253,9 +2254,9 @@
         <span class="ss-msg">{isAvCurrent ? "Mark a moment on the recording to set where this section opens — the view, not a note." : "Draw a box to set what this section shows — the view, not a note."}</span>
         <button type="button" class="ss-cancel" onclick={cancelFraming}>Cancel <kbd>Esc</kbd></button>
       {:else if vs.creating}
-        <span class="ss-tag">Drawing a region</span>
-        <span class="ss-msg">Draw the {vs.creating === "rectangle" ? "box" : "outline"} on the {isMapCurrent ? "map" : "image"} — it becomes your note’s place{isMapCurrent ? ", anchored to its longitude/latitude" : ""}. Drag pans again once you’ve drawn.</span>
-        <span class="ss-into" title="This note files into the active reading (the pen in the readings panel).">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
+        <span class="ss-tag">{redrawn ? "Changing a note" : "New note"}</span>
+        <span class="ss-msg">Draw the {vs.creating === "rectangle" ? "box" : "outline"} on the {isMapCurrent ? "map" : "image"} — it becomes {redrawn ? `the new place of “${redrawnName}”` : "your new note’s place"}{isMapCurrent ? ", anchored to its longitude/latitude" : ""}. Drag pans again once you’ve drawn.</span>
+        {#if !redrawn}<span class="ss-into" title="This note files into the active reading (the pen in the readings panel).">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>{/if}
         <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
       {/if}
       {#if importStatus}
