@@ -321,6 +321,7 @@
       <div class="picker">
         <input
           class="picker-search"
+          data-scratch
           type="text"
           role="combobox"
           bind:this={searchEl}

@@ -148,3 +148,60 @@ it("a file that is damaged stops no start", async () => {
   opfs.put(FILE, "{ torn");
   expect(await start()).toEqual(EXHIBIT);
 });
+
+/** The mark that a closing page leaves: what each field held when it was left (typing-keep.ts). */
+const leave = (...drafts: Draft[]) => localStorage.setItem("archie.typed", JSON.stringify(drafts));
+
+it("the page closed after a correction that the file does not have: the corrected words count, and nothing is said of the others", async () => {
+  await store({ ...EXHIBIT, sections: [{ id: "s1", title: "Title", objectId: "o1", prose: "Text with it" } as never] });
+  const id = await note("Old with it"), id2 = await note("Else"), id3 = await note("Old");
+  const at = [`note ${id} comment`, "section s1 prose o1", `note ${id2} comment`, `note ${id3} comment`] as const;
+  keep(...(["Old", "Text", "Old", "Old"] as const).map((over, i) => draft(at[i]!, over, `${over} wiht`, { at: 5 })));
+  leave(...["Old", "Text", "Old", "Old"].map((over, i) => draft(at[i]!, "", `${over} with it`, { at: 6 })));
+  await start();
+  expect(lost()).toEqual(["Old with it"]); // the third: other words are there, so the person gets the last ones
+  expect(commentTextOf((await notes()).conflictHeads(id3)[0]!)).toBe("Old with it"); // the browser had refused to park it
+  expect((await notes()).entries).toHaveLength(4);
+  expect(localStorage.getItem("archie.typed")).toBeNull(); // dealt with
+});
+
+it("a mark that is older than the file, or whose age is not known, takes nothing from the words in the file", async () => {
+  await store(); // a killed browser can bring an old mark back, and a full one cannot replace it
+  for (const [mark, inFile] of [[{ at: 5 }, { at: 6 }], [{ at: 5 }, {}], [{}, { at: 6 }], [{}, {}]] as Partial<Draft>[][]) {
+    const id = await note("Old");
+    keep(draft(`note ${id} comment`, "Old", "Old and new", inFile));
+    leave(draft(`note ${id} comment`, "", "Old", mark));
+    await start();
+    expect([commentTextOf((await notes()).conflictHeads(id)[0]!), lost()]).toEqual(["Old and new", []]);
+  }
+});
+
+it("words that were taken back to the stored text make no edit", async () => {
+  await store();
+  const id = await note("Old");
+  keep(draft(`note ${id} comment`, "Old", "Old"));
+  await start();
+  expect((await notes()).entries).toHaveLength(1);
+  expect([opfs.text(FILE), lost()]).toEqual([undefined, []]);
+});
+
+it("a note with Windows line ends, which a field gives back without them, gets its words", async () => {
+  await store();
+  const id = await note("One\r\ntwo");
+  keep(draft(`note ${id} comment`, "One\ntwo", "One\ntwo more"));
+  await start();
+  expect(lost()).toEqual([]);
+  expect(commentTextOf((await notes()).conflictHeads(id)[0]!)).toBe("One\ntwo more");
+});
+
+it("a file with something else in it stops no start and no later write; an entry of an unknown form is shown", async () => {
+  await store();
+  for (const other of ["{}", "null", "3"]) {
+    opfs.put(FILE, other);
+    expect(await start()).toEqual(EXHIBIT);
+    expect(typing.lost).toEqual([]);
+  }
+  opfs.put(FILE, JSON.stringify([null, 3, { text: "From a later Archie" }, draft("item o1 label", "Item", "Item 1")]));
+  expect((await start()).objects[0]!.label).toBe("Item 1");
+  expect(lost()).toEqual(["From a later Archie"]);
+});

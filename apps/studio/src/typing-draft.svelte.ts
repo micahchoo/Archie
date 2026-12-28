@@ -22,6 +22,8 @@ export interface Draft {
   /** The texts that it was typed over: the stored one, and any that waited for its save. */
   over: string[];
   text: string;
+  /** When the field held it: typing-return.ts compares it with the note of a left field. */
+  at?: number;
   /** It could not go back, and the person was told. It is not tried again: its place can be a new one by then. */
   lost?: boolean;
 }
@@ -73,6 +75,7 @@ export async function returnDrafts(meta: LibraryMeta): Promise<{ meta: LibraryMe
   try {
     const dir = await residentProjectDir(false);
     drafts = JSON.parse(new TextDecoder().decode(await (await dir!.getFile(TYPING_FILE)).readable())) as Draft[];
+    if (!Array.isArray(drafts)) return { meta, stored() {} }; // not ours, and the next words replace it
   } catch { return { meta, stored() {} }; } // almost always: there is none
   held.inFile = true;
   lostIn = openLibraryId();
@@ -85,7 +88,7 @@ export async function returnDrafts(meta: LibraryMeta): Promise<{ meta: LibraryMe
     held.live = back;
     const whenStored = () => {
       if (back.some((d) => hasParkedNotes(d.slug))) setTimeout(whenStored, 250); // App stores them after this
-      else { held.live = held.live.filter((d) => !back.includes(d)); void store(); }
+      else { held.live = held.live.filter((d) => !back.includes(d)); void store().then(given.settled); }
     };
     return { meta: given.meta, stored: whenStored };
   } catch (e) {

@@ -4,12 +4,15 @@
 import { AnnotationSession, asClientId, commentTextOf, tagsOf, type AnnotationRecord, type LogicalId, type W3CBody } from "@render/core";
 import { loadLastBinding, saveLastBinding } from "./binding.js";
 import { hasParkedNotes, parkedNotes, parkNotes } from "./parked-notes.js";
-import { safeGet } from "./persisted.js";
+import { readJson, safeGet } from "./persisted.js";
 import { openExhibitAnnotationsDir, type ExhibitMeta, type LibraryMeta } from "./store.js";
 import type { Draft } from "./typing-draft.svelte.js";
+import { LEFT_KEY, noteLeft } from "./typing-keep.js";
 
 type Row = { id: string } & Record<string, unknown>;
 const tagList = (text: string): string[] => text.split(",").map((t) => t.trim()).filter(Boolean);
+/** As a field gives it back: without the carriage returns of Windows. */
+const lines = (text: string): string => text.replace(/\r\n?/g, "\n");
 /** The store has all of the words. */
 const holds = (stored: string, d: Draft, part: string): boolean =>
   part === "tags" ? tagList(d.text).every((t) => tagList(stored).includes(t)) : stored.includes(d.text.trim());
@@ -22,12 +25,13 @@ async function toNote(d: Draft, id: LogicalId, part: string): Promise<boolean> {
   const session = await AnnotationSession.load(dir, () => asClientId(safeGet("archie.displayName.v1") || "anonymous"));
   if (session.loadCorruption.length > 0) return false; // a write over a damaged history would make it worse
   session.importChanges(parkedNotes(d.slug));
-  const text = (r: AnnotationRecord) => (part === "tags" ? tagsOf(r).join(", ") : commentTextOf(r) ?? "");
+  const text = (r: AnnotationRecord) => (part === "tags" ? tagsOf(r).join(", ") : lines(commentTextOf(r) ?? ""));
   const heads = session.conflictHeads(id), head = heads[0];
   if (!head) return false;
   // The author deleted it with these words in it.
   if (heads.every((h) => h.deleted)) return session.entries.some((r) => r.logicalId === id && holds(text(r), d, part));
   if (heads.length > 1 || !isOver(text(head), d)) return heads.some((h) => holds(text(h), d, part));
+  if (text(head).trim() === (part === "tags" ? tagList(d.text).join(", ") : d.text.trim())) return true; // typed, and taken back
   const known = new Set(session.entries.map((r) => r.rev));
   const body: W3CBody[] = [
     { type: "TextualBody", value: part === "tags" ? commentTextOf(head) ?? "" : d.text, purpose: "commenting" },
@@ -51,8 +55,8 @@ function toExhibit(ex: ExhibitMeta, d: Draft, [kind, id, part, objectId]: string
     if (kind !== "section" || rows.length > 0 || !d.over.includes("") || !ex.objects.some((o) => o.id === objectId)) return null;
     return { ...ex, sections: [{ id, title: "", objectId: objectId!, ...{ [part]: text } }] };
   }
-  const stored = String(row[part] ?? "");
-  if (!isOver(stored, d)) return holds(stored, d, part) ? ex : null;
+  const stored = lines(String(row[part] ?? ""));
+  if (!isOver(stored, d)) return holds(stored, { ...d, text }, part) ? ex : null;
   if (text === stored || (!text && (part === "name" || part === "label"))) return ex; // a name is never empty
   const { [part]: _old, ...rest } = row;
   const next = text || kind === "section" ? { ...row, [part]: text } : rest;
@@ -60,12 +64,18 @@ function toExhibit(ex: ExhibitMeta, d: Draft, [kind, id, part, objectId]: string
   return { ...ex, ...edited, changedAt: new Date().toISOString() };
 }
 
-export async function giveBack(drafts: readonly Draft[], library: LibraryMeta): Promise<{ meta: LibraryMeta; drafts: Draft[]; lost: Draft[] }> {
+export async function giveBack(drafts: readonly Draft[], library: LibraryMeta): Promise<{ meta: LibraryMeta; drafts: Draft[]; lost: Draft[]; settled(): void }> {
   let meta = library;
   const back: Draft[] = [], lost: Draft[] = [];
-  for (const d of drafts) {
+  const left = readJson(LEFT_KEY, (v): v is Draft[] => Array.isArray(v)) ?? [];
+  for (const kept of drafts) {
+    if (typeof kept?.text !== "string") continue; // no words
+    // The page can have closed before the file had the last text of the field. The same page wrote both.
+    // With no time in one of them, the file counts: the worst is then a message that was not needed.
+    const last = kept.lost ? undefined : left.find((l) => l.slug === kept.slug && l.item === kept.item && l.field === kept.field && l.at! >= kept.at!);
+    const d = last ? { ...kept, text: last.text } : kept;
     const ex = meta.exhibits.find((e) => e.slug === d.slug && e.objects.some((o) => o.id === d.item));
-    const field = d.field.split(" ");
+    const field = String(d.field).split(" ");
     let done = false;
     try {
       if (d.lost) done = false;
@@ -82,5 +92,5 @@ export async function giveBack(drafts: readonly Draft[], library: LibraryMeta): 
   // Nobody makes an edit here that would say so: the copy in a bound folder does not have the words.
   const { saved: _, ...bound } = loadLastBinding();
   if (bound.kind !== "unbound" && (meta !== library || back.some((d) => hasParkedNotes(d.slug)))) saveLastBinding(bound);
-  return { meta, drafts: back, lost };
+  return { meta, drafts: back, lost, settled: noteLeft };
 }
