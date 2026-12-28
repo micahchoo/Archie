@@ -65,8 +65,8 @@ test('a section without a title is called by its place, and no such name is stor
   await expect(row(page, 'Section 2')).toBeVisible();
   await sectionAct(page, 2, 'Move down');
   await expect(row(page, 'Section 3')).toBeVisible();
-  await expect.poll(() => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
-    .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.map((x: any) => x.title))).toEqual(['One', 'Two', '']);
+  await expect.poll(() => readStored(() => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
+    .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.map((x: any) => x.title)))).toEqual(['One', 'Two', '']);
 });
 
 test('after an Undo nothing is offered until the next act, and ⌘Z goes one act further back', async ({ page }) => {
@@ -194,8 +194,8 @@ test('the view of a section is set on the image, changed, and taken off with an 
 });
 
 /** All that the author sees of the picture is what the section shows, so it is asked of the store. */
-const storedStart = (page: Page) => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
-  .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.[0]?.start as string | undefined);
+const storedStart = (page: Page) => readStored(() => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
+  .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.[0]?.start as string | undefined));
 
 test('the view is set by zooming and moving the picture, and the button says what will be used', async ({ page }) => {
   await openNarrative(page, ['Opening']);
@@ -387,8 +387,8 @@ test('the name of a link is typed over, and what does not fit in a name goes bes
     await paste('text/plain', text);
     await field.locator('a').evaluate((a, [from, to]) => getSelection()!.setBaseAndExtent(a.firstChild!, from!, a.firstChild!, to!), [from, to]);
   };
-  const stored = () => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
-    .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.[0]?.prose);
+  const stored = () => readStored(() => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
+    .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.[0]?.prose));
   const gives = async (prose: string) => {
     await titleOf(page, 1).focus(); // text is stored when the author leaves it
     await expect.poll(stored).toBe(prose);
@@ -545,8 +545,8 @@ test('25 long sections: one viewer, the image follows the scroll, and a section 
   // Written into the store: this is about a long narrative, not about typing one.
   const address = page.url();
   // Studio must have nothing left to write when it goes, or it writes at the same time as the lines below.
-  await expect.poll(() => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
-    .exhibits.find((e: any) => e.slug === 'voynich-2')?.sections?.[0]?.title)).toBe('Passage 1');
+  await expect.poll(() => readStored(() => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
+    .exhibits.find((e: any) => e.slug === 'voynich-2')?.sections?.[0]?.title))).toBe('Passage 1');
   await page.goto('/studio/voynich/article.png'); // away from Studio, which would write its own copy over this one
   await page.evaluate(async ([names, text]) => {
     const store = await import('/studio/src/store.ts' as string);
