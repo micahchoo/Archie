@@ -144,33 +144,46 @@ test.describe("focused user-story baseline", () => {
   test("VIEW-022: a broken AV source shows a readable error and keeps navigation", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich/o/ex-voynich.o12");
-    await expect(page.locator(".media-failed")).toContainText(/couldn.t be loaded/i, { timeout: 30_000 });
+    await expect(page.getByRole("alert")).toContainText(/couldn.t be loaded/i, { timeout: 30_000 });
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first().click();
     await expect(page.locator("a.card").first()).toBeVisible();
     await page.goBack();
-    await expect(page.locator(".media-failed")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("alert")).toBeVisible({ timeout: 30_000 });
   });
 
-  test("VIEW-040: delayed published data shows opening state before the gallery", async ({ page }) => {
+  for (const width of [390, 700, 1280]) test(`VIEW-040: delayed published data shows opening state before the gallery, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
     await goOffline(page);
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
     await page.route(/\/published\/exhibits\.json(?:\?.*)?$/, async (route) => { await held; await route.continue(); });
     const nav = page.goto("./");
+    const where = async (what: string) => page.locator(what).filter({ visible: true }).first().boundingBox();
+    let before: unknown[] = [];
     try {
-      await expect(page.locator(".state")).toContainText(/Opening the library/i);
+      const line = page.getByText("Opening the library…").filter({ visible: true });
+      await expect(line).toBeInViewport();
+      await expect(line).toHaveCount(1);
+      await expect(page.locator("input.search")).toBeHidden(); // nothing that does not work yet
+      await page.evaluate(() => document.fonts.ready);
+      before = [await where("h1"), await where("a.card")];
     } finally {
       release();
     }
     await nav;
-    await expect(page.locator("a.card").first()).toBeVisible();
+    await expect(page.locator("input.search")).toBeVisible();
+    expect([await where("h1"), await where("a.card")], "the title and the cards moved").toEqual(before);
   });
 
   test("VIEW-041: malformed published data shows an actionable error state", async ({ page }) => {
     await goOffline(page);
     await page.route(/\/published\/exhibits\.json(?:\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{malformed" }));
     await page.goto("./");
-    await expect(page.locator(".state.error")).toContainText(/data couldn.t be read/i, { timeout: 30_000 });
+    const said = page.getByRole("alert");
+    await expect(said).toContainText(/data couldn.t be read/i, { timeout: 30_000 });
+    await page.unroute(/\/published\/exhibits\.json(?:\?.*)?$/);
+    await said.getByRole("button", { name: "Reload" }).click();
+    await expect(page.locator("input.search")).toBeVisible();
   });
 
   test("VIEW-025: selecting a second AV narrative section seeks its authored start", async ({ page }) => {
@@ -300,9 +313,9 @@ test.describe("focused user-story baseline", () => {
   });
 
   test("VIEW-063: a saved archive keeps bundled media readable offline", async ({ page }) => {
+    const viewer = await mountEmbed(page);
     const remote: string[] = [];
     page.on("request", request => { if (/^https?:\/\/(?!localhost|127\.0\.0\.1)/.test(request.url())) remote.push(request.url()); });
-    const viewer = await mountEmbed(page);
     await openSavedArchive(page, viewer);
     await viewer.evaluate((el) => el.setAttribute("offline", ""));
     await expect(viewer.locator(".intro h1")).toContainText("Archie Library", { timeout: 30_000 });

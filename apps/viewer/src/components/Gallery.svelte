@@ -11,18 +11,21 @@
   import { isLiveSlug, publishedAssetUrl } from "../published.js";
   import { hasWall, filterByTitle, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, type GalleryPlace } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
+  import { OPENING_LIBRARY } from "../status-copy.js";
   import Credit from "./Credit.svelte";
   import GridToolbar from "./GridToolbar.svelte";
   import ItemName from "./ItemName.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
 
-  let { gallery, imageIndex = null, place = $bindable(galleryStart()), scroller }: {
+  let { gallery, imageIndex = null, place = $bindable(galleryStart()), scroller, opening = false }: {
     gallery: ExhibitsJson;
     imageIndex?: ImageIndex | null;
     /** Kept by the shell, so that a visitor who comes back from an exhibit is where they left. */
     place?: GalleryPlace;
     /** The shell's element that scrolls this gallery. */
     scroller?: HTMLElement | undefined;
+    /** The page as it is built, before the app runs: the links work, and the search and the switches do not. */
+    opening?: boolean;
   } = $props();
 
   // The public hall lists only LISTED exhibits (Archie-77b2) — an unlisted card is reachable by direct
@@ -63,7 +66,7 @@
 
   // Density (Phase 4, reused): a 2-step per-device preference, the same one for the cards, the wall and
   // the objects of an exhibit.
-  let density = $state<Density>("comfortable");
+  let density = $state<Density>("compact");
   let main: HTMLElement;
   onMount(async () => {
     await tick(); // the density, read by the toolbar, sets the height of the page, and with it what a scroll position means
@@ -118,7 +121,7 @@
   {#if cards.length > 0}
     <!-- One name for one corpus: the box searches the whole library, so it says so and never swaps
          meaning underneath the reader. -->
-    <GridToolbar bind:this={toolbar} bind:query={place.query} bind:density {scroller}
+    <GridToolbar bind:this={toolbar} bind:query={place.query} bind:density {scroller} opening={opening ? OPENING_LIBRARY : undefined}
       search={wall ? { placeholder: "Search this library…", label: "Search this library by title" } : { placeholder: "Search exhibits…", label: "Search exhibits by title" }}>
       <!-- The lens governs BROWSING only, so it hides while a search is live (V6). -->
       {#if wall && !searching}

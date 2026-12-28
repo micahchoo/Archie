@@ -9,7 +9,7 @@
 
 export type Density = "comfortable" | "compact";
 
-const KEY = "archie:gridDensity";
+export const DENSITY_KEY = "archie:gridDensity";
 
 /** The grid metrics for a density: `minCol` feeds `minmax(<minCol>, 1fr)`, `intrinsic` feeds
  *  `contain-intrinsic-size: auto <intrinsic>`. Compact packs more, smaller cards; comfortable is the
@@ -25,7 +25,7 @@ export function densityMetrics(d: Density): { minCol: string; intrinsic: string 
  *  unavailable (SSR / private mode). */
 export function loadGridDensity(): Density {
   try {
-    return localStorage.getItem(KEY) === "comfortable" ? "comfortable" : "compact";
+    return localStorage.getItem(DENSITY_KEY) === "comfortable" ? "comfortable" : "compact";
   } catch {
     return "compact";
   }
@@ -34,7 +34,7 @@ export function loadGridDensity(): Density {
 /** Persist the density. Private-mode / SSR throws are swallowed — the choice simply resets next load. */
 export function saveGridDensity(d: Density): void {
   try {
-    localStorage.setItem(KEY, d);
+    localStorage.setItem(DENSITY_KEY, d);
   } catch {
     /* no localStorage — harmless */
   }

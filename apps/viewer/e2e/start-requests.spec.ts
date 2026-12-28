@@ -70,7 +70,7 @@ test("when the exhibit's code cannot be loaded the reader is told, and nothing i
   page.on("pageerror", (e) => thrown.push(e.message));
   await page.route(EXHIBIT_CODE, (route) => route.abort());
   await page.goto("./#/voynich");
-  await expect(page.getByText("Couldn’t load the viewer. Reload to try again.")).toBeVisible();
+  await expect(page.getByText("This exhibit couldn’t be opened. Reload to try again.")).toBeVisible();
   expect(thrown).toEqual([]);
 });
 

@@ -38,7 +38,8 @@ test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
     await expect(page.locator(exhibitLine)).toContainText("Beinecke");
 
     // 2. Its licence rides the same line (the placement decision: named levels, always visible).
-    await expect(page.locator(exhibitLine)).toContainText(/public domain|CC|Rights/i);
+    const licence = page.locator(exhibitLine).getByRole("link", { name: "Public Domain Mark 1.0" });
+    await expect(licence).toHaveAttribute("href", "http://creativecommons.org/publicdomain/mark/1.0/");
 
     // 3. The exhibit metadata run renders its rows. This is the count the ticket measured at ZERO.
     const pairs = page.locator(".reader dl.run .pair");

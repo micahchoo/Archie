@@ -162,7 +162,7 @@ function metaTags(meta: PageMeta): string {
  * each level prints its OWN fields and nothing is inherited here. That is what makes the three blocks
  * on one page a readable ladder rather than three copies of the same sentence.
  *
- * NO DISCLOSURE. The Viewer and the embed hide the licence and the metadata rows behind an ⓘ; this page
+ * NO DISCLOSURE. The embed hides the licence and the metadata rows behind an ⓘ; this page
  * ships zero JavaScript and is read by crawlers and by people with the page saved to disk, so
  * everything is in the document. Prior art for visible licence prose on a static scholarly page:
  * quire's `packages/11ty/_includes/components/copyright/licensing.js:24-27` renders

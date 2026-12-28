@@ -364,7 +364,7 @@ test.describe("coming back to the gallery", () => {
     await goOffline(page);
     await page.setViewportSize({ width: 1000, height: 500 });
     await page.goto("./");
-    await expect(page.locator("a.card").first()).toBeVisible();
+    await expect(search(page)).toBeVisible(); // the app, not the page as it was built
   });
 
   test("the breadcrumb and browser Back return to the same card", async ({ page }) => {
