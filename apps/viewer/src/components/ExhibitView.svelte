@@ -67,12 +67,11 @@
       nav: { siblings: { id: string; label: string }[]; currentId: string; navigate: (id: string) => void; toOverview?: () => void } | null,
     ) => void;
     /** Slug-level degrade-upward (Phase 3 / 4.3): a load failure (slug absent from the library) calls this
-     *  so the shell falls back to the Gallery / the single exhibit, instead of this view's dead error screen. */
-    ondegrade?: () => void;
+     *  so the shell falls back to the Gallery / the single exhibit. */
+    ondegrade: () => void;
   } = $props();
 
-  let status = $state<"loading" | "ready" | "error">("loading");
-  let errorMsg = $state("");
+  let status = $state<"loading" | "ready">("loading");
   let data = $state<PublishedExhibit | null>(null);
   let layout = $state<LayoutDescriptor | null>(null);
   let selectedObjectId = $state<string | null>(null);
@@ -174,13 +173,11 @@
         chromeVisible = true;
         setTimeout(() => (chromeVisible = false), 6000);
       }
-    } catch (e) {
+    } catch {
       // Slug-level degrade-upward (4.3): a load failure (most commonly a slug absent from the library →
-      // readExhibitTree 404) hands UP to the shell, which falls back to the Gallery / single exhibit —
-      // never this view's dead full-screen error. Only when the shell wired no handler do we error here.
-      if (ondegrade) { ondegrade(); return; }
-      errorMsg = e instanceof Error ? e.message : "Couldn’t load this exhibit. Reload to try again.";
-      status = "error";
+      // readExhibitTree 404) hands UP to the shell, which falls back to the Gallery / single exhibit,
+      // never a dead full-screen error.
+      ondegrade();
     }
   });
 
@@ -516,8 +513,6 @@
 <div class="exhibit">
 {#if status === "loading"}
   <div class="state"><span class="dot"></span><span>Loading the exhibit…</span></div>
-{:else if status === "error"}
-  <div class="state error"><span class="warn" aria-hidden="true">⚠</span><span>{errorMsg}</span></div>
 {:else if data && layout}
   {#if data.incomplete}
     <!-- Issue 23 (READPOLICY): an authored layer (a base/per-reading note sidecar, or readings.json) FAILED
