@@ -310,13 +310,10 @@
  /* The text is what the author came for: it has the size of a visitor's note, and grows with its words up to 40vh. */
  textarea { width: 100%; field-sizing: content; min-height: 6.5rem; max-height: 40vh; margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3); resize: vertical; font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.5; }
  textarea:focus, select:focus, input:focus { outline: none; border-color: var(--accent-2); }
- /* One quiet row each: what it is, then what it says now. The field shows its box when it is wanted. */
- .row { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; min-height: 32px; }
+ /* One quiet row each: what it is, then what it says now. The edge says that it can be changed. */
+ .row { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; min-height: 36px; }
  .row > span:first-child { font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
- .row > :is(select, input) { width: 100%; min-height: 32px; padding: 0 var(--space-2); background-color: transparent; border-color: transparent; }
- .row > input { border-bottom-color: var(--border-paper-emphasis); }
- .row > :is(select, input):is(:hover, :focus) { background-color: var(--surface-paper-card); border-color: var(--border-paper-emphasis); }
- .row > :is(select, input):focus { border-color: var(--accent-2); }
+ .row > :is(select, input) { width: 100%; min-height: 32px; padding: 0 var(--space-2); }
  .readonly :is(textarea, select, input) { background: none; border-color: transparent; opacity: 1; color: inherit; resize: none; appearance: none; }
  .readonly textarea { min-height: 0; }
  .place { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); padding: 0 var(--space-2); }
