@@ -360,6 +360,32 @@ describe("an act beside the note history", () => {
     expect(wire.notes().filter((n) => n.reading === "cipher")).toEqual([]);
   });
 
+  it.each(["move", "delete"])("the Undo of a %s, then of the reading's removal, puts the note in its reading again", (kind) => {
+    const { wire, x, stored, setReadings } = setUp();
+    const before = stored().reading;
+    expect(before).toBe("cipher");
+    const undo = kind === "move" ? wire.changeNotes([x], () => ({ reading: "hoax" })).undo : wire.removeNotes([x]);
+    const cleared = wire.clearReading("cipher");
+    setReadings([hoax]);
+    undo();
+    expect(stored().reading).toBeUndefined();
+    setReadings([hoax, cipher]);
+    cleared.undo();
+    expect(stored().reading).toBe("cipher");
+  });
+
+  it("the Undo of a reading's removal leaves a note where the author put it after it came back", () => {
+    const { wire, x, stored, setReadings } = setUp();
+    const undo = wire.removeNotes([x]);
+    const cleared = wire.clearReading("cipher");
+    setReadings([hoax]);
+    undo();
+    wire.editNote(x, { reading: "hoax" });
+    setReadings([hoax, cipher]);
+    cleared.undo();
+    expect(stored().reading).toBe("hoax");
+  });
+
   it("an act on a note whose reading is gone stores it as the general note that it is", () => {
     const { stored, addTag, setReadings } = setUp();
     setReadings([hoax]);

@@ -87,6 +87,7 @@ test("the list runs from the newest note or by item, and shows one reading or on
   await search(page).fill("no note has this");
   await page.getByRole("button", { name: "Show all notes" }).click();
   await expect(rows(page)).toHaveCount(newest.length);
+  await expect(rows(page).first()).toBeFocused();
 
   await goTo(page, "voynich-rosettes/notes"); // what was looked for in one exhibit does not hide notes in another
   await expect(page.getByRole("heading", { level: 1, name: "The Rosettes" })).toBeVisible();
@@ -157,22 +158,30 @@ for (const act of ["tag", "reading"] as const) {
 }
 
 for (const act of ["Move to", "Delete"] as const) {
-  test(`the Undo of “${act}” does not store a reading that was removed in the meantime`, async ({ page }) => {
+  test(`the Undo of “${act}” after its reading was removed gives a general note, and the reading takes it back when it returns`, async ({ page }) => {
     await keepExample(page, "notes");
     await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "② Cipher reading" });
+    const cipher = (await storedNotes(page)).filter((n) => n.reading === "cipher").map((n) => n.id).sort();
     const [x] = await pick(page, 0);
     if (act === "Delete") await tray(page).getByRole("button", { name: "Delete" }).click();
     else { await tray(page).getByRole("button", { name: "Move to a reading" }).click(); await page.getByRole("menuitem", { name: /Hoax reading/ }).click(); }
     await expect.poll(async () => (await stored(page, [x!]))[0]?.reading).not.toBe("cipher");
-    await page.evaluate(() => { location.hash = location.hash.replace("/notes", ""); });
-    await page.locator("[data-plate-id]").first().click();
-    await page.getByRole("button", { name: /Manage readings/i }).click();
     const dialog = page.getByRole("dialog", { name: "Readings" });
+    const toReadings = async () => {
+      await page.evaluate(() => { location.hash = location.hash.replace("/notes", ""); });
+      await page.locator("[data-plate-id]").first().click();
+      await page.getByRole("button", { name: /Manage readings/i }).click();
+    };
+    await toReadings();
     await dialog.getByRole("button", { name: "Remove reading Cipher reading" }).click();
     await dialog.getByRole("button", { name: "Done" }).click();
     await toNotes(page);
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect.poll(async () => { const [n] = await stored(page, [x!]); return n && (n.reading ?? "general"); }).toBe("general");
+
+    await toReadings();
+    await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(async () => (await storedNotes(page)).filter((n) => n.reading === "cipher").map((n) => n.id).sort()).toEqual(cipher);
   });
 }
 

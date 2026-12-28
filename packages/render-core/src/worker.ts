@@ -21,8 +21,7 @@
 //                              real browser: 2/2 PASS. The chunks are 1.6 KB / 2.2 KB and contain
 //                              ZERO occurrences of dompurify / sanitize / addHook / snarkdown.
 //
-// So Rollup does tree-shake the re-export away, even though `package.json` declares
-// `sideEffects: ["./src/text/sanitize.ts"]`. Do not read that as "the problem is only cosmetic": the
+// So Rollup does tree-shake the re-export away (`sideEffects: false` in `package.json`). Do not read that as "the problem is only cosmetic": the
 // production build is currently correct BY ACCIDENT OF TREE-SHAKING, and it is one `export *` or one
 // bundler-config change away from shipping the same crash — where it would be far worse, because both
 // worker call sites fall back SILENTLY (`sliceToDziAuto` catches, `bake-async` catches and counts), so
