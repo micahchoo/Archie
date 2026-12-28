@@ -21,6 +21,7 @@
 //   editNote back to a whole-log linearHead scan      -> caught (3 of 4 fail)
 //   deleteNote back to a whole-log linearHead scan    -> caught
 //   notes() rebuilding via projectHeads               -> caught
+//   Undo reading the log (`session.entries`)          -> caught
 //   advance() reintroducing the [...records] copy     -> caught (by the bulk-create test)
 //
 // WHAT IT DOES NOT CATCH, stated so nobody reads green as proof of more than it is:
@@ -32,6 +33,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { describe, it, expect } from "vitest";
 import { AnnotationSession } from "../session/session.js";
+import { AnnotationUndoManager } from "../session/undo.js";
 import { projectHeads, headsByLogicalId } from "./heads.js";
 import { asClientId, type LogicalId } from "../wadm/brand.js";
 
@@ -109,6 +111,24 @@ describe("HeadIndex scaling gate — an edit must not rebuild the projection", (
     expect(onePass).toBeGreaterThan(0.02);
     expect(fullProjection).toBeGreaterThan(onePass); // sanity: a projection is dearer than one pass
     expect(perEdit).toBeLessThan(onePass * 0.5);
+  });
+
+  it("one Undo, and one Redo, cost a small fraction of one pass over the log", () => {
+    const N = 8000;
+    const { s, ids } = seed(N);
+    const target = ids[Math.floor(N / 2)]!, onePass = singlePassMs(s.entries, target);
+    const undo = new AnnotationUndoManager(s);
+    undo.resyncLog();
+    undo.editNote(target, { body: { type: "TextualBody", value: "changed" } });
+    let back = true;
+    const perStep = medianMs(16, () => {
+      if (back) undo.undo(); else undo.redo();
+      back = !back;
+      undo.notes();
+      s.conflicts();
+    });
+    expect(onePass).toBeGreaterThan(0.02);
+    expect(perStep).toBeLessThan(onePass * 0.5);
   });
 
   it("per-edit cost stays flat as the log grows 4x", () => {
