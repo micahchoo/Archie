@@ -13,7 +13,7 @@
   .notice {
     flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4);
     background: var(--surface-paper-card); color: var(--ink-paper-primary); border-left: 3px solid var(--accent-2);
-    font-family: var(--font-body), sans-serif; font-size: var(--text-ui-sm);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm);
   }
   .seal { color: var(--accent-2); }
 </style>

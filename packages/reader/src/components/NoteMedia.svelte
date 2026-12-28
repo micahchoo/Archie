@@ -1,6 +1,8 @@
 <script lang="ts">
   // A note's media as sized-down clickable tiles: image thumbnail,
   // video poster, audio waveform — all open the lightbox.
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import type { NoteMediaItem } from "@render/core";
   import { useReader } from "../reader.svelte.js";
 
@@ -36,10 +38,10 @@
         {:else if m.kind === "video"}
           <!-- preload metadata → shows the first frame as a poster; muted, no controls (a thumbnail). -->
           <video src={m.url} muted preload="metadata" tabindex="-1" onerror={() => markFailed(m.url)}></video>
-          <span class="badge">▶</span>
+          <span class="badge"><Icon of={icon.play} /></span>
         {:else}
           <span class="wave" aria-hidden="true">{#each bars as h}<span style={`height:${h}%`}></span>{/each}</span>
-          <span class="badge">♪</span>
+          <span class="badge"><Icon of={icon.music} /></span>
         {/if}
       </button>
     {/each}
@@ -56,10 +58,9 @@
   }
   /* No lift: the tile sits IN the note's flow. Raised fill at rest, 2px rise on hover — both
      already here. (Archie-1244 / 5c1d Option C) */
-  .tile:hover { transform: translateY(-2px); }
   .tile img, .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
   /* Broken-media fallback: a quiet label instead of the browser's broken-image glyph. */
-  .tile-failed { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-family: var(--font-ui); font-size: var(--text-ui-xs); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-canvas-muted); }
+  .tile-failed { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-muted); }
 
   /* Audio waveform motif — soft warm-line bars on warm paper (the av-cover motif). */
   .tile.audio { display: flex; align-items: center; justify-content: center; }
@@ -68,7 +69,7 @@
 
   .badge {
     position: absolute; bottom: 6px; right: 7px;
-    font-family: var(--font-ui, monospace); font-size: 0.72rem; line-height: 1; padding: 3px 7px; border-radius: var(--radius-sm);
+    font-family: var(--font-ui); font-size: 0.72rem; line-height: 1; padding: 3px 7px; border-radius: var(--radius-sm);
     background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary);
     /* KEPT (Archie-1244): this badge is absolutely positioned OVER image pixels it cannot
        predict, so its solid fill can coincide with the photo's own tones. Same category as

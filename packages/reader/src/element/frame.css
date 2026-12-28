@@ -17,7 +17,7 @@
   height: 100%; min-height: inherit; max-height: inherit;
   container-type: inline-size;
   color: var(--ink-canvas-primary); background: inherit; /* a page can give the element another ground */
-  cursor: default; font-family: var(--font-body), sans-serif;
+  cursor: default; font-family: var(--font-ui), sans-serif;
 }
 /* `--own` is the height that counts when the page gives none: that of what is shown, or for a picture this. */
 .frame { --own: max(70vh, 320px); position: relative; flex: 1 1 var(--own); min-height: 0; }
@@ -30,7 +30,7 @@
 ::selection { background: var(--accent-muted); color: var(--ink-canvas-primary); }
 input, textarea, select {
   background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
-  border: 1px solid var(--border-control); border-radius: var(--radius); font-family: var(--font-body);
+  border: 1px solid var(--border-control); border-radius: var(--radius); font-family: var(--font-ui);
 }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
 input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); }

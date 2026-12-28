@@ -11,7 +11,7 @@ input, textarea, select {
   color: var(--ink-canvas-primary);
   border: 1px solid var(--border-control);
   border-radius: var(--radius);
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
 }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
 input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); opacity: 1; }

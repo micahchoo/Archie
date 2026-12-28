@@ -7,6 +7,8 @@
   // canvas (V22/V48/V71/V87); a cite panel parked over the image is V48 again under a new name. So
   // this takes the NoteLightbox shape exactly: scrim + sheet as siblings, `use:dialog` for the focus
   // trap / initial focus / focus return, Escape delegated to the caller.
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import { dialog } from "../lib/dialog-a11y.js";
   import { useReader } from "../reader.svelte.js";
 
@@ -64,7 +66,7 @@
   <header>
     <p class="eyebrow">Share</p>
     <h2 dir="auto">{label}</h2>
-    <button class="close" onclick={onclose} aria-label="Close">×</button>
+    <button class="close" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
   </header>
 
   <ul class="grains">
@@ -91,7 +93,7 @@
 </div>
 
 <style>
-  .cite-scrim { position: fixed; inset: 0; background: var(--scrim-dim); backdrop-filter: blur(3px); z-index: 60; }
+  .cite-scrim { position: fixed; inset: 0; background: var(--scrim-dim); z-index: 60; }
   .cite {
     position: fixed; z-index: 61; left: 50%; top: 50%; transform: translate(-50%, -50%);
     width: min(44rem, calc(100cqw - 2rem)); max-height: calc(100cqh - 4rem); overflow: auto;
@@ -100,25 +102,25 @@
     background: var(--surface-paper-card); color: var(--ink-paper-primary); box-shadow: var(--shadow-lift-mid);
   }
   header { position: relative; }
-  .eyebrow { margin: 0; font-family: var(--font-ui), monospace; font-size: 0.62rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-paper-muted); }
-  h2 { margin: 0.25rem 0 0; font-weight: 300; font-size: 1.4rem; }
+  .eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; color: var(--ink-paper-muted); }
+  h2 { margin: 0.25rem 0 0; font-weight: 400; font-size: 1.4rem; }
   .close { position: absolute; top: -0.25rem; right: -0.25rem; border: none; background: transparent; cursor: pointer; font-size: 1.4rem; line-height: 1; padding: 6px; color: var(--ink-paper-muted); }
   .close:hover { color: var(--accent); }
   .grains { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
   .grains li:first-child:not(:only-child) { padding-bottom: var(--space-4); border-bottom: 1px solid var(--border-paper); }
   .grains li { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   .head { display: flex; flex-direction: column; gap: 2px; }
-  .name { font-family: var(--font-ui), monospace; font-size: 0.68rem; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; }
-  .hint { font-size: 0.76rem; color: var(--ink-paper-muted); }
+  .name { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; }
+  .hint { font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
   textarea {
-    width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-ui), monospace;
-    font-size: 0.72rem; line-height: 1.5; padding: var(--space-2);
-    border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm);
+    width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-ui);
+    font-size: var(--text-ui-xs); line-height: 1.5; padding: var(--space-2);
+    border: 1px solid var(--border-control); border-radius: var(--radius-sm);
     background: var(--surface-paper); color: var(--ink-paper-primary);
   }
-  .copy { font: inherit; font-size: 0.78rem; padding: 0.35rem 0.9rem; border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); background: transparent; color: inherit; cursor: pointer; align-self: start; }
+  .copy { font: inherit; font-size: var(--text-ui-xs); padding: 0.35rem 0.9rem; border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); background: transparent; color: inherit; cursor: pointer; align-self: start; }
   .copy.main { background: var(--accent); border-color: var(--accent); color: var(--ink-on-accent); font-weight: 600; }
   .copy.main:hover { background: var(--accent-hover); color: var(--ink-on-accent); }
   .copy:hover { border-color: var(--accent); color: var(--accent); }
-  .failed { margin: 0; font-size: 0.78rem; color: var(--accent-2); }
+  .failed { margin: 0; font-size: var(--text-ui-xs); color: var(--accent-2); }
 </style>
