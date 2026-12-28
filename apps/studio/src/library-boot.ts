@@ -4,6 +4,7 @@
 import { isBundledExample, LostLibraryError, NotAnArchieLibraryError } from "@render/core";
 import { adoptOldHome, forgetOtherSites, openLibrarySiteId } from "./deploy/remembered.js";
 import { parkedLibrary } from "./parked-library.js";
+import { returnDrafts } from "./typing-draft.svelte.js";
 import { mayPersist } from "./save-queue.svelte.js";
 import { clearExhibitAnnotations, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
 
@@ -57,6 +58,10 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null>
 
   const parked = mayPersist() ? parkedLibrary() : null;
   if (parked) meta = parked;
+  // Words that were in a field when the last page crashed. After what was parked: that can hold them already.
+  const typed = mayPersist() ? await returnDrafts(meta) : { meta, stored() {} };
+  const returned = typed.meta !== meta;
+  meta = typed.meta;
 
   // Whose an exhibit is comes from its stored seedVersion, never from its slug: an author may choose the
   // name of an example, or have worked in one that Archie no longer bundles.
@@ -79,11 +84,11 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | null>
   // title/summary/rights/metadata; spreading the startup defaults here erased those fields on every boot,
   // including a saved library with zero exhibits.
   deps.install({ ...meta, exhibits: [...examples, ...rest.map(({ seedVersion: _, ...own }) => own)] });
-  if ((stale.length === 0 && !released && !parked) || !mayPersist()) return null;
+  if ((stale.length === 0 && !released && !parked && !returned) || !mayPersist()) { typed.stored(); return null; }
   for (const slug of stale) {
     // Discard stale seed notes → reseed. There are none to lose (above), so a failure does not stop the start.
     await clearExhibitAnnotations(slug).catch((e: unknown) => console.warn(`[store] could not clear the example "${slug}"`, e));
   }
-  await deps.persist();
+  if ((await deps.persist()) !== false) typed.stored();
   return null;
 }

@@ -61,6 +61,7 @@
     <div class="search">
       <span class="seal" aria-hidden="true">¶</span>
       <input
+        data-scratch
         bind:value={query}
         onkeydown={onKeydown}
         type="text"

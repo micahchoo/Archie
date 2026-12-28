@@ -6,7 +6,7 @@ export async function expectStored(page: Page, text: string): Promise<void> {
     async function holds(dir: any): Promise<boolean> {
       for await (const entry of dir.values()) {
         if (entry.kind === "directory") { if (await holds(entry)) return true; }
-        else if (/\.jsonl?$/.test(entry.name)) {
+        else if (/\.jsonl?$/.test(entry.name) && entry.name !== "typing.json") { // words in a field are no edit yet
           // A file can be replaced between the listing and the read. The next poll sees the new one.
           const body = await entry.getFile().then((f: File) => f.text()).catch(() => "");
           if (body.includes(wanted)) return true;

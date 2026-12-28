@@ -131,6 +131,9 @@ export async function retryFailedSaves(): Promise<boolean> {
   return (await Promise.all(again)).every(Boolean);
 }
 
+/** Archie's own store refused a save of another key than this one. */
+export function othersFailed(key: string): boolean { return [...failed.keys()].some((k) => k !== key); }
+
 /** The bound folder is another one now, or none: what was said of the last one is over. */
 export function forgetFolderFailure(): void { delete s.errors[FOLDER_QUEUE]; }
 

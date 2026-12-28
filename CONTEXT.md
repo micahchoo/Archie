@@ -19,6 +19,10 @@
   place while it lasts. It is the only message about that failure, and its
   **Try again** writes the same thing again. A file that an import could not store
   is not one: nothing is at risk, and the import's own message tells it.
+- **Words in a field** — text that is typed and is no edit yet: a field becomes one edit
+  when the person leaves it. Until then the words are in `typing.json`, in this browser's
+  library only, and the status says *Not saved yet* when they are not. The next start gives
+  them back as one edit, or shows them when their place is gone. They are never in a copy.
 - **Binding** — where the library lives on disk: `unbound` (browser storage
   only), `folder` (auto-mirrored as you work), or `file` (mirrored on explicit
   flush). Binding kind determines whether the mirror stage can auto-complete.

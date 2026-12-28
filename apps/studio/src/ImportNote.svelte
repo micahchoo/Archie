@@ -1,11 +1,13 @@
 <script lang="ts">
   // How something ended, on one line: a tick or a warning sign, the message in full, and what to do with it.
   // The bar around it is the live region.
-  let { message, ok, opens, onopen, ondismiss }: {
+  let { message, ok, opens, act, onopen, ondismiss }: {
     message: string;
     ok: boolean;
     /** The exhibit that the message is about, when it is said somewhere else. */
     opens?: string;
+    /** What the button says when it does not open an exhibit. */
+    act?: string;
     onopen?: () => void;
     ondismiss?: (() => void) | undefined;
   } = $props();
@@ -15,7 +17,7 @@
   <span class="glyph" aria-hidden="true">{ok ? "✓" : "⚠"}</span>
   <span class="body">
     <span class="message">{message}</span>
-    {#if onopen}<button type="button" class="open" onclick={onopen}>Open “{opens}”</button>{/if}
+    {#if onopen}<button type="button" class="open" onclick={onopen}>{act ?? `Open “${opens}”`}</button>{/if}
   </span>
   {#if ondismiss}<button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss">✕</button>{/if}
 </p>

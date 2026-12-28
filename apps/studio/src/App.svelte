@@ -198,7 +198,7 @@
     Object.fromEntries(lib.meta.exhibits.map((e) => [e.slug, freshnessBadgeText(loadImportFreshness(e.slug))])),
   );
 
-  const typed = createTypedText(window); // the text of the field in use, for whoever moves the cursor or stores the library
+  const typed = createTypedText(window, { exhibit: () => (isTemplate(vs.currentSlug) ? null : vs.currentExhibit), item: () => vs.currentObjectId, library: () => lib.meta, stored: () => !lib.unsaved && !(sess.storeReady && sess.dirty) }); // the text of the field in use, for whoever moves the cursor or stores the library
   // --- The canonical VIEW STATE (worklist 0.3 cut 3 — view-state.svelte.ts): the view triple
   // (view / currentSlug / currentObjectId), the selection cursor (selected / editing / creating +
   // hoverNote), and the derivations riding them (currentExhibit / OBJECTS / current / canvasId /
@@ -2169,6 +2169,7 @@
     onrecover={() => { bnd.closeProject(); void bnd.saveProject(); }}
     ondismiss={saveStatus.error ? undefined : () => bnd.dismissError()} />
 {/if}
+{#if typed.Notice}<typed.Notice />{/if}
 {#each messages.elsewhere as said (said.slug)}
   {@const exhibit = lib.meta.exhibits.find((e) => e.slug === said.slug)}
   <div class="status-strip elsewhere" class:problem={!said.ok} role="status">

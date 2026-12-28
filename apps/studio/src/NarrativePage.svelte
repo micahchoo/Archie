@@ -300,12 +300,12 @@
           <!-- As tall as its text: a hidden copy (data-text) shares its grid cell. field-sizing: content would do it
                alone, but Firefox and the desktop webview do not have it. -->
           <div class="title" data-text={s.title}>
-            <textarea rows="1" data-field value={s.title} onpaste={pasteInTitle} placeholder="Section title" aria-label={`Title of section ${i + 1}`} disabled={locked}
+            <textarea rows="1" data-field data-draft={`section ${s.id} title ${s.objectId}`} value={s.title} onpaste={pasteInTitle} placeholder="Section title" aria-label={`Title of section ${i + 1}`} disabled={locked}
               oninput={(e) => { e.currentTarget.parentElement!.dataset.text = e.currentTarget.value; }}
               onchange={(e) => write(s.id, { title: e.currentTarget.value.replace(/\s*\n\s*/g, " ") })}
               onkeydown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); articleOf(s.id)?.querySelector<HTMLElement>(".passage")?.focus(); } }}></textarea>
           </div>
-          <PassageField bind:this={passages[s.id]} value={s.prose ?? ""} label={`Text of section ${i + 1}`} placeholder="Write this section…" disabled={locked}
+          <PassageField bind:this={passages[s.id]} draft={`section ${s.id} prose ${s.objectId}`} value={s.prose ?? ""} label={`Text of section ${i + 1}`} placeholder="Write this section…" disabled={locked}
             onchange={(prose) => write(s.id, { prose })} {onrequestcite} />
         </article>
       {/each}

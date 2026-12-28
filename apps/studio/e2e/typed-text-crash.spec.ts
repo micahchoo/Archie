@@ -1,0 +1,208 @@
+// Words in a field when the page dies without a word of its own: a tab that crashes, or a desktop window that
+// closes. The crash is real. When the words go to the file, and what a start does with each kind of field, is in
+// typing-draft.test.ts and typing-return.test.ts.
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { openLocalArticle } from "./local-article.js";
+import { passageOf, sections, titleOf, toNarrative } from "./narrative-page.js";
+import { CORE_URL } from "./persisted-targets.js";
+import { readStored } from "./stored-text.js";
+
+test.setTimeout(60_000);
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    localStorage.setItem("archie.displayName.v1", "Tester"); // or the first note asks for a name
+    (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("picked-folder", { create: true });
+  });
+});
+
+const status = (page: Page) => page.locator(".safety-state");
+const editor = (page: Page) => page.locator(".note-editor-region");
+const notes = (page: Page) => page.getByRole("list", { name: "Notes on this object" });
+const lost = (page: Page) => page.getByText(/^Words you typed before Archie closed/);
+const file = (page: Page) => page.evaluate(async () => {
+  const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
+  return dir.getFileHandle("typing.json").then((f) => f.getFile()).then((f) => f.text(), () => null);
+});
+/** The revisions of all notes on the exhibit in view, oldest first. */
+const revisions = (page: Page): Promise<{ deleted?: boolean }[]> => readStored(() => page.evaluate(async ([slug, coreUrl]) => {
+  const store = await import("/studio/src/store.ts" as string);
+  const { AnnotationSession } = await import(/* @vite-ignore */ coreUrl!);
+  return JSON.parse(JSON.stringify((await AnnotationSession.load(await store.openExhibitAnnotationsDir(slug), "verifier")).entries));
+}, [new URL(page.url()).hash.split("/")[1]!, CORE_URL]));
+
+async function crash(page: Page): Promise<void> {
+  const gone = page.waitForEvent("crash");
+  void page.goto("chrome://kill").catch(() => {}); // no event reaches the page. Page.crash does the same, but the system may take 45 s for its dump
+  await gone;
+  await page.close(); // a crashed tab holds the writer role until then
+}
+async function startAgain(context: BrowserContext, url: string): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(url);
+  await expect(status(page)).toBeVisible();
+  return page;
+}
+/** Type at the end of a field and stay in it, until the page says that this device has the words. */
+async function typeInto(field: Locator, text: string): Promise<void> {
+  await field.click();
+  await field.press("Control+End");
+  await field.pressSequentially(text);
+  await expect(field).toBeFocused();
+  await expect(status(field.page())).toHaveText("Saved · only in this browser");
+}
+const openNote = async (page: Page) => { await notes(page).locator(".note-opt").first().click(); return editor(page).getByRole("textbox").first(); };
+const readingField = (name: string) => async (page: Page) => { if (await page.getByRole("dialog").count() === 0) await page.getByRole("button", { name: /Manage readings/i }).click(); return page.getByRole("textbox", { name, exact: true }); };
+
+test("a tab that crashes while a field is in use: the next start has the words in every kind of field", async ({ page: first, context }) => {
+  let page = first;
+  await openLocalArticle(page);
+  const item = page.url();
+  // The first section is stored with its first words, so there is nothing yet that the words belong to.
+  await toNarrative(page);
+  const narrative = page.url();
+  await typeInto(passageOf(page, 1), "The first words, with ");
+  await page.evaluate(() => document.execCommand("insertHTML", false, `<a data-ref="archie:other" href="archie:other">a link</a>`));
+  await expect(status(page)).toHaveText(/^Saving… · this browser/);
+  await expect(status(page)).toHaveText("Saved · only in this browser");
+  await crash(page);
+  page = await startAgain(context, narrative);
+  await expect(sections(page)).toHaveCount(1);
+  await expect(passageOf(page, 1)).toHaveText("The first words, with a link");
+  await expect(passageOf(page, 1).locator("a")).toHaveAttribute("data-ref", "archie:other");
+  await typeInto(titleOf(page, 1), "A title");
+  await crash(page);
+  page = await startAgain(context, narrative);
+  await expect(titleOf(page, 1)).toHaveValue("A title");
+  await expect(passageOf(page, 1)).toHaveText("The first words, with a link"); // from the section history too, which the first start wrote
+
+  await page.goto(item);
+  await page.getByRole("button", { name: "Manage readings" }).or(page.getByRole("button", { name: /NEW READING/i })).first().click();
+  await page.getByRole("textbox", { name: "New reading" }).fill("Colour");
+  await page.getByRole("dialog").getByRole("button", { name: /Add/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  await editor(page).getByRole("textbox").first().fill("A note");
+  await editor(page).getByRole("button", { name: "Done" }).click();
+  await expect.poll(async () => JSON.stringify(await revisions(page))).toContain("A note");
+  const before = (await revisions(page)).length;
+
+  const fields: [name: string, open: (page: Page) => Promise<Locator>][] = [
+    ["comment", openNote],
+    ["tags", async (p) => { await openNote(p); return editor(p).getByRole("textbox", { name: /Tags/ }); }],
+    ["item name", async (p) => p.getByRole("textbox", { name: "Object label" })],
+    ["reading name", readingField("Name")],
+    ["wall text", readingField("Wall text")],
+  ];
+  for (const [name, open] of fields) {
+    await typeInto(await open(page), ` ${name}`);
+    if (name === "tags") await page.keyboard.press("Tab"); // the edit is made, and not stored yet
+    await crash(page);
+    page = await startAgain(context, item);
+    const field = await open(page);
+    await expect(field, name).toHaveValue(new RegExp(`${name}$`));
+    expect(await field.inputValue(), name).not.toMatch(new RegExp(`${name}.*${name}`));
+  }
+  expect(await revisions(page)).toHaveLength(before + 2); // one for the comment, one for the tags
+  await expect(lost(page)).toHaveCount(0);
+  await expect.poll(() => file(page)).toBeNull();
+
+  await page.goto("about:blank");
+  await page.goto(item);
+  const comment = await openNote(page);
+  await typeInto(comment, " of a note that goes");
+  await editor(page).getByRole("button", { name: /Delete/ }).click();
+  await expect.poll(async () => (await revisions(page)).at(-1)!.deleted).toBe(true);
+  await crash(page);
+  page = await startAgain(context, item);
+  await expect(notes(page).locator(".note-opt")).toHaveCount(0);
+  await expect(lost(page)).toHaveCount(0);
+});
+
+test("words whose text was changed since are shown until the person copies them", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openLocalArticle(page);
+  await page.evaluate(async () => {
+    const { exhibits: [ex] } = await (await import("/studio/src/store.ts" as string)).loadLibraryMeta().then((m: any) => ({ exhibits: m.exhibits.filter((e: any) => e.seedVersion === undefined) }));
+    const o = ex.objects[0], dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
+    const w = await (await dir.getFileHandle("typing.json", { create: true })).createWritable();
+    await w.write(JSON.stringify([{ slug: ex.slug, item: o.id, field: `item ${o.id} label`, over: ["An old name"], text: "Typed over it" }]));
+    await w.close();
+  });
+  const label = await page.getByRole("textbox", { name: "Object label" }).inputValue();
+  for (let start = 0; start < 2; start++) {
+    await page.reload();
+    await expect(lost(page)).toHaveText("Words you typed before Archie closed could not go back to their place: “Typed over it”");
+    await expect(page.getByRole("textbox", { name: "Object label" })).toHaveValue(label);
+  }
+  await typeInto(page.getByRole("textbox", { name: "Object label" }), " 2"); // new words do not take their place
+  expect(JSON.parse((await file(page))!)).toHaveLength(2);
+  await page.getByRole("button", { name: "Copy the words" }).click();
+  await expect(lost(page)).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Typed over it");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => file(page)).toBeNull();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Object label" })).toHaveValue(`${label} 2`);
+  await expect(lost(page)).toHaveCount(0);
+});
+
+test("a second tab leaves the words alone until it may write, and has them once then", async ({ page: a, context }) => {
+  await openLocalArticle(a);
+  await a.getByRole("button", { name: /Whole image/ }).click();
+  await editor(a).getByRole("textbox").first().fill("Start");
+  await a.keyboard.press("Tab");
+  await expect.poll(async () => JSON.stringify(await revisions(a))).toContain("Start");
+  const before = (await revisions(a)).length;
+  await typeInto(editor(a).getByRole("textbox").first(), " in the first tab");
+  const b = await startAgain(context, a.url());
+  await expect(b.getByRole("button", { name: "Take over editing" })).toBeVisible();
+  expect(await file(b)).toContain("Start in the first tab");
+  await crash(a);
+  await expect(b.getByRole("button", { name: "Take over editing" })).toHaveCount(0); // it started again, as the one that may write
+  await expect(await openNote(b)).toHaveValue("Start in the first tab");
+  await expect.poll(async () => (await revisions(b)).length).toBe(before + 1);
+});
+
+test("the status says where the words in a field are; a word that is being composed waits; one Undo takes all of it", async ({ page }) => {
+  await openLocalArticle(page);
+  await page.keyboard.press("Control+s");
+  await expect(status(page)).toHaveText(/^Saved · folder/, { timeout: 60_000 });
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  const comment = editor(page).getByRole("textbox").first();
+  await comment.fill("Start");
+  await page.keyboard.press("Tab");
+  await expect(status(page)).toHaveText(/^Saved · folder/, { timeout: 60_000 });
+  const before = (await revisions(page)).length;
+
+  await comment.press("Control+End");
+  await comment.pressSequentially(" one");
+  await expect(status(page)).toHaveText(/^Saving… · this browser/);
+  await expect(status(page)).toHaveText(/^Not yet in folder/);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: " か", selectionStart: 2, selectionEnd: 2 });
+  await page.waitForTimeout(2500); // longer than any write waits
+  await expect(status(page)).toHaveText(/^Saving…/);
+  expect(await file(page)).toContain("Start one\"");
+  await cdp.send("Input.insertText", { text: " 書" });
+  await expect(status(page)).toHaveText(/^Not yet in folder/);
+  expect(await file(page)).toContain("Start one 書");
+  expect(await revisions(page)).toHaveLength(before);
+
+  await page.keyboard.press("Control+s"); // takes the words, and leaves the person in the field
+  await expect(status(page)).toHaveText(/^Saved · folder/, { timeout: 60_000 });
+  await expect(comment).toBeFocused();
+  expect(await revisions(page)).toHaveLength(before + 1);
+  await editor(page).getByRole("button", { name: "Done" }).click();
+  await page.keyboard.press("Control+z");
+  await expect(await openNote(page)).toHaveValue("Start");
+
+  await page.getByRole("tab", { name: /Metadata/ }).click();
+  await page.locator(".mrow input.value").first().fill("A value"); // it is given at each key
+  await expect(status(page)).not.toHaveText(/^Not saved yet/);
+  await page.getByRole("button", { name: /^More actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: /Rename field/ }).click();
+  await page.getByRole("textbox", { name: "Field name" }).fill("Another");
+  await expect(status(page)).toHaveText("Not saved yet");
+  await page.keyboard.press("Tab");
+  await expect(status(page)).toHaveText(/^Saved · folder/, { timeout: 60_000 });
+});

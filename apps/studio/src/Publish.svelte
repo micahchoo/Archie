@@ -797,7 +797,7 @@
 
 {#if open}
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" tabindex="-1" bind:this={dialogEl}
+  <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" data-scratch tabindex="-1" bind:this={dialogEl}
     use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
 
     {#if menuPhase === "choose" && exhibits.length === 0}
