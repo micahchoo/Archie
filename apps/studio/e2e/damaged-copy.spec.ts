@@ -137,3 +137,49 @@ test("a copy that changed, a second tab and a failure leave the copy where it is
   await removeButton(page).click();
   await expect(page.getByRole("alertdialog", { name: "The damaged copy is removed" })).toBeVisible();
 });
+
+test("a reload in the first moment of a first visit leaves no copy", async ({ page }) => {
+  await page.addInitScript(() => {
+    const createWritable = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (...args) {
+      if (this.name === "library.json" && !sessionStorage.getItem("second")) await new Promise(() => {}); // the page is gone before this ends
+      return createWritable.apply(this, args);
+    };
+  });
+  await page.goto("/studio/");
+  await expect.poll(async () => (await stored(page).catch(() => null))?.files["library.json"]).toBe(0);
+  expect((await stored(page)).files).toEqual({ "library.json": 0 }); // nothing else is stored by then
+  await page.evaluate(() => sessionStorage.setItem("second", "1"));
+  await page.reload();
+  await expect.poll(async () => (await stored(page)).files["library.json"]).toBeGreaterThan(0);
+  expect((await stored(page)).copies).toEqual({});
+  await expect((await row(page)).getByRole("status")).toHaveText("None");
+});
+
+test("a library.json that lost all its text: every picture stays until a person removes the empty copy", async ({ page }) => {
+  await openLocalArticle(page);
+  await toPage(page, "About");
+  await page.getByRole("button", { name: /Exhibits/ }).first().click();
+  const { "library.json": _, ...before } = (await stored(page)).files;
+  expect(Object.keys(before).filter((path) => path.includes("/assets/"))).toHaveLength(5);
+  await put(page, "library.json", "");
+  await page.reload();
+  await expect.poll(async () => (await stored(page)).copies).toEqual({ [COPY]: "" });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Help" })).toBeVisible();
+  expect((await stored(page)).files).toMatchObject(before);
+
+  const about = await row(page);
+  await expect(about).toContainText("A part of your library was empty when Archie read it");
+  await about.getByRole("button", { name: "Empty copy…" }).dblclick();
+  const empty = page.getByRole("alertdialog", { name: "Remove the empty copy?" });
+  await expect(empty).toHaveAccessibleDescription(/there is nothing to download.*Is a picture or an exhibit missing\? Then cancel\./);
+  await expect(empty.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(empty.getByRole("button", { name: "Download the copy" })).toHaveCount(0);
+  expect((await stored(page)).files).toMatchObject(before);
+  await empty.getByRole("button", { name: "Remove the copy" }).click();
+  await page.getByRole("alertdialog", { name: "The empty copy is removed" }).getByRole("button", { name: "Close" }).click();
+  expect((await stored(page)).files).toMatchObject(before);
+  expect((await stored(page)).copies).toEqual({});
+  await expect((await row(page)).getByRole("button", { name: /^Free/ })).toBeVisible();
+});

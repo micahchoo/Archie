@@ -49,7 +49,7 @@ export interface UnusedMedia {
 /** A file that Archie could not read, and set aside before it wrote a new one. */
 export interface DamagedCopy {
   place: string;
-  /** What the person can download, and all that a removal may remove. */
+  /** What the person can download, and all that a removal may remove. Empty: the file had lost all its text, or never had any. */
   bytes: ArrayBuffer;
   library: string | null;
   /** The next start removes an earlier library too, when this copy is gone. */
@@ -102,7 +102,7 @@ interface Stored { dir: FsDirectory; name: string; place: string }
 /** Where Archie sets a damaged file aside. The backup from before the ids changed took a copy that was there. */
 const COPY_PLACES: readonly string[] = [...DAMAGED_COPIES, ...DAMAGED_COPIES.map((name) => `${PRE_MIGRATION_DIR}/${name}`)];
 
-/** All media files, all text that is not on the screen, and the damaged copies. An empty copy has nothing to say. */
+/** All media files, all text that is not on the screen, and the damaged copies. */
 async function readLibrary(project: FsDirectory): Promise<{ media: Stored[]; texts: string[]; copies: Map<string, ArrayBuffer> }> {
   const media: Stored[] = [], texts: string[] = [], copies = new Map<string, ArrayBuffer>();
   let library = false;
@@ -116,7 +116,7 @@ async function readLibrary(project: FsDirectory): Promise<{ media: Stored[]; tex
         for await (const file of sub.entries()) if (file.kind === "file") media.push({ dir: sub, name: file.name, place: [...place, file.name].join("/") });
       } else {
         const bytes = await (await dir.getFile(name)).readable();
-        if (COPY_PLACES.includes(place.join("/"))) { if (bytes.byteLength > 0) copies.set(place.join("/"), bytes); continue; }
+        if (COPY_PLACES.includes(place.join("/"))) { copies.set(place.join("/"), bytes); continue; }
         if (name.endsWith(".corrupt")) throw new Error(`${place.join("/")}: a damaged file that Archie did not set aside`);
         const text = new TextDecoder().decode(bytes);
         if (name.endsWith(".json")) JSON.parse(text); // a torn one can have lost a name

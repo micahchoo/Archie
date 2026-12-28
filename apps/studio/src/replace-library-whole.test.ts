@@ -466,3 +466,57 @@ it("a library with a damaged library.json that was set aside is not removed", as
   await restart();
   expect(Object.keys(await collectFiles(project)).filter((p) => p.startsWith("exhibits/old-only/")).length).toBeGreaterThan(3);
 });
+
+// What a power cut can do: the file is there, and it has 0 bytes.
+async function emptied(dir: FsDirectory): Promise<void> {
+  await (await (await dir.getFile("library.json", { create: true })).writable()).close();
+}
+it("a library.json that lost all its text costs no picture and no note, and none is offered as unused", async () => {
+  await storeOld();
+  const project = await (await disk.root()).getDirectory(PROJECT);
+  const { "library.json": _, ...before } = await collectFiles(project);
+  expect(Object.keys(before).filter((path) => path.includes("/assets/"))).toHaveLength(3);
+  await emptied(project);
+  const DEFAULTS: LibraryMeta = { title: "The start of a new library", exhibits: [] };
+  const start = async () => {
+    newPage();
+    stubLocalStorage();
+    Object.assign(navigator, { locks: { query: async () => ({ held: [{ name: "archie.open-tab" }] }) } });
+    let shown = DEFAULTS, saves = 0;
+    expect(await bootLibrary({ defaults: [], install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown); } })).toBeNull();
+    await removeOldLibraries();
+    return { shown, saves };
+  };
+  // The start says nothing, shows a new library, and stores it at once. The empty file is set aside first.
+  expect(await start()).toEqual({ shown: DEFAULTS, saves: 1 });
+  expect((await loadLibraryMeta())!.title).toBe(DEFAULTS.title);
+  for (let reload = 0; reload < 2; reload++) {
+    const now = await collectFiles(project);
+    expect(now["library.json.corrupt"]).toEqual({ text: "" });
+    expect(now).toMatchObject(before);
+    const { findUnusedMedia } = await import("./unused-media.js");
+    const space = { store: async () => {}, onScreen: () => [DEFAULTS], openExhibit: () => null, titleOf: () => null, endUndo: () => {}, state: () => ({ readOnly: false, tookOver: false, importing: false, copying: false, busy: false }) };
+    expect(await findUnusedMedia(space)).toMatchObject({ bytes: 0, damaged: { place: "library.json.corrupt" } });
+    expect(await start()).toEqual({ shown: DEFAULTS, saves: 0 });
+  }
+  // Nor when another library is opened over it.
+  await openLibrary(await savedLibrary()).done;
+  await settled();
+  await restart();
+  expect(await collectFiles(project)).toMatchObject(before);
+});
+
+it("a library that was opened over another one, and whose library.json lost all its text, is not started over", async () => {
+  await storeOld();
+  await openLibrary(await savedLibrary()).done;
+  await settled();
+  await restart();
+  const project = await (await disk.root()).getDirectory(PROJECT);
+  let name = "";
+  for await (const entry of project.entries()) if (entry.name.startsWith("lib-")) name = entry.name;
+  await emptied(await project.getDirectory(name));
+  const before = await collectFiles(project);
+  newPage();
+  expect(await bootLibrary({ defaults: [], install: () => {}, persist: async () => { throw new Error("nothing may be stored"); } })).toContain("Archie did not start a new one, and nothing was changed.");
+  expect(await collectFiles(project)).toEqual(before);
+});

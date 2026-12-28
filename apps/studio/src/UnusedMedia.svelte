@@ -49,13 +49,15 @@
     untrack(() => void look());
   });
   const bytes = $derived(found?.bytes ?? 0);
-  const damaged = $derived(found?.damaged != null);
+  const damaged = $derived(found?.damaged ?? null);
   const DAMAGED = "Archie once could not read a part of your library, and it kept a damaged copy of that part. The copy can name pictures that you need, so Archie can't tell which media are unused. You can download the copy, then remove it.";
-  const why = $derived(damaged ? DAMAGED : problem);
+  const EMPTY = "A part of your library was empty when Archie read it, so something can have been lost. Pictures of the lost part can still be stored here, so Archie can't tell which media are unused.";
+  const empty = $derived(damaged?.bytes.byteLength === 0);
+  const why = $derived(damaged ? (empty ? EMPTY : DAMAGED) : problem);
 </script>
 
 {#snippet button()}
-  <button type="button" class="btn btn-ghost free" aria-describedby={row ? `${uid}-what` : undefined} onclick={() => onask(found!)}>{damaged ? "Damaged copy…" : `Free ${formatBytes(bytes)}…`}</button>
+  <button type="button" class="btn btn-ghost free" aria-describedby={row ? `${uid}-what` : undefined} onclick={() => onask(found!)}>{damaged ? (empty ? "Empty copy…" : "Damaged copy…") : `Free ${formatBytes(bytes)}…`}</button>
 {/snippet}
 
 {#if row}
