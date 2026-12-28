@@ -21,7 +21,7 @@ const notes = (page: Page) => page.getByRole("list", { name: "Notes on this obje
 const lost = (page: Page) => page.getByText(/^Words you typed before Archie closed/);
 const file = (page: Page) => page.evaluate(async () => {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
-  return dir.getFileHandle("typing.json").then((f) => f.getFile()).then((f) => f.text(), () => null);
+  return dir.getFileHandle("typing.json").then((f) => f.getFile()).then((f) => f.text()).catch(() => null); // it can go between the two
 });
 /** The revisions of all notes on the exhibit in view, oldest first. */
 const revisions = (page: Page): Promise<{ deleted?: boolean }[]> => readStored(() => page.evaluate(async ([slug, coreUrl]) => {
