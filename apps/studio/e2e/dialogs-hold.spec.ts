@@ -73,12 +73,15 @@ test("Add a field starts with the common fields, and finds one by its everyday n
 async function expectOneHead(page: Page, name: string | RegExp, held?: string | RegExp) {
   const dialog = page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name }));
   await expect(dialog.getByRole("heading", { level: 2 })).toHaveCount(1);
-  const [title, close] = [dialog.getByRole("heading", { level: 2 }), dialog.getByRole("button", { name: "Close", exact: true })];
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
   await expect(close).toHaveCount(1);
-  const [t, c, d] = [(await title.boundingBox())!, (await close.boundingBox())!, (await dialog.boundingBox())!];
-  expect(c.x, "× is at the right of the title").toBeGreaterThanOrEqual(t.x + t.width);
-  expect(d.x + d.width - (c.x + c.width), "× is in the corner").toBeLessThan(28);
-  expect(c.y - d.y, "× is in the corner").toBeLessThan(28);
+  const at = await dialog.evaluate((d) => { // in one look, because a drawer slides in
+    const [t, c, w] = [d.querySelector("h2")!, d.querySelector('[aria-label="Close"]')!, d].map((e) => e.getBoundingClientRect());
+    return { afterTitle: c!.left - t!.right, fromRight: w!.right - c!.right, fromTop: c!.top - w!.top };
+  });
+  expect(at.afterTitle, "× is at the right of the title").toBeGreaterThanOrEqual(0);
+  expect(at.fromRight, "× is in the corner").toBeLessThan(28);
+  expect(at.fromTop, "× is in the corner").toBeLessThan(28);
   await expect(held === undefined ? close : dialog.getByLabel(held).or(dialog.getByRole("button", { name: held }))).toBeFocused();
   await expect(page.locator(".canvas-scrim")).toHaveCSS("background-color", "rgba(23, 38, 27, 0.45)");
   await close.click();

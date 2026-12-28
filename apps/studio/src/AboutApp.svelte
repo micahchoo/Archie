@@ -5,7 +5,7 @@
  * @variants open
  * @constraint modal — focus trap + Esc, on the shared dismissal ladder
  */
-  // What Archie reports about itself: the storage it uses and what it decided at runtime. It is not named
+  // What Archie reports about itself: the storage it uses, and imports that were slow for a reason. It is not named
   // Settings, because nothing here can be set. The one act is to remove media that nothing uses. Nothing here
   // edits authored content either: rights and metadata stay on the library and exhibit screens.
   import DialogHead from "./DialogHead.svelte";
@@ -17,30 +17,16 @@
     onclose,
     /** The row for the media that nothing uses. Absent where Archie removes none. */
     unusedMedia,
-    /** Diagnostics: READ-ONLY. These are what the app decided at runtime, not knobs.
-     *  A slider over `POOL_MAX` invites an author to tune something whose correct value is a
-     *  hardware fact, and .claude/rules/perf-measure-the-flow.md is the record of what happens
-     *  when a pool is sized against the wrong model. */
+    /** What the app counted at runtime. Both worker paths swallow their failures by design, so this number is the only
+     *  sign that the imports are slow for a reason. */
     diagnostics,
   }: {
     onclose: () => void;
     unusedMedia?: Snippet | undefined;
-    diagnostics: () => {
-      /** Workers this machine will actually use for the ingest bake. */
-      bakeWorkers: number;
-      /** How many bakes fell back to the main thread. Non-zero is the ONLY visible sign of a
-       *  silent degradation — both worker paths swallow their failures by design. */
-      bakeFallbacks: number;
-      /** Whether the publish-time DZI slice pool can run here at all. */
-      tilePoolAvailable: boolean;
-      /** Deep Zoom tile edge, in px. */
-      dziTileSize: number;
-    };
+    diagnostics: () => { bakeFallbacks: number };
   } = $props();
 
-  // Read once per open, not per render: these are runtime facts that only move when work runs, and a
-  // live-polling readout would be a spinner pretending to be information.
-  const d = $derived(diagnostics());
+  const slow = $derived(diagnostics().bakeFallbacks); // read once: it moves only when an import runs
   void refreshQuota(); // the figure is the size now, not at the last save
 </script>
 
@@ -62,36 +48,16 @@
       </div>
     {/if}
     {@render unusedMedia?.()}
-
-    <div class="row readonly">
-      <div class="r-label">
-        <span class="r-title">Import workers</span>
-        <span class="r-desc">How many images Archie prepares at once when you add them.</span>
+    {#if slow > 0}
+      <div class="row readonly">
+        <div class="r-label">
+          <span class="r-title">Pictures added the slow way</span>
+          <span class="r-desc">They are complete, but Archie needed longer for them than it should. Please report this number.</span>
+        </div>
+        <span class="r-value">{slow}</span>
       </div>
-      <span class="r-value">{d.bakeWorkers}</span>
-    </div>
-
-    <div class="row readonly">
-      <div class="r-label">
-        <span class="r-title">Fell back to the slow path</span>
-        <span class="r-desc">
-          When a worker can't start, Archie still finishes the import — just slower, and without
-          saying so. This is the count since the app opened. Anything other than zero is worth
-          reporting.
-        </span>
-      </div>
-      <span class="r-value" class:warn={d.bakeFallbacks > 0}>{d.bakeFallbacks}</span>
-    </div>
-
-    <div class="row readonly">
-      <div class="r-label">
-        <span class="r-title">Publish tiling</span>
-        <span class="r-desc">Large images are cut into {d.dziTileSize} px tiles so the viewer loads only what's on screen.</span>
-      </div>
-      <span class="r-value">{d.tilePoolAvailable ? "In parallel" : "One at a time"}</span>
-    </div>
+    {/if}
   </div>
-
 </div>
 
 <style>
@@ -104,6 +70,5 @@
   .r-title { font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-primary); }
   .r-desc { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
   .r-value { font-variant-numeric: tabular-nums; font-size: var(--text-note); color: var(--ink-paper-secondary); white-space: nowrap; }
-  .r-value.warn { color: var(--ink-paper-primary); font-weight: 600; }
 
 </style>

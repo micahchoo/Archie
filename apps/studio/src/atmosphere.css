@@ -317,6 +317,8 @@ button { border: 0; }
   :is(button, [role="button"], [role="tab"], select, summary):not(.text-link, .marker-pin, .marker-dot, .archie-outline-handle, .clear) { min-height: 44px; }
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) { min-height: 44px; }
   .head { --control: 44px; }
+  /* No names of keys where there is no keyboard, and no line that is about keys. The list of shortcuts keeps them: only "?" opens it here. */
+  kbd:not(dt > kbd), p:has(> kbd) { display: none; }
   :where(.canvas-dialog, .drawer) :where(select, textarea, input) { font-size: var(--text-note); } /* below 16 px, iOS zooms the page in on the field */
 }
 

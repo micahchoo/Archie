@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import { getContext, setContext } from "svelte";
+  const FOLDED = Symbol("the header's controls are behind one button");
+  /** For what is in a header: its controls are the rows of a menu now. */
+  export const inHeaderMenu = (): (() => boolean) => getContext<(() => boolean) | undefined>(FOLDED) ?? (() => false);
+</script>
+
 <script lang="ts">
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
@@ -18,6 +25,7 @@
   } = $props();
   // svelte-ignore state_referenced_locally -- a header keeps its form
   const narrow = new MediaQuery(`(max-width: ${narrowAt}px)`, false);
+  setContext(FOLDED, () => narrow.current);
   let asked = $state(false);
   const open = $derived(asked && narrow.current);
   let button = $state<HTMLButtonElement>();
@@ -43,11 +51,13 @@
   .more { flex: none; width: 44px; height: 44px; margin-right: calc(-1 * var(--space-2)); padding: 0; cursor: pointer; font-size: 1.5rem; line-height: 1; color: var(--ink-canvas-primary); background: none; border: none; border-radius: var(--radius-sm); }
   .more[aria-expanded="true"] { background: var(--surface-canvas-overlay); }
   .backdrop { position: fixed; inset: 0; z-index: 60; }
-  .narrow.open { position: absolute; top: 3.5rem; right: var(--space-3); z-index: 61; box-sizing: border-box; width: min(20rem, calc(100vw - 2 * var(--space-3))); padding: var(--space-4); background: var(--surface-canvas-raised); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); }
-  .narrow.open, .narrow.open > :global(.library-actions) { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: var(--space-2); }
-  .narrow.open > :global(.save-state) { width: auto; flex-wrap: wrap; justify-content: flex-start; }
-  .narrow.open > :global(.save-state .safety-state) { white-space: normal; }
-  .narrow.open :global(button) { min-height: 44px; min-width: 44px; justify-content: center; }
+  .narrow.open { position: absolute; top: 3.5rem; right: var(--space-3); z-index: 61; box-sizing: border-box; width: min(20rem, calc(100vw - 2 * var(--space-3))); max-height: calc(100dvh - 4rem); overflow-y: auto; padding: var(--space-1); background: var(--surface-canvas-raised); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); }
+  .narrow.open, .narrow.open > :global(.library-actions) { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 0; }
+  .narrow.open > :global(.save-state) { width: auto; flex-wrap: wrap; justify-content: flex-start; gap: 0; }
+  .narrow.open > :global(.save-state .safety-state) { padding: var(--space-2) var(--space-3); white-space: normal; }
+  /* The rows of Menu.svelte. */
+  .narrow.open :global(button) { width: 100%; min-height: 44px; padding: var(--space-2) var(--space-3); text-align: left; font-family: var(--font-ui); font-size: var(--text-note); font-weight: 400; color: var(--ink-canvas-primary); background: none; border: 0; }
+  .narrow.open :global(button:hover:not(:disabled)) { background: var(--surface-canvas-overlay); }
   .narrow:not(.open) > :global(:not(.save-state)) { display: none; }
   @media (max-width: 760px) { /* no room beside the links; the exhibit header wraps here too */
     .narrow:not(.open) { display: none; }
