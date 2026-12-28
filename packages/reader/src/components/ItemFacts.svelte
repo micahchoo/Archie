@@ -1,5 +1,6 @@
 <script lang="ts">
-  // What is known about the item, under its notes: the description, the credit, and the rest behind one line.
+  // What is known about the item, under its notes: the description, the credit, and the rest behind one line. What is
+  // known about the exhibit is on its About page.
   import { metadataRows, type RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
   import Facts from "./Facts.svelte";
@@ -12,14 +13,13 @@
     exhibitRights?: RightsFields | undefined;
     open?: boolean;
   } = $props();
-  const own = $derived(metadataRows(rights));
 </script>
 
 <section class="item-facts">
   {#if summary}<p class="summary" dir="auto">{summary}</p>{/if}
   <!-- Outside the fold: a credit is a IIIF requiredStatement, which must be displayed. -->
   <p class="credit-row"><Credit {rights} {exhibitRights} objectLevelLabel={`This ${what}`} tone="paper" /></p>
-  <Facts heading={own.length > 0 ? `About this ${what}` : "About this exhibit"} groups={[{ name: `This ${what}`, rows: own }, { name: "Exhibit", rows: metadataRows(exhibitRights) }]} bind:open />
+  <Facts heading={`About this ${what}`} rows={metadataRows(rights)} bind:open />
 </section>
 
 <style>

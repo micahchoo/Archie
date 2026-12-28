@@ -12,25 +12,15 @@
   // and a closed fold displays nothing.
   import type { MetadataRow } from "@render/core";
 
-  let { heading, groups, open = $bindable(false) }: {
-    heading: string;
-    /** Named only when there are two to tell apart, in the words of the credit above. */
-    groups: { name: string; rows: MetadataRow[] }[];
-    open?: boolean;
-  } = $props();
-
-  const filled = $derived(groups.filter((g) => g.rows.length > 0));
+  let { heading, rows, open = $bindable(false) }: { heading: string; rows: MetadataRow[]; open?: boolean } = $props();
 </script>
 
-{#if filled.length > 0}
+{#if rows.length > 0}
   <details class="facts" bind:open>
     <summary>{heading}</summary>
     {#if open}
       {#if List.current}
-        {#each filled as group (group.name)}
-          {#if filled.length > 1}<h3>{group.name}</h3>{/if}
-          <List.current rows={group.rows} />
-        {/each}
+        <List.current {rows} />
       {:else if List.failed}
         <p role="alert">Couldn’t load this part of the viewer. Reload to try again.</p>
       {/if}
@@ -50,8 +40,6 @@
   .facts[open] > summary::before { transform: rotate(90deg); }
   summary:hover { color: var(--ink-paper-primary); }
   summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: var(--radius-sm); }
-  h3 { margin: var(--space-5) 0 var(--space-3); font-family: var(--font-body); font-size: var(--text-note); font-weight: 600; color: var(--ink-paper-primary); }
   p { margin: 0; font-size: var(--text-note); color: var(--ink-paper-secondary); }
   .facts[open] > summary { margin-bottom: var(--space-2); }
-  summary + h3 { margin-top: 0; }
 </style>

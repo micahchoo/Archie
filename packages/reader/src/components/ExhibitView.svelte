@@ -4,7 +4,7 @@
   const { host, library, address, reload, stripWidths } = thisReader;
   // One exhibit: its pages, and the item that is open. It loads the published form, keeps the address, and says what
   // Cite and Search are about. The bar above it is ViewerShell's, which reads `bar`.
-  import { flushSync, onMount } from "svelte";
+  import { flushSync, onDestroy, onMount } from "svelte";
   import {
     resolveLayout, selectorOf, asExhibitId,
     logicalIdOf, citationFor, encodeContentState,
@@ -27,6 +27,8 @@
   // canvas engine on a page that shows a grid of cards. An `{#if}` gates rendering; only a dynamic
   // import() gates the download.
   const ReaderLazy = lazyComponent(() => import("./Reader.svelte"));
+  const NotesPageLazy = lazyComponent(() => import("./NotesPage.svelte"));
+  const AboutPageLazy = lazyComponent(() => import("./AboutPage.svelte"));
   const NarrativeReaderLazy = lazyComponent(() => import("./NarrativeReader.svelte"));
   const MediaPlayerLazy = lazyComponent(() => import("./MediaPlayer.svelte"));
   const SearchOverlayLazy = lazyComponent(() => import("./SearchOverlay.svelte"));
@@ -37,7 +39,7 @@
   import Status from "@render/svelte/Status.svelte";
   import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
 
-  const { addItemEntry, gridHere, itemFrom, keepGrid } = exhibitPlace(host);
+  const { addItemEntry, gridHere, itemFrom, keepGrid, keepNotes, notesHere, pageBehind } = exhibitPlace(host);
 
   let { slug, page: linkedPage, noteId, objectId, sectionId, xywh, t, ondegrade }: {
     slug: string;
@@ -66,11 +68,18 @@
   const single = $derived(layout?.type === "single");
   /** The page an exhibit opens with: its narrative leads (ADR-0016). */
   const front = $derived<ExhibitPage>(sections ? "narrative" : "items");
-  /** The exhibit has this page. One item needs no list of items. */
-  const has = (to: ExhibitPage | undefined): to is ExhibitPage => (to === "items" ? objects.length > 1 || !sections : to === "narrative" && !!sections);
+  /** The exhibit has this page: there is something on it. One item needs no list of items. */
+  function has(to: ExhibitPage | undefined): to is ExhibitPage {
+    if (to === "items") return objects.length > 1 || !sections;
+    if (to === "notes") return hasNotes;
+    if (to === "narrative") return !!sections;
+    return to === "about" && !!(data?.summary || exhibitRights.rights || exhibitRights.requiredStatement?.value || exhibitRights.metadata?.length);
+  }
   /** The page that is shown, or that is behind the open item. */
   let page = $state<ExhibitPage>("items");
   let itemId = $state<string | null>(null);
+  /** An item is open over a page, and leads back to it. The only item of an exhibit IS its page of items. */
+  const over = $derived(!!itemId && !(single && page === "items"));
   let arrivedNote = $state<string | null>(null); // deep-link target id (land-in-context)
   let arrivedRegion = $state<string | null>(null); // xywh sub-region off the note link → camera fit (4.2)
   // The live locus reported UP by the reader islands (Archie-99b1) — distinct from the `arrived*`
@@ -109,7 +118,13 @@
     itemQuery = query;
     if (gridHere()) keepGrid({ query }); // a visitor who came back to the grid now looks for something else
   }
-  function openFinder(tag: string | null = null) { finderTag = tag; finderOpen = true; }
+  let notesPage = $state<{ find(): void; leave(): void }>();
+  /** The page with all notes has the search in it. */
+  function openFinder(tag: string | null = null) {
+    if (notesPage) { notesPage.find(); return; }
+    finderTag = tag;
+    finderOpen = true;
+  }
 
   onMount(async () => {
     try {
@@ -123,8 +138,9 @@
       const l = resolveLayout(exhibit); // sections ⇒ narrative; >1 object ⇒ grid; one ⇒ single
       data = d;
       layout = l;
-      page = has(linkedPage) ? linkedPage : front;
-      if (l.type === "single") itemId = l.objects[0]?.id ?? null;
+      const behind = noteId || objectId ? pageBehind() : linkedPage;
+      page = has(behind) ? behind : front;
+      if (l.type === "single" && page === "items") itemId = l.objects[0]?.id ?? null;
       // Object-cite arrival (#/<slug>/o/<id>, ADR-0018): land on the whole Object, not the overview/spine.
       if (objectId) {
         if (l.objects.some((o) => o.id === objectId)) {
@@ -403,7 +419,7 @@
     forgetArrival();
     walkQuery = showingGrid ? itemQuery : "";
     if (showingGrid) keepGrid({ query: itemQuery, ...(opened ? { opened } : {}) });
-    addItemEntry(showingGrid ? itemQuery : null);
+    addItemEntry(page, showingGrid ? itemQuery : null);
     arriving = true;
   }
   function openItem(id: string, top?: number) {
@@ -418,7 +434,7 @@
     if (grid) itemQuery = grid.query;
     forgetArrival();
     page = next;
-    itemId = null;
+    itemId = single && next === "items" ? objects[0]!.id : null;
   }
 
   const addressOf = (to: ExhibitPage) => address({ view: "exhibit", slug, ...(to === front ? {} : { page: to }) });
@@ -430,7 +446,16 @@
   /** Call before another place takes this one's. Back then shows the grid where the visitor left it. */
   export function leaving() {
     if (showingGrid) keepGrid({ query: itemQuery, top: grid?.scrolled() ?? 0 });
+    notesPage?.leave();
   }
+
+  // Also while the visitor scrolls, for a reload: a page that goes away can no longer write to its history entry.
+  let keeping: ReturnType<typeof setTimeout> | undefined;
+  function keepSoon() {
+    clearTimeout(keeping);
+    keeping = setTimeout(leaving, 200);
+  }
+  onDestroy(() => clearTimeout(keeping));
 
   let goingBack = false; // going back takes a moment, and a second Escape in it would leave the exhibit
   /** Out of the open item, by a control on the page. Where that is where Back goes, it is the same step. */
@@ -447,13 +472,15 @@
    * mounts a new view.
    */
   export function goTo(next: ViewerRoute): boolean {
-    if (!data || single || next.view !== "exhibit" || next.slug !== slug || next.noteId) return false;
-    if (next.objectId) {
+    if (!data || next.view !== "exhibit" || next.slug !== slug || next.noteId) return false;
+    if (next.objectId && !single) {
       if (itemId || !objects.some((o) => o.id === next.objectId)) return false;
       forgetArrival();
       walkQuery = itemFrom() ?? "";
       held = undefined;
       arriving = true;
+      const behind = pageBehind();
+      page = has(behind) ? behind : front;
       itemId = next.objectId;
       return true;
     }
@@ -461,7 +488,7 @@
     if (next.sectionId && section === null) return false;
     const to = section === null && has(next.page) ? next.page : front;
     // Two quick steps back can both report the place where the second one ends.
-    if (!itemId && to === page) return to === front && !!next.sectionId && next.sectionId === locusSection;
+    if (!over && to === page) return to === front && !!next.sectionId && next.sectionId === locusSection;
     showPage(to, gridHere());
     // Said here and not only by the narrative when it is there: until then the address would lose its section.
     if (section !== null) { arrivedSection = section; locusSection = sections![section]!.id; }
@@ -476,6 +503,7 @@
   }
 
   const showingGrid = $derived(!!layout && !itemId && page === "items");
+  const showsPicture = $derived(!!itemId || page === "narrative");
   const showColumn = $derived(!!itemId && objects.length > 1 && thisReader.wide);
 
   // On a slow line the column's thumbnails would download ahead of the image that a link opens. So they
@@ -516,23 +544,25 @@
     get place() { return single ? undefined : item?.label; },
     get ready() { return !!data; },
     /** Out of the open item. */
-    get up() { return itemId && !single ? leaveItem : undefined; },
+    get up() { return over ? leaveItem : undefined; },
     /** The pages with something on them. None when there is no other page to go to. */
     get pages() {
       const all: { label: string; href: string; here: "page" | "true" | undefined; back?: (() => void) | undefined }[] = [];
-      const add = (to: ExhibitPage, label: string) => all.push({ label, href: addressOf(to), here: page === to && !itemId ? "page" : undefined });
-      if (has("items")) {
-        add("items", "Items");
-        // An item is one of the Items. Where it was opened from them, this link is the step back to its card.
-        if (itemId) Object.assign(all[0]!, { here: "true", back: page === "items" && itemFrom() !== undefined ? leaveItem : undefined });
+      for (const [to, label] of [["items", single ? "Item" : "Items"], ["notes", "Notes"], ["narrative", "Narrative"], ["about", "About"]] as const) {
+        if (!has(to)) continue;
+        all.push({
+          label, href: addressOf(to),
+          here: page === to && !over ? "page" : over && to === "items" ? "true" : undefined, // an item is one of the Items
+          // Where the open item was opened from this page, its link is the step back to the same place on it.
+          back: over && page === to && itemFrom() !== undefined ? leaveItem : undefined,
+        });
       }
-      if (has("narrative")) add("narrative", "Narrative");
       return all.length > 1 ? all : [];
     },
     /** How far in the picture is, or null at rest. */
-    get zoom() { return showingGrid || isAV || Math.abs(zoom - 1) < 0.05 ? null : zoom; },
-    get hiddenPanel() { return showingGrid ? null : hiddenPanel; },
-    get search() { return hasNotes ? () => openFinder() : null; },
+    get zoom() { return !showsPicture || isAV || Math.abs(zoom - 1) < 0.05 ? null : zoom; },
+    get hiddenPanel() { return showsPicture ? hiddenPanel : null; },
+    get search() { return hasNotes && !notesPage ? () => openFinder() : null; },
     get citeKind() { return citeSubject.kind; },
     cite: () => { citeOpen = true; },
   };
@@ -545,7 +575,7 @@
 {/snippet}
 
 <!-- What the visitor came for takes all the height but a message's. -->
-<div class="exhibit">
+<div class="exhibit" onscrollcapture={keepSoon}>
 {#if status === "loading"}
   <Status text={OPENING_EXHIBIT} />
 {:else if data && layout}
@@ -573,7 +603,7 @@
             <MediaPlayerLazy.current {slug} object={item} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
               rights={objectRightsOf(item.id)} {exhibitRights} items={steps} {arriving} initialSelected={arrivedNote} initialSeek={t}
               onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }}
-              onup={single ? undefined : leaveItem} onopenfinder={openFinder} onhidden={(panel) => (hiddenPanel = panel)} />
+              onup={over ? leaveItem : undefined} onopenfinder={openFinder} onhidden={(panel) => (hiddenPanel = panel)} />
           {:else}{@render waitFor(MediaPlayerLazy)}
           {/if}
         {/key}
@@ -581,7 +611,7 @@
         <ReaderLazy.current {slug} object={item} canvasId={canvasIdOf(item.id)} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
           rights={objectRightsOf(item.id)} {exhibitRights} items={steps} {arriving} initialSelected={arrivedNote} initialRegion={arrivedRegion}
           onlocus={(l) => { locusNote = l.noteId; locusRegion = l.xywh; locusTime = null; }} onsettled={stripWaits ? drawStrip : undefined}
-          onup={single ? undefined : leaveItem} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
+          onup={over ? leaveItem : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
       {:else}{@render waitFor(ReaderLazy)}
       {/if}
     </div>
@@ -593,6 +623,17 @@
         onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}
         onup={has("items") ? () => goToPage("items") : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
     {:else}{@render waitFor(NarrativeReaderLazy)}
+    {/if}
+  {:else if page === "notes"}
+    {#if NotesPageLazy.current}
+      <NotesPageLazy.current bind:this={notesPage} {data} {objects} readings={data.readings} thumbWidth={stripWidthFor(480)} place={notesHere()}
+        hrefOf={(id) => address({ view: "exhibit", slug, noteId: id })} onkeep={keepNotes} onopen={findNote} />
+    {:else}{@render waitFor(NotesPageLazy)}
+    {/if}
+  {:else if page === "about"}
+    {#if AboutPageLazy.current}
+      <AboutPageLazy.current title={data.title} summary={data.summary} rights={exhibitRights} />
+    {:else}{@render waitFor(AboutPageLazy)}
     {/if}
   {:else}
     <ObjectGrid

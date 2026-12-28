@@ -30,7 +30,8 @@ A **target that cannot be resolved DEGRADES UPWARD**, never errors: missing note
 missing region → the whole object; out-of-range section → nearest valid section; missing exhibit →
 the library Gallery (or the lone exhibit if the library has one). No blank/error screen.
 
-**Amendment (2026-12-28): the pages of an exhibit have addresses.** `#/{slug}/items` and `#/{slug}/narrative`. The page
+**Amendment (2026-12-28): the pages of an exhibit have addresses.** `#/{slug}/items`, `#/{slug}/notes`,
+`#/{slug}/narrative` and `#/{slug}/about`. The page
 that leads (ADR-0016) keeps the short address `#/{slug}`, so `/items` is written only where a narrative leads, and
 `/narrative` is read and never written. Every address above stays valid. A page is a word without a `/` after it, and the
 rungs `o`, `a` and `s` always have an id after them, so the two cannot be confused. A page that the exhibit does not have

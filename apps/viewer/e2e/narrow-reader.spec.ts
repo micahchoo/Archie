@@ -101,7 +101,8 @@ test.describe("the readers on a phone", () => {
     await expect(crumbs.locator("[aria-current=page]")).toHaveText(/^World map/);
     await expect(crumbs.getByRole("link")).toHaveCount(1);
     expect((await up.boundingBox())!.height).toBeGreaterThanOrEqual(24);
-    expect((await bar.boundingBox())!.height).toBeLessThan(64);
+    expect((await crumbs.boundingBox())!.height, "one line").toBeLessThan(40);
+    expect((await bar.boundingBox())!.height, "that line, and one with the pages of the exhibit").toBeLessThan(72);
 
     await up.click();
     await expect(bar.getByRole("button", { name: "Open another library" })).toBeVisible();

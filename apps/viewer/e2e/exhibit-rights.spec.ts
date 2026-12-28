@@ -23,7 +23,7 @@ const exhibitLine = ".credit .line[data-level='exhibit']";
 const objectLine = ".credit .line[data-level='object']";
 
 test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
-  test("a SINGLE-object exhibit shows the exhibit credit and licence, and its metadata in the fold", async ({ page }) => {
+  test("a SINGLE-object exhibit shows the exhibit credit and licence, and its metadata on About", async ({ page }) => {
     await goOffline(page);
     // voynich-rosettes: one object ⇒ resolveLayout picks `single` ⇒ straight to the Reader, no grid.
     await page.goto("./#/voynich-rosettes");
@@ -41,13 +41,11 @@ test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
     const licence = page.locator(exhibitLine).getByRole("link", { name: "Public Domain Mark 1.0" });
     await expect(licence).toHaveAttribute("href", "http://creativecommons.org/publicdomain/mark/1.0/");
 
-    // 3. The exhibit metadata run renders its rows. This is the count the ticket measured at ZERO.
-    // They are folded (they are not MUST-display, and the notes come first), so the heading is what is on screen.
+    // 3. The fold beside the picture has the item's own rows. Those of the exhibit are on its About page.
     const facts = page.locator(".reader details.facts");
     await expect(facts.locator("dl").first()).toBeHidden();
     await facts.locator("summary").click();
-    await expect(facts.locator("h3")).toHaveText(["This image", "Exhibit"]);
-    await expect(facts.locator("h3:last-of-type + dl dt").first()).toBeVisible();
+    await expect(facts.locator("dl dt").first()).toBeVisible();
     // 4. The object has its own credit. Both lines say which level they are, and they are not the same
     // sentence: an unnamed pair reads as one credit printed twice.
     await expect(page.locator(objectLine)).toHaveCount(1);
@@ -56,5 +54,8 @@ test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
     const ex = ((await page.locator(exhibitLine).textContent()) ?? "").trim();
     const ob = ((await page.locator(objectLine).textContent()) ?? "").trim();
     expect(ex).not.toBe(ob);
+
+    await page.getByRole("link", { name: "About", exact: true }).click();
+    await expect(page.locator(".about-page dl .row")).toHaveCount(3);
   });
 });
