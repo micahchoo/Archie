@@ -1261,7 +1261,7 @@
     const { calls: flows } = ingestFlows({
       ...ingestContext,
       setImportStatus: (s) => { if (s) run?.tick(s); }, // its end is the end of the run, below
-      setImportNote: (message, tone) => { if (message) run?.say({ message, ok: tone === undefined || tone === "ok", full: tone === "full" }); },
+      setImportNote: (message, tone, item) => { if (message) run?.say({ message, ok: tone === undefined || tone === "ok", full: tone === "full", ...(item ? { item } : {}) }); },
       newExhibit: async (title) => {
         const made = await createExhibitInLibrary(title);
         run?.end();
@@ -2368,6 +2368,7 @@
       // exhibits appear behind the scrim reactively (lib.addExhibit). No backToLibrary needed. Returns the
       // outcome to the dialog, which owns the progress/summary/undo UI (Archie-cbf6).
       libraryFlows.newExhibitsFromCollection(selected, { signal: hooks.signal, onProgress: hooks.onProgress, planCache })}
+    oncreatefromfolders={(files, hooks) => libraryFlows.newExhibitsFromFolder(files, hooks)}
     onundoimport={(slugs) => unlessReadOnly(removeExhibitsById(slugs))}
     {isTemplate}
     readOnly={tabReadOnly}

@@ -486,7 +486,7 @@
         <p class="ib-line" role="status"><Spinner size={13} /> <span class="ib-what">Reading what you added…</span></p>
       {:else}
         <!-- It stays until it is dismissed (a success also goes when the author goes on, App's goOn). -->
-        <ImportNote message={ingest.message} ok={ingest.ok} freeSpace={ingest.full && freeSpace} ondismiss={onimportdismiss} />
+        <ImportNote message={ingest.message} ok={ingest.ok} freeSpace={ingest.full && freeSpace} ondismiss={onimportdismiss} {...(ingest.item ? { act: "Open it", onopen: () => onopenobject(ingest.item!) } : {})} />
       {/if}
     </div>
   {/if}
