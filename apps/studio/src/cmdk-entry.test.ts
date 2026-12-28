@@ -3,7 +3,7 @@ import {
   AnnotationSession, asClientId, asExhibitId, asLibraryId, asObjectId, buildLinkIndex, parseLinkRef, validateLink,
   appendEdit, appendNew, type AnnotationLog, type Library,
 } from "@render/core";
-import { buildCmdEntries } from "./cmdk-entry.js";
+import { buildCmdEntries, entrySearch, type CiteFrom } from "./cmdk-entry.js";
 
 // The cite palette may offer only what a published copy can link to.
 const alice = asClientId("alice");
@@ -15,18 +15,26 @@ const library: Library = {
   ],
 };
 const note = (object: string, text: string) => ({ target: `https://working.example/a/canvas/${object}`, body: { type: "TextualBody" as const, value: text }, lastEditor: alice });
-const entries = (log: AnnotationLog) => buildCmdEntries(library, (id) => (id === "ex-a" ? log : []), (slug, objectId) => `${slug}:${objectId ?? "first"}`);
+const entries = (log: AnnotationLog, from: CiteFrom = { slug: "a" }) => buildCmdEntries(library, (id) => (id === "ex-a" ? log : []), from);
 const first = appendNew([], note("o1", "**First** note"));
 
 describe("buildCmdEntries", () => {
   it("offers each exhibit, its objects and its notes, with notes or without", () => {
-    expect(entries(first.log).map((e) => [e.kind, e.label, e.ref, e.thumb])).toEqual([
-      ["exhibit", "Has notes", "archie:a/", "a:first"],
-      ["object", "Plate", "archie:a/#/o/o1", "a:o1"],
-      ["note", "First note", `archie:a/#/a/${first.record.logicalId}`, "a:o1"],
-      ["exhibit", "No notes", "archie:b/", "b:first"],
-      ["object", "Map", "archie:b/#/o/o2", "b:o2"],
+    expect(entries(first.log).map((e) => [e.what, e.label, e.ref, e.picture?.source])).toEqual([
+      ["Exhibit", "Has notes", "archie:a/", "https://img/1.jpg"],
+      ["Image", "Plate", "archie:a/#/o/o1", "https://img/1.jpg"],
+      ["Note on Plate", "First note", `archie:a/#/a/${first.record.logicalId}`, "https://img/1.jpg"],
+      ["Exhibit", "No notes", "archie:b/", "https://img/2.jpg"],
+      ["Image", "Map", "archie:b/#/o/o2", "https://img/2.jpg"],
     ]);
+  });
+  it("begins with the exhibit that is open, and leaves out the note that is being written", () => {
+    expect(entries(first.log, { slug: "b" }).map((e) => [e.exhibitSlug, e.here])).toEqual([["b", true], ["b", true], ["a", false], ["a", false], ["a", false]]);
+    expect(entries(first.log, { slug: "a", noteId: first.record.logicalId }).map((e) => e.kind)).toEqual(["exhibit", "object", "exhibit", "object"]);
+  });
+  it("finds a thing by its own name before the notes that are on it", () => {
+    const log = appendNew(first.log, note("o1", "Another plate")).log;
+    expect(entrySearch(entries(log))("plate").found.map((e) => e.label)).toEqual(["Plate", "Another plate", "First note"]);
   });
   it("shows the current words of a note, and not a deleted note or one whose object is gone", () => {
     const edited = appendEdit(first.log, first.record.logicalId, { body: { type: "TextualBody", value: "Second words" }, lastEditor: alice });

@@ -103,12 +103,12 @@ test('STU-UX-010 and STU-ANN-010 a citation picked with the keyboard goes into t
   await editor.getByRole('button', { name: /Cite/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('tab', { name: 'Browse' }).click();
-  await expect(dialog.getByRole('tab', { name: 'Browse' })).toHaveAttribute('aria-selected', 'true');
-  await dialog.getByRole('tab', { name: 'Search' }).click();
-  const search = dialog.getByPlaceholder(/Search for a note or exhibit/);
+  await dialog.getByRole('tab', { name: 'Pictures' }).click();
+  await expect(dialog.getByRole('tab', { name: 'Pictures' })).toHaveAttribute('aria-selected', 'true');
+  await dialog.getByRole('tab', { name: 'List' }).click();
+  const search = dialog.getByPlaceholder(/Search for a note/);
   await search.fill('term-that-does-not-exist');
-  await expect(dialog).toContainText(/No notes, objects, or exhibits match/);
+  await expect(dialog).toContainText(/No note, item or exhibit matches/);
   await search.fill('article');
   await search.press('ArrowDown');
   await search.press('Enter');
@@ -125,8 +125,8 @@ test('the cite palette leaves out the examples, and an export says which link ha
   await editor.getByRole('textbox').first().fill(text);
   await editor.getByRole('button', { name: /Cite/ }).click();
   const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
-  await palette.getByPlaceholder(/Search for a note or exhibit/).fill('The Whole Manuscript'); // an example, which is never published
-  await expect(palette).toContainText(/No notes, objects, or exhibits match/);
+  await palette.getByPlaceholder(/Search for a note/).fill('The Whole Manuscript'); // an example, which is never published
+  await expect(palette).toContainText(/No note, item or exhibit matches/);
   await page.keyboard.press('Escape');
   await expect(palette).toHaveCount(0);
   await expectNoteSaved(page, text);

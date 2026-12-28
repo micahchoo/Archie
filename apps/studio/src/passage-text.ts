@@ -5,7 +5,7 @@ import { isHttpUrl } from "@render/core";
 /** The address of a link in the field. The text can be a stranger's, so an address that could run there is left out. */
 export const linkHref = (ref: string): string => (isHttpUrl(ref) || ref.startsWith("archie:") ? ref : "#");
 
-const LINK = /(!?)\[([^[\]\n]+)\]\(([^()\s]+)\)/g;
+export const LINK = /(!?)\[([^[\]\n]+)\]\(([^()\s]+)\)/g;
 
 /** The markdown as nodes for an editable element that keeps white space (white-space: pre-wrap). */
 export function passageNodes(markdown: string): Node[] {

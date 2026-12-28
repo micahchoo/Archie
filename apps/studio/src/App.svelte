@@ -1885,16 +1885,9 @@
 
   // Everything citable, read from loadLogs so the current exhibit's live/unsaved notes are in it too.
   // An example is never published, so only another example may cite one.
-  async function citeEntries(): Promise<CmdEntry[]> {
+  async function citeEntries(noteId: string | null = null): Promise<CmdEntry[]> {
     const logsById = await loadLogs();
-    // Thumbnails feed the picker's Browse (tile) view — the cite-by-image path (Archie-5968). thumbSrc
-    // works against the live OBJECTS, so only the current exhibit has them; the others stay text-only.
-    const thumbOf = (slug: string, objectId?: string): string => {
-      if (slug !== vs.currentSlug) return "";
-      const obj = objectId === undefined ? vs.OBJECTS[0] : vs.OBJECTS.find((o) => o.id === objectId);
-      return obj ? thumbSrc(obj) : "";
-    };
-    return buildCmdEntries(buildFullLibrary({ includeTemplates: isTemplate(vs.currentSlug) }), (id) => logsById[id] ?? [], thumbOf);
+    return buildCmdEntries(buildFullLibrary({ includeTemplates: isTemplate(vs.currentSlug) }), (id) => logsById[id] ?? [], { slug: vs.currentSlug, noteId });
   }
   // The cite palette (⌘K) is FIELD-AGNOSTIC: a requester supplies an `insert` closure that splices the
   // chosen `[label](ref)` into ITS OWN text field — a note's Comment, or a Section's prose (the spine→note
@@ -1905,11 +1898,8 @@
   async function requestCite(insert: (md: string) => void) {
     onCmdPick = (entry) => {
       insert(`[${entry.label}](${entry.ref})`);
-      // Confirm the outcome via the existing status idiom — the dogfood gap was "wasn't sure what the cite did".
-      // The narrative shows the link itself, in the text.
-      if (vs.view === "editor") confirmDone(`Added a link to “${entry.label}”. Readers can click through to it in your published exhibit.`);
     };
-    cmdkEntries = await citeEntries();
+    cmdkEntries = await citeEntries(vs.view === "editor" ? vs.editing : null);
     cmdkFor = "cite";
     cmdkOpen = true;
   }
@@ -1917,9 +1907,7 @@
   async function requestNote(use: (note: NarrativeNote) => void) {
     const notes = new Map(narrativeNotes.map((n) => [`n:${vs.currentSlug}:${n.id}`, n]));
     onCmdPick = (entry) => use(notes.get(entry.id)!);
-    // All of them are in this exhibit, so each row says its item in place of the exhibit.
-    const itemOf = (id: string) => vs.OBJECTS.find((o) => o.id === notes.get(id)!.objectId)?.label ?? "";
-    cmdkEntries = (await citeEntries()).filter((e) => notes.has(e.id)).map((e) => ({ ...e, exhibitTitle: itemOf(e.id) }));
+    cmdkEntries = (await citeEntries()).filter((e) => notes.has(e.id));
     cmdkFor = "note";
     cmdkOpen = true;
   }

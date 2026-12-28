@@ -199,6 +199,6 @@ test("the notes that can become a section say which item they are on", async ({ 
   await toNarrative(page);
   await page.getByRole("button", { name: "Start from a note…" }).click();
   const choice = page.getByRole("dialog", { name: "Start a section from a note" });
-  await expect(choice.getByRole("button", { name: /On the article/ })).toContainText("article");
-  await expect(choice.getByRole("button", { name: /On the baths/ })).toContainText("balneological");
+  await expect(choice.getByRole("option", { name: /On the article/ })).toContainText("article");
+  await expect(choice.getByRole("option", { name: /On the baths/ })).toContainText("balneological");
 });

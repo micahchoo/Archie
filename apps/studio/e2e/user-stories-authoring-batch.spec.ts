@@ -100,7 +100,7 @@ async function fromNote(page: Page, note: string) {
     await page.getByRole('button', { name: 'Add a section', exact: true }).click();
     await page.getByRole('menuitem', { name: 'From a note…' }).click();
   }
-  await page.getByRole('dialog', { name: 'Start a section from a note' }).getByRole('button', { name: note }).click();
+  await page.getByRole('dialog', { name: 'Start a section from a note' }).getByRole('option', { name: note }).click();
 }
 
 test('STU-NAR-002/004/005 a section made from a note starts with its text, and the cursor is in its title', async ({ page }) => {

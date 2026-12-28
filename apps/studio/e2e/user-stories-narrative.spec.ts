@@ -362,7 +362,7 @@ test('text keeps its paragraphs, and a link shows as its name', async ({ page })
   await page.keyboard.type('See ');
   await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
-  await palette.getByRole('textbox').fill('herbal');
+  await palette.getByRole('combobox').fill('herbal');
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
   await expect(passageOf(page, 1).locator('a')).toHaveText('herbal');
@@ -509,7 +509,7 @@ test('⌘K cites in the section that has the cursor, also when the author has sc
   await expect(passageOf(page, 1)).toBeFocused();
   await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
-  await palette.getByRole('textbox').fill('herbal');
+  await palette.getByRole('combobox').fill('herbal');
   await page.keyboard.press('Enter');
   await expect(passageOf(page, 1).locator('a')).toHaveText('herbal');
   await expect(passageOf(page, 1)).toBeFocused();
