@@ -54,7 +54,7 @@ test("Studio home shows a map from its world tile, on the exhibit's cover and on
   await test.step("the All images wall shows a map from its world tile", async () => {
     tiles.length = 0;
     await home.getByRole("button", { name: "All images", exact: true }).click();
-    const tile = home.getByRole("button", { name: /London map/ });
+    const tile = home.locator("[data-object]").filter({ hasText: "London map" });
     await tile.scrollIntoViewIfNeeded();
     await expectLoaded(tile.locator("img"));
     expect(tiles.filter((url) => url !== WORLD_TILE)).toEqual([]); // the wall may use the cover's cached tile
