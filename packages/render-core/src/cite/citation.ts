@@ -195,6 +195,12 @@ export function bibtexText(item: CslItem): string {
   return `@misc{${bibKey(item)},\n${body}\n}`;
 }
 
+const CFF_MARK = "# Archie writes this file again with each publish. To keep a version of your own, remove this line and make your changes.";
+/** What Archie wrote before the mark: these lines, in this order, and no other line. */
+const CFF_BEFORE_THE_MARK = /^cff-version: 1\.2\.0\nmessage: "If you use this work, please cite it as below\."\ntitle: ".*"\nauthors:\n(?: {2}- (?:name|family-names): ".*"\n(?: {4}given-names: ".*"\n)?)+type: dataset\n(?:url: ".*"\n)?(?:license-url: ".*"\n)?$/;
+/** Did Archie write this CITATION.cff? Any other one is the author's. */
+export const isOwnCitationFile = (text: string): boolean => text.startsWith(CFF_MARK) || CFF_BEFORE_THE_MARK.test(text);
+
 /**
  * A CITATION.cff document for the published tree's root, or `undefined`.
  *
@@ -210,6 +216,7 @@ export function citationCff(input: CitationInput): string | undefined {
   if (!item.author?.length) return undefined;
   const q = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   const lines = [
+    CFF_MARK,
     "cff-version: 1.2.0",
     `message: ${q("If you use this work, please cite it as below.")}`,
     `title: ${q(item.title)}`,

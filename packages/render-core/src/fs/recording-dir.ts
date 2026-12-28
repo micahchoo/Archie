@@ -1,6 +1,7 @@
 import type { FsDirectory, FsFile, FsWritable } from "./seam.js";
 
-/** Test-only directory wrapper that records, in order, the path of every file OPENED for writing. */
+/** A directory wrapper that records, in order, the path of every file OPENED for writing. A writer that goes through
+ *  it need not list its files itself, so a list of what one publish wrote is complete by construction. */
 export class RecordingDir implements FsDirectory {
   constructor(
     private readonly inner: FsDirectory,
@@ -15,6 +16,7 @@ export class RecordingDir implements FsDirectory {
     const log = this.log;
     const path = `${this.prefix}${name}`;
     return {
+      ...(f.resolveUrl ? { resolveUrl: () => f.resolveUrl!() } : {}), // callers look if it is there
       readable: () => f.readable(),
       getFile: () => f.getFile(),
       size: () => f.size(),

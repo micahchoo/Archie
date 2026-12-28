@@ -31,7 +31,7 @@ import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
 import { fsJsonSource, migratedFsJsonSource, type JsonSource } from "./read.js";
 import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, isOwnNotFoundPage, TREE_VIEWER_DIR, TREE_VIEWER_MARK, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE, type StaticPageOptions } from "./static-pages.js";
 import { fontsForPage, readerFontFiles, READER_FONTS_CSS } from "./reader-fonts.js";
-import { citationCff } from "../cite/citation.js";
+import { citationCff, isOwnCitationFile } from "../cite/citation.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
 import { writeJson } from "../spine/page-store.js";
 import { writeStructure } from "../spine/structure-persist.js";
@@ -48,6 +48,7 @@ import { logFromPages, presentLog } from "./present-log.js";
 import { thumbFileName } from "./thumb-name.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { HashingFilesystem, type FixityRecord } from "../fs/hashing.js";
+import { RecordingDir } from "../fs/recording-dir.js";
 import { FIXITY_MANIFEST_NAME, formatFixityManifest, mergeFixity, parseFixityManifest, type FixityEntry } from "./fixity.js";
 
 export interface PublishOptions {
@@ -557,26 +558,56 @@ async function removeStaleReadings(src: JsonSource, exDir: FsDirectory, exhibit:
   for (const id of stale) await removeIfExists(collections, `${id}.json`);
   await removeIfEmpty(annotationsDir, "readings");
 }
-/** The items that the last publish of these exhibits had and the library has not, by that publish's own manifests. */
-async function goneItems(src: JsonSource, exhibits: Library["exhibits"]): Promise<NonNullable<PublishOptions["removedObjects"]>> {
-  const gone = await Promise.all(exhibits.map(async ({ slug, objects }) => {
-    const before = await src.getOptional<IIIFManifest>(`${slug}/manifest.json`).catch(() => null);
-    if (!before || !Array.isArray(before.items)) return [];
-    const assets = `${before.id.slice(0, -"manifest.json".length)}assets/`;
-    return objectsFromManifest(before).filter((o) => !objects.some((now) => now.id === o.id)).map((o) => ({
-      slug, objId: o.id,
-      ...(o.source.startsWith(assets) ? { assetName: o.source.slice(assets.length) } : {}),
-      ...(o.originalName !== undefined ? { originalName: o.originalName } : {}),
-    }));
-  }));
-  // The names come from a file on disk, and each one becomes a path that is deleted.
-  return gone.flat().filter((g) => [g.objId, g.assetName, g.originalName].every((name) => name === undefined || (name !== "" && !/[\\/]/.test(name) && !/^\.+$/.test(name))));
+/** Is this the manifest of an exhibit that Archie wrote in the folder `slug`? A folder of the author's own can hold
+ *  one from another program. Ours has the addresses that Archie makes. */
+const isOwnManifest = (manifest: IIIFManifest | null, slug: string): manifest is IIIFManifest => {
+  if (!manifest || typeof manifest.id !== "string" || !manifest.id.endsWith(`${slug}/manifest.json`) || !Array.isArray(manifest.items)) return false;
+  const canvases = `${manifest.id.slice(0, -"manifest.json".length)}canvas/`;
+  return manifest.items.every((canvas) => typeof canvas?.id === "string" && canvas.id.startsWith(canvases));
+};
+/** The directories in `{slug}/` that Archie makes, and the files that it puts in them. Any other name is the author's. */
+const OWN_DIRECTORY = /^(?:assets|assets-thumb|assets-original|canvas(?:\/[^/]+)?|(?:annotations|structure)(?:\/(?:history|readings))?|[^/]+_files(?:\/\d+)?)$/;
+const OWN_FILE = /^(?:(?:assets|assets-thumb|assets-original|canvas(?:\/[^/]+)?|(?:annotations|structure)(?:\/(?:history|readings))?)\/[^/]+|[^/]+_files\/\d+\/\d+_\d+\.\w+|(?:readings|section-prose)\.json)$/;
+/**
+ * Delete each file of an exhibit that Archie made and that is not part of the site now. False = nothing is left in
+ * `dir`, and then the caller deletes the directory as a whole: a pyramid can have thousands of tiles.
+ */
+async function removeLeftovers(dir: FsDirectory, path: string, stays: (path: string) => boolean): Promise<boolean> {
+  const gone: string[] = [];
+  let left = path === "";
+  const entries: { name: string; kind: "file" | "directory" }[] = [];
+  for await (const e of dir.entries()) entries.push(e);
+  for (const { name, kind } of entries) {
+    const at = path + name;
+    const keep = kind === "file" ? !OWN_FILE.test(at) || stays(at)
+      : !OWN_DIRECTORY.test(at) || await removeLeftovers(await dir.getDirectory(name), `${at}/`, stays) || at === "canvas"; // `canvas` marks an exhibit of ours
+    if (keep) left = true; else gone.push(name);
+  }
+  if (left) for (const name of gone) await removeIfExists(dir, name);
+  return left;
 }
-/** Delete what is in a directory that only Archie writes, but for `keep`. */
-async function removeOthers(dir: FsDirectory, keep: (name: string) => boolean): Promise<void> {
-  const others: string[] = [];
-  for await (const e of dir.entries()) if (!keep(e.name)) others.push(e.name);
-  for (const name of others) await removeIfExists(dir, name);
+const asDiskCompares = (name: string): string => name.normalize("NFC").toLowerCase(); // a disk can keep the old spelling of a new file
+/**
+ * Which files of the exhibit are part of the site now: those that this run wrote (`written`), and those that its
+ * manifest names, because a run can leave the pictures as they are. An item whose file could not be read this time
+ * (`unread`) keeps what is there under its name, in each quality.
+ */
+function partOfSite(written: Iterable<string>, { slug, objects }: Library["exhibits"][number], baseUrl: string, unread: readonly string[]): (path: string) => boolean {
+  const files = new Set([...written].map(asDiskCompares));
+  const starts: string[] = [];
+  const here = `${baseUrl}${slug}/`;
+  for (const o of objects) {
+    for (const ref of [o.source, o.thumbnail]) if (ref?.startsWith(here)) files.add(asDiskCompares(ref.slice(here.length)));
+    if (o.originalName !== undefined) files.add(asDiskCompares(`assets-original/${o.originalName}`));
+    if (o.tileSource?.kind !== "dzi" || !o.tileSource.filesPath.startsWith(here)) continue;
+    const pyramid = `${asDiskCompares(o.tileSource.filesPath.slice(here.length))}/`;
+    if (![...files].some((f) => f.startsWith(pyramid))) starts.push(pyramid);
+  }
+  for (const name of unread) {
+    const stem = `${asDiskCompares(name.replace(/\.[^.]*$/, ""))}.`;
+    starts.push(stem, `assets/${stem}`, `assets-thumb/${stem}`, `assets-original/${stem}`);
+  }
+  return (path) => { const p = asDiskCompares(path); return files.has(p) || starts.some((start) => p.startsWith(start)); };
 }
 /** The exhibits that Archie wrote here before and that the library has not, with the name of each one's folder. */
 async function leftExhibitsIn(root: FsDirectory, src: JsonSource, library: Library): Promise<LeftExhibit[]> {
@@ -585,11 +616,7 @@ async function leftExhibitsIn(root: FsDirectory, src: JsonSource, library: Libra
   const left: LeftExhibit[] = [];
   for (const slug of others.sort()) {
     const manifest = await src.getOptional<IIIFManifest>(`${slug}/manifest.json`).catch(() => null);
-    // A folder of the author's own can hold a manifest from another program. Ours has the addresses that Archie makes.
-    if (!manifest || typeof manifest.id !== "string" || !manifest.id.endsWith(`${slug}/manifest.json`) || !Array.isArray(manifest.items)) continue;
-    const canvases = `${manifest.id.slice(0, -"manifest.json".length)}canvas/`;
-    if (!manifest.items.every((canvas) => typeof canvas?.id === "string" && canvas.id.startsWith(canvases))) continue;
-    if (!await getDirOptional(await root.getDirectory(slug), "canvas")) continue;
+    if (!isOwnManifest(manifest, slug) || !await getDirOptional(await root.getDirectory(slug), "canvas")) continue;
     const title = Object.values(manifest.label ?? {})[0]?.[0];
     left.push({ slug, title: typeof title === "string" && title.trim() !== "" ? title : slug });
   }
@@ -627,12 +654,16 @@ async function removeStaleStructure(src: JsonSource, exDir: FsDirectory, exhibit
   await removeIfEmpty(structDir, "history");
   await removeIfEmpty(exDir, "structure");
 }
-/** May this write put its page-not-found page here? Not over one that the author made, or that cannot be read. */
-async function ownsNotFoundPage(root: FsDirectory): Promise<boolean> {
+/** A file at the top of the tree that not every write has: write it, or remove the one of an earlier write when
+ *  `text` is undefined. One that the author made (`isOurs` says no), or that cannot be read, stays as it is. */
+async function putOrRemove(root: FsDirectory, name: string, text: string | undefined, isOurs: (text: string) => boolean): Promise<void> {
   try {
-    return isOwnNotFoundPage(new TextDecoder().decode(await (await root.getFile(NOT_FOUND_PAGE)).readable()));
-  } catch (e) { return isNotFound(e); }
+    if (!isOurs(new TextDecoder().decode(await (await root.getFile(name)).readable()))) return;
+  } catch (e) { if (!isNotFound(e)) return; }
+  if (text === undefined) await removeIfExists(root, name); else await writeFile(root, name, text);
 }
+/** A list of checksums of a whole tree. The author's own bag has a file of this name too, for other files. */
+const isOwnFixityManifest = (text: string): boolean => { try { return parseFixityManifest(text).some((e) => e.path === "exhibits.json"); } catch { return false; } };
 /** The byte count of `name` in `dir`; 0 when it is not there. */
 async function storedSize(dir: FsDirectory, name: string): Promise<number> {
   try { return await (await dir.getFile(name)).size(); } catch (e) {
@@ -735,8 +766,10 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // FIXITY (Archie-039e). The decorator goes on HERE, around the sink, so every write below — every
   // write site in this file, plus writeStructure's in another module — is hashed without knowing it.
   // With `fixity` unset this is `null` and `fs` IS the sink: zero wrapper, zero cost, byte-identical.
-  const hashing = opts.fixity === true ? new HashingFilesystem(sink) : null;
-  const fs: Filesystem = hashing ?? sink;
+  const written: string[] = []; // the files of this run: a website must have no others
+  const target: Filesystem = opts.presentOnly ? { root: async () => new RecordingDir(await sink.root(), written) } : sink;
+  const hashing = opts.fixity === true ? new HashingFilesystem(target) : null;
+  const fs: Filesystem = hashing ?? target;
   const src = fsJsonSource(fs); // for the incremental recover-from-existing-manifest path
   const root = await fs.root();
   // Before the first write or removal: this version would drop what a newer one stored. ONLY a newer marker
@@ -827,9 +860,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // Removing a MISSING entry is a no-op. A list of removals can be older than the library, and the write below may
   // be unable to read a file again: so what the library has stays.
   for (const slug of opts.removedExhibits ?? []) if (!library.exhibits.some((e) => e.slug === slug)) await removeExhibit(root, slug);
-  const leftExhibits = opts.presentOnly ? await leftExhibitsIn(root, src, library) : [];
-  await removeHistories(root, leftExhibits);
-  for (const r of [...(opts.removedObjects ?? []), ...(opts.presentOnly ? await goneItems(src, library.exhibits) : [])]) {
+  for (const r of opts.removedObjects ?? []) {
     const exDir = await getDirOptional(root, r.slug);
     if (!exDir) continue;
     const kept = library.exhibits.find((e) => e.slug === r.slug)?.objects ?? [];
@@ -860,9 +891,15 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // barrier: EVERY exhibit's writes complete before the library-level projections (index.html / sitemaps /
   // images.json) and the archie.json COMMIT MARKER below — the marker-LAST ordering contract (Issue 25b) is
   // preserved exactly, now "strictly after ALL exhibits" rather than "after the last serial exhibit".
+  const writtenAgain: Library["exhibits"] = []; // as the site has them now
+  // A manifest can be torn. The list of a tree with Archie's marker names its exhibits as well.
+  const before = opts.presentOnly && /^(current|older)/.test(classifyArchieMarker(existing).kind) ? await src.getOptional<{ exhibits?: { slug?: unknown }[] }>("exhibits.json").catch(() => null) : null;
+  const listed = new Set(Array.isArray(before?.exhibits) ? before.exhibits.map((e) => e?.slug) : []);
   await mapLimit(library.exhibits, PUBLISH_CONCURRENCY, async (exhibit) => {
     if (inc && !inc.exhibits.has(exhibit.slug)) return; // incremental: only dirty exhibits are (re)written
     const exDir = await root.getDirectory(exhibit.slug, { create: true });
+    // Before this write puts its own manifest there: without one, the folder and what is in it are the author's.
+    const again = opts.presentOnly === true && (listed.has(exhibit.slug) || isOwnManifest(await src.getOptional<IIIFManifest>(`${exhibit.slug}/manifest.json`).catch(() => null), exhibit.slug));
     let runAssets = !inc || inc.reassets.has(exhibit.slug); // rerun the expensive asset-copy + tiling passes?
 
     let manifestExhibit = exhibit;
@@ -1080,7 +1117,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       await writeJson(histDir, `${logicalId}.json`, page);
     });
     await writeJson(histDir, "index.json", index);
-    if (opts.presentOnly) await removeOthers(histDir, (name) => name === "index.json" || Object.hasOwn(pages, name.replace(/\.json$/, "")));
 
     // Structure rev-log sidecar (Archie-aef4): {slug}/structure/history/ beside the annotation
     // history — so that opening an Archie-produced zip/folder
@@ -1090,9 +1126,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // marker-LAST ordering contract is untouched). Emitted ONLY when the exhibit HAS a log —
     // see PublishOptions.getStructure for the existence-not-flag posture and the no-log
     // byte-identical pin.
-    if (opts.presentOnly) {
-      await removeIfExists(exDir, "structure"); // the sections are in the manifest
-    } else if (opts.getStructure) {
+    if (opts.getStructure && !opts.presentOnly) { // a public copy has its sections in the manifest
       const structLog = await opts.getStructure(exhibit.id, exhibit.slug);
       if (structLog === null) {
         await removeStaleStructure(src, exDir, exhibit.id, exhibit.slug);
@@ -1109,10 +1143,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // `rebaseCanvasId` re-mints only IRIs that provably denote this exhibit's own canvases.
     const heads = projectHeads(log).map((h) => inListedReading(rebaseHeadTarget(h, baseUrl, exhibit.slug, isObjectId), readings));
     const canvasDir = await exDir.getDirectory("canvas", { create: true });
-    if (opts.presentOnly) await removeOthers(canvasDir, isObjectId);
     const collId = (rid: string) => `${baseUrl}${exhibit.slug}/annotations/readings/${rid}.json`;
     // Before readings.json is replaced: that file is the only record of which pages are stale.
-    await removeStaleReadings(src, exDir, exhibit);
+    if (!opts.presentOnly) await removeStaleReadings(src, exDir, exhibit);
     // ADR-0007: one IIIF AnnotationCollection per Reading (the partOf target the reading-pages cite).
     if (readings.length > 0) {
       // Archie-viewer convenience index (the legend reads this); pure IIIF consumers use the
@@ -1123,7 +1156,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       await mapLimit(readings, PUBLISH_CONCURRENCY, async (r) => {
         await writeJson(rdDir, `${r.id}.json`, toReadingCollection(r, collId(r.id)));
       });
-    } else {
+    } else if (!again) { // else at the end, with the other leftovers
       // A full or incremental rewrite of a surviving exhibit must also remove optional
       // reading projections that the authored model no longer carries. Leaving the old
       // registry behind makes readExhibitTree treat deleted readings as current.
@@ -1138,7 +1171,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const narrativeColl = sectionsToAnnotationCollection(manifestExhibit, { baseUrl });
     if (narrativeColl) {
       await writeJson(annotationsDir, "narrative.json", narrativeColl);
-    } else {
+    } else if (!again) {
       await removeIfExists(annotationsDir, "narrative.json");
     }
     // PERF: per-object pages are independent — each writes its OWN {slug}/canvas/{objId}/ dir and
@@ -1214,6 +1247,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           if (!present) danglingRefs.push({ exhibitSlug: exhibit.slug, objectId: o.id, field, ref });
         })));
 
+    if (again) writtenAgain.push(manifestExhibit);
     // Static archival page (ADR-0014): the FULL heads projection's note texts with per-note
     // anchors — the durable ref `{slug}/index.html#note-<logicalId>`. Bodies get the same
     // archie:-link rewrite the JSON heads pages get; the throwaway sink keeps the brokenLinks
@@ -1267,18 +1301,33 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   if (viewerFiles) await writeTreeViewer(root, viewerFiles, library, generation);
   // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
   await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
-  if (opts.notFoundPage && await ownsNotFoundPage(root)) await writeFile(root, NOT_FOUND_PAGE, notFoundPageHtml(library, baseUrl));
+  await putOrRemove(root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined, isOwnNotFoundPage);
   // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
   // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
   // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
   // one is worse than none: it teaches every downstream tool a wrong fact with the repo's authority
-  // behind it. `citationCff` returns undefined in that case; no file, no stub.
+  // behind it. `citationCff` returns undefined in that case; no file, no stub, and none of an earlier write.
   const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
-  if (cff) await writeFile(root, "CITATION.cff", cff);
+  await putOrRemove(root, "CITATION.cff", cff, isOwnCitationFile);
   // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
   // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
   await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
   await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, opts.publishedAt));
+  if (!hashing) await putOrRemove(root, FIXITY_MANIFEST_NAME, undefined, isOwnFixityManifest); // its sums are of the last tree
+  // The folder of a website is online, so what the last publish left and this one does not have must go (ADR-0028):
+  // pictures of another quality, files of removed items, histories. Only now, when the whole new site is there: a write
+  // that stopped before this point took nothing away.
+  let leftExhibits: LeftExhibit[] = [];
+  if (opts.presentOnly) {
+    leftExhibits = await leftExhibitsIn(root, src, library);
+    await removeHistories(root, leftExhibits);
+    await mapLimit(writtenAgain, PUBLISH_CONCURRENCY, async (exhibit) => {
+      const inside = `${exhibit.slug}/`;
+      const mine = written.flatMap((path) => (path.startsWith(inside) ? path.slice(inside.length) : []));
+      const unread = missingAssets.flatMap((m) => (m.exhibitSlug === exhibit.slug ? m.name : []));
+      await removeLeftovers(await root.getDirectory(exhibit.slug), "", partOfSite(mine, exhibit, baseUrl, unread));
+    });
+  }
   // FIXITY MANIFEST — SECOND-TO-LAST (Archie-039e). Every payload byte is on disk by this point; the
   // marker below is still the commit point. The two orderings this sits between are both load-bearing:
   //   • AFTER all content — a manifest cannot list a file that has not been written;
