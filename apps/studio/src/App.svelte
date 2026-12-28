@@ -60,7 +60,8 @@
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
-  import { bootLibrary } from "./library-boot.js";
+  import { bootLibrary, type DamagedList } from "./library-boot.js";
+  import { addressesInStore } from "./exhibit-addresses.js";
   import { canStore } from "./resident-store.js";
   import { libraryIsGone, removeOldLibraries } from "./library-swap.js";
   import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
@@ -492,7 +493,8 @@
   let started = $state(false);
   // Why the library was not opened. The start then ends here, and the startup screen says so: a "New exhibit"
   // pressed in the app would store the built-in library over the one that was refused.
-  let startupFailure = $state<string | null>(null);
+  let startupFailure = $state.raw<string | DamagedList | null>(null);
+  const StartupFailureLazy = lazyComponent(() => import("./StartupFailure.svelte"));
   // Some private windows have no storage at all. Archie works there, but keeps nothing.
   let storesHere = $state(true);
   /** The page may be closing: park what is not stored. A closing page does not take the focus from a field, so
@@ -1140,7 +1142,8 @@
     (document.activeElement as HTMLElement | null)?.blur();
     keeping = document.body.inert = true;
     try {
-      const copy = copyOfExample(ex, undoWire.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
+      const isStored = await addressesInStore(`${ex.slug}-copy`);
+      const copy = copyOfExample(ex, undoWire.notes(), (slug) => isStored(slug) || lib.meta.exhibits.some((e) => e.slug === slug));
       const address = committedUrl, stored = await storeCopy(copy, () => author, lib.addExhibit);
       if (stored && committedUrl !== address) return; // Back was pressed: the copy waits in the library
       const from = vs.view;
@@ -1162,12 +1165,12 @@
   // opening 520 editors would thrash sess.open/thumb resolution AND unmount the create dialog that hosts the
   // import's progress/summary, since LibraryHome only renders at `view === "library"`). Archie-cbf6.
   async function createExhibitInLibrary(title: string, content: Partial<ExhibitMeta> = {}): Promise<string> {
-    const base = slugify(title, "exhibit");
+    const base = slugify(title, "exhibit"), isStored = await addressesInStore(base);
     // "sample" is RESERVED (Issue 19e): openExhibitAnnotationsDir special-cases that slug to the LEGACY
     // top-level {project}/annotations/ dir (the pre-multi-exhibit SAMPLE_SLUG path), so a user exhibit
     // slugged "sample" would silently alias any legacy data there. Skip it like a taken slug → "sample-2".
     let slug = base, n = 2;
-    while (slug === "sample" || lib.meta.exhibits.some((e) => e.slug === slug) || await bnd.hasFolderEntry(slug)) slug = `${base}-${n++}`;
+    while (slug === "sample" || isStored(slug) || lib.meta.exhibits.some((e) => e.slug === slug) || await bnd.hasFolderEntry(slug)) slug = `${base}-${n++}`;
     // No `layout` written (ADR-0016): the leading surface is DERIVED from content by resolveLayout
     // (sections → narrative, >1 object → grid, else single). The field is deprecated; Studio never writes it.
     await lib.addExhibit({ objects: [], ...content, id: `ex-${slug}`, slug, title: title.trim() || "Untitled exhibit" });
@@ -2212,9 +2215,11 @@
   <div class="archie-boot-shell" role="main">
     <div>
       <h1 class="archie-boot-wordmark">Archie</h1>
-      {#if startupFailure}
+      {#if startupFailure && typeof startupFailure !== "string" && StartupFailureLazy.current}
+        <StartupFailureLazy.current list={startupFailure} />
+      {:else if startupFailure}
         <div role="alert">
-          <p class="archie-boot-failure">{startupFailure}</p>
+          <p class="archie-boot-failure">{typeof startupFailure === "string" ? startupFailure : startupFailure.message}</p>
           <button type="button" class="archie-boot-reload" onclick={() => location.reload()}>Reload</button>
         </div>
       {:else}
