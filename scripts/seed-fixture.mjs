@@ -112,10 +112,10 @@ async function cardCount(page, name) {
  *  grouping) and — being "several new exhibits" — lands back at the LIBRARY
  *  (newExhibitFromFolder in App.svelte), where the cards are assertable. A single flat folder
  *  would instead open the new exhibit's editor and hide the library cards.
- *  ROUTE: "New exhibit" tile → "From a media folder" path card → hidden input → primary submit. */
+ *  ROUTE: "New exhibit" tile → "From this computer" path card → hidden input → primary submit. */
 async function ingestAll(page) {
   await page.getByText("New exhibit", { exact: true }).first().click();
-  const folderCard = page.locator("button.path-card", { hasText: "From a media folder" }).first();
+  const folderCard = page.locator("button.path-card", { hasText: "From this computer" }).first();
   await folderCard.waitFor({ state: "visible", timeout: 8000 });
   await folderCard.click();
   const input = page.locator('input[type="file"][webkitdirectory]').first();

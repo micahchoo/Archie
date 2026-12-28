@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
 import { makeWav } from './wav.js';
+import { chooseFolder } from './from-computer.js';
 
 // Two seconds of black with silence, H.264 and AAC. Committed, so that no machine needs ffmpeg to run this.
 // Made with ffmpeg 8.0.1:
@@ -25,8 +26,7 @@ async function openAv(page: import('@playwright/test').Page, kind: 'audio' | 'vi
   else copyFileSync(VIDEO_CLIP, `${fixtureDir}/clip.mp4`);
   await page.goto('/studio/');
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
-  await page.getByText('From a media folder', { exact: true }).click();
-  await page.getByLabel('Choose a folder of media').setInputFiles(fixtureDir);
+  await chooseFolder(page, fixtureDir);
   await page.getByRole('button', { name: /Create exhibit/ }).click();
   const label = /^1 clip$/;
   await expect(page.getByRole('button', { name: label })).toBeVisible({ timeout: 15000 });

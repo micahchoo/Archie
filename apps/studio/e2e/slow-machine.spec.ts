@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { makeWav } from "./wav.js";
+import { chooseFolder } from "./from-computer.js";
 
 // What a person with a slow disk, line or processor meets. Each test holds one thing back until it has looked,
 // so no test here depends on how fast this machine is.
@@ -58,8 +59,7 @@ test("a recording can be played as soon as Play says so", async ({ page }) => {
   writeFileSync(`${folder}/clip.wav`, makeWav(32_000));
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles(folder);
+  await chooseFolder(page, folder);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await page.getByRole("button", { name: /^1 clip$/ }).click();
   const play = page.getByRole("button", { name: "Play" });

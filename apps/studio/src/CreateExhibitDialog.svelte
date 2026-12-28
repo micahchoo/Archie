@@ -126,13 +126,14 @@
   // "Start empty" path.
   let title = $state("");
 
-  // "From a media folder" path.
+  // "From this computer" path: a whole folder or loose files.
   let folderFiles = $state<File[] | null>(null);
   let folderSummary = $state<FolderSummary | null>(null);
   let folderGroups = $state(1);
   let grouping = $state<"per-subfolder" | "flatten">("per-subfolder");
   let dropActive = $state(false);
   let dirEl = $state<HTMLInputElement | null>(null);
+  let filesEl = $state<HTMLInputElement | null>(null);
   // Archie-46bf: whether the folder path's editable title field applies right now — new-exhibit scope,
   // and not the "several exhibits" grouping choice (see folderTitleFieldApplies' docstring).
   const folderTitleApplies = $derived(folderTitleFieldApplies(scope, folderGroups, grouping));
@@ -462,15 +463,25 @@
     drag = null;
   }
 
+  function clearFolderPick() {
+    // A title that Archie suggested goes with the pick it came from. A typed one stays.
+    if (folderSummary && title === folderSummary.name) title = "";
+    folderFiles = null;
+    folderSummary = null;
+  }
+
   function applyFolderFiles(files: File[]) {
+    clearFolderPick();
     folderFiles = files;
     const picked = pickedFromFiles(files);
     folderSummary = summarizeFolderFiles(picked);
     folderGroups = folderGroupCount(picked);
     grouping = "per-subfolder";
-    // Archie-46bf: prefill from the folder's name — user edit wins (prefillTitle only overwrites an
-    // EMPTY title), so re-picking a folder after typing a custom title doesn't clobber it.
+    // Archie-46bf: prefill from the pick's name — user edit wins (prefillTitle only overwrites an
+    // EMPTY title), so picking again after typing a custom title doesn't clobber it. Several loose files
+    // have no name, so the title stays empty: it also makes the exhibit's permanent address.
     title = prefillTitle(title, folderSummary.name);
+    void focusFirst(); // the button that was pressed is gone; several loose files need a title next
   }
 
   async function focusFirst() {
@@ -531,6 +542,7 @@
     void focusFirst();
   }
   function backToMenu() {
+    clearFolderPick(); // so that the next visit offers both files and a folder again
     activePath = null;
     void focusFirst();
   }
@@ -711,6 +723,7 @@
   // the user's folder pick arrives as one file (the "Adding … 1 of 1" symptom). Same isTauri() branch
   // folder-backend.ts's pickFolderBinding uses for the project-binding picker; the two folder-picking surfaces
   // reaching for two different mechanisms was the defect.
+  // Loose files use the plain file input everywhere.
   async function pickFolder() {
     if (isTauri()) {
       let picked: Awaited<ReturnType<typeof pickAndReadTauriFolder>>;
@@ -731,7 +744,7 @@
     }
     dirEl?.click();
   }
-  function onDirChange(e: Event) {
+  function onFilesChange(e: Event) {
     const el = e.currentTarget as HTMLInputElement;
     if (el.files?.length) applyFolderFiles(Array.from(el.files));
     el.value = "";
@@ -802,8 +815,8 @@
       {/if}
       <button type="button" class="path-card" onclick={() => selectPath("folder")}>
         <span class="glyph" aria-hidden="true">⌸</span>
-        <span class="p-title">From a media folder</span>
-        <span class="p-desc">Point at a folder of images, audio, or video — each file becomes an object, in folder order.</span>
+        <span class="p-title">From this computer</span>
+        <span class="p-desc">Choose images, audio, or video — or a whole folder. Each file becomes an object.</span>
       </button>
       <button type="button" class="path-card" onclick={() => selectPath("iiif")}>
         <span class="glyph" aria-hidden="true">⇲</span>
@@ -827,7 +840,7 @@
     </div>
   {:else}
     <div class="head chooser-head">
-      <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From a media folder" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
+      <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From this computer" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
     <button type="button" class="back-link" onclick={backToMenu}><span aria-hidden="true">‹</span> Back</button>
@@ -846,13 +859,17 @@
         <div class="folder-summary">
           <span class="fs-icon" aria-hidden="true">⌸</span>
           <span class="fs-text">
-            <span class="fs-name">{folderSummary.name}</span>
+            <span class="fs-name">{folderSummary.name || `${folderSummary.total} files`}</span>
             <span class="fs-counts">{folderSummary.images} image{folderSummary.images === 1 ? "" : "s"} · {folderSummary.audio} audio · {folderSummary.video} video</span>
           </span>
-          <button type="button" class="text-link fs-change" onclick={pickFolder}>Change folder…</button>
+          {#if folderSummary.fromFolder}
+            <button type="button" class="text-link fs-change" onclick={pickFolder}>Change folder…</button>
+          {:else}
+            <button type="button" class="text-link fs-change" onclick={() => filesEl?.click()}>Change files…</button>
+          {/if}
         </div>
         {#if folderSummary.total === 0}
-          <p class="empty-folder-note">No images, audio, or video found in that folder.</p>
+          <p class="empty-folder-note">No images, audio, or video found {folderSummary.fromFolder ? "in that folder" : "in those files"}.</p>
         {:else}
           {#if folderGroups > 1 && scope.kind === "new-exhibit"}
             <!-- Progressive disclosure (Archie-8482): only shown once the folder actually holds
@@ -882,7 +899,9 @@
             <div class="field">
               <label class="f-label" for="titleFolder">Exhibit title</label>
               <input id="titleFolder" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
-              <span class="f-hint">We used the folder's name — change it if you like.</span>
+              {#if folderSummary.name}
+                <span class="f-hint">We used the {folderSummary.fromFolder ? "folder" : "file"}'s name — change it if you like.</span>
+              {/if}
             </div>
           {/if}
         {/if}
@@ -898,13 +917,19 @@
           ondragleave={() => (dropActive = false)}
           ondrop={onDrop}
         >
-          <span class="dz-title">Drag a folder here</span>
+          <span class="dz-title">Drag images or a folder here</span>
           <span class="dz-or">or</span>
-          <button type="button" class="btn btn-ghost" onclick={pickFolder}>Choose a folder</button>
-          <span class="dz-hint">Archie sorts images, audio, and video into reading order automatically.</span>
+          <span class="dz-choices">
+            <button type="button" class="btn btn-ghost" onclick={() => filesEl?.click()}>Choose images</button>
+            <button type="button" class="btn btn-ghost" onclick={pickFolder}>Choose a folder</button>
+          </span>
+          <span class="dz-hint">You can choose audio and video too. Archie puts the files in reading order automatically.</span>
         </div>
       {/if}
-      <input bind:this={dirEl} type="file" webkitdirectory style="display:none" aria-label="Choose a folder of media" onchange={onDirChange} />
+      <input bind:this={dirEl} type="file" webkitdirectory style="display:none" aria-label="Choose a folder of media" onchange={onFilesChange} />
+      <!-- No `accept`: a system picker that does not know a type (.tiff, .avif, .opus) would hide the file. The
+           summary counts only what can be added, as it does for a folder. -->
+      <input bind:this={filesEl} type="file" multiple style="display:none" aria-label="Choose images" onchange={onFilesChange} />
       <div class="path-actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
         <button type="button" class="btn btn-primary" disabled={!folderPathValid(folderSummary, folderTitleApplies, title)} onclick={submitFolder}>{createActionLabel(scope)}</button>
@@ -1267,6 +1292,12 @@
     text-transform: uppercase;
     letter-spacing: 0.1em;
     color: var(--ink-canvas-muted);
+  }
+  .dropzone .dz-choices {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
   }
   .dropzone .dz-hint {
     font-family: var(--font-body);
