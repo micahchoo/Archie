@@ -5,7 +5,7 @@
 // exposure), not a test to relax.
 import { describe, it, expect, vi } from "vitest";
 import { createReadOnlyOverlay } from "./read-overlay.js";
-import { fakeViewer } from "./fake-overlay-viewer.js";
+import { fakeView } from "./fake-overlay-view.js";
 import type { W3CAnnotation } from "@render/core";
 
 // A hostile SvgSelector: a valid <polygon> PLUS injected <script>/<image onerror> payloads.
@@ -17,22 +17,21 @@ const hostileAnn: W3CAnnotation =
 describe("STANDING: hostile SvgSelector renders as geometry only — never innerHTML/DOMParser", () => {
   it("(c) nothing injected executes — window.__x stays undefined", () => {
     delete (globalThis as Record<string, unknown>).__x;
-    createReadOnlyOverlay(fakeViewer()).setAnnotations([hostileAnn]);
+    createReadOnlyOverlay(fakeView()).setAnnotations([hostileAnn]);
     expect((globalThis as Record<string, unknown>).__x).toBeUndefined();
   });
 
   it("(b) the drawn <polygon> points attribute = ONLY the parsed numeric coords", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([hostileAnn]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    const poly = svg.querySelector("polygon")!;
+    const poly = v.element.querySelector("polygon")!;
     expect(poly.getAttribute("points")).toBe("0,0 100,0 50,80"); // bbox-local of the 3 valid points
   });
 
   it("(a) no overlay node's innerHTML contains <script or onerror", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([hostileAnn]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
+    const svg = v.element;
     expect(svg.innerHTML).not.toContain("<script");
     expect(svg.innerHTML).not.toContain("onerror");
     // No <script>/<image> nodes ever entered the tree — only createElementNS geometry did.
@@ -50,7 +49,7 @@ describe("STANDING: hostile SvgSelector renders as geometry only — never inner
     });
     const parseSpy = vi.spyOn(DOMParser.prototype, "parseFromString");
     try {
-      createReadOnlyOverlay(fakeViewer()).setAnnotations([hostileAnn]);
+      createReadOnlyOverlay(fakeView()).setAnnotations([hostileAnn]);
       expect(innerHTMLSetter).not.toHaveBeenCalled();
       expect(parseSpy).not.toHaveBeenCalled();
     } finally {
@@ -60,22 +59,21 @@ describe("STANDING: hostile SvgSelector renders as geometry only — never inner
   });
 
   it("(d') the produced subtree is exactly the geometry nodes built by createElementNS (svg + polygon)", () => {
-    const v = fakeViewer();
+    const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([hostileAnn]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
-    // The whole subtree: the <svg> root + exactly one <polygon> child. No injected nodes.
-    expect(svg.querySelectorAll("*")).toHaveLength(1); // just the polygon
+    // The whole subtree: the layer, its camera and exactly one <polygon>. No injected nodes.
+    expect([...v.element.querySelectorAll("*")].map((el) => el.tagName)).toEqual(["svg", "g", "polygon"]);
   });
 
   it("(e) a11y surface (Archie-9413) is attribute-only: focusable, labelled WITHOUT selector content, and keyboard activation executes nothing hostile", () => {
     delete (globalThis as Record<string, unknown>).__x;
-    const v = fakeViewer();
+    const v = fakeView();
     createReadOnlyOverlay(v).setAnnotations([hostileAnn]);
-    const svg = v.overlays[0]!.element as SVGSVGElement;
+    const svg = v.marks()[0]!;
     // Focusable button, but its accessible name NEVER derives from the hostile selector value.
     expect(svg.getAttribute("tabindex")).toBe("0");
     expect(svg.getAttribute("role")).toBe("button");
-    expect(svg.getAttribute("aria-label")).toBe("annotation evil");
+    expect(svg.getAttribute("aria-label")).toBe("(untitled)");
     // Keyboard activation runs the SAME select path as click — no payload executes.
     svg.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     expect((globalThis as Record<string, unknown>).__x).toBeUndefined();

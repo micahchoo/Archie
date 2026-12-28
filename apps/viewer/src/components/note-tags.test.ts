@@ -13,8 +13,8 @@ import Reader from "./Reader.svelte";
 // Vitest resolves the bare `svelte` import to its server build, which cannot mount. The compiled
 // components already run on the client runtime, so this points the public entry at the same one.
 vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
-// The image canvas needs WebGL. The note card, the list and their chips are outside it.
-vi.mock("@render/svelte/Canvas.svelte", () => ({ default: () => ({}) }));
+// The image canvas needs a real layout. The note card, the list and their chips are outside it.
+vi.mock("@render/svelte/ReadCanvas.svelte", () => ({ default: () => ({}) }));
 
 const NOTE: W3CAnnotation = {
   id: "n1",
@@ -38,7 +38,6 @@ const narrative = (finder: Finder) => mount(NarrativeReader, {
   props: {
     objects: [RECORDING],
     sections: [SECTION],
-    canvasIdOf: (id: string) => id,
     annotationsOf: () => [NOTE],
     readingCountOf: () => () => 1,
     ...finder,

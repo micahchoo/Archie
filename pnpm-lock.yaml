@@ -99,12 +99,6 @@ importers:
 
   apps/viewer:
     dependencies:
-      '@annotorious/openseadragon':
-        specifier: ^3.8.2
-        version: 3.8.2(openseadragon@5.0.1)
-      '@annotorious/plugin-tools':
-        specifier: ^1.6.0
-        version: 1.6.0(@annotorious/annotorious@3.8.2)(@annotorious/openseadragon@3.8.2(openseadragon@5.0.1))
       '@render/core':
         specifier: workspace:*
         version: link:../../packages/render-core

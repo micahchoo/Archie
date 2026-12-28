@@ -1,11 +1,11 @@
 // The @render/svelte adapter's binding LOGIC (ADR-0002 / Q-2; spike-0001 module-1 inversion) —
 // createCanvasController for selection, createDotLayer for the LOD far-band dots (Archie-c1d9).
-// Kept as plain TS (not runes) so it is fully testable with a mock MountSurface and so the
-// "valuable shared thing is logic, not components" premise holds. Canvas.svelte is a thin reactive
+// Kept as plain TS (not runes) so it is fully testable with a mock surface and so the
+// "valuable shared thing is logic, not components" premise holds. CanvasView.svelte is a thin reactive
 // shell that wires this to Svelte $state.
 
-import { dotsVisibleForBand, zoomBand } from "@render/core";
-import type { MountSurface, ScreenRect, SelectionId, ZoomBand } from "@render/mount";
+import { dotsVisibleForBand, zoomBand, type ZoomBand } from "@render/core";
+import type { ReadSurface, ScreenRect, SelectionId } from "@render/mount/read";
 
 export interface CanvasController {
   /** The current selection (mirrors the surface). */
@@ -27,7 +27,7 @@ export interface ControllerOptions {
   zoomOnSurfaceSelect?: boolean;
 }
 
-export function createCanvasController(surface: MountSurface, opts: ControllerOptions = {}): CanvasController {
+export function createCanvasController(surface: ReadSurface, opts: ControllerOptions = {}): CanvasController {
   let selected: SelectionId | null = null;
   const subs = new Set<(id: SelectionId | null) => void>();
   const notify = (id: SelectionId | null): void => {
@@ -70,15 +70,15 @@ export function createCanvasController(surface: MountSurface, opts: ControllerOp
 // createDotLayer — the LOD far-band dot SOLVER (Archie-c1d9), inverted into plain TS the same way
 // createCanvasController owns selection binding. At the FAR band a region outline is a near-invisible
 // few-pixel box, so the canvas paints a small dot per note at its marker's on-screen centre as a
-// LOCATION signal; the dots hide in mid/near where the real WebGL marks carry the signal. This owns:
+// LOCATION signal; the dots hide in mid/near where the real marks carry the signal. This owns:
 //   - the band gate (`dotsVisibleForBand` — the ONE band→visibility rule),
 //   - the rAF throttle (at most one solve per frame regardless of how often OSD fires update-viewport),
 //   - the rect solve (markerScreenRects — the same batched stream the marginalia rail uses).
-// Canvas.svelte renders the solved state ($state band + rects) and never touches the surface here.
+// CanvasView.svelte renders the solved state ($state band + rects) and never touches the surface here.
 // ---------------------------------------------------------------------------
 
-/** The surface reads the dot solver needs — the two MountSurface members it touches. */
-export type DotLayerSurface = Pick<MountSurface, "getZoomRatio" | "markerScreenRects">;
+/** The surface reads the dot solver needs — the two ReadSurface members it touches. */
+export type DotLayerSurface = Pick<ReadSurface, "getZoomRatio" | "markerScreenRects">;
 
 /** One solved frame: the band the viewport is on + the per-dot screen rects for that solve. */
 export interface DotLayerSolved {

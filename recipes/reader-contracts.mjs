@@ -286,7 +286,7 @@ export async function runReaderContracts() {
       await page.locator('archie-viewer [data-reading="layer"]').click();
       await row(page, "Note of the layer").waitFor();
       answer();
-      await page.waitForFunction(() => el.shadowRoot.querySelectorAll('.reader-surface svg[id^="archie-region-"]').length === 3);
+      await page.waitForFunction(() => el.shadowRoot.querySelectorAll('.reader-surface [id^="archie-region-"]').length === 3);
     });
 
     await cases("the story can be read before the image, and a step keeps the image that is on its way", async page => {
@@ -358,7 +358,7 @@ export async function runReaderContracts() {
     });
 
     const find = (page, words) => page.locator("archie-viewer .rc-find").fill(words);
-    const regions = page => page.locator('archie-viewer .reader-surface svg[id^="archie-region-"]');
+    const regions = page => page.locator('archie-viewer .reader-surface [id^="archie-region-"]');
     const regionNames = page => regions(page).evaluateAll(marks => marks.map(m => m.getAttribute("aria-label")).sort());
 
     await cases("a search hit on the open object goes to the note, and keeps the image and the search", async page => {
@@ -450,7 +450,7 @@ export async function runReaderContracts() {
         }), () => current("Folio line 24"));
         assert.equal(await rowInList(), true, "the list goes down to the row of the mark");
         await still("from mark to mark with the arrow keys", partly, () => page.evaluate(() => {
-          const marks = [...el.shadowRoot.querySelectorAll('.reader-surface svg[id^="archie-region-"]')];
+          const marks = [...el.shadowRoot.querySelectorAll('.reader-surface [id^="archie-region-"]')];
           marks[23].focus({ preventScroll: true });
           marks[23].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
         }), () => page.waitForFunction(() => el.shadowRoot.activeElement?.getAttribute("aria-label") === "Folio line 23"));

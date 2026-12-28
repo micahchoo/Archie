@@ -12,11 +12,8 @@
 // BASE_MARK_COLOUR + render-core's readingMarkerStyle, the ONE source of the 0.18/0.95/2 numbers.
 
 import { ResourcePolicy } from "./resource-policy.js";
-import {
-  createReadOnlyMount,
-  type ReadOnlyMountSurface,
-} from "@render/mount";
-import { commentOfAnnotation, stripMarkdown, readingMarkerStyle, emphasisOf } from "@render/core";
+import { createReadOnlyMount, type ReadSurface } from "@render/mount/read";
+import { readingMarkerStyle, emphasisOf } from "@render/core";
 import type { AnnotationLike, W3CAnnotation } from "@render/core";
 import { isRemoteSource, OfflineRemoteBlockedError, type OpenObjectOptions } from "./reader-guards.js";
 import { BASE_MARK_COLOUR } from "./reader-chrome.js";
@@ -29,7 +26,7 @@ import { createNoteCard } from "./note-card.js";
  * the image half of the openNote contract (select + fit + show the note's body in the surface's
  * own card). The AV player exposes the same `openNote(id): boolean` shape.
  */
-export interface EmbedReaderSurface extends ReadOnlyMountSurface {
+export interface EmbedReaderSurface extends ReadSurface {
   showAnnotations(annotations: W3CAnnotation[]): void;
   openNote(id: string): boolean;
 }
@@ -41,7 +38,7 @@ export interface EmbedReaderSurface extends ReadOnlyMountSurface {
  */
 export interface EmbedReader extends Pick<EmbedReaderSurface, "showAnnotations" | "openNote" | "fitRegion" | "destroy"> {
   /** Settles with the picture. A rejection leaves the note card in use: the text outlives the picture. */
-  opened: Promise<ReadOnlyMountSurface>;
+  opened: Promise<ReadSurface>;
   /** True after `opened` rejected. */
   readonly failed: boolean;
 }
@@ -51,29 +48,6 @@ export interface EmbedReader extends Pick<EmbedReaderSurface, "showAnnotations" 
 // EAGER graph — index.ts's barrel, element.ts's `instanceof` — can reach them without pulling OSD in.
 // Import them from ./reader-guards.js there, never from here; see that module's header.
 export { isRemoteSource, OfflineRemoteBlockedError, type OpenObjectOptions };
-
-/**
- * Accessible-name source for the overlay's region shapes (Archie-9413): id → the FIRST comment line
- * whose PLAIN text is non-empty (render-core's canonical `stripMarkdown` — the same strip the
- * viewer's list snippets use), so a shape announces a human name instead of "annotation <rawULID>".
- * "First non-empty AFTER stripping" matters: a comment that OPENS with a markdown-only line (an
- * image, say) still announces its real text below, not the raw id. The text comes from
- * `commentOfAnnotation` (the published-query body read) — NEVER from selector values. Unknown id or
- * a comment with no plain text at all falls back to the overlay's own `annotation <id>` form (which
- * caps the attribute length — hostile-content AT DoS is handled at that one chokepoint).
- */
-export function labelFromAnnotations(annotations: W3CAnnotation[]): (id: string) => string {
-  const byId = new Map(annotations.map((a) => [String((a as AnnotationLike).id ?? ""), a]));
-  return (id) => {
-    const ann = byId.get(id);
-    if (!ann) return `annotation ${id}`;
-    for (const line of commentOfAnnotation(ann).split("\n")) {
-      const label = stripMarkdown(line);
-      if (label.length > 0) return label;
-    }
-    return `annotation ${id}`;
-  };
-}
 
 /**
  * Start the read-only deep-zoom surface for ONE object in `container`, and return its handle now.
@@ -88,21 +62,19 @@ export function mountReader(container: HTMLElement, opts: OpenObjectOptions): Em
   // The card resolves ids against the CURRENT projection — re-armed on every showAnnotations, so a
   // legend switch (the reading layer's setReading → showAnnotations) re-targets the card too.
   let current: W3CAnnotation[] = opts.annotations;
-  // The marks' words, for the same reason: a mark of another Reading is not in the first list.
-  let labelOf = labelFromAnnotations(current);
-  let surface: ReadOnlyMountSurface | undefined;
+  let surface: ReadSurface | undefined;
   let failed = false;
   let destroyed = false;
   // Asked for before the picture was there: which note is ringed, and the LAST camera move. Donor:
   // render-svelte Canvas.svelte's "mount-gap catch-up" for `selected` and `focus`.
   let selected: string | null = null;
-  let camera: ((s: ReadOnlyMountSurface) => void) | undefined;
-  const move = (to: (s: ReadOnlyMountSurface) => void): void => {
+  let camera: ((s: ReadSurface) => void) | undefined;
+  const move = (to: (s: ReadSurface) => void): void => {
     if (surface) to(surface);
     else camera = to;
   };
 
-  const start = async (): Promise<ReadOnlyMountSurface> => {
+  const start = async (): Promise<ReadSurface> => {
     if (opts.offline && isRemoteSource(opts.object)) throw new OfflineRemoteBlockedError();
     const mounted = await createReadOnlyMount(container, {
       source: opts.object.source,
@@ -111,27 +83,14 @@ export function mountReader(container: HTMLElement, opts: OpenObjectOptions): Em
       // V56 canvas half, Phase 7: the mount's per-annotation style channel. Every drawn mark is
       // styled AT DRAW TIME by this resolver — reading colours from the caller (the element's
       // reading layer), base colour fallback, numbers from render-core's readingMarkerStyle.
-      styleFor: (id, ann) => {
-        const colour = opts.markColourOf?.(id) ?? BASE_MARK_COLOUR;
-        const spec = readingMarkerStyle(colour, emphasisOf(ann));
-        return {
-          stroke: spec.stroke,
-          fill: spec.fill,
-          fillOpacity: String(spec.fillOpacity),
-          strokeOpacity: String(spec.strokeOpacity),
-          strokeWidth: String(spec.strokeWidth),
-        };
-      },
-      // Archie-9413: shapes announce the note's first comment line, not "annotation <rawULID>".
-      labelFor: (id) => labelOf(id),
+      styleFor: (id, ann) => readingMarkerStyle(opts.markColourOf?.(id) ?? BASE_MARK_COLOUR, emphasisOf(ann)),
       // Archie-6f25: the locator mini-map, matching the full viewer (Reader.svelte passes `locator`
       // unconditionally too — read-mount mounts it auto-fading, so it stays quiet on small images).
       locator: true,
       ...(opts.onPicture ? { onPicture: opts.onPicture } : {}),
       // Overlay selection — a region shape or the whole-object frame, by click or key. The CARD is
       // driven here (this surface owns it — see above); the element's onSelect hook only highlights
-      // the index row (V70's other direction). The callback type allows null (no current source emits
-      // it); null hides the card.
+      // the index row (V70's other direction). Null = a tap beside every mark: the card closes.
       onSelect: (id) => {
         if (id === null) card.hide();
         else card.showNote(current, id);
@@ -160,7 +119,6 @@ export function mountReader(container: HTMLElement, opts: OpenObjectOptions): Em
     // list, and the mount's style channel makes recolouring intrinsic to redrawing.
     showAnnotations(annotations): void {
       current = annotations;
-      labelOf = labelFromAnnotations(annotations);
       surface?.setAnnotations(annotations);
     },
     // The image half of the openNote contract: select (visual state) + fit (camera) + show the body

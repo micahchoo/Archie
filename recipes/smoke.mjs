@@ -344,16 +344,13 @@ async function main() {
 
         const centre = await page.waitForFunction(() => {
           const sr = document.querySelector("archie-viewer").shadowRoot;
-          const svg = sr.querySelector('svg[id^="archie-region-"]');
-          if (!svg) return false;
-          const r = svg.getBoundingClientRect();
+          const mark = sr.querySelector('[id^="archie-region-"]');
+          if (!mark) return false;
+          const r = mark.getBoundingClientRect();
           return r.width > 4 && r.height > 4 ? [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] : false;
         }, { timeout: 20000, polling: 300 }).then((h) => h.jsonValue()).catch(() => null);
         if (!centre) return { skipped: "no region overlay rendered" };
 
-        // The wrappers must be out of the hit path, or the click below lands on a bare div.
-        const wrappers = await page.evaluate(() => [...document.querySelector("archie-viewer").shadowRoot
-          .querySelectorAll('[id^="overlay-wrapper"]')].map((w) => getComputedStyle(w).pointerEvents));
         const hit = await page.evaluate(([x, y]) => {
           const el = document.querySelector("archie-viewer").shadowRoot.elementFromPoint(x, y);
           return el ? el.tagName.toLowerCase() : "null";
@@ -365,6 +362,11 @@ async function main() {
           const c = document.querySelector("archie-viewer").shadowRoot.querySelector(".archie-note-card");
           return c ? !c.hasAttribute("hidden") : false;
         });
+
+        // OSD wraps the ring and the frame in a <div>. Each must be out of the hit path, or it is a lid over the
+        // marks. Read with the note open: without its ring there may be no wrapper at all.
+        const wrappers = await page.evaluate(() => [...document.querySelector("archie-viewer").shadowRoot
+          .querySelectorAll('[id^="overlay-wrapper"]')].map((w) => getComputedStyle(w).pointerEvents));
 
         // ---- V43 (Archie-52a0): the selection halo, measured where it can actually be seen ----
         //
@@ -726,7 +728,7 @@ async function main() {
       // marks yet would read as "wrong colour" after a step, and as "colour absent" before a pick.
       const readMarks = async (colour, baseColour) => {
         await page.waitForFunction(() => !!document.querySelector("archie-viewer").shadowRoot
-          .querySelector('svg[id^="archie-region-"]'), { timeout: 20000, polling: 100 }).catch(() => {});
+          .querySelector('[id^="archie-region-"]'), { timeout: 20000, polling: 100 }).catch(() => {});
         return page.evaluate(([c, bc]) => {
           const s = document.querySelector("archie-viewer").shadowRoot;
           const resolve = (hex) => {
@@ -737,12 +739,12 @@ async function main() {
             probe.remove();
             return v;
           };
-          const svgs = [...s.querySelectorAll('svg[id^="archie-region-"]')];
+          const marks = [...s.querySelectorAll('[id^="archie-region-"]')];
           return {
             want: resolve(c),
             wantBase: resolve(bc),
-            colours: svgs.map((v) => v.style.color).filter(Boolean),
-            widths: svgs.map((v) => v.firstElementChild?.getAttribute("stroke-width")).filter(Boolean),
+            colours: marks.map((v) => v.style.color).filter(Boolean),
+            widths: marks.map((v) => v.getAttribute("stroke-width")).filter(Boolean),
           };
         }, [colour, baseColour]);
       };

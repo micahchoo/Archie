@@ -11,7 +11,7 @@ import Reader from "./Reader.svelte";
 import { all, click, hide, one, show } from "./mounted.js";
 
 vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
-vi.mock("@render/svelte/Canvas.svelte", () => ({ default: () => ({}) }));
+vi.mock("@render/svelte/ReadCanvas.svelte", () => ({ default: () => ({}) }));
 
 afterEach(hide);
 
@@ -73,7 +73,6 @@ describe("the note list, while a reading is chosen", () => {
     show(NarrativeReader, {
       objects: [{ id: asObjectId("o1"), label: "An image", source: "image.jpg" }],
       sections: [{ id: "s1", title: "Look", objectId: asObjectId("o1"), prose: "" }],
-      canvasIdOf: (id: string) => id,
       annotationsOf: () => both,
       readingCountOf: () => () => 1,
       readings,

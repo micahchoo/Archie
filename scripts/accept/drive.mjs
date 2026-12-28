@@ -140,13 +140,13 @@ async function main() {
       await page.evaluate(`${sr}.querySelector('ul.grid li button[data-obj="${known[0]}"]')?.click()`);
       await page.waitForFunction(`!!${sr}?.querySelector('.reader-surface')?.querySelector('.openseadragon-canvas, canvas')`, { timeout: 60_000, polling: 100 }).catch(() => {});
       await page.waitForTimeout(1200);
-      regions = await page.evaluate(q('svg[id^="archie-region-"]'));
+      regions = await page.evaluate(q('[id^="archie-region-"]'));
       regionObj = known[0];
     } else {
       const SEARCH = Math.min(objects, 60);
       for (let i = 0; i < SEARCH && regions === 0; i++) {
         await page.waitForTimeout(1200);
-        regions = await page.evaluate(q('svg[id^="archie-region-"]'));
+        regions = await page.evaluate(q('[id^="archie-region-"]'));
         if (regions > 0) { regionObj = `grid#${i}`; break; }
         if (!(await stepNext())) break; // the stepper ran out — the subject is exhausted, say so
       }
@@ -157,13 +157,13 @@ async function main() {
       // A REAL driven mouse click at the region's own centre. Not `el.click()`, not keyboard Enter:
       // both succeed against code where OSD's overlay wrapper eats the pointer (osd-overlay-wrapper).
       const box = await page.evaluate(`(() => {
-        const g = ${sr}.querySelector('svg[id^="archie-region-"]')?.querySelector('rect, polygon, path, ellipse, circle');
+        const g = ${sr}.querySelector('[id^="archie-region-"]');
         if (!g) return null;
         const r = g.getBoundingClientRect();
         return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height, tag: g.tagName };
       })()`);
       if (!box) {
-        record(false, "the region overlay carries clickable geometry", "no rect/polygon inside svg[id^=archie-region-]");
+        record(false, "the region overlay carries clickable geometry", "the mark went away before it could be measured");
       } else {
         // The DIAGNOSTIC SIGNATURE from the rule: a bare unnamed DIV at the region's centre means an
         // OSD overlay wrapper is shielding the geometry. Printed whether or not the click works.

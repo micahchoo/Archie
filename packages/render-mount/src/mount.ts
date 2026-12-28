@@ -10,20 +10,19 @@
 //   import '@annotorious/plugin-tools/annotorious-plugin-tools.css';
 // They are intentionally NOT imported here so @render/mount stays a pure-TS, node-importable lib.
 
-import OpenSeadragon from "openseadragon";
 import { createOSDAnnotator, W3CImageFormat, UserSelectAction, type DrawingMode } from "@annotorious/openseadragon";
 import type { ImageAnnotation, W3CImageAnnotation, DrawingStyle, DrawingStyleExpression } from "@annotorious/openseadragon";
 import { mountPlugin } from "@annotorious/plugin-tools";
-import { resolveTileSource, isDegenerateSelectorValue, selectorBBox, regionPixelRect, zoomBand } from "@render/core";
-import { dispatchFitBounds, applyFitBounds, openedContentSize, clampViewportToRegion, type ContentSize, type FitOptions, type ViewportLike, type ClampViewportLike } from "./fitbounds.js";
+import { resolveTileSource, isDegenerateSelectorValue } from "@render/core";
+import { createView } from "./view.js";
 import { openOsdViewer, type NativeFetch } from "./osd-open.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
-import { imageToNavigatorPixel, type NavigatorDot } from "./marker-dots.js";
-import type { W3CSelector, TileSourceDescriptor, AnnotationLike } from "@render/core";
+import { createNavigatorDots } from "./navigator-dots.js";
+import type { TileSourceDescriptor, AnnotationLike } from "@render/core";
 import type { MountSurface, SelectionId, FrameOverlay, MarkerStyle } from "./surface.js";
 
 export interface MountOptions {
@@ -65,10 +64,6 @@ export function selectorValue(a: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
 
-/** Image-space bbox of a raw selector value; markup means an SVG selector, anything else a fragment. */
-const bboxOfValue = (v: string | undefined) =>
-  v ? selectorBBox({ type: v.includes("<") ? "SvgSelector" : "FragmentSelector", value: v } as W3CSelector) : null;
-
 /**
  * Mount an OSD deep-zoom surface with an Annotorious annotator over `container`. Resolves once
  * the image has opened. Returns the imperative MountSurface (fitBounds/setSelected/destroy/onSelect).
@@ -93,58 +88,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     ...(opts.locator ? { locator: opts.locator } : {}),
   });
 
-  // Bounded Map extent (ADR-0015, Option A): the tile source is the whole world; constrain the VIEWPORT to
-  // the authored region so the reader opens framed and can't pan/zoom out past `bounds`. World pixels are
-  // bounds-independent, so annotation pixel selectors never move when the extent changes. The tile-URL math
-  // stays the verified whole-world path (R8-free). [browser-verify-owed: OSD pan/zoom runtime behavior.]
-  // The bounded extent in VIEWPORT coords, shared with the surface's fitBounds so a note-fit lands
-  // clamped-in-region in one motion (null = unbounded image/world map → plain fit). [SNAG fix: the
-  // separate animation-finish clamp used to yank the camera OFF a just-fit note.]
-  let mapRegion: { x: number; y: number; w: number; h: number } | null = null;
-  if (ts.kind === "xyz" && ts.bounds) {
-    const r = regionPixelRect(ts); // region rectangle in WORLD image pixels
-    const region = viewer.viewport.imageToViewportRectangle(new OpenSeadragon.Rect(r.x, r.y, r.w, r.h));
-    mapRegion = { x: region.x, y: region.y, w: region.width, h: region.height };
-    // A const copy of the Box form — the closure below must capture a narrowed value (a captured
-    // `let` loses narrowing), and clampViewportToRegion speaks Box (w/h), not the OSD Rect.
-    const regionBox = mapRegion;
-    viewer.viewport.fitBounds(region, true); // open framed on the region
-    const minZoom = viewer.viewport.getZoom(true); // the region-fit zoom = the floor for zooming out
-    // Soft constraint: once a gesture settles, floor the zoom and nudge the centre back so the view stays
-    // within the region (the ONE clamp — clampViewportToRegion, fitbounds.ts). Each branch acts only
-    // when out of bounds, so the clamp converges (no event loop).
-    viewer.addHandler("animation-finish", () =>
-      clampViewportToRegion(viewer.viewport as unknown as ClampViewportLike, regionBox, minZoom),
-    );
-  }
-
-  // Current zoom / home zoom — the ONE place this ratio is computed, shared by the zoom-band stamp
-  // below and getZoomRatio (Archie-93fd scale cue) so the two never drift apart.
-  const zoomRatio = () => viewer.viewport.getZoom(true) / viewer.viewport.getHomeZoom();
-
-  // Worklist 1.1 (scale-aware marks): stamp the coarse zoom band on the container so CSS can
-  // weight markers by distance (far = fit-width presence, near = recede while inside a mark).
-  // Screen-space channels only (opacity / drop-shadow) — stroke-width is inline-set per shape by
-  // the style expression and lives in scaled coordinates, so CSS must not fight it.
-  const updateZoomBand = () => {
-    const band = zoomBand(zoomRatio());
-    if (container.dataset.archieZoom !== band) container.dataset.archieZoom = band;
-  };
-  viewer.addHandler("zoom", updateZoomBand);
-  updateZoomBand();
-
-  // Quick path to fit (zoom level 0): five consecutive zoom-OUT wheel notches snap the viewport home.
-  // OSD's canvas-scroll `scroll` is the wheel delta (positive = zoom in, negative = zoom out; it normalizes
-  // rapid devices via minScrollDeltaTime, so one event ≈ one notch). A zoom-IN notch breaks the streak, so
-  // it only fires on a deliberate run of scroll-outs. For a bounded map, "home" is the authored region.
-  let outNotches = 0;
-  viewer.addHandler("canvas-scroll", (e: { scroll?: number }) => {
-    if ((e.scroll ?? 0) >= 0) { outNotches = 0; return; } // zoom-in (or a no-op) resets the streak
-    if (++outNotches < 5) return;
-    outNotches = 0;
-    if (mapRegion) viewer.viewport.fitBounds(new OpenSeadragon.Rect(mapRegion.x, mapRegion.y, mapRegion.w, mapRegion.h), false);
-    else viewer.viewport.goHome(false);
-  });
+  const view = createView(viewer, container, ts);
 
   const annotator = createOSDAnnotator<ImageAnnotation, W3CImageAnnotation>(viewer, {
     adapter: W3CImageFormat(sourceIRI),
@@ -263,93 +207,22 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   let selectedHaloId: SelectionId | null = null;
   const paintHalo = (id: SelectionId | null): void => {
     if (id === null) { halo.hide(); return; }
-    const anns = annotator.getAnnotations() as unknown as AnnotationLike[];
     // A whole-object note has no region geometry — showFor clears and returns false, leaving the
     // object FRAME as that note's indicator (frame-overlay.ts). Correct, not a miss.
-    halo.showFor(anns, id, styleForFn?.(id)?.stroke);
+    halo.showFor(annotations(), id, styleForFn?.(id)?.stroke);
   };
 
-  // Navigator note-dots (Archie-c1d9) — tiny dots INSIDE the OSD navigator marking where each note
-  // lives on the whole image. Appended as CHILDREN of the navigator element so they inherit its
-  // position AND its auto-fade (a sibling fixed layer would float on over a faded navigator). The
-  // navigator shows the whole image aspect-fit, so a note's image-space centre maps via the pure
-  // imageToNavigatorPixel letterbox fit; positions are static in navigator space (recomputed on
-  // resize / annotation change, not per pan frame). Colour = the note's Reading hue.
-  let navDots: NavigatorDot[] = [];
-  const navDotEls = new Map<string, HTMLElement>();
-  const navigatorEl = (): HTMLElement | undefined =>
-    (viewer as unknown as { navigator?: { element?: HTMLElement } }).navigator?.element ?? undefined;
-  const renderNavDots = (): void => {
-    const navEl = navigatorEl();
-    if (!navEl) return; // locator off — nothing to plot into
-    const item = viewer.world.getItemAt(0);
-    const size = item?.getContentSize?.();
-    const navW = navEl.clientWidth, navH = navEl.clientHeight;
-    // Reconcile: drop dot els no longer in the set.
-    for (const [id, el] of navDotEls) {
-      if (!navDots.some((d) => d.id === id)) { el.remove(); navDotEls.delete(id); }
-    }
-    if (!size) return; // image not painted yet — re-render fires again on open/resize
-    const anns = annotator.getAnnotations() as Array<{ id?: string; target?: { selector?: { value?: string } } }>;
-    for (const d of navDots) {
-      const box = bboxOfValue(anns.find((a) => a.id === d.id)?.target?.selector?.value);
-      const px = box
-        ? imageToNavigatorPixel({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, { w: size.x, h: size.y }, { w: navW, h: navH })
-        : null;
-      let el = navDotEls.get(d.id);
-      if (!px) { if (el) { el.remove(); navDotEls.delete(d.id); } continue; } // whole-object/bare-IRI note → no dot
-      if (!el) {
-        el = document.createElement("div");
-        el.className = "archie-nav-dot";
-        el.setAttribute("aria-hidden", "true");
-        // Inline-styled (the mount is a CSS-free lib, and these live in OSD's navigator DOM where the
-        // app's stylesheet can't reach): a tiny centred dot with a hairline ring for contrast on any tile.
-        Object.assign(el.style, {
-          position: "absolute",
-          pointerEvents: "none",
-          width: "6px",
-          height: "6px",
-          borderRadius: "50%",
-          transform: "translate(-50%, -50%)",
-          boxShadow: "0 0 0 1px rgba(0,0,0,0.55)",
-          zIndex: "20",
-        } as Partial<CSSStyleDeclaration>);
-        navEl.appendChild(el);
-        navDotEls.set(d.id, el);
-      }
-      el.style.left = `${px.x}px`;
-      el.style.top = `${px.y}px`;
-      el.style.background = d.colour;
-    }
-  };
-  // The navigator re-lays-out on viewer resize; note dots are otherwise static (whole-image map).
-  viewer.addHandler("resize", renderNavDots);
-
-  // Rect math for markerScreenRects: selector bbox in image px → viewer-element coords +
-  // the container's page offset, so a position:fixed anchor works regardless of layout (ADR-0006).
-  const rectFromSelectorValue = (
-    v: string | undefined,
-    o: { left: number; top: number },
-  ): { left: number; top: number; right: number; bottom: number } | null => {
-    const box = bboxOfValue(v);
-    if (!box) return null;
-    const tl = viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(box.x, box.y));
-    const br = viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(box.x + box.w, box.y + box.h));
-    return { left: tl.x + o.left, top: tl.y + o.top, right: br.x + o.left, bottom: br.y + o.top };
-  };
+  const annotations = () => annotator.getAnnotations() as unknown as AnnotationLike[];
+  const navigatorDots = createNavigatorDots(viewer, annotations);
 
   let disposed = false;
-  // A bounded map keeps the view inside its region; an image keeps it inside the image itself.
-  const fitArgs = (): [FitOptions, ContentSize | undefined] =>
-    mapRegion ? [{ region: mapRegion, margin: 0 }, undefined] : [{}, openedContentSize(viewer)];
-
   return {
-    setAnnotations(annotations) {
+    setAnnotations(next) {
       // Replace the in-store set (anvil viewer pattern: setAnnotations(_, true)). New sessions can't
       // hold degenerates (the log boundary rejects them — core session), but a LEGACY persisted log
       // might: filter those out LOUDLY so the SVG layer never renders NaN geometry. The note still
       // shows in the host's list (it reads the log) — visible divergence beats a silent one.
-      const ok = (annotations as Array<{ id?: string }>).filter((a) => {
+      const ok = (next as Array<{ id?: string }>).filter((a) => {
         if (!isDegenerateSelectorValue(selectorValue(a))) return true;
         console.warn(`[@render/mount] legacy log record ${String(a.id)} has degenerate geometry — marker not rendered`, a);
         return false;
@@ -361,7 +234,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       annotator.setAnnotations(ok as Partial<W3CImageAnnotation>[], true);
       droppedByReplace = wasSelected && annotator.getSelected().length === 0
         && selectedHaloId !== null && annotator.getAnnotationById(selectedHaloId) !== undefined;
-      renderNavDots(); // note positions may have moved — reconcile the navigator dots
+      navigatorDots.render(); // note positions may have moved — reconcile the navigator dots
       // The ring is anchored to a geometry that may have just been replaced or removed. Repaint
       // against the NEW list rather than leaving a halo floating over a mark that no longer exists.
       paintHalo(selectedHaloId);
@@ -381,20 +254,8 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       styleForFn = styleFor;
       paintHalo(selectedHaloId);
     },
-    fitBounds(id: SelectionId) {
-      const anns = annotator.getAnnotations() as W3CImageAnnotation[];
-      // ONE dispatch for both paths (the oracle gate.test.ts pins). On a bounded map the `region`
-      // option folds the region clamp INTO the fit — edge-to-edge (margin:0, matching the retired
-      // fitBoxOnMap) so the note lands clamped-in-region in one motion and the animation-finish
-      // clamp finds nothing to correct (no second pan that shoves the note off centre).
-      dispatchFitBounds(viewer.viewport as unknown as ViewportLike, anns, id, ...fitArgs());
-    },
-    fitRegion(fragment: string) {
-      // Fit an arbitrary region fragment (a Section's camera target — NOT an annotation). Same oracle
-      // as fitBounds, but the selector is built from the fragment directly. `t=...` → fitBoundsRect null → no-op.
-      const selector = { type: "FragmentSelector", value: fragment } as W3CSelector;
-      applyFitBounds(viewer.viewport as unknown as ViewportLike, selector, ...fitArgs());
-    },
+    fitBounds: (id) => view.fitNote(annotations(), id),
+    fitRegion: view.fitRegion,
     setSelected(id: SelectionId | null) {
       openUnreported = false;
       selectedHasNoMark = id !== null && !annotator.getAnnotationById(id);
@@ -410,10 +271,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       if (frame === null) frameOverlay.clear();
       else frameOverlay.draw(frame);
     },
-    setNavigatorDots(dots: NavigatorDot[]) {
-      navDots = dots;
-      renderNavDots();
-    },
+    setNavigatorDots: navigatorDots.set,
     setDrawingEnabled(enabled: boolean) {
       annotator.setDrawingEnabled(enabled);
     },
@@ -423,39 +281,17 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       // image instead. An outline keeps the default for the device: undefined restores it.
       annotator.setDrawingMode((tool === "rectangle" ? "drag" : undefined) as DrawingMode);
     },
-    markerScreenRects(ids) {
-      // Cut A (worklist 2.1): the marginalia layout's per-frame input — ONE offset read + ONE pass
-      // over the PUBLIC annotation list (NOT Annotorious internals — that store lookup proved fragile)
-      // for ALL requested markers. Unresolvable ids stay null.
-      const out: Record<string, { left: number; top: number; right: number; bottom: number } | null> = {};
-      for (const id of ids) out[id] = null;
-      if (ids.length === 0) return out;
-      try {
-        const o = viewer.element.getBoundingClientRect();
-        const want = new Set<string>(ids);
-        const anns = annotator.getAnnotations() as Array<{ id?: string; target?: { selector?: { value?: string } } }>;
-        for (const a of anns) {
-          if (a.id === undefined || !want.has(a.id)) continue;
-          out[a.id] = rectFromSelectorValue(a.target?.selector?.value, o);
-        }
-      } catch { /* leave the nulls: an unresolvable marker degrades to null */ }
-      return out;
-    },
-    onViewportChange(cb) {
-      viewer.addHandler("update-viewport", cb);
-      return () => viewer.removeHandler("update-viewport", cb);
-    },
-    getZoomRatio() {
-      return zoomRatio();
-    },
+    // The PUBLIC annotation list, not Annotorious internals: that store lookup proved fragile.
+    markerScreenRects: (ids) => view.screenRects(annotations(), ids),
+    onViewportChange: view.onChange,
+    getZoomRatio: view.zoomRatio,
     destroy() {
       if (disposed) return;
       disposed = true;
       if (ownedBlobUrl) URL.revokeObjectURL(ownedBlobUrl); // release the native-fetched remote image
       frameOverlay.clear();
       halo.hide();
-      for (const el of navDotEls.values()) el.remove();
-      navDotEls.clear();
+      navigatorDots.clear();
       selectL.clear();
       createL.clear();
       updateL.clear();

@@ -1,6 +1,7 @@
 // overlay-core — the ONE deep overlay lifecycle owner (Phase 6 of the architecture deepening).
 //
-// One core + content builders (read-overlay / frame-overlay / selection-halo). The core owns:
+// One core + two content builders (frame-overlay / selection-halo). The marks are not layers here: they are
+// many, and an OSD overlay for each costs a style write per mark per frame (read-overlay.ts). The core owns:
 //
 //   - the open-queue (`addOnceHandler("open")` redraw — shapes can be set before first paint),
 //   - add / remove + OSD injected-wrapper neutralisation (overlay-wrapper.ts, V68),
@@ -12,7 +13,7 @@
 //     accessible-name cap (Archie-9413), and
 //   - makeClickable — the V68 pointer-capture workaround, existing ONCE.
 //
-// The three controllers shrink to CONTENT BUILDERS over `createOverlayLayer`: they map their
+// The two controllers shrink to CONTENT BUILDERS over `createOverlayLayer`: they map their
 // input (a shape, an id+shape pair, a frame descriptor) to an SVG element + an anchor; the core
 // handles the lifecycle around it. `overlay-shape.ts` (the pure selector→geometry gate) and
 // `overlay-wrapper.ts` (wrapper neutralisation) are the core's dependencies, kept as-is.
@@ -65,7 +66,7 @@ const NO_FOCUS_RING_STYLE: Partial<CSSStyleDeclaration> = {
   boxShadow: "",
 };
 
-const isFocusVisible = (el: Element): boolean => {
+export const isFocusVisible = (el: Element): boolean => {
   try {
     return el.matches(":focus-visible");
   } catch {
@@ -74,7 +75,7 @@ const isFocusVisible = (el: Element): boolean => {
 };
 
 /** Wire the explicit focus ring onto a focusable overlay element (applied by the core for
- *  `focusable` layers — read-overlay's per-shape `svg` and frame-overlay's whole-object `svg`). */
+ *  `focusable` layers — frame-overlay's whole-object `svg`). */
 const addFocusRing = (el: SVGSVGElement): void => {
   el.addEventListener("focus", () => {
     if (isFocusVisible(el)) Object.assign(el.style, FOCUS_RING_STYLE);
@@ -100,7 +101,7 @@ const addFocusRing = (el: SVGSVGElement): void => {
  * Measured: this alone is NOT sufficient (the wrapper note in overlay-wrapper.ts is the other
  * half). Both halves are required, and each was verified to fail on its own.
  *
- * The `click` is also stopPropagation'd — the region overlay has always done that, and the frame's
+ * The `click` is also stopPropagation'd — the marks do that too, and the frame's
  * hit rect joining it keeps OSD's canvas (clickToZoom disabled) from ever seeing a border click.
  */
 export function makeClickable(el: SVGElement, onClick: () => void): void {
@@ -152,9 +153,7 @@ export interface OverlayViewerLike {
 }
 
 /** A11y attributes the core applies to a layer's element (setAttribute-only, ADR-0019). `label`
- *  may be a function of the draw input — read-overlay's per-annotation names come from labelFor /
- *  the id fallback, which only exist at draw time. Dynamic tabindex (the region roving set) is
- *  NOT expressible here — the region builder sets its own. */
+ *  may be a function of the draw input. */
 export interface OverlayLayerA11y<T> {
   role?: string;
   label?: string | ((input: T) => string);
@@ -186,9 +185,9 @@ interface OverlayLayerBaseOptions<T> {
   /** Single-slot replace semantics: every draw — sync or replayed after a queued wait — first
    *  clears what this layer already drew. The frame and halo are single-element layers, so a draw
    *  issued before the image opened REPLACES an earlier queued one instead of stacking next to it.
-   *  Omit for accumulating layers (the region overlay). */
+   *  Omit for accumulating layers. */
   single?: boolean;
-  /** Apply the explicit `:focus-visible` ring (operable layers — region + frame). The halo is
+  /** Apply the explicit `:focus-visible` ring (an operable layer: the frame). The halo is
    *  decorative and opts out. */
   focusable?: boolean;
   /** A11y attributes to apply (role/aria-label/tabindex/aria-hidden), setAttribute-only. */

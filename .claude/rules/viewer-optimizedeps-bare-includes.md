@@ -11,7 +11,7 @@ source: hand-written
 
 This bug class has bitten three times — fflate/dompurify/snarkdown (a8e3963+93aab39,
 2026-06-11), minisearch (f90afb3, 2026-07-19), and the canvas trio openseadragon +
-@annotorious/openseadragon + @annotorious/plugin-tools (2026-07-20). Same shape every time:
+@annotorious/openseadragon + @annotorious/plugin-tools (2026-07-20; the Viewer has only the first now). Same shape every time:
 a dep imported by bare name from linked `@render/*` workspace source (or reached only through
 ViewerShell's lazy `import("./ExhibitView.svelte")`) is missing from the viewer's
 `optimizeDeps.include`, and the dev viewer breaks with 504 "Outdated Optimize Dep" (empty

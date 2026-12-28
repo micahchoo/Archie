@@ -1,4 +1,4 @@
-// OSD's injected overlay wrapper — the shared hazard both DOM overlay layers hit (V68).
+// OSD's injected overlay wrapper — the hazard every OSD overlay of ours meets (V68).
 //
 // `viewer.addOverlay({element})` does NOT place `element` in the DOM. OpenSeadragon 5.0.1 creates a
 // plain `<div>` around it (openseadragon.js:19044, `Overlay.elementWrapper`) and sizes THAT to the
@@ -6,14 +6,9 @@
 // `pointer-events: auto` — an opaque rectangle over its whole box, above whatever the overlay was
 // drawn on top of.
 //
-// That silently defeats the pointer-events discipline both overlay layers were written with:
-//
-//   - read-overlay.ts sets the <svg> to `none` and only the region geometry to `all`, so the image
-//     stays draggable between regions. The wrapper re-covers everything, and with overlapping
-//     regions one region's wrapper shields its neighbour's geometry.
-//   - frame-overlay.ts sets its border rects to `pointer-events: stroke` SPECIFICALLY so the frame's
-//     interior stays free for pan/zoom. Its wrapper is sized to the whole object, so it blankets the
-//     entire image — including every region overlay underneath it.
+// That silently defeats the pointer-events discipline the layers were written with: frame-overlay.ts sets
+// its border rects to `pointer-events: stroke` SPECIFICALLY so the frame's interior stays free for pan/zoom.
+// Its wrapper is sized to the whole object, so it blankets the entire image, with every mark on it.
 //
 // The symptom is a click that does nothing at all: not the overlay's handler, and not OSD's own
 // click-to-zoom either, because the wrapper is not OSD's canvas. `elementFromPoint` over the region
