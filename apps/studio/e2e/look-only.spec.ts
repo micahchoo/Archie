@@ -39,7 +39,8 @@ const count = (page: Page) => page.evaluate(() => ({ files: (window as any).outs
 /** Open the item that has the note. A click while the import still runs can have put it on another item. */
 const look = async (page: Page) => {
   await plates(page).getByRole("button", { name: /1 note$/ }).click();
-  await page.getByRole("list", { name: "Notes on this object" }).getByText(/^Note of the/).first().click();
+  const card = page.getByRole("list", { name: "Notes on this object" }).locator(".note-opt").first();
+  if (await card.getAttribute("aria-expanded") === "false") await card.click(); // a note left open is open again
   await expect(noteText(page)).toBeVisible();
 };
 

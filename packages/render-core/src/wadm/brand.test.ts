@@ -28,6 +28,11 @@ describe("branded id constructors (Q-3)", () => {
     expect(later > earlier).toBe(true);
   });
 
+  it("ids minted in the same millisecond sort in the order they were minted", () => {
+    const ids = Array.from({ length: 2_000 }, () => mintLogicalId() as string);
+    expect([...ids].sort()).toEqual(ids);
+  });
+
   it("asLogicalId brands a valid ULID string and rejects malformed input", () => {
     const valid = mintLogicalId() as string;
     expect(asLogicalId(valid)).toBe(valid);

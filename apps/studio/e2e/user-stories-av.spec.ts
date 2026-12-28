@@ -51,7 +51,7 @@ test('STU-ANN-013B audio range note saves and reopens', async ({ page }) => {
   await expectNoteSaved(page, 'Audio range note');
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Audio range note');
-  await page.getByRole('button', { name: 'Audio range note', exact: true }).click();
+  await page.getByRole('list', { name: 'Notes on this object' }).getByRole('button', { name: /^Audio range note/ }).click();
   const values = await page.locator('fieldset.time input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
   const [start, end] = values.map(seconds);
   expect(start).toBeGreaterThanOrEqual(0);

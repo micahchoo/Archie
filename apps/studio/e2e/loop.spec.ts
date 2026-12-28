@@ -117,6 +117,7 @@ async function authorNote(page: Page, body: string) {
   await expect(m.commentBox).toBeVisible();
   await m.commentBox.fill(body);
   await m.commentBox.blur(); // <textarea> commits on change/blur → applyForm → editNote
+  await page.locator(".note-editor-region").getByRole("button", { name: "Done" }).click();
   await expect(m.notesList).toContainText(body);
 }
 
