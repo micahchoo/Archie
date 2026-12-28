@@ -105,7 +105,8 @@ test("Back from a link in a section returns to that section, also when another o
   await expect.poll(() => hash(page)).toBe(third);
 
   await beats(page).nth(1).getByRole("link", { name: "the other" }).click();
-  await expect.poll(() => hash(page)).toMatch(/^#\/voynich-rosettes/);
+  // Its one item opens, and that completes the address. Chromium drops a Back that comes in the same few milliseconds.
+  await expect.poll(() => hash(page)).toMatch(/^#\/voynich-rosettes\/o\//);
   await page.goBack();
   await expect.poll(() => hash(page)).toBe(second);
 });
