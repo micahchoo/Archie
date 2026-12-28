@@ -159,10 +159,11 @@
   {@render banner?.()}
 
   {#if rows.length === 0}
-    <div class="none" hidden={!ready}>
-      <p>This exhibit has no notes yet. A note says something about a part of an item, or about the whole item.</p>
-      {#if canWrite}<p><a class="text-link" href={serializePlace({ kind: "overview", slug })}>{objects.length > 0 ? "Open an item to write the first note" : "Add media first"}</a></p>{/if}
-    </div>
+    {#if ready}<div class="empty-page"><div>
+      <h2>No notes yet</h2>
+      <p>A note says something about a part of an item, or about the whole item.</p>
+      {#if canWrite}<a class="btn btn-primary" href={serializePlace({ kind: "overview", slug })}>{objects.length > 0 ? "Open an item to write the first note" : "Add media first"}</a>{/if}
+    </div></div>{/if}
   {:else}
     {#if rows.length > 1}
       <div class="tools">
@@ -258,8 +259,6 @@
   .pick { margin-left: auto; }
   .pick.on { background: var(--accent-muted); border-color: var(--accent); }
   .close { padding: 0 var(--space-6); color: var(--ink-paper-secondary); }
-  .none { max-width: 38rem; margin: 0; padding: var(--space-5) var(--space-6); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-canvas-secondary); }
-  .none p { margin: 0 0 var(--space-3); }
 
   .list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
   /* All rows have one height, so a row that is not drawn yet takes its true place and the scroll bar tells the truth. */
@@ -314,7 +313,7 @@
     .text { font-size: var(--text-note); line-height: 1.3; }
     .item { grid-area: item; display: block; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-canvas-secondary); }
     .kind { grid-area: kind; max-width: 9rem; }
-    .none, .close { padding-inline: var(--space-4); }
+    .close { padding-inline: var(--space-4); }
     .status, .tray { padding-inline: var(--space-4); }
     .count { min-width: 0; }
   }

@@ -26,6 +26,7 @@
   import { createSectionEdits, newSectionId, type SectionEditsDeps } from "./section-edits.js";
   import { liftRow, moveRow, moveAnnouncement } from "./overview-move-mode.js";
   import { modality } from "./modality.svelte";
+  import { serializePlace } from "./place.js";
   import { matches } from "./shortcuts.js";
 
   let { slug, title, sections, objects, noteCount, sectionId, onsection, store, media, thumbFor, canWrite, conflictedIds, hasNotes, onpicknote, onrequestcite, onback, safety, actions, banner, status }: {
@@ -287,7 +288,11 @@
       {/if}
 
       {#if shown.length === 0}
-        <p class="lead">{objects.length === 0 && canWrite ? "A narrative guides visitors through the media of the exhibit. Add media on the Items page first." : "This exhibit has no narrative yet."}</p>
+        <div class="empty-page"><div>
+          <h2>No narrative yet</h2>
+          <p>A narrative guides visitors through the exhibit, one section at a time.</p>
+          {#if canWrite}<a class="btn btn-primary" href={serializePlace({ kind: "overview", slug })}>Add media first</a>{/if}
+        </div></div>
       {:else if none || isFirstVisit}
         <p class="lead">A narrative guides visitors through the exhibit, one section at a time. Each section is a passage of text with one item beside it. Visitors see your sections first, and the items after them.</p>
       {/if}
@@ -301,7 +306,7 @@
           {#if canWrite && i > 0}<div class="gap">{@render addHere(i, `Add a section before section ${i + 1}`, "add")}</div>{/if}
           <!-- Stays at the top of the screen while the section is written. -->
           <div class="n">
-            <p><span>{i + 1}</span> {item?.label ?? "Media item removed"}</p>
+            <p><span>{i + 1}</span> {item?.label ?? "Item removed"}</p>
             {#if !locked && !none}
               <button type="button" class="cite" onclick={() => passages[s.id]?.cite()} title={`Link to a note, an item or an exhibit (${shownKeys("⌘K")})`}>Cite <kbd>{shownKeys("⌘K")}</kbd></button>
               <Menu label={`Section ${i + 1}: move or remove`} class="section-menu" acts={actsOn(s, i)}><Icon of={icon.ellipsis} /></Menu>
@@ -363,7 +368,8 @@
   .status:empty { display: none; }
   .columns { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(12rem, 15rem) minmax(26rem, 34rem) minmax(0, 1fr); }
   .columns:not(:has(> .list)) { grid-template-columns: minmax(24rem, 34rem) minmax(0, 1fr); }
-  .columns.alone { grid-template-columns: minmax(0, 38rem); }
+  .columns.alone { grid-template-columns: minmax(0, 1fr); }
+  .alone > .text { display: grid; padding: 0; }
   .list { min-height: 0; display: flex; flex-direction: column; padding: var(--space-5) var(--space-3); border-right: 1px solid var(--border-canvas); }
 
   .text { position: relative; min-width: 0; overflow-y: auto; background: var(--surface-paper); color: var(--ink-paper-primary); padding: var(--space-5) var(--space-6) 30vh; scroll-padding-block: 3rem 6rem; }
@@ -405,7 +411,7 @@
   .end :global(.add-last:hover) { background: var(--surface-paper-hover); }
 
   .contents { margin-bottom: var(--space-5); padding: var(--space-2) var(--space-3); background: var(--surface-canvas); border-radius: var(--radius-md); }
-  .contents summary { min-height: 28px; line-height: 28px; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
+  .contents summary { min-height: 28px; line-height: 28px; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
   .contents nav { max-height: 50vh; display: flex; flex-direction: column; }
   .beside { min-width: 0; min-height: 0; border-left: 1px solid var(--border-canvas); }
 

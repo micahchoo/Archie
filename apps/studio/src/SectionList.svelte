@@ -150,6 +150,6 @@
   a:hover { color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); }
   a[aria-current] { color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border-left-color: var(--accent); }
   .n { flex: none; min-width: 1.2em; font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); }
-  .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .t { min-width: 0; overflow-wrap: anywhere; } /* whole: the end is often what tells two apart */
   @media (pointer: coarse) { .grip { width: 44px; min-height: 44px; } a { min-height: 44px; box-sizing: border-box; align-items: center; } }
 </style>
