@@ -52,6 +52,8 @@ export interface NativeFolderBridge {
 export interface NativeFolderResult {
   files: File[];
   skipped: number;
+  /** The names of the files that Archie does not take. They are not read. */
+  leftOut: string[];
 }
 
 /** The final segment of a native path — the picked folder's own name, which becomes the root
@@ -70,6 +72,7 @@ export async function readNativeFolderFiles(
   bridge: NativeFolderBridge,
 ): Promise<NativeFolderResult> {
   const out: File[] = [];
+  const leftOut: string[] = [];
   let skipped = 0;
 
   const root = folderNameFromPath(rootPath);
@@ -102,7 +105,8 @@ export async function readNativeFolderFiles(
       // table is skipped here where a browser might have typed it — the table is the shared
       // definition of "importable", so widening it fixes both paths at once.
       const probe = { name: entry.name, relativePath, type: "" };
-      if (isHiddenPath(relativePath) || !isImportableMedia(probe)) continue;
+      if (isHiddenPath(relativePath)) continue;
+      if (!isImportableMedia(probe)) { leftOut.push(entry.name); continue; }
 
       let bytes: Uint8Array;
       try {
@@ -119,5 +123,5 @@ export async function readNativeFolderFiles(
 
   // The root prefix mirrors a webkitdirectory pick: every path starts with the picked folder's name.
   await walk(rootPath, root === "" ? "" : `${root}/`);
-  return { files: out, skipped };
+  return { files: out, skipped, leftOut };
 }

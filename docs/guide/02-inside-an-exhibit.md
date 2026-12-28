@@ -14,6 +14,10 @@ To add media:
 If the names, dates, and credits are in a spreadsheet, select **Add media** and then
 **Import metadata…**.
 
+Copy the table in Excel, Word or a web page, and paste it there. Or choose an Excel file (.xlsx) or a CSV file. The
+first row of the table must name the columns, and one column must say which file each row is about. A date from Excel
+comes in as Excel shows it.
+
 To name many objects:
 
 1. Select the pencil of the first object.

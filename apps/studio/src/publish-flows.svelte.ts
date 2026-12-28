@@ -31,6 +31,7 @@ import {
   type QualityTier, type TierEncoders, type TierFallbackReason, type TierRescale,
 } from "./publish-tier.js";
 import type { TierFallbacks } from "./kept-full-size.js";
+import { playsNowhere } from "./cannot-play.js";
 import { missingOriginalsText, type PlaceDoubt } from "./missing-originals.js";
 // The TWO video encoder paths (Archie-7e6f), resolved per platform: the ffmpeg sidecar on desktop
 // (via the Blob↔file bridge in video-sidecar-bridge.ts), mediabunny/WebCodecs in Chromium. Both are
@@ -157,10 +158,10 @@ export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
  *  else tells that tree from a finished one. */
-type SinkResult = PublishResult & { tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
+type SinkResult = PublishResult & { unplayable: string[]; tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
-  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; placeDoubts: PlaceDoubt[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
+  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
     brokenLinks: [], // intra-Library links that degrade to plain text on publish (dialog advisory)
@@ -169,6 +170,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     missingAssets: [], // imported-asset sources whose bytes the store couldn't produce — published dangling (round-trip loss advisory)
     missingOriginals: [], // originals that a shared copy was asked to carry, and the store could not give
     leftExhibits: [], // exhibits gone from the library whose folders are still in the site folder
+    unplayable: [],
     placeDoubts: [], // files that went out and may still say where they were taken
     // Pre-push preflight over the BUILT tree + rights coverage (Archie-0cd6 / Archie-8772). The
     // severity model lives in render-core's preflight.ts; this just carries the findings to the
@@ -567,6 +569,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     // What the author is told, one entry per FILE. The module counters cannot say it: they count reads, so
     // an image and its thumbnail are two, and a second projection running at once resets them.
     const kept = new Map<string, TierFallbackReason>();
+    const unplayable = new Map<string, string>(); // the title of each film that goes out as a kind that no browser plays
     // Published files this run re-encoded to WebP: at most WEB_TIER.maxDim, so never large enough to tile.
     // It lives in the run because the same name can carry the original in the next one.
     const reencoded = new Set<string>();
@@ -619,6 +622,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (!job) reading.set(file, job = readMaster(slug, published).finally(() => reading.delete(file)));
       const bytes = await job;
       itemDone();
+      const stored = proj.stored.get(slug)?.get(published) ?? published;
+      if (bytes && playsNowhere(unconverted.has(`${slug}/${stored}`) ? stored : published)) {
+        unplayable.set(`${slug}/${stored}`, authored.get(objectKey(slug, id))!.label);
+        kept.delete(`${slug}/${stored}`); // it does not "still work", and its size is the least of it
+      }
       if (!bytes || !unconverted.has(`${slug}/${proj.stored.get(slug)?.get(published) ?? published}`)) return bytes;
       scales.delete(objectKey(slug, id));
       return { bytes, object: authored.get(objectKey(slug, id))! };
@@ -646,7 +654,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const scales = new Map<string, SelectorScale>();
     for (const r of proj.rescaled) scales.set(objectKey(r.slug, r.objectId), selectorScaleOf(r));
     const scaleSelectors = (slug: string, objectId: string): SelectorScale | null => scales.get(objectKey(slug, objectId)) ?? null;
-    return { ...(history === "present" ? { presentOnly: true as const } : {}), library: proj.library, rescaled: () => proj.rescaled.filter((r) => scales.has(objectKey(r.slug, r.objectId))), scaleSelectors, getAsset, getThumbnail: read(readThumbBytes, false), thumbnailNames, getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), failedSteps: () => failedSteps };
+    return { ...(history === "present" ? { presentOnly: true as const } : {}), library: proj.library, rescaled: () => proj.rescaled.filter((r) => scales.has(objectKey(r.slug, r.objectId))), scaleSelectors, getAsset, getThumbnail: read(readThumbBytes, false), thumbnailNames, getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), unplayable: () => [...unplayable.values()], failedSteps: () => failedSteps };
   }
 
   /** A publish aims at the site of the library that was open when it began. The tree can hold the one opened since. */
@@ -655,7 +663,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   }
   // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
   // uses — different sink. withOriginals (opt-in) re-projects with preserved source files included.
-  const projectSite = countsAsReader(async (withOriginals: boolean, tier: QualityTier, baseOverride?: string, asSite = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; placeDoubts: PlaceDoubt[] }> => {
+  const projectSite = countsAsReader(async (withOriginals: boolean, tier: QualityTier, baseOverride?: string, asSite = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; placeDoubts: PlaceDoubt[]; unplayable: string[] }> => {
     // Torn-store advisory (Archie-a690): the annotation findings come back from the loadAllLogs pass
     // (which just warned on them); the structure findings are collected as publishLibrary reads each
     // exhibit's section log via this per-run `collect` sink. Combined, they feed the dialog advisory.
@@ -678,7 +686,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     // originally reported from, so it is where the signal belongs until someone can act on it in the UI.
     if (danglingRefs.length > 0) console.warn(`Publish: ${danglingRefs.length} manifest ref(s) point at files the published tree does not contain — this is a publisher bug, please report it (Archie-19d7)`, danglingRefs);
     warnTier(run.rescaled(), unscaledSelectors);
-    return { fs, brokenLinks, incompleteCanvases, missingAssets, corruptLogs: [...annotationCorruption, ...structureCorruption], tierRescaled: run.rescaled(), unscaledSelectors, tierFallbacks: tierFallbackCount(), tierFallbackReasons: run.tierFallbackReasons(), placeDoubts: run.placeDoubts() };
+    return { fs, brokenLinks, incompleteCanvases, missingAssets, corruptLogs: [...annotationCorruption, ...structureCorruption], tierRescaled: run.rescaled(), unscaledSelectors, tierFallbacks: tierFallbackCount(), tierFallbackReasons: run.tierFallbackReasons(), placeDoubts: run.placeDoubts(), unplayable: run.unplayable() };
   });
   /** The web tier's console readout for every sink — the dialog only sees the two paths that go
    *  through `projectSite`, and a folder/zip publish deserves the same lines.
@@ -748,6 +756,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     s.leftExhibits = result.leftExhibits;
     s.placeDoubts = result.placeDoubts;
     s.tierFallbackReasons = result.tierFallbackReasons;
+    s.unplayable = result.unplayable;
     if (result.brokenLinks.length > 0) console.warn(`Publish: ${result.brokenLinks.length} broken intra-Library link(s) degraded to plain text`, result.brokenLinks);
     if (result.incompleteCanvases.length > 0) console.warn(`Publish: ${result.incompleteCanvases.length} image object(s) publishing with no width/height (IIIF Pres 3 §5.3)`, result.incompleteCanvases);
     if (result.missingAssets.length > 0) console.warn(`Publish: ${result.missingAssets.length} imported image(s) have no stored bytes — the copy refers to them but does not contain them`, result.missingAssets);
@@ -771,7 +780,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     warnTier(run.rescaled(), result.unscaledSelectors);
     return { ...result, ...reportOf(run) };
   });
-  const reportOf = (run: Awaited<ReturnType<typeof tierRun>>) => ({ tierFallbackReasons: run.tierFallbackReasons(), failedSteps: run.failedSteps(), placeDoubts: run.placeDoubts() });
+  const reportOf = (run: Awaited<ReturnType<typeof tierRun>>) => ({ unplayable: run.unplayable(), tierFallbackReasons: run.tierFallbackReasons(), failedSteps: run.failedSteps(), placeDoubts: run.placeDoubts() });
   /** The originals, for a sink that carries them. One that cannot be read must not stop a save of all the
    *  other work, so it reads as absent here: the writer reports it, and leaves a copy that the sink has. */
   const carryOriginals = (run: Awaited<ReturnType<typeof tierRun>>): Partial<PublishOptions> => ({
@@ -899,6 +908,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     /** Files the last publish or export shipped at full size, by cause. Set by every sink before it
      *  resolves, because the result screen reads it then. A preview or an autosave leaves it alone. */
     get tierFallbackReasons(): TierFallbacks { return s.tierFallbackReasons; },
+    /** The titles of films in the last publish or export that no browser plays. */
+    get unplayable(): string[] { return s.unplayable; },
     /** The tier the next projection will run at — one read for the surface, so it can never disagree
      *  with what the engine resolves. */
     get tier(): QualityTier { return chosenTier(); },
@@ -1120,6 +1131,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       s.unscaledSelectors = [];
       s.tierFallbacks = 0;
       s.tierFallbackReasons = {};
+      s.unplayable = [];
       s.preflight = [];
       const run = ++reportingRuns;
       // The repo that the form is filled with, so that the push finds this tree ready. The author can still

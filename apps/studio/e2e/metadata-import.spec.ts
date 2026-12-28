@@ -10,6 +10,8 @@
 //
 // The exact patch shape is pinned by metadata-import.test.ts; here one title is followed through import and reload.
 import { test, expect, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+import { openLocalArticle } from "./local-article.js";
 import { expectStored } from "./stored-text.js";
 
 async function openOverview(page: Page) {
@@ -58,5 +60,66 @@ test.describe("bulk metadata import", () => {
     await page.reload();
     await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
     await expect(page.locator('button.plate[title="A Catalogued Plate"]')).toBeVisible({ timeout: 15_000 });
+  });
+});
+
+test.describe("the list, however a person has it", () => {
+  const shot = async (page: Page, name: string) => { if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${name}.png` }); };
+  const real = (name: string) => resolve(import.meta.dirname, "title-list", name);
+  const updated = (page: Page) => expect(page.getByText("Updated 4 media items from your spreadsheet.")).toBeVisible();
+  async function openDialog(page: Page) {
+    await openLocalArticle(page);
+    await page.getByRole("link", { name: /^Items/ }).click();
+    await page.getByRole("button", { name: "Add media" }).first().click();
+    await page.getByRole("button", { name: "Import metadata…" }).click();
+    return page.getByRole("dialog", { name: "Import metadata" });
+  }
+  /** Ctrl+V with what another program put on the clipboard. */
+  const paste = (page: Page, html: string, text: string) => page.evaluate(([html, text]) => {
+    const data = new DataTransfer();
+    if (html) data.setData("text/html", html);
+    data.setData("text/plain", text!);
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, [html, text]);
+
+  test("an Excel file: its dates and numbers are stored as they were shown", async ({ page }) => {
+    const dialog = await openDialog(page);
+    await expect(dialog.getByText("Excel (.xlsx) or CSV.")).toBeVisible();
+    await shot(page, "start");
+    await dialog.locator("input[type=file]").setInputFiles(real("list.xlsx"));
+    await expect(dialog.getByText("“list.xlsx”: 4 rows, 4 columns.")).toBeVisible();
+    await expect(dialog.getByText("This is the first sheet, “Letters”.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Use another list" })).toBeFocused();
+    await expect(dialog.locator("table.preview").getByRole("cell", { name: "05/03/1951", exact: true })).toBeVisible();
+    await shot(page, "excel");
+    await dialog.getByRole("button", { name: "Import 4 media items" }).click();
+    await updated(page);
+    for (const stored of ["Baptême, “page 1”", "05/03/1951", "5. März 1951", "05/03/1851", "00123"]) await expectStored(page, stored);
+  });
+
+  test("a CSV with semicolons and Windows letters", async ({ page }) => {
+    const dialog = await openDialog(page);
+    await dialog.locator("input[type=file]").setInputFiles(real("semicolon-1252.csv"));
+    await expect(dialog.locator("table.preview").getByRole("cell", { name: "Baptême, “page 1”" })).toBeVisible();
+    await shot(page, "semicolon");
+    await dialog.getByRole("button", { name: "Import 4 media items" }).click();
+    await updated(page);
+  });
+
+  test("a table from Word, pasted: a file that Archie cannot read says to do that", async ({ page }) => {
+    const dialog = await openDialog(page);
+    await dialog.locator("input[type=file]").setInputFiles({ name: "Titles and dates.docx", mimeType: "", buffer: Buffer.from("PK\x03\x04") });
+    await expect(dialog.getByRole("alert")).toHaveText("“Titles and dates.docx” is a Word file, which Archie can't read. Open it in Word, copy the table and paste it here.");
+    await shot(page, "word");
+    await dialog.getByLabel(/Paste your table/).focus();
+    await paste(page, "", "only some words");
+    await expect(dialog.getByRole("alert")).toContainText("only one column");
+    await paste(page, "<table><tr><td>File<td>Title<td>Date</tr><tr><td>herbal<td><p>The bell</p><p>and the roof</p><td>1851</tr></table>", "x");
+    await expect(dialog.getByText("The table that you pasted: 1 row, 3 columns.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Use another list" }).click();
+    await expect(dialog.getByLabel(/Paste your table/)).toBeFocused();
+    await paste(page, "", "File\tTitle\tDate\nherbal\tThe bell\t1851");
+    await dialog.getByRole("button", { name: "Import 1 media item" }).click();
+    await expectStored(page, "The bell");
   });
 });

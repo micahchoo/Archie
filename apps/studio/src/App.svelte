@@ -1481,7 +1481,7 @@
   async function pickNotesCsv(f: File) {
     // Same cap as flows.importNotesCsv: this read is on the main thread too.
     const csv = f.size > LOCAL_TEXT_IMPORT_MAX_BYTES ? null : await import("./csv-import.js").catch(() => null);
-    const rows = csv?.parseCsv(await f.text());
+    const rows = csv?.parseCsv(await (await import("./table-source.js")).readText(f));
     const head = rows?.[0] ?? [];
     if (!csv || !rows || csv.csvHeaderConforms(head)) { // the flow says that a file is too large, or that this code did not load
       addNotes((flows) => flows.importNotesCsv(f));
@@ -2729,6 +2729,7 @@
     missingOriginals={p.missingOriginals}
     placeDoubts={p.placeDoubts}
     tierFallbackReasons={p.tierFallbackReasons}
+    unplayable={p.unplayable}
     preflight={p.preflight}
   />
 {/if}

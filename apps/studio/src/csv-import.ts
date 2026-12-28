@@ -71,13 +71,28 @@ export function buildCsvTemplate(objects: { id: string; label: string; mediaType
 /** Quote a cell for `parseCsv`, which breaks a row on a lone CR as well as LF. */
 export const csvCell = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
-/** Minimal RFC 4180 parse: quoted fields, doubled quotes, CRLF/LF. Returns rows of fields. */
-export function parseCsv(text: string): string[][] {
+/** What separates the columns: a comma, a semicolon (Excel's own CSV where a comma is the decimal sign), or a tab
+ *  (what a table is when it is copied). The one that cuts the most rows into the same number of cells; of two equal
+ *  ones, the one with more columns. PapaParse's `guessDelimiter` weighs the same two things. */
+export function guessDelimiter(text: string): string {
+  let best = ",", bestFit = 0, bestWidth = 1;
+  for (const delimiter of [",", ";", "\t"]) {
+    const widths = parseCsv(text, delimiter, 20).map((r) => r.length), count = (w: number) => widths.filter((x) => x === w).length;
+    const width = widths.reduce((a, b) => (b > 1 && (a < 2 || count(b) > count(a)) ? b : a), 1);
+    if (width < 2) continue;
+    const fit = count(width) / widths.length;
+    if (fit > bestFit || (fit === bestFit && width > bestWidth)) { best = delimiter; bestFit = fit; bestWidth = width; }
+  }
+  return best;
+}
+
+/** Minimal RFC 4180 parse: quoted fields, doubled quotes, CRLF/LF. Returns rows of fields, at most `most` of them. */
+export function parseCsv(text: string, delimiter = guessDelimiter(text), most = Infinity): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], field = "", inQuotes = false, i = 0;
   const pushField = () => { row.push(field); field = ""; };
   const pushRow = () => { pushField(); rows.push(row); row = []; };
-  while (i < text.length) {
+  while (i < text.length && rows.length < most) {
     const c = text[i]!;
     if (inQuotes) {
       if (c === '"') {
@@ -86,13 +101,13 @@ export function parseCsv(text: string): string[][] {
       }
       field += c; i++; continue;
     }
-    if (c === '"') { inQuotes = true; i++; continue; }
-    if (c === ",") { pushField(); i++; continue; }
+    if (c === '"' && field.trim() === "") { field = ""; inQuotes = true; i++; continue; } // later in a cell it is a mark of inches, or of a quote
+    if (c === delimiter) { pushField(); i++; continue; }
     if (c === "\r") { if (text[i + 1] === "\n") { i++; continue; } pushRow(); i++; continue; } // lone CR = Mac-CSV row break
     if (c === "\n") { pushRow(); i++; continue; }
     field += c; i++;
   }
-  if (field !== "" || row.length > 0) pushRow();
+  if ((field !== "" || row.length > 0) && rows.length < most) pushRow();
   return rows.filter((r) => !(r.length === 1 && r[0]!.trim() === "")); // drop blank lines
 }
 

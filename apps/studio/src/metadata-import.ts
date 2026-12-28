@@ -374,6 +374,8 @@ export function suggestMatchColumn(header: readonly string[], key: MatchKey): nu
 /** Everything the planner needs about the exhibit. */
 export interface MetadataImportContext {
   objects: readonly ImportObject[];
+  /** Lines above the header, such as the name of the list, so that a report names the line that the person sees. */
+  above?: number;
 }
 
 /**
@@ -383,9 +385,9 @@ export interface MetadataImportContext {
  * the host then applies each `patch` through `lib.patchObjects`. Nothing here touches the store, which is
  * what makes preview-before-commit (Archie-3754, required) a property of the design rather than a promise.
  */
-export function planMetadataImport(text: string, mapping: ColumnMapping, ctx: MetadataImportContext): MetadataImportPlan {
+export function planMetadataImport(source: string | readonly (readonly string[])[], mapping: ColumnMapping, ctx: MetadataImportContext): MetadataImportPlan {
   const empty: MetadataImportPlan = { updates: [], unchanged: 0, skipped: [] };
-  const rows = parseCsv(text);
+  const rows = typeof source === "string" ? parseCsv(source) : source;
   if (rows.length === 0) return { ...empty, refusal: "That file is empty." };
   const header = rows[0]!;
   if (mapping.matchColumn < 0 || mapping.matchColumn >= header.length) {
@@ -407,7 +409,8 @@ export function planMetadataImport(text: string, mapping: ColumnMapping, ctx: Me
 
   for (let r = 1; r < rows.length; r++) {
     const cells = rows[r]!;
-    const line = r + 1;
+    if (cells.every((c) => c.trim() === "")) continue; // an empty line in the sheet
+    const line = r + 1 + (ctx.above ?? 0);
     const cell = (i: number) => (cells[i] ?? "").trim();
 
     const match = matchRow(index, cell(mapping.matchColumn));

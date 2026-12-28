@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   folderNameFrom, inferredMime, isHiddenPath, isImportableMedia, planFolderImportGroups,
   summarizeFolderFiles, folderGroupCount, flattenedRelativePaths,
+  leftOutMessage, leftOutOf,
 } from "./folder-import.js";
 
 const f = (relativePath: string, type = "") => ({ name: relativePath.split("/").pop() ?? "", relativePath, type });
@@ -169,5 +170,17 @@ describe("flattenedRelativePaths — \"one exhibit from everything\" (Archie-848
   it("is a no-op (well, an identity relative to loose grouping) for an already-loose folder", () => {
     const files = [f("Loose/a.jpg", "image/jpeg"), f("Loose/b.jpg", "image/jpeg")];
     expect(flattenedRelativePaths(files)).toEqual(["Loose/a.jpg", "Loose/b.jpg"]);
+  });
+});
+
+describe("what is left out of a pick", () => {
+  const f = (relativePath: string) => ({ name: relativePath.split("/").pop()!, relativePath, type: "" });
+  it("is each file that is no media, but not the files of the system", () => {
+    expect(leftOutOf([f("Box/1.jpg"), f("Box/list.docx"), f("Box/.DS_Store"), f("Box/.thumbnails/x"), f("Box/Guide.pdf")])).toEqual(["list.docx", "Guide.pdf"]);
+  });
+  it("is said with names, the PDFs first, and what to do with them", () => {
+    expect(leftOutMessage(["a.txt"])).toBe("1 file is left out: “a.txt”. Archie takes only images, audio and video.");
+    expect(leftOutMessage(["a.txt", "b.txt", "c.txt", "Guide.pdf", "Map.pdf"])).toBe(
+      "5 files are left out: “Guide.pdf”, “Map.pdf”, “a.txt” and 2 more. Archie takes only images, audio and video. To add a PDF, save its pages as images, and add those.");
   });
 });

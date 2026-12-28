@@ -189,3 +189,25 @@ test("a new exhibit of a deleted one's name has no old message", async ({ page }
   await expect(page.getByRole("button", { name: "Add media" }).first()).toBeVisible();
   await expect(page.getByText(TORN)).toHaveCount(0);
 });
+
+test("files that are left out and scans that are damaged are named, before and after, until the author closes the message", async ({ page }, info) => {
+  const shot = async (name: string) => { if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${name}.png` }); };
+  const folder = await halfGoodFolder(info);
+  await writeFile(resolve(folder, "torn 2.jpg"), "not a picture");
+  for (const name of ["Guide.pdf", "Letters.pdf", "list.docx", "notes.txt", ".DS_Store"]) await writeFile(resolve(folder, name), "x");
+  const LEFT = /4 files are left out: .*“Guide\.pdf”.* and 1 more\. Archie takes only images, audio and video\. To add a PDF, save its pages as images/;
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFolder(page, folder);
+  await expect(dialog(page).getByText(LEFT)).toBeVisible();
+  await shot("left-out");
+  await dialog(page).getByRole("button", { name: "Create exhibit" }).click();
+  const message = said(page, /2 images couldn't be read: “torn 2\.jpg” and “torn\.jpg”\./);
+  await expect(message).toContainText(LEFT);
+  await shot("damaged");
+  await toPage(page, "Notes");
+  await toPage(page, "Items");
+  await expect(message).toBeVisible();
+  await message.getByRole("button", { name: "Dismiss" }).click();
+  await expect(message).toHaveCount(0);
+});

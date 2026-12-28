@@ -53,6 +53,7 @@
   import type { DeployResult } from "./deploy/deploy-flows.svelte.js";
   import { tick, untrack, type Snippet } from "svelte";
   import { createPublishMachine } from "./publish-machine.svelte.js";
+  import { cannotPlay } from "./cannot-play.js";
   import { keptFullSize, type TierFallbacks } from "./kept-full-size.js";
   import Spinner from "./Spinner.svelte";
   import ViewerPreview from "./ViewerPreview.svelte";
@@ -127,6 +128,7 @@
     missingOriginals = [],
     placeDoubts = [],
     tierFallbackReasons = {},
+    unplayable = [],
     preflight = [],
   }: {
     open?: boolean;
@@ -223,9 +225,12 @@
     placeDoubts?: PlaceDoubt[];
     /** Files the last publish could not shrink, by cause. Each result screen states them. */
     tierFallbackReasons?: TierFallbacks;
+    /** The titles of films that went out as a kind that no browser plays. */
+    unplayable?: string[];
   } = $props();
 
   const isTauriEnv = isTauri();
+  const dead = $derived(cannotPlay(unplayable));
   const kept = $derived(keptFullSize(tierFallbackReasons, { desktop: isTauriEnv }));
 
   /** Open a URL in the system browser: opener plugin on desktop, a new tab on web. */
@@ -711,6 +716,12 @@
   </ul>
 {/snippet}
 {#snippet keptNotice()}
+  {#if dead}
+    <div class="broken report" role="status">
+      <p class="b-head">{dead.heading}</p>
+      <p class="b-sub">{dead.what}</p>
+    </div>
+  {/if}
   {#if kept}
     <div class="broken report" role="status">
       <p class="b-head">{kept.heading}</p>
