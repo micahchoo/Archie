@@ -205,6 +205,7 @@ function refusalSentences(refusals: ReadonlyArray<{ reason: AddFileRefusal; name
   // already emits is the full record, so nothing is lost — only the band's rendering is capped.
   return out.length > 3 ? [...out.slice(0, 3), "…"] : out;
 }
+const lostTone = (refusals: ReadonlyArray<{ reason: AddFileRefusal }>): ImportTone => (refusals.some((r) => r.reason === "storage") ? "full" : "problem");
 /** Persist one exhibit's asset bytes through the queue (serialized per exhibit). False = write failed; the
  *  caller must NOT append the referencing object. The message of the import is the one place that says so:
  *  nothing that the author made is at risk, so the save status does not speak of it (`told`). */
@@ -828,7 +829,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // A batch that lost files is NOT a clean success, even when most of them landed: the overview band's
     // glyph is the loudest thing in it and the first thing scanned, so a partial loss must not wear a ✓.
     const lost = refusals.length + unexplained + notAttempted;
-    if (parts.length > 0) ctx.setImportNote(parts.join(" "), lost > 0 ? "problem" : "ok");
+    if (parts.length > 0) ctx.setImportNote(parts.join(" "), lost > 0 ? lostTone(refusals) : "ok");
   }
 
   // Folder → exhibit in one gesture (contributor-broadening ① sub-cycle A, Archie-e1d6): the folder
@@ -937,7 +938,7 @@ export function createIngestFlows(ctx: IngestContext) {
       // isn't rendered at the Library scale). NB: the caller navigates back to the Library separately.
       ctx.alert(summary);
     } else if (lost > 0) {
-      ctx.setImportNote(summary, "problem"); // this branch fires ONLY on a partial loss — never a clean ✓
+      ctx.setImportNote(summary, lostTone(refusals)); // this branch fires ONLY on a partial loss — never a clean ✓
     }
     return { groups: groups.length };
   }

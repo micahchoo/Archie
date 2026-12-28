@@ -7,9 +7,12 @@
  * @variants {not stored, bound copy behind, folder changed by someone else}
  * @constraint {the one place that says why a save failed and what to do; SafetyState only says that it did}
  */
+  import type { Snippet } from "svelte";
   import type { FolderStop } from "./binding-store.svelte.js";
 
-  let { unstored, mirror, stopped, bound, busy, onretry, ondownload, onrecover, ondismiss }: {
+  let { freeSpace, unstored, mirror, stopped, bound, busy, onretry, ondownload, onrecover, ondismiss }: {
+    /** For a device with no space left: how the author can make some. */
+    freeSpace?: Snippet | false | undefined;
     /** Why Archie's own store does not have the last changes, or null when it has them. */
     unstored: string | null;
     /** What is wrong with the bound copy. Said only when the store has the work: that comes first. */
@@ -38,6 +41,7 @@
     <button type="button" class="btn btn-ghost" disabled={busy} onclick={retry}>{stopped === "changed" && unstored === null ? "Overwrite the folder" : "Try again"}</button>
     {#if unstored !== null}
       <button type="button" class="btn btn-ghost" disabled={busy} onclick={ondownload}>Download a copy</button>
+      {#if freeSpace}{@render freeSpace()}{/if}
     {:else}
       {#if bound}<button type="button" class="btn btn-ghost" disabled={busy} onclick={onrecover}>Save as a new library</button>{/if}
       {#if ondismiss}<button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss"><Icon of={icon.close} /></button>{/if}

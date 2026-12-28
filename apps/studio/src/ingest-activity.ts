@@ -17,7 +17,8 @@ export type IngestStatus = { name: string; index: number; total: number };
 /** How a terminal import message should read. Declared by the flow that composes the message, because
  *  nothing downstream can infer it: an ingest flow that REFUSES (no OPFS, over quota, no open exhibit)
  *  composes its note and then RESOLVES normally, so "the promise rejected" is not the signal. */
-export type ImportTone = "ok" | "problem";
+/** "full": a problem, and the reason is that this device has no space left. */
+export type ImportTone = "ok" | "problem" | "full";
 
 /** The terminal message a flow composes when it finishes. */
 export type IngestNote = {
@@ -25,6 +26,8 @@ export type IngestNote = {
   /** False for a refusal, a partial loss, or a throw. The producing flow declares it through
    *  ImportTone, because a refusal resolves normally. Drives the ✓-vs-⚠ glyph on the outcome line. */
   ok: boolean;
+  /** The device has no space left. */
+  full?: boolean;
   /** For a refusal: whether its reason still holds. The message leaves when it does not. */
   stands?: () => boolean;
 };
@@ -38,7 +41,7 @@ export type IngestActivity =
   | { kind: "running"; name: string; index: number; total: number; done: number }
   /** The run finished; this is what happened. Persists until dismissed, or, for a success, until the
    *  author goes on to another screen or item (App's goOn). */
-  | { kind: "done"; message: string; ok: boolean };
+  | { kind: "done"; message: string; ok: boolean; full?: boolean };
 
 /**
  * Fold App's live ingest signals into the one thing the overview band renders.
@@ -67,7 +70,7 @@ export function ingestActivityOf(
     return { kind: "running", name: status.name, index: status.index, total: status.total, done };
   }
   if (busy > 0) return { kind: "preparing" };
-  if (note) return { kind: "done", message: note.message, ok: note.ok };
+  if (note) return { kind: "done", message: note.message, ok: note.ok, ...(note.full ? { full: true } : {}) };
   return null;
 }
 

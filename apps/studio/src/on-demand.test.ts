@@ -22,4 +22,17 @@ describe("onDemand", () => {
     online = true;
     expect(await calls.add(1, 2)).toBe(3);
   });
+
+  it("counts the calls that run, from the load to the end, also one that fails", async () => {
+    const running = { calls: 0 };
+    let end!: () => void;
+    const { calls } = onDemand(async () => ({ wait: () => new Promise<void>((r) => { end = r; }), fail: async () => { throw new Error("no"); } }), running);
+    const waits = calls.wait(), fails = calls.fail();
+    expect(running.calls).toBe(2);
+    await expect(fails).rejects.toThrow("no");
+    expect(running.calls).toBe(1);
+    end();
+    await waits;
+    expect(running.calls).toBe(0);
+  });
 });

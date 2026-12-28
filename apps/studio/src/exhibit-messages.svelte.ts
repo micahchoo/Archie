@@ -29,16 +29,16 @@ export function createExhibitMessages(onScreen: () => string | null) {
     entry.missed = onScreen() !== slug;
   }
   const activityOf = ({ runs, status, notes }: Entry): IngestActivity | null => ingestActivityOf(runs, status,
-    notes.length > 0 ? { message: notes.map((n) => n.message).join(" "), ok: notes.every((n) => n.ok) } : null);
+    notes.length > 0 ? { message: notes.map((n) => n.message).join(" "), ok: notes.every((n) => n.ok), full: notes.some((n) => n.full) } : null);
 
   return {
     /** What to show in this exhibit. */
     of(slug: string): IngestActivity | null { return entries[slug] ? activityOf(entries[slug]) : null; },
     /** Results that came while the author was somewhere else, to say where they are now. */
-    get elsewhere(): { slug: string; message: string; ok: boolean }[] {
+    get elsewhere(): { slug: string; message: string; ok: boolean; full?: boolean }[] {
       return Object.entries(entries).flatMap(([slug, entry]) => {
         const said = entry.missed && slug !== onScreen() ? activityOf(entry) : null;
-        return said?.kind === "done" ? [{ slug, message: said.message, ok: said.ok }] : [];
+        return said?.kind === "done" ? [{ slug, message: said.message, ok: said.ok, ...(said.full ? { full: true } : {}) }] : [];
       });
     },
     get importing(): boolean { return Object.values(entries).some((e) => e.runs > 0); },

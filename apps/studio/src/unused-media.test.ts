@@ -1,0 +1,273 @@
+// Which stored media may go when the author asks for space. Real store modules over a store in memory.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryFilesystem, type Filesystem, type FsDirectory } from "@render/core";
+import { stubLocalStorage } from "./stub-local-storage.js";
+import { stubStore, watchedFs } from "./stub-store.js";
+
+const desktop = vi.hoisted(() => ({ is: false }));
+vi.mock("./tauri-fs.js", async (original) => ({ ...(await original<typeof import("./tauri-fs.js")>()), isTauri: () => desktop.is, defaultLibraryRoot: async () => "/library", makeTauriFilesystem: async () => fs }));
+
+const item = (id: string, more = {}) => ({ id, label: id, source: `/assets/${id}-p.jpg`, ...more });
+const lib = (...objects: object[]) => ({ exhibits: [{ id: "ex-a", slug: "a", title: "a", objects }] });
+let fs: MemoryFilesystem;
+let local: Map<string, string>;
+let tabs: number; // open Studio tabs, this one too
+
+const at = async (path: string, root = "archie-demo-project"): Promise<[FsDirectory, string]> => {
+  const names = [...(root ? [root] : []), ...path.split("/")], leaf = names.pop()!;
+  let dir: FsDirectory = await fs.root();
+  for (const n of names) dir = await dir.getDirectory(n, { create: true });
+  return [dir, leaf];
+};
+async function put(path: string, text = "x", root?: string) {
+  const [dir, leaf] = await at(path, root);
+  const w = await (await dir.getFile(leaf, { create: true })).writable();
+  await w.write(text);
+  await w.close();
+}
+async function has(path: string, root?: string): Promise<boolean> {
+  const [dir, leaf] = await at(path, root);
+  return dir.getFile(leaf).then(() => true, () => false);
+}
+const free = { readOnly: false, importing: false, busy: false };
+
+/** A page that has this library on screen, and stored. `space` is what the app gives. */
+async function page(library: object, over: object = {}, store: Filesystem = fs) {
+  vi.resetModules();
+  stubStore(store);
+  Object.assign(navigator, { locks: { query: async () => ({ held: [...Array(tabs).fill({ name: "archie.open-tab" }), { name: "archie.writer.x" }] }) } });
+  (await import("./save-queue.svelte.js")).setWriterGate(() => true);
+  const m = await import("./unused-media.js");
+  const now = { ...free };
+  const space = { onScreen: () => [library] as unknown[], openExhibit: () => "a", state: () => now, endUndo: vi.fn(), store: async () => {}, ...over };
+  const removeAll = async () => m.removeUnusedMedia(await m.findUnusedMedia(space), space);
+  return { m, now, space, removeAll };
+}
+const store = (library: object) => put("library.json", JSON.stringify(library));
+
+beforeEach(async () => { desktop.is = false; tabs = 1; fs = new MemoryFilesystem(); local = stubLocalStorage(); vi.spyOn(console, "error").mockImplementation(() => {}); });
+
+describe("what goes", () => {
+  it("every file of a deleted item and of a deleted exhibit, and nothing else", async () => {
+    const library = lib(item("K", { thumbnail: "/assets-thumb/K-p.jpg", provenance: { originalName: "K-p.heic" } }));
+    await store(library);
+    const kept = ["a/assets/K-p.jpg", "a/assets-thumb/K-p.jpg", "a/assets-original/K-p.heic", "a/assets-peaks/K-p.jpg.json"].map((p) => `exhibits/${p}`);
+    const gone = ["a/assets/D-p.jpg", "a/assets-thumb/D-p.jpg", "a/assets-original/D-p.heic", "b/assets/E-p.mp3", "b/assets-peaks/E-p.mp3.json"].map((p) => `exhibits/${p}`);
+    for (const path of [...kept, ...gone, "exhibits/b/keep.txt", "own/assets/D-p.jpg"]) await put(path, "12345");
+    const { m, space } = await page(library);
+    const offer = await m.findUnusedMedia(space);
+    expect(offer).toMatchObject({ bytes: 25 });
+    expect(offer.files.size).toBe(5);
+    for (const path of gone) expect(await has(path), path).toBe(true); // a look removes nothing
+    expect(await m.removeUnusedMedia(offer, space)).toEqual({ removed: 25 });
+    expect(space.endUndo).toHaveBeenCalledOnce();
+    for (const path of gone) expect(await has(path), path).toBe(false);
+    for (const path of [...kept, "exhibits/b/keep.txt", "own/assets/D-p.jpg", "library.json"]) expect(await has(path), path).toBe(true);
+  });
+});
+
+describe("a file stays when its name is anywhere", () => {
+  const F = "exhibits/a/assets/D-p.jpg";
+  const stored: Record<string, [path: string, text: string]> = {
+    "in a note of an exhibit that is not open": ["exhibits/z/annotations/history/n.json", JSON.stringify({ body: { value: "See ![](https://me.org/a/assets/D-p.jpg)" } })],
+    "in the text of a section": ["exhibits/z/structure/history/s.json", JSON.stringify({ prose: "![x](/assets/D-p.jpg) and more" })],
+    "in the notes of the first exhibit there was": ["annotations/history/n.json", JSON.stringify({ v: "D-p.jpg" })],
+    "in a note that waits for its place": ["pending-notes.json", JSON.stringify({ a: [{ comment: "/assets/D-p.jpg" }] })],
+    "in words that nobody finished": ["typing.json", JSON.stringify([{ text: "D-p.jpg" }])],
+    "in the copy from before the ids changed": ["pre-migration/library.json", JSON.stringify(lib(item("D")))],
+    "in a file that Archie does not know": ["exhibits/a/readme.txt", "uses D-p.jpg"],
+    "encoded, in another case, and with a fragment": ["x.json", JSON.stringify({ s: "/assets/d%2Dp%2EJPG#xywh=1,2,3,4" })],
+    "with escaped signs": ["x.json", `{"s":"\\/assets\\/D\\u002dp\\\\.jpg"}`],
+    "with another ending, as a master beside its original": ["x.json", JSON.stringify({ originalName: "D-p.heic" })],
+  };
+  for (const [where, [path, text]] of Object.entries(stored)) it(where, async () => {
+    await store(lib());
+    await put(F);
+    await put(path, text);
+    const { removeAll, space } = await page(lib());
+    expect(await removeAll()).toEqual({ removed: 0 });
+    expect(await has(F)).toBe(true);
+    expect(space.endUndo).not.toHaveBeenCalled();
+  });
+  it("on the screen, and not stored yet", async () => {
+    await store(lib());
+    await put(F);
+    expect(await (await page(lib(item("D")))).removeAll()).toEqual({ removed: 0 });
+  });
+  it("in what a closing page parked", async () => {
+    await store(lib());
+    await put(F);
+    local.set("archie.parkedLibrary", JSON.stringify({ over: ["an older text"], library: lib(item("D")) }));
+    expect(await (await page(lib())).removeAll()).toEqual({ removed: 0 });
+  });
+  it("and a name that Archie would not give is never offered: it can be written in too many ways", async () => {
+    await store(lib());
+    await put("exhibits/a/assets/café 1.jpg");
+    expect(await (await page(lib())).removeAll()).toEqual({ removed: 0 });
+  });
+  it("in any field of an item for a stored file", async () => {
+    // Add a field here when an item gets one. The poster of a recording has the name of the recording.
+    const full = item("V", { source: "/assets/V-talk.mp4", mediaType: "video", thumbnail: "/assets-thumb/V-talk.mp4", originalName: "V-talk.mov", provenance: { originalName: "V-raw.mov" } });
+    await store(lib(full));
+    for (const p of ["assets/V-talk.mp4", "assets-thumb/V-talk.mp4", "assets-original/V-talk.mov", "assets-original/V-raw.mov", "assets-peaks/V-talk.mp4.json", "assets-peaks/V.json"]) await put(`exhibits/a/${p}`);
+    expect(await (await page(lib(full))).removeAll()).toEqual({ removed: 0 });
+  });
+});
+
+describe("nothing is offered when a part of the library cannot be read", () => {
+  const D = "exhibits/a/assets/D-p.jpg";
+  const damage: Record<string, () => Promise<void>> = {
+    "a torn note of another exhibit": () => put("exhibits/z/annotations/history/n.json", `{"body":"D-`),
+    "a torn library.json": () => put("library.json", `{"exhibits":[`),
+    "an empty file that a failed write left": () => put("exhibits/z/annotations/heads.json", ""),
+    "a damaged copy that was set aside": () => put("library.json.corrupt", "{"),
+    "no library.json": async () => { const [dir] = await at("library.json"); await dir.remove("library.json"); },
+  };
+  for (const [what, harm] of Object.entries(damage)) it(what, async () => {
+    await store(lib());
+    await put(D);
+    await harm();
+    const { m, space } = await page(lib());
+    await expect(m.findUnusedMedia(space)).rejects.toThrow("couldn't read a part of your library");
+    expect(await has(D)).toBe(true);
+  });
+  it("a file that the browser does not give", async () => {
+    await store(lib());
+    await put(D);
+    await put("exhibits/z/annotations/n.json", "{}");
+    const root = await fs.root();
+    const failing = (dir: FsDirectory): FsDirectory => ({ ...dir, entries: () => dir.entries(), remove: (n) => dir.remove(n), getDirectory: async (n, o) => failing(await dir.getDirectory(n, o)),
+      getFile: async (n, o) => { if (n === "n.json") throw new DOMException("no", "NotReadableError"); return dir.getFile(n, o); } });
+    const { m, space } = await page(lib(), {}, { root: async () => failing(root) });
+    await expect(m.findUnusedMedia(space)).rejects.toThrow("couldn't read a part of your library");
+  });
+  it("and it is looked at again at the removal", async () => {
+    await store(lib());
+    await put(D);
+    const { m, space } = await page(lib());
+    const offer = await m.findUnusedMedia(space);
+    await put("exhibits/z/annotations/n.json", "{");
+    await expect(m.removeUnusedMedia(offer, space)).rejects.toThrow("couldn't read a part of your library");
+    expect(await has(D)).toBe(true);
+    expect(space.endUndo).not.toHaveBeenCalled();
+  });
+});
+
+describe("between the offer and the answer", () => {
+  const D = "exhibits/a/assets/D-p.jpg", E = "exhibits/a/assets/E-p.jpg";
+  beforeEach(async () => { await store(lib()); await put(D, "123"); await put(E, "12345"); });
+
+  it("a file that is used again stays, on the screen or in the store", async () => {
+    const shown = [lib()];
+    const { m, space } = await page(lib(), { onScreen: () => shown });
+    const offer = await m.findUnusedMedia(space);
+    shown[0] = lib(item("D"));
+    expect(await m.removeUnusedMedia(offer, space)).toEqual({ removed: 5 });
+    expect([await has(D), await has(E)]).toEqual([true, false]);
+  });
+  it("a file that was not in the offer stays", async () => {
+    const { m, space } = await page(lib());
+    const offer = await m.findUnusedMedia(space);
+    await put("exhibits/a/assets/N-p.jpg");
+    await m.removeUnusedMedia(offer, space);
+    expect([await has(D), await has("exhibits/a/assets/N-p.jpg")]).toEqual([false, true]);
+  });
+  it("an item that comes while the files are read is seen", async () => {
+    let shown: object = lib();
+    const { m, space } = await page(lib(), { onScreen: () => [shown] });
+    const offer = await m.findUnusedMedia(space);
+    const removing = m.removeUnusedMedia(offer, space);
+    await Promise.resolve();
+    shown = lib(item("D"), item("E"));
+    expect(await removing).toEqual({ removed: 0 });
+    expect([await has(D), await has(E)]).toEqual([true, true]);
+  });
+  for (const [what, word] of [["readOnly", "read-only"], ["importing", "import"], ["busy", "folder"]] as const) {
+    it(`it refuses while the page is ${what}, also when that begins during the look`, async () => {
+      for (const late of [false, true]) {
+        const { m, now, space } = await page(lib());
+        const offer = await m.findUnusedMedia(space);
+        if (!late) now[what] = true;
+        const removing = m.removeUnusedMedia(offer, space);
+        await Promise.resolve();
+        now[what] = true;
+        const answer = await removing;
+        expect("refused" in answer && answer.refused).toContain(word);
+        expect([await has(D), await has(E), space.endUndo.mock.calls.length]).toEqual([true, true, 0]);
+      }
+    });
+  }
+  it("it refuses while another tab is open, and where the browser cannot tell", async () => {
+    for (const open of [2, 0]) for (const late of [false, true]) {
+      tabs = 1;
+      const { m, space } = await page(lib());
+      const offer = await m.findUnusedMedia(space);
+      if (!late) tabs = open;
+      const removing = m.removeUnusedMedia(offer, { ...space, store: async () => { tabs = open; } });
+      const answer = await removing;
+      expect("refused" in answer && answer.refused).toContain("in another tab");
+      expect([await has(D), space.endUndo.mock.calls.length]).toEqual([true, 0]);
+    }
+  });
+  it("it refuses while a note of an exhibit that is not open could not be stored, and not for what is on the screen", async () => {
+    const { m, space } = await page(lib());
+    const { enqueueSave } = await import("./save-queue.svelte.js");
+    const offer = await m.findUnusedMedia(space);
+    const fail = async () => { throw new DOMException("full", "QuotaExceededError"); };
+    await enqueueSave("ann:z", "Notes", fail);
+    const answer = await m.removeUnusedMedia(offer, space);
+    expect("refused" in answer && answer.refused).toContain("not stored yet");
+    expect(await has(D)).toBe(true);
+    await enqueueSave("ann:z", "Notes", async () => {});
+    await enqueueSave("ann:a", "Notes", fail);
+    await enqueueSave("library-meta", "", fail);
+    expect(await m.removeUnusedMedia(offer, space)).toEqual({ removed: 8 });
+  });
+  it("it waits for a note of another exhibit that is on its way to the store", async () => {
+    const { m, space } = await page(lib());
+    const { enqueueSave } = await import("./save-queue.svelte.js");
+    const offer = await m.findUnusedMedia(space);
+    void enqueueSave("ann:z", "Notes", async () => { await new Promise((r) => setTimeout(r, 50)); await put("exhibits/z/annotations/n.json", JSON.stringify("D-p.jpg")); });
+    expect(await m.removeUnusedMedia(offer, space)).toEqual({ removed: 5 });
+    expect([await has(D), await has(E)]).toEqual([true, false]);
+  });
+  it("it refuses when another library has been opened", async () => {
+    const { m, space } = await page(lib());
+    const offer = await m.findUnusedMedia(space);
+    (await import("./open-library.js")).openedLibrary("lib-other");
+    expect(await m.removeUnusedMedia(offer, space)).toHaveProperty("refused");
+    expect(await has(D)).toBe(true);
+  });
+  it("it waits for the store of an import and of an Undo that runs", async () => {
+    const { m, space } = await page(lib());
+    const { enqueueSave } = await import("./save-queue.svelte.js");
+    const offer = await m.findUnusedMedia(space);
+    let end!: () => void;
+    const undo = enqueueSave("undo-delete", "", () => new Promise<void>((r) => { end = r; })).then(() => { space.onScreen = () => [lib(item("D"))]; });
+    const removing = m.removeUnusedMedia(offer, space);
+    await new Promise((r) => setTimeout(r, 50)); // time enough to go wrong
+    expect([await has(D), await has(E)]).toEqual([true, true]);
+    end();
+    await undo;
+    await removing;
+    expect([await has(D), await has(E)]).toEqual([true, false]);
+  });
+  it("a removal that fails half-way says how much went", async () => {
+    let removals = 0;
+    const { m, space } = await page(lib(), {}, watchedFs(fs, (change) => { if (change.startsWith("remove") && ++removals === 2) throw new Error("gone wrong"); }));
+    const answer = await m.removeUnusedMedia(await m.findUnusedMedia(space), space);
+    expect(answer).toMatchObject({ stopped: true });
+    expect([await has(D), await has(E)].filter(Boolean)).toHaveLength(1);
+  });
+});
+
+it("the desktop app offers nothing: its store is a folder where a person can put files", async () => {
+  desktop.is = true;
+  await put("library.json", JSON.stringify(lib()), "");
+  await put("exhibits/a/assets/D-p.jpg", "x", "");
+  const { m, space } = await page(lib());
+  const offer = await m.findUnusedMedia(space);
+  expect(offer.files.size).toBe(0);
+  expect(await m.removeUnusedMedia({ ...offer, bytes: 1, files: new Map([["exhibits/a/assets/D-p.jpg", 1]]) }, space)).toEqual({ removed: 0 });
+  expect(await has("exhibits/a/assets/D-p.jpg", "")).toBe(true);
+});
