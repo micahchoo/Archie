@@ -51,6 +51,7 @@ test("a link cannot put another library in the site", async ({ page }) => {
 test("its letters have the sizes of the Viewer", async ({ page }) => {
   const sizes = async () => {
     await expect(page.locator("a.card").first()).toBeVisible();
+    await expect(page.locator(".gallery .views button").first()).toBeVisible(); // they come later than the cards
     return page.evaluate(() => {
       const root = document.querySelector("archie-viewer")?.shadowRoot ?? document;
       return ["h1", ".c-title", ".desc", ".views button"].map((s) => getComputedStyle(root.querySelector(`.gallery ${s}`)!).fontSize);

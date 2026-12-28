@@ -129,7 +129,9 @@ export async function openOsdViewer(
   opts: OpenOsdOptions = {},
 ): Promise<{ viewer: OpenSeadragon.Viewer; sources: Promise<ResolvedTileSources> }> {
   const sources = resolveOsdTileSources(tileSource, opts.nativeFetch); // never rejects
-  const first: OsdTileSourceInput = opts.small ? smallTile(opts.small) as unknown as OsdTileSourceInput : (await sources).tileSources;
+  // Wait in both cases, if only for a moment: the caller is still putting the page together, and OSD measures its
+  // element when it is made. Without the wait the camera starts from a size that the element does not keep.
+  const first = await (opts.small ? smallTile(opts.small) as unknown as OsdTileSourceInput : sources.then((s) => s.tileSources));
   const logPrefix = opts.logPrefix ?? "[@render/mount]";
 
   const viewer = OpenSeadragon({
