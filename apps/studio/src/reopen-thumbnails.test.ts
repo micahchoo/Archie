@@ -6,6 +6,7 @@ import { MemoryFilesystem, ZipFilesystem, collectFiles, workingToLibrary, type F
 
 const h = vi.hoisted(() => ({ picked: null as unknown, zip: null as unknown }));
 vi.mock("./folder-backend.js", () => ({
+  placeIn: async (chosen: unknown) => chosen,
   folderSinkSupported: () => true,
   pickFolderBinding: async () => ({ fs: h.picked, name: "site", key: "k" }),
   reopenFolderBinding: async () => ({ fs: h.picked, name: "site", key: "k" }),
@@ -80,7 +81,7 @@ const manifestThumbs = async (fs: Filesystem) =>
 const { ctx } = makeCtx();
 const ingest = createIngestFlows(ctx);
 const binding = () => createBindingStore({
-  flushExhibit: async () => {}, writeToFolder: async () => ({ receipt: null }), downloadProjectZip: async () => true, zipName: () => "l", confirmReplace: async () => true, tell: () => {},
+  flushExhibit: async () => {}, writeToFolder: async () => ({ receipt: null }), downloadProjectZip: async () => true, openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, tell: () => {},
   replaceProjectFrom: ingest.replaceProjectFrom,
 });
 async function openFolder(site: Filesystem) { h.picked = site; await binding().openProjectFolder(); }

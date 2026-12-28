@@ -6,9 +6,9 @@
  * @constraint dialog obeys single-scrim invariant (shared scrim contract via modality.svelte)
  */
   // Identity prompt (CONTEXT invention #6 + UX principle #2 "surface decisions at the moment they
-  // acquire meaning"). A local display name, asked when a colleague's copy opens with OTHERS' notes in
-  // it, never at launch and never before Publish. Skip → Anonymous: identity stays unset, so the next such
-  // copy asks again. The name becomes the merge DAG's lastEditor, shown to
+  // acquire meaning"). A local display name, asked at the first note in a
+  // library that came with OTHERS' notes, never at launch and never before Publish. Skip → Anonymous: identity
+  // stays unset, so the next such library asks again. The name becomes the merge DAG's lastEditor, shown to
   // collaborators in the conflict cards and published with the notes.
   //
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return route
@@ -35,9 +35,9 @@
   <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Your display name" tabindex="-1"
     use:scrimmed={{ onClose: onskip }} onkeydown={trapFocus}>
     <header>
-      <p class="eyebrow">Notes by someone else</p>
+      <p class="eyebrow">Your first note here</p>
       <h2>What name should collaborators see?</h2>
-      <p class="lede">Your name goes on the notes and edits you make from now on. Anyone who gets your work can see it, including on a published site. You can change it any time in Library details.</p>
+      <p class="lede">This library came with notes in it. A name shows which ones are yours. It goes on this note, and on the notes and edits you make from now on. Anyone who gets your work can see it, including on a published site. You can change it any time in Library details.</p>
     </header>
     <form onsubmit={(e) => { e.preventDefault(); save(); }}>
       <!-- svelte-ignore a11y_autofocus -->

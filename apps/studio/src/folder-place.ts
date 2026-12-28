@@ -1,0 +1,82 @@
+// Where in a chosen folder a library or a site goes, and what a folder holds that is no library itself. People
+// choose the folder that they know, such as Documents. Archie writes `index.html`, `collection.json` and a
+// directory for each exhibit, so it writes straight into a folder only when that is empty or has this library
+// already. Works on the Filesystem seam, so the browser and the desktop app have the same rule.
+import { classifyArchieMarker, isNotFound, type ArchieMarker, type Filesystem, type FsDirectory, type Library } from "@render/core";
+import { MIRROR_STAMP_FILE } from "./mirror-stamp.js";
+
+/** What the writer needs a place for: the working library, or a site made from it. */
+export type PlaceFor = "library" | "site";
+
+const UNSEEN = /^(\..*|thumbs\.db|desktop\.ini)$/i; // the system's own files, and .git: Archie writes over none of them
+const same = (name: string): string => name.normalize("NFC").toLowerCase(); // as most disks compare names
+
+/** False only when it is not there: a disk that did not answer must not read as a free place. */
+const has = (found: Promise<unknown>): Promise<boolean> => found.then(() => true, (e: unknown) => { if (isNotFound(e)) return false; throw e; });
+
+async function json<T>(dir: FsDirectory, name: string): Promise<T | null> {
+  try { return JSON.parse(new TextDecoder().decode(await (await dir.getFile(name)).readable())) as T; } catch { return null; }
+}
+const versionOf = async (dir: FsDirectory) => classifyArchieMarker(await json<ArchieMarker>(dir, "archie.json")).kind;
+async function isLibrary(dir: FsDirectory): Promise<boolean> {
+  const kind = await versionOf(dir);
+  return kind === "current" || kind === "older-migratable";
+}
+const OWN_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/; // the items of a kept example have the same ids in every library
+/** Is this tree a copy of `library`? An item's id is of one library only (ADR-0026), and is a directory name here. */
+async function isCopyOf(dir: FsDirectory, library: Library): Promise<boolean> {
+  if (!(await isLibrary(dir))) return false;
+  const exhibits = (await json<{ exhibits?: unknown[] }>(dir, "exhibits.json"))?.exhibits;
+  if (Array.isArray(exhibits) && exhibits.length === 0) return true; // nothing in it to lose
+  for (const { slug, objects } of library.exhibits) {
+    const items = await dir.getDirectory(slug).then((d) => d.getDirectory("canvas")).catch(() => null);
+    if (items) for (const { id } of objects) if (OWN_ID.test(id) && await items.getDirectory(id).then(() => true, () => false)) return true;
+  }
+  return false;
+}
+
+/** The library's title as the name of a folder on any system. */
+export function folderNameFor(title: string): string {
+  const name = title.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80).replace(/^[. ]+|[. ]+$/g, "");
+  return /^(con|prn|aux|nul|com\d|lpt\d)?$/i.test(name) ? "Archie Library" : name;
+}
+
+/** The name of the folder to make, or to use again, inside `fs`. Null = write into `fs` itself. */
+export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor): Promise<string | null> {
+  const root = await fs.root();
+  const taken = new Set<string>();
+  for await (const { name } of root.entries()) if (!UNSEEN.test(name)) taken.add(same(name));
+  if (taken.size === 0 || await isCopyOf(root, library)) return null;
+  if (await versionOf(root) === "newer") return null; // the writer refuses it, and says to update Archie
+  const base = folderNameFor(library.title ?? "") + (as === "site" ? " website" : "");
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base : `${base} ${n}`;
+    if (!taken.has(same(name))) return name;
+    // A site is made again and again, and each time replaces the last one. The working library has this name too
+    // when its title ends so, and it must stay at full quality: only that one has a stamp.
+    if (as !== "site") continue;
+    const there = await root.getDirectory(name).catch(() => null);
+    if (there && await isCopyOf(there, library) && !(await has(there.getFile(MIRROR_STAMP_FILE)))) return name;
+  }
+}
+
+/** What can be opened in a folder that is no library itself. A lone zip with a name of its own can be one too. */
+export async function librariesInside(fs: Filesystem): Promise<{ folders: string[]; files: string[] }> {
+  const root = await fs.root();
+  const folders: string[] = [], files: string[] = [];
+  let all = 0;
+  for await (const { name, kind } of root.entries()) {
+    if (UNSEEN.test(name)) continue;
+    all++;
+    if (kind === "file") files.push(name);
+    else if (await root.getDirectory(name).then(isLibrary, () => false)) folders.push(name);
+  }
+  return { folders: folders.sort(), files: (all === 1 ? zips(files) : libraryFiles(files)).sort() };
+}
+
+export const zips = (names: readonly string[]): string[] => names.filter((n) => /\.zip$/i.test(n));
+/** Those with Archie's own ending. A browser puts a number in the name of a second download. */
+export const libraryFiles = (names: readonly string[]): string[] => zips(names).filter((n) => /\.archie\b.*\.zip$/i.test(n));
+
+export const severalLibraries = (where: string, names: readonly string[]): string =>
+  `There is more than one library in ${where}: ${names.map((n) => `“${n}”`).join(", ")}. Open one of them.`;

@@ -17,6 +17,7 @@ vi.mock("./binding.js", () => ({
 const reopenFolderBinding = vi.fn();
 const pickFolderBinding = vi.fn();
 vi.mock("./folder-backend.js", () => ({
+  placeIn: async (chosen: unknown) => chosen,
   folderSinkSupported: () => true,
   pickFolderBinding,
   reopenFolderBinding,
@@ -41,7 +42,7 @@ function makeStore(over: { flushExhibit?: () => Promise<void> } = {}) {
     writeToFolder,
     downloadProjectZip: async () => true,
     replaceProjectFrom: async () => ({ missing: [] }),
-    zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
   });
   return { store, writeToFolder };
 }
@@ -215,7 +216,7 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     const store = createBindingStore({
       flushExhibit: async () => {},
       writeToFolder: async (sink: Filesystem) => { await publishLibrary(sink, library, () => []); return { receipt: null }; },
-      downloadProjectZip: async () => true, replaceProjectFrom, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell,
+      downloadProjectZip: async () => true, replaceProjectFrom, openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell,
     });
     loadLastBinding.mockReturnValue({ kind: "folder", name: "Docs", handleKey: "k" });
     reopenFolderBinding.mockResolvedValue({ fs, name: "Docs", key: "k" });

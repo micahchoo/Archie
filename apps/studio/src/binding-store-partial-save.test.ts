@@ -14,6 +14,7 @@ vi.mock("./binding.js", () => ({
   subscribeRecents: () => () => {},
 }));
 vi.mock("./folder-backend.js", () => ({
+  placeIn: async (chosen: unknown) => chosen,
   folderSinkSupported: () => false, // no folder picker → Save lands in a .archie.zip (the surface under test)
   pickFolderBinding: vi.fn(),
   reopenFolderBinding: vi.fn(),
@@ -30,7 +31,7 @@ function makeStore() {
     writeToFolder: async () => ({ receipt: null }),
     downloadProjectZip,
     replaceProjectFrom: async () => ({ missing: [] }),
-    zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
   });
   return { store, downloadProjectZip };
 }

@@ -1,0 +1,99 @@
+// The rule for the desktop app as well, which no browser test reaches: both use the same Filesystem seam.
+import { expect, it } from "vitest";
+import { MemoryFilesystem, mintObjectId, publishLibrary, type Library } from "@render/core";
+import { folderNameFor, librariesInside, placeInside } from "./folder-place.js";
+import { libraryAmong } from "./library-file.js";
+import { writeMirrorToken } from "./mirror-stamp.js";
+import { withRelativePath } from "./webkit-relative-path.js";
+
+const library = (title: string, id: string = mintObjectId()) => ({ id: "lib", title, exhibits: [{ id: "ex", slug: "photos", title: "Photos", objects: [{ id, label: "One", source: "https://example.org/1.jpg", width: 4, height: 4 }] }] }) as unknown as Library;
+const put = async (fs: MemoryFilesystem, path: string, text = "mine") => {
+  const names = path.split("/"), leaf = names.pop()!;
+  let dir = await fs.root();
+  for (const n of names) dir = await dir.getDirectory(n, { create: true });
+  const w = await (await dir.getFile(leaf, { create: true })).writable();
+  await w.write(text); await w.close();
+};
+const publish = (fs: MemoryFilesystem, lib: Library) => publishLibrary(fs, lib, () => []);
+
+it("uses an empty folder itself, also with the system's own files in it", async () => {
+  const fs = new MemoryFilesystem();
+  expect(await placeInside(fs, library("Marsh"), "library")).toBeNull();
+  await put(fs, ".DS_Store"); await put(fs, "desktop.ini"); await put(fs, ".git/HEAD");
+  expect(await placeInside(fs, library("Marsh"), "library")).toBeNull();
+});
+
+it("goes into a new folder beside the person's files, with a number when the name is taken in any case", async () => {
+  const fs = new MemoryFilesystem();
+  await put(fs, "index.html");
+  expect(await placeInside(fs, library("Marsh"), "library")).toBe("Marsh");
+  await put(fs, "marsh");
+  await put(fs, "Marsh 2/x");
+  expect(await placeInside(fs, library("Marsh"), "library")).toBe("Marsh 3");
+});
+
+it("uses the folder of this library again, and not that of another one", async () => {
+  const mine = library("Marsh"), fs = new MemoryFilesystem();
+  await publish(fs, mine);
+  expect(await placeInside(fs, { ...mine, title: "New name" }, "library")).toBeNull();
+  expect(await placeInside(fs, library("Hill"), "library")).toBe("Hill");
+});
+
+it("does not take the copy of an example for this library: its items have the same ids everywhere", async () => {
+  const fs = new MemoryFilesystem();
+  await publish(fs, library("Marsh", "ex-voynich.o1"));
+  expect(await placeInside(fs, library("Hill", "ex-voynich.o1"), "library")).toBe("Hill");
+});
+
+it("a folder that a newer Archie wrote gets no folder in it: the writer refuses that one", async () => {
+  const mine = library("Marsh"), fs = new MemoryFilesystem();
+  await publish(fs, mine);
+  await put(fs, "archie.json", JSON.stringify({ format: "archie-library", version: 999, generator: "archie" }));
+  expect(await placeInside(fs, mine, "library")).toBeNull();
+  await expect(publish(fs, mine)).rejects.toThrow(/newer version/);
+});
+
+it("a site replaces the last site of this library, and never its working folder", async () => {
+  const mine = library("Marsh"), fs = new MemoryFilesystem(), site = new MemoryFilesystem();
+  await put(fs, "letter.txt");
+  await publish(site, mine);
+  const dir = await (await fs.root()).getDirectory("Marsh website", { create: true });
+  const inside = { root: async () => dir } as unknown as MemoryFilesystem;
+  await publish(inside, mine);
+  expect(await placeInside(fs, mine, "site")).toBe("Marsh website");
+  expect(await placeInside(fs, mine, "library")).toBe("Marsh");
+  await writeMirrorToken(inside, "t");
+  expect(await placeInside(fs, mine, "site")).toBe("Marsh website 2");
+});
+
+it("a title becomes a name that every system takes", () => {
+  expect(folderNameFor("Lower Marsh: 1931/32?")).toBe("Lower Marsh 1931 32");
+  expect(folderNameFor("  ..  ")).toBe("Archie Library");
+  expect(folderNameFor("NUL")).toBe("Archie Library");
+  expect(folderNameFor("x".repeat(300))).toHaveLength(80);
+});
+
+it("finds what can be opened in a folder that is no library", async () => {
+  const fs = new MemoryFilesystem();
+  await put(fs, "photos.zip");
+  expect(await librariesInside(fs)).toEqual({ folders: [], files: ["photos.zip"] }); // alone, so it may have been renamed
+  await put(fs, "letter.txt");
+  expect(await librariesInside(fs)).toEqual({ folders: [], files: [] });
+  await put(fs, "marsh.archie (1).zip");
+  await publish({ root: async () => (await fs.root()).getDirectory("Marsh", { create: true }) } as unknown as MemoryFilesystem, library("Marsh"));
+  expect(await librariesInside(fs)).toEqual({ folders: ["Marsh"], files: ["marsh.archie (1).zip"] });
+});
+
+it("tells a library from media among dropped files", () => {
+  const f = (path: string) => withRelativePath(new File(["x"], path.split("/").at(-1)!), path);
+  const zip = f("marsh.archie.zip");
+  expect(libraryAmong([zip], true)).toBe(zip);
+  expect(libraryAmong([f("Mail/marsh.archie.zip"), f("Mail/photos.zip")], true)).toMatchObject({ name: "marsh.archie.zip" });
+  expect(libraryAmong([zip, f("a.jpg")], true)).toBeNull();
+  expect(libraryAmong([f("notes.txt")], true)).toBeNull();
+  expect(libraryAmong([zip, f("hill.archie.zip")], true)).toContain("“marsh.archie.zip”, “hill.archie.zip”");
+  expect(libraryAmong([f("a.zip"), f("b.zip")], true)).toContain("Unzip");
+  const folder = [f("Marsh/archie.json"), f("Marsh/exhibits.json"), f("Marsh/photos/assets/1.jpg")];
+  expect(libraryAmong(folder, true)).toContain("“Open a library folder…”");
+  expect(libraryAmong(folder, false)).toContain(".archie.zip");
+});

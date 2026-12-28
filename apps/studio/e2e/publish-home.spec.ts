@@ -110,7 +110,7 @@ test("a library opened from a file is asked where it should live, not offered th
   ]);
   const copy = readFileSync(await download.path());
   await page.goto("/studio/#/");
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library…")]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library file…")]);
   await chooser.setFiles({ name: "copy.archie.zip", mimeType: "application/zip", buffer: copy });
   await answerReplace(page);
   await expect(page.getByText(/Saved · .*copy\.archie\.zip/)).toBeVisible({ timeout: 60_000 });

@@ -206,9 +206,10 @@ export const RCLONE_REMOTE_PLACEHOLDER = "r2:my-archive";
  * `local` is the folder Archie wrote; `remote` is the author's own `remote:bucket`.
  */
 export function rcloneCommands(local: string, remote: string): [string, string] {
-  const l = local.trim() || RCLONE_LOCAL_PLACEHOLDER;
+  const path = local.trim() || RCLONE_LOCAL_PLACEHOLDER;
   const r = remote.trim() || RCLONE_REMOTE_PLACEHOLDER;
-  return [`rclone sync ${l} ${r} --exclude archie.json`, `rclone copyto ${l}/archie.json ${r}/archie.json`];
+  const quoted = (p: string) => (/^[\w./~:-]+$/.test(p) ? p : `"${p}"`); // the name of a folder can have spaces
+  return [`rclone sync ${quoted(path)} ${r} --exclude archie.json`, `rclone copyto ${quoted(`${path}/archie.json`)} ${r}/archie.json`];
 }
 
 /** The bucket setting a reader's browser needs, stated as a fact beside the command rather than as

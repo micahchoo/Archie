@@ -53,6 +53,7 @@
   let {
     scope = { kind: "new-exhibit" },
     prefillFolderFiles = null,
+    takelibrary,
     oncreate,
     oncreatefromfolder,
     oncreatefrommanifest,
@@ -74,6 +75,8 @@
      *  dialog opens already on the folder path with this folder summarized (Variant B's grafted
      *  trait). A drop onto the open dialog changes it and re-seeds; LibraryHome clears it on close. */
     prefillFolderFiles?: File[] | null;
+    /** App: were these files a library that somebody sent? It is then opened, or the page says what to do. */
+    takelibrary: (files: File[]) => Promise<boolean>;
     oncreate: (title: string) => void;
     /** Archie-46bf: the folder path's title arg is the editable field's value — present (non-blank)
      *  only in the single-exhibit branch of new-exhibit scope (see folderTitleFieldApplies); undefined
@@ -471,6 +474,10 @@
     folderSummary = null;
   }
 
+  async function receiveFiles(files: File[]) {
+    if (await takelibrary(files)) close();
+    else applyFolderFiles(files);
+  }
   function applyFolderFiles(files: File[]) {
     clearFolderPick();
     folderFiles = files;
@@ -740,7 +747,7 @@
       }
       if (picked === null) return; // cancelled — distinct from a folder holding no importable media
       if (picked.files.length > 0) applyFolderFiles(picked.files);
-      else window.alert("That folder has no images, audio or video in it.");
+      else window.alert("That folder has no images, audio or video in it. If somebody sent you a library, open it from the Library menu.");
       // Same skip-and-tally surfacing the drop path uses (Archie-bf5b) — an unreadable entry must
       // shrink the import visibly, not silently.
       if (picked.skipped > 0) window.alert(`${picked.skipped} item${picked.skipped === 1 ? "" : "s"} couldn't be added.`);
@@ -750,13 +757,13 @@
   }
   function onFilesChange(e: Event) {
     const el = e.currentTarget as HTMLInputElement;
-    if (el.files?.length) applyFolderFiles(Array.from(el.files));
+    if (el.files?.length) void receiveFiles(Array.from(el.files));
     el.value = "";
   }
   async function onDrop(e: DragEvent) {
     e.preventDefault();
     dropActive = false;
-    await receiveFolderDrop(e, applyFolderFiles);
+    await receiveFolderDrop(e, (files) => void receiveFiles(files));
   }
 </script>
 

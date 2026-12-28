@@ -195,7 +195,7 @@ test("a folder that cannot be read is refused with the reason, by the picker and
   await newExhibit(page);
   await savedAs(page, "Mine");
   await copyFolder(page, "other-folder");
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await expect(page.getByText(/Saved · folder .other-folder/)).toBeVisible({ timeout: 30_000 }); // now in Recents
   await page.evaluate((folder) => { (window as any).pickFolder = folder; }, FOLDER);
@@ -208,7 +208,7 @@ test("a folder that cannot be read is refused with the reason, by the picker and
     };
   });
   const refused = page.getByText("Couldn't open “picked-folder”: the disk did not answer. Your library was not changed.");
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await expect(refused).toBeVisible();
   await page.getByRole("button", { name: "Dismiss" }).click();
@@ -233,7 +233,7 @@ test("an open that fails says why, and the library before it goes on to be saved
       throw new DOMException("no space left", "QuotaExceededError");
     };
   });
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await expect(page.getByText(/other-folder.*not enough space.*Your library was not changed/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Saved · folder .picked-folder/)).toBeVisible();
@@ -271,7 +271,7 @@ test("when another computer changed the folder, Save first puts this library in 
   await rename(page, "Mine two");
   await closeDetails(page);
   await expect(page.getByRole("alert").filter({ hasText: "changed outside Archie" })).toBeVisible();
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await expect(replaceQuestion(page)).toContainText("This library has no other copy");
   await page.evaluate(() => { (window as any).pickFolder = "my-copy"; });
   await replaceQuestion(page).getByRole("button", { name: "Save first" }).click();

@@ -55,6 +55,15 @@ export function serializePlace(p: Place): string {
   return p.sectionId === undefined ? `#/${slug}/narrative` : `#/${slug}/s/${encodeURIComponent(p.sectionId)}`;
 }
 
+const PAGES = { overview: "Items", notes: "Notes", about: "About", narrative: "Narrative" } as const;
+/** The words for a place inside an exhibit: "Harvest, Narrative". Null for the library, and when it is gone. */
+export function wordsForPlace(p: Place, exhibits: readonly { slug: string; title: string; objects: readonly { id: string; label: string }[] }[]): string | null {
+  const ex = p.kind === "library" ? undefined : exhibits.find((e) => e.slug === p.slug);
+  if (!ex || p.kind === "library") return null;
+  const page = p.kind === "editor" ? ex.objects.find((o) => o.id === p.objectId)?.label : PAGES[p.kind];
+  return page === undefined ? null : `${ex.title}, ${page}`;
+}
+
 /** Parse a `location.hash` ("#/a/o/b"), a bare fragment ("/a"), or "" into a place. Never throws. */
 export function parsePlace(hash: string): Place {
   let h = hash;

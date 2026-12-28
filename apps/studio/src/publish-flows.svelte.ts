@@ -17,7 +17,7 @@ import { headerEdge } from "./image-size.js";
 import { neededPart } from "./missing-part.svelte.js";
 import { inlineFonts, readerFiles } from "./reader-files.js";
 import { libraryInventory } from "./archive-inventory.js";
-import { folderSinkSupported, pickFolderBinding } from "./folder-backend.js";
+import { folderSinkSupported, pickFolderBinding, placeIn } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
@@ -1134,14 +1134,15 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      *  `leavingHome`: this folder takes the place of the library's site, so its ids must not name that site. */
     async localPublishFolder({ leavingHome = false } = {}): Promise<string | null> {
       await deps.flushExhibit(); // flush current edits so the published tree is current
-      const fb = await pickFolderBinding();
-      if (!fb) return null;
+      const chosen = await pickFolderBinding();
+      if (!chosen) return null;
+      const fb = await placeIn(chosen, deps.buildFullLibrary(), "site");
       // This may be the bound folder, or hold it. An autosave can run while this writes, so its receipt
       // must be void after this ends as well as after it begins.
       fullWrites++;
       try { report(await publishInto(fb.fs, sharedCopy(), undefined, (run) => ({ ...siteOpts, ...siteTiles(run), ...(leavingHome ? { baseUrl: "" } : {}) }))); }
       finally { fullWrites++; }
-      return fb.name;
+      return fb.inside === undefined ? fb.name : `${fb.inside}/${fb.name}`;
     },
   };
 }

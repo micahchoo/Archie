@@ -54,6 +54,7 @@ vi.mock("./binding.js", async (original) => ({
   loadRecents: () => [], saveRecents: () => {}, saveLastBinding: () => {}, subscribeRecents: () => () => {},
 }));
 vi.mock("./folder-backend.js", () => ({
+  placeIn: async (chosen: unknown) => chosen,
   folderSinkSupported: () => true,
   pickFolderBinding: async () => ({ fs: h.picked, name: "Docs", key: "k" }),
   reopenFolderBinding: async () => ({ fs: h.picked, name: "Docs", key: "k" }),
@@ -121,7 +122,7 @@ async function savedFolder(exhibits: Exhibit[], opts: { logs?: Record<string, An
     writeToFolder: (fs, plan) => flows.writeToFolder(fs, plan),
     downloadProjectZip: flows.downloadProjectZip,
     replaceProjectFrom: async () => ({ missing: [] }),
-    zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
   });
   const fs = new WatchedFolder();
   h.picked = fs;
