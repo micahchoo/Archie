@@ -748,7 +748,7 @@ test('a section that two people changed shows a notice and waits, and the others
   }, CORE_URL);
   await page.reload();
   await page.getByRole('link', { name: /^Narrative/ }).click();
-  await expect(page.getByText(/^Edited in two places at once/)).toHaveCount(1);
+  await expect(page.getByText(/^This section was changed in two places at once/)).toHaveCount(1);
   await expect(titleOf(page, 1)).toBeDisabled();
   await expect(stage(page).getByRole('button', { name: 'Set the view' })).toHaveCount(0);
   await titleOf(page, 2).fill('Still mine to write');
