@@ -10,6 +10,7 @@
 //
 // The exact patch shape is pinned by metadata-import.test.ts; here one title is followed through import and reload.
 import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { openLocalArticle } from "./local-article.js";
 import { expectStored } from "./stored-text.js";
@@ -95,6 +96,37 @@ test.describe("the list, however a person has it", () => {
     await dialog.getByRole("button", { name: "Import 4 items" }).click();
     await updated(page);
     for (const stored of ["Baptême, “page 1”", "05/03/1951", "5. März 1951", "05/03/1851", "00123"]) await expectStored(page, stored);
+  });
+
+  test("several subjects of one item: the starter spreadsheet has them all, and a list with fewer says what goes", async ({ page }) => {
+    const dialog = await openDialog(page);
+    const take = (csv: string) => dialog.locator("input[type=file]").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    const starter = async () => {
+      const [file] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: /starter spreadsheet/ }).click()]);
+      return readFile((await file.path())!, "utf8");
+    };
+    const again = async () => {
+      await page.getByRole("button", { name: "Add media" }).first().click();
+      await page.getByRole("button", { name: "Import metadata…" }).click();
+    };
+    const id = (await starter()).split("\n")[1]!.split(",")[0]!;
+    await take(`archie_id,subject\n${id},harbour | boats | rain\n`);
+    await dialog.getByRole("button", { name: "Import 1 item" }).click();
+    await expectStored(page, "boats");
+    await again();
+    const list = await starter();
+    expect(list).toContain("harbour | boats | rain");
+    await take(list);
+    await expect(dialog.getByLabel("What to match on")).toHaveValue("archieId");
+    await expect(dialog.getByText(/^0 to update/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Use another list" }).click();
+    await take(list.replace("harbour | boats | rain", "harbour"));
+    await expect(dialog.getByText("Removes 2 values from 1 item")).toBeInViewport({ ratio: 1 }); // without a scroll, as the button is
+    await expect(dialog.locator("table.preview").getByRole("cell", { name: "harbour Removes 2" })).toBeVisible();
+    await shot(page, "fewer");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(dialog.getByText("Removes 2 values from 1 item")).toBeInViewport({ ratio: 1 });
+    await shot(page, "fewer-390");
   });
 
   test("a CSV with semicolons and Windows letters", async ({ page }) => {

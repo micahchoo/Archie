@@ -3,11 +3,12 @@
 // .claude/rules/metadata-rights-keyed-writebacks.md, and it is written to fail if a patch ever grows a key
 // no column was mapped to.
 import { describe, it, expect } from "vitest";
+import { parseCsv } from "./csv-import.js";
 import {
+  METADATA_TEMPLATE_COLUMNS,
   buildMatchIndex,
   buildMetadataCsvTemplate,
   filenameKeysOf,
-  identifierOf,
   matchRow,
   mergeMetadata,
   planMetadataImport,
@@ -97,7 +98,6 @@ describe("matching, by each key the curator can pick", () => {
 
   it("identifier matches an object's existing dcterms:identifier", () => {
     const idx = buildMatchIndex(OBJECTS, "identifier");
-    expect(identifierOf(OBJECTS[2]!)).toBe("ACC-003");
     expect(matchRow(idx, "ACC-003")).toEqual({ kind: "one", objectId: "o3" });
     expect(matchRow(idx, "ACC-001")).toEqual({ kind: "none" }); // o1 carries no identifier yet
   });
@@ -480,6 +480,87 @@ describe("the starter CSV round-trips through the planner", () => {
     expect(plan.updates).toHaveLength(1);
     expect(plan.updates[0]!.objectId).toBe("o2");
     expect(plan.updates[0]!.patch.metadata).toEqual([{ property: "dcterms:creator", value: "B. Curator" }]);
+  });
+
+  describe("an item with several values of one property", () => {
+    const item = obj({
+      id: "o1", label: " A title, with space ", summary: "One line\r\nand another", rights: "In copyright, says the family",
+      metadata: [
+        ...["creator", "date", "identifier", "subject", "type"].flatMap((p) => [
+          { property: `dcterms:${p}`, value: `${p} one` },
+          { property: `dcterms:${p}`, label: "Our name for it", value: `<a href="https://example.org/?a=1|2;3,4" lang="de">zwei ${p}</a>` },
+          { property: `dcterms:${p}`, value: `${p} one` },
+        ]),
+        { label: "Shelfmark", value: "MS 12" },
+        { property: "dcterms:subject", value: "|ends with a stroke|" },
+        { property: "dcterms:subject", value: "C:\\" },
+        { property: "dcterms:subject", value: "a \\| b \\\\| c" },
+        { property: "dcterms:subject", value: "" },
+        { property: "dcterms:contributor", value: "Not in the list" },
+        { property: "dcterms:contributor", value: "Nor this one" },
+      ],
+    });
+    const sheet = (o: ImportObject) => parseCsv(buildMetadataCsvTemplate([o]));
+    const subject = METADATA_TEMPLATE_COLUMNS.indexOf("subject");
+    const withSubject = (o: ImportObject, edit: (cell: string) => string) => {
+      const rows = sheet(o);
+      rows[1]![subject] = edit(rows[1]![subject]!);
+      return planMetadataImport(rows, templateMapping(rows[0]!), { objects: [o] });
+    };
+    const tagged = (...values: string[]) => obj({ id: "o1", label: "Plate", metadata: values.map((value) => ({ property: "dcterms:subject", value })) });
+
+    it("comes back exactly as it was", () => {
+      const plan = planMetadataImport(sheet(item), templateMapping(sheet(item)[0]!), { objects: [item] });
+      expect(plan).toEqual({ updates: [], unchanged: 1, skipped: [] });
+    });
+
+    it("keeps all of them, exactly, when only its title is corrected", () => {
+      const rows = sheet(item);
+      rows[1]![2] = "A better title";
+      const plan = planMetadataImport(rows, templateMapping(rows[0]!), { objects: [item] });
+      expect(plan.updates.map((u) => u.patch)).toEqual([{ label: "A better title" }]);
+    });
+
+    it("has them in one cell, with a stroke between them", () => {
+      expect(sheet(tagged("harbour", "boats", "rain | snow"))[1]![subject]).toBe("harbour | boats | rain \\| snow");
+    });
+
+    it("changes only the value that was changed, and each other entry stays whole", () => {
+      const [u] = withSubject(item, (c) => c.replace("subject one", "corrected")).updates;
+      const want = structuredClone(item.metadata!);
+      want.find((e) => e.value === "subject one")!.value = "corrected";
+      // Entries that are equal may change places, so the order of the values is what counts, and the label of the link.
+      expect(u!.patch.metadata!.filter((e) => e.value !== "")).toEqual(want.filter((e) => e.value !== ""));
+      expect(u!.changes.some((c) => c.removes)).toBe(false);
+    });
+
+    it("takes a new value at the end, beside the others", () => {
+      const [u] = withSubject(tagged("harbour"), (c) => `${c}|boats`).updates;
+      expect(u!.patch.metadata!.map((e) => e.value)).toEqual(["harbour", "boats"]);
+      expect(u!.changes).toEqual([{ field: "Subject", from: "harbour", to: "harbour | boats" }]);
+    });
+
+    it("says what goes, when the cell has fewer than the item: an old list had only the first", () => {
+      const [u] = withSubject(tagged("harbour", "boats", "rain"), () => "harbour").updates;
+      expect(u!.changes).toEqual([{ field: "Subject", from: "harbour | boats | rain", to: "harbour", removes: 2 }]);
+      expect(u!.patch.metadata!.map((e) => e.value)).toEqual(["harbour"]);
+    });
+
+    it("is found by any of its identifiers, or by the whole cell", () => {
+      const two = obj({ id: "o1", metadata: [{ property: "dcterms:identifier", value: "ACC-1" }, { property: "dcterms:identifier", value: "MS 7" }] });
+      const index = buildMatchIndex([two], "identifier");
+      for (const cell of ["ACC-1", "ms 7", "ACC-1 | MS 7"]) expect(matchRow(index, cell)).toEqual({ kind: "one", objectId: "o1" });
+    });
+  });
+
+  it("two columns for one field are both kept", () => {
+    const plan = planMetadataImport(
+      "file,Creator,Author\nplate-01,A. Curator,B. Curator\nplate-02,Same,Same\n",
+      map([IGNORE, { kind: "dcterms", property: "dcterms:creator" }, { kind: "dcterms", property: "dcterms:creator" }], 0, "filename"),
+      { objects: OBJECTS },
+    );
+    expect(plan.updates.map((u) => u.patch.metadata!.map((e) => e.value))).toEqual([["A. Curator", "B. Curator"], ["Same"]]);
+    expect(plan.updates.map((u) => u.changes.length)).toEqual([1, 1]);
   });
 
   it("the template's mapping points title at the NATIVE label, not at dcterms:title", () => {

@@ -121,7 +121,8 @@
     const head = taken.rows[0]!;
     // Open the step filled in — a guessed mapping the curator corrects beats twenty empty dropdowns.
     targets = suggestMapping(head).map(fieldTargetValue);
-    const guessed = MATCH_KEYS.map((k) => ({ key: k.key, column: suggestMatchColumn(head, k.key) })).find((g) => g.column >= 0);
+    // Archie's own id first: it is exact, and the file names of IIIF items are all "info.json".
+    const guessed = [...MATCH_KEYS].sort((a, b) => Number(b.key === "archieId") - Number(a.key === "archieId")).map((k) => ({ key: k.key, column: suggestMatchColumn(head, k.key) })).find((g) => g.column >= 0);
     matchKey = guessed?.key ?? "filename";
     matchColumn = guessed?.column ?? -1;
     from = name;
@@ -154,7 +155,11 @@
   const plan = $derived<MetadataImportPlan | null>(
     table && planMetadataImport(table.rows, { targets: targets.map(parseFieldTargetValue), matchColumn, matchKey }, { objects, above: table.above }),
   );
-  const preview = $derived(plan?.updates.slice(0, 5) ?? []);
+  const loses = (u: PlannedUpdate) => u.changes.reduce((n, c) => n + (c.removes ?? 0), 0);
+  const losing = $derived(plan?.updates.filter((u) => loses(u) > 0) ?? []);
+  const lost = $derived(losing.reduce((n, u) => n + loses(u), 0));
+  // The items that lose something come first, because only the first few are shown.
+  const preview = $derived([...losing, ...(plan?.updates.filter((u) => loses(u) === 0) ?? [])].slice(0, 5));
   const canImport = $derived(!!plan && !plan.refusal && plan.updates.length > 0);
 
   function downloadTemplate() {
@@ -217,6 +222,7 @@
         <span class="note">
           It already lists this exhibit's items with their ids, so filling it in and adding it back
           matches every row exactly. Its columns are {METADATA_TEMPLATE_COLUMNS.join(", ")}.
+          Several values stand in one cell, with | between them: harbour | boats.
         </span>
       </div>
     {/if}
@@ -277,8 +283,8 @@
                     <tr>
                       <th scope="row">{ci === 0 ? u.objectLabel : ""}</th>
                       <td>{c.field}</td>
-                      <td class="from">{c.from ?? "—"}</td>
-                      <td>{c.to}</td>
+                      <td class="from" class:whole={c.removes}>{c.from ?? "—"}</td>
+                      <td>{c.to}{#if c.removes}<br /><strong>Removes {c.removes}</strong>{/if}</td>
                     </tr>
                   {/each}
                 {/each}
@@ -305,6 +311,8 @@
     {/if}
 
     <div class="actions">
+      <!-- Beside the button, because the preview can be below the edge of the window. -->
+      <p class="need" role="status">{#if lost > 0}Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.{/if}</p>
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
       <button type="button" class="btn btn-primary" disabled={!canImport} onclick={importNow}>
         {plan && plan.updates.length > 0 ? `Import ${plan.updates.length} item${plan.updates.length === 1 ? "" : "s"}` : "Import"}
@@ -384,6 +392,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .from.whole { max-width: 28ch; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+  .need { flex: 1 1 14rem; margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; }
   .skipped {
     margin: 0;
     padding-left: 1.1rem;
@@ -394,6 +404,7 @@
   }
   /* Four columns do not fit a phone: the item, then under it the field, what it says now, and what it will say. */
   @media (max-width: 640px) {
+    .need:not(:empty) { flex-basis: 100%; }
     .preview thead { display: none; }
     .preview tr { display: block; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-canvas); }
     .preview :is(th, td) { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }

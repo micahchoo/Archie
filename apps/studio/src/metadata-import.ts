@@ -46,7 +46,6 @@ import {
   isHttpUrl,
 } from "@render/core";
 import { csvCell, parseCsv } from "./csv-import.js";
-import { sameEntries } from "./metadata-rows.js";
 
 // ---------------------------------------------------------------------------------------------
 // The mapping model
@@ -123,6 +122,8 @@ export interface PlannedChange {
   /** The stored value this would replace, absent when the field is empty today. */
   from?: string;
   to: string;
+  /** How many values the item loses, when the cell has fewer of them than the item. The dialog must say it. */
+  removes?: number;
 }
 
 export interface PlannedUpdate {
@@ -182,9 +183,30 @@ function dedupe(xs: string[]): string[] {
   return [...new Set(xs)];
 }
 
-/** The `dcterms:identifier` value an object currently carries, if any — the `identifier` match key's side. */
-export function identifierOf(o: ImportObject): string | undefined {
-  return o.metadata?.find((e) => e.property === "dcterms:identifier")?.value;
+/** The values that an item has for one property, in order. A blank entry is not one: a cell cannot show it. */
+const valuesOf = (entries: readonly MetadataEntry[] | undefined, property: string): string[] =>
+  (entries ?? []).filter((e) => e.property === property && e.value.trim() !== "").map((e) => plain(e.value));
+
+/** What a cell can hold of a value: a spreadsheet program changes line ends, and a cell is read without the space around it. */
+const plain = (s: string) => s.replace(/\r\n?/g, "\n").trim();
+
+/**
+ * Several values in one cell: `harbour | boats`. A stroke inside a value is written `\\|`, so it is not read as the next value,
+ * and so each backslash directly before a stroke is doubled.
+ */
+export const joinValues = (values: readonly string[]): string => values.map((v) => v.replace(/(\\*)\|/g, "$1$1\\|")).join(" | ");
+
+/** The inverse of {@link joinValues}. */
+export function splitValues(cell: string): string[] {
+  const values = [""];
+  for (const part of cell.split(/(\\*\|)/)) {
+    if (!part.endsWith("|")) { values[values.length - 1] += part; continue; }
+    const backslashes = part.length - 1;
+    values[values.length - 1] += "\\".repeat(backslashes >> 1);
+    if (backslashes % 2) values[values.length - 1] += "|";
+    else values.push("");
+  }
+  return values.map(plain).filter((v) => v !== "");
 }
 
 export type MatchResult =
@@ -214,8 +236,7 @@ export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey)
       put(exact, lower(o.source), o.id);
       put(loose, lower(o.source.replace(/^\.\//, "")), o.id);
     } else if (key === "identifier") {
-      const ident = identifierOf(o);
-      if (ident) put(exact, lower(ident), o.id);
+      for (const ident of valuesOf(o.metadata, "dcterms:identifier")) put(exact, lower(ident), o.id);
     } else {
       const keys = filenameKeysOf(o);
       for (const k of keys.exact) put(exact, k, o.id);
@@ -229,7 +250,9 @@ export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey)
 export function matchRow(index: MatchIndex, cell: string): MatchResult {
   const raw = lower(cell);
   if (raw === "") return { kind: "none" };
-  const candidates = index.key === "filename" ? dedupe([raw, lower(basename(cell)), lower(stripExt(basename(cell)))]) : [raw];
+  const candidates = index.key === "filename" ? dedupe([raw, lower(basename(cell)), lower(stripExt(basename(cell)))])
+    : index.key === "identifier" ? [raw, ...splitValues(cell).map(lower)]
+    : [raw];
   for (const tier of [index.exact, index.loose]) {
     for (const c of candidates) {
       const hit = tier.get(c);
@@ -303,39 +326,49 @@ export function dctermsFieldOptions(): { property: string; label: string }[] {
  * The rules, and each one is load-bearing for a different contract:
  *  - An entry whose property is NOT mapped is carried through untouched, in place. That is contract 1 at
  *    the array level: mapping "Creator" must not disturb a verbatim entry a IIIF import left behind.
- *  - A mapped property REPLACES the first existing entry with that property IN PLACE, so display order
- *    survives a re-import, and DROPS any later repeats of that same property — otherwise every re-import
- *    would append another Creator and the second run would not be idempotent (contract 2).
- *  - A mapped property with no existing entry appends, in mapping order.
- *  - A BLANK incoming cell contributes nothing at all: the existing entry stays (contract 3).
+ *  - A cell says ALL the values of its property, so the item then has exactly those, in that order. A second run
+ *    finds them equal, and changes nothing (contract 2). Who has fewer values after it is told so: `PlannedChange.removes`.
+ *  - Values take the places that the property has already, and more of them follow the last, so display order survives.
+ *    A value that stays keeps its entry, with its own label; a changed one takes the entry that has no value now.
+ *  - Two columns for one property add up. A value that an earlier column gave is not given twice.
+ *  - A property the item does not have appends, in mapping order.
+ *  - A BLANK incoming cell contributes nothing at all: the existing entries stay (contract 3).
  *
- * Returns the merged array, or `undefined` when nothing about it would change — the caller omits the key.
+ * `incoming` has the cells as they are. Returns the merged array, or `undefined` when nothing about it would change: the
+ * caller omits the key.
  */
 export function mergeMetadata(
   existing: readonly MetadataEntry[] | undefined,
   incoming: readonly { property: string; value: string }[],
 ): MetadataEntry[] | undefined {
-  const wanted = new Map<string, string>();
+  const wanted = new Map<string, string[]>();
   for (const { property, value } of incoming) {
-    const v = value.trim();
-    if (v !== "") wanted.set(property, v); // last mapped column for a property wins
+    const before = wanted.get(property) ?? [];
+    const values = splitValues(value).filter((v) => !before.includes(v));
+    if (values.length > 0) wanted.set(property, [...before, ...values]);
   }
-  if (wanted.size === 0) return undefined;
+  let out: MetadataEntry[] | undefined;
+  for (const [property, values] of wanted) {
+    // Compared without repeats: to drop a double that the list does not speak of is not the work of an import.
+    if (sameValues(dedupe(valuesOf(existing, property)), dedupe(values))) continue;
+    out = withValues(out ?? existing ?? [], property, values);
+  }
+  return out;
+}
 
-  const out: MetadataEntry[] = [];
-  const placed = new Set<string>();
-  for (const entry of existing ?? []) {
-    const p = entry.property;
-    if (p === undefined || !wanted.has(p)) { out.push(entry); continue; }
-    if (placed.has(p)) continue; // a later repeat of a property we are now authoring — drop it
-    placed.add(p);
-    out.push({ ...entry, value: wanted.get(p)! });
-  }
-  for (const [property, value] of wanted) {
-    if (placed.has(property)) continue;
-    out.push({ property, value });
-  }
-  return sameEntries(existing ?? [], out) ? undefined : out;
+const sameValues = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+function withValues(entries: readonly MetadataEntry[], property: string, values: readonly string[]): MetadataEntry[] {
+  const mine = entries.filter((e) => e.property === property);
+  const free = [...mine];
+  const kept = values.map((v) => {
+    const at = free.findIndex((e) => plain(e.value) === v);
+    return at < 0 ? undefined : free.splice(at, 1)[0];
+  });
+  const next = values.map((value, i) => kept[i] ?? { ...(free.shift() ?? mine.at(-1)), property, value });
+  let places = mine.length;
+  const out = entries.flatMap((e) => (e.property !== property ? [e] : next.splice(0, --places === 0 ? next.length : 1)));
+  return [...out, ...next];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -465,16 +498,17 @@ function buildObjectPatch(
 
     switch (target.field) {
       case "label":
-        if (value === object.label) break;
+        if (plain(value) === plain(object.label)) break;
         patch.label = value;
         changes.push({ field: "Title", from: object.label, to: value });
         break;
       case "summary":
-        if (value === object.summary) break;
+        if (plain(value) === plain(object.summary ?? "")) break;
         patch.summary = value;
         changes.push({ field: "Description", ...(object.summary ? { from: object.summary } : {}), to: value });
         break;
       case "rights": {
+        if (value === object.rights?.trim()) break; // what it has now is not a mistake of the list
         const uri = resolveLicense(value);
         // A row-level refusal, per csv-import's precedent: the license is unusable, so say which cell and
         // what a usable one looks like rather than storing a rights statement that is not a URI.
@@ -486,7 +520,7 @@ function buildObjectPatch(
       }
       case "credit": {
         const current = object.requiredStatement;
-        if (current?.value === value) break;
+        if (plain(current?.value ?? "") === plain(value)) break;
         // The label is PRESERVED when the object already carries a custom one — RightsEditor.setCredit's
         // idiom (RightsEditor.svelte:24-31), not BulkRightsDialog's uniform-stamp divergence: a per-row
         // import writes per-object values, so there is no uniformity argument for overwriting the label.
@@ -500,20 +534,18 @@ function buildObjectPatch(
   const metadata = mergeMetadata(object.metadata, dcIncoming);
   if (metadata) {
     patch.metadata = metadata;
-    const before = new Map((object.metadata ?? []).filter((e) => e.property).map((e) => [e.property!, e.value]));
-    for (const { property, value } of dcIncoming) {
-      const from = before.get(property);
-      if (from === value.trim()) continue;
-      changes.push({ field: targetLabel({ kind: "dcterms", property }), ...(from ? { from } : {}), to: value.trim() });
+    for (const property of new Set(dcIncoming.map((d) => d.property))) {
+      const [now, after] = [valuesOf(object.metadata, property), valuesOf(metadata, property)];
+      if (sameValues(now, after)) continue;
+      changes.push({
+        field: targetLabel({ kind: "dcterms", property }),
+        ...(now.length > 0 ? { from: now.join(" | ") } : {}),
+        to: after.join(" | "),
+        ...(after.length < now.length ? { removes: now.length - after.length } : {}),
+      });
     }
   }
-  // INVARIANT: an empty change list means an empty patch, so what the preview shows and what the store
-  // is asked to write can never disagree. There is exactly one way they could drift, and it is worth
-  // naming: `mergeMetadata` may return a new array that only COLLAPSED a pre-existing duplicate
-  // property — a real array difference carrying no value difference, which would preview as a row with
-  // nothing in it and write anyway. Tidying a duplicate the sheet never mentioned is not this import's
-  // job, so the patch goes with the changes.
-  if (changes.length === 0) return { patch: {}, changes };
+  // An empty change list is an empty patch, so what the preview shows is what the store is asked to write.
   return { patch, changes };
 }
 
@@ -539,8 +571,7 @@ export const METADATA_TEMPLATE_COLUMNS = [
  * which columns are filled, which is precisely the shape institutional data gets mangled in.
  */
 export function buildMetadataCsvTemplate(objects: readonly ImportObject[]): string {
-  const dc = (o: ImportObject, property: string) =>
-    o.metadata?.find((e) => e.property === `dcterms:${property}`)?.value ?? "";
+  const dc = (o: ImportObject, property: string) => joinValues(valuesOf(o.metadata, `dcterms:${property}`));
   const lines = [METADATA_TEMPLATE_COLUMNS.join(",")];
   for (const o of objects) {
     lines.push([
