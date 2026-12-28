@@ -96,8 +96,8 @@ test('STU-LIB-010A/B bulk rights and bulk delete change only the selected exhibi
   await page.keyboard.down('Control');
   await card(page, 'Beta').click();
   await page.keyboard.up('Control');
-  await page.getByRole('button', { name: 'Delete…' }).click();
-  await page.getByRole('button', { name: /Delete 2 exhibits/ }).click();
+  await page.getByRole('button', { name: 'Delete 2…' }).click();
+  await page.getByRole('alertdialog', { name: 'Delete 2 exhibits?' }).getByRole('button', { name: 'Delete 2 exhibits' }).click();
   await expect.poll(async () => (await storedExhibits(page)).map((e) => e.title).filter((t) => ['Alpha', 'Beta', 'Gamma'].includes(t)),
     { intervals: [100], timeout: 15_000 }).toEqual(['Gamma']);
   await page.reload();
@@ -124,7 +124,7 @@ test('the library bar stays in reach: one New exhibit, search, and the selection
   await toEnd();
   for (const control of [newExhibit, search, page.getByText('1 selected', { exact: true }),
     page.getByRole('button', { name: 'Done', exact: true }), page.getByRole('button', { name: 'Rights…', exact: true }),
-    page.getByRole('button', { name: 'Delete…', exact: true })]) await expect(control).toBeInViewport({ ratio: 1 });
+    page.getByRole('button', { name: 'Delete 1…', exact: true })]) await expect(control).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Done', exact: true }).click();
 
   // A new view or a search starts at its first result, not in the middle of the page the person left.

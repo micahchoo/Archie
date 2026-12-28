@@ -12,6 +12,7 @@ function harness(currentSlug: string) {
   const log: string[] = [];
   const deps: ExhibitTeardownDeps = {
     currentSlug,
+    keepLogs: vi.fn(async (slug: string) => { log.push(`keepLogs:${slug}`); return async () => void log.push(`putBack:${slug}`); }),
     forgetCurrentSession: vi.fn(() => void log.push("forgetCurrentSession")),
     forgetStructure: vi.fn((slug: string) => void log.push(`forgetStructure:${slug}`)),
     clearStructure: vi.fn(async (slug: string) => void log.push(`clearStructure:${slug}`)),
@@ -61,6 +62,7 @@ describe("teardownAndRemoveExhibits", () => {
     const { deps, log } = harness("only");
     await teardownAndRemoveExhibits(deps, ["only"]);
     expect(log).toEqual([
+      "keepLogs:only",
       "forgetCurrentSession",
       "forgetStructure:only",
       "clearStructure:only",
@@ -68,5 +70,20 @@ describe("teardownAndRemoveExhibits", () => {
       "removeMeta:only",
       "revokeAssets",
     ]);
+  });
+
+  it("reads every log before it deletes one, and returns the way back per slug", async () => {
+    const { deps, log } = harness("a");
+    const back = await teardownAndRemoveExhibits(deps, ["a", "b"]);
+    expect(log.slice(0, 2)).toEqual(["keepLogs:a", "keepLogs:b"]);
+    await back.get("b")!();
+    expect(log.at(-1)).toBe("putBack:b");
+  });
+
+  it("deletes nothing when a log cannot be read", async () => {
+    const { deps, log } = harness("a");
+    deps.keepLogs = vi.fn(async (slug: string) => { if (slug === "b") throw new Error("unreadable"); return async () => {}; });
+    await expect(teardownAndRemoveExhibits(deps, ["a", "b"])).rejects.toThrow("unreadable");
+    expect(log).toEqual([]);
   });
 });

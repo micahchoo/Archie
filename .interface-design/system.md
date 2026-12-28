@@ -278,16 +278,17 @@ Author all copy in **curator voice** (name the action + what it produces; no med
   with an ellipsis, never wrapped. The carousel **moves out of the canvas
   overlay** (today it floats top-center over the image in `Reader.svelte`, matching `.popup`/`.legend`)
   **into the bar** — one persistent home, more discoverable, and it stops occluding the image top-center.
-- **Remove from library / remove from exhibit** (seeds `Archie-3f4c`). **Decided 2026-05-29 (grill).**
-  Destructive remove buttons in the scoped `DetailsEditor` (+ new `onremove` prop): `scope="exhibit"` →
-  "Remove from library"; `scope="object"` → "Remove from exhibit".
-  - **Undo, not a question** (2026-12-27, amends the two lines below for items and sections). Removing media
-    items or a section acts at once, and one line says what went, with **Undo** (also ⌘Z). Undo brings back
-    the place, the notes and the files, and the sections show the item again. The line has no clock: it stays
-    until it is used or dismissed, or the author leaves the exhibit. It asks first only when a section shows the
-    item, because that change is out of sight; the question names the sections. An exhibit has no Undo, so it keeps the two-step.
-  - **Confirm = inline two-step** (NOT `window.confirm`): the button morphs in place to a vermillion
-    (`--error`) "Confirm — this can't be undone"; the second click is the guard. On-brand for the study.
+- **Delete exhibit / remove from exhibit** (seeds `Archie-3f4c`). **Decided 2026-05-29 (grill), changed 2026-12-27.**
+  The scoped `DetailsEditor` (`onremove` prop) has the button: `scope="exhibit"` → "Delete exhibit…"; `scope="object"` →
+  "Remove from exhibit". A library selection has "Delete N…". An exhibit is always *deleted*, never "removed".
+  - **Media items and sections: Undo, not a question.** Removing them acts at once, and one line says what went, with
+    **Undo** (also ⌘Z). Undo brings back the place, the notes and the files, and the sections show the item again. The
+    line has no clock: it stays until it is used or dismissed, or the author leaves the exhibit. It asks first only
+    when a section shows the item, because that change is out of sight; the question names the sections.
+  - **Exhibits: a question AND Undo.** One dialog (`DeleteExhibitsDialog`, NOT `window.confirm`) for one, many and all.
+    It names what goes, and its button says how many. It never opens under the pointer's second click, and Cancel has
+    the focus. The Undo line is at the foot of the library, also while other exhibits are opened. It ends with the page
+    or the library, which is why the question stays.
   - **Object removal tombstones its notes** via `session.deleteNote` (append-only, ADR-0003 — recoverable
     through history; orphaned tombstones simply don't project). NOT a hard drop; `clearExhibitAnnotations`
     is per-exhibit, too broad. Removing an exhibit = `clearExhibitAnnotations(slug)` + drop from `exhibits[]`.

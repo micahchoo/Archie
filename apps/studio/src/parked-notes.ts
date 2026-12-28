@@ -8,7 +8,7 @@
 // address in the new one.
 import { AnnotationSession, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory } from "@render/core";
 import { openLibraryId } from "./open-library.js";
-import { readJson, safeKeys, safeRemove, safeSet } from "./persisted.js";
+import { readJson, safeGet, safeKeys, safeRemove, safeSet } from "./persisted.js";
 
 /** Until 2026-12 this key held all the parked records of an exhibit as one array. It is still read. */
 const oldKeyFor = (slug: string): string => `archie.parkedNotes.${libraryPrefix()}${slug}`;
@@ -42,8 +42,15 @@ export function unparkOtherLibraries(): void {
   }
 }
 
-export function hasParkedNotes(slug: string): boolean {
-  return safeKeys(oldKeyFor(slug)).some((key) => key === oldKeyFor(slug) || key.startsWith(prefixFor(slug)));
+const keysFor = (slug: string): string[] =>
+  safeKeys(oldKeyFor(slug)).filter((key) => key === oldKeyFor(slug) || key.startsWith(prefixFor(slug)));
+
+export function hasParkedNotes(slug: string): boolean { return keysFor(slug).length > 0; }
+
+/** Remember what is parked for `slug`. The result parks it again. */
+export function keepParkedNotes(slug: string): () => void {
+  const kept = keysFor(slug).map((key) => [key, safeGet(key)] as const);
+  return () => { for (const [key, value] of kept) if (value !== null) safeSet(key, value); };
 }
 
 /** Merge the parked records into the stored log. The merge skips every revision that did reach storage.

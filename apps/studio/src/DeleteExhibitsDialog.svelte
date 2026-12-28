@@ -1,0 +1,50 @@
+<script lang="ts">
+/**
+ * @surface dialog
+ * @constraint single-scrim invariant; Cancel has the first focus, and nothing deletes on the second half of a double click
+ */
+  // The one question before exhibits are deleted, from a drawer or from a selection. Undo ends with the page, and
+  // an exhibit can hold years of notes, so this act asks as well. It says what goes, away from the button that
+  // opened it.
+  import type { ExhibitMeta } from "./store.js";
+  import { scrimmed, trapFocus, modality } from "./modality.svelte";
+  import { deletionQuestion } from "./removal.js";
+
+  let { exhibits, all, ondelete, onclose }: {
+    exhibits: readonly ExhibitMeta[];
+    /** They are all the exhibits that the author has. */
+    all: boolean;
+    ondelete: () => void;
+    onclose: () => void;
+  } = $props();
+  const question = $derived(deletionQuestion(exhibits, all));
+  /** `detail` counts the clicks on one spot: 2 is the rest of the double click that opened this dialog. */
+  const once = (act: () => void) => (e: MouseEvent) => { if (e.detail < 2) act(); };
+</script>
+
+<div class="canvas-scrim" role="presentation" onclick={once(() => modality.dismiss())}></div>
+<div
+  class="dialog canvas-dialog"
+  role="alertdialog"
+  aria-modal="true"
+  aria-labelledby="delete-exhibits-title"
+  aria-describedby="delete-exhibits-what"
+  tabindex="-1"
+  use:scrimmed={{ onClose: onclose }}
+  onkeydown={trapFocus}
+>
+  <div class="head"><h2 id="delete-exhibits-title">{question.title}</h2></div>
+  <p class="lede" id="delete-exhibits-what">{question.takes} You can undo this until you close or reload Archie.</p>
+  <div class="actions">
+    <button type="button" class="btn btn-ghost" onclick={once(onclose)}>Cancel</button>
+    <button type="button" class="btn delete" onclick={once(ondelete)}>{question.button}</button>
+  </div>
+</div>
+
+<style>
+  /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
+  .dialog { width: min(480px, 92vw); max-height: 86vh; }
+  h2, .lede { overflow-wrap: anywhere; }
+  .delete { background: var(--semantic-error); color: var(--ink-on-accent); }
+  .delete:hover { filter: brightness(0.94); }
+</style>
