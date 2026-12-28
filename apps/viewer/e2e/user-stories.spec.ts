@@ -107,19 +107,19 @@ test.describe("focused user-story baseline", () => {
     await goOffline(page);
     await page.goto("./");
     await page.locator('.views button', { hasText: "All images" }).click();
-    const comfortable = page.locator('.density[aria-label="Wall density"] button', { hasText: "Comfortable" });
+    const comfortable = page.locator('.density[aria-label="Grid density"] button', { hasText: "Comfortable" });
     // The wall opens compact: its job is to show everything at once (V20).
-    const chosen = page.locator('.density[aria-label="Wall density"] button.on');
+    const chosen = page.locator('.density[aria-label="Grid density"] button.on');
     await expect(chosen).toHaveText("Compact");
     await expect(chosen).toHaveAttribute("aria-pressed", "true");
     await comfortable.click();
     await expect(comfortable).toHaveAttribute("aria-pressed", "true");
     await page.locator("input.search").fill("ros");
-    await expect(page.locator('.density[aria-label="Wall density"]')).toHaveCount(0);
+    await expect(page.locator('.density[aria-label="Grid density"]')).toHaveCount(0);
     await page.locator("input.search").fill("");
     await page.reload();
     await page.locator('.views button', { hasText: "All images" }).click();
-    await expect(page.locator('.density[aria-label="Wall density"] button', { hasText: "Comfortable" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator('.density[aria-label="Grid density"] button', { hasText: "Comfortable" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("VIEW-058: keyboard arrows step the active object carousel", async ({ page }) => {
