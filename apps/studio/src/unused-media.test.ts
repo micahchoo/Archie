@@ -120,7 +120,8 @@ describe("nothing is offered when a part of the library cannot be read", () => {
     "a torn note of another exhibit": () => put("exhibits/z/annotations/history/n.json", `{"body":"D-`),
     "a torn library.json": () => put("library.json", `{"exhibits":[`),
     "an empty file that a failed write left": () => put("exhibits/z/annotations/heads.json", ""),
-    "a damaged copy that was set aside": () => put("library.json.corrupt", "{"),
+    "a damaged copy that Archie did not make": () => put("exhibits/z/x.json.corrupt", "{"),
+    "a torn library.json beside a damaged copy, which can help to repair it": async () => { await put("library.json.corrupt", "{"); await put("library.json", "{"); },
     "no library.json": async () => { const [dir] = await at("library.json"); await dir.remove("library.json"); },
   };
   for (const [what, harm] of Object.entries(damage)) it(what, async () => {
@@ -269,6 +270,188 @@ describe("between the offer and the answer", () => {
   });
 });
 
+describe("a damaged file that a save set aside", () => {
+  const D = "exhibits/a/assets/D-p.jpg", COPY = "library.json.corrupt";
+  const TORN = `{"exhibits":[{"slug":"a","objects":[{"source":"/assets/D-p.jpg"`;
+  const read = async (path: string) => { const [dir, leaf] = await at(path); return new TextDecoder().decode(await (await dir.getFile(leaf)).readable()); };
+  const saved = async (file: string) => {
+    const s = await import("./store.js");
+    await (file === "library.json" ? s.saveLibraryMeta({ exhibits: [] }) : s.savePendingNotes({}));
+  };
+  /** A page with a damaged copy, and what a look finds. */
+  async function look(over: object = {}, store_: Filesystem = fs) {
+    const p = await page(lib(), over, store_);
+    const { damaged, ...offer } = await p.m.findUnusedMedia(p.space);
+    return { ...p, offer, damaged: damaged!, remove: () => p.m.removeDamagedCopy(damaged!, p.space) };
+  }
+  beforeEach(async () => { vi.spyOn(console, "warn").mockImplementation(() => {}); await store(lib()); await put(D, "123"); });
+
+  for (const file of ["library.json", "pending-notes.json"]) {
+    it(`${file}: an empty one is not set aside, and it takes no place of a copy with text`, async () => {
+      await page(lib());
+      await put(file, "");
+      await saved(file);
+      expect(JSON.parse(await read(file))).toBeTruthy();
+      expect(await has(`${file}.corrupt`)).toBe(false);
+      await put(`${file}.corrupt`, TORN);
+      await put(file, "");
+      await saved(file);
+      expect(await read(`${file}.corrupt`)).toBe(TORN);
+    });
+    // Archie never writes these. They say that a library with text was here, so its pictures are not "unused".
+    for (const [what, text] of [["zero bytes", "\0\0\0"], ["spaces", " \n"], ["half a text", TORN]] as const) it(`${file}: one with ${what} is set aside`, async () => {
+      await page(lib());
+      await put(file, text);
+      await saved(file);
+      expect(await read(`${file}.corrupt`)).toBe(text);
+    });
+  }
+  it("an empty copy of an older Archie is in nobody's way", async () => {
+    for (const path of [COPY, "pending-notes.json.corrupt", `pre-migration/${COPY}`]) await put(path, "");
+    const { offer, damaged, space, m } = await look();
+    expect([damaged, offer.bytes]).toEqual([null, 3]);
+    expect(await m.removeUnusedMedia({ ...offer, damaged }, space)).toEqual({ removed: 3 });
+  });
+  for (const place of [COPY, "pending-notes.json.corrupt", `pre-migration/${COPY}`, "pre-migration/pending-notes.json.corrupt"]) {
+    it(`${place}: a person gets its bytes, removes it, and then the pictures that only it names are offered`, async () => {
+      await put(place, TORN);
+      const { offer, damaged, remove, m, space } = await look();
+      expect([offer.bytes, offer.files.size]).toEqual([0, 0]);
+      expect(damaged.place).toBe(place);
+      expect(new TextDecoder().decode(damaged.bytes)).toBe(TORN);
+      expect(await has(place)).toBe(true); // a look removes nothing
+      expect(await remove()).toEqual({ removed: true, more: false });
+      expect([await has(place), await has(D), await has("library.json"), space.endUndo.mock.calls.length]).toEqual([false, true, true, 0]);
+      expect(await m.findUnusedMedia(space)).toMatchObject({ bytes: 3, damaged: null });
+    });
+  }
+  it("two copies go one by one", async () => {
+    await put(COPY, TORN);
+    await put("pending-notes.json.corrupt", "{");
+    expect(await (await look()).remove()).toEqual({ removed: true, more: true });
+    const second = await look();
+    expect(second.damaged.place).toBe("pending-notes.json.corrupt");
+    expect(await second.remove()).toEqual({ removed: true, more: false });
+  });
+  it("one that comes after an offer of unused media keeps them", async () => {
+    const { m, space } = await page(lib());
+    const offer = await m.findUnusedMedia(space);
+    await put(COPY, TORN);
+    await expect(m.removeUnusedMedia(offer, space)).rejects.toThrow("couldn't read a part of your library");
+    expect(await has(D)).toBe(true);
+  });
+
+  const stays = async (answer: unknown, word: string, text = TORN) => {
+    expect((answer as { refused: string }).refused).toContain(word);
+    expect(await read(COPY)).toBe(text);
+  };
+  it("it stays when it is another one than the person was told of", async () => {
+    await put(COPY, TORN);
+    const { remove } = await look();
+    const other = TORN.replace("D-p", "E-p"); // of the same length
+    await put(COPY, other);
+    await stays(await remove(), "changed", other);
+  });
+  it("it stays when a save that waits sets another one aside", async () => {
+    await put(COPY, TORN);
+    const { remove } = await look();
+    const { enqueueSave } = await import("./save-queue.svelte.js");
+    void enqueueSave("library-meta", "", async () => { await new Promise((r) => setTimeout(r, 30)); await put("library.json", "{ new"); await saved("library.json"); });
+    await stays(await remove(), "changed", "{ new");
+  });
+  it("a save that comes during the removal waits for it, so a new copy is not removed", async () => {
+    await put(COPY, TORN);
+    let late: Promise<unknown> | undefined;
+    const root = await fs.root();
+    const slow = (dir: FsDirectory): FsDirectory => ({ entries: () => dir.entries(), getFile: (n, o) => dir.getFile(n, o), getDirectory: async (n, o) => slow(await dir.getDirectory(n, o)),
+      remove: async (n) => {
+        late = queue.enqueueSave("library-meta", "", async () => { await put("library.json", "{ new"); await saved("library.json"); });
+        await new Promise((r) => setTimeout(r, 30));
+        await dir.remove(n);
+      } });
+    const { remove } = await look({}, { root: async () => slow(root) });
+    const queue = await import("./save-queue.svelte.js");
+    expect(await remove()).toEqual({ removed: true, more: false });
+    await late;
+    expect(await read(COPY)).toBe("{ new");
+  });
+  it("on a full disk the damaged file stays where it is, and the copy that has no text is in nobody's way later", async () => {
+    await put("library.json", TORN);
+    const { m, space } = await page(lib(), {}, watchedFs(fs, (change) => { if (change.includes("fill")) throw new DOMException("full", "QuotaExceededError"); }));
+    await expect(saved("library.json")).rejects.toThrow("full");
+    expect([await read("library.json"), await read(COPY)]).toEqual([TORN, ""]);
+    await expect(m.findUnusedMedia(space)).rejects.toThrow("couldn't read a part of your library");
+    await store(lib());
+    expect(await m.findUnusedMedia(space)).toMatchObject({ bytes: 3, damaged: null });
+  });
+  it("it says so when it is gone already", async () => {
+    await put(COPY, TORN);
+    const { remove } = await look();
+    const [dir] = await at(COPY);
+    await dir.remove(COPY);
+    expect(((await remove()) as { refused: string }).refused).toContain("not there");
+  });
+  for (const [what, word] of [["readOnly", "read-only"], ["tookOver", "took over"], ["importing", "import"], ["copying", "making a copy"], ["busy", "folder"]] as const) {
+    it(`it stays while the page is ${what}, also when that begins during the look`, async () => {
+      await put(COPY, TORN);
+      for (const late of [false, true]) {
+        const { now, space, m, damaged } = await look();
+        if (!late) now[what] = true;
+        await stays(await m.removeDamagedCopy(damaged, { ...space, store: async () => { now[what] = true; } }), word);
+      }
+    });
+  }
+  it("it stays while another tab is open, and where the browser cannot tell", async () => {
+    await put(COPY, TORN);
+    for (const open of [2, 0]) for (const late of [false, true]) {
+      tabs = 1;
+      const { space, m, damaged } = await look();
+      if (!late) tabs = open;
+      await stays(await m.removeDamagedCopy(damaged, { ...space, store: async () => { tabs = open; } }), "in another tab");
+    }
+  });
+  it("it stays when another library has been opened", async () => {
+    await put(COPY, TORN);
+    const { remove } = await look();
+    (await import("./open-library.js")).openedLibrary("lib-other");
+    await stays(await remove(), "Another library");
+  });
+  it("it stays when something else of the library cannot be read by now", async () => {
+    await put(COPY, TORN);
+    const { remove } = await look();
+    await put("library.json", "{");
+    await expect(remove()).rejects.toThrow("couldn't read a part of your library");
+    expect(await read(COPY)).toBe(TORN);
+  });
+  it("a removal that fails says so, unless the file is gone", async () => {
+    await put(COPY, TORN);
+    const failing = await look({}, watchedFs(fs, (change) => { if (change.startsWith("remove")) throw new Error("gone wrong"); }));
+    await expect(failing.remove()).rejects.toThrow("gone wrong");
+    expect(await read(COPY)).toBe(TORN);
+    const root = await fs.root();
+    const late = (dir: FsDirectory): FsDirectory => ({ entries: () => dir.entries(), getFile: (n, o) => dir.getFile(n, o), getDirectory: async (n, o) => late(await dir.getDirectory(n, o)),
+      remove: async (n) => { await dir.remove(n); throw new Error("too late"); } });
+    expect(await (await look({}, { root: async () => late(root) })).remove()).toEqual({ removed: true, more: false });
+    expect(await has(COPY)).toBe(false);
+  });
+  it("it says when an earlier library goes with it, because the next start then removes that one", async () => {
+    await put(COPY, TORN);
+    expect((await look()).damaged.earlierLibrary).toBe(false);
+    await put("lib-old/library.json", "{}");
+    expect((await look()).damaged.earlierLibrary).toBe(true);
+    await put("lib-old/library.json.corrupt", "{"); // that keeps it
+    expect((await look()).damaged.earlierLibrary).toBe(false);
+    await put(COPY, "");
+    await put("lib-old/library.json.corrupt", "");
+    await put("pending-notes.json.corrupt", "{");
+    expect((await look()).damaged.earlierLibrary).toBe(false); // it is not what keeps a library
+  });
+  it("a copy of another library is not offered, and not in the way", async () => {
+    await put(`lib-old/${COPY}`, TORN);
+    expect(await look()).toMatchObject({ damaged: null, offer: { bytes: 3 } });
+  });
+});
+
 it("the desktop app offers nothing: its store is a folder where a person can put files", async () => {
   desktop.is = true;
   await put("library.json", JSON.stringify(lib()), "");
@@ -278,4 +461,9 @@ it("the desktop app offers nothing: its store is a folder where a person can put
   expect(offer.files.size).toBe(0);
   expect(await m.removeUnusedMedia({ ...offer, bytes: 1, files: new Map([["exhibits/a/assets/D-p.jpg", 1]]) }, space)).toEqual({ removed: 0 });
   expect(await has("exhibits/a/assets/D-p.jpg", "")).toBe(true);
+  await put("library.json.corrupt", "{", "");
+  expect((await m.findUnusedMedia(space)).damaged).toBeNull();
+  const copy = { place: "library.json.corrupt", bytes: new TextEncoder().encode("{").buffer as ArrayBuffer, library: offer.library, earlierLibrary: false };
+  expect(await m.removeDamagedCopy(copy, space)).toHaveProperty("refused");
+  expect(await has("library.json.corrupt", "")).toBe(true);
 });

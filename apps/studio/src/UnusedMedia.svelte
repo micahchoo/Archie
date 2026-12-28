@@ -2,7 +2,7 @@
 /**
  * @surface {canvas, paper}
  * @variants {a button beside a message, a row of About this app}
- * @constraint {looks when it is shown, and when the library changes; it removes nothing: FreeSpaceDialog asks first}
+ * @constraint {looks when it is shown, and when the library changes; it removes nothing: FreeSpaceDialog and DamagedCopyDialog ask first}
  */
   // How much space the unused media take, and the door to remove them. Beside a message it is there only when there
   // is something to remove, or when nobody can tell.
@@ -49,26 +49,30 @@
     untrack(() => void look());
   });
   const bytes = $derived(found?.bytes ?? 0);
+  const damaged = $derived(found?.damaged != null);
+  const DAMAGED = "Archie once could not read a part of your library, and it kept a damaged copy of that part. The copy can name pictures that you need, so Archie can't tell which media are unused. You can download the copy, then remove it.";
+  const why = $derived(damaged ? DAMAGED : problem);
 </script>
 
 {#snippet button()}
-  <button type="button" class="btn btn-ghost free" aria-describedby={row ? `${uid}-what` : undefined} onclick={() => onask(found!)}>Free {formatBytes(bytes)}…</button>
+  <button type="button" class="btn btn-ghost free" aria-describedby={row ? `${uid}-what` : undefined} onclick={() => onask(found!)}>{damaged ? "Damaged copy…" : `Free ${formatBytes(bytes)}…`}</button>
 {/snippet}
 
 {#if row}
   <div class="row">
     <div class="label">
       <span class="title">Unused media</span>
-      <span class="desc" id="{uid}-what">{problem ?? "Left from items you deleted and from imports that did not finish."}</span>
+      <span class="desc" id="{uid}-what">{why ?? "Left from items you deleted and from imports that did not finish."}</span>
     </div>
     <span class="value" role="status">
-      {#if bytes > 0}{@render button()}{:else if looks}Looking…{:else}{problem === null ? "None" : "Not known"}{/if}
+      {#if bytes > 0 || damaged}{@render button()}{:else if looks}Looking…{:else}{problem === null ? "None" : "Not known"}{/if}
     </span>
   </div>
 {:else if bytes > 0}
   {@render button()}
-{:else if problem !== null}
-  <span class="why">{problem}</span>
+{:else if why !== null}
+  <span class="why">{why}</span>
+  {#if damaged}{@render button()}{/if}
 {/if}
 
 <style>

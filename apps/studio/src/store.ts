@@ -135,11 +135,17 @@ export async function openExhibitStructureDirIfExists(slug: string): Promise<FsD
   }
 }
 
+const SET_ASIDE = ".corrupt";
+
 /**
  * A corrupt authored sidecar reads as "absent" (JSON.parse throws → the loader returns empty), which
  * would then let the next save overwrite it and destroy the authored structure for good. Before an
  * overwrite, if the existing file is present but unparseable, copy it aside to `{name}.corrupt` so the
- * unreadable-but-maybe-recoverable bytes survive. No-op when the file is absent or parses cleanly.
+ * unreadable-but-maybe-recoverable bytes survive. No-op when the file is absent, empty, or parses cleanly.
+ *
+ * Empty is a first write that never ended (@render/core holdsLibrary). A file of only spaces or zero bytes is
+ * kept: Archie never writes one, so a library with text was here, and its pictures must not count as unused.
+ * Only a person removes the copy (unused-media.ts removeDamagedCopy).
  */
 async function snapshotIfUnparseable(dir: FsDirectory, name: string): Promise<void> {
   let bytes: ArrayBuffer;
@@ -149,11 +155,12 @@ async function snapshotIfUnparseable(dir: FsDirectory, name: string): Promise<vo
     if (!isNotFound(e)) throw e; // unreadable, not absent: overwriting it would leave no copy
     return; // absent — nothing to protect
   }
+  if (bytes.byteLength === 0) return;
   try {
     JSON.parse(new TextDecoder().decode(bytes));
     return; // parses — a normal overwrite is safe
   } catch {
-    const backup = await dir.getFile(`${name}.corrupt`, { create: true });
+    const backup = await dir.getFile(name + SET_ASIDE, { create: true });
     const w = await backup.writable();
     await w.write(bytes);
     await w.close();
@@ -242,6 +249,8 @@ export interface PendingNote {
 }
 
 const PENDING_FILE = "pending-notes.json";
+/** The names of the damaged copies that `snapshotIfUnparseable` makes. */
+export const DAMAGED_COPIES: readonly string[] = ["library.json", PENDING_FILE].map((name) => name + SET_ASIDE);
 
 /** Read every exhibit's pending notes (slug → list). Empty map on first run / OPFS-unsupported. */
 export async function loadPendingNotes(): Promise<Record<string, PendingNote[]>> {
