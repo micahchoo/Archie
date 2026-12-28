@@ -17,6 +17,16 @@ const aboutThisApp = async (page: Page) => {
   return page.getByRole("dialog", { name: "About this app" });
 };
 
+const createExhibit = async (page: Page) => {
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("From a media folder", { exact: true }).click();
+  await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect(page.getByRole("button", { name: /^1 article$/ })).toBeVisible();
+  await expect(page.getByText(/^Adding “/)).toHaveCount(0);
+};
+
 test.setTimeout(60_000);
 
 for (const width of [1280, 390]) {
@@ -36,6 +46,15 @@ for (const width of [1280, 390]) {
     await expect(page.getByText(/stored on this device/i)).toHaveCount(0);
   });
 }
+
+test("the Help menu stays on a phone screen when the Help button is at the left edge", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createExhibit(page);
+  // With work to save, the save control is longer and moves Help to a second line.
+  await page.getByRole("button", { name: "Exhibits", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Save to disk/ })).toBeVisible();
+  await expect(await aboutThisApp(page)).toBeVisible();
+});
 
 test("About this app opens from the editor and reports real diagnostics", async ({ page }) => {
   const consoleErrors: string[] = [];
@@ -69,13 +88,7 @@ test("when storage is full Archie says so in the overview, and in the editor's s
       return createWritable.apply(this, args);
     };
   });
-  await page.goto("/studio/");
-  await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
-  await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await expect(page.getByRole("button", { name: /^1 article$/ })).toBeVisible();
-  await expect(page.getByText(/^Adding “/)).toHaveCount(0);
+  await createExhibit(page);
 
   const full = page.getByText("Storage on this device is full");
   await expect(full).toHaveCount(0);

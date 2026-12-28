@@ -23,7 +23,7 @@
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
   import HelpMenu from "./HelpMenu.svelte";
-  // Settings' diagnostics readouts (L4) — the pool width and fallback counter come from the modules
+  // About this app's diagnostics — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
   import { bakePoolSize, bakeFallbackCount } from "./bake-async.js";
   import { poolAvailable } from "./dzi-slice-pool.js";
