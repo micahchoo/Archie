@@ -38,5 +38,5 @@ export function placeOfLink(ref: string, library: Library, entries: readonly Cmd
   const entry = entries.find((e) => e.id === id);
   return entry ? { name: entry.label, what: entry.what, where: entry.kind === "exhibit" ? "" : where } : null;
 }
-/** The exhibits that the links of a text name. */
-export const slugsOf = (links: readonly NoteLink[]): Set<string> => new Set(links.flatMap((l) => parseLinkRef(l.ref)?.exhibitSlug ?? []));
+/** The exhibits that these links name. */
+export const slugsOf = (refs: readonly string[]): Set<string> => new Set(refs.flatMap((ref) => parseLinkRef(ref)?.exhibitSlug ?? []));

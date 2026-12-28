@@ -24,6 +24,7 @@
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
+  import { withLink } from "./note-links.js";
   import LibraryActions from "./LibraryActions.svelte";
   import type { MenuAct } from "./Menu.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
@@ -1917,9 +1918,16 @@
 
   // Everything citable, read from loadLogs so the current exhibit's live/unsaved notes are in it too.
   // An example is never published, so only another example may cite one.
+  const citable = () => buildFullLibrary({ includeTemplates: isTemplate(vs.currentSlug) });
   async function citeEntries(noteId: string | null = null): Promise<CmdEntry[]> {
     const logsById = await loadLogs();
-    return buildCmdEntries(buildFullLibrary({ includeTemplates: isTemplate(vs.currentSlug) }), (id) => logsById[id] ?? [], { slug: vs.currentSlug, noteId });
+    return buildCmdEntries(citable(), (id) => logsById[id] ?? [], { slug: vs.currentSlug, noteId });
+  }
+  /** The same for a few exhibits: a note names where its links go. */
+  async function linkTargets(slugs: ReadonlySet<string>) {
+    const library = citable(), named = { ...library, exhibits: library.exhibits.filter((e) => slugs.has(e.slug)) };
+    const logsById = await loadLogs(false, slugs);
+    return { library: named, entries: buildCmdEntries(named, (id) => logsById[id] ?? [], { slug: vs.currentSlug }) };
   }
   // The cite palette (⌘K) is FIELD-AGNOSTIC: a requester supplies an `insert` closure that splices the
   // chosen `[label](ref)` into ITS OWN text field — a note's Comment, or a Section's prose (the spine→note
@@ -1949,10 +1957,9 @@
     const full = commentEl?.value ?? commentOf(model.sel);
     const start = commentEl?.selectionStart ?? full.length;
     const end = commentEl?.selectionEnd ?? full.length;
-    const next = full.slice(0, start) + md + full.slice(end);
-    applyForm(next, tagsOf(model.sel).join(", "));
+    const { text, caret: pos } = withLink(full, start, end, md);
+    applyForm(text, tagsOf(model.sel).join(", "));
     await tick();
-    const pos = start + md.length;
     commentEl?.focus();
     commentEl?.setSelectionRange(pos, pos);
   }
@@ -2055,9 +2062,9 @@
   // The damaged exhibits of the last load for an export, which publish-flows reads right after that load to
   // warn in its dialog (Archie-a690). Not $state: publish-flows has its own reactive copy.
   let publishAnnotationCorruption: CorruptLogFinding[] = [];
-  async function loadLogs(forPublish = false): Promise<Record<string, AnnotationLog>> {
+  async function loadLogs(forPublish = false, only?: ReadonlySet<string>): Promise<Record<string, AnnotationLog>> {
     const { byId, damaged } = await loadAllLogs({
-      exhibits: lib.meta.exhibits, author, openDir: openExhibitAnnotationsDir, forPublish,
+      exhibits: only ? lib.meta.exhibits.filter((e) => only.has(e.slug)) : lib.meta.exhibits, author, openDir: openExhibitAnnotationsDir, forPublish,
       // Not vs.currentSlug: that names the next exhibit while the session still holds the last one.
       openSession: (slug) => (slug === sess.openSlug ? sess.session : null),
     });
@@ -2592,7 +2599,7 @@
       {#if EditorParts.current}
       <EditorParts.current.NoteEditor readonly={!canWriteNow} onrefused={() => void mayWrite(true)} sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
-        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
+        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} openSlug={vs.currentSlug} {linkTargets} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
       {:else}
         {@render loading(EditorParts)}
       {/if}

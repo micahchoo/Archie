@@ -13,7 +13,7 @@
  // The textarea element is exposed via `bind:commentEl` so App's ⌘K cite-splice (citeIntoComment) and
  // its commit-on-close can read the live value / caret. The reader helpers (commentOf/tagsOf/timeOf)
  // and the mutating actions arrive as props — this component is presentation, the logic stays in App.
- import { tick } from "svelte";
+ import { tick, type ComponentProps } from "svelte";
  import { formatClock, shownKeys } from "@render/core";
  import type {
   AnnotationRecord,
@@ -24,6 +24,7 @@
  import { matches } from "./shortcuts.js";
  import { undone } from "./undo-line.svelte.js";
  import { parseClock } from "./typed-time.js";
+ import NoteLinks from "./NoteLinks.svelte";
 
  interface Props {
   /** This tab can only read. The fields show what they hold and take nothing. */
@@ -58,6 +59,9 @@
   setNoteScope: (scope: "whole" | "region") => void;
   /** Make a reading, and put this note in it. */
   newReading: () => void;
+  /** The open exhibit, and what the links in the text can go to (NoteLinks). */
+  openSlug: string;
+  linkTargets: ComponentProps<typeof NoteLinks>["targets"];
   requestCite: (insert: (md: string) => void) => void;
   citeIntoComment: (md: string) => void;
   closeNote: () => void;
@@ -83,6 +87,8 @@
   setNoteReading,
   setNoteEmphasis,
   setNoteScope,
+  openSlug,
+  linkTargets,
   requestCite,
   citeIntoComment,
   closeNote,
@@ -100,6 +106,16 @@
   e.preventDefault();
   undo();
   void tick().then(() => commentEl?.focus()); // it is a new field
+ }
+
+ // The text as it is typed, for the lines about its links. The note itself gets it when the field gives it up.
+ let draft = $state<string | null>(null);
+ $effect(() => { void comment; void undone.turn; draft = null; });
+ async function takeText(text: string, at: number) {
+  applyForm(text, tags);
+  await tick();
+  commentEl?.focus(); // the button that was pressed is gone
+  commentEl?.setSelectionRange(at, at);
  }
 
  // Scope (ADR-0018): a note is a "region" if its target carries a selector, else it's whole-object.
@@ -176,12 +192,13 @@
   {readonly}
   data-draft="note {editing} comment"
   value={comment}
-  oninput={() => (typed = true)}
+  oninput={(e) => { typed = true; draft = e.currentTarget.value; }}
   onkeydown={onCommentKey}
   onchange={(e) =>
    applyForm((e.currentTarget as HTMLTextAreaElement).value, tags)}
  ></textarea>
  {/key}
+ <NoteLinks text={draft ?? comment} {openSlug} {readonly} targets={linkTargets} onremove={(text, at) => void takeText(text, at)} />
  {#if trange}
   <fieldset class="time">
    <legend class="unseen">Time (m:ss)</legend>

@@ -180,3 +180,28 @@ test('a draw makes a new note when the note to redraw is deleted first', async (
   await draw(.5);
   await expect(rows).toHaveCount(1);
 });
+
+test('the lines under a note say where its links go, and take a link out', async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  const editor = page.locator('.note-editor-region');
+  const text = editor.getByRole('textbox').first();
+  await text.fill('Compare this leaf with [the lost one](archie:lost/)');
+  const lines = editor.getByRole('list', { name: 'Links in this note' }).getByRole('listitem');
+  await expect(lines).toContainText(['“the lost one” goes nowhere']); // while it is typed
+  await text.press('End');
+  await text.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Cite a note or exhibit' }).getByRole('combobox');
+  await expect(search).toBeFocused();
+  await search.fill('cosmological');
+  await search.press('Enter');
+  await expect(text).toHaveValue(/lost\/\) \[cosmological\]\(archie:[^)]+\) $/);
+  await expect(lines).toContainText([/lost one/, /Goes to cosmological \(Image, this exhibit\)/]);
+  await lines.last().getByRole('button', { name: 'Remove the link “cosmological”' }).click();
+  await expect(text).toHaveValue('Compare this leaf with [the lost one](archie:lost/) ');
+  await expect(text).toBeFocused();
+  await lines.first().getByRole('button', { name: /^Remove the link/ }).click();
+  await expect(text).toHaveValue('Compare this leaf with the lost one ');
+  await expect(lines).toHaveCount(0);
+  await expectNoteSaved(page, 'Compare this leaf with the lost one');
+});

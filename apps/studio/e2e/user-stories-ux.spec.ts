@@ -112,8 +112,8 @@ test('STU-UX-010 and STU-ANN-010 a citation picked with the keyboard goes into t
   await search.fill('article');
   await search.press('ArrowDown');
   await search.press('Enter');
-  await expect(editor.getByRole('textbox').first()).toHaveValue(/^Citation UX\[article\]\(archie:[^)]+\/#[^)]*\/o\/[^)]+\)$/i);
-  await expectNoteSaved(page, 'Citation UX[article](archie:'); // before Done, which stores the box's text anyway
+  await expect(editor.getByRole('textbox').first()).toHaveValue(/^Citation UX \[article\]\(archie:[^)]+\/#[^)]*\/o\/[^)]+\) $/i);
+  await expectNoteSaved(page, 'Citation UX [article](archie:'); // before Done, which stores the box's text anyway
 });
 
 test('the cite palette leaves out the examples, and an export says which link has nowhere to go', async ({ page }) => {
