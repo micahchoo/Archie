@@ -64,7 +64,7 @@
   import { slugify } from "./slug.js";
   import { captionFile, hasCaptions, saveCaptionFile, type CaptionFormat } from "./caption-export.js";
   import { rightsOf } from "./rights-of.js";
-  import { createBindingStore } from "./binding-store.svelte.js";
+  import { createBindingStore, type LoadedLibrary } from "./binding-store.svelte.js";
   // The view-state store (worklist 0.3 cut 3): the canonical editor cursor — view triple + selection +
   // the derivations riding them. See view-state.svelte.ts for the deferred-from-the-DOMINO-cut rationale.
   import { createViewState } from "./view-state.svelte.js";
@@ -102,6 +102,9 @@
   import { createIngestFlows, LOCAL_TEXT_IMPORT_MAX_BYTES } from "./ingest-flows.js";
   import { createExhibitMessages, type ExhibitRun } from "./exhibit-messages.svelte.js";
   import ImportNote from "./ImportNote.svelte";
+  import ReplaceLibraryDialog from "./ReplaceLibraryDialog.svelte";
+  import { replaceQuestion, type ReplaceQuestion } from "./replace-question.js";
+  import { isSameFolder } from "./folder-backend.js";
   import Spinner from "./Spinner.svelte";
   import {
     buildCsvTemplate,
@@ -217,7 +220,7 @@
     },
   });
 
-  // "+N since your last import" library-card badge (Archie-abf9, decision Archie-d71c part 3c). The
+  // "2 new notes" library-card badge (Archie-abf9, decision Archie-d71c part 3c). The
   // watermark itself is written at import completion (ingest-flows.ts's openZip → recordImportFreshness,
   // app-local localStorage only — see import-freshness.ts). Reading it here is a plain derived, not a
   // subscription — recomputes whenever `lib.meta.exhibits` gets a new reference, which a library-replacing
@@ -464,7 +467,7 @@
   function unlessReadOnly(act: Promise<unknown>): void {
     void act.catch((e: unknown) => {
       if (!(e instanceof ReadOnlyTabError)) throw e;
-      window.alert(e.message);
+      messages.say(LIBRARY, { message: e.message, ok: false });
     });
   }
   let zipInputEl = $state<HTMLInputElement | null>(null); // hidden picker for "Open" on non-Chromium
@@ -1144,6 +1147,21 @@
     const r = await ingest(null, (flows) => flows.newExhibitFromFolder(files, title),
       "Couldn't finish adding that folder. What is already in your library stays there; try the rest again.");
     if (r && r.groups > 1) await backToLibrary(); // multi-folder import → where they're all visible
+  }
+  /** The open that waits for an answer: may that library take the place of this one? */
+  let replacing = $state.raw<{ question: ReplaceQuestion; from: { name: string; key?: string }; sameFolder: boolean; answer: (replace: boolean) => void } | null>(null);
+  async function confirmReplace(incoming: LoadedLibrary, from: { name: string; key?: string }): Promise<boolean> {
+    if (!safetyHasRealWork) return true; // only the examples are here, and they come with Archie
+    if (incoming.library.exhibits.length === 0) return true; // it is refused next, so there is nothing to ask
+    const logs = await loadLogs();
+    const exhibits = lib.meta.exhibits.filter((e) => !isTemplate(e.slug)).map((e) => ({ ...e, log: logs[e.id] ?? [] }));
+    const question = replaceQuestion({ title: lib.meta.title, exhibits }, incoming, from.name, author);
+    const sameFolder = await isSameFolder(bnd.binding.handleKey, from.key);
+    try {
+      return await new Promise<boolean>((answer) => { replacing = { question, from, sameFolder, answer }; });
+    } finally {
+      replacing = null;
+    }
   }
   // Open a .archie.zip then bind to it (the zip is now this Library's canonical file) — App keeps the
   // binding-chip update on its side (the flow stays binding-agnostic).
@@ -1906,7 +1924,7 @@
       void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); // a save of the old ones may have waited for the change-over
       signalLibraryChanged();
     },
-    confirmReplace: (msg) => window.confirm(msg),
+    confirmReplace,
     alert: (msg) => window.alert(msg),
     // Desktop only (Archie-fada): the dimension probe pulls remote image bytes through Tauri's native http
     // so a CORS-restricted / redirecting host still yields width/height. Absent on web → the plain <img> probe.
@@ -1988,10 +2006,17 @@
     writeToFolder: async (fs, plan) => (await ensurePub()).writeToFolder(fs, plan),
     downloadProjectZip: async (opts) => (await ensurePub()).downloadProjectZip(opts),
     replaceProjectFrom: (loaded, srcFs) => libraryFlows.replaceProjectFrom(loaded, srcFs),
+    confirmReplace,
+    tell: (message) => messages.say(LIBRARY, { message, ok: false }),
     zipName: () => zipNameFor(lib.meta.title || PROJECT_TITLE),
   });
+  function stopSavingThere() {
+    const { name } = bnd.binding, behind = bnd.dirty;
+    bnd.closeProject();
+    messages.say(LIBRARY, { ok: true, message: `Your changes are now kept only in ${bindingLocationLabel(bnd.binding, isTauri())}. “${name}” ${behind ? "does not have your last changes" : "stays as it is"}.` });
+  }
   /** The capability-routed Open (folder on Chromium, else the zip file picker). */
-  function openProject() { if (bnd.canFolder) unlessReadOnly(bnd.openProjectFolder()); else zipInputEl?.click(); }
+  function openProject() { messages.dismiss(LIBRARY); if (bnd.canFolder) unlessReadOnly(bnd.openProjectFolder()); else zipInputEl?.click(); }
   // The Save dialog (SaveZipDialog): shown only when this Save lands in a `.archie.zip` — a file
   // binding, or the first save on a browser with no folder picker. A folder-bound Save writes the
   // tree in place with no prompt (unchanged), and the automatic safety flushes below never route
@@ -2120,9 +2145,9 @@
     recents={bnd.recents}
     onsave={requestSave}
     onopenproject={openProject}
-    onopenrecent={(r) => unlessReadOnly(bnd.openRecent(r, openProject))}
+    onopenrecent={(r) => { messages.dismiss(LIBRARY); unlessReadOnly(bnd.openRecent(r, openProject)); }}
     onforgetrecent={(r) => bnd.forgetRecent(r)}
-    onclose={() => bnd.closeProject()}
+    onclose={stopSavingThere}
     onrecover={() => { bnd.closeProject(); void bnd.saveProject(); }}
     ondismisserror={() => bnd.dismissError()}
     rights={rightsOf(lib.meta)}
@@ -2798,6 +2823,10 @@
     <PreviewDialogLazy.current slug={previewSlug} previewtree={currentPreviewTree} onclose={() => (previewSlug = null)} />
   {/if}
   {#if cmdkOpen && CmdKLazy.current}<CmdKLazy.current entries={cmdkEntries} onpick={insertCite} onclose={() => (cmdkOpen = false)} />{/if}
+{/if}
+{#if replacing}
+  {@const { question, from, sameFolder, answer } = replacing}
+  <ReplaceLibraryDialog {question} {sameFolder} binding={bnd.binding} onsave={() => bnd.saveBefore(from)} onanswer={answer} />
 {/if}
 <!-- The Save dialog for zip-sink saves (file binding / no folder picker): name the file, pick the
      exhibits. Folder-bound saves and the automatic safety flushes bypass it entirely. -->

@@ -7,7 +7,7 @@
 // reassigned, so getters stay live across the module boundary.
 import { isNotFound, loadLibrary, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
-import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding } from "./folder-backend.js";
+import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding, isSameFolder } from "./folder-backend.js";
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
@@ -50,6 +50,11 @@ export interface BindingDeps {
    *  was loaded from. It detaches this store from the bound copy (`closeProject`), which is of the old library.
    *  Resolves to the media files that the source could not give. */
   replaceProjectFrom: (loaded: LoadedLibrary, srcFs?: Filesystem) => Promise<{ missing: string[] }>;
+  /** Ask whether `incoming` may take the place of the library that is here. `from` names what is opened; it has
+   *  a `key` when that is a folder. */
+  confirmReplace: (incoming: LoadedLibrary, from: { name: string; key?: string }) => Promise<boolean>;
+  /** Say how an open ended, where it stays until the person has seen it. */
+  tell: (message: string) => void;
   /** The zip-binding display name to establish on a fresh non-Chromium Save As. */
   zipName: () => string;
 }
@@ -219,28 +224,30 @@ export function createBindingStore(deps: BindingDeps) {
   function replaceFailed(name: string, e: unknown): void {
     if (e instanceof ReadOnlyTabError) throw e;
     console.error("Open failed:", e);
-    const reason = (typeof e === "string" ? e : e instanceof Error && e.message ? e.message : "something went wrong").replace(/\.$/, "");
-    window.alert(refusalIn(e) ?? `Couldn't open "${name}": ${reason}. Your library was not changed. Try to open it again.`);
+    const refusal = refusalIn(e);
+    const reason = (typeof e === "string" ? e : e instanceof Error && e.message ? e.message : "something went wrong")
+      .replace(/^That file couldn't be opened: /, "").replace(/\.$/, ""); // the zip reader starts with what is said here already
+    deps.tell(refusal ? `Couldn't open “${name}”. ${refusal}` : `Couldn't open “${name}”: ${reason}. Your library was not changed.`);
   }
   /** Tell the person that `name` was opened without some of its media, and that it is not bound for that reason. */
   function openedWithGaps(name: string, count: number): void {
     const [files, are] = count === 1 ? ["1 media file", "is"] : [`${count} media files`, "are"];
-    window.alert(`Opened "${name}", but ${files} in it couldn't be read and ${are} missing here. Archie has not linked this library to "${name}", so that Save cannot replace what is there. To try again, open it again.`);
+    deps.tell(`Opened “${name}”, but ${files} in it couldn't be read and ${are} missing here. Archie has not linked this library to “${name}”, so that Save cannot replace what is there. To try again, open it again.`);
   }
   /** Replace the library in the browser with the one in a folder, and bind to that folder. The caller holds
-   *  `busy`. `tell` shows why the folder holds no library that this Archie can open. */
-  async function openFolder(fb: { fs: Filesystem; name: string; key: string }, words: { notArchie: string; confirm: string }, tell: (message: string) => void): Promise<void> {
+   *  `busy`. */
+  async function openFolder(fb: { fs: Filesystem; name: string; key: string }): Promise<void> {
     await enqueueSave(FOLDER_QUEUE, FOLDER_LABEL, async () => {}); // a write that still runs may be to this very folder
     const token = await readMirrorToken(fb.fs); // before the content: a change after this must show
     let loaded: LoadedLibrary;
     try { loaded = await loadLibrary(fb.fs); }
     catch (e) {
       // A disk that did not answer says nothing about what the folder holds. (A desktop file error is a string.)
-      if (!isNotFound(e) && (e instanceof DOMException || typeof e === "string")) replaceFailed(fb.name, e);
-      else tell(refusalIn(e) ?? words.notArchie);
+      const known = refusalIn(e) !== null || (!isNotFound(e) && (e instanceof DOMException || typeof e === "string"));
+      replaceFailed(fb.name, known ? e : new NotAnArchieLibraryError("That folder isn't an Archie library."));
       return;
     }
-    if (!window.confirm(words.confirm)) return;
+    if (!(await deps.confirmReplace(loaded, fb))) return;
     let missing: string[];
     try { ({ missing } = await deps.replaceProjectFrom(loaded, fb.fs)); }
     catch (e) { replaceFailed(fb.name, e); return; }
@@ -248,6 +255,57 @@ export function createBindingStore(deps: BindingDeps) {
     bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
     settle(edited, token ?? undefined);
     rememberRecent();
+  }
+
+  /** Save to the bound location, or establish one. `opts`: see `saveProject`. `opening`: the library that takes
+   *  the place of this one next. */
+  async function save(opts?: { name?: string; slugs?: string[] }, opening?: { key?: string }): Promise<void> {
+    const busyBefore = s.busy;
+    s.busy = true; s.error = null;
+    let wrote = false;
+    try {
+      // Before another library opens, its own folder is no place for this one, and nor is a folder that another
+      // computer changed: Save writes over that only for a person who was told.
+      const elsewhere = opening !== undefined && (s.stopped === "changed" || await isSameFolder(s.binding.handleKey, opening.key));
+      if (s.binding.kind === "folder" && !elsewhere) {
+        const overwrite = s.stopped === "changed"; // the person was told, and saves anyway
+        const fs = await reachFolder(true); // first: the browser allows the question only soon after the click
+        if (!fs) return;
+        wrote = await writeBound(fs, { by: "save", overwrite });
+        if (!wrote && s.stopped) return; // `error` says why
+      } else {
+        await deps.flushExhibit(); // flush the current exhibit's edits so the published tree is current
+        if ((s.binding.kind === "unbound" || elsewhere) && canFolder) {
+          const fb = await pickFolderBinding();
+          if (!fb) return;
+          if (opening && await isSameFolder(fb.key, opening.key)) {
+            void forgetFolderBinding(fb.key);
+            s.error = `“${fb.name}” is the folder that you are opening. Choose another folder for this library.`;
+            return;
+          }
+          // The new mirror has no removals: what was deleted while unbound was never written to this folder,
+          // so an entry of that name there belongs to the user.
+          bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
+          wrote = await writeBound(fb.fs, { by: "save", overwrite: true });
+        } else {
+          const at = edited;
+          if (!(await deps.downloadProjectZip(opts))) return; // declined the large-library zip → stay unsaved
+          if ((opts?.slugs?.length ?? 0) > 0) return; // a subset copy is not this project's save file
+          s.binding = { kind: "file", name: opts?.name?.trim() || s.binding.name || deps.zipName() };
+          settle(at);
+          wrote = true;
+        }
+      }
+      if (!wrote) throw new Error("the folder was not written");
+      rememberRecent();
+    } catch (err) {
+      // Worklist 0.1: a failed ⌘S/Save must be loud — the recovery card renders this.
+      console.error("Save failed:", err);
+      s.error ??= err instanceof ReadOnlyTabError ? err.message : "Couldn't save your library. Try again, or save it as a new copy to be safe.";
+    } finally {
+      s.busy = busyBefore;
+      if (wrote) void autosave(); // edits that came in during the write
+    }
   }
 
   return {
@@ -292,44 +350,13 @@ export function createBindingStore(deps: BindingDeps) {
      *  the whole project, so calling it "saved" would let unsaved exhibits read as safe. The automatic
      *  safety flushes pass no opts and keep the full-library behavior. */
     async saveProject(opts?: { name?: string; slugs?: string[] }) {
-      if (s.busy) return;
-      s.busy = true; s.error = null;
-      let wrote = false;
-      try {
-        if (s.binding.kind === "folder") {
-          const overwrite = s.stopped === "changed"; // the person was told, and saves anyway
-          const fs = await reachFolder(true); // first: the browser allows the question only soon after the click
-          if (!fs) return;
-          wrote = await writeBound(fs, { by: "save", overwrite });
-          if (!wrote && s.stopped) return; // `error` says why
-        } else {
-          await deps.flushExhibit(); // flush the current exhibit's edits so the published tree is current
-          if (s.binding.kind === "unbound" && canFolder) {
-            const fb = await pickFolderBinding();
-            if (!fb) return;
-            // The new mirror has no removals: what was deleted while unbound was never written to this folder,
-            // so an entry of that name there belongs to the user.
-            bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
-            wrote = await writeBound(fb.fs, { by: "save", overwrite: true });
-          } else {
-            const at = edited;
-            if (!(await deps.downloadProjectZip(opts))) return; // declined the large-library zip → stay unsaved
-            if ((opts?.slugs?.length ?? 0) > 0) return; // a subset copy is not this project's save file
-            s.binding = { kind: "file", name: opts?.name?.trim() || s.binding.name || deps.zipName() };
-            settle(at);
-            wrote = true;
-          }
-        }
-        if (!wrote) throw new Error("the folder was not written");
-        rememberRecent();
-      } catch (err) {
-        // Worklist 0.1: a failed ⌘S/Save must be loud — the recovery card renders this.
-        console.error("Save failed:", err);
-        s.error ??= err instanceof ReadOnlyTabError ? err.message : "Couldn't save your library. Try again, or save it as a new copy to be safe.";
-      } finally {
-        s.busy = false;
-        if (wrote) void autosave(); // edits that came in during the write
-      }
+      if (!s.busy) await save(opts);
+    },
+    /** Save this library before `opening` replaces it. Resolves to why it could not, or null. It runs while
+     *  that open holds `busy`. */
+    async saveBefore(opening: { key?: string }): Promise<string | null> {
+      await save(undefined, opening);
+      return s.error;
     },
 
     /** Open a folder as the project: pick → loadLibrary ← FolderBinding.fs (FSA or Tauri) → replace OPFS project. */
@@ -339,7 +366,7 @@ export function createBindingStore(deps: BindingDeps) {
       if (!fb) return;
       s.busy = true; s.error = null;
       try {
-        await openFolder(fb, { notArchie: "That folder isn't an Archie library.", confirm: "Open this folder as your library? Your current library will be replaced." }, (m) => window.alert(m));
+        await openFolder(fb);
       } finally { s.busy = false; void autosave(); } // edits that came in while the present library stayed
     },
 
@@ -351,8 +378,8 @@ export function createBindingStore(deps: BindingDeps) {
       s.busy = true; s.error = null;
       try {
         const reb = await reopenFolderBinding(r.id, r.name, true);
-        if (!reb) { s.error = `Couldn't reopen "${r.name}" — grant access again to reconnect it.`; return; }
-        await openFolder(reb, { notArchie: `"${r.name}" is no longer an Archie library.`, confirm: `Open "${r.name}"? Your current library will be replaced.` }, (m) => { s.error = m; });
+        if (!reb) { deps.tell(`Couldn't reach “${r.name}”. Open it again, and allow the access that the browser asks for.`); return; }
+        await openFolder(reb);
       } finally { s.busy = false; void autosave(); } // edits that came in while the present library stayed
     },
 

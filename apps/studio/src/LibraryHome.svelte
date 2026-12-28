@@ -17,7 +17,7 @@
   // quieter question at the Library scale: WHERE does this library live? — only-in-this-browser (unbound)
   // vs a folder it autosaves to (Chromium) vs a .archie.zip file on disk. Capability is hidden; the user
   // sees only the place. Demoted to one line (Archie-2308): now that SafetyState carries all save state,
-  // the bar states location only — Open/Close/Recents as quiet inline actions, no dots, no Save buttons.
+  // the bar states location only — Open/Stop saving/Recents as quiet inline actions, no dots, no Save buttons.
   // Recents survive sessions (the non-Chromium re-open mitigation) behind a small disclosure, not a
   // permanent list; a lost binding is still surfaced on its own line, never silent.
   import type { ExhibitMeta } from "./store.js";
@@ -99,7 +99,7 @@
     gallerySearch = $bindable(""),
   }: {
     exhibits: ExhibitMeta[];
-    /** "+N since your last import" per exhibit slug (Archie-abf9, decision Archie-d71c part 3c) — an
+    /** "2 new notes" per exhibit slug (Archie-abf9, decision Archie-d71c part 3c) — an
      *  app-local watermark read by App (import-freshness.ts), already resolved to display copy or null
      *  (absent = no import has ever happened for that exhibit, or nothing new since the last one). */
     freshness?: Record<string, string | null>;
@@ -520,7 +520,7 @@
         <span class="field-head">Your name</span>
         <input value={identity} placeholder="e.g. Ada Lovelace" autocomplete="off"
           oninput={(e) => onidentity((e.currentTarget as HTMLInputElement).value)} aria-label="Your name" />
-        <p class="field-hint">Shown to collaborators next to notes you write, and marks your edits when copies merge. Leave blank to stay anonymous.</p>
+        <p class="field-hint">Shown to collaborators next to notes you write. Leave blank to stay anonymous.</p>
       </div>
     </PropsDrawerLazy.current>
     {/if}
@@ -575,7 +575,7 @@
         {#if binding.kind !== "unbound"}
           <span class="sep">·</span>
           <button class="text-link link" onclick={onclose} disabled={bindingBusy || readOnly}
-            title={readOnlyWhy ? readOnlyWhy : isTauri() ? "Detach from this folder — your work stays in Archie\u2019s own folder" : "Detach from disk — your work stays in this browser"}>Close</button>
+            title={readOnlyWhy}>Stop saving to this {binding.kind}</button>
         {/if}
         {#if recents.length > 0}
           <span class="sep">·</span>
@@ -841,8 +841,8 @@
   .lede.own { font-size: 1rem; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
   /* Project bar (Archie-2308): demoted to ONE quiet line — SafetyState (header, above) now carries every
-     save-state word, so this line only ever answers "where does this library live", plus Open/Close/
-     Recents as inline text actions. No card chrome, no button-scale prominence. */
+     save-state word, so this line only ever answers "where does this library live", plus Open/Stop
+     saving/Recents as inline text actions. No card chrome, no button-scale prominence. */
   .projectbar { margin: var(--space-2) 0 0; }
   .line { margin: 0; font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-canvas-secondary); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
   .sep { color: var(--ink-canvas-muted); }

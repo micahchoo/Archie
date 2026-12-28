@@ -264,8 +264,8 @@ export interface IngestContext {
   /** Another library is stored now, and `lib.meta` is that one: let go of all that belonged to the old one,
    *  and land on the first exhibit at the Library scale. Synchronous, so that nothing sees a part of each. */
   finishReplace: () => void;
-  /** Confirmation gate for the destructive open (window.confirm wrapper). */
-  confirmReplace: (msg: string) => boolean;
+  /** Ask before `incoming`, from the file `from`, takes the place of the library that is here. */
+  confirmReplace: (incoming: LoadedLibrary, from: { name: string }) => Promise<boolean>;
   alert: (msg: string) => void;
   /** Desktop-only (Tauri) native image fetch (plugin-http → a same-origin blob: URL): the webview's own
    *  <img> dimension probe fails on CORS-restricted / redirecting hosts. Injected only under isTauri();
@@ -1309,30 +1309,21 @@ export function createIngestFlows(ctx: IngestContext) {
   }
   // Open a published .archie.zip as the project — the symmetric inverse of Download: read it via
   // loadLibrary, then REPLACE the current OPFS project with its structure + per-exhibit logs.
-  // Destructive ⇒ confirm-gated. Returns the loaded library on success (App finishes binding + nav).
+  // Destructive ⇒ confirm-gated. Returns the loaded library on success (App finishes binding + nav), null when
+  // the person kept their own. Throws when it could not be opened.
   async function openZip(file: File): Promise<{ loaded: LoadedLibrary; missing: string[] } | null> {
-    let loaded: LoadedLibrary;
-    let srcFs: Filesystem;
-    try {
-      // openArchieLibrary (@render/core) is the canonical untrusted-zip open seam (ISSUES.md Issue 5):
-      // ZipFilesystem.fromZip's zip-bomb caps (ZIP_LIMITS) AND validateArchieMarker's ADR-0020 reject
-      // both throw a specific, user-facing message, surfaced verbatim below (SILENCE row, tend Issue 4).
-      // Before this migration, this call skipped validateArchieMarker entirely — a wrong-schema zip fell
-      // through to loadLibrary's generic parse failure instead of the specific "different version of
-      // Archie" message the other two open paths (load.ts, published.ts) already surfaced.
-      srcFs = await openArchieLibrary(file);
-      loaded = await loadLibrary(srcFs);
-    } catch (e) {
-      ctx.alert(e instanceof Error ? e.message : "Couldn't open that file — choose a published .archie.zip file.");
-      return null;
-    }
-    if (!ctx.confirmReplace("Open this library? Your current library will be replaced.")) return null;
+    // openArchieLibrary (@render/core) is the canonical untrusted-zip open seam (ISSUES.md Issue 5):
+    // ZipFilesystem.fromZip's zip-bomb caps (ZIP_LIMITS) AND validateArchieMarker's ADR-0020 reject
+    // both throw a specific, user-facing message, which App shows (SILENCE row, tend Issue 4).
+    const srcFs = await openArchieLibrary(file);
+    const loaded = await loadLibrary(srcFs);
+    if (!(await ctx.confirmReplace(loaded, file))) return null;
     const { missing } = await replaceProjectFrom(loaded, srcFs);
     // ⑧ (Archie-59a8): the summary panel — who wrote what in the copy you just opened.
     ctx.setCollabNote(collabSummaryText(file.name, collabBreakdown(loaded.logs, ctx.author())));
     // Freshness watermark (Archie-abf9, decision Archie-d71c part 3c): a merge/import from a colleague
     // just landed — snapshot each imported exhibit's others'-note count so the library card can show
-    // "+N since your last import" next time. App-local localStorage only (import-freshness.ts); never
+    // "N new notes" next time. App-local localStorage only (import-freshness.ts); never
     // touches the model.
     for (const [slug, log] of Object.entries(loaded.logs)) recordImportFreshness(slug, log, ctx.author());
     return { loaded, missing };

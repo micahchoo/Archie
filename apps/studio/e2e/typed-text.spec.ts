@@ -5,6 +5,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { CORE_URL } from "./persisted-targets.js";
 import { expectStored, readStored } from "./stored-text.js";
+import { answerReplace } from "./replace-answer.js";
 
 test.setTimeout(60_000);
 test.beforeEach(async ({ page }) => {
@@ -161,10 +162,8 @@ test("text typed in a library while another replaces it does not land in the new
   const zip = info.outputPath("library.archie.zip");
   await saved.saveAs(zip);
   await page.evaluate(() => { const w = window as any; w.hold = new Promise<void>((resolve) => { w.release = resolve; }); });
-  await Promise.all([
-    page.waitForEvent("dialog").then((d) => d.accept()),
-    page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zip),
-  ]);
+  await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zip);
+  await answerReplace(page);
   await typeInto(page.getByRole("textbox", { name: "Section title" }), " of the old library");
   await page.evaluate(() => (window as any).release());
   await page.locator("button.card").click(); // the new library has this one exhibit, and shows its sections as it holds them

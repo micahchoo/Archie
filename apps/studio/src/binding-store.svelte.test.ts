@@ -41,7 +41,7 @@ function makeStore(over: { flushExhibit?: () => Promise<void> } = {}) {
     writeToFolder,
     downloadProjectZip: async () => true,
     replaceProjectFrom: async () => ({ missing: [] }),
-    zipName: () => "lib.archie.zip",
+    zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
   });
   return { store, writeToFolder };
 }
@@ -211,12 +211,11 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     await w.close();
     const before = await collectFiles(await fs.root());
     const replaceProjectFrom = vi.fn(async () => ({ missing: [] }));
-    const alert = vi.fn();
-    vi.stubGlobal("window", { alert, confirm: () => true });
+    const tell = vi.fn();
     const store = createBindingStore({
       flushExhibit: async () => {},
       writeToFolder: async (sink: Filesystem) => { await publishLibrary(sink, library, () => []); return { receipt: null }; },
-      downloadProjectZip: async () => true, replaceProjectFrom, zipName: () => "lib.archie.zip",
+      downloadProjectZip: async () => true, replaceProjectFrom, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell,
     });
     loadLastBinding.mockReturnValue({ kind: "folder", name: "Docs", handleKey: "k" });
     reopenFolderBinding.mockResolvedValue({ fs, name: "Docs", key: "k" });
@@ -231,12 +230,11 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     expect(store.error).toMatch(newer);
     store.dismissError();
     await store.openRecent({ id: "k", kind: "folder", name: "Docs", reopenable: true, lastOpened: 0 }, () => {});
-    expect(store.error).toMatch(newer);
+    expect(tell).toHaveBeenLastCalledWith(expect.stringMatching(newer));
     await store.openProjectFolder();
-    expect(alert).toHaveBeenCalledWith(expect.stringMatching(newer));
+    expect(tell).toHaveBeenCalledTimes(2);
 
     expect(replaceProjectFrom).not.toHaveBeenCalled();
     expect(await collectFiles(await fs.root())).toEqual(before);
-    vi.unstubAllGlobals();
   });
 });

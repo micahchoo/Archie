@@ -22,6 +22,7 @@ vi.mock("./folder-backend.js", () => ({
     return h.allowed && h.disk[key] ? { fs: h.disk[key], name, key } : null;
   },
   forgetFolderBinding: async (key: string) => { delete h.disk[key]; },
+  isSameFolder: async (a?: string, b?: string) => !!a && a === b,
 }));
 
 import { createBindingStore, type BindingDeps } from "./binding-store.svelte.js";
@@ -31,7 +32,7 @@ import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
 import { resetSaveQueueForTests, saveStatus, setWriterGate } from "./save-queue.svelte.js";
 
 const storage = stubLocalStorage();
-const alert = vi.fn();
+const tell = vi.fn();
 const settled = () => new Promise<void>((r) => setTimeout(r, 20));
 
 /** One computer's Studio: its library is one text, and a folder write puts that text in the folder. */
@@ -54,6 +55,8 @@ function computer(over: Partial<BindingDeps> = {}) {
     downloadProjectZip: async () => true,
     replaceProjectFrom: async () => ({ missing: [] }),
     zipName: () => "lib.archie.zip",
+    confirmReplace: async () => true,
+    tell,
     ...over,
   });
   let store = start();
@@ -87,8 +90,7 @@ beforeEach(() => {
   resetSaveQueueForTests();
   forgetLibraryForTests();
   Object.assign(h, { disk: { docs: new MemoryFilesystem() }, picked: "docs", allowed: true, asked: 0, canFolder: true });
-  alert.mockReset();
-  vi.stubGlobal("window", { alert, confirm: () => true });
+  tell.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -357,7 +359,7 @@ for (const door of ["openProjectFolder", "openRecent"] as const) {
     await (door === "openRecent"
       ? pc.store.openRecent({ id: "other", kind: "folder", name: "other", reopenable: true, lastOpened: 0 }, () => {})
       : pc.store.openProjectFolder());
-    expect(alert).toHaveBeenCalledExactlyOnceWith(`Couldn't open "other": the disk did not answer. Your library was not changed. Try to open it again.`);
+    expect(tell).toHaveBeenCalledExactlyOnceWith("Couldn't open “other”: the disk did not answer. Your library was not changed.");
     expect(pc.state()).toBe("saved");
     pc.edit("2");
     await pc.store.autosaveToFolder();
@@ -372,7 +374,7 @@ it("a library that opened with gaps is not bound to its folder, so that no save 
   await pc.store.saveProject();
   h.picked = "other";
   await pc.store.openProjectFolder();
-  expect(alert).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/2 media files .*are missing here.*not linked/s));
+  expect(tell).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/2 media files .*are missing here.*not linked/s));
   expect(pc.store.binding).toEqual({ kind: "unbound" });
   pc.edit("2");
   await pc.store.autosaveToFolder();
@@ -401,7 +403,7 @@ it("a disk that does not answer is not called a folder without a library", async
   const pc = computer();
   h.picked = "other";
   await pc.store.openProjectFolder();
-  expect(alert).toHaveBeenCalledExactlyOnceWith(`Couldn't open "other": the disk did not answer. Your library was not changed. Try to open it again.`);
+  expect(tell).toHaveBeenCalledExactlyOnceWith("Couldn't open “other”: the disk did not answer. Your library was not changed.");
 });
 
 it("Close keeps the way back that Recents offers", async () => {
@@ -463,4 +465,42 @@ it("a folder changed between its opening and the first autosave is left alone", 
   await pc.store.autosaveToFolder();
   expect(pc.writes).toEqual([]);
   expect(await readMirrorToken(h.disk.other as Filesystem)).toBe("their second");
+});
+
+/** Open the folder "other", and answer the question with "Save first". Resolves to what stood in the way. */
+async function saveFirst(over: Partial<BindingDeps>, before: (pc: ReturnType<typeof computer>) => Promise<void> | void) {
+  await libraryFolder("other", ["x"]);
+  const problems: (string | null)[] = [];
+  const pc: ReturnType<typeof computer> = computer({
+    ...over,
+    confirmReplace: async (_incoming, from) => { problems.push(await pc.store.saveBefore(from)); return pc.store.binding.saved === true; },
+  });
+  await before(pc);
+  const openOther = () => pc.store.openRecent({ id: "other", kind: "folder", name: "other", reopenable: true, lastOpened: 0 }, () => {});
+  await openOther();
+  return { pc, problems, openOther };
+}
+
+it("Save first writes the last changes to the folder of this library, and the other one then opens", async () => {
+  const replaceProjectFrom = vi.fn(async () => ({ missing: [] }));
+  const { pc, problems } = await saveFirst({ replaceProjectFrom }, async (pc) => { pc.edit("1"); await pc.store.saveProject(); pc.edit("2"); });
+  expect(problems).toEqual([null]);
+  expect(await inFolder()).toBe("2");
+  expect(replaceProjectFrom).toHaveBeenCalledOnce();
+  expect(pc.store.binding.name).toBe("other");
+  expect(pc.store.recents.map((r) => r.id)).toContain("docs"); // the way back
+});
+
+it("Save first never writes into the folder that is being opened", async () => {
+  const replaceProjectFrom = vi.fn(async () => ({ missing: [] }));
+  const { pc, problems } = await saveFirst({ replaceProjectFrom }, (pc) => { pc.edit("mine"); h.picked = "other"; });
+  expect(problems).toEqual([expect.stringMatching(/“other” is the folder that you are opening/)]);
+  expect(pc.writes).toEqual([]);
+  expect(replaceProjectFrom).not.toHaveBeenCalled();
+});
+
+it("Save first asks for another folder when the library is linked to the one being opened", async () => {
+  const { pc } = await saveFirst({}, async (pc) => { h.picked = "other"; pc.edit("1"); await pc.store.saveProject(); pc.edit("2"); await libraryFolder("other", ["x"]); h.picked = "docs"; });
+  expect(await inFolder("docs")).toBe("2");
+  expect(pc.writes).toEqual(["1", "2"]);
 });

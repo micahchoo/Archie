@@ -64,7 +64,6 @@ test("a saved file brings the photo back in another browser, and a shared copy h
 
   const other = await (await browser.newContext()).newPage();
   await other.addInitScript(noPickers);
-  other.on("dialog", (d) => void d.accept());
   await other.goto(page.url().split("#")[0]!);
   await expect(other.getByRole("button", { name: "Open a library…" })).toBeVisible({ timeout: 30_000 });
   await other.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles({ name: "saved.archie.zip", mimeType: "application/zip", buffer: zip });

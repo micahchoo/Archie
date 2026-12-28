@@ -6,6 +6,7 @@ import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { persistedTargets } from "./persisted-targets.js";
 import { expectStored, readStored } from "./stored-text.js";
 import { chooseFolder } from "./from-computer.js";
+import { answerReplace } from "./replace-answer.js";
 
 test.setTimeout(90_000);
 test.beforeEach(async ({ page }) => {
@@ -31,8 +32,8 @@ test("an author's exhibit named like a bundled example keeps its notes and stays
   const zip = info.outputPath("library.archie.zip");
   await saved.saveAs(zip);
   // An opened library holds no examples, so their names are free.
-  page.on("dialog", (d) => void d.accept());
   await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zip);
+  await answerReplace(page);
   await expect(page.getByText("The Rosettes", { exact: true })).toHaveCount(0);
 
   await createLocalArticle(page, "Sampler");
