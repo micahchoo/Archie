@@ -77,7 +77,7 @@
   // trigger the dialog is already restoring.
   let root = $state<HTMLElement | null>(null);
   let body = $state<HTMLElement | null>(null);
-  $effect(() => { void text; void media; if (body) body.scrollTop = 0; }); // another note starts at its first line
+  $effect(() => { void text; void media; if (body) body.scrollTop = 0; if (root) root.scrollTop = 0; }); // another note starts at its first line
   $effect(() => {
     const el = root;
     if (!el || !isCard) return;
@@ -202,6 +202,13 @@
     .note-pop:has(.np-steps) .np-eyebrow { display: none; }
     .np-steps { align-self: center; margin: 0 0 0 calc(-1 * var(--space-2)); }
     .np-body { align-self: stretch; }
+  }
+  /* In a very short window, as at 200% zoom, a fixed top row would leave one line for the text: the whole card
+     scrolls. */
+  @media (max-height: 480px) {
+    .note-pop { padding-block: var(--space-2); overflow-y: auto; }
+    .note-pop:has(.np-steps) { grid-template-rows: auto auto; row-gap: 0; }
+    .note-pop .np-body { flex: none; overflow-y: visible; }
   }
   /* Header — eyebrow on the left, the ⤢ expand / × close icons on the right (flowed in a row, not
      absolutely positioned over the body's first line). At sheet size the icons are absent and the

@@ -61,6 +61,16 @@ test("a change of reading stays at the open note's place, and does not close a g
   await expect(card).toContainText("Note 3 of 3");
   await card.getByRole("button", { name: /^Previous note: / }).click();
   await expect(card).toContainText("General words on the plate");
+
+  // A note that stayed open through a change of reading closes like any other, by a click beside its mark.
+  await card.getByRole("button", { name: /^Next note: / }).click();
+  await expect(card).toContainText("General words elsewhere");
+  await read(/^General notes/);
+  await expect(card).toContainText("General words elsewhere");
+  await page.waitForTimeout(500); // the annotator reports its dropped selection late, and shows no sign of it
+  const image = (await page.locator(".reader main").boundingBox())!;
+  await page.mouse.click(image.x + 25, image.y + 25);
+  await expect(card).toHaveCount(0);
 });
 
 test("Next stays under the pointer while the notes differ in length", async ({ page }) => {
@@ -92,8 +102,9 @@ test("a panel hidden in one exhibit is there in the next, and a named button bri
   await expect(page.getByRole("heading", { name: /^f85v/ })).toBeVisible();
   await expect(panel).not.toHaveAttribute("inert");
   await page.goto("./#/geo-map");
-  await page.getByRole("button", { name: /^Notes · \d+$/ }).click();
+  await page.getByRole("button", { name: /^Notes · \d+$/ }).press("Enter");
   await expect(panel).not.toHaveAttribute("inert");
+  await expect(panel).toBeFocused();
 });
 
 test("a recording shows its first lines on arrival", async ({ page }) => {
@@ -121,4 +132,19 @@ test.describe("on a phone", () => {
     await steps.getByRole("button", { name: /^Next note: / }).click();
     await expect(steps).toContainText("Note 2 of 2");
   });
+});
+
+test("an open note can be read in a very short window", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 }); // 1280 x 720 at 200% zoom
+  await openFirstNote(page);
+  const card = page.locator(".note-pop");
+  const room = await card.evaluate((el) => {
+    const text = el.querySelector(".note-body")!.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return Math.min(box.bottom, text.bottom) - text.top;
+  });
+  expect(room).toBeGreaterThan(40); // two lines before any scroll
+  await card.locator(".note-body").hover();
+  await page.mouse.wheel(0, 2000);
+  await expect.poll(() => card.evaluate((el) => el.querySelector(".note-body")!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom)).toBeLessThan(1);
 });

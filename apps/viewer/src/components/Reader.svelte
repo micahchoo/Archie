@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   // Viewer reader island: a note list beside a READ-ONLY OSD canvas, with the open note in a docked
   // NotePopup. Reads the published heads-page form (toHeadsPage) exactly as a consumer would — no editing.
   // Object-parameterized (Phase-2 Grid): the parent (ExhibitView) supplies which object to read
@@ -115,6 +116,13 @@
   function setCollapsed(v: boolean) {
     asideCollapsed = v;
     saveSessionCollapsed(collapsedKey, v);
+  }
+  let panelEl = $state<HTMLElement | null>(null);
+  // The button goes away when it is used: the keyboard continues in the panel that it opened.
+  async function showPanel() {
+    setCollapsed(false);
+    await tick();
+    panelEl?.focus();
   }
 
   // THE OPEN-NOTE SURFACE — ONE state machine (note-surface.svelte.ts, Phase 5). This reader used
@@ -342,7 +350,7 @@
       <!-- Trailing end of the docked bar: the zoom readout. The items are stepped from the top bar. -->
       <div class="canvas-chrome-right">
         {#if asideHidden}
-          <button type="button" class="show-notes" title="Show the notes panel" onclick={() => setCollapsed(false)}>Notes · {annotations.length}</button>
+          <button type="button" class="show-notes" title="Show the notes panel" onclick={showPanel}>Notes · {annotations.length}</button>
         {/if}
         <ScaleCue ratio={zoomRatio} />
       </div>
@@ -442,7 +450,7 @@
        reliable probes for `inert`** — they are Playwright's own accessibility model computed over the
        DOM, not a read of the browser's tree, and they do not model it. Don't re-open this on their
        evidence; use the CDP tree. -->
-  <aside class:collapsed={asideHidden} inert={asideHidden} style:--reader-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
+  <aside bind:this={panelEl} tabindex="-1" class:collapsed={asideHidden} inert={asideHidden} style:--reader-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
     {#if onback && !onoverview}
       <button class="exhibit-back soft-btn" onclick={() => onback?.()}>← Back to Exhibit</button>
     {/if}
