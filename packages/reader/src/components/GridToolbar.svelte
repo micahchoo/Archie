@@ -85,7 +85,8 @@
   }
   .toolbar :global(.switch button:is(:hover, .on)) { color: var(--ink-paper-primary); }
   .toolbar :global(.switch button.on) { border-bottom-color: var(--accent); }
-  .density { display: inline-flex; align-items: center; height: 40px; }
+  /* On a touch screen a control is 44 px high (atmosphere.css). The menu is there first, so it makes the row as high as the tabs do. */
+  .density { display: inline-flex; align-items: center; min-height: 40px; }
   .density select {
     box-sizing: border-box; height: 2rem; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary);
     background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius);

@@ -406,9 +406,14 @@
     host.title([bar?.place, here, library].filter(Boolean).join(" — "));
   });
 
+  // The bar has its room before the library is there, and the row of pages before the exhibit is: else the page moves down
+  // when they come. An item has no such row, and most notes open in one.
+  const place = $derived(phase === "probing" ? given?.likely ?? route : route);
+  const pagesToCome = $derived(place.view === "exhibit" && !place.objectId && !place.noteId);
+
   // Hidden while the chooser is up: its "Open another library" button is the thing that opened it, and the
   // breadcrumb would offer navigation into a view the chooser is covering.
-  const showBar = $derived(phase === "ready" && !choosing && (route.view === "exhibit" || !given?.fixed));
+  const showBar = $derived(phase === "probing" ? place.view === "exhibit" : phase === "ready" && !choosing && (route.view === "exhibit" || !given?.fixed));
 </script>
 
 <!-- Origin-drift badge renders UNGATED (review r8): the worst drift case — the old host gone,
@@ -420,16 +425,16 @@
 
 {#if showBar}
   <!-- The one bar: where the visitor is, the pages of the exhibit, and what can be done from anywhere in it. -->
-  <div class="topbar" class:on-paper={route.view !== "exhibit"} class:in-item={!!bar?.up}>
-    {#if route.view === "exhibit"}
-      <nav class="crumbs" aria-label="Breadcrumb">
+  <div class="topbar" class:on-paper={place.view !== "exhibit"} class:in-item={!!bar?.up}>
+    {#if place.view === "exhibit"}
+      {#if crumbs.length > 0}<nav class="crumbs" aria-label="Breadcrumb">
         {#if showCrumbs}<a class="text-link" dir="auto" href={address(crumbs[0]!.hash)}>{crumbs[0]!.label}</a><span class="sep" aria-hidden="true">›</span>{/if}
         {#if bar?.up}
           <button type="button" class="text-link crumb-link" dir="auto" onclick={bar.up}>{crumbs[1]?.label}</button>
         {:else}
           <span class="bar-title" dir="auto" aria-current="page">{crumbs[1]?.label}</span>
         {/if}
-      </nav>
+      </nav>{:else}<div class="crumbs"></div>{/if}
       {#if bar?.ready}
         {#if bar.pages.length > 0}
           <nav class="pages" aria-label="Pages of this exhibit">
@@ -448,6 +453,8 @@
           <button type="button" class="text-link cite-trigger" aria-label={`Share ${bar.citeKind}`} onclick={bar.cite}>Share</button>
           {#if canOpenAnother && !bar.up}<button type="button" class="text-link open-another" onclick={openAnother}>Open another library</button>{/if}
         </div>
+      {:else if pagesToCome}
+        <div class="pages"></div>
       {/if}
     {:else if canOpenAnother}
       <div class="tools"><button type="button" class="text-link open-another" onclick={openAnother}>Open another library</button></div>
@@ -570,17 +577,17 @@
      that row to the picture: its way up leads to the pages. */
   @container reader (max-width: 767.98px) {
     .topbar { flex-wrap: wrap; column-gap: var(--space-4); }
-    .crumbs { flex: 1 1 0; gap: var(--space-3); }
+    .crumbs { flex: 1 1 0; min-height: 32px; gap: var(--space-3); }
     .crumbs .sep, .in-item .crumbs > a { display: none; }
     .crumbs > a::before, .in-item .crumb-link::before { content: "‹" / ""; margin-right: 0.35em; }
-    .pages { order: 1; flex: 1 0 100%; }
+    .pages { order: 1; flex: 1 0 100%; min-height: 36px; }
     .pages a { min-height: 36px; }
     .in-item .pages { display: none; }
   }
   /* A phone on its side, or 200 % zoom: the height is scarce, so all of it is one row. */
   @container reader (min-width: 560px) and (max-width: 767.98px) and (max-height: 480px) {
     .topbar { flex-wrap: nowrap; }
-    .pages { order: 0; flex: none; }
+    .pages { order: 0; flex: none; min-height: 32px; }
     .pages a { min-height: 32px; }
   }
 

@@ -99,6 +99,38 @@ for (const [screen, viewport] of [["a phone", devices["Pixel 5"].viewport], ["a 
   });
 }
 
+// What comes late must find its place free. Each file waits until the page has drawn without it, in the order of a slow line.
+for (const [screen, device] of [["a phone", devices["Pixel 5"]], ["a desktop", { viewport: { width: 1280, height: 800 } }]] as const) {
+  for (const [place, hash] of [["the gallery", ""], ["the items", "#/voynich"], ["the narrative", "#/screenshots"], ["an item", "#/voynich/o/ex-voynich.o2"]] as const) {
+    test(`on ${screen} nothing moves on ${place} while the rest arrives`, async ({ browser, baseURL }) => {
+      const context = await browser.newContext({ ...device, baseURL: baseURL! });
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        const w = window as unknown as { shifts: number[] };
+        w.shifts = [];
+        new PerformanceObserver((list) => { for (const e of list.getEntries()) w.shifts.push((e as unknown as { value: number }).value); }).observe({ type: "layout-shift", buffered: true });
+      });
+      const frames = () => page.evaluate(() => new Promise<void>((done) => { let n = 10; const next = () => (n-- ? requestAnimationFrame(next) : done()); next(); }));
+      const gates = [/\/exhibits\.json/, /\/manifest\.json/, /\/images\.json/].map((url) => {
+        let open!: () => void;
+        const opened = new Promise<void>((resolve) => { open = resolve; });
+        return { url, open, opened };
+      });
+      for (const { url, opened } of gates) await page.route(url, async (route) => { await opened; await route.continue(); });
+      let laraz!: () => void;
+      await openSite(page, hash, new Promise((resolve) => { laraz = resolve; }));
+      await expect(page.locator("archie-viewer .shell")).toBeVisible();
+      for (const { open } of gates) { await frames(); open(); await page.waitForTimeout(300); }
+      laraz();
+      await page.waitForLoadState("networkidle");
+      await frames();
+      const shifts = await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts);
+      expect(shifts.reduce((sum, value) => sum + value, 0), shifts.map((v) => v.toFixed(4)).join(" + ")).toBeLessThan(0.03);
+      await context.close();
+    });
+  }
+}
+
 test("each font that a text waits in is declared, and has a place in a token", async () => {
   const css = await readFile(`${FONTS}fonts.css`, "utf8"), tokens = await readFile(new URL("../../../packages/render-core/src/tokens.css", import.meta.url), "utf8");
   const standIns = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!).sort();
