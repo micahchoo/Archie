@@ -126,6 +126,9 @@
   let surface: ReadSurface | undefined;
   /** What is on screen now, as an `xywh=...` for `focus`. Null when that is the whole media. */
   export const viewRegion = (): string | null => surface?.viewRegion() ?? null;
+  /** One step nearer, or back. */
+  export const zoomIn = (): void => surface?.zoomIn();
+  export const zoomOut = (): void => surface?.zoomOut();
   let controller: CanvasController | undefined;
   let offViewport: (() => void) | undefined; // unsubscribe from OSD pan/zoom (marginalia rects, zoom cue, dots)
   // Set in onDestroy. The mount is async, so a {#key canvasId} remount can unmount THIS instance before

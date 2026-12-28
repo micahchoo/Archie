@@ -58,6 +58,9 @@
   let drawn = false; // the host selects the mark that the author has just drawn: the view must not move under the hand
   let shell: CanvasView | undefined;
   export const viewRegion = (): string | null => shell?.viewRegion() ?? null;
+  /** One step nearer, or back. */
+  export const zoomIn = (): void => shell?.zoomIn();
+  export const zoomOut = (): void => shell?.zoomOut();
 
   /** Show the whole media again. */
   export const fitAll = (): void => surface?.fitAll();

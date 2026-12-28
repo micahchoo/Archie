@@ -149,6 +149,7 @@ export * from "./text/strip-markdown.js";
 export * from "./text/escape.js";
 // Shared title-search primitive (case/diacritic-insensitive substring) — Gallery wall + overview toolbar.
 export * from "./text/match.js";
+export * from "./text/item-words.js";
 
 // IIIF Presentation 3 projections (Q-1 exhibit-nested): Manifest / Collection / exhibits.json.
 export * from "./iiif/presentation.js";

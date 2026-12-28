@@ -18,6 +18,7 @@
   // authoring act and not only a view.
   import { onMount, tick, type Snippet } from "svelte";
   import { foldForSearch, searchIn, type LayoutType, type RightsFields, type Section } from "@render/core";
+  import type { DetailsPatches } from "./details-edits.js";
   import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
@@ -138,6 +139,8 @@
     banner?: Snippet | undefined;
     /** Give every selected item the same license or credit. */
     onbulkrights: (patch: RightsFieldsPatch) => void;
+    /** Details for many media items in one act with one Undo: a patch for each item id. */
+    onbulkdetails?: (patches: DetailsPatches) => void;
     /** Report what is on the screen, in its order, UP to App, so shift-range and ⌘A never take an item that a filter
      *  hides, which a bulk delete would then remove unseen. */
     onvisible: (orderedIds: string[]) => void;

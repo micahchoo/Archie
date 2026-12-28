@@ -186,6 +186,8 @@
      *  a colleague's. No other copy asks. */
     askName?: boolean;
     onname?: (name: string) => void;
+    /** Give the library a title: it is the name of the site. */
+    onnamelibrary?: (title: string) => void;
     deviceFlowAvailable?: boolean;
     /** Which half the entry point asked for (Q-15). Read on OPEN only — once the surface is up the
      *  author navigates it freely, so this must not keep forcing a phase. */

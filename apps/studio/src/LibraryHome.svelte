@@ -15,7 +15,7 @@
   // The header has the places of an exhibit's header (ExhibitHeader): the name, the save status, the acts on the
   // whole library, and below them the ways to look at it.
   import type { ExhibitMeta } from "./store.js";
-  import type { Binding, MetadataEntry, RecentProject, RightsFields } from "@render/core";
+  import type { AnnotationLog, Binding, MetadataEntry, RecentProject, RightsFields } from "@render/core";
   import { lazyComponent } from "./lazy.svelte.js";
   import type { RightsFieldsPatch } from "./bulk-rights.js";
   import { rightsOf } from "./rights-of.js";
@@ -155,6 +155,8 @@
     /** Bulk rights edit (Phase 2, §9): apply ONE license/credit patch to the selected exhibits at once.
      *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. */
     onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => void;
+    /** Every exhibit's notes, by the exhibit's id (not its slug). It reads them all from the disk: ask when they are needed, not at the start. */
+    loadnotes?: () => Promise<Record<string, AnnotationLog>>;
     /** Ask to delete these exhibits (App: the question, the teardown and the Undo). Never a template: those are
      *  not selectable (selectableSlugs), and their About page has no Delete. */
     ondelete: (slugs: string[]) => void;

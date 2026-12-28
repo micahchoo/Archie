@@ -7,6 +7,10 @@
 
   let { selected = $bindable<string | null>(null), ...view }: Omit<ComponentProps<typeof CanvasView>, "mount" | "keepView"> = $props();
 
+  let shell: CanvasView | undefined;
+  /** One step nearer, or back. */
+  export const zoomIn = (): void => shell?.zoomIn();
+  export const zoomOut = (): void => shell?.zoomOut();
 </script>
 
-<CanvasView {...view} mount={createReadOnlyMount} bind:selected />
+<CanvasView bind:this={shell} {...view} mount={createReadOnlyMount} bind:selected />

@@ -18,6 +18,8 @@ function mockSurface() {
     fitBounds,
     fitRegion: vi.fn(),
     viewRegion: vi.fn(() => null),
+    zoomIn: vi.fn(),
+    zoomOut: vi.fn(),
     setFrame: vi.fn(),
     setNavigatorDots: vi.fn(),
     markerScreenRects: vi.fn(() => ({})),

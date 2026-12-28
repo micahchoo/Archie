@@ -312,6 +312,8 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     fitAll: view.fitAll,
     fitRegion: view.fitRegion,
     viewRegion: view.viewRegion,
+    zoomIn: view.zoomIn,
+    zoomOut: view.zoomOut,
     setSelected(id: SelectionId | null) {
       openUnreported = false;
       selectedHasNoMark = id !== null && !annotator.getAnnotationById(id);

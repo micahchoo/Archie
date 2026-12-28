@@ -1430,6 +1430,10 @@
     o.tileSource ? thumbnailUrl(o.tileSource, 240) // a Map → its z0 world tile (thumbnailUrl handles the descriptor)
     : isAsset(o.source) ? assets.thumbFor(o.id) : thumbnailUrl(o.source, 240)
   );
+  // On the Items page a film shows the picture that was made of it, as in the filmstrip. A sound has none, and a film
+  // on another site has only its own address, which is no picture: both keep their sign (MediaSign).
+  const itemThumb = (o: { id: string; source: string; mediaType?: string; tileSource?: TileSourceDescriptor }): string =>
+    !o.mediaType || o.mediaType === "image" || (o.mediaType === "video" && isAsset(o.source)) ? thumbSrc(o) : "";
   // What the canvas shows until the picture is here: the thumbnail that the columns have, and no other size.
   const currentSmall = $derived.by(() => {
     const o = vs.current, thumbnail = o && assets.bakedThumbFor(o.id);
@@ -2389,6 +2393,7 @@
     onsummary={(summary) => editLibrary({ summary })}
     onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(slugs.map((s) => [s, patch])))}
     ondelete={(slugs) => (deletingSlugs = slugs)}
+    loadnotes={() => loadLogs()}
     undoNote={libraryActs.message ? libraryUndo : undefined}
     identity={identity ?? ""}
     onidentity={setIdentity}
@@ -2407,7 +2412,7 @@
       objects={vs.OBJECTS}
       {noteCount}
       noteCountOf={model.noteCountOf}
-      thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
+      thumbFor={itemThumb}
       pictureMissing={assets.isMissing}
       sections={vs.currentExhibit.sections ?? []}
       onopenobject={(objId) => { goOn(); openObject(objId); }}
@@ -2428,6 +2433,7 @@
       undoNote={exhibitActs.message ? exhibitUndo : undefined}
       banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
+      onbulkdetails={(patches) => details.many(mediaDetails(), patches)}
       onvisible={(ids) => (visibleIds = ids)}
       bind:search={overviewSearch}
       bind:sortMode={overviewSort}
@@ -2706,6 +2712,7 @@
     library={deployLibrary}
     askName={identity === null}
     onname={setIdentity}
+    onnamelibrary={(title) => editLibrary({ title })}
     deviceFlowAvailable={dp?.deviceFlowAvailable ?? false}
     intent={p.intent}
     initialSession={initialSession}
