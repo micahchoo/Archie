@@ -88,14 +88,20 @@
  --paper: var(--surface-canvas);
  --ink: var(--ink-canvas-primary);
 
- /* ── Type. "Archie UI" and "Archie Text" are names of a role: fonts.css says which face has it. "Archie Icons" holds
-    line icons on the characters that the app uses as signs; it goes when components have their own icons. ── */
+ /* ── Type: one token for each role. fonts.css says which face has it.
+    title    FOP VHS         the name of a library or an exhibit, at 28 px or more
+    heading  LARAZ           a short line that a person looks at: a name or a heading, at 18 px or more
+    ui       Source Sans 3   what a person uses or scans: controls, labels, counts, tables, help
+    reading  Source Serif 4  what an author wrote to be read: notes, narrative, descriptions
+    LARAZ has one weight, narrow spaces and only the letters of English. "Archie Heading" takes the rest from Source Sans.
+    "Archie Icons" holds line icons on the characters that the app uses as signs; it goes when components have their own. ── */
  --font-ui: "Archie Icons", "Archie UI", system-ui, sans-serif;
- --font-read: "Archie Icons", "Archie Text", Georgia, serif;
- --font-title: "FOP VHS", "Archie UI", system-ui, sans-serif;
+ --font-reading: "Archie Icons", "Archie Text", Georgia, serif;
+ --font-heading: "Archie Icons", "Archie Heading", system-ui, sans-serif;
+ --font-title: "FOP VHS", "Archie Heading", system-ui, sans-serif;
  --font-body: var(--font-ui);
- --font-display: var(--font-ui);
- --font-display-2: var(--font-read);
+ --font-display: var(--font-heading);
+ --font-display-2: var(--font-reading);
  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
  /* ── Five sizes: 13 for a detail, 14 for controls, 16 for reading, 18 for a lead and small headings, 32 for a title. ── */
@@ -165,13 +171,20 @@ body {
 }
 
 /* ── Roles that a component does not say itself yet. They set a token on the element, and its own rule uses it. ── */
-/* FOP VHS for the title of a library or an exhibit, 28 px or more. A smaller one is a name, in the plain face. */
-h1 { --font-display: var(--font-title); }
-.row h1 { --font-display: var(--font-ui); }
-@media (max-width: 600px) { .titles h1 { --font-display: var(--font-ui); } }
-/* What an author wrote to be read. */
-.prose, .prose-body, .note-body, .passage, .blurb, .summary, .lede, .note-row, .note-opt, .wadm > textarea, li .text { --font-body: var(--font-read); }
-/* A link card in a text is a control, not a part of the text. */
+/* Title. Below 28 px the same name is a heading. */
+h1 { --font-display: var(--font-title); --font-body: var(--font-heading); }
+.row h1 { --font-display: var(--font-heading); }
+@media (max-width: 600px) { .titles h1 { --font-display: var(--font-heading); } }
+.about-page h1 { --font-body: var(--font-title); }
+/* Heading. LARAZ has one weight, so what stands in for a missing letter must have that weight too. */
+.sections h2 button, .item-name { --font-body: var(--font-heading); }
+.canvas-dialog > :is(.head, header) > h2 { font-family: var(--font-heading) !important; }
+h1, .sections h2 button, .item-name, .canvas-dialog > :is(.head, header) > h2, .no-media h2, .section .title textarea,
+.card :is(.title, .c-title) { font-weight: 400 !important; word-spacing: 0.08em; }
+/* Too small for a heading: a label. */
+.x-title, .b-head, .d-title, .cite-card { --font-display: var(--font-ui); }
+/* Reading. A link card in a text is a control, not a part of the text. */
+.prose, .prose-body, .note-body, .passage, .blurb, .summary, .lede, .note-row, .note-opt, .wadm > textarea, li .text { --font-body: var(--font-reading); }
 .cite-card { --font-body: var(--font-ui); }
 
 /* TRIAL ONLY. Components still space and capitalise their labels, each in its own rule. This stands in for the removal
