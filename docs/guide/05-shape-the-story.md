@@ -13,7 +13,11 @@ To start a narrative:
 5. Add further sections on this object or another object.
 
 The panel also offers a section from an existing note. This copies the note text
-and framing into a new section. The section controls move sections up or down.
+and framing into a new section.
+
+The section you work on is open; the others are one row each. Select a row to open
+it. To change the order, drag a row by its ⠿ handle. With the keyboard, press Enter
+on the handle, move with the arrow keys, Home or End, and press Enter again.
 
 Sections make narrative the leading reading mode. Without sections, the media
 objects determine the initial presentation. You do not need to select a narrative
