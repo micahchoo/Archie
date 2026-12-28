@@ -280,7 +280,7 @@ export interface IngestContext {
    *  renders at the Library view). `newExhibit` = this + openExhibit. The exhibit is created whole, in one save:
    *  when that save fails, nothing of it stays, and this throws. */
   newExhibitInLibrary: (title: string, content: Partial<ExhibitMeta>) => Promise<string>;
-  openExhibit: (slug: string) => Promise<void>;
+  openExhibit: (slug: string) => Promise<unknown>;
   /** rev++ / dirty / scheduleSave — fired after a bulk note import. */
   bump: () => void;
   /** Another library is stored now, and `lib.meta` is that one: let go of all that belonged to the old one,

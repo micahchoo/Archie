@@ -54,6 +54,19 @@ describe("asset-urls — eager thumb wave (resolveThumbs)", () => {
     await a.resolveThumbs("s2", []);
     for (const u of first) expect(live.has(u)).toBe(false); // all previous URLs freed
   });
+
+  it("late plates of an exhibit that was left are freed, and do not replace those on screen", async () => {
+    const { deps, live } = makeDeps(new Set(["slow/a", "quick/b"]));
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const a = createAssetUrls({ ...deps, readThumb: async (slug, name) => { if (slug === "slow") await held; return deps.readThumb(slug, name); } });
+    const slow = a.resolveThumbs("slow", [asset("o1", "a")]);
+    await a.resolveThumbs("quick", [asset("o2", "b")]);
+    release();
+    await slow;
+    expect(a.thumbFor("o2")).toMatch(/^t:quick/);
+    expect([...live]).toEqual([a.thumbFor("o2")]);
+  });
 });
 
 describe("asset-urls — on-demand master (ensureMaster / canvasSource / sourceReadyFor)", () => {

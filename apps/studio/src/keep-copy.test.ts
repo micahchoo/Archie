@@ -1,11 +1,15 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   AnnotationSession, asClientId, buildLinkIndex, commentTextOf, parseLinkRef, targetSource, validateLink, workingToLibrary,
   type AnnotationRecord, type LinkTarget, type LogicalId,
 } from "@render/core";
-import { copyOfExample } from "./keep-copy.js";
+import { copyOfExample, storeCopy } from "./keep-copy.js";
+import { NotStoredError } from "./library-meta.svelte.js";
+import { resetSaveQueueForTests, saveStatus } from "./save-queue.svelte.js";
 import { BASE, DEFAULT_EXHIBITS, rectSel, seededFor } from "./seed-data.js";
-import type { ExhibitMeta } from "./store.js";
+import { openExhibitAnnotationsDir, type ExhibitMeta } from "./store.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
+import { stubOpfs } from "./stub-opfs.js";
 
 const alice = asClientId("alice");
 const example: ExhibitMeta = {
@@ -90,5 +94,32 @@ describe("copyOfExample", () => {
     expect(targets.filter((t) => t.exhibitSlug === slug)).toEqual([]);
     for (const t of targets.filter((t) => t.exhibitSlug === copy.exhibit.slug)) expect(validateLink(t, copy.index)).toBe(true);
     for (const n of copy.notes) expect(targetSource(n).startsWith(`${BASE}${copy.exhibit.slug}/`)).toBe(true);
+  });
+});
+
+describe("storeCopy", () => {
+  afterEach(() => { resetSaveQueueForTests(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const storedNotes = async (slug: string) => (await AnnotationSession.load((await openExhibitAnnotationsDir(slug))!, alice)).notes().length;
+
+  it("stores the notes before the exhibit, and leaves neither when one of them cannot be stored", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const opfs = stubOpfs();
+    stubLocalStorage();
+    const shown = new AnnotationSession(alice);
+    shown.createNote({ target: CANVAS, body: [text("Kept")] });
+    const copy = copyOfExample(example, shown.notes(), () => false), { slug } = copy.exhibit;
+    const add = vi.fn(async () => { expect(await storedNotes(slug)).toBe(1); });
+
+    expect(await storeCopy(copy, () => alice, add)).toBe(true);
+    expect(await storedNotes(slug)).toBe(1);
+
+    await expect(storeCopy(copy, () => alice, async () => { throw new NotStoredError("no"); })).rejects.toThrow(NotStoredError);
+    expect(await storedNotes(slug)).toBe(0);
+
+    opfs.full(true);
+    add.mockClear();
+    await expect(storeCopy(copy, () => alice, add)).rejects.toThrow(/wasn't created.*no space left/);
+    expect(add).not.toHaveBeenCalled();
+    expect(saveStatus.unstored).toBeNull(); // Try again has nothing to store
   });
 });

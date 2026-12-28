@@ -3,6 +3,7 @@
 // drive through App can show it.
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
+import { serveRosettes } from "./local-rosettes.js";
 import { expectStored } from "./stored-text.js";
 import { CORE_URL } from "./persisted-targets.js";
 import { answerReplace } from "./replace-answer.js";
@@ -73,7 +74,7 @@ async function openExhibit(page: Page, slug: string): Promise<void> {
  *  is the signal. Image reads are not: an autosave leaves the stored images alone. */
 async function writeWhileOpening(page: Page, slug: string, duringOpen: () => Promise<void>): Promise<void> {
   const before = await folderToken(page);
-  await page.evaluate((s) => { (window as any).heldSlug = s; (window as any).folderWriteBegun = false; }, slug);
+  await page.evaluate((s) => { (window as any).holdThumbs(s); (window as any).folderWriteBegun = false; }, slug);
   await goToExhibit(page, slug);
   await page.waitForFunction(() => (window as any).heldReads.length > 0);
   await duringOpen();
@@ -89,10 +90,10 @@ test.beforeEach(async ({ page }) => {
     (window as any).showDirectoryPicker = async () =>
       (await navigator.storage.getDirectory()).getDirectoryHandle((window as any).pickFolder ?? folder, { create: true });
 
-    // While `heldSlug` is set, reads of that exhibit's stored thumbnails wait for `releaseThumbs`.
+    // After `holdThumbs`, reads of that exhibit's stored thumbnails wait for `releaseThumbs`.
     const w = window as any;
-    w.heldReads = [];
-    const released = new Promise<void>((r) => { w.releaseThumbs = r; });
+    let released: Promise<void>;
+    w.holdThumbs = (slug: string) => { w.heldSlug = slug; w.heldReads = []; released = new Promise((r) => { w.releaseThumbs = r; }); };
     const getFile = FileSystemFileHandle.prototype.getFile;
     FileSystemFileHandle.prototype.getFile = async function () {
       if (w.heldSlug && !this.name.startsWith(".")) { // the directory's own stamp file is read once per image
@@ -101,6 +102,7 @@ test.beforeEach(async ({ page }) => {
           w.heldReads.push(path);
           await released;
         }
+        if (path.includes(`/${w.heldSlug}/annotations/`)) w.notesRead = true;
       }
       return getFile.call(this);
     };
@@ -115,6 +117,114 @@ test.beforeEach(async ({ page }) => {
 });
 
 const EACH_ITS_OWN = [{ page: [NOTE_A], data: [NOTE_A] }, { page: [NOTE_B], data: [NOTE_B] }];
+
+/** Begin to open `slug`, whose pictures cannot be read yet, by `start`. The returned function lets the reads end,
+ *  and waits until the opening has read the notes too, which is the last thing that it reads. */
+async function openSlowly(page: Page, slug: string, start: () => Promise<unknown>): Promise<() => Promise<void>> {
+  await page.evaluate((s) => (window as any).holdThumbs(s), slug);
+  await start();
+  await page.waitForFunction(() => (window as any).heldReads.length > 0);
+  return () => page.evaluate(async () => {
+    const w = window as any, frame = () => new Promise(requestAnimationFrame);
+    w.notesRead = false;
+    w.releaseThumbs();
+    while (!w.notesRead) await frame();
+    for (let i = 0; i < 10; i++) await frame(); // the page draws what follows from it
+  });
+}
+const plates = (page: Page) => page.locator("[data-plate-id]");
+const newExhibit = (page: Page) => page.getByRole("button", { name: /New exhibit/ }).first();
+
+test("an exhibit that opens slowly does not replace the library that the author went to", async ({ page }) => {
+  test.setTimeout(120_000);
+  const a = await exhibitWithNote(page, NOTE_A);
+  const b = await exhibitWithNote(page, NOTE_B);
+  const libraryStays = async () => {
+    await expect(newExhibit(page)).toBeVisible();
+    await expect(plates(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/$/);
+  };
+  await openExhibit(page, a);
+  const endFromExhibit = await openSlowly(page, b, () => goToExhibit(page, b));
+  await goToExhibit(page, "");
+  await expect(newExhibit(page)).toBeVisible();
+  await endFromExhibit();
+  await libraryStays();
+
+  const endFromLibrary = await openSlowly(page, b, () => goToExhibit(page, b));
+  await page.goBack(); // the library is still on screen, so only the address says that the author went back
+  await endFromLibrary();
+  await libraryStays();
+});
+
+test("Back while an exhibit opens slowly shows the one before it, with its own pictures and notes", async ({ page }) => {
+  test.setTimeout(120_000);
+  const a = await exhibitWithNote(page, NOTE_A);
+  const b = await exhibitWithNote(page, NOTE_B);
+  await openExhibit(page, a);
+  await goToExhibit(page, "");
+  const endOfCard = await openSlowly(page, b, () => page.locator(`[data-exhibit="${b}"]`).first().click());
+  await page.goBack();
+  await expect(plates(page).first()).toBeVisible();
+  await endOfCard();
+  await expect(page).toHaveURL(new RegExp(`#/${a}$`));
+  await expect(plates(page).filter({ hasNot: page.locator('img[src^="blob:"]') })).toHaveCount(0);
+  await goToExhibit(page, `${a}/notes`);
+  await expect(page.getByText(NOTE_A)).toBeVisible();
+  await expect(page.getByText(NOTE_B)).toHaveCount(0);
+
+  await openExhibit(page, a);
+  await goToExhibit(page, "");
+  await page.getByRole("button", { name: "All images" }).click();
+  const endOfImage = await openSlowly(page, b, () => page.locator(`button.tile[data-exhibit="${b}"]`).first().click());
+  await page.goBack();
+  await expect(plates(page).first()).toBeVisible();
+  await endOfImage();
+  await expect(page).toHaveURL(new RegExp(`#/${a}$`)); // and not at an item
+  await expect(plates(page).first()).toBeVisible();
+});
+
+test("Back while Keep a copy opens the copy: the copy has its notes, and the exhibit on screen gets none", async ({ page }) => {
+  test.setTimeout(120_000);
+  await serveRosettes(page);
+  const a = await exhibitWithNote(page, NOTE_A);
+  await openExhibit(page, a);
+  await goToExhibit(page, "voynich-rosettes/notes");
+  const rows = page.locator("[data-note-id]");
+  await expect(rows.first()).toBeVisible();
+  const ofExample = await rows.count();
+  await goToExhibit(page, a);
+  await expect(plates(page).first()).toBeVisible();
+  await goToExhibit(page, "voynich-rosettes");
+
+  const copy = "voynich-rosettes-copy";
+  // The directory of the copy cannot be opened once the library lists it: it is stored by then, and opens.
+  await page.evaluate((slug) => {
+    const w = window as any, listed = FileSystemFileHandle.prototype.createWritable, open = FileSystemDirectoryHandle.prototype.getDirectoryHandle;
+    let stored = false;
+    const release = new Promise<void>((r) => { w.releaseCopy = r; });
+    FileSystemFileHandle.prototype.createWritable = function (options) { stored ||= this.name.startsWith("library.json"); return listed.call(this, options); };
+    FileSystemDirectoryHandle.prototype.getDirectoryHandle = async function (name, options) {
+      if (stored && name === slug) { w.copyOpens = true; await release; }
+      return open.call(this, name, options);
+    };
+  }, copy);
+  await page.getByRole("button", { name: "Keep a copy", exact: true }).click();
+  await page.waitForFunction(() => (window as any).copyOpens);
+  await page.goBack();
+  await expect(plates(page).first()).toBeVisible();
+  await page.evaluate(() => (window as any).releaseCopy());
+  await expect.poll(() => page.evaluate(() => document.body.inert)).toBe(false);
+  await expect(plates(page)).not.toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/${a}$`));
+
+  await page.reload(); // what is stored
+  await goToExhibit(page, `${a}/notes`);
+  await expect(page.getByText(NOTE_A)).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  await goToExhibit(page, `${copy}/notes`);
+  await expect(rows).toHaveCount(ofExample);
+});
 
 // A switch by itself is not an edit, so it writes only to a folder that is behind: here, after a failed write.
 test("the folder write that a switch starts gives each exhibit its own notes", async ({ page }) => {
