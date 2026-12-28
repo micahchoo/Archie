@@ -110,16 +110,17 @@
      and the search stays, with the main button. Keyboard focus in them, or a selection, brings them back. */
   @media (max-width: 49rem) {
     .views, .tools { flex: 1 0 100%; min-width: 0; margin: 0; }
-    .tools { gap: 6px; }
-    .tools :global(button) { flex: none; padding: 0 var(--space-2); }
+    .tools { gap: var(--space-1); }
+    .views + .tools { margin-top: var(--space-1); }
+    .tools :global(button) { flex: none; padding: 0 6px; }
     .tools :global(.sort-field) { position: relative; flex: 0 1 auto; min-width: 0; }
     /* Three menus and a button in one row: a smaller arrow than the browser's leaves the room to the words. */
-    .tools :global(select) { appearance: none; field-sizing: content; width: 100%; min-width: 0; max-width: none; text-overflow: ellipsis; padding-inline: 6px 1.2rem; font-size: var(--text-ui-xs); }
-    .tools :global(.sort-field)::after { content: ""; position: absolute; right: 0.3rem; width: 0.85rem; height: 0.85rem; pointer-events: none; color: var(--ink-canvas-secondary); background: currentColor; mask: var(--icon-chevron-down) center / contain no-repeat; }
+    .tools :global(select) { appearance: none; field-sizing: content; width: 100%; min-width: 0; max-width: none; text-overflow: ellipsis; padding-inline: 5px 1.05rem; font-size: var(--text-ui-xs); }
+    .tools :global(.sort-field)::after { content: ""; position: absolute; right: 0.2rem; width: 0.8rem; height: 0.8rem; pointer-events: none; color: var(--ink-canvas-secondary); background: currentColor; mask: var(--icon-chevron-down) center / contain no-repeat; }
     .has-search { padding-bottom: var(--space-1); }
     .has-search.has-views { top: calc(-1 * var(--row) - var(--space-1)); }
     .has-search.has-tools { top: calc(-1 * var(--tool) - var(--space-1)); }
-    .has-search.has-views.has-tools { top: calc(-1 * var(--row) - var(--tool) - var(--space-1)); }
+    .has-search.has-views.has-tools { top: calc(-1 * var(--row) - var(--tool) - 2 * var(--space-1)); }
     .has-search:is(.selecting, :has(:is(.views, .tools) :global(:focus-visible))) { top: 0; }
   }
 </style>
