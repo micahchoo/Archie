@@ -267,7 +267,7 @@ test("a Reading stays on in the next item, and does not come along into another 
   await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich/o/ex-voynich.o1" style="height:800px"></archie-viewer>`);
   await reading(page, "Cipher reading").click();
   await expect(reading(page, "Cipher reading")).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape"); // a Reading introduces itself first
+  await page.getByRole("button", { name: /^Enter reading/ }).click(); // a Reading introduces itself first
   await page.getByRole("button", { name: "Next item" }).click();
   await expect(page.getByText("Item 2 of 12")).toBeVisible();
   await expect(reading(page, "Cipher reading")).toHaveAttribute("aria-checked", "true");
@@ -277,9 +277,10 @@ test("a Reading stays on in the next item, and does not come along into another 
 });
 
 test("a note about the whole recording can be read, and does not move the recording", async ({ page }) => {
-  await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich/o/ex-voynich.o12" style="height:800px"></archie-viewer>`);
+  await openContracts(page);
+  await goToNote(page, "wholeId");
   await expect(page.getByText("About the whole recording", { exact: true })).toBeVisible();
-  await expect(page.getByText("This note is about the whole recording").first()).toBeVisible();
+  await expect(card(page, "Whole recording context")).toBeVisible();
   expect(await page.locator("audio").evaluate((a: HTMLAudioElement) => [a.currentTime, a.paused])).toEqual([0, true]);
 });
 
@@ -390,6 +391,12 @@ for (const width of [360, 390]) {
     await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich-reading"></archie-viewer>`, { head: "<style>body{margin:0}</style>" });
     const bar = page.locator(".chrome-dock");
     await expect(bar.getByRole("button")).toHaveCount(3);
+    // DejaVu Sans is about the widest that a system has.
+    await page.locator("archie-viewer").evaluate((el) => {
+      const wide = new CSSStyleSheet();
+      wide.replaceSync('button { font-family: "DejaVu Sans", Verdana, sans-serif !important; }');
+      el.shadowRoot!.adoptedStyleSheets.push(wide);
+    });
     const boxes = await bar.getByRole("button").evaluateAll((all) => all.map((n) => { const { left, right, height } = n.getBoundingClientRect(); return { left, right, height, cut: n.scrollWidth > n.clientWidth }; }));
     for (const [i, box] of boxes.entries()) {
       expect(box.cut).toBe(false);

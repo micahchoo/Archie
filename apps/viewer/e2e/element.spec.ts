@@ -375,10 +375,8 @@ test.describe("where a page or a browser is strict", () => {
     await set(page, "target", "#/voynich");
     await expect(viewer(page).locator("button.object")).toHaveCount(12);
     expect(await viewer(page).locator("button.object").first().evaluate((n) => getComputedStyle(n).cursor)).toBe("pointer");
-    await viewer(page).locator("button.object").last().click();
-    await expect(viewer(page).locator(".player")).toBeVisible();
     await page.waitForTimeout(500);
-    expect(log.errors).toEqual([]);
+    expect(log.errors).toEqual([]); // a recording has one of its own: the next test
   });
 
   test("the drawing of a recording's sound has its styles there too", async ({ page }) => {
