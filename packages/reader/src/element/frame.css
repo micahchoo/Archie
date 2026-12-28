@@ -27,12 +27,12 @@
 .wrap .fill .overview { background: transparent; } /* so the page's ground is behind the items too */
 
 /* From @render/core/atmosphere.css, which is for a page. */
-::selection { background: var(--accent-muted); color: var(--ink); }
+::selection { background: var(--accent-muted); color: var(--ink-canvas-primary); }
 input, textarea, select {
   background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
-  border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); font-family: var(--font-body);
+  border: 1px solid var(--border-control); border-radius: var(--radius); font-family: var(--font-body);
 }
-input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-muted); }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
 input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); }
 
 /* On paper nothing scrolls, and a browser cannot break a box that does: it leaves the sheet empty or cuts the box off.

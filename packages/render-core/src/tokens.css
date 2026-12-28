@@ -1,8 +1,5 @@
-/* Archie design tokens — "Verdant Clearing" reskin (Sweat Sessions After, design/design.md v0.4).
-   Sun-dappled clearing: parchment ground, forest-shade gradient, soft-focus blur depth (NO hard
-   shadow — kept from Soft Static), moss ink, emerald signal + golden-amber second voice. Three
-   voices: FOP VHS (leads display) / Vinque Antique (ornate second display) / LARAZ (body and quiet
-   chrome). Semantic token NAMES preserved so component refs resolve.
+/* Archie design tokens: Archie's green on quiet paper. One plain face for controls and names, one reading face for notes
+   and narrative, FOP VHS for large titles only. No gradient, no glow. A picture has no box around it.
 
    THIS IS THE SHARED TOKEN LAYER (Archie-52a9 / Archie-c314 / Archie-ecf4). It lives in render-core —
    layer zero, below every consumer — because it has THREE consumers and only two of them are apps:
@@ -35,91 +32,81 @@
    token is how this recurs. */
 
 :root {
- /* ── Palette (Verdant Clearing — names kept for resolution; values now green) ── */
- --blush: #E9EEDF;
- --mist-blue: #6B7D6A;
- --clay-line: #2D5F3A;
- --moss-shadow: #1A3C23;
- --paper: #F7F4EC;
- --ink: #1A3C23;
+ color-scheme: light;
 
- /* ── Canvas (primary work surface — warm parchment floating on the gradient ground) ── */
- --surface-canvas: #F7F4EC;
- --surface-canvas-raised: #FDFCF5;
- /* lighter cream card — never pure white */
- --surface-canvas-overlay: #ECF0E3;
- /* pale sage-tinted overlay */
- --ink-canvas-primary: #1A3C23;
- /* deep forest moss, never pure black */
- --ink-canvas-secondary: rgba(26, 60, 35, 0.78);
- --ink-canvas-muted: rgba(26, 60, 35, 0.72);
- --border-canvas: rgba(26, 60, 35, 0.10);
- --border-canvas-emphasis: rgba(26, 60, 35, 0.18);
+ /* A name says what a colour is for, never which colour it is, and each one is solid: a dark theme gives the same names
+    other values. (A dark ink with 78 % of its strength is right on paper only.) */
 
- /* ── Paper (reading / annotation side — same warm parchment system) ── */
- --surface-paper: #F7F4EC;
- --surface-paper-card: #FDFCF5;
- --surface-paper-hover: #ECF0E3;
- --ink-paper-primary: #1A3C23;
- --ink-paper-secondary: rgba(26, 60, 35, 0.78);
- --ink-paper-muted: rgba(26, 60, 35, 0.72);
- --border-paper: rgba(26, 60, 35, 0.10);
- --border-paper-emphasis: rgba(26, 60, 35, 0.18);
+ /* ── Ground: the page, what lies on it, and what is filled in ── */
+ --surface-canvas: #FBFAF6;
+ --surface-canvas-raised: #FFFFFF;
+ --surface-canvas-overlay: #EFF1E9;
+ --surface-paper: var(--surface-canvas);
+ --surface-paper-card: var(--surface-canvas-raised);
+ --surface-paper-hover: var(--surface-canvas-overlay);
+ --surface-gallery: var(--surface-canvas);
 
- /* ── Gallery wall (= the gradient ground; flat sage-cream fallback) ── */
- --surface-gallery: #E9EEDF;
+ /* ── Ink ── */
+ --ink-canvas-primary: #17261B;
+ --ink-canvas-secondary: #4B574E;
+ --ink-canvas-muted: #59655C;
+ --ink-paper-primary: var(--ink-canvas-primary);
+ --ink-paper-secondary: var(--ink-canvas-secondary);
+ --ink-paper-muted: var(--ink-canvas-muted);
 
- /* ── Accent — emerald. RATIONED: primary action / active state only. ── */
+ /* ── Lines. A field has a line that can be seen (3:1), because the line is what says that it is a field. ── */
+ --border-canvas: #E2E4DB;
+ --border-canvas-emphasis: #CDD1C6;
+ --border-control: #7B847A;
+ --border-paper: var(--border-canvas);
+ --border-paper-emphasis: var(--border-canvas-emphasis);
+
+ /* ── Accent: the main act, and what is chosen ── */
  --accent: #2D754C;
- --accent-hover: #286943;
- --accent-muted: rgba(58, 140, 93, 0.14);
- --ink-on-accent: #F7F4EC;
- /* parchment text on emerald */
-
- /* ── Accent (secondary) — golden amber (links, connectors). Deep enough to read on parchment. ── */
- --accent-2: #836425;
- --accent-2-hover: #72571F;
- --accent-2-muted: rgba(154, 123, 57, 0.14);
- --accent-2-paper: #836425;
- --accent-2-paper-hover: #72571F;
-
- /* ── Accent (tertiary) — hunter (deep green line-art, subtle highlights) ── */
+ --accent-hover: #235E3C;
+ --accent-muted: #DFEBE1;
+ --ink-on-accent: #FFFFFF;
+ /* Links and the keyboard's ring. */
+ --accent-2: #7A5A1E;
+ --accent-2-hover: #604616;
+ --accent-2-muted: #F1E9D8;
+ --accent-2-paper: var(--accent-2);
+ --accent-2-paper-hover: var(--accent-2-hover);
+ /* Quiet signs. */
  --accent-3: #2D5F3A;
- --accent-3-muted: rgba(45, 95, 58, 0.12);
+ --accent-3-muted: #E3EBE2;
 
- /* ── Semantic — kept distinct from the emerald accent / amber link ── */
- --semantic-success: #467331;
- /* leaf green — yellower than the emerald accent */
- --semantic-warning: #895B1D;
- /* ochre */
- --semantic-error: #BC4A36;
- /* warm rust — errors stay red */
+ --semantic-success: #3B6B28;
+ --semantic-warning: #81541A;
+ --semantic-error: #AE3F2C;
 
- /* ── Typography (Verdant — FOP VHS leads display, Vinque second fiddle, LARAZ body/chrome) ── */
- --font-display: "FOP VHS", "Arial Black", sans-serif;
- /* PRIMARY display — all headings & titles (FOP VHS leads) */
- --font-display-2: "Vinque Antique", Georgia, serif;
- /* ornate SECOND-FIDDLE display — italic quotes, numerals, seals */
- --font-body: "LARAZ", system-ui, sans-serif;
- /* clean modern body + interactive text */
- --font-ui: "LARAZ", system-ui, sans-serif;
- /* quiet chrome: eyebrows/captions/labels (wide-tracked) */
- --font-mono: "LARAZ", ui-monospace, monospace;
+ /* The older names of the palette. A component that still has one says a colour and not a use. */
+ --blush: var(--surface-canvas-overlay);
+ --mist-blue: var(--border-control);
+ --clay-line: var(--accent-3);
+ --moss-shadow: var(--ink-canvas-primary);
+ --paper: var(--surface-canvas);
+ --ink: var(--ink-canvas-primary);
 
- /* ── Type scale (UI) ── */
- --text-ui-sm: 0.8125rem;
- --text-ui-xs: 0.7rem;
- --text-ui-md: 0.75rem;
+ /* ── Type. "Archie UI" and "Archie Text" are names of a role: fonts.css says which face has it. "Archie Icons" holds
+    line icons on the characters that the app uses as signs; it goes when components have their own icons. ── */
+ --font-ui: "Archie Icons", "Archie UI", system-ui, sans-serif;
+ --font-read: "Archie Icons", "Archie Text", Georgia, serif;
+ --font-title: "FOP VHS", "Archie UI", system-ui, sans-serif;
+ --font-body: var(--font-ui);
+ --font-display: var(--font-ui);
+ --font-display-2: var(--font-read);
+ --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
- /* ── Type scale (prose) — descriptive copy and note bodies ──
-     Shared by both apps; the viewer still hardcodes these two sizes. Its 0.95rem on glyphs and icons
-     (.mark, .grid-mark) is not prose, so do not convert those to --text-note. */
- --text-lede: 1.0625rem;
- /* intro/lede + summary copy — one step above body, NOT display-size */
- --text-note: 0.95rem;
- /* note/annotation body text — same size reading and editing */
+ /* ── Five sizes: 13 for a detail, 14 for controls, 16 for reading, 18 for a lead and small headings, 32 for a title. ── */
+ --text-ui-xs: 0.8125rem;
+ --text-ui-md: 0.8125rem;
+ --text-ui-sm: 0.875rem;
+ --text-note: 1rem;
+ --text-lede: 1.125rem;
+ --text-title: 2rem;
 
- /* ── Spacing (8px base — loose, space-led) ── */
+ /* ── Spacing ── */
  --space-1: 4px;
  --space-2: 8px;
  --space-3: 12px;
@@ -132,59 +119,31 @@
 
  /* ADR-0019: chrome docks OUT of the canvas as flow siblings, so no surface needs another surface's
      height. Do not add a token that lets one surface clear another; if a surface seems to need one, it
-     is in the wrong place. (--scrim-dim below is unrelated: a modal backdrop takes over the surface
-     on purpose.) */
- /* Modal backdrop dim (reading sheet, lightbox): the Verdant moss dusk, matching --shadow-lift-* — was a
-     pre-Verdant mauve rgba(59,49,56,…) that cast a cool-purple wash behind the warm-paper focus surfaces.
-     Both surfaces use it — viewer: CitePanel/NoteLightbox/SearchOverlay; studio:
-     TutorialModal.svelte, which carried the literal as a var() fallback for as long as studio had its
-     own copy of this file and this token was not in it. */
- --scrim-dim: rgba(26, 60, 35, 0.82);
+     is in the wrong place. */
+ --scrim-dim: rgba(23, 38, 27, 0.72);
 
- /* ── Radius — soft & generous (kept from Soft Static) ── */
- --radius-sm: 10px;
- --radius-md: 16px;
- --radius-lg: 20px;
+ /* ── One radius, one height for controls ── */
+ --radius: 6px;
+ --radius-sm: var(--radius);
+ --radius-md: var(--radius);
+ --radius-lg: var(--radius);
+ --control: 2.25rem;
 
- /* ── Shadows ──
-     Two families live here and only ONE of them is elevation. Archie-5c1d's Option C decision, taken
-     from `.interface-design/system.md` § Depth: "1–2px subtle shadows only where a surface floats
-     above the canvas (popup, drawer); No heavy card shadows, no material-style elevation ramps."
+ /* ── A shadow is for what floats over other things: a menu, a drawer, a dialog. ── */
+ --shadow-lift-low: 0 1px 2px rgba(23, 38, 27, 0.14);
+ --shadow-lift-mid: 0 4px 16px -2px rgba(23, 38, 27, 0.18);
+ /* Nothing glows. The names stay until no component has them. */
+ --shadow-signal-glow: none;
+ --shadow-text-haze: none;
+ --shadow-inset-fog: none;
+ --ground-gradient: none;
+ --signal-sheen: var(--accent);
 
-     RECALIBRATED 2026-07-27 (Archie-1244). The lift pair was `0 24px 48px -24px` / `0 40px 80px
-     -32px`, inherited from Soft Static and described here as "wide, low-opacity, moss" — which is
-     the material-style elevation ramp the spec forbids, at ~160 use sites. The alpha drops WITH the
-     blur on purpose: 0.30 spread over 48px is a faint wash, and the same 0.30 over 2px is a hard
-     line. Recalibrating the token is what makes every one of those sites spec-compliant at once;
-     restricting WHICH selectors may wear a lift at all is the separate half of 1244.
-
-     The other three are not elevation and are deliberately NOT recalibrated — moving them would be
-     finishing a job that was never started:
-       · signal-glow — a rationed attention bloom on the one primary action per surface. The Verdant
-         thesis asks for bloom; this is it. Not a plane cue.
-       · text-haze   — a display-type rendering flourish on headings.
-       · inset-fog   — a DEPRESSION cue (moss translucency), the opposite of lift. */
- --shadow-lift-low: 0 1px 2px rgba(26, 60, 35, 0.14);
- --shadow-lift-mid: 0 2px 6px -1px rgba(26, 60, 35, 0.20);
- --shadow-signal-glow: 0 18px 60px -12px rgba(58, 140, 93, 0.50);
- --shadow-text-haze: 0 2px 24px rgba(26, 60, 35, 0.18);
- --shadow-inset-fog: inset 0 0 120px 40px rgba(168, 230, 207, 0.30);
-
- /* ── Annotation marker styling (stroke-over-stroke — legible on any region) ── */
- --annotation-halo-stroke: rgba(251, 246, 243, 0.75);
- /* warm paper halo — the soft "light" */
- --annotation-inner-stroke: var(--clay-line);
- /* resting mark */
+ /* ── Marks on a picture ── */
+ --annotation-halo-stroke: rgba(255, 255, 255, 0.75);
+ --annotation-inner-stroke: var(--accent-3);
  --annotation-selected-stroke: var(--accent);
- /* selected mark */
- --annotation-selected-fill: rgba(58, 140, 93, 0.12);
- /* selected fill (accent at 12%) */
-
- /* ── Gradients ── */
- --ground-gradient: linear-gradient(180deg, #E9EEDF 0%, #CDD8C2 34%, #C8D5C0 50%, #88A98F 78%, #2D5F3A 100%);
- --focal-bloom: radial-gradient(ellipse 38% 60% at 50% 38%, #3A8C5D 0%, rgba(58, 140, 93, 0.45) 30%, rgba(132, 184, 148, 0.18) 55%, transparent 75%);
- --signal-sheen: linear-gradient(155deg, #46A06E 0%, #3A8C5D 55%, #2D5F3A 100%);
- --vignette: radial-gradient(ellipse 90% 90% at 50% 46%, transparent 55%, rgba(26, 60, 35, 0.22) 100%);
+ --annotation-selected-fill: rgba(45, 117, 76, 0.12);
 }
 
 * {
@@ -197,15 +156,27 @@ body {
  color: var(--ink-canvas-primary);
 }
 
-/* Eyebrow — Verdant: a quiet tracked uppercase chrome line. No box, no fill; low opacity so it
-   feels found, not announced. Shared across both apps. */
+/* The line above a title. */
 .eyebrow {
  font-family: var(--font-ui);
- font-size: var(--text-ui-md);
+ font-size: var(--text-ui-xs);
  font-weight: 400;
- letter-spacing: 0.26em;
- text-transform: uppercase;
- /* 0.70 (was 0.55): at 12px uppercase + heavy tracking the eyebrow is the most-repeated label on both
-     surfaces; 0.55 alpha forest on cream sat ~3:1. One edit lifts every eyebrow to a readable quiet. */
- color: rgba(26, 60, 35, 0.70);
+ color: var(--ink-canvas-muted);
 }
+
+/* ── Roles that a component does not say itself yet. They set a token on the element, and its own rule uses it. ── */
+/* FOP VHS for the title of a library or an exhibit, 28 px or more. A smaller one is a name, in the plain face. */
+h1 { --font-display: var(--font-title); }
+.row h1 { --font-display: var(--font-ui); }
+@media (max-width: 600px) { .titles h1 { --font-display: var(--font-ui); } }
+/* What an author wrote to be read. */
+.prose, .prose-body, .note-body, .passage, .blurb, .summary, .lede, .note-row, .note-opt, .wadm > textarea, li .text { --font-body: var(--font-read); }
+/* A link card in a text is a control, not a part of the text. */
+.cite-card { --font-body: var(--font-ui); }
+
+/* TRIAL ONLY. Components still space and capitalise their labels, each in its own rule. This stands in for the removal
+   of those rules, and goes with them. */
+*, *::before, *::after { letter-spacing: 0 !important; text-transform: none !important; }
+/* The same for the card around a picture in the visitor's gallery. */
+.gallery :is(.card, .tile) { --surface-canvas-raised: transparent; }
+.gallery :is(.card, .tile) :is(.caption, .t-caption) { --space-3: 0px; --space-4: 0px; --space-5: 0px; padding-top: 8px !important; }

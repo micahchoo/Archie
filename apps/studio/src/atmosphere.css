@@ -29,10 +29,10 @@ button { border: 0; }
 /* ── Soft Static utility primitives (the component pass composes these) ── */
 /* A quiet (non-signal) button: warm, soft, low-key — the default for secondary actions. */
 .soft-btn {
-  font-family: var(--font-ui); font-weight: 500; letter-spacing: 0.06em;
+  min-height: var(--control); padding: 0 var(--space-4); cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500;
   color: var(--ink-canvas-primary); background: var(--surface-canvas-raised);
-  border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm);
-  padding: 10px 20px; cursor: pointer; transition: background 160ms ease;
+  border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius); transition: background 160ms ease;
 }
 /* Hover is a TONE shift, not a lift (Archie-1244 / 5c1d Option C: a button is not a floating
    surface). The background change is the whole affordance and was always doing the work — the
@@ -45,8 +45,7 @@ button { border: 0; }
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(59, 49, 56, 0.42);
-  backdrop-filter: blur(2px);
+  background: color-mix(in srgb, var(--scrim-dim) 60%, transparent);
 }
 .canvas-dialog {
   --dialog-pad: var(--space-6);
@@ -82,9 +81,9 @@ button { border: 0; }
 .canvas-dialog > :is(.head, header) > h2 {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: var(--font-display);
-  font-size: 1.4rem;
-  font-weight: 400;
+  font-family: var(--font-ui);
+  font-size: 1.25rem;
+  font-weight: 600;
 }
 
 /* A dialog taller than the window scrolls between its title and its action row. Both reach over the sheet's
@@ -185,8 +184,8 @@ button { border: 0; }
   font-family: var(--font-ui);
   font-size: var(--text-ui-sm);
   font-weight: 600;
-  letter-spacing: 0.02em;
-  padding: var(--space-2) var(--space-5);
+  min-height: var(--control);
+  padding: 0 var(--space-4);
   cursor: pointer;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -236,8 +235,6 @@ button { border: 0; }
 .sort-field span {
   font-family: var(--font-ui);
   font-size: var(--text-ui-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
   color: var(--ink-canvas-muted);
 }
 .sort-field select {
@@ -294,6 +291,12 @@ button { border: 0; }
 }
 .details-pencil:hover { color: var(--accent); border-color: var(--accent); }
 .details-pencil:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* A finger needs 44 px (WCAG 2.5.5). A link inside a sentence, and what lies on a picture, keep their size. */
+@media (pointer: coarse) {
+  :is(button, [role="button"], [role="tab"], select, summary):not(.text-link, .marker-pin, .marker-dot, .clear) { min-height: 44px; }
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) { min-height: 44px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .soft-btn { transition: none; }
