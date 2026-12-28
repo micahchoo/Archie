@@ -24,6 +24,7 @@ import {
   type WorkingObjectMeta as ObjectMeta,
   type WorkingExhibitMeta as ExhibitMeta,
   type WorkingLibraryMeta as LibraryMeta,
+  readReadings,
 } from "@render/core";
 export type { ObjectProvenance, ObjectMeta, ExhibitMeta, LibraryMeta };
 import { PROJECT } from "./opfs-project.js";
@@ -172,7 +173,10 @@ export async function loadLibraryMeta(): Promise<LibraryMeta | null> {
   }
   if (text === null) return null; // absent — first run
   try {
-    return JSON.parse(text) as LibraryMeta;
+    const meta = JSON.parse(text) as LibraryMeta;
+    // A library that was imported before colours were checked at import can still have one that is no colour.
+    for (const exhibit of meta?.exhibits ?? []) if (exhibit.readings) exhibit.readings = readReadings(exhibit.readings);
+    return meta;
   } catch {
     // Present but corrupt: do NOT silently treat as empty-and-clobber — the next save snapshots it
     // aside (snapshotIfUnparseable) so authored structure is never destroyed without a trace.

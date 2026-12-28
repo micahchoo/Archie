@@ -55,6 +55,12 @@ const EMPTY: LibraryMeta = { exhibits: [] };
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("library.json", () => {
+  it("leaves out what is stored as a reading's colour and is none", async () => {
+    const readings = [{ id: "a", name: "A", colour: "red;background:url(https://tracker.test/x.png)" }, { id: "b", name: "B", colour: "#3a6b4c" }];
+    mountProject(dir({ files: { "library.json": { text: JSON.stringify({ title: "L", exhibits: [{ slug: "x", title: "X", objects: [], readings }] }) } } }));
+    expect((await loadLibraryMeta())!.exhibits[0]!.readings).toEqual([{ id: "a", name: "A" }, readings[1]]);
+  });
+
   it("absent means first run", async () => {
     mountProject(dir());
     await expect(loadLibraryMeta()).resolves.toBeNull();
