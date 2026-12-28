@@ -12,7 +12,7 @@
   // in-memory session state — and eagerly rendered every plate under one transform, deterring use above
   // ~100 objects. The grid keeps every durable thing the canvas set (reading order via drag-reorder, shared
   // with list) and adds real virtualization (content-visibility per plate) + a scrollbar instead of pan.
-  // Narrative SECTION authoring lives in the editor sidebar (NarrativeEditor), not here — this overview is
+  // Narrative SECTION authoring lives on the narrative page, not here — this overview is
   // the zoomed-OUT viewing/arranging scale only.
   import type { Snippet } from "svelte";
   import { tick } from "svelte";
@@ -23,6 +23,7 @@
   import { viewPrefs, overviewDensityMetrics, type OverviewDensity } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
   import { sectionUse } from "./section-use.js";
+  import ExhibitHeader from "./ExhibitHeader.svelte";
   import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage, type OverviewSortMode } from "./reorder-state.js";
   import { isIdentifierTitle, midEllipsis, splitForMidTruncation } from "./mid-ellipsis.js";
   import type { IngestActivity } from "./ingest-activity.js";
@@ -54,6 +55,7 @@
   const markFailed = (id: string) => { failed.add(id); failed = new Set(failed); };
 
   let {
+    slug,
     title,
     layout,
     objects,
@@ -62,7 +64,6 @@
     lastAnnotatedOf,
     thumbFor,
     onopenobject,
-    onopenbeat,
     oneditobject,
     onaddobject,
     onimportmetadata,
@@ -87,6 +88,7 @@
     onbulkdelete,
     bulkWarning,
     undoNote,
+    banner,
     onbulkrights,
     onvisible,
     safety,
@@ -100,11 +102,11 @@
     ingest = null,
     onimportdismiss,
   }: {
+    slug: string;
     title: string;
     layout: LayoutType;
     objects: OverviewObject[];
-    /** The exhibit's narrative spine (ADR-0016). 0 → show the invitation strip; ≥1 → surface the ordered
-     *  spine + the drag-legend disambiguation. Authored in the object editor (§56), surfaced read-only here. */
+    /** The exhibit's narrative (ADR-0016), written on its own page. Here: its count, and which section shows an item. */
     sections?: ReadonlyArray<Section>;
     noteCountOf: (objId: string) => number;
     /** Most-recent note timestamp per object (ISO string; "" = none) — the recently-annotated sort key (Phase 2). */
@@ -112,10 +114,6 @@
     /** Resolve an object's thumbnail URL ("" if none — AV/extensionless → placeholder plate). */
     thumbFor: (obj: OverviewObject) => string;
     onopenobject: (objId: string) => void;
-    /** Beat deep link (Archie-696d): activate a spine row → editor at that beat's object, Narrative panel
-     *  scrolled to the section with a transient highlight (App: navigate + focusSectionId). Distinct from
-     *  onopenobject (a plain plate click) because it also carries WHICH section to focus. */
-    onopenbeat: (sectionId: string) => void;
     /** Per-plate/per-row pencil CRUD (Archie-79be): open the App-owned object details drawer (title /
      *  description / credit / remove) WITHOUT descending into the object editor. */
     oneditobject: (objId: string) => void;
@@ -128,8 +126,7 @@
     onback: () => void;
     /** New reading order, by object id — the overview's reason to exist (Grid/Narrative sequence). */
     onreorder: (orderedIds: string[]) => void;
-    /** Start the narrative: drop into an object editor to author beat 1 (beats are framed on the object
-     *  canvas, NOT the overview — §56). Shown only when there are 0 sections. */
+    /** Start the narrative on its own page. Shown only when there are 0 sections. */
     onstartnarrative?: () => void;
     /** This exhibit's credit/license (rights grill Q6) — edited in the header → drawer. */
     rights: RightsFields;
@@ -168,6 +165,8 @@
     bulkWarning: string | null;
     /** What was just removed or changed, with its Undo. */
     undoNote?: Snippet | undefined;
+    /** The example's "Keep a copy". In the details too: they are where an author finds that nothing is kept. */
+    banner?: Snippet | undefined;
     /** Give every selected item the same license or credit. */
     onbulkrights: (patch: RightsFieldsPatch) => void;
     /** Report the current VISIBLE (filtered/sorted) object order UP to App, so shift-range and ⌘A operate on
@@ -212,9 +211,7 @@
   let rightsOpen = $state(false);
   const hasRights = $derived(!!(rights.rights || rights.requiredStatement || rights.metadata?.length));
 
-  // The narrative spine surfaced at the overview scale (staging spec §5). 0 → an invitation strip; ≥1 → the
-  // ordered spine list + the drag-legend disambiguation. Beats are NOT authored here (§56) — the spine is
-  // read-only at this scale; "Start the narrative" / a spine row drops into the object editor.
+  // Without a narrative this page invites to one. With one, visitors come to these items after it.
   const hasNarrative = $derived(sections.length > 0);
   const use = $derived(sectionUse(sections));
   const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? "Media item removed";
@@ -281,7 +278,7 @@
     if (reorderMessage) return reorderMessage;
     if (showHint && !selectMode) return "Click a media item to open it and add notes."; // in select-mode a click selects
     if (objects.length < 2) return "";
-    if (hasNarrative) return "Visitors follow your section order — dragging here sets the fallback grid order.";
+    if (hasNarrative) return `Visitors see your narrative first, then all items in this order. Drag ${mode === "grid" ? "an item" : "a row by its ⠿ handle"} to change it.`;
     return mode === "grid" ? "Drag a media item to set the reading order." : "Drag a row by its ⠿ handle to set the reading order.";
   });
 
@@ -641,34 +638,24 @@
        DOM always (text-toggled, never {#if}-mounted) so AT reliably announces each change (some AT only
        announce a CHANGE to existing content, not a region that appears already-populated). Visually hidden. -->
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
-  <!-- Exhibit-scale header: where you are + the exhibit's reading-intent. -->
-  <header>
-    <button class="back" onclick={onback}><span aria-hidden="true">←</span> Exhibits</button>
-    <div class="titles">
-      <p class="eyebrow">Exhibit · {objects.length} {objects.length === 1 ? "media item" : "media items"}{#if objects.length > 0}&nbsp;· {LAYOUT_INTENT[layout]}{/if}</p>
-      <h1 {title}>{title}</h1>
-    </div>
-    <!-- The one save UI (Archie-0b7b / Archie-c76d) — the SAME SafetyState the editor + library headers
-         mount, threaded in as a snippet so App keeps the save/binding wiring. Its ⌘S handler is live while
-         the overview shows, so ⌘S flushes here too. -->
-    <div class="hdr-actions">
-      {@render safety?.()}
-      <!-- The ONE "Details" affordance (decision Archie-3e0a, ticket Archie-ebf4): word + ✎, never the
-           retired ⓘ. Title leads with "Details" per the copy rule, then names the scope it opens;
-           aria-label mirrors it (label-in-name: starts with "Details", then the exhibit) so it doesn't
-           collapse to the same accessible name as the per-plate/row pencils elsewhere on this page. -->
-      <button class="chip rights" data-own-details class:set={hasRights} onclick={() => (rightsOpen = true)}
-        title="Details — title, description, credit & license for this exhibit"
-        aria-label={`Details — ${title && title.trim() ? title : "Exhibit"}`}
-        >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
-      {@render actions?.()}
-    </div>
-  </header>
+  <ExhibitHeader page="items" {slug} {title} itemCount={objects.length} sectionCount={sections.length}
+    eyebrow={objects.length > 0 ? LAYOUT_INTENT[layout] : ""} {onback} {safety} {actions}>
+    <!-- The ONE "Details" affordance (decision Archie-3e0a, ticket Archie-ebf4): word + ✎, never the
+         retired ⓘ. Title leads with "Details" per the copy rule, then names the scope it opens;
+         aria-label mirrors it (label-in-name: starts with "Details", then the exhibit) so it doesn't
+         collapse to the same accessible name as the per-plate/row pencils elsewhere on this page. -->
+    <button class="chip rights" data-own-details class:set={hasRights} onclick={() => (rightsOpen = true)}
+      title="Details — title, description, credit & license for this exhibit"
+      aria-label={`Details — ${title && title.trim() ? title : "Exhibit"}`}
+      >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
+  </ExhibitHeader>
+  {@render banner?.()}
 
   <!-- Read-only (O1/B3): the drawer still OPENS (viewing details is legitimate) but every field is
        disabled (readonly → DetailsEditor's fieldset + reason line) and the destructive remove is
        withheld — DetailsEditor renders no remove guard without an onremove. -->
   <PropsDrawer open={rightsOpen} title="Exhibit details" onclose={() => (rightsOpen = false)}>
+    {@render banner?.()}
     <DetailsEditor title={title} summary={summary ?? ""} rights={rights} scope="exhibit" ontitle={ontitle} onsummary={onsummary} onrights={onrights} {onmetadata} {unlisted} {onunlisted} onremove={canWrite ? onremove : undefined} readonly={!canWrite} />
   </PropsDrawer>
 
@@ -772,32 +759,6 @@
              a success also leaves when the author goes on (App's goOn). -->
         <ImportNote message={ingest.message} ok={ingest.ok} ondismiss={onimportdismiss} />
       {/if}
-    </div>
-  {/if}
-
-  <!-- The narrative spine at the overview scale (staging spec §5): one line, read-only here (beats are
-       authored on the object canvas, §56 — a section drops into it). Many sections scroll sideways. -->
-  {#if objects.length > 0 && hasNarrative}
-    <div class="narrative-strip">
-      <p class="ns-eyebrow">Exhibit narrative · {sections.length} {sections.length === 1 ? "section" : "sections"}</p>
-      <ol class="ns-spine">
-        {#each sections as s, i (s.id)}
-          {@const name = s.title || `Section ${i + 1}`}
-          {@const gone = !objects.some((o) => o.id === s.objectId)}
-          <li>
-            <!-- Beat deep link (Archie-696d): real button semantics → keyboard-activable (Enter/Space),
-                 real focus ring. Jumps to the editor at this beat's object with the Narrative panel
-                 scrolled + highlighted on this section. A section whose object was removed opens too: there
-                 the author gives it another one. -->
-            <button class="ns-beat" onclick={() => onopenbeat(s.id)}
-              title={gone ? `${name} — open this section in the editor to choose another item` : `${name} — open this section in the editor, at ${objectLabel(s.objectId)}`}>
-              <span class="ns-n">{i + 1}</span>
-              <span class="ns-title">{name}</span>
-              {#if gone}<span class="ns-with">Media item removed</span>{/if}
-            </button>
-          </li>
-        {/each}
-      </ol>
     </div>
   {/if}
 
@@ -1068,7 +1029,7 @@
      (.grid-scroll, .list) and the page scrolls. */
   .overview { display: flex; flex-direction: column; min-height: max(100vh, 36rem); width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
 
-  /* Ingest band — a pinned chrome band in the same family as .narrative-strip / .toolbar: full-bleed,
+  /* Ingest band — a pinned chrome band in the same family as .toolbar: full-bleed,
      --space-6 gutter, one hairline separator. min-height is set to the TALLEST state (the two-row running
      variant) so the preparing → running → done transitions don't jog the grid below; the band's appearance
      and dismissal are the only two reflows, and both are user-initiated. */
@@ -1093,30 +1054,9 @@
     .ib-track::-webkit-progress-value { transition: none; }
   }
 
-  /* Narrative strip — the section spine on one line, between the toolbar and the media (authored elsewhere). */
-  .narrative-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
-  .ns-eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-canvas-muted); }
-  /* The ordered spine: numbered, each section a quiet button that opens the item it's shown with. */
-  .ns-spine { flex: 1 1 16rem; min-width: 0; list-style: none; margin: 0; padding: 4px; display: flex; gap: var(--space-2); overflow-x: auto; } /* padding: room for the focus ring */
-  .ns-spine li { flex: none; max-width: 16rem; }
-  /* The left-border channel is the RESTING cue (house pattern: MergeReview .side, CmdK .results button).
-     Without it the spine reads as a static numbered list — every row was transparent-on-transparent and
-     announced itself only on hover, which touch and keyboard users never trigger. */
-  .ns-beat { display: flex; align-items: baseline; gap: var(--space-2); width: 100%; box-sizing: border-box; text-align: left; cursor: pointer; padding: var(--space-1) var(--space-2); background: transparent; border: none; border-left: 2px solid var(--border-canvas); border-radius: var(--radius-sm); color: inherit; transition: background 140ms ease, border-left-color 140ms ease; }
-  .ns-beat:hover { background: var(--surface-canvas-raised); border-left-color: var(--accent-2); }
-  .ns-beat .ns-n { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--accent-2); }
-  .ns-beat .ns-title { flex: 1; font-family: var(--font-display); font-size: 1.05rem; font-weight: 400; color: var(--ink-canvas-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ns-beat .ns-with { font-family: var(--font-mono); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-canvas-muted); white-space: nowrap; }
-  /* The title takes the room that the controls leave. When that is less than its basis, the row wraps. */
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
   /* One quiet chip family; the filled button stays rationed to Add media. */
-  .back, .chip { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
-  .back:hover, .chip:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
-  .back { white-space: nowrap; }
-  .titles { flex: 1 1 24rem; min-width: 0; }
-  .titles .eyebrow { margin: 0; }
-  .titles h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+  .chip { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
+  .chip:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .chip.rights { display: inline-flex; align-items: center; gap: var(--space-1); }
   .chip.rights.set { border-color: var(--accent-2-muted); }
   .chip.rights .dot { color: var(--accent-2); font-size: 0.55rem; }

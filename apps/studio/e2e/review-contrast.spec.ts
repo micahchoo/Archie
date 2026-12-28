@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
+import { toNarrative, writeSection } from "./narrative-page.js";
 
 const require = createRequire(import.meta.url);
 
@@ -72,19 +73,12 @@ test("the names of the fields in the details form can be read", async ({ page })
   expect(await contrastFailures(page, "[role=dialog]")).toEqual([]);
 });
 
-test("a section can be read when another media item is in view", async ({ page }) => {
+test("the narrative can be read, empty and with a section", async ({ page }) => {
   await openLocalArticle(page);
-  await page.getByRole("button", { name: /Narrative Not started/ }).click();
-  await expect(page.getByText(/^A section is one passage/)).toBeVisible();
-  expect(await contrastFailures(page, ".spine")).toEqual([]);
-
-  await page.getByRole("button", { name: "Add a section" }).click();
-  await page.getByRole("textbox", { name: "Section title" }).fill("Letters from the coast");
-  expect(await contrastFailures(page, ".spine")).toEqual([]);
-
-  await page.getByRole("navigation", { name: "Exhibit objects" }).getByRole("button").nth(1).click();
-  await expect(page.getByText(/^Go to /)).toBeVisible();
-  expect(await contrastFailures(page, ".spine")).toEqual([]);
+  await toNarrative(page);
+  expect(await contrastFailures(page, ".columns")).toEqual([]);
+  await writeSection(page, "Letters from the coast");
+  expect(await contrastFailures(page, ".columns")).toEqual([]);
 });
 
 test("the page glow does not fade the text in the middle of the library", async ({ page }) => {

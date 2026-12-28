@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
+import { toNarrative } from "./narrative-page.js";
 
 // The editor gives the window to the image: one row of tools, one row of items, and panels that give way.
 
@@ -89,7 +90,7 @@ test("a click on a tool counts when it also ends the typing of a shorter title",
 test("in a medium window the sidebar starts at its edge tab, and the author's own choice stays", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await openLocalArticle(page);
-  const sidebar = page.getByRole("button", { name: /Narrative Not started/ });
+  const sidebar = page.getByRole("textbox", { name: "Object label" });
   await expect(sidebar).toBeHidden();
   await page.getByRole("button", { name: /^Show sidebar/ }).click();
   await expect(sidebar).toBeVisible();
@@ -99,7 +100,7 @@ test("in a medium window the sidebar starts at its edge tab, and the author's ow
   await expect(page.getByRole("button", { name: /^Show sidebar/ })).toBeFocused();
 });
 
-test("the notes that can become a section are grouped by item, when more than one item has notes", async ({ page }) => {
+test("the notes that can become a section say which item they are on", async ({ page }) => {
   await openLocalArticle(page);
   const write = async (text: string) => {
     await page.getByRole("button", { name: /Whole image/ }).click();
@@ -107,11 +108,11 @@ test("the notes that can become a section are grouped by item, when more than on
     await page.locator(".note-editor-region").getByRole("button", { name: "Done" }).click();
   };
   await write("On the article");
-  await page.getByRole("button", { name: /Narrative Not started/ }).click();
-  const from = page.getByRole("combobox", { name: "Add a section from an existing note" });
-  await expect(from.locator("optgroup")).toHaveCount(0);
   await rail(page).getByRole("button", { name: /balneological/ }).click();
   await write("On the baths");
-  await expect(from.locator('optgroup[label="article"] option')).toHaveText(["On the article"]);
-  await expect(from.locator('optgroup[label="balneological"] option')).toHaveText(["On the baths"]);
+  await toNarrative(page);
+  await page.getByRole("button", { name: "Start from a note…" }).click();
+  const choice = page.getByRole("dialog", { name: "Start a section from a note" });
+  await expect(choice.getByRole("button", { name: /On the article/ })).toContainText("article");
+  await expect(choice.getByRole("button", { name: /On the baths/ })).toContainText("balneological");
 });

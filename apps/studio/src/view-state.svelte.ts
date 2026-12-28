@@ -26,7 +26,7 @@ import type { ExhibitMeta } from "./store.js";
 import type { DrawTool } from "@render/mount";
 import { LIBRARY, type Place } from "./place.js";
 
-export type StudioView = "library" | "overview" | "editor";
+export type StudioView = "library" | "overview" | "narrative" | "editor";
 
 export interface ViewStateDeps {
   /** The library's exhibits (live read — `lib.meta.exhibits`); the derivations resolve the cursor against it. */
@@ -35,9 +35,8 @@ export interface ViewStateDeps {
   baseUrl: string;
   /** The slug the editor boots pointing at (DEFAULT_EXHIBITS[0].slug). */
   initialSlug: string;
-  /** Reset the App-owned transients an object switch also drops (the armed pending-placement + the narrative
-   *  card's frame focus). Called ONLY on a real switch — a same-object switchObject is a no-op, INCLUDING
-   *  skipping this reset (the Archie-696d deep-link contract navigateToSection relies on). */
+  /** Reset the App-owned transients an object switch also drops (the armed pending-placement).
+   *  Called ONLY on a real switch — a same-object switchObject is a no-op. */
   onObjectSwitch: () => void;
   /** The cursor is about to leave a view, exhibit, item or note, and still names it. The fields on screen write
    *  through the cursor, so this is the last moment at which their text reaches its owner (typed-text.ts). */
@@ -49,6 +48,7 @@ export function createViewState(deps: ViewStateDeps) {
     view: StudioView;
     currentSlug: string;
     currentObjectId: string;
+    sectionId: string | null; // the section at work on the narrative page (null = none named yet)
     selected: string | null; // the canvas/inspector selection cursor (ambient; ADR-0011)
     editing: string | null; // FOLLOWS `selected` on real selections, held across Annotorious' null churn (P2-5)
     creating: DrawTool | null; // the shape the next draw makes (null = not drawing)
@@ -58,6 +58,7 @@ export function createViewState(deps: ViewStateDeps) {
     view: "library",
     currentSlug: deps.initialSlug,
     currentObjectId: "o1",
+    sectionId: null,
     selected: null,
     editing: null,
     creating: null,
@@ -72,11 +73,12 @@ export function createViewState(deps: ViewStateDeps) {
   const current = $derived(OBJECTS.find((o) => o.id === s.currentObjectId) ?? OBJECTS[0]);
   const currentObjectIndex = $derived(OBJECTS.findIndex((o) => o.id === s.currentObjectId));
   const canvasId = $derived(canvasIdFor(deps.baseUrl, s.currentSlug, s.currentObjectId));
-  // The current place is a pure function of the view triple (ADR-0024 #6): modals/panels/selections can never
-  // leak into the URL because currentPlace reads ONLY view/slug/object.
+  // The current place is a pure function of the view cursor (ADR-0024 #6): modals/panels/selections can never
+  // leak into the URL because currentPlace reads ONLY view/slug/object/section.
   const currentPlace = $derived<Place>(
     s.view === "library" ? LIBRARY
     : s.view === "overview" ? { kind: "overview", slug: s.currentSlug }
+    : s.view === "narrative" ? { kind: "narrative", slug: s.currentSlug, ...(s.sectionId === null ? {} : { sectionId: s.sectionId }) }
     : { kind: "editor", slug: s.currentSlug, objectId: s.currentObjectId },
   );
 
@@ -101,7 +103,7 @@ export function createViewState(deps: ViewStateDeps) {
     s.selected = null;
     s.editing = null;
     setCreating(null); // cancel any armed draw when changing objects
-    deps.onObjectSwitch(); // …and any armed pending-placement + narrative frame focus (App-owned transients)
+    deps.onObjectSwitch(); // …and any armed pending-placement (App-owned)
   }
 
   return {
@@ -112,6 +114,8 @@ export function createViewState(deps: ViewStateDeps) {
     set currentSlug(v: string) { move("currentSlug", v); },
     get currentObjectId(): string { return s.currentObjectId; },
     set currentObjectId(v: string) { move("currentObjectId", v); },
+    get sectionId(): string | null { return s.sectionId; },
+    set sectionId(v: string | null) { s.sectionId = v; },
     // — selection cursor (selected + hoverNote are `bind:`/handler-driven from Canvas, AvEditor, Marginalia) —
     get selected(): string | null { return s.selected; },
     set selected(v: string | null) { move("selected", v); },

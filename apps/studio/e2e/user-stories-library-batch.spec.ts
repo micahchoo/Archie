@@ -218,6 +218,8 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
   const top = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!.y;
   for (const width of [1217, 1180, 1041, 1040, 1020, 834, 700, 390]) {
     await page.setViewportSize({ width, height: 720 });
+    // On a phone the header becomes one row a moment later, and moves the page.
+    await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(width <= 600 ? 1 : 0);
     const gap = (await top(page.getByRole('button', { name: /New exhibit/ }))) - (await top(page.getByRole('searchbox', { name: 'Search exhibits and media' })));
     expect(Math.abs(gap), `at ${width} px`).toBeLessThan(12);
   }

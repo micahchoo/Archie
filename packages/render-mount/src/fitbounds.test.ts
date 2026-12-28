@@ -2,6 +2,7 @@ import OpenSeadragon from "openseadragon";
 import { describe, it, expect } from "vitest";
 import {
   fitBoundsRect,
+  seenRegion,
   applyFitBounds,
   clampedFitRect,
   clampToContentBounds,
@@ -320,5 +321,16 @@ describe("applyFitBounds + region (the one-motion bounded-map fit)", () => {
     applyFitBounds(vp, rect, sheet);
     expect(calls[0]!.rect).toEqual({ x: 100, y: 50, width: 200, height: 80 });
     expect(calls[0]!.immediately).toBe(false);
+  });
+});
+
+describe("seenRegion — what the view shows, as a fragment to store", () => {
+  const image = { width: 1000, height: 800 };
+  it("is the view in whole pixels, cut to the image", () => {
+    expect(seenRegion({ x: 100.4, y: -50, w: 400.2, h: 300 }, image)).toBe("xywh=100,0,401,250");
+  });
+  it("is nothing when the view shows the whole image, or none of it", () => {
+    expect(seenRegion({ x: -20, y: -20, w: 1040, h: 840 }, image)).toBeNull();
+    expect(seenRegion({ x: 1200, y: 0, w: 100, h: 100 }, image)).toBeNull();
   });
 });

@@ -13,21 +13,22 @@ export interface TypedText {
 
 export function createTypedText(page: EventTarget): TypedText {
   let field: EventTarget | null = null; // typed in, and its text not given yet
-  let done: EventTarget | null = null; // dealt with here: the browser's own `change` for the same text is still to come
+  // Dealt with here, and nothing typed in them since. A `change` for the same text is still to come: from the
+  // browser, or from an editable element that a browser blurs as it takes it off the page. The owner has the
+  // text, or is gone.
+  const settled = new WeakSet<EventTarget>();
   // Captured, so that this is known before the field's own handler runs, which may move the cursor itself.
-  page.addEventListener("input", (e) => { field = e.target; done = null; }, true);
+  page.addEventListener("input", (e) => { field = e.target; settled.delete(e.target!); }, true);
   page.addEventListener("change", (e) => {
-    if (e.isTrusted && e.target === done) e.stopImmediatePropagation(); // the owner has it, or is gone
-    field = null;
-    if (e.isTrusted) done = null;
+    if (settled.has(e.target!)) e.stopImmediatePropagation();
+    else field = null;
   }, true);
-  function take(): EventTarget | null {
+  function take(give: boolean) {
     const from = field;
-    if (from) { field = null; done = from; }
-    return from;
+    if (!from) return;
+    field = null;
+    if (give) from.dispatchEvent(new Event("change", { bubbles: true }));
+    settled.add(from);
   }
-  return {
-    commit() { take()?.dispatchEvent(new Event("change", { bubbles: true })); },
-    forget() { take(); },
-  };
+  return { commit: () => take(true), forget: () => take(false) };
 }

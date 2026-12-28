@@ -13,6 +13,14 @@ date: 2026-06-19
   only ("1-object exhibit auto-opens its object, back suppressed"): under
   place-addressable navigation the Overview is always reachable and `#/slug`
   always means it. Everything else here stands.
+- **Amended 2026-12-27:** the narrative has a page of its own in Studio, `#/{slug}/narrative`
+  (ADR-0024), beside the items. The panel in the object editor that *Decision* and *Consequences* call
+  "always present" is gone, and so is its one-time cue on the first section: the page itself says that
+  visitors see the sections first. The author writes all sections as one text and sets the view of a
+  section on that page, so the clause "beat-authoring (camera framing) happens inside the object" no
+  longer holds. The object editor only names the sections that show the object. What a narrative *is*
+  stays as decided here: it exists as soon as a section exists, and nobody picks it. To open the page
+  stores nothing; the first section is stored when something is written in it.
 - **Source:** `/grill-with-docs`, 2026-06-19 (user-gated lock). Design: CONTEXT.md §50–52, §170–171. Code anchors: `model/layout.ts:14-23`, `model/model.ts:33-42`, `store.ts:83`, `App.svelte:993`.
 
 ## Context

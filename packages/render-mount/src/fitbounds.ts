@@ -173,6 +173,15 @@ export function clampToContentBounds(rect: Box, content: ContentSize): Box {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
+/** The part of the media that the view shows, as a whole-pixel `xywh=...`. Null when it shows all of it, or none. */
+export function seenRegion(view: Box, content: ContentSize): string | null {
+  const x = Math.max(0, Math.round(view.x)), y = Math.max(0, Math.round(view.y));
+  const w = Math.min(content.width, Math.round(view.x + view.w)) - x;
+  const h = Math.min(content.height, Math.round(view.y + view.h)) - y;
+  if (w <= 0 || h <= 0 || (w >= content.width && h >= content.height)) return null;
+  return `xywh=${x},${y},${w},${h}`;
+}
+
 /** The minimal OSD viewport surface fitBounds dispatch needs (mockable; real one is osd.viewport).
  *  `getAspectRatio` is only read for the bounded-map region clamp (FitOptions.region); the plain
  *  image path never calls it, so the existing gate mocks (which lack it) stay valid. */

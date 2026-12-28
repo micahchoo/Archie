@@ -9,7 +9,10 @@ const useFiveMegabytes = (page: Page) =>
     navigator.storage.estimate = async () => ({ usage: 5 * 1024 ** 2, quota: 10 * 1024 ** 3 });
   });
 
+/** On a phone the controls of the header are behind one button. */
+const more = (page: Page) => page.getByRole("button", { name: "More", exact: true });
 const aboutThisApp = async (page: Page) => {
+  if (await more(page).count()) await more(page).click();
   await page.getByRole("button", { name: "Help" }).click();
   const item = page.getByRole("menuitem", { name: "About this app" });
   await expect(item).toBeInViewport({ ratio: 1 });
@@ -42,15 +45,14 @@ for (const width of [1280, 390]) {
     // The figure has arrived, so a figure over the page would be there too.
     await page.keyboard.press("Escape");
     await expect(about).toBeHidden();
-    await expect(page.getByRole("button", { name: "Help" })).toBeFocused();
+    await expect(width === 390 ? more(page) : page.getByRole("button", { name: "Help" })).toBeFocused();
     await expect(page.getByText(/stored on this device/i)).toHaveCount(0);
   });
 }
 
-test("the Help menu stays on a phone screen when the Help button is at the left edge", async ({ page }) => {
+test("the Help menu stays on a phone screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await createExhibit(page);
-  // With work to save, the save control is longer and moves Help to a second line.
   await page.getByRole("button", { name: "Exhibits", exact: true }).click();
   await expect(page.getByRole("button", { name: /Save to disk/ })).toBeVisible();
   await expect(await aboutThisApp(page)).toBeVisible();

@@ -43,6 +43,9 @@ export interface ReadSurface {
    *  target (ADR-0005 `Section.start`). `xywh=...` fits the region; a temporal `t=...` no-ops here (a
    *  spatial canvas can't fit time — AV sections seek via the player instead). */
   fitRegion(fragment: string): void;
+  /** What is on screen now, as the `xywh=...` that `fitRegion` takes: the part of the media inside the view.
+   *  Null when that is all of it. */
+  viewRegion(): string | null;
   /** Programmatically select a target, or clear selection with null. */
   setSelected(id: SelectionId | null): void;
   /** Draw (or replace) a canvas-wide coverage border framing the WHOLE media. Its stroke is the hit

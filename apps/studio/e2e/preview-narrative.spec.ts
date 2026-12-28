@@ -4,15 +4,14 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
+import { toNarrative, writeSection } from "./narrative-page.js";
 
 test.setTimeout(60_000); // the first preview pays for the viewer's lazy import and a full site projection
 
 test("Preview opens at this exhibit's narrative, with edits made a moment ago", async ({ page }) => {
   await openLocalArticle(page);
-  await page.getByText("Narrative", { exact: true }).click();
-  await page.getByRole("button", { name: "Add a section" }).click();
-  await page.getByRole("textbox", { name: "Section title" }).fill("Where the ink begins");
-  await page.getByRole("textbox", { name: "Section prose" }).fill("The first stroke is the darkest.");
+  await toNarrative(page);
+  await writeSection(page, "Where the ink begins", "The first stroke is the darkest.");
 
   const open = page.getByRole("button", { name: "Preview", exact: true });
   await open.click();
@@ -49,12 +48,8 @@ test("the preview opens with Prev and Next in view, below a credit line", async 
   const credit = "Beinecke Rare Book and Manuscript Library, Yale University. ".repeat(4).trim();
   await page.getByPlaceholder("Who to credit when this object is shown or shared").fill(credit);
   await page.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: /^1 article$/ }).click();
-  await page.getByText("Narrative", { exact: true }).click();
-  for (const title of ["Where the ink begins", "Where the ink ends"]) {
-    await page.getByRole("button", { name: "Add a section" }).click();
-    await page.getByRole("textbox", { name: "Section title" }).last().fill(title);
-  }
+  await toNarrative(page);
+  for (const title of ["Where the ink begins", "Where the ink ends"]) await writeSection(page, title);
   await page.getByRole("button", { name: "Preview", exact: true }).click();
 
   const reader = page.locator("archie-viewer");
@@ -69,12 +64,8 @@ test("the preview opens with Prev and Next in view, below a credit line", async 
 
 /** Write a story of two sections, each with its own text, in the exhibit that is open. */
 async function writeStory(page: Page): Promise<void> {
-  await page.getByText("Narrative", { exact: true }).click();
-  for (const [title, prose] of STORY) {
-    await page.getByRole("button", { name: "Add a section" }).click();
-    await page.getByRole("textbox", { name: "Section title" }).last().fill(title);
-    await page.getByRole("textbox", { name: "Section prose" }).last().fill(prose);
-  }
+  await toNarrative(page);
+  for (const [title, prose] of STORY) await writeSection(page, title, prose);
 }
 const STORY = [
   ["Where the ink begins", "The first stroke is the darkest."],
@@ -86,6 +77,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
     await openLocalArticle(page);
     await writeStory(page);
     await page.setViewportSize(size);
+    if (size.width === 390) await page.getByRole("button", { name: "More", exact: true }).click(); // one row on a phone
     await page.getByRole("button", { name: "Preview", exact: true }).click();
 
     const reader = page.locator("archie-viewer");
