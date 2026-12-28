@@ -125,3 +125,41 @@ test("notes from a CSV that Undo took back can be added from it again, also afte
   await expect(page.getByText("Added 2 notes from your CSV.")).toBeVisible();
   await expect(cards(page)).toHaveCount(2);
 });
+
+test("a waiting note that is removed comes back with Undo, in its place, also after a reload", async ({ page }) => {
+  await openLocalArticle(page);
+  await importCsv(page, ["article,First waits,,,,,", "article,Second waits,,,,,"]);
+  const waiting = inspector(page).getByRole("list", { name: "Notes to place on this image" }).getByRole("listitem");
+  await expect(waiting).toHaveCount(2);
+  const remove = () => waiting.first().getByRole("button", { name: "Remove" }).click();
+  await remove();
+  await expect(page.getByText("2 notes wait")).toHaveCount(0);
+  await expect(page.getByText("Removed the note “First waits”, which had no place yet.")).toBeVisible();
+  await expect(waiting).toHaveCount(1);
+  await page.keyboard.press("Control+z");
+  await expect(waiting).toContainText([/First waits/, /Second waits/]);
+  await remove();
+  await page.getByRole("button", { name: /^Undo/ }).first().click();
+  await expect(waiting).toContainText([/First waits/, /Second waits/]);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(waiting).toContainText([/First waits/, /Second waits/]);
+});
+
+test("Undo of a placed note puts its words back in the list that waits", async ({ page }) => {
+  await openLocalArticle(page);
+  await importCsv(page, ["article,Waits here,,,,,"]);
+  const waiting = inspector(page).getByRole("list", { name: "Notes to place on this image" }).getByRole("listitem");
+  await waiting.getByRole("button", { name: "Place on image" }).click();
+  const note = inspector(page).getByRole("status").filter({ hasText: /note/ });
+  const box = (await page.locator(".openseadragon-canvas").first().boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 80, y + 60, { steps: 6 }); await page.mouse.up();
+  await expect(note).toHaveText("1 note");
+  await expect(waiting).toHaveCount(0);
+  await page.getByRole("button", { name: /^Undo/ }).first().click();
+  await expect(waiting).toContainText(["Waits here"]);
+  await page.getByRole("button", { name: /^Redo/ }).first().click();
+  await expect(waiting).toHaveCount(0);
+  await expect(note).toHaveText("1 note");
+});

@@ -1352,6 +1352,7 @@
   async function takeHistory(verb: "Undo" | "Redo", ids: readonly string[], act: () => void | Promise<void>) {
     const item = awayItemOf(ids);
     await act();
+    followPlaced(verb, ids);
     followHistory();
     if (!item) return;
     goToObject(item.id);
@@ -1474,9 +1475,39 @@
     if (added > 0) void persistPending(vs.currentSlug, [...pendingNotes]);
     return added;
   }
-  function removePending(id: string) {
-    pendingNotes = pendingNotes.filter((p) => p.id !== id);
-    void persistPending(vs.currentSlug, [...pendingNotes]);
+  function setPending(notes: PendingNote[]) {
+    pendingNotes = notes;
+    void persistPending(vs.currentSlug, [...notes]);
+  }
+  /** Take a waiting note off the list. Returns the act that puts it back where it was. */
+  function takePending(id: string): () => void {
+    const before = [...pendingNotes];
+    setPending(pendingNotes.filter((p) => p.id !== id));
+    return () => setPending(putBack(pendingNotes, before, new Set([id])));
+  }
+  function removePending(p: PendingNote) {
+    const back = takePending(p.id), words = p.comment.length > 48 ? `${p.comment.slice(0, 47).trimEnd()}…` : p.comment;
+    offerUndo({
+      message: () => (pendingNotes.some((n) => n.id === p.id) ? null : `Removed the note “${words}”, which had no place yet.`),
+      undo: () => {
+        back();
+        if (vs.view === "editor" && vs.OBJECTS.some((o) => o.id === p.objectId)) vs.switchObject(p.objectId);
+        focusOn(`[data-pending-id="${CSS.escape(p.id)}"] button`);
+      },
+    });
+    focusUndo();
+  }
+  // Waiting notes that got their place in this visit, by the note that came of them. When Undo takes that note away, the
+  // words wait again. A note that the author deletes does not come back here.
+  const placed = new Map<string, { id: string; back: () => void }>();
+  function followPlaced(verb: "Undo" | "Redo", ids: readonly string[]) {
+    for (const id of ids) {
+      const p = placed.get(id), there = undoWire.notes().some((n) => n.logicalId === id);
+      if (!p || (verb === "Undo") === there) continue;
+      const waits = pendingNotes.some((n) => n.id === p.id);
+      if (verb === "Undo" && !waits) p.back();
+      if (verb === "Redo" && waits) p.back = takePending(p.id);
+    }
   }
   // "Place on image": arm the draw; onCreate consumes the next box.
   function startPlacing(id: string) {
@@ -1719,7 +1750,8 @@
           ...(geo ? { geo } : {}),
           ...(p.reading ? { reading: p.reading } : {}),
         });
-        removePending(p.id); // drop from the worklist + persist (reveals Notes once the list empties)
+        placed.set(id, { id: p.id, back: takePending(p.id) });
+        goOn(); // the message of the import counts it as waiting
         placingPendingId = null;
         void writeNote(id).then(() => askNameFor(id));
       }
@@ -2681,7 +2713,7 @@
       {#if EditorParts.current}
         <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} drawing={drawArmed} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
           name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => { if (mayWrite()) readingsOpen = true; }} {mayWrite}
-          onplace={(id) => { if (mayWrite()) startPlacing(id); }} onunplace={cancelPlacing} ondrop={(id) => { if (mayWrite()) removePending(id); }} onreview={() => { if (mayWrite()) reviewing = vs.selected ?? ""; }}
+          onplace={(id) => { if (mayWrite()) startPlacing(id); }} onunplace={cancelPlacing} ondrop={(p) => { if (mayWrite()) removePending(p); }} onreview={() => { if (mayWrite()) reviewing = vs.selected ?? ""; }}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}
           oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} />
       {:else}

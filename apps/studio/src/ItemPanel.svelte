@@ -45,7 +45,7 @@
     onreadings: () => void;
     onplace: (id: string) => void;
     onunplace: () => void;
-    ondrop: (id: string) => void;
+    ondrop: (note: PendingNote) => void;
     oncsv: (file: File) => void;
     oncsvtemplate: () => void;
     onannotations: (file: File) => void;
@@ -155,7 +155,7 @@
     <summary>To place <span class="count">{toPlace.length}</span></summary>
     <ul bind:this={toPlaceEl} aria-label={`Notes to place on this ${medium}`}>
       {#each toPlace as p (p.id)}
-        <li class="np-row">
+        <li class="np-row" data-pending-id={p.id}>
           <p>{p.comment}</p>
           {#if p.tags.length}<span class="meta">{p.tags.map((t) => `#${t}`).join(" ")}</span>{/if}
           <div class="np-actions">
@@ -164,7 +164,7 @@
               <button type="button" class="text-link" onclick={onunplace}>Cancel</button>
             {:else}
               {#if medium !== "recording"}<button type="button" class="soft-btn" onclick={() => onplace(p.id)}>Place on {medium}</button>{/if}
-              <button type="button" class="text-link" onclick={() => ondrop(p.id)} title="Remove this imported note">Remove</button>
+              <button type="button" class="text-link" onclick={() => ondrop(p)} title="Remove this imported note">Remove</button>
             {/if}
           </div>
         </li>
