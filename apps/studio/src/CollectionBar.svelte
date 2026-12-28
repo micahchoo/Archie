@@ -7,8 +7,8 @@
  * @variants library, items of an exhibit; selecting
  * @constraint sticky; on a phone only the search and the main button stay
  */
-  // The bar above a wall of pictures: the exhibits of the library, the items of an exhibit. The ways to look on the
-  // left, the search and the main button on the right, so a control that comes or goes on the left cannot move the search.
+  // The bar above a wall of pictures: the exhibits of the library, the items of an exhibit. The search stands at the left,
+  // as on the Notes page, after the tabs. The controls that come and go are after it, so they cannot move it.
   import type { Snippet } from "svelte";
 
   let { search, onsearch, searchLabel, placeholder, count = "", selecting = false, views, tools, main, children }: {
@@ -49,14 +49,14 @@
 <div class="bar" class:selecting class:has-views={views} class:has-tools={tools} class:has-search={search !== undefined} bind:this={bar}>
   <div class="row">
     {#if views}<div class="views">{@render views()}</div>{/if}
-    {#if tools}<div class="tools">{@render tools()}</div>{/if}
     {#if search !== undefined}
       <div class="search-field">
-        <label><input type="search" value={search} oninput={(e) => onsearch(e.currentTarget.value)} bind:this={input} {placeholder} aria-label={searchLabel} /></label>
+        <label><span class="glass" aria-hidden="true"><Icon of={icon.search} /></span><input type="search" value={search} oninput={(e) => onsearch(e.currentTarget.value)} bind:this={input} {placeholder} aria-label={searchLabel} /></label>
         <span class="count" role="status">{count}</span>
         {#if search}<button type="button" class="clear" onclick={clear} aria-label="Clear search" title="Clear search"><Icon of={icon.close} /></button>{/if}
       </div>
     {/if}
+    {#if tools}<div class="tools">{@render tools()}</div>{/if}
     <div class="main">{@render main()}</div>
   </div>
   {@render children?.()}
@@ -75,7 +75,7 @@
   }
   .row { display: flex; align-items: center; gap: 0 var(--space-3); flex-wrap: wrap; }
   .row > * { flex: none; }
-  .views { display: flex; min-width: 12.5rem; margin-right: var(--space-2); } /* the same in a search, so that nothing beside it moves */
+  .views { display: flex; min-width: 17.5rem; } /* the same in a search, so that nothing beside it moves */
   .views > :global(div) { display: flex; gap: var(--space-5); }
   .views :global(button) { height: var(--row); padding: 3px 0 0; white-space: nowrap; cursor: pointer; font-family: var(--font-heading); font-size: var(--text-note); word-spacing: 0.08em; color: var(--ink-canvas-secondary); background: none; border: 0; border-bottom: 3px solid transparent; transition: color 160ms ease; }
   .views :global(button:hover:not(:disabled)), .views :global(button.on) { color: var(--ink-canvas-primary); }
@@ -92,19 +92,22 @@
   .tools :global(button[aria-pressed="true"]) { background: var(--accent-muted); border-color: var(--accent); }
   .tools :global(select.on) { border-color: var(--accent); }
   /* One ring, round the whole field: the one of the input alone lay inside it like a second box. */
-  .search-field { flex: 0 1 17rem; min-width: 11.5rem; margin-left: auto; }
+  .search-field { flex: 0 1 17rem; min-width: 11.5rem; }
   .search-field:focus-within { outline: 2px solid var(--accent); }
   .search-field input:focus-visible { outline: none; box-shadow: none; }
   .count { flex: none; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
   .count:empty { display: none; }
+  .main { margin-left: auto; }
   .main :global(button) { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; padding: 0 var(--space-4); white-space: nowrap; background: var(--accent); color: var(--ink-on-accent); border: 0; border-radius: var(--radius-sm); transition: background 160ms ease; }
   .main :global(button:hover:not([aria-disabled])) { background: var(--accent-hover); }
   .bar :global([aria-disabled="true"]) { opacity: 0.45; cursor: default; }
 
   /* Less wide: the ways to look on one row, search and the main button on the next. */
   @media (max-width: 68rem) {
+    .views { order: -2; }
+    .tools { order: -1; }
     .search-field { flex: 1 1 calc(100% - 10rem); }
-    .search-field, .search-field ~ .main { margin-block: var(--space-1); }
+    .search-field, .main { margin-block: var(--space-1); }
   }
   /* A phone, or a narrow window: the views, the arrangement and the search each have a row. The first two scroll away
      and the search stays, with the main button. Keyboard focus in them, or a selection, brings them back. */
