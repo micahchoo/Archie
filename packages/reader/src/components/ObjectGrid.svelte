@@ -136,7 +136,7 @@
   /* The top space is the header's, not the scroller's: the sticky toolbar would stop below it, with cards above. */
   header { max-width: 60rem; margin: 0 auto var(--space-6); padding-top: var(--space-6); }
   h1 { font-family: var(--font-title); font-weight: 400; font-size: var(--text-title); line-height: 1.15; margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
-  .summary { font-family: var(--font-reading); font-size: var(--text-lede); line-height: 1.6; color: var(--ink-canvas-secondary); margin: 0; max-width: 48rem; }
+  .summary { white-space: pre-line; font-family: var(--font-reading); font-size: var(--text-lede); line-height: 1.6; color: var(--ink-canvas-secondary); margin: 0; max-width: 48rem; }
 
   .items { max-width: 60rem; margin: 0 auto; }
   .found { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }

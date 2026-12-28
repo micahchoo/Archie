@@ -14,6 +14,15 @@ export type ProseSegment =
   | { kind: "html"; html: string }
   | { kind: "cite"; cite: ClassifiedCite; label: string };
 
+/** Each link that leads to a place in the open library, as the reader's own address of that place. So a visitor stays in
+ *  this reader, in whichever page, preview or copy it is. `placeOf` answers null for every other link. */
+export function linksInside(html: string, placeOf: (href: string) => string | null): string {
+  return html.replace(/(<a\s+href=")([^"]+)"/g, (link, before: string, href: string) => {
+    const place = placeOf(href.replace(/&amp;/g, "&"));
+    return place === null ? link : `${before}${place.replace(/&/g, "&amp;")}"`;
+  });
+}
+
 const BR = /<br\s*\/?>/i;
 // A "line" that is SOLELY an anchor (after trim) — snarkdown's standalone-link form.
 const ONLY_LINK = /^<a\s+href="([^"]+)"[^>]*>(.*?)<\/a>$/i;
@@ -37,8 +46,8 @@ export function splitProseCites(html: string, knownSlugs: ReadonlySet<string>): 
   for (const line of lines) {
     const m = line.trim().match(ONLY_LINK);
     if (m) {
-      const cite = classifyCite(m[1]!, knownSlugs);
-      if (cite.kind !== "external") {
+      const cite = m[1]!.startsWith("#/") ? classifyCite(m[1]!, knownSlugs) : null; // see linksInside
+      if (cite && cite.kind !== "external") {
         flush(); // the card is a block element, so the surrounding <br> separators are dropped
         // The cards render the label as TEXT ({label} / title=), so strip any inline markup snarkdown
         // emitted from emphasis/code in the link text (e.g. <em>…</em>) — else the raw tags show.

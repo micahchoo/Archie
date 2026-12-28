@@ -214,7 +214,7 @@
   .gallery { max-width: 75rem; box-sizing: border-box; margin: 0 auto; --page-gutter: var(--space-6); padding: var(--space-8) var(--page-gutter) var(--space-12); }
   .intro { margin-bottom: var(--space-6); max-width: 40rem; }
   .intro h1 { font-family: var(--font-title); font-weight: 400; font-size: var(--text-title); line-height: calc(1em + 4px); margin: 0 0 var(--space-2); color: var(--ink-paper-primary); overflow-wrap: anywhere; }
-  .blurb { font-family: var(--font-ui); font-size: var(--text-lede); line-height: 1.5; color: var(--ink-paper-secondary); margin: 0; }
+  .blurb { white-space: pre-line; font-family: var(--font-ui); font-size: var(--text-lede); line-height: 1.5; color: var(--ink-paper-secondary); margin: 0; }
   .credit-row { margin: var(--space-3) 0 0; }
   .saved { margin: var(--space-3) 0 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .summary-toggle { display: none; }

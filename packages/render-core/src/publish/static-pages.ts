@@ -113,6 +113,9 @@ function ogImageForLibrary(library: Library): string | undefined {
   return undefined;
 }
 
+/** Plain text with the line ends that the author gave it. */
+const lines = (text: string): string => esc(text).replace(/\r?\n/g, "<br>");
+
 /** The escape-only body renderer: entity-encode, keep paragraph structure. The XSS floor. */
 export const escapeBody = (md: string): string =>
   `<p>${esc(md).replace(/\r?\n\r?\n+/g, "</p>\n<p>").replace(/\r?\n/g, "<br>")}</p>`;
@@ -438,7 +441,7 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
   const parts: string[] = [];
   parts.push(`<h1>${esc(library.title ?? "Library")}</h1>`);
   if (opts.ownReader) parts.push(`<p class="open"><a href="${esc(opts.viewerBase!)}">Look at the exhibits</a></p>`);
-  if (library.summary) parts.push(`<p>${esc(library.summary)}</p>`);
+  if (library.summary) parts.push(`<p>${lines(library.summary)}</p>`);
   const libRights = rightsHtml(library);
   if (libRights) parts.push(libRights);
   if (opts.viewerBase && !opts.ownReader) parts.push(`<p><a href="${esc(opts.viewerBase)}">Open the interactive viewer</a></p>`);
@@ -579,7 +582,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     parts.push(`<p class="open"><a href="${esc(opts.viewerBase!)}#/${esc(exhibit.slug)}">Open the full exhibit</a></p>`);
     parts.push(`<p>This page has only the text of the exhibit.</p>`, back);
   }
-  if (exhibit.summary) parts.push(`<p>${esc(exhibit.summary)}</p>`);
+  if (exhibit.summary) parts.push(`<p>${lines(exhibit.summary)}</p>`);
   const exRights = rightsHtml(exhibit);
   if (exRights) parts.push(exRights);
   if (opts.viewerBase && !opts.ownReader) parts.push(`<p><a href="${esc(opts.viewerBase)}#/${esc(exhibit.slug)}">Open this exhibit in the interactive viewer</a></p>`);
@@ -616,8 +619,10 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     // actually lives in this corpus — every seed folio carries `rights` on the canvas and none of it
     // reached this page before.
     const objRights = rightsHtml(obj);
-    if (mine.length === 0 && objRights === "") continue;
-    parts.push(`<h2>${esc(obj.label)}</h2>`);
+    // `object-` is the anchor of a link to the item (resolveViewerLink). An item with nothing to say has no heading, only its place.
+    const id = `object-${esc(obj.id)}`;
+    if (mine.length === 0 && objRights === "") { parts.push(`<div id="${id}"></div>`); continue; }
+    parts.push(`<h2 id="${id}">${esc(obj.label)}</h2>`);
     if (objRights) parts.push(objRights);
     for (const r of mine) {
       parts.push(noteHtml(r));

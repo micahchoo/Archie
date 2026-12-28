@@ -7,8 +7,7 @@ import {
   validateLink,
   buildLinkIndex,
   classifyCite,
-  type LinkTarget,
-} from "./link.js";
+  type LinkTarget, placeInLibrary } from "./link.js";
 import { asExhibitId, asObjectId } from "../wadm/brand.js";
 
 // The cite ladder gains an Object rung (ADR-0018 / amends Q-1): cite a whole Object directly via
@@ -70,4 +69,31 @@ describe("classifyCite (type-driven rendering — Phase 4)", () => {
     expect(classifyCite("https://example.org/ghost/index.html", known)).toEqual({ kind: "external" });
     expect(classifyCite("", known)).toEqual({ kind: "external" });
   });
+});
+
+describe("placeInLibrary: the place that a published link leads to, wherever the text is read", () => {
+  const known = new Set(["bidar", "voynich"]);
+  const at = (href: string, roots: string[] = ["https://old.example/viewer/", "https://me.github.io/lib/"]) => placeInLibrary(href, known, roots);
+  it.each([
+    ["the site's own viewer", "https://me.github.io/lib/viewer.html#/bidar/a/n1", "#/bidar/a/n1"],
+    ["the same over http", "http://me.github.io/lib/viewer.html#/bidar", "#/bidar"],
+    ["a copy without an address", "viewer.html#/bidar/o/o1", "#/bidar/o/o1"],
+    ["a text page's link", "../viewer.html#/bidar/s/s1", "#/bidar/s/s1"],
+    ["the viewer that old copies lead to", "https://old.example/viewer/#/voynich/a/n9?xywh=pixel:0,0,1,1", "#/voynich/a/n9?xywh=pixel:0,0,1,1"],
+    ["an exhibit's own page there", "https://old.example/viewer/voynich/#/voynich/s/s2", "#/voynich/s/s2"],
+    ["a text page's note", "bidar/index.html#note-n1", "#/bidar/a/n1"],
+    ["a text page's item", "https://me.github.io/lib/bidar/index.html#object-o1", "#/bidar/o/o1"],
+    ["a text page's section", "../bidar/index.html#section-s1", "#/bidar/s/s1"],
+    ["a text page", "/lib/bidar/index.html", "#/bidar"],
+  ])("%s", (_what, href, place) => expect(at(href, ["https://old.example/viewer/", "https://me.github.io/lib/", "/lib"])).toBe(place));
+  it.each([
+    ["an exhibit that is not in this library", "viewer.html#/other"],
+    ["another site with an exhibit of the same name", "https://else.example/viewer.html#/bidar"],
+    ["a site whose name only begins the same", "https://me.github.io/library/viewer.html#/bidar"],
+    ["another library in the same viewer", "https://old.example/viewer/#/bidar?src=https%3A%2F%2Felse.example%2F"],
+    ["another page of the same site", "https://me.github.io/lib/essays/2024/#/bidar"],
+    ["the front page", "https://me.github.io/lib/viewer.html"],
+    ["a mail address", "mailto:a@b.example"],
+  ])("not %s", (_what, href) => expect(at(href)).toBeNull());
+  it("an empty root is no root", () => expect(at("/bidar/index.html", [""])).toBeNull());
 });

@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { renderMarkdown } from "@render/core";
-import { splitProseCites, type ProseSegment } from "./cite-cards.js";
+import { placeInLibrary, renderMarkdown } from "@render/core";
+import { linksInside, splitProseCites, type ProseSegment } from "./cite-cards.js";
 
 // Tested against REAL renderMarkdown output (snarkdown emits <br>, never <p>). Promotion is type-aware (ADR-0018).
 const known = new Set(["bidar", "voynich"]);
-const VB = "https://h/Archie/viewer/"; // a resolved viewer base (publish rewrites archie: → this form)
+const VB = ""; // the reader's own addresses, which linksInside makes
 const cites = (md: string) => splitProseCites(renderMarkdown(md), known).filter((s): s is Extract<ProseSegment, { kind: "cite" }> => s.kind === "cite");
 
 describe("splitProseCites (against real renderMarkdown output)", () => {
@@ -41,5 +41,17 @@ describe("splitProseCites (against real renderMarkdown output)", () => {
   it("returns a single html segment when there are no cites, and [] for empty", () => {
     expect(splitProseCites(renderMarkdown("plain prose"), known)).toEqual([{ kind: "html", html: "plain prose" }]);
     expect(splitProseCites("", known)).toEqual([]);
+  });
+});
+
+describe("linksInside", () => {
+  const inside = (md: string) => linksInside(renderMarkdown(md), (href) => placeInLibrary(href, known, ["https://old.example/viewer/"]));
+  it("gives a link to this library the reader's own address, and leaves every other link", () => {
+    expect(inside("[a](https://old.example/viewer/#/bidar/a/n1?xywh=1,2,3,4&t=5) and [b](https://b.example/#/bidar)"))
+      .toBe('<a href="#/bidar/a/n1?xywh=1,2,3,4&amp;t=5">a</a> and <a href="https://b.example/#/bidar">b</a>');
+  });
+  it("so a link alone on its line has a card, and one to another site of the same name has none", () => {
+    expect(splitProseCites(inside("[a](https://old.example/viewer/#/bidar)"), known).map((s) => s.kind)).toEqual(["cite"]);
+    expect(splitProseCites(inside("[b](https://b.example/#/bidar)"), known).map((s) => s.kind)).toEqual(["html"]);
   });
 });

@@ -326,7 +326,7 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
     const h = html();
     // Ordering is the assertion, not mere presence: a hoisted block at the top of the page would
     // contain the same string and could not say WHICH item the statement is about.
-    const heading = h.indexOf("<h2>Folio One</h2>");
+    const heading = h.indexOf(">Folio One</h2>");
     expect(heading, "the object heading must render even though it carries no notes").toBeGreaterThan(-1);
     const provenance = h.indexOf("OBJECT-PROVENANCE");
     expect(provenance).toBeGreaterThan(heading);

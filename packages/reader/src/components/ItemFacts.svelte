@@ -24,5 +24,5 @@
 <style>
   .item-facts { padding-top: var(--space-4); }
   p { margin: 0 0 var(--space-3); }
-  .summary { font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.55; color: var(--ink-paper-primary); }
+  .summary { white-space: pre-line; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.55; color: var(--ink-paper-primary); }
 </style>

@@ -169,6 +169,32 @@ export function classifyCite(href: string, knownSlugs: ReadonlySet<string>): Cla
   return { kind: "external" };
 }
 
+/**
+ * The place in the open library (`#/{slug}…`) that a link of a published text leads to. Null for a link to anywhere else.
+ *
+ * The text holds one address, and it is read from pages at different depths, from other domains, from a zip and inside
+ * other pages. So the reader does not follow the address: it finds the place in it. `roots` are the addresses that this
+ * library, or a viewer of it, is known by; an address relative to the library needs none. Another site can have an
+ * exhibit of the same name, so a slug alone proves nothing.
+ */
+export function placeInLibrary(href: string, knownSlugs: ReadonlySet<string>, roots: Iterable<string>): string | null {
+  const bare = (url: string) => url.replace(/^https?:/i, "");
+  let inside = /^([a-z][a-z0-9+.-]*:|\/)/i.test(href) ? null : href.replace(/^(\.{1,2}\/)+/, "");
+  for (const root of roots) {
+    const from = bare(root).replace(/\/?$/, "/");
+    if (inside === null && from !== "/" && bare(href).startsWith(from)) inside = bare(href).slice(from.length);
+  }
+  if (inside === null) return null;
+  const [, page, hash] = /^([^#]*)(.*)$/s.exec(inside)!;
+  if (hash!.startsWith("#/")) {
+    const route = parseRoute(hash!);
+    const viewer = /^((viewer|index)\.html|[a-z0-9_-]+\/(index\.html)?)?$/i.test(page!);
+    return viewer && route.view === "exhibit" && route.src === undefined && knownSlugs.has(route.slug) ? hash! : null;
+  }
+  const { kind, slug, ...at } = classifyCite(`/${inside}`, knownSlugs);
+  return kind === "external" ? null : routeToHash({ view: "exhibit", slug: slug!, ...at });
+}
+
 /** Is the target of this link in the library that `index` was made from? */
 export function validateLink(target: LinkTarget, index: LinkIndex): boolean {
   const exhibit = index.get(target.exhibitSlug);

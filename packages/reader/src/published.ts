@@ -14,10 +14,14 @@ import {
   // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
-  assetUrlAgainst, mapObjectAssets, mimeFromName, canvasIdFor,
+  assetUrlAgainst, mapObjectAssets, mimeFromName, canvasIdFor, placeInLibrary,
   type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { mergeImageIndex } from "./gallery-view.js";
+import { canonicalOrigin, viewerPath } from "../../../archie.config.json";
+
+/** Copies that Archie made before 2026-12-29 lead to this viewer from every link in their texts, wherever the copy is. */
+const CANONICAL_VIEWER = `${canonicalOrigin}${viewerPath}`;
 
 /** This browser's own Studio library, as an in-memory published tree. */
 export type LiveTree = { fs: MemoryFilesystem; slugs: ReadonlySet<string>; store: string | null };
@@ -642,7 +646,15 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     return loadPortableExhibit(await withoutUnreadable(fresh.fs, slug), slug);
   }
 
+  /** The addresses that the open library was published for: a link in its text can have any of them. */
+  const publishedAt = new Set<string>();
   async function loadPublishedExhibit(slug: string): Promise<PublishedExhibit> {
+    const exhibit = await readExhibit(slug);
+    if (exhibit.base) publishedAt.add(exhibit.base);
+    return exhibit;
+  }
+
+  async function readExhibit(slug: string): Promise<PublishedExhibit> {
     openStore = undefined;
     // Portable: read the opened zip via the core seam; free the previous exhibit's blob URLs before
     // minting the next (the revoke lifecycle — browser-verify owed for RAM peak, ADR-0010).
@@ -682,6 +694,9 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     hasLiveSource: home !== undefined,
     /** The identifier of an item, for an exhibit that does not say its own. */
     canvasIdFor: (slug: string, objectId: string): string => canvasIdFor(base ?? "", slug, objectId),
+    /** `#/{slug}…` for a link in a text that leads to a place in this library, else null. `viewer`: the page of this reader. */
+    placeOf: (href: string, slugs: ReadonlySet<string>, viewer?: string): string | null =>
+      placeInLibrary(href, slugs, [CANONICAL_VIEWER, PUBLISHED, ...(home ? [home.base] : []), ...publishedAt, ...(viewer ? [viewer] : [])]),
     loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, openLibraryFs,
     closePortableLibrary, isPortable, initLiveSource, isLiveSlug, openExhibitWasReplaced, publishedAssetUrl,
     /** The reader leaves the page: give back every picture URL. */

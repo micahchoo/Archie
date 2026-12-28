@@ -80,6 +80,34 @@ test("Preview right after typing in a note shows the new words, and Close works"
   expect(pageErrors).toEqual([]);
 });
 
+test("a link in a note opens its item inside the preview, and a link to another site opens beside Studio", async ({ page, context }) => {
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester"));
+  await context.route("https://elsewhere.example/**", (route) => route.fulfill({ contentType: "text/html", body: "Elsewhere" }));
+  await openLocalArticle(page);
+  const [slug, , here] = new URL(page.url()).hash.slice(2).split("/");
+  const script = await page.getByRole("navigation", { name: "All items" }).locator("[data-obj-id]").evaluateAll((all, here) => all.map((e) => e.getAttribute("data-obj-id")).find((id) => id !== here), here);
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  await page.locator(".note-editor-region").getByRole("textbox").first().fill(`First line\nsee [the other one](archie:${slug}/#/o/${script}) and [a site](https://elsewhere.example/)`);
+  const studio = page.url();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Preview" }), reader = dialog.locator("archie-viewer");
+  await reader.getByRole("button", { name: /article/ }).first().click({ timeout: 40_000 });
+  await reader.locator(".notes-list button", { hasText: "First line" }).click();
+  const note = reader.locator(".open-note");
+  await expect(note.locator("br")).toHaveCount(1);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/preview-note.png` });
+  const [other] = await Promise.all([context.waitForEvent("page"), note.getByRole("link", { name: "a site" }).click()]);
+  await expect(other.getByText("Elsewhere")).toBeVisible();
+  await other.close();
+  await expect(dialog).toBeVisible();
+  await note.getByRole("link", { name: "the other one" }).click();
+  await expect(note).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  expect(page.url()).toBe(studio);
+  expect(context.pages()).toHaveLength(1);
+});
+
 /** Write a story of two sections, each with its own text, in the exhibit that is open. */
 async function writeStory(page: Page): Promise<void> {
   await toNarrative(page);

@@ -31,7 +31,7 @@
   h1 { margin: 0 0 var(--space-4); font-family: var(--font-title); font-size: 1.75rem; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
   h2 { margin: var(--space-6) 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; }
   p { margin: 0; }
-  .summary { font-family: var(--font-reading); font-size: var(--text-lede); line-height: 1.6; }
+  .summary { white-space: pre-line; font-family: var(--font-reading); font-size: var(--text-lede); line-height: 1.6; }
   @container reader (max-width: 700px) { .about-page { padding-inline: var(--space-4); } }
   @media print { .about-page { height: auto; overflow: visible; } }
 </style>

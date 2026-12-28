@@ -15,6 +15,8 @@ export interface Reader {
   source: string | undefined;
   /** The address of a place in this reader, for a link. */
   readonly address: ReturnType<typeof viewerAddress>;
+  /** `#/{slug}…` for a link in a text of this library that leads to a place in it. Null: it leads somewhere else. */
+  placeOf(href: string, slugs: ReadonlySet<string>): string | null;
   /** Names an exhibit in what the browser remembers for this visit: two libraries can hold the same slug. */
   exhibitKey(slug: string): string;
   readonly thumbWidths: ReturnType<typeof createThumbWidths>;
@@ -67,9 +69,11 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
     height = box.height;
   }
 
+  const library = createOpenLibrary(home, (url) => resources.allows(url));
   return {
     host,
-    library: createOpenLibrary(home, (url) => resources.allows(url)),
+    library,
+    placeOf: (href, slugs) => library.placeOf(href, slugs, host.whole ? location.origin + location.pathname.replace(/[^/]*$/, "") : undefined),
     get resources() { return resources; },
     modal: host.whole ? "true" : undefined,
     natural: (view) => watchHeight(view, () => root!, (height) => host.size?.(height)),

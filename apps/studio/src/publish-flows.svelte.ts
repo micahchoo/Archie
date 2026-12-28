@@ -44,13 +44,11 @@ import { probeBrowserVideoCaps, transcodeVideoInBrowser } from "./video-transcod
 import { KEPT_PHOTO_BYTES, KEPT_VIDEO_BYTES, createConvertedMedia } from "./converted-media.js";
 // The ONE shared decision (video-profiles.ts imports nothing — the neutral contract both seams use).
 import { pickTarget, unavailableReason, type VideoCapabilities, type VideoTargetParams } from "./video-profiles.js";
-import archieConfig from "../../../archie.config.json";
 
-const CANONICAL_VIEWER = `${archieConfig.canonicalOrigin}${archieConfig.viewerPath}`;
 /** Shared static-page options for every publish sink (folder / zip / GH / memory projection).
  *  `renderBody` is the same sanitize pipeline the live Viewer uses, so the two cannot drift
- *  (ADR-0014, P-1 Q3). */
-const STATIC_PAGE_OPTS = { viewerBase: CANONICAL_VIEWER, renderBody: renderMarkdown } as const;
+ *  (ADR-0014, P-1 Q3). No `viewerBase`: Archie's own site does not hold the author's library, so no copy may lead there. */
+const STATIC_PAGE_OPTS = { renderBody: renderMarkdown } as const;
 
 /** What a folder held after a write that left nothing to repair. The holder hands it back with the next
  *  write; that write may leave the images alone only while every field still matches. */

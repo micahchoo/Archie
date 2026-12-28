@@ -823,21 +823,15 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const slugOf = new Map<string, string>(library.exhibits.map((ex) => [ex.id, ex.slug]));
   const linkIndex = buildLinkIndex(library.exhibits, (id) => logsBySlug[slugOf.get(id)!]!);
   const rw: LinkRewrite = {
-    // Cites project to the live single-shell Viewer route (resolveViewerLink), NOT the old per-page
-    // `{slug}/#/a/<id>` grammar that the slug-qualified router dropped. viewerBase is normally always
-    // supplied (Studio's STATIC_PAGE_OPTS); without it, cites degrade to the durable static-archival
-    // anchor in the data tree (baseUrl). The stored `archie:` ref grammar (encodeLinkRef) is untouched.
-    //
-    // DELIBERATELY NOT re-pointed at the tree's own viewer (Archie-e09d), unlike the page-level links
-    // below. A cite is rewritten ONCE into the note BODY, and that same body is then served to two
-    // documents at different depths — the exhibit page at `{slug}/index.html` AND the viewer itself at
-    // `viewer.html` (which reads the rewritten body out of annotations.json). One tree-relative string
-    // cannot be correct in both. The page-level links do not have this problem because each page emits
-    // its own. Resolving this needs a root-absolute path derived from baseUrl's pathname, which
-    // re-introduces the base coupling the tree-relative design exists to avoid — see the ledger.
-    resolve: (t) => resolveViewerLink(t, { ...(opts.viewerBase !== undefined ? { viewerBase: opts.viewerBase } : {}), dataBase: baseUrl }),
+    // One text is read from many places: the tree's viewer, a viewer elsewhere, an embed, a zip, a IIIF viewer. So the
+    // data holds the address of the place in THIS copy, absolute when the copy has an address of its own, as its other
+    // identifiers are. Every reader of Archie finds the place in it and stays where it is (`placeInLibrary`), also when
+    // the copy has moved. A copy without a viewer has text pages, and the link names one of those.
+    resolve: (t) => resolveViewerLink(t, { ...(viewerFiles ? { viewerBase: `${baseUrl}${TREE_VIEWER_PAGE}` } : opts.viewerBase !== undefined ? { viewerBase: opts.viewerBase } : {}), dataBase: baseUrl }),
     validate: (t) => validateLink(t, linkIndex),
   };
+  /** On a text page a link leads to a text page: that opens from a disk, without a script, and wherever the copy is. */
+  const forTextPage: LinkRewrite = { resolve: (t) => resolveViewerLink(t, { dataBase: "../" }), validate: rw.validate };
   /** The text that the author gets back when the copy is opened: its links as written. In a public copy, a link to
    *  something that is not there is plain text here too, because its address can name what was deleted. */
   const forAuthor: LinkRewrite = { resolve: encodeLinkRef, validate: rw.validate };
@@ -1252,22 +1246,23 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // anchors — the durable ref `{slug}/index.html#note-<logicalId>`. Bodies get the same
     // archie:-link rewrite the JSON heads pages get; the throwaway sink keeps the brokenLinks
     // advisory counts identical to the JSON path (canvas-matched refs already reported above).
-    const htmlRecords = heads.map((h) => rewriteHeadBodies(h, exhibit.slug, rw, []));
+    const htmlRecords = heads.map((h) => rewriteHeadBodies(h, exhibit.slug, forTextPage, []));
+    const proseOf = new Map((exhibit.sections ?? []).map((s) => [s.id, s.prose]));
+    const htmlSections = manifestExhibit.sections?.map((s) => (s.prose === undefined ? s : { ...s, prose: rewriteArchieLinks(proseOf.get(s.id) ?? s.prose, forTextPage).md }));
     // `manifestExhibit`, NOT `exhibit` (Archie-5a15). The static page emits schema.org ImageObject
     // `contentUrl` and resolves its og:image from `objects[].source`; the working model still holds
     // the pre-publish path, so the shipped page advertised `/assets/01KX….JPG` — a URL that exists
     // only in the author's OPFS. `manifestExhibit` is the same exhibit with the published asset
     // triple (source / tileSource / thumbnail) already substituted, which is exactly what the
     // manifest one line above is built from; the page and the manifest now agree by construction.
-    // Its `sections` also carry the resolved `archie:` cites, so section prose on the archival page
-    // stops shipping raw refs. Everything else the page reads (title, summary, rights,
+    // Everything else the page reads (title, summary, rights,
     // requiredStatement, readings, object labels and ids) is copied through untouched.
     // The note biography (Archie-a1d4): the SAME grouping the history sidecar above was built from,
     // so a rendered "v2" and the citation id minted for v2 cannot disagree.
     const historyByLogical = recordsByLogicalId(log);
     // An exhibit page sits ONE directory below the root, so its link to the tree's own viewer is
     // `../viewer.html` (Archie-e09d). Without a tree viewer this is `opts.viewerBase`, unchanged.
-    await writeFile(exDir, "index.html", exhibitPageHtml(manifestExhibit, htmlRecords, { baseUrl, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
+    await writeFile(exDir, "index.html", exhibitPageHtml({ ...manifestExhibit, ...(htmlSections ? { sections: htmlSections } : {}) }, htmlRecords, { baseUrl, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
   });
   const served: Library = instead.size === 0 ? library
     : { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map((o) => instead.get(o) ?? o) })) };
@@ -1572,4 +1567,6 @@ export interface PublishedExhibitData extends RightsFields {
    *  (that layer degraded to empty), but the Viewer surfaces a visible "some notes couldn't load" indicator
    *  so a transient failure is never mistaken for a complete exhibit. Omitted when the read was clean. */
   incomplete?: boolean;
+  /** The address that the library was published for. Empty when it had none. */
+  base?: string;
 }

@@ -49,6 +49,12 @@
   let phase = $state<"loading" | "ready" | "error">("loading");
   let errorMsg = $state("");
 
+  /** A link to another site opens beside Studio: here it would put that site in Studio's place. */
+  function besideStudio(e: MouseEvent) {
+    const link = e.composedPath().find((n): n is HTMLAnchorElement => n instanceof HTMLAnchorElement);
+    if (link && /^(https?|mailto):/i.test(link.getAttribute("href") ?? "")) { link.target = "_blank"; link.rel = "noopener noreferrer"; }
+  }
+
   // Build + mount once per open. The component is created fresh each time the phase is entered, so
   // there is no re-entrancy to guard here — the element is torn down with the component.
   $effect(() => {
@@ -68,6 +74,7 @@
         if (target) el.setAttribute("target", target);
         // The dialogs' Tab-trap lists only light-DOM controls. Without a stop on the host, Tab never
         // enters the reader's shadow root.
+        el.addEventListener("click", besideStudio, true);
         el.tabIndex = 0;
         el.setAttribute("role", "region");
         el.setAttribute("aria-label", "Preview of the reader");
