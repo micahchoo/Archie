@@ -345,7 +345,7 @@
     enqueue: enqueueSave,
     isTemplate,
   });
-  const flushAuthoring = createAuthoringFlush(save, (slug) => structure.flush(slug), () => vs.currentSlug, () => lib.persist());
+  const flushAuthoring = createAuthoringFlush(save, (slug) => structure.flush(slug), () => vs.currentSlug, async () => (!lib.unsaved && saveStatus.unstored === null) || lib.persist()); // each store of it calls the bound copy behind
   let reloadProblem = $state<string | null>(null); // why the last Reload click kept this page
   let reloading = false;
   async function reloadAfter(store: () => Promise<string | null>) {
