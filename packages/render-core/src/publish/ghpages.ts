@@ -4,7 +4,7 @@
 // What remains below is the createBlob/tree/commit/ref fetch sequence: a thin browser/network
 // layer (sketched in publishToGitHub, browser-verified — not headless).
 
-import { planPush, localBlobShas, EMPTY_REMOTE_TREE, UNKNOWN_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
+import { planPush, localBlobShas, EMPTY_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
 import type { FileContent } from "./snapshot.js";
 import { mapLimit } from "../concurrency.js";
 
@@ -154,30 +154,43 @@ export async function ensureRepo(owner: string, repo: string, token: string): Pr
  *  secondary rate limit on media-heavy libraries. */
 const BLOB_CONCURRENCY = 6;
 
+/** At the top of the branch, GitHub keeps the author's own web address in this file. Archie never writes it. */
+const DOMAIN_FILE = "CNAME";
+
 /**
  * Read the target branch's tree as `path -> blob sha`, so the push can reference blobs GitHub already
- * has instead of re-uploading them (Archie-53e3; the reasoning lives in `push-delta.ts`).
+ * has instead of re-uploading them (Archie-53e3; the reasoning lives in `push-delta.ts`), and so that
+ * {@link DOMAIN_FILE} is carried over.
  *
- * NEVER throws. A publish must not fail because an optimization could not read its input, so every
- * failure — a 404 on a rewritten commit, a 5xx, a torn body — returns {@link UNKNOWN_REMOTE_TREE},
- * which `planPush` turns into a full upload. Same for GitHub's `truncated` flag: the recursive read
- * caps at 100,000 entries / 7 MB, and a cut listing cannot be read as a statement of absence.
+ * A listing that failed, or that GitHub cut (100,000 entries / 7 MB), only costs a full upload. The top folder is
+ * then read alone, because it is short and it tells whether there is a web address. Without that answer the publish
+ * stops: the push replaces the whole branch, so the site could lose its address and nobody would know why.
  */
 async function readRemoteTree(api: string, headers: Record<string, string>, commitSha: string): Promise<RemoteTreeIndex> {
-  try {
-    const commit = await ghJson<{ tree?: { sha?: string } }>(`${api}/git/commits/${commitSha}`, { headers }, "remote tree");
-    const treeSha = commit.tree?.sha;
-    if (!treeSha) return UNKNOWN_REMOTE_TREE;
-    const listing = await ghJson<{ tree?: { path?: string; type?: string; sha?: string }[]; truncated?: boolean }>(
-      `${api}/git/trees/${treeSha}?recursive=1`, { headers }, "remote tree",
-    );
-    if (listing.truncated || !Array.isArray(listing.tree)) return UNKNOWN_REMOTE_TREE;
+  type Listing = { tree?: { path?: string; type?: string; sha?: string }[]; truncated?: boolean };
+  const blobsOf = (listing: Listing | null): Record<string, string> | null => {
+    if (!listing || listing.truncated || !Array.isArray(listing.tree)) return null;
     const blobs: Record<string, string> = {};
     for (const e of listing.tree) if (e.type === "blob" && e.path && e.sha) blobs[e.path] = e.sha;
-    return { blobs, truncated: false };
+    return blobs;
+  };
+  try {
+    const commit = await ghJson<{ tree: { sha: string } }>(`${api}/git/commits/${commitSha}`, { headers }, "remote tree");
+    const tree = `${api}/git/trees/${commit.tree.sha}`;
+    const all = blobsOf(await ghJson<Listing>(`${tree}?recursive=1`, { headers }, "remote tree").catch((err: unknown) => {
+      console.warn("[publish] couldn't list the published branch — re-uploading every file", err);
+      return null;
+    }));
+    if (all) return { blobs: all, truncated: false };
+    const top = blobsOf(await ghJson<Listing>(tree, { headers }, "remote tree"));
+    if (!top) throw new Error("GitHub did not list the top folder of the branch");
+    return { blobs: top, truncated: true };
   } catch (err) {
-    console.warn("[publish] couldn't read the published branch's tree — re-uploading every file", err);
-    return UNKNOWN_REMOTE_TREE;
+    console.error("[publish] couldn't read the published branch", err);
+    throw new GitHubPublishError(
+      "Nothing was published. Archie couldn't read the site that is online now, so it can't tell whether the site has a web address of its own to keep. Try again in a moment.",
+      err instanceof GitHubPublishError ? err.status : undefined,
+    );
   }
 }
 
@@ -238,7 +251,7 @@ async function moveBranch(api: string, headers: Record<string, string>, branch: 
  * INCREMENTAL (Archie-53e3). The tree is still emitted COMPLETE — no `base_tree` — but an unchanged
  * file contributes a `sha` reference to a blob GitHub already stores rather than its bytes, so a
  * republish costs one blob POST per CHANGED asset instead of one per asset. Deletions stay structural:
- * a path absent from `files` is absent from the tree. See `push-delta.ts` for why the failure
+ * a path absent from `files` is absent from the tree, but for the author's own `CNAME`. See `push-delta.ts` for why the failure
  * directions are all "re-upload" and never "skip".
  *
  * @deprecated Legacy browser-PAT path; do not extend. Desktop uses git push instead.
@@ -266,8 +279,7 @@ export async function publishToGitHub(
   if (!refRes.ok && refRes.status !== 404) throw await ghError(refRes, "branch lookup");
   const baseCommitSha = refRes.ok ? await tipOf(refRes) : undefined;
 
-  // 2. what does GitHub already have? A fresh branch holds nothing, which is a TRUSTWORTHY empty
-  //    index (EMPTY_REMOTE_TREE) — not the same as a listing we failed to read (UNKNOWN_REMOTE_TREE).
+  // 2. what does GitHub already have? A fresh branch holds nothing, which is a TRUSTWORTHY empty index.
   onProgress?.({ phase: "comparing" });
   const localShas = await localBlobShas(files);
   const remote = baseCommitSha ? await readRemoteTree(api, headers, baseCommitSha) : EMPTY_REMOTE_TREE;
@@ -290,6 +302,8 @@ export async function publishToGitHub(
     return { path: e.path, mode: e.mode, type: e.type, sha };
   });
   onProgress?.({ phase: "committing" });
+  const domain = remote.blobs[DOMAIN_FILE];
+  if (domain && !(DOMAIN_FILE in files)) tree.push({ path: DOMAIN_FILE, mode: "100644", type: "blob", sha: domain });
 
   // 4. create the tree (still replace-this-tree: no base_tree, so a removed path drops out by omission).
   const { sha: treeSha } = await ghJson<{ sha: string }>(`${api}/git/trees`, { method: "POST", headers, body: JSON.stringify({ tree }) }, "file tree");

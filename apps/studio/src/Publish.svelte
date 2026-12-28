@@ -1357,7 +1357,7 @@
             {#if machine.advNameError}
               <p class="err">{machine.advNameError}</p>
             {:else if machine.advSiteUrl}
-              <p class="note">{#if publishedThere}Your site is at <a href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>{:else}Your site will be at <strong>{machine.advSiteUrl}</strong>{/if}. Publishing <strong>replaces everything</strong> on the <code>{machine.advBranch.trim() || "gh-pages"}</code> branch.</p>
+              <p class="note">{#if publishedThere}Your site is at <a href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>{:else}Your site will be at <strong>{machine.advSiteUrl}</strong>{/if}. Publishing <strong>replaces everything</strong> on the <code>{machine.advBranch.trim() || "gh-pages"}</code> branch, but a domain of your own stays.</p>
             {:else}
               <p class="note"><a href={newRepo} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newRepo)}>Create a repository on GitHub</a>, or use one that you have. Then paste its address here: it fills both fields.</p>
             {/if}

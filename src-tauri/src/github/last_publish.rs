@@ -5,10 +5,18 @@
 // The file is only a shortcut. Whoever uses it must check that the branch is still at the remembered
 // commit, and must download as before when it is not, or when `recall` finds nothing usable.
 //
-// It holds the site's file names and hashes, never the contents of a file and never the token.
+// It holds the site's file names and hashes, never the token, and the contents of one file only: the author's own web
+// address (`DOMAIN_FILE`), which the next publish has to put back without a download.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// At the top of the branch, GitHub keeps the author's own web address in this file. Archie never writes it.
+pub const DOMAIN_FILE: &str = "CNAME";
+/// The entry for it in a published commit's top folder.
+pub fn domain_file(root: &git2::Tree) -> Option<git2::Oid> {
+    root.get_name(DOMAIN_FILE).filter(|entry| entry.kind() == Some(git2::ObjectType::Blob)).map(|entry| entry.id())
+}
 
 const FOLDER: &str = "last-publish";
 /// The file starts with the commit's id in hex. A git pack of the commit and its trees follows.
@@ -71,20 +79,21 @@ impl LastPublish {
     }
 }
 
-/// A pack of `commit` and every folder listing below it.
+/// A pack of `commit`, every folder listing below it, and the author's own web address.
 fn pack_without_files(repo: &git2::Repository, commit: git2::Oid) -> Result<Vec<u8>, git2::Error> {
     let root = repo.find_commit(commit)?.tree()?;
-    let mut trees = vec![root.id()];
+    let mut objects = vec![root.id()];
+    objects.extend(domain_file(&root));
     root.walk(git2::TreeWalkMode::PreOrder, |_, entry| {
         if entry.kind() == Some(git2::ObjectType::Tree) {
-            trees.push(entry.id());
+            objects.push(entry.id());
         }
         git2::TreeWalkResult::Ok
     })?;
     let mut pack = repo.packbuilder()?;
     pack.insert_object(commit, None)?;
-    for tree in trees {
-        pack.insert_object(tree, None)?;
+    for object in objects {
+        pack.insert_object(object, None)?;
     }
     let mut bytes = git2::Buf::new();
     pack.write_buf(&mut bytes)?;

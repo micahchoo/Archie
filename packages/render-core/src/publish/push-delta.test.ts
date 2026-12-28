@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { planPush, gitBlobSha, localBlobShas, EMPTY_REMOTE_TREE, UNKNOWN_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
+import { planPush, gitBlobSha, localBlobShas, EMPTY_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
 import type { FileContent } from "./snapshot.js";
 
 // The incremental-push delta (Archie-53e3). Two independent things are proven here:
@@ -126,12 +126,6 @@ describe("planPush — which files carry bytes, which name a sha, which drop out
     // NOT ["stale.json"] — a partial listing under-reports deletions, and a plausible wrong number is
     // worse than none. The caller reads `truncated` instead.
     expect(plan.toDelete).toEqual([]);
-    expect(plan.truncated).toBe(true);
-  });
-
-  it("UNKNOWN_REMOTE_TREE (an unreadable listing) behaves exactly like truncation", () => {
-    const plan = planPush({ "a.json": "sha-a" }, UNKNOWN_REMOTE_TREE);
-    expect(plan.toUpload).toEqual(["a.json"]);
     expect(plan.truncated).toBe(true);
   });
 
