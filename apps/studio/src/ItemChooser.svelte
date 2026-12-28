@@ -59,10 +59,8 @@
 </div>
 
 <style>
-  .chooser { display: flex; flex-direction: column; gap: var(--space-3); width: min(52rem, calc(100vw - var(--space-6))); max-height: calc(100dvh - var(--space-6)); padding: var(--space-5); overflow: hidden; }
+  .chooser { --dialog-pad: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); width: min(52rem, calc(100vw - var(--space-6))); overflow: hidden; }
   .chooser.many { height: 44rem; } /* a search must not move the dialog */
-  .chooser .head { margin: 0; }
-  .chooser h2 { min-width: 0; overflow-wrap: anywhere; }
   .find { box-sizing: border-box; width: 100%; padding: var(--space-2) var(--space-3); font-family: var(--font-body); font-size: 1rem; color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
   .none:empty { position: absolute; } /* stays in the tree, so its text is announced, but takes no room */
   .items:empty { display: none; }

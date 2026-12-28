@@ -5,12 +5,12 @@ import {
   addProperty,
   canMove,
   displayLabelOf,
+  fieldChoices,
   isRelabelled,
   levelOf,
   moveRow,
   newRowId,
   overrideLabelOf,
-  pickableProperties,
   relabelRow,
   removeRow,
   repeatRow,
@@ -288,30 +288,44 @@ describe("adding fields", () => {
   });
 });
 
-describe("pickableProperties", () => {
+describe("fieldChoices", () => {
+  const offered = (query = "", rs: MetadataRow[] = [], level: "library" | "exhibit" | "object" = "object") =>
+    fieldChoices(rs, level, query).map((c) => c.label);
+
   it("never offers a property Archie owns natively", () => {
-    const offered = pickableProperties([]).map((p) => p.property);
-    for (const excluded of METADATA_EXCLUDED_PROPERTIES) expect(offered).not.toContain(excluded);
-    expect(offered.length).toBe(50);
+    const properties = fieldChoices([], "object").map((c) => c.property);
+    for (const excluded of METADATA_EXCLUDED_PROPERTIES) expect(properties).not.toContain(excluded);
+    expect(properties.length).toBe(50);
   });
 
   it("hides properties already on screen — a second value comes from the row's +", () => {
     const rs = rows({ property: "dcterms:creator", value: "" }, { label: "Shelfmark", value: "" });
-    const offered = pickableProperties(rs).map((p) => p.property);
-    expect(offered).not.toContain("dcterms:creator");
-    expect(offered).toContain("dcterms:date");
+    expect(offered("", rs)).not.toContain("Creator");
+    expect(offered("", rs)).toContain("Date");
   });
 
-  it("is alphabetical by label", () => {
-    const labels = pickableProperties([]).map((p) => p.label);
-    expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
+  it("starts with the level's own fields, then the other common ones, then the rest by label", () => {
+    const rs = rows({ property: "dcterms:creator", value: "Ann" });
+    expect(offered("", rs).slice(0, 5)).toEqual(["Date", "Subject", "Type", "Identifier", "Source"]);
+    expect(offered("", rs, "library").slice(0, 3)).toEqual(["Publisher", "Date", "Identifier"]);
+    const choices = fieldChoices(rs, "object");
+    expect(choices.filter((c) => c.common).map((c) => c.label)).toContain("Spatial Coverage");
+    const rest = choices.slice(choices.findIndex((c) => !c.common));
+    expect(rest.some((c) => c.common)).toBe(false);
+    expect(rest.map((c) => c.label)).toEqual(rest.map((c) => c.label).sort((a, b) => a.localeCompare(b)));
   });
 
-  it("searches label, property, and comment", () => {
-    expect(pickableProperties([], "creator").map((p) => p.property)).toContain("dcterms:creator");
-    expect(pickableProperties([], "dcterms:medium").map((p) => p.property)).toEqual(["dcterms:medium"]);
-    expect(pickableProperties([], "genre").map((p) => p.property)).toContain("dcterms:type"); // comment hit
-    expect(pickableProperties([], "zzz")).toEqual([]);
+  it("finds a field by its everyday name, and puts the best match first", () => {
+    expect(offered("place")[0]).toBe("Spatial Coverage");
+    expect(offered("size")[0]).toBe("Extent");
+    expect(offered("photographer")[0]).toBe("Creator");
+    expect(offered("date")[0]).toBe("Date");
+    expect(offered("zzz")).toEqual([]);
+  });
+
+  it("searches the code and the definition too", () => {
+    expect(offered("dcterms:medium")).toEqual(["Medium"]);
+    expect(offered("genre")).toContain("Type");
   });
 });
 

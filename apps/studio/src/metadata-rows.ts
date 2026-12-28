@@ -284,24 +284,61 @@ export function resetLabel(rows: readonly MetadataRow[], index: number): Metadat
   return relabelRow(rows, index, "");
 }
 
+/** The fields that most items need, after the level's own default set. The picker shows these before the rest. */
+const COMMON_FIELDS = ["creator", "date", "subject", "type", "spatial", "language", "extent", "medium", "contributor", "publisher", "identifier", "source"].map((name) => `dcterms:${name}`);
+
+/** Everyday words for a field whose own label or definition does not use them. The picker shows and searches them. */
+const ALSO_CALLED: Readonly<Record<string, string>> = {
+  "dcterms:spatial": "Place, location",
+  "dcterms:extent": "Size, dimensions, length",
+  "dcterms:medium": "Material",
+  "dcterms:creator": "Author, artist, photographer",
+  "dcterms:subject": "Topic, keywords",
+  "dcterms:identifier": "Call number, shelfmark",
+};
+
+/** One field in the picker. */
+export interface FieldChoice {
+  property: string;
+  label: string;
+  /** Everyday words for it, when it has any, then the vocabulary's definition. */
+  hint: string;
+  common: boolean;
+}
+
+/** How well a field answers the query: its label starts with it, an everyday word does, the label holds it,
+ *  the code or the definition does. Lower is better; undefined is no match. */
+function rankOf(p: DctermsProperty, q: string): number | undefined {
+  const label = p.label.toLowerCase();
+  if (label.startsWith(q)) return 0;
+  if (ALSO_CALLED[p.property]?.toLowerCase().split(", ").some((word) => word.startsWith(q))) return 1;
+  if (label.includes(q)) return 2;
+  return p.property.toLowerCase().includes(q) || p.comment.toLowerCase().includes(q) ? 3 : undefined;
+}
+
 /**
  * The picker's offer: every dcterms property that is pickable (not one of the natives Archie owns —
- * {@link METADATA_EXCLUDED_PROPERTIES}) and not already on screen, alphabetical by label, narrowed by a
- * free-text query over label / property / comment. Hiding used properties is deliberate: a SECOND value
- * comes from the row's "+", not from picking the same field twice.
+ * {@link METADATA_EXCLUDED_PROPERTIES}) and not already on screen. Without a query, the common fields come
+ * first, then the rest by label; with one, the best match comes first. Hiding used properties is deliberate:
+ * a SECOND value comes from the row's "+", not from picking the same field twice.
  */
-export function pickableProperties(rows: readonly MetadataRow[], query = ""): DctermsProperty[] {
-  const used = new Set(rows.map((r) => r.property).filter((p): p is string => p !== undefined));
+export function fieldChoices(rows: readonly MetadataRow[], level: MetadataLevel, query = ""): FieldChoice[] {
+  const used = new Set(rows.map((r) => r.property));
   const q = query.trim().toLowerCase();
-  return DCTERMS_PROPERTIES.filter(
-    (p) => !METADATA_EXCLUDED_PROPERTIES.has(p.property) && !used.has(p.property),
-  )
-    .filter(
-      (p) =>
-        q === "" ||
-        p.label.toLowerCase().includes(q) ||
-        p.property.toLowerCase().includes(q) ||
-        p.comment.toLowerCase().includes(q),
-    )
-    .sort((a, b) => a.label.localeCompare(b.label));
+  const common = [...new Set<string>([...DEFAULT_METADATA_FIELDS[level], ...COMMON_FIELDS])];
+  const place = (p: DctermsProperty): number | undefined => {
+    if (q !== "") return rankOf(p, q);
+    const at = common.indexOf(p.property);
+    return at === -1 ? common.length : at;
+  };
+  return DCTERMS_PROPERTIES.filter((p) => !METADATA_EXCLUDED_PROPERTIES.has(p.property) && !used.has(p.property))
+    .flatMap((p) => {
+      const at = place(p);
+      return at === undefined ? [] : [{ p, at }];
+    })
+    .sort((a, b) => a.at - b.at || a.p.label.localeCompare(b.p.label))
+    .map(({ p }) => {
+      const also = ALSO_CALLED[p.property];
+      return { property: p.property, label: p.label, hint: also ? `${also}. ${p.comment}` : p.comment, common: common.includes(p.property) };
+    });
 }
