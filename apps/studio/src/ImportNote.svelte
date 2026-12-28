@@ -1,0 +1,34 @@
+<script lang="ts">
+  // How something ended, on one line: a tick or a warning sign, the message in full, and what to do with it.
+  // The bar around it is the live region.
+  let { message, ok, opens, onopen, ondismiss }: {
+    message: string;
+    ok: boolean;
+    /** The exhibit that the message is about, when it is said somewhere else. */
+    opens?: string;
+    onopen?: () => void;
+    ondismiss?: (() => void) | undefined;
+  } = $props();
+</script>
+
+<p class="import-note" class:problem={!ok}>
+  <span class="glyph" aria-hidden="true">{ok ? "✓" : "⚠"}</span>
+  <span class="body">
+    <span class="message">{message}</span>
+    {#if onopen}<button type="button" class="open" onclick={onopen}>Open “{opens}”</button>{/if}
+  </span>
+  {#if ondismiss}<button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss">✕</button>{/if}
+</p>
+
+<style>
+  .import-note { flex: 1; display: flex; align-items: baseline; gap: var(--space-3); margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); }
+  .glyph { flex: none; color: var(--accent); }
+  .problem .glyph { color: var(--semantic-warning); }
+  /* Wraps, never cut: what to do about a problem is at the end of its message. */
+  .body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+  .message { flex: 1 1 14rem; overflow-wrap: anywhere; }
+  button { flex: none; cursor: pointer; background: none; border: none; padding: 0 var(--space-1); font: inherit; color: var(--ink-canvas-primary); }
+  .open { padding: 0; text-align: start; text-decoration: underline; text-underline-offset: 3px; }
+  .dismiss { font-size: var(--text-ui-xs); color: var(--ink-canvas-muted); }
+  .dismiss:hover { color: var(--ink-canvas-primary); }
+</style>
