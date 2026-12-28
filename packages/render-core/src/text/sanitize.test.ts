@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeHtml, renderMarkdown, stripMarkdown } from "./sanitize.js";
+import { sanitizeHtml, renderMarkdown } from "./sanitize.js";
+import { stripMarkdown } from "./strip-markdown.js";
 
 // Body sanitization (CONTEXT named cut §151; gate: before the first user-authored-HTML exhibit).
 // Note bodies may be HTML/markdown; render through this. Donor: field-studio sanitize*.

@@ -9,7 +9,7 @@
   // tested @render/core AnnotationSession: draw on the canvas → create note → edit body/tags/
   // layers in the WADM form → publish to .archie.zip. Logic lives in core; this is the thin shell.
   import { onMount, tick, untrack } from "svelte";
-  import { lazyComponent } from "./lazy.svelte.js";
+  import { lazyComponent, lazyPart } from "./lazy.svelte.js";
   import { missingPart, reloadSafely, whyNoReload } from "./missing-part.svelte.js";
   import SafetyState from "./SafetyState.svelte";
   // Canvas is lazy-loaded (see CanvasLazy below) — it pulls OpenSeadragon + Annotorious, the studio's
@@ -28,8 +28,6 @@
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
   import { bakePoolSize, bakeFallbackCount } from "./bake-async.js";
   import { poolAvailable } from "./dzi-slice-pool.js";
-  import NoteEditor from "./NoteEditor.svelte";
-  import Marginalia from "./Marginalia.svelte";
   import { matches, typingInField } from "./shortcuts.js";
   import { createTypedText } from "./typed-text.js";
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
@@ -86,8 +84,6 @@
   import type { NoteActsDeps } from "./note-acts.js";
   import type { NotesLook } from "./note-rows.js";
   import { bindingLocationLabel, type LibraryPlace } from "./library-home.js";
-  import UndoControls from "./UndoControls.svelte";
-  import Filmstrip from "./Filmstrip.svelte";
   import { hasRealWorkIn } from "./safety-state.svelte.js";
   // Persisted editor-chrome view preferences (Archie-c7ef): the filmstrip's collapsed state + the
   // inspector panel's width. Same module the overview Grid/List + library lens live in.
@@ -265,7 +261,9 @@
   // of the startup bundle (the library landing parses less JS). The editor's existing "Loading…" branch
   // covers the brief first-open gap. Loaded once, then cached.
   const CanvasLazy = lazyComponent(() => import("@render/svelte/Canvas.svelte"));
-  $effect(() => { if (vs.view !== "library") CanvasLazy.preload(); });
+  // What only the editor draws. Fetched when an exhibit opens, and after the start, so that an item does not wait.
+  const EditorParts = lazyPart(() => import("./editor-parts.js"));
+  $effect(() => { if (vs.view !== "library") { CanvasLazy.preload(); EditorParts.preload(); } });
   // Lazy heavy editors, loaded only on the (rare) paths that use them — out of the startup bundle.
   const AvEditorLazy = lazyComponent(() => import("./AvEditor.svelte"));
   const NarrativePageLazy = lazyComponent(() => import("./NarrativePage.svelte"));
@@ -472,6 +470,12 @@
     sess.parkPending();
     lib.parkUnsaved();
   }
+  /** Once the first page is idle, fetch what was left out of it, so that it is here if the connection goes. */
+  function fetchAhead() {
+    const fetch = () => { EditorParts.preload(); void import("./library-tree.js").catch(() => {}); };
+    if ("requestIdleCallback" in window) requestIdleCallback(fetch, { timeout: 5000 });
+    else setTimeout(fetch, 1000);
+  }
   /** What a start leaves for later, so that the first screen does not wait for it or fail with it. */
   function tendStoredLibrary() {
     if (writerLock.canWrite) void removeOldLibraries().catch((e: unknown) => console.warn("[store] an old or unfinished library could not be removed", e));
@@ -536,6 +540,7 @@
     navReady = true;
     try { await applyPlace(isTauri() ? savedLastPlace : parsePlace(location.hash), "replace"); }
     finally { started = true; tendStoredLibrary(); }
+    fetchAhead();
     if (takeOver === "promoted" && writerLock.canWrite) fallbackNotice ??= PROMOTED_NOTICE;
     void bnd.autosaveToFolder(); // edits that the last page stored and did not mirror
   });
@@ -1592,6 +1597,7 @@
   async function writeNote(id: string) {
     vs.selected = id;
     vs.creating = null; // the gesture produced its note; disarm back to ambient selection (ADR-0011)
+    await EditorParts.ready(); // the form to focus is in it
     await tick();
     if (window.matchMedia("(pointer: fine)").matches) commentEl?.focus({ preventScroll: true }); // the card scrolls itself into view
   }
@@ -2443,8 +2449,10 @@
 
   {@render exampleBanner()}
 
-  <Filmstrip items={vs.OBJECTS} currentId={vs.currentObjectId} collapsed={viewPrefs.railCollapsed} thumbFor={thumbSrc}
-    countOf={model.noteCountOf} onopen={goToObject} onstep={stepObject} oncollapse={viewPrefs.setRailCollapsed} />
+  {#if EditorParts.current}
+    <EditorParts.current.Filmstrip items={vs.OBJECTS} currentId={vs.currentObjectId} collapsed={viewPrefs.railCollapsed} thumbFor={thumbSrc}
+      countOf={model.noteCountOf} onopen={goToObject} onstep={stepObject} oncollapse={viewPrefs.setRailCollapsed} />
+  {/if}
 
   <!-- reading-flow: on a narrow screen the parts are stacked in another order; Tab follows it. Here, because the
        CSS check does not know the property yet. -->
@@ -2461,10 +2469,14 @@
          place by {@render}-ing this snippet (Archie-d48e). Declared at .body scope so the inspector site can
          reach it; a single definition keeps the edit form identical wherever it hosts. -->
     {#snippet noteForm()}
-      <NoteEditor sel={model.sel!} editing={vs.editing!} recording={isAvCurrent} {currentReadings} bind:commentEl
+      {#if EditorParts.current}
+      <EditorParts.current.NoteEditor sel={model.sel!} editing={vs.editing!} recording={isAvCurrent} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
         {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={() => undoWire.undo()}
         coLocatedIndex={model.coLocatedIndex} coLocatedCount={model.coLocated.length} cycleCoLocated={model.cycleCoLocated} />
+      {:else}
+        {@render loading(EditorParts)}
+      {/if}
     {/snippet}
     <!-- Two-zone sidebar (Archie-5e96): a labeled "Exhibit" scope zone (the exhibit, and where its narrative shows
          this item) over a "This object" scope zone (readings, notes, detail). Sticky zone headers hold
@@ -2625,7 +2637,7 @@
                without it stealing focus; formatZoomRatio (the SAME formatter the viewer reader uses)
                is the one place "3.2×" gets built, so the two surfaces read the number identically.
                Note undo/redo (Archie-9da0) shares the row's right edge. -->
-          <UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={() => undoWire.undo()} onredo={() => undoWire.redo()} />
+          {#if EditorParts.current}<EditorParts.current.UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={() => undoWire.undo()} onredo={() => undoWire.redo()} />{/if}
           <span class="ts-zoom" aria-live="polite">Zoom {formatZoomRatio(zoomRatio)}</span>
         </div></div>
       {/if}
@@ -2707,8 +2719,8 @@
          at all. Sparse exhibits show only faint ticks (revealed on hover); crowded ones show counted
          cluster chips + a heat band. Chips DRIVE selection/hover, they don't edit — the inspector on the
          right is still where a note opens. -->
-    {#if vs.current && !isAvCurrent && model.marginaliaItems.length > 0}
-      <Marginalia
+    {#if vs.current && !isAvCurrent && model.marginaliaItems.length > 0 && EditorParts.current}
+      <EditorParts.current.Marginalia
         items={model.marginaliaItems}
         rects={model.markerRects}
         selected={vs.selected}

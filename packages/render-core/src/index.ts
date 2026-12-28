@@ -5,8 +5,9 @@
 // -> spine/index.ts) is the whole public API. Anything not reachable through it — deep imports
 // like `@render/core/src/fs/names.js` — is internal, unsupported, and free to move or vanish
 // without notice. Need something a barrel doesn't export? Add it to a barrel (or a new subpath
-// export), don't deep-import. `sideEffects` in package.json lists the ONLY module with
-// import-time effects (text/sanitize.ts's DOMPurify hook); keep it honest when adding modules.
+// export), don't deep-import. `sideEffects: false` in package.json: a module is left out when nothing
+// uses its exports. text/sanitize.ts does add a DOMPurify hook at import, but only its own exports need
+// the hook. Keep this true when adding modules.
 
 // WADM branded ids + structural types — the data-model vocabulary (ADR-0003 / Q-3).
 export * from "./wadm/index.js";
@@ -136,6 +137,7 @@ export * from "./iiif/thumb-fallback.js";
 
 // Body sanitization (XSS): HTML/markdown note bodies → safe HTML/plain text. Framework-agnostic.
 export * from "./text/sanitize.js";
+export * from "./text/strip-markdown.js";
 export * from "./text/escape.js";
 // Shared title-search primitive (case/diacritic-insensitive substring) — Gallery wall + overview toolbar.
 export * from "./text/match.js";
