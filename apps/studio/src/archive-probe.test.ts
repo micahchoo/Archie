@@ -167,7 +167,7 @@ describe("inventory 1 — a 300-file photo folder", () => {
     expect(p.recommendation).toEqual({
       destination: "github-pages",
       tier: "archival",
-      why: expect.stringContaining("full fidelity"),
+      why: expect.stringContaining("full quality"),
     });
     expect(verdict(p, "github-pages", "archival").fits).toBe(true);
   });
@@ -513,12 +513,12 @@ describe("destination limits are the REAL ones, and the zip's are a parameter", 
     expect(verdict(over, "github-pages", "web").reason).toContain("no larger than 1 GB");
   });
 
-  it("refuses GitHub Pages when one file is over the 100 MiB GitHub accepts, and names the size", () => {
+  it("refuses GitHub Pages when one file is over the 100 MiB GitHub accepts, and names the file and its size", () => {
     const limit = 100 * 1024 * 1024;
     expect(verdict(probeArchive([video(0, { bytes: limit })], {}), "github-pages", "archival").fits).toBe(true);
     const over = verdict(probeArchive([video(0, { bytes: 300 * 1024 * 1024 }), video(1, { bytes: 10 })], {}), "github-pages", "archival");
     expect(over.fits).toBe(false);
-    expect(over.reason).toContain("300 MB");
+    expect(over.reason).toContain("reel-0.mp4 is 300 MB");
     expect(over.reason).toContain("100 MB");
   });
 

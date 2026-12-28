@@ -78,9 +78,9 @@ export interface DestinationRow {
   /** False ⇒ greyed. The row is STILL RETURNED and still drawn; see this file's header. */
   available: boolean;
   /** The verdict's own sentence. When `available` is false this is the refusal; when true it is the
-   *  fact to state beside the option. Never empty. */
+   *  fact to state beside the option. Empty only while the library is being measured. */
   reason: string;
-  /** "900 MB · 2,780 files", plus an upload estimate where the destination has a known write rate. */
+  /** Its price or its upload time, where it has one. */
   facts: string;
   /** True on the one row the probe recommends at THIS tier. */
   recommended: boolean;
@@ -93,15 +93,23 @@ export const ROW_ORDER: readonly DestinationId[] = ["github-pages", "object-stor
 
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 
-/** "900 MB · 2,780 files · about 35 minutes to upload" — the numbers the ticket's mock puts beside each
- *  option. Upload time appears only where the probe computed one (GitHub Pages), and only when it is
- *  long enough to be worth saying; a 20-second upload does not need a warning. */
+/** Appears only where the probe computed one (GitHub Pages), and only when it is long enough to be worth
+ *  saying; a 20-second upload does not need a warning. */
+const uploadTime = (v: DestinationVerdict): string =>
+  (v.estimatedUploadMinutes ?? 0) >= 2 ? `about ${Math.round(v.estimatedUploadMinutes!)} minutes to upload` : "";
+
+/** "900 MB · 2,780 files · about 35 minutes to upload" — for a surface with ONE destination. */
 export function factsFor(v: DestinationVerdict): string {
-  const parts = [humanBytes(v.estimatedBytes), plural(v.estimatedFiles, "file")];
-  if (typeof v.estimatedUploadMinutes === "number" && v.estimatedUploadMinutes >= 2) {
-    parts.push(`about ${Math.round(v.estimatedUploadMinutes)} minutes to upload`);
-  }
-  return parts.join(" · ");
+  return [humanBytes(v.estimatedBytes), plural(v.estimatedFiles, "file"), uploadTime(v)].filter(Boolean).join(" · ");
+}
+
+/** What sets this destination apart from the others. The size is the same for all of them, so it is above
+ *  the list, once. */
+function rowFacts(v: DestinationVerdict): string {
+  const cost = v.estimatedMonthlyCostUsd;
+  if (cost !== undefined) return cost > 0 ? `About $${cost.toFixed(2)} a month` : "Free at this size";
+  const time = uploadTime(v);
+  return time && time[0]!.toUpperCase() + time.slice(1);
 }
 
 /**
@@ -111,20 +119,21 @@ export function factsFor(v: DestinationVerdict): string {
  * A tier switch therefore re-states every number on every row — which is the ticket's "differences
  * between destinations are stated as FACTS, not offered as choices", applied to the tier as well.
  */
-export function rowsFor(probe: ArchiveProbe, tier: QualityTier, { desktop }: { desktop: boolean }): DestinationRow[] {
-  const recommended = probe.recommendation;
+export function rowsFor(probe: ArchiveProbe | null, tier: QualityTier, { desktop }: { desktop: boolean }): DestinationRow[] {
+  const recommended = probe?.recommendation;
   return ROW_ORDER.map((id) => {
     const blurb = id === "github-pages" && !desktop ? GITHUB_PAGES_BLURB_IN_BROWSER : DESTINATION_BLURB[id];
-    const v = probe.destinations.find((d) => d.destination === id && d.tier === tier);
+    const v = probe?.destinations.find((d) => d.destination === id && d.tier === tier);
     if (!v) {
-      // Unreachable against `probeArchive`, which emits all four × both tiers. Stated rather than
+      // No probe yet: the rows are on screen already, so that nothing jumps when the numbers arrive.
+      // With a probe this is unreachable against `probeArchive`, which emits all four × both tiers. Stated rather than
       // silently dropping the row: a missing row is exactly the disappearance this ticket forbids.
       return {
         id,
         label: DESTINATION_LABEL[id],
         blurb,
         available: false,
-        reason: "Archie could not work out whether this one fits.",
+        reason: probe ? "Archie could not work out whether this one fits." : "",
         facts: "",
         recommended: false,
       };
@@ -135,7 +144,7 @@ export function rowsFor(probe: ArchiveProbe, tier: QualityTier, { desktop }: { d
       blurb,
       available: v.fits,
       reason: v.reason,
-      facts: factsFor(v),
+      facts: rowFacts(v),
       recommended: recommended?.destination === id && recommended.tier === tier,
     };
   });

@@ -66,6 +66,20 @@ describe("rowsFor — every destination is drawn, always", () => {
     }
   });
 
+  it("are on screen before the library is measured, and none can be chosen or says why not", () => {
+    const rows = rowsFor(null, "archival", { desktop: false });
+    expect(rows.map((r) => r.id)).toEqual([...ROW_ORDER]);
+    expect(rows.every((r) => !r.available && r.reason === "" && r.facts === "")).toBe(true);
+  });
+
+  it("say only what sets them apart: the size is the same for all of them", () => {
+    const rows = rowsFor(probeArchive(images(1500, 3000, 500_000), { capabilities: { folderSink: true } }), "archival", { desktop: false });
+    const facts = Object.fromEntries(rows.map((r) => [r.id, r.facts]));
+    expect(facts["github-pages"]).toMatch(/^About \d+ minutes to upload$/);
+    expect(facts["object-storage"]).toBe("Free at this size");
+    expect(facts.folder).toBe("");
+  });
+
   it("switching tier re-states the numbers rather than re-ordering the list", () => {
     const probe = probeArchive(images(600, 6000, 40_000_000), { capabilities: { folderSink: true } });
     const archival = rowsFor(probe, "archival", { desktop: false });

@@ -43,7 +43,7 @@
     videoTell?: string;
     probeDone?: number;
     probeTotal?: number;
-    /** Every destination row for the current tier (`rowsFor`) — including unavailable ones, which are
+    /** Every destination row for the current tier (`rowsFor`), also while the library is being measured — including unavailable ones, which are
      *  drawn quiet with their reason. This component filters to SITE destinations; the zip is an
      *  artifact and lives in the export menu. */
     rows?: DestinationRow[];
@@ -87,9 +87,12 @@
   <h2>{step === "where" ? "Where should this library live?" : "How much quality do you need?"}</h2>
   {#if step === "where"}
     {#if probe}
-      <p class="lede">{probe.folder.mediaFiles.toLocaleString()} {probe.folder.mediaFiles === 1 ? "item" : "items"} across {exhibitCount} {exhibitCount === 1 ? "exhibit" : "exhibits"}. Archie builds the same finished site whichever you pick, and remembers your answer — you won't be asked again.</p>
-    {:else}
-      <p class="lede">Archie builds the same finished site whichever you pick, and remembers your answer.</p>
+      <p class="lede">{probe.folder.mediaFiles.toLocaleString()} {probe.folder.mediaFiles === 1 ? "item" : "items"} in {exhibitCount} {exhibitCount === 1 ? "exhibit" : "exhibits"}. The site is {humanBytes(probe.tiers[tier].publishedBytes)}, in {probe.tiers[tier].publishedFiles.toLocaleString()} files.</p>
+    {:else if probing}
+      <p class="lede probe-status" role="status">
+        <Spinner size={16} />
+        Sizing your library{#if probeTotal > 0}{" — "}{probeDone.toLocaleString()} of {probeTotal.toLocaleString()} items{/if}…
+      </p>
     {/if}
   {:else}
     <p class="lede">{chosenRow ? `This changes what ${chosenRow.label} can take from you.` : "This changes what your destination can take."}</p>
@@ -97,26 +100,22 @@
 </header>
 
 {#if step === "where"}
-  {#if !probe && probing}
-    <p class="note probe-status" role="status">
-      <Spinner size={16} />
-      Sizing your library{#if probeTotal > 0} — {probeDone.toLocaleString()} of {probeTotal.toLocaleString()} items{/if}…
-    </p>
-  {:else if deadEnd && probe}
+  {#if deadEnd && probe}
     <div class="blocker" role="alert">
       <p class="b-head">There's no route out for a library this size yet</p>
       {#each probe.blockers as b}<p class="b-sub">{b}</p>{/each}
     </div>
-  {:else if probe}
+  {:else if probe || probing}
     {#if videoTell}<p class="note">{videoTell}</p>{/if}
     <fieldset class="dests">
       <legend class="sr-only">Destination</legend>
-      {#if probe.recommendation}<p class="rec-why">{probe.recommendation.why}</p>{/if}
+      <!-- The line is there before its words are, so the rows keep their place when the numbers arrive. -->
+      <p class="rec-why">{probe?.recommendation?.why ?? ""}</p>
       {#each siteRows as row (row.id)}
         <!-- A greyed row is a REAL, VISIBLE row carrying its real reason. It is never dropped and
              never replaced by another destination. Quiet, not red: an author who cannot take this
              route still learns what it was and what it would need. -->
-        <label class="dest" class:unavailable={!row.available} class:chosen={destination === row.id}
+        <label class="dest" class:unavailable={!!row.reason && !row.available} class:chosen={destination === row.id}
           data-destination={row.id} data-available={row.available}>
           <input type="radio" name="destination" value={row.id} checked={destination === row.id}
             disabled={!row.available} onchange={() => onselectdestination(row.id)} />
@@ -130,8 +129,8 @@
                  showed reason AND blurb AND facts on every row, which is how one screen grew to
                  fifteen blocks. -->
             {#if row.available}
-              <span class="d-facts">{row.facts}</span>
-            {:else}
+              {#if row.facts}<span class="d-facts">{row.facts}</span>{/if}
+            {:else if row.reason}
               <span class="d-reason">{row.reason}</span>
             {/if}
           </span>
@@ -179,7 +178,7 @@
     <button type="button" class="btn btn-ghost" onclick={onpreview}>Preview as reader</button>
   {/if}
   <button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
-  {#if probe && !deadEnd}
+  {#if (probe || probing) && !deadEnd}
     <button class="btn btn-primary" disabled={!canPublishHere} onclick={primary}>{primaryLabel}</button>
   {/if}
 </div>
@@ -201,7 +200,7 @@
     font-family: var(--font-ui); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em;
     text-transform: uppercase; color: var(--ink-paper-muted); padding: 0; margin-bottom: var(--space-2);
   }
-  .rec-why { font-family: var(--font-body); font-size: 0.875rem; line-height: 1.55; color: var(--ink-paper-secondary); margin: 0 0 var(--space-2); }
+  .rec-why { min-height: 1.55em; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.55; color: var(--ink-paper-secondary); margin: 0 0 var(--space-2); }
   .dest, .tier {
     display: flex; gap: var(--space-3); align-items: flex-start; cursor: pointer;
     padding: var(--space-3) var(--space-4);

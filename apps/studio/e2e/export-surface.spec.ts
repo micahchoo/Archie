@@ -134,12 +134,12 @@ test("an unavailable destination is greyed WITH ITS REASON, and nothing is swapp
   expect(downloads).toEqual([]);
 });
 
-test("when GitHub sign-in cannot run in the browser, one press leads to the copies you can send", async ({ page }) => {
+test("a person without a GitHub account is one press away from the copies you can send", async ({ page }) => {
   await seedIdentity(page);
   const dialog = await openPublishOnAFork(page);
   await dialog.locator('[data-destination="github-pages"]').getByRole("radio").check();
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(dialog.getByText(/GitHub sign-in can't run safely from a browser tab/)).toBeVisible();
+  await expect(dialog.getByText(/You need a GitHub account/)).toBeVisible();
 
   await dialog.getByRole("button", { name: "Export a copy to send", exact: true }).click();
 

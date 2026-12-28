@@ -7,8 +7,8 @@ import { answerReplace } from "./replace-answer.js";
 // THE HOME CARD (Q-15) — the return visit, driven.
 //
 // The claim: once a library has a home, opening Publish states where it lives and offers ONE button,
-// rather than re-posing the destination question. And "Change where this publishes…" genuinely
-// disowns the home rather than merely navigating away from it.
+// rather than re-posing the destination question. And "Change where this publishes…" keeps
+// that home until a publish to another place is done. For a token, see publish-github.spec.ts.
 //
 // Driven rather than unit-tested because every one of those is prop WIRING and routing, which
 // svelte-check is structurally blind to (.claude/rules/two-typescript-compilers.md) and which the
@@ -59,25 +59,38 @@ test("a library with a home opens on the sheet, not on the destination question"
   await expect(dialog.locator("[data-last-published]")).toContainText(/2 days ago/i);
 });
 
-test("Change where this publishes… disowns the home and returns to the destination question", async ({ page }) => {
+test("Change where this publishes… keeps the site until a publish to another place is done", async ({ page }) => {
+  await page.addInitScript(() => { (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true }); });
   // A record from before Q-15 has no timestamp. Its absence shows as nothing, never as "never published".
   const dialog = await openPublishOnAFork(page, null);
-  await expect(dialog.locator('[data-action="publish-changes"]')).toBeVisible();
-  await expect(dialog.locator(`[data-home-url="${HOME_URL}"]`)).toHaveText(HOME_URL);
+  const home = dialog.locator(`[data-home-url="${HOME_URL}"]`);
+  await expect(home).toHaveText(HOME_URL);
   await expect(dialog.locator("[data-last-published]")).toHaveCount(0);
   await expect(dialog.getByText(/never/i)).toHaveCount(0);
 
+  // A look at the other places costs nothing.
   await dialog.locator('[data-action="change-home"]').click();
-
-  // The setup flow is back, with its rows.
   await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
   await expect(dialog.locator("[data-destination]")).toHaveCount(3);
-  await expect(dialog.locator('[data-action="publish-changes"]')).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await openPublish(page);
+  await expect(home).toBeVisible();
 
-  // DISOWNED, not merely navigated past. The store is the thing that decides which surface the NEXT
-  // visit gets, so a version of this that only flipped a component flag would look identical here and
-  // spring back to the sheet on reopen — which is what this assertion catches.
-  expect(await homesStored(page), "the home must be cleared from storage, not just skipped in the UI").toEqual([]);
+  await dialog.locator('[data-action="change-home"]').click();
+  await dialog.getByRole("radio", { name: /A folder on this computer/ }).check();
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: /Your site is in/ })).toBeVisible({ timeout: 60_000 });
+  expect(await homesStored(page)).toEqual([]);
+  const manifest = await page.evaluate(async () => {
+    const site = await (await navigator.storage.getDirectory()).getDirectoryHandle("site-out");
+    const exhibit = await site.getDirectoryHandle("voynich-rosettes-copy");
+    return (await (await exhibit.getFileHandle("manifest.json")).getFile()).text();
+  });
+  expect(manifest, "the folder says that it is the site it replaces").not.toContain(HOME_URL);
+
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await openPublish(page);
+  await expect(dialog.getByRole("radio", { name: /A folder on this computer/ })).toBeChecked();
 });
 
 test("a library opened from a file is asked where it should live, not offered the site of the last one", async ({ page }) => {
@@ -104,57 +117,4 @@ test("a library opened from a file is asked where it should live, not offered th
   await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
   await expect(dialog.locator("[data-home-url]")).toHaveCount(0);
   await expect.poll(() => homesStored(page)).toEqual([]);
-});
-
-test("the token form comes back with the repository and branch of the last publish, and never with the token", async ({ page }) => {
-  // GitHub, answered here: an empty branch that accepts everything.
-  const pushed: string[] = [];
-  await page.route("https://api.github.com/**", async (route) => {
-    const request = route.request(), sha = "c".repeat(40);
-    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
-    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    if (request.method() === "GET") return route.fulfill({ status: 404, headers, json: {} });
-    if (request.url().endsWith("/git/trees")) pushed.push(request.postData()!);
-    return route.fulfill({ status: 201, headers, json: { sha, html_url: "https://github.com/e2e-tester/rosettes/commit/1" } });
-  });
-  await page.addInitScript((key) => localStorage.setItem(key, "E2E Tester"), IDENTITY_KEY);
-  await forkExample(page);
-  await expectStored(page, "voynich-rosettes-copy");
-
-  const openForm = async () => {
-    const dialog = await openPublish(page);
-    await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(1);
-    await dialog.getByRole("button", { name: /^Publish/ }).click();
-    await dialog.getByRole("button", { name: /I already use GitHub/ }).click();
-    return dialog;
-  };
-  let dialog = await openForm();
-  await expect(dialog.getByLabel("Repository")).toHaveValue("");
-  await dialog.getByLabel("Owner").fill("e2e-tester");
-  await dialog.getByLabel("Repository").fill("rosettes");
-  await dialog.getByLabel("Branch").fill("docs-site");
-  await dialog.getByLabel(/Access token/).fill("not-a-real-token");
-  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(dialog.getByText("Published to GitHub Pages.")).toBeVisible({ timeout: 60_000 });
-  expect(pushed.join()).toContain(`${HOME_URL}voynich-rosettes-copy/manifest.json`);
-
-  await page.reload();
-  dialog = await openForm();
-  await expect(dialog.getByLabel("Owner")).toHaveValue("e2e-tester");
-  await expect(dialog.getByLabel("Repository")).toHaveValue("rosettes");
-  await expect(dialog.getByLabel("Branch")).toHaveValue("docs-site"); // a publish replaces all that is on it
-  await expect(dialog.getByLabel(/Access token/)).toHaveValue("");
-  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("not-a-real-token");
-
-  // The browser's Back closes the dialog without its own Close, and forgets a token that was typed.
-  await page.goto("/studio/#/");
-  await page.goto("/studio/#/voynich-rosettes-copy");
-  await expect(page.getByRole("button", { name: "Exhibits" })).toBeVisible();
-  dialog = await openForm();
-  await dialog.getByLabel(/Access token/).fill("not-a-real-token");
-  await page.goBack();
-  await expect(dialog).toHaveCount(0);
-  dialog = await openForm();
-  await expect(dialog.getByLabel("Repository")).toHaveValue("rosettes");
-  await expect(dialog.getByLabel(/Access token/)).toHaveValue("");
 });

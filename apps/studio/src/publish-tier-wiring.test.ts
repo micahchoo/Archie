@@ -239,7 +239,7 @@ describe("the TIER is part of the projection cache key (Archie-4b0a, the sibling
     flows.setTier("web");
 
     // Warm the cache exactly the way the dialog does, and wait for the background projection.
-    expect(await flows.openPublish()).toBe(true);
+    flows.openPublish();
     await warmCache(flows);
     expect(h.bases[0], "the warm projection did not run at the deployed base").toBe(DEPLOYED);
 
@@ -257,7 +257,7 @@ describe("the TIER is part of the projection cache key (Archie-4b0a, the sibling
   it("an UNCHANGED tier still reuses the warm tree — the key discriminates, it does not just disable the cache", async () => {
     const flows = createPublishFlows({ ...deps(), publishBase: () => DEPLOYED });
     flows.setTier("web");
-    expect(await flows.openPublish()).toBe(true);
+    flows.openPublish();
     await warmCache(flows);
 
     await flows.publish(TARGET);
