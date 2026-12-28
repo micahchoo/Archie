@@ -12,6 +12,12 @@
 // — this projection is only for display. First-seen order is preserved (the caller's ordering is untouched).
 // Pure + headless-testable (cf. roving.ts / reorder-state.ts).
 
+import { mediaFragmentOfAnnotation, type AnnotationRecord } from "@render/core";
+
+const startOf = (r: AnnotationRecord) => mediaFragmentOfAnnotation(r).time?.start ?? -1;
+/** A recording runs by start time, like its timeline; a note about the whole recording has no time and leads. */
+export const byStart = (a: AnnotationRecord, b: AnnotationRecord): number => startOf(a) - startOf(b);
+
 /** Keep one representative record per logicalId (the max-rev head), preserving first-seen order. */
 export function dedupeHeadsByLogicalId<R extends { logicalId: string; rev: string }>(records: readonly R[]): R[] {
   const byId = new Map<string, R>();

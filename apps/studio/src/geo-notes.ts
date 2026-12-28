@@ -5,8 +5,8 @@
 // basemap, never a DZI pyramid), so they are pure and unit-testable. The underlying
 // projection (pixel↔lng/lat) is core's geometry/geo — this module only composes it over a note's shape.
 import {
-  formatLngLat, geoCenter, parseFragmentXYWH, parsePolygonPoints, pixelToLngLat,
-  type AnnotationRecord, type W3CTarget, type GeoAnchor, type XyzTileSource,
+  formatClock, formatLngLat, geoCenter, mediaFragmentOfAnnotation, parseFragmentXYWH, parsePolygonPoints, pixelToLngLat,
+  type AnnotationRecord, type W3CTarget, type GeoAnchor, type TileSourceDescriptor, type XyzTileSource,
 } from "@render/core";
 
 /** The selector `value` string off a record's target (xywh / polygon fragment), or "" if absent. */
@@ -22,6 +22,15 @@ export function geoLabelOf(r: AnnotationRecord, ts: XyzTileSource | undefined): 
   const box = parseFragmentXYWH(selectorValue(r));
   if (!box) return null;
   return formatLngLat(pixelToLngLat({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, ts));
+}
+
+/** Where a note sits on a recording or a map; null on an image, where its box says it. */
+export function placeLabel(r: AnnotationRecord, item: { mediaType?: string; tileSource?: TileSourceDescriptor } | undefined): string | null {
+  if (item?.tileSource) { const g = geoLabelOf(r, item.tileSource.kind === "xyz" ? item.tileSource : undefined); return g && `📍 ${g}`; }
+  if (item?.mediaType !== "sound" && item?.mediaType !== "video") return null;
+  const t = mediaFragmentOfAnnotation(r).time;
+  if (!t) return "Whole recording";
+  return [...new Set([t.start, t.end ?? t.start].map(formatClock))].join("–");
 }
 
 // Geo-truth capture (Q4 / ADR-0015): turn a drawn region's WORLD-pixel selector into its lng/lat anchor

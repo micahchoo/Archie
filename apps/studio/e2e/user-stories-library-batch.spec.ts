@@ -5,6 +5,7 @@ import { drawBox } from './draw-box.js';
 import { chooseFiles } from './from-computer.js';
 import { expectNoteSaved } from './persisted-targets.js';
 import { expectStored, storedExhibits } from './stored-text.js';
+import { backToLibrary, openAbout } from './exhibit-pages.js';
 
 const voynich = resolve(process.cwd(), 'public/voynich');
 
@@ -81,17 +82,17 @@ test('STU-LIB-010A/B bulk rights and bulk delete change only the selected exhibi
   await dialog.getByRole('button', { name: /Apply/ }).click();
   await expectStored(page, 'Shared credit'); // one save holds both exhibits
   await page.reload();
-  await page.getByRole('button', { name: 'Details — Alpha' }).click();
-  await expect(page.getByRole('dialog').getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);
-  await expect(page.getByRole('dialog').getByPlaceholder(/credit/i)).toHaveValue('Shared credit');
-  await page.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Details — Beta' }).click();
-  await expect(page.getByRole('dialog').getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);
-  await expect(page.getByRole('dialog').getByPlaceholder(/credit/i)).toHaveValue('Shared credit');
-  await page.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Details — Gamma' }).click();
-  await expect(page.getByRole('dialog').getByPlaceholder(/credit/i)).not.toHaveValue('Shared credit');
-  await page.getByRole('button', { name: 'Close' }).click();
+  await openAbout(page, 'Alpha');
+  await expect(page.getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);
+  await expect(page.getByPlaceholder(/credit/i)).toHaveValue('Shared credit');
+  await backToLibrary(page);
+  await openAbout(page, 'Beta');
+  await expect(page.getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);
+  await expect(page.getByPlaceholder(/credit/i)).toHaveValue('Shared credit');
+  await backToLibrary(page);
+  await openAbout(page, 'Gamma');
+  await expect(page.getByPlaceholder(/credit/i)).not.toHaveValue('Shared credit');
+  await backToLibrary(page);
 
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await card(page, 'Alpha').click();
@@ -274,9 +275,9 @@ test('the library page shows the author\'s own work first, and each card says on
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('main').getByText(description, { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Details — Maps' }).click();
-  await page.getByRole('dialog').getByRole('checkbox', { name: /Hide this exhibit/ }).check();
-  await page.getByRole('button', { name: 'Close' }).click();
+  await openAbout(page, 'Maps');
+  await page.getByRole('checkbox', { name: /Hide this exhibit/ }).check();
+  await backToLibrary(page);
   await expect(page.getByRole('button', { name: 'Maps 0 media items · Hidden from gallery', exact: true })).toBeVisible();
 
   // The name says it all to a screen reader, and on the screen it takes two lines and its row stays level.
@@ -314,9 +315,9 @@ test('the library shows many exhibits at once: more columns on a wide screen, an
   await page.setViewportSize({ width: 1440, height: 900 });
   expect(await inFirstRow()).toBe(4);
 
-  await page.getByRole('button', { name: 'Details — Gamma' }).click();
-  await page.getByRole('dialog').getByRole('checkbox', { name: /Hide this exhibit/ }).check();
-  await page.getByRole('button', { name: 'Close' }).click();
+  await openAbout(page, 'Gamma');
+  await page.getByRole('checkbox', { name: /Hide this exhibit/ }).check();
+  await backToLibrary(page);
 
   // On a phone, compact puts two side by side.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -369,9 +370,9 @@ test('the library shows many exhibits at once: more columns on a wide screen, an
   // It is one preference with the exhibit's own page, and it survives a reload. Every row still opens and selects.
   await page.reload();
   await expect(view).toHaveValue('list');
-  await page.getByRole('button', { name: 'Details — Beta' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await openAbout(page, 'Beta');
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Beta');
+  await backToLibrary(page);
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await card(page, 'Beta').click();
   await expect(card(page, 'Beta')).toHaveAttribute('aria-pressed', 'true');
@@ -479,9 +480,9 @@ test('search finds an exhibit by its details and by its media, says why, and lea
   await createWithPhoto(page, 'Alpha', 'script.jpg');
   await createEmpty(page, 'Beta');
   await createEmpty(page, 'Transcript');
-  await page.getByRole('button', { name: 'Details — Beta' }).click();
-  await page.getByRole('dialog').getByPlaceholder(/description of this exhibit/).fill('Notes on the script');
-  await page.getByRole('button', { name: 'Close' }).click();
+  await openAbout(page, 'Beta');
+  await page.getByPlaceholder(/description of this exhibit/).fill('Notes on the script');
+  await backToLibrary(page);
 
   const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
   const found = page.locator('.results .card').filter({ hasNotText: 'Example' });

@@ -56,9 +56,7 @@ test("each step of Publish and Export keeps its title and buttons in view", asyn
 
 test("Add a field starts with the common fields, and finds one by its everyday name", async ({ page }) => {
   await forkExample(page);
-  await page.goto("/studio/#/voynich-rosettes-copy");
-  await page.getByRole("button", { name: /^Details — / }).last().click();
-  await page.getByRole("tab", { name: "Metadata" }).click();
+  await page.goto("/studio/#/voynich-rosettes-copy/about");
   await page.getByRole("button", { name: "Add a field" }).click();
   const options = page.getByRole("listbox", { name: "Metadata fields" }).getByRole("option");
   await expect(page.getByText("Common fields", { exact: true })).toBeVisible();

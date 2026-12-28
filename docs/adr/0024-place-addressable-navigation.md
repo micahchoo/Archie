@@ -67,3 +67,12 @@ sharing belongs to the published viewer.
   history entry, because the place follows the cursor and the scroll, and a reader who
   scrolled through ten sections did not go to ten places. The published viewer
   does the same (`NarrativeReader`). Back therefore leaves the narrative in one step.
+- **Amendment (2026-12-27): notes and facts are places too.** An exhibit has four
+  pages: its items (`#/{slug}`, the Overview), its notes (`#/{slug}/notes`), its
+  narrative, and its facts (`#/{slug}/about`). The About page replaces the drawer with
+  the exhibit's details, so Back now leaves the facts. To go from page to page adds a
+  history entry (point 3). When the exhibit is gone, all four degrade to the library,
+  and a page name that Archie does not know degrades to the Overview (point 4). The
+  Notes page keeps its search, filters, sort and scroll as transient state (point 6),
+  so Back from a note returns to its row. One note is not a place: a selection is
+  never in the address (point 1).

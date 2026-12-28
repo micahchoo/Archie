@@ -16,9 +16,7 @@
   // the zoomed-OUT viewing/arranging scale only.
   import type { Snippet } from "svelte";
   import { tick } from "svelte";
-  import type { LayoutType, MetadataEntry, RightsFields, Section } from "@render/core";
-  import DetailsEditor from "./DetailsEditor.svelte";
-  import PropsDrawer from "./PropsDrawer.svelte";
+  import type { LayoutType, RightsFields, Section } from "@render/core";
   import { moveBlock, marqueeHits, START, END, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics, type OverviewDensity } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
@@ -60,6 +58,7 @@
     layout,
     objects,
     sections = [],
+    noteCount,
     noteCountOf,
     lastAnnotatedOf,
     thumbFor,
@@ -70,15 +69,6 @@
     onback,
     onreorder,
     onstartnarrative,
-    rights,
-    onrights,
-    onmetadata,
-    summary,
-    unlisted = false,
-    onunlisted,
-    ontitle,
-    onsummary,
-    onremove,
     selection,
     selectMode,
     onselectmode,
@@ -108,6 +98,8 @@
     objects: OverviewObject[];
     /** The exhibit's narrative (ADR-0016), written on its own page. Here: its count, and which section shows an item. */
     sections?: ReadonlyArray<Section>;
+    /** All notes of the exhibit. */
+    noteCount: number;
     noteCountOf: (objId: string) => number;
     /** Most-recent note timestamp per object (ISO string; "" = none) — the recently-annotated sort key (Phase 2). */
     lastAnnotatedOf: (objId: string) => string;
@@ -128,22 +120,6 @@
     onreorder: (orderedIds: string[]) => void;
     /** Start the narrative on its own page. Shown only when there are 0 sections. */
     onstartnarrative?: () => void;
-    /** This exhibit's credit/license (rights grill Q6) — edited in the header → drawer. */
-    rights: RightsFields;
-    onrights: (next: RightsFields) => void;
-    /** Persist this exhibit's Dublin Core entries (Archie-458e) — its own callback, NOT folded into
-     *  onrights, whose patch is keyed to rights+requiredStatement (Archie-5a9b clobber audit). */
-    onmetadata: (next: MetadataEntry[]) => void;
-    /** Exhibit identity (Phase 4): description + the title (the existing `title` prop), edited in the drawer. */
-    summary?: string;
-    /** Gallery-visibility lever (Archie-bdc0): whether this exhibit is hidden from the public gallery, and
-     *  the toggle that writes it back to the working store. Wired through the "Exhibit details" drawer. */
-    unlisted?: boolean;
-    onunlisted: (v: boolean) => void;
-    ontitle: (v: string) => void;
-    onsummary: (v: string) => void;
-    /** Remove this exhibit from the library (Archie-3f4c) — threaded to the DetailsEditor's remove guard. */
-    onremove?: () => void;
     // --- Multi-select (Phase 2). Selection state is App-owned (bulk delete / keyboard / future bulk-move);
     // this component reflects it + emits pointer intents. ---
     /** The App-owned selected object ids. */
@@ -165,7 +141,7 @@
     bulkWarning: string | null;
     /** What was just removed or changed, with its Undo. */
     undoNote?: Snippet | undefined;
-    /** The example's "Keep a copy". In the details too: they are where an author finds that nothing is kept. */
+    /** The example's "Keep a copy". */
     banner?: Snippet | undefined;
     /** Give every selected item the same license or credit. */
     onbulkrights: (patch: RightsFieldsPatch) => void;
@@ -207,9 +183,6 @@
     /** Dismiss the settled outcome line. Absent → the line renders without its ✕ (App owns the note). */
     onimportdismiss?: () => void;
   } = $props();
-
-  let rightsOpen = $state(false);
-  const hasRights = $derived(!!(rights.rights || rights.requiredStatement || rights.metadata?.length));
 
   // Without a narrative this page invites to one. With one, visitors come to these items after it.
   const hasNarrative = $derived(sections.length > 0);
@@ -638,26 +611,9 @@
        DOM always (text-toggled, never {#if}-mounted) so AT reliably announces each change (some AT only
        announce a CHANGE to existing content, not a region that appears already-populated). Visually hidden. -->
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
-  <ExhibitHeader page="items" {slug} {title} itemCount={objects.length} sectionCount={sections.length}
-    eyebrow={objects.length > 0 ? LAYOUT_INTENT[layout] : ""} {onback} {safety} {actions}>
-    <!-- The ONE "Details" affordance (decision Archie-3e0a, ticket Archie-ebf4): word + ✎, never the
-         retired ⓘ. Title leads with "Details" per the copy rule, then names the scope it opens;
-         aria-label mirrors it (label-in-name: starts with "Details", then the exhibit) so it doesn't
-         collapse to the same accessible name as the per-plate/row pencils elsewhere on this page. -->
-    <button class="chip rights" data-own-details class:set={hasRights} onclick={() => (rightsOpen = true)}
-      title="Details — title, description, credit & license for this exhibit"
-      aria-label={`Details — ${title && title.trim() ? title : "Exhibit"}`}
-      >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
-  </ExhibitHeader>
+  <ExhibitHeader page="items" {slug} {title} itemCount={objects.length} {noteCount} sectionCount={sections.length}
+    eyebrow={objects.length > 0 ? LAYOUT_INTENT[layout] : ""} {onback} {safety} {actions} />
   {@render banner?.()}
-
-  <!-- Read-only (O1/B3): the drawer still OPENS (viewing details is legitimate) but every field is
-       disabled (readonly → DetailsEditor's fieldset + reason line) and the destructive remove is
-       withheld — DetailsEditor renders no remove guard without an onremove. -->
-  <PropsDrawer open={rightsOpen} title="Exhibit details" onclose={() => (rightsOpen = false)}>
-    {@render banner?.()}
-    <DetailsEditor title={title} summary={summary ?? ""} rights={rights} scope="exhibit" ontitle={ontitle} onsummary={onsummary} onrights={onrights} {onmetadata} {unlisted} {onunlisted} onremove={canWrite ? onremove : undefined} readonly={!canWrite} />
-  </PropsDrawer>
 
   <!-- Organizing toolbar (Phase 2): find (search titles) · sort (a VIEW, never a reorder) · view · select-mode toggle.
        When something's selected, a distinct tray carries the bulk actions. -->
@@ -1057,9 +1013,6 @@
   /* One quiet chip family; the filled button stays rationed to Add media. */
   .chip { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
   .chip:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
-  .chip.rights { display: inline-flex; align-items: center; gap: var(--space-1); }
-  .chip.rights.set { border-color: var(--accent-2-muted); }
-  .chip.rights .dot { color: var(--accent-2); font-size: 0.55rem; }
   /* The two-step segmented control of the toolbar: Grid/List and Comfortable/Compact. */
 
   /* Grid mode: a plain scrollable region (NOT a pan/zoom viewport) holding plates that flow, wrap, and

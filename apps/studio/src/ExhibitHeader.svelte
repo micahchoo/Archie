@@ -3,20 +3,21 @@
  * @surface canvas
  * @composes HeaderActions, with the host's save state and actions as snippets
  * @variants one per page of the exhibit
- * @constraint the pages are links to places (ADR-0024); a page that does not exist yet is not listed
+ * @constraint the pages are links to places (ADR-0024), the same four in every exhibit
  */
   // The head of every page of an exhibit: which exhibit this is, and its pages side by side.
   import type { Snippet } from "svelte";
   import HeaderActions from "./HeaderActions.svelte";
   import { serializePlace } from "./place.js";
 
-  let { page, slug, title, eyebrow = "", itemCount, sectionCount, onback, children, safety, actions }: {
-    page: "items" | "narrative";
+  let { page, slug, title, eyebrow = "", itemCount, noteCount, sectionCount, onback, children, safety, actions }: {
+    page: "items" | "notes" | "narrative" | "about";
     slug: string;
     title: string;
     /** What visitors see first, in a few words. */
     eyebrow?: string;
     itemCount: number;
+    noteCount: number;
     sectionCount: number;
     onback: () => void;
     /** Controls of this page only. */
@@ -27,7 +28,9 @@
 
   const pages = $derived([
     { id: "items", label: "Items", count: itemCount, href: serializePlace({ kind: "overview", slug }) },
+    { id: "notes", label: "Notes", count: noteCount, href: serializePlace({ kind: "notes", slug }) },
     { id: "narrative", label: "Narrative", count: sectionCount, href: serializePlace({ kind: "narrative", slug }) },
+    { id: "about", label: "About", count: 0, href: serializePlace({ kind: "about", slug }) },
   ]);
 </script>
 
@@ -44,7 +47,8 @@
   </HeaderActions>
   <nav aria-label="Pages of this exhibit">
     {#each pages as p (p.id)}
-      <a href={p.href} aria-current={p.id === page ? "page" : undefined}>{p.label}{#if p.count > 0}{" "}<span class="count">{p.count}</span>{/if}</a>
+      <!-- An Undo of a change to the exhibit's facts leads the keyboard to the page that has them. -->
+      <a href={p.href} data-own-details={p.id === "about" || undefined} aria-current={p.id === page ? "page" : undefined}>{p.label}{#if p.count > 0}{" "}<span class="count">{p.count}</span>{/if}</a>
     {/each}
   </nav>
 </header>
@@ -69,5 +73,7 @@
     .titles { flex-basis: 0; }
     .eyebrow { display: none; }
     h1 { margin: 0; font-size: 1.25rem; -webkit-line-clamp: 1; line-clamp: 1; }
+    nav { gap: var(--space-4); }
+    nav a { gap: var(--space-1); }
   }
 </style>

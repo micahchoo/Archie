@@ -36,11 +36,15 @@ export interface UndoWire {
    *  so note history does not hold it: undo there would name a reading that is gone. A note with two
    *  competing versions stays until the conflict is settled. */
   moveReading(from: string | null, to: string | null, only?: readonly LogicalId[]): LogicalId[];
+  /** Change several notes as one act that has its own Undo, so this history does not hold it. `change` gets the note
+   *  as the author sees it; null = leave it. Returns the notes that changed. A note with two competing versions stays
+   *  as it is. */
+  changeNotes(logicalIds: readonly LogicalId[], change: (note: AnnotationRecord) => NoteEdit | null): LogicalId[];
   createNote(input: NewNote): LogicalId;
   editNote(logicalId: LogicalId, changes: NoteEdit): void;
   deleteNote(logicalId: LogicalId): void;
-  /** Delete the live notes of an item that goes. It is part of removing the item, so it is no note change and
-   *  adds nothing to this history. Returns the act that brings them back, in storage and not only on screen. */
+  /** Delete several notes: all those of an item that goes, or those that an author selected. The act has its own Undo,
+   *  so it adds nothing to this history. Returns the act that brings them back, in storage and not only on screen. */
   removeNotes(logicalIds: readonly LogicalId[]): () => void;
   /** Resolve a conflict through the undo history (the `session.resolve(...)` call shape MergeReview uses). */
   resolve(logicalId: LogicalId, choice?: ResolveChoice): void;
@@ -112,6 +116,9 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     mgr.resyncLog();
     notify();
   }
+  /** An undo hides or shows a version over what is stored. Then a change must begin from the version on the screen. */
+  const shownNotes = () => new Map(notes().map((r) => [r.logicalId, r]));
+  const isStored = (r: AnnotationRecord | undefined) => r === undefined || getSession().conflictHeads(r.logicalId)[0]?.rev === r.rev;
   const resolve = (id: LogicalId, choice: ResolveChoice = {}) => perform(m => { m.resolveNote(id, choice); settle(m, id); });
   return {
     batch<T>(action: () => T): T {
@@ -152,9 +159,23 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     editNote: (id, changes) => perform(m => { m.editNote(id, changes); settle(m, id); },
       Object.keys(changes).length === 1 && changes.body !== undefined ? id : undefined),
     deleteNote: id => perform(m => m.deleteNote(id)),
+    changeNotes(ids, change) {
+      const mgr = manager(), shown = shownNotes(), changed: LogicalId[] = [];
+      past((session) => {
+        for (const id of ids) {
+          const note = shown.get(id);
+          const edit = note && session.conflictHeads(id).length === 1 ? change(note) : null;
+          if (!edit) continue;
+          if (isStored(note)) session.editNote(id, edit); else mgr.editNote(id, edit);
+          changed.push(id);
+        }
+      });
+      return changed;
+    },
     removeNotes(ids) {
-      const gone = ids.map((id) => ({ id, rev: getSession().conflictHeads(id)[0]!.rev }));
-      past((session) => { for (const { id } of gone) session.deleteNote(id); });
+      const mgr = manager(), shown = shownNotes();
+      const gone = ids.map((id) => ({ id, rev: (shown.get(id) ?? getSession().conflictHeads(id)[0]!).rev }));
+      past((session) => { for (const { id } of gone) { if (isStored(shown.get(id))) session.deleteNote(id); else mgr.deleteNote(id); } });
       return () => past((session) => {
         for (const { id, rev } of gone) {
           const heads = session.conflictHeads(id);

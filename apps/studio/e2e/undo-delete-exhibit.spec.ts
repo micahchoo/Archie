@@ -5,6 +5,7 @@ import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { expectNoteSaved } from "./persisted-targets.js";
 import { storedExhibits } from "./stored-text.js";
 import { titleOf, toNarrative, writeSection } from "./narrative-page.js";
+import { toPage } from "./exhibit-pages.js";
 
 const FOLDER = "picked-folder";
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
@@ -68,7 +69,7 @@ test("an open exhibit comes back with its note, its section and its place, also 
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   const saved = await folderFiles(page);
 
-  await page.getByRole("button", { name: "Details — voynich" }).click();
+  await toPage(page, "About");
   await page.getByRole("button", { name: "Delete exhibit…" }).click();
   const question = page.getByRole("alertdialog", { name: "Delete “voynich”?" });
   await expect(question).toContainText("It goes with its 5 media items and all notes.");
@@ -155,7 +156,7 @@ test("a reload after a delete leaves no part of the exhibit behind for the next 
   await page.locator(".note-editor-region textarea").first().blur();
   await expectNoteSaved(page, "The old note");
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  await page.getByRole("button", { name: "Details — voynich" }).click();
+  await toPage(page, "About");
   await page.getByRole("button", { name: "Delete exhibit…" }).click();
   await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
   await expect(undo(page)).toBeVisible();
@@ -172,7 +173,7 @@ test("notes that wait for a place go with their exhibit, and come back only with
   const waiting = page.getByRole("list", { name: "Notes to place on this image" });
   const remove = async () => {
     await page.getByRole("button", { name: "Overview", exact: true }).click();
-    await page.getByRole("button", { name: "Details — voynich" }).click();
+    await toPage(page, "About");
     await page.getByRole("button", { name: "Delete exhibit…" }).click();
     await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
     await expect(undo(page)).toBeVisible();

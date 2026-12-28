@@ -3,6 +3,7 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { chooseFolder } from "./from-computer.js";
+import { toPage } from "./exhibit-pages.js";
 
 const PHOTOS = resolve(import.meta.dirname, "../public/voynich");
 const HOST = "https://archie-iiif.test";
@@ -176,7 +177,7 @@ test("a new exhibit of a deleted one's name has no old message", async ({ page }
   await opened(page, "Field notes");
   await addFolder(page, await halfGoodFolder(info));
   await expect(said(page, TORN)).toBeVisible();
-  await page.getByRole("button", { name: "Details — Field notes" }).click();
+  await toPage(page, "About");
   await page.getByRole("button", { name: "Delete exhibit…" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete exhibit" }).click();
   await expect(page.getByText(/^Deleted “Field notes”/)).toBeVisible();

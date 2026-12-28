@@ -12,7 +12,7 @@
 // (oneTarget / selHasSelector) are exported at module level beside the factory.
 import {
   stripMarkdown, BASE_MARKER, readingMarkerStyle, emphasisOf, withZoomBand, readingIdOf, zoomBand,
-  isWholeObjectFor, wholeObjectFlagOf, selectorOf, selectorBBox, mediaFragmentOfAnnotation,
+  isWholeObjectFor, wholeObjectFlagOf, selectorOf, selectorBBox,
   type AnnotationSession, type AnnotationRecord, type W3CAnnotation, type Reading, type Box,
   // Structurally identical to @render/mount's MarkerStyle (core declares the compatibility); the
   // mount's FrameOverlay is a 2-field structural type. Deliberately NOT imported from @render/mount:
@@ -21,7 +21,7 @@ import {
   type MarkerStyleSpec,
 } from "@render/core";
 import { hasMultipleEditors, distinctEditors } from "./collab-attribution.js";
-import { dedupeHeadsByLogicalId } from "./note-heads.js";
+import { byStart, dedupeHeadsByLogicalId } from "./note-heads.js";
 import { dedupeById } from "./conflict-gate.js";
 import type { ViewState } from "./view-state.svelte.js";
 import type { ReadingState } from "./reading-state.svelte.js";
@@ -122,11 +122,11 @@ export function createEditorModel(deps: EditorModelDeps) {
   // reachable for resolution via session.conflictHeads() (MergeReview); exhibit-wide allNotes is left with
   // all heads on purpose (editor-diversity / attribution legitimately counts every editor's head).
   // Order: oldest first, because the log sorts by id and an id begins with its time. A recording runs by
-  // start time instead, like its timeline; a note about the whole recording has no time and leads.
+  // start time instead.
+  const exhibitNotes = $derived(dedupeHeadsByLogicalId(allNotes));
   const objNotes = $derived.by(() => {
-    const list = dedupeHeadsByLogicalId(allNotes.filter((r) => srcOf(r.target) === vs.canvasId));
-    const start = (r: AnnotationRecord) => mediaFragmentOfAnnotation(r).time?.start ?? -1;
-    return isAvCurrent() ? list.sort((a, b) => start(a) - start(b)) : list;
+    const list = exhibitNotes.filter((r) => srcOf(r.target) === vs.canvasId);
+    return isAvCurrent() ? list.sort(byStart) : list;
   });
   const notes = $derived(
     objNotes.filter((r) => rdg.noteVisible(r) && (s.editorFilter === "all" || String(r.lastEditor ?? "unknown") === s.editorFilter)),
@@ -154,7 +154,7 @@ export function createEditorModel(deps: EditorModelDeps) {
   // is per-NOTE (like objNotes / the inspector list), not per-head.
   const noteCountByCanvas = $derived.by(() => {
     const m = new Map<string, number>();
-    for (const r of dedupeHeadsByLogicalId(allNotes)) { const c = srcOf(r.target); if (c === undefined) continue; m.set(c, (m.get(c) ?? 0) + 1); }
+    for (const r of exhibitNotes) { const c = srcOf(r.target); if (c === undefined) continue; m.set(c, (m.get(c) ?? 0) + 1); }
     return m;
   });
   const noteCountOf = (objId: string) => noteCountByCanvas.get(vs.canvasIdOf(objId)) ?? 0;
@@ -301,6 +301,8 @@ export function createEditorModel(deps: EditorModelDeps) {
     set editorFilter(v: string) { s.editorFilter = v; },
     get editorOptions(): string[] { return editorOptions; },
     // — the notes list (object-scoped, deduped, layer+editor filtered) + the open note —
+    /** One record for each note of the exhibit, oldest first. */
+    get exhibitNotes(): AnnotationRecord[] { return exhibitNotes; },
     get objNotes(): AnnotationRecord[] { return objNotes; },
     get notes(): AnnotationRecord[] { return notes; },
     get sel(): AnnotationRecord | undefined { return sel; },
