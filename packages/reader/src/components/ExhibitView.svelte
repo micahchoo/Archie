@@ -666,6 +666,7 @@
         data={{ annotationsByObject: data.annotationsByObject, readingAnnotationsByObject: data.readingAnnotationsByObject }}
         objects={layout.objects}
         {sections}
+        readings={data.readings}
         initialTag={finderTag}
         onselect={findNote}
         onclose={() => (finderOpen = false)}
@@ -673,7 +674,6 @@
     {/if}
   {/if}
 {/if}
-        readings={data.readings}
 </div>
 
 <style>

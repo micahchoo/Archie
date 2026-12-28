@@ -87,14 +87,16 @@
     width: min(92cqw, 1100px); max-height: 92cqh; box-sizing: border-box; padding: var(--space-4);
   }
   .lb-close {
-    position: absolute; top: -2px; right: -2px; z-index: 62;
-    background: none; border: none; cursor: pointer; color: var(--ink-canvas-secondary);
-    font-family: var(--font-ui); font-size: 2rem; line-height: 1;
+    /* A row of its own, on a plate of its own: seen on every ground, and never on the picture or a player. */
+    flex: none; align-self: flex-end; display: flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%; cursor: pointer;
+    background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); font-size: 1.5rem; line-height: 1;
   }
-  .lb-close:hover { color: var(--ink-canvas-primary); }
+  .lb-close:hover { background: var(--surface-canvas-overlay); }
+  .lb-close:focus-visible { outline: 2px solid var(--surface-canvas-raised); outline-offset: 3px; }
 
   .lb-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; flex: 1; }
-  .lb-stage img, .lb-stage video { max-width: 100%; max-height: 72cqh; object-fit: contain; border-radius: var(--radius-md); background: var(--surface-canvas-raised); box-shadow: var(--shadow-lift-mid); }
+  .lb-stage img, .lb-stage video { max-width: 100%; max-height: calc(72cqh - 60px); object-fit: contain; border-radius: var(--radius-md); background: var(--surface-canvas-raised); box-shadow: var(--shadow-lift-mid); }
 
   .audio-stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); width: min(40rem, 80cqw); }
   .audio-stage .now { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-canvas-secondary); opacity: 0.6; }
@@ -114,8 +116,8 @@
   .nav.next { right: var(--space-3); }
   .counter {
     position: absolute; bottom: var(--space-3); left: 50%; transform: translateX(-50%);
-    font-family: var(--font-mono, monospace); font-size: var(--text-ui-xs);
-    color: var(--ink-canvas-secondary); opacity: 0.62;
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs);
+    color: var(--ink-canvas-secondary); 
     background: var(--surface-canvas-raised); padding: 3px 12px; border-radius: var(--radius-sm);
     box-shadow: var(--shadow-lift-low);
   }

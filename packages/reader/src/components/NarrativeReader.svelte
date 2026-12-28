@@ -494,7 +494,7 @@
     <div class="panes">
       <div class="choice" role="group" aria-label="Show sections or notes">
         <button type="button" aria-pressed={shownPane === "sections"} onclick={() => show("sections")}>Sections</button>
-        <button type="button" aria-pressed={shownPane === "notes"} onclick={() => show("notes")}>Notes {activeNotes.length}</button>
+        <button type="button" aria-pressed={shownPane === "notes"} onclick={() => show("notes")}>Notes{#if activeNotes.length > 0}{" "}{activeNotes.length}{/if}</button>
       </div>
       {#if shownPane === "sections" && steps}
         <CanvasStepper {...steps} />

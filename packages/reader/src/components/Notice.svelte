@@ -15,5 +15,6 @@
     background: var(--surface-paper-card); color: var(--ink-paper-primary); border-left: 3px solid var(--accent-2);
     font-family: var(--font-ui); font-size: var(--text-ui-sm);
   }
+  button { flex: none; } /* else it gets narrower than its word, which then stands over the edge */
   .seal { color: var(--accent-2); }
 </style>

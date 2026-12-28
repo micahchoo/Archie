@@ -173,7 +173,7 @@ test.describe("one click in the note list opens the note", () => {
     await goOffline(page);
     await page.emulateMedia({ reducedMotion: "reduce" }); // the marks do not glow on arrival, which is 1.4 s of redrawing
     await open(page);
-    await page.getByRole("button", { name: /^Notes \d/ }).or(page.locator(".reader .notes-head")).first().click(); // in the narrative, the notes are behind their own button
+    await page.getByRole("button", { name: /^Notes( \d+)?$/ }).or(page.locator(".reader .notes-head")).first().click(); // in the narrative, the notes are behind their own button
     await page.getByRole("radio", { name: /Studio/ }).click();
   }
 
