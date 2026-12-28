@@ -58,6 +58,13 @@ import{a as E,b as ce}from"./chunk-DXESDR22.js";import{a as F,b as I}from"./chun
      An unstyled-but-sized pane for one frame is the correct trade against reflowing the image. */
   .reader-aside { flex: 0 0 clamp(240px, 26%, 360px); overflow-y: auto; background: var(--surface-paper); border-left: 1px solid var(--border-paper); }
   @media (max-width: 720px) { .reader { flex-direction: column; height: auto; } .reader-stage { height: 60vh; } .reader-aside { flex: none; max-height: 40vh; border-left: none; border-top: 1px solid var(--border-paper); } }
+  /* fill: the page gave the element a height, so the reader takes what the top bar leaves of it. The bar grows
+     with its title and credit, so the layout measures it. Stacked, on a narrow screen, there is no room to share. */
+  @media (min-width: 721px) {
+    :host([fill]) { min-height: 0; }
+    :host([fill]) .wrap:has(> .reader) { display: flex; flex-direction: column; height: 100%; }
+    :host([fill]) .reader { flex: 1 1 0; height: auto; min-height: 0; }
+  }
   .notice { padding: var(--space-8); text-align: center; color: var(--ink-canvas-secondary); }
   .reader-surface .notice { color: var(--ink-on-accent); }
   /* Over the canvas, and never in its way. It comes in late, so an image that is there at once shows no flash. */

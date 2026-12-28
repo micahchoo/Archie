@@ -61,6 +61,7 @@
           openLibraryFs(fs: Filesystem): Promise<void>;
         };
         el.setAttribute("offline", "");
+        el.setAttribute("fill", ""); // the reader's own height is a share of the window, and this box is smaller
         if (target) el.setAttribute("target", target);
         // The dialogs' Tab-trap lists only light-DOM controls. Without a stop on the host, Tab never
         // enters the reader's shadow root.
@@ -105,7 +106,7 @@
 <style>
   /* The reader needs room — this is the one phase of the Publish surface that is not prose-width. */
   .stage { position: relative; height: min(56vh, 560px); border: 1px solid #d9cfc4; border-radius: 8px; overflow: hidden; background: var(--paper); }
-  /* The reader is taller than this box; without a scroll of its own the last rows cannot be reached. */
+  /* A grid, or the reader on a narrow screen, is taller than this box; without a scroll the last rows cannot be reached. */
   .mount { height: 100%; overflow-y: auto; }
   .stage.busy .mount { visibility: hidden; }
   .wait, .err { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 1rem; text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.85rem); }

@@ -60,7 +60,11 @@ The [current element](../packages/archie-viewer/src/element.ts) observes five at
 | `show-unlisted` | Includes unlisted exhibits in the gallery. Without it, direct targets can still open those exhibits. |
 | `iiif-content` | Accepts an encoded IIIF Content State as an alternative to `target`. |
 
-`offline` and `show-unlisted` are boolean attributes.
+A sixth attribute, `fill`, only changes the style.
+Set it when the page gives the element a height: on a screen wider than 720 px, an open object then fits that height.
+Without it, an open object is 70% of the window height.
+
+`offline`, `show-unlisted`, and `fill` are boolean attributes.
 Their presence enables them, including values such as `offline="false"`.
 To disable them, remove the attribute.
 
