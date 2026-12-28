@@ -94,10 +94,10 @@
     ui       Source Sans 3   what a person uses or scans: controls, labels, counts, tables, help
     reading  Source Serif 4  what an author wrote to be read: notes, narrative, descriptions
     LARAZ has one weight, narrow spaces and only the letters of English. "Archie Heading" takes the rest from Source Sans. ── */
- --font-ui: "Archie UI", system-ui, sans-serif;
- --font-reading: "Archie Text", Georgia, serif;
- --font-heading: "Archie Heading", system-ui, sans-serif;
- --font-title: "FOP VHS", "Archie Heading", system-ui, sans-serif;
+ --font-ui: "Archie UI", "Arial for UI", "Roboto for UI", system-ui, sans-serif;
+ --font-reading: "Archie Text", "Georgia for Text", "Noto Serif for Text", "Times for Text", Georgia, serif;
+ --font-heading: "Archie Heading", "Source Sans for Heading", "Arial for Heading", "Roboto for Heading", system-ui, sans-serif;
+ --font-title: "FOP VHS", var(--font-heading);
  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
  /* ── Five sizes: 13 for a detail, 14 for controls, 16 for reading, 18 for a lead and small headings, 32 for a title. ── */
