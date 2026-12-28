@@ -296,6 +296,8 @@
   const searching = $derived(search.trim() !== "");
   let searchInput = $state<HTMLInputElement>();
   function clearSearch() { search = ""; searchInput?.focus(); } // the button that was pressed goes away
+  // The search field is hidden when the exhibit has no media, so a search must not outlive the last item.
+  $effect(() => { if (objects.length === 0) search = ""; });
   const noMatch = $derived(searching && displayObjects.length === 0);
   // Keep App's copy of the visible order current (drives shift-range + ⌘A over what's actually on screen).
   // Report ONLY on a real change: onvisible is a fresh arrow each App render, so an unguarded call would
