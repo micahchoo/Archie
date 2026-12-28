@@ -17,6 +17,10 @@
   import Facts from "./Facts.svelte";
   import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
   import { useReader } from "../reader.svelte.js";
+  import { isRemoteSource } from "../resource-policy.js";
+  import { OFFLINE_ITEM } from "../status-copy.js";
+  import Status from "@render/svelte/Status.svelte";
+  import { focusedIn } from "../lib/focus.js";
   import { noteGroups } from "../note-list.js";
   import { metadataRows } from "@render/core";
   import type { MarkerStyle } from "@render/svelte";
@@ -309,7 +313,7 @@
     if (surface.lightbox || surface.readingSheet) return; // those surfaces own Esc while open
     if (e.key !== "Escape") return;
     if (surface.selected !== null) { surface.close(); e.preventDefault(); return; }
-    const active = document.activeElement as HTMLElement | null;
+    const active = mainEl && focusedIn(mainEl);
     if (active?.closest(".openseadragon-container")) {
       // Hand focus back to the reader's own frame rather than to <body>: blurring to nothing is how
       // a keyboard reader loses their place entirely.
@@ -360,7 +364,7 @@
       <!-- Key on the object so the OSD viewer REMOUNTS (loads the new image) when the carousel switches
            objects — Canvas creates the viewer once in onMount, so without this only annotations swap. -->
       {#key object.canvasId}
-        <Canvas source={object.source} tileSource={object.tileSource} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} onfail={() => onsettled?.()} />
+        {#if reader.resources.offline && isRemoteSource(object)}<Status text={OFFLINE_ITEM} />{:else}<Canvas source={object.source} tileSource={object.tileSource} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} onfail={() => onsettled?.()} />{/if}
       {/key}
     </main>
     {#if surface.current}
@@ -384,11 +388,11 @@
            and there is nothing to leak. That is the stronger form and it was the first choice here.
 
            It is not available to Archie, because Archie has a focus contract anvil's embed does not:
-           `use:dialog` (dialog-a11y.ts) captures its restore target from `document.activeElement` at
-           ACTION MOUNT and restores it on destroy only `if (trigger && document.contains(trigger))`. The
+           `use:dialog` (dialog-a11y.ts) captures its restore target from the focused element at
+           ACTION MOUNT and restores it on destroy only `if (trigger?.isConnected)`. The
            trigger is this card's ⤢. Under a mount guard the card unmounts in the same flush the sheet
            mounts, and the failure is ORDER-INDEPENDENT: unmount-first snapshots `BODY`, action-first
-           snapshots the ⤢ and then finds `document.contains` false by the time it restores. Either way
+           snapshots the ⤢ and then finds `isConnected` false by the time it restores. Either way
            Escape out of the sheet strands a keyboard reader — note.spec.ts's V63 guard, "Escape closes it
            and returns focus to the ⤢ that opened it". "We'll order the effects correctly" is not an
            escape hatch; there is no order that works.

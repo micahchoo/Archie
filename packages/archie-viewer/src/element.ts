@@ -32,7 +32,7 @@
 // validation with no canvas graph behind it, and @render/core is already statically imported here.
 // The rule that governs this file's static edges is .claude/rules/archie-viewer-eager-closure.md —
 // `node build.mjs --check` is what proves the closure did not grow.
-import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
+import { ResourcePolicy, releaseMedia } from "@render/reader/resource-policy";
 import { escapeHtml, parseRoute, thumbnailCandidates, licenseLabel, metadataRows, validateArchieMarker, withXywhHead, type Filesystem, type ViewerRoute, type ExhibitsJson, type AObject, type PortableExhibit, type RightsFields, type W3CAnnotation } from "@render/core";
 // Type-only (erased): naming the reader's surface costs the eager graph nothing. A VALUE import from
 // either module is the leak — .claude/rules/archie-viewer-eager-closure.md.
@@ -56,8 +56,8 @@ import {
 import { OfflineRemoteBlockedError } from "./reader-guards.js";
 import type { AvPlayerSurface } from "./av-player.js";
 import { resolveExhibitTarget, sectionFragmentOf, type ResolvedTarget } from "./target-resolve.js";
-import { resolveContentState } from "./content-state.js";
-import { embedHeightMessage, heightToPost, isFramed } from "./embed-autogrow.js";
+import { resolveContentState } from "@render/reader/content-state";
+import { embedHeightMessage, heightToPost, isFramed } from "@render/reader/embed-autogrow";
 import { encodeContentState } from "@render/core";
 
 type View =

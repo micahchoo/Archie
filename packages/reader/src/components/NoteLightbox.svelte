@@ -6,6 +6,7 @@
   import { dialog } from "../lib/dialog-a11y.js";
   import type { NoteMediaItem } from "@render/core";
   import { useReader } from "../reader.svelte.js";
+  import { OFFLINE_ITEM } from "../status-copy.js";
 
   const reader = useReader();
 
@@ -43,14 +44,16 @@
      binds ESC, and returns focus to the trigger (the tile that opened it) on close. -->
 <!-- The dialog names itself after what it is SHOWING when the author described it (V66) — "Note" alone
      told a screen-reader user nothing about which of the note's images they had just opened. -->
-<div class="lb" role="dialog" aria-modal="true" aria-label={cur?.alt ? `Note: ${cur.alt}` : "Note"} use:dialog={{ onclose }}>
+<div class="lb" role="dialog" aria-modal={reader.modal} aria-label={cur?.alt ? `Note: ${cur.alt}` : "Note"} use:dialog={{ onclose }}>
   <button class="lb-close" onclick={onclose} aria-label="Close">×</button>
 
   {#if cur}
     <div class="lb-stage">
       {#if many}<button class="nav prev" onclick={prev} aria-label="Previous">‹</button>{/if}
 
-      {#if cur.kind === "image"}
+      {#if !reader.resources.allows(cur.url)}
+        <p>{OFFLINE_ITEM}</p>
+      {:else if cur.kind === "image"}
         <!-- The author's description, on the element it describes. alt="" here would assert "decorative",
              which is false for an image the author chose to embed and then wrote a caption for. -->
         <img src={cur.url} alt={cur.alt ?? ""} />

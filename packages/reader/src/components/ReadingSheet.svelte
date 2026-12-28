@@ -20,6 +20,9 @@
   // drawer, one at a time. quire's expanded views lead with the work's identity (the eyebrow's rule).
   import NotePopup from "./NotePopup.svelte";
   import { dialog } from "../lib/dialog-a11y.js";
+  import { useReader } from "../reader.svelte.js";
+
+  const reader = useReader();
   import { noteSurfaceName } from "../product-copy.js";
   import type { NoteMediaItem } from "@render/core";
 
@@ -46,7 +49,7 @@
 <!-- Scrim + sheet as SIBLINGS (NoteLightbox pattern): clicks inside the sheet don't reach the scrim,
      so no stopPropagation; the scrim is a click-to-close backdrop and `use:dialog` owns Esc. -->
 <div class="sheet-scrim" role="presentation" onclick={onclose}></div>
-<div class="sheet" role="dialog" aria-modal="true" aria-label={noteSurfaceName(eyebrow)} use:dialog={{ onclose }}>
+<div class="sheet" role="dialog" aria-modal={reader.modal} aria-label={noteSurfaceName(eyebrow)} use:dialog={{ onclose }}>
   <button class="sheet-close" onclick={onclose} aria-label="Close reading sheet">×</button>
   <!-- `onexpand` is a no-op here by construction: NotePopup renders no ⤢ at sheet size (you are already
        expanded), so nothing can call it. It stays a required prop because the CARD needs it. -->

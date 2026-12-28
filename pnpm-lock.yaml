@@ -172,6 +172,9 @@ importers:
       '@render/mount':
         specifier: workspace:*
         version: link:../render-mount
+      '@render/reader':
+        specifier: workspace:*
+        version: link:../reader
     devDependencies:
       esbuild:
         specifier: ^0.27.3

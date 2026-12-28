@@ -22,7 +22,7 @@
 // rejects `javascript:`/`file:`/`data:text/html` and leaves the rejected URL in the prose to be
 // sanitized there instead. Labels and captions are `textContent`, never HTML.
 
-import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
+import { ResourcePolicy, releaseMedia } from "@render/reader/resource-policy";
 import {
   commentOfAnnotation,
   renderMarkdown,

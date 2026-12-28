@@ -20,6 +20,7 @@
   import ObjectGrid from "./ObjectGrid.svelte";
   import Filmstrip from "./Filmstrip.svelte";
   import { lazyComponent } from "../lib/lazy.svelte.js";
+  import { originOf } from "../lib/focus.js";
 
   // LAZY, not static — see lib/lazy.svelte.ts. These four are the app's whole heavy tail
   // (OpenSeadragon + pixi in Reader, wavesurfer in MediaPlayer, minisearch in SearchOverlay), and
@@ -137,7 +138,7 @@
       data = d;
       layout = l;
       // Collapsed where the authored read leads, and where the strip's height comes out of a small screen.
-      filmstripCollapsed = l.type === "narrative" || thisReader.narrow;
+      filmstripCollapsed = l.type === "narrative" || thisReader.cramped;
       // Narrative owns its own object model (indexObjectId / the spine's internal activeIndex) — seeding
       // selectedObjectId here (as grid/single do) would make an AV objects[0] hijack the top-level
       // `isAV && activeData` branch before the narrative branch is ever reached (MF-2: dead-end trap,
@@ -313,7 +314,7 @@
     const { text } = citationFor({
       title: s.title,
       ...(s.type !== "webpage" && data?.title ? { containerTitle: data.title } : {}),
-      url,
+      ...(url ? { url } : {}),
       ...(s.rights ? { rights: s.rights } : {}),
       type: s.type,
     });
@@ -339,6 +340,8 @@
       // `initialSelected` below) — setting it here for a note that lives on an AV object would hijack the
       // top-level `isAV && activeData` branch (MF-2: same dead-end trap as the objects[0] seeding above).
       if (layout.type !== "narrative") selectedObjectId = arrival.objectId; // land on the object (not the grid overview)
+      // Beside the story, in its items: the note's own item opens there, or the jump would show nothing.
+      else if (narrativeIndex || indexObjectId) indexObjectId = arrival.objectId;
       // The note's PUBLISHED id, never `targetNote` — that is the bare ULID from the address bar, and
       // everything downstream (initialSelected → the annotations identity check → fitBounds) compares
       // against `annotation.id`. Passing the URL segment on was the second half of V100.
@@ -365,7 +368,7 @@
       return;
     }
     if (hasNotes && e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !finderOpen) {
-      const t = e.target as HTMLElement | null;
+      const t = originOf(e);
       const tag = t?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable) return;
       e.preventDefault();
@@ -379,7 +382,7 @@
     // reliably preventDefault, so they join the typing gate. Same not-typing / finder-closed guard as `/`.
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey
         && !e.defaultPrevented && !(finderOpen && !SearchOverlayLazy.failed) && layout && layout.type !== "narrative") {
-      const t = e.target as HTMLElement | null;
+      const t = originOf(e);
       const tag = t?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "VIDEO" || tag === "AUDIO" || t?.isContentEditable) return;
       const target = stepObjectId(walk, selectedObjectId, e.key === "ArrowRight" ? 1 : -1);
@@ -489,6 +492,12 @@
     closeItem(grid);
     goingBack = false;
     return true;
+  }
+
+  /** The IIIF identifier of the item that is on the screen. Null while none is. */
+  export function openCanvas(): string | null {
+    const id = reader.obj?.id ?? (layout?.type === "narrative" && !narrativeIndex ? layout.sections?.find((s) => s.id === locusSection)?.objectId : undefined);
+    return (id && data?.canvasIdByObject[id]) || null;
   }
 
   // Filmstrip visibility (Phase 4): a multi-object exhibit shows the strip everywhere EXCEPT a full
@@ -618,7 +627,7 @@
           annotations={reading.annotationsOf(activeData.id)}
           rights={objectRightsOf(activeData.id)}
           {exhibitRights}
-          initialSeek={t}
+          initialSelected={arrivedNote} initialSeek={t}
           onoverview={isGrid ? leaveItem : undefined}
           onopenfinder={(tag) => openFinder(tag)}
           readings={data.readings}
@@ -638,7 +647,7 @@
         <!-- Keyed like the grid-AV player: stepping the carousel between AV index objects must remount. -->
         {#key indexData.id}
           {#if MediaPlayerLazy.current}
-            <MediaPlayerLazy.current object={indexData} annotations={reading.annotationsOf(indexData.id)} rights={objectRightsOf(indexData.id)} {exhibitRights} initialSeek={t} onback={leaveItem} onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }} onopenfinder={(tag) => openFinder(tag)} readings={data.readings} activeReading={reading.activeReading} onreading={reading.openReading} readingCount={reading.readingCountOf(indexData.id)} />
+            <MediaPlayerLazy.current object={indexData} annotations={reading.annotationsOf(indexData.id)} rights={objectRightsOf(indexData.id)} {exhibitRights} initialSelected={arrivedNote} initialSeek={t} onback={leaveItem} onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }} onopenfinder={(tag) => openFinder(tag)} readings={data.readings} activeReading={reading.activeReading} onreading={reading.openReading} readingCount={reading.readingCountOf(indexData.id)} />
           {:else}{@render waitFor(MediaPlayerLazy)}
           {/if}
         {/key}
@@ -819,7 +828,7 @@
         objects={layout.objects}
         sections={layout.type === "narrative" ? (layout.sections ?? null) : null}
         initialTag={finderTag}
-        onselect={(id) => { if (isGrid && !reader.obj) leaveForItem(); arriveAtNote(id); }}
+        onselect={(id) => { if (showingGrid) leaveForItem(); arriveAtNote(id); }}
         onclose={() => (finderOpen = false)}
       />
     {/if}

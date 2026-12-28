@@ -27,6 +27,8 @@
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import { loadAsideWidth, saveAsideWidth, type AsideState } from "../aside-persistence.js";
   import { useReader } from "../reader.svelte.js";
+  import { isRemoteSource, releaseWithView } from "../resource-policy.js";
+  import { OFFLINE_ITEM } from "../status-copy.js";
   import { readingColourOf } from "../reading-colour.js";
   import Status from "@render/svelte/Status.svelte";
   import Credit from "./Credit.svelte";
@@ -42,6 +44,7 @@
     annotations = [],
     rights,
     exhibitRights,
+    initialSelected = null,
     initialSeek,
     onlocus,
     onback,
@@ -59,6 +62,8 @@
     /** The EXHIBIT's credit/license/metadata (Archie-36e6) — a single-object AV exhibit routes straight
      *  here, so this is the only place its MUST-display requiredStatement can appear. */
     exhibitRights?: RightsFields;
+    /** The note that a link or the finder leads to. It opens, and the recording waits, unplayed, at its moment. */
+    initialSelected?: string | null;
     /** Deep-link time offset (#/<slug>/a/<id>?t=…, Phase 3 / 4.7): on `loadedmetadata` the playhead seeks
      *  to this clamped offset PAUSED — section-142: landing seeks but must NOT auto-play, so this does NOT
      *  go through `seekTo` (which couples play()). Garbage / out-of-range → head (0). */
@@ -103,6 +108,8 @@
     readingCount?: (id: string | null) => number;
   } = $props();
   const reader = useReader();
+
+  const blocked = $derived(reader.resources.offline && isRemoteSource(object));
 
   // The recording's own facts and the exhibit's, in one fold.
   const recordingFacts = $derived(metadataRows(rights));
@@ -292,6 +299,14 @@
           normalize: true,
         });
         ws = instance;
+        // It writes its styles into its markup. A page that forbids that (`style-src 'self'`) allows the same words as a sheet.
+        const drawn = instance.getWrapper().getRootNode() as ShadowRoot;
+        const style = drawn.querySelector("style");
+        if (style && !style.sheet) {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(style.textContent ?? "");
+          drawn.adoptedStyleSheets = [sheet];
+        }
         instance.on("ready", () => { if (!disposed) waveReady = true; });
         instance.on("error", () => { if (!disposed) waveReady = false; });
       } catch (e) {
@@ -309,16 +324,22 @@
     mediaEl.currentTime = Math.max(0, dur ? Math.min(dur, t) : t);
     void mediaEl.play();
   }
+  $effect(() => { if (initialSelected) surface.selected = initialSelected; });
+  const arrival = $derived.by(() => {
+    if (initialSeek) return initialSeek;
+    const range = cues.find((c) => c.id === initialSelected)?.range;
+    return range && `t=${range.start}`;
+  });
   let appliedInitialSeek: string | undefined;
   // Deep-link landing (4.7) and later narrative-section starts on the same mounted player: seek once
   // metadata is in, clamped to the real duration, and LEAVE IT PAUSED. Do not call `seekTo`, which
   // auto-plays.
   $effect(() => {
-    if (!mediaEl || !mediaReady || !initialSeek || initialSeek === appliedInitialSeek) return;
-    const at = clampSeekStart(initialSeek, mediaDuration);
+    if (!mediaEl || !mediaReady || !arrival || arrival === appliedInitialSeek) return;
+    const at = clampSeekStart(arrival, mediaDuration);
     mediaEl.currentTime = at;
     currentTime = at;
-    appliedInitialSeek = initialSeek;
+    appliedInitialSeek = arrival;
   });
   // A recording with nothing written about it is the player alone.
   const hasPanel = $derived(isVideo || cues.length > 0 || wholeTrackNotes.length > 0 || recordingFacts.length > 0 || exhibitFacts.length > 0 || !!onoverview
@@ -390,12 +411,14 @@
     <div class="media-region">
       <!-- Loading veil (#10): until metadata arrives a heavy recording is an indistinguishable-from-broken
            dead box — say so, so that it reads as "loading", not "failed". -->
-      {#if !mediaError && !mediaReady}
+      {#if !blocked && !mediaError && !mediaReady}
         <div class="media-loading"><Status text="Loading the recording…" /></div>
       {/if}
       <!-- The media on --surface-canvas, the same surface as the image canvas, so sound/image read
            as one kind of object. Controls are the native scrubber (read-only consumer). -->
-      {#if mediaError}
+      {#if blocked}
+        <Status text={OFFLINE_ITEM} />
+      {:else if mediaError}
         <Status error text="This recording couldn’t be loaded. The file may be missing, or this browser can’t play its format." action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
       {:else if isVideo}
         <div class="video-wrap">
@@ -406,7 +429,7 @@
             <p class="media-notice">This recording has no picture — only sound. The controls below still play it.</p>
           {/if}
           <!-- svelte-ignore a11y_media_has_caption -->
-          <video bind:this={mediaEl} src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></video>
+          <video bind:this={mediaEl} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></video>
           <!-- Spatiotemporal note regions (ADR-0006): the box appears on the frame during its time window. -->
           <div class="box-overlay" aria-hidden="true">
             {#each videoBoxes as b (b.id)}<div class="rbox" class:active={b.active} style={`left:${b.box.x}%;top:${b.box.y}%;width:${b.box.w}%;height:${b.box.h}%`}></div>{/each}
@@ -421,7 +444,7 @@
                exactly what it was. aria-hidden because it duplicates the scrubber's information in a
                form a screen reader cannot use; the <audio> element remains the accessible control. -->
           <div class="waveform" bind:this={waveformEl} aria-hidden="true" class:pending={!waveReady}></div>
-          <audio bind:this={mediaEl} src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></audio>
+          <audio bind:this={mediaEl} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></audio>
         </div>
       {/if}
 

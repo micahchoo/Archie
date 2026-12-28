@@ -10,7 +10,7 @@ import {
   // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
   // redefine here (ISSUES.md Issue 5).
   openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
-  migratingJsonSource,
+  migratingJsonSource, validateArchieMarker,
   // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
@@ -183,14 +183,23 @@ async function withoutUnreadable(fs: MemoryFilesystem, slug: string): Promise<Me
   return fs;
 }
 
+/** Why a library behind a link does not open while the page keeps the reader offline. */
+export const OFFLINE_LIBRARY = "This viewer is offline and can't fetch a library from a URL.";
+
 export type OpenLibrary = ReturnType<typeof createOpenLibrary>;
 
 /**
  * One open library, and everything that is remembered while it is open. Each reader on a page has its own, so
  * that two readers can show two libraries: the tree they read, the files they opened and the pictures they
- * made URLs for are never shared.
+ * made URLs for are never shared. `allows` is the page's word on what may load.
  */
-export function createOpenLibrary(home?: HomeLibrary) {
+export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => boolean = () => true) {
+  let requests = new AbortController();
+  /** Every request for the library's own files. The page can forbid it, and the reader that left the page stops it. */
+  const ask: typeof fetch = (input, init) => allows(String(input))
+    ? fetch(input, { signal: requests.signal, ...init })
+    : Promise.reject(new Error(OFFLINE_LIBRARY));
+
   // The published tree the HOSTED read path is pointed at (Archie-6d85).
   //
   // It used to be pinned to this deploy's own `/published`, so no URL existed that opened SOMEBODY
@@ -372,7 +381,7 @@ export function createOpenLibrary(home?: HomeLibrary) {
     if (portableFs || !PUBLISHED) return "portable";
     let probe: ModeProbe;
     try {
-      const res = await fetch(`${PUBLISHED}/exhibits.json`);
+      const res = await ask(`${PUBLISHED}/exhibits.json`);
       if (res.status === 404) probe = { kind: "absent" };
       else if (!res.ok) probe = { kind: "http", status: res.status };
       else {
@@ -411,6 +420,12 @@ export function createOpenLibrary(home?: HomeLibrary) {
     openPortableLibrary(await openArchieLibrary(file));
   }
 
+  /** Open a published tree that is in memory: what Studio is about to publish. */
+  async function openLibraryFs(fs: Filesystem): Promise<void> {
+    await validateArchieMarker(fs);
+    openPortableLibrary(fs);
+  }
+
   /**
    * Open a hosted `.archie.zip` by URL (the `?src=` vector), enforcing a size cap. Throws on a too-big,
    * unreachable, or non-OK src. Cross-origin requires the src host to send permissive CORS (ADR-0009).
@@ -419,6 +434,7 @@ export function createOpenLibrary(home?: HomeLibrary) {
    * checks) before the decode step ever runs.
    */
   async function openLibraryFromSrc(url: string, maxBytes: number = SRC_MAX_BYTES): Promise<void> {
+    if (!allows(url)) throw new Error(OFFLINE_LIBRARY);
     // A non-`.zip` src is a published TREE BASE, read lazily over HTTP rather than pulled down as one
     // payload. This is the dispatch the embed already ships and tests (archie-viewer/src/load.ts:128-135);
     // ported here so the same URL opens in the hosted viewer, which is what the static pages' exhibit
@@ -431,12 +447,12 @@ export function createOpenLibrary(home?: HomeLibrary) {
         await openHostedTree(url);
         return;
       } catch (treeErr) {
-        const bytes = await fetchZipBytesIfAny(url, { maxBytes });
+        const bytes = await fetchZipBytesIfAny(url, { maxBytes, fetch: ask });
         if (bytes) { openPortableLibrary(await openArchieLibrary(bytes)); return; }
         throw treeErr; // not a zip either — surface the tree-open error, not the sniff's
       }
     }
-    openPortableLibrary(await openArchieLibraryFromUrl(url, { maxBytes })); // fetch defaults to global fetch
+    openPortableLibrary(await openArchieLibraryFromUrl(url, { maxBytes, fetch: ask }));
   }
 
   /**
@@ -562,7 +578,8 @@ export function createOpenLibrary(home?: HomeLibrary) {
    * The rule is core's `assetUrlAgainst`, shared with the embed; this binds it to this app's base.
    */
   function publishedAssetUrl(ref: string | undefined | null): string | undefined {
-    return assetUrlAgainst(PUBLISHED, ref);
+    const url = assetUrlAgainst(PUBLISHED, ref);
+    return url !== undefined && allows(url) ? url : undefined;
   }
 
   /** HTTP byte source for the shared reader — GETs tree-relative paths under `${PUBLISHED}`. The TREE
@@ -574,7 +591,7 @@ export function createOpenLibrary(home?: HomeLibrary) {
    *  layer can't serve one file from generation A next to another from B — and the BASE is read live
    *  per read (`PUBLISHED` is repointed by `setHostedTreeBase`), so a repointed tree takes effect on
    *  the next read without rebuilding this object. */
-  const genFetch: typeof fetch = (input, init) => fetch(applyGen(input), init);
+  const genFetch: typeof fetch = (input, init) => ask(applyGen(input), init);
   const httpSource: JsonSource = {
     get: <T>(path: string) => httpJsonSource(PUBLISHED, { fetch: genFetch }).get<T>(path),
     getOptional: <T>(path: string) => httpJsonSource(PUBLISHED, { fetch: genFetch }).getOptional<T>(path),
@@ -654,9 +671,11 @@ export function createOpenLibrary(home?: HomeLibrary) {
     hasLiveSource: home !== undefined,
     /** The identifier of an item, for an exhibit that does not say its own. */
     canvasIdFor: (slug: string, objectId: string): string => canvasIdFor(base ?? "", slug, objectId),
-    loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile,
+    loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, openLibraryFs,
     closePortableLibrary, isPortable, initLiveSource, isLiveSlug, openExhibitWasReplaced, publishedAssetUrl,
     /** The reader leaves the page: give back every picture URL. */
-    dispose(): void { closePortableLibrary(); clearLiveSource(); },
+    /** Stop what is on its way. The next request starts anew. */
+    stopRequests(): void { requests.abort(); requests = new AbortController(); },
+    dispose(): void { requests.abort(); closePortableLibrary(); clearLiveSource(); },
   };
 }

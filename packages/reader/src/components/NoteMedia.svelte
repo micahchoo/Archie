@@ -2,8 +2,11 @@
   // A note's media as sized-down clickable tiles: image thumbnail,
   // video poster, audio waveform — all open the lightbox.
   import type { NoteMediaItem } from "@render/core";
+  import { useReader } from "../reader.svelte.js";
 
   let { media = [], onopen }: { media: NoteMediaItem[]; onopen: (index: number) => void } = $props();
+
+  const reader = useReader();
 
   // Deterministic waveform bar heights (the av-cover motif) — decoration, not a real decode.
   const bars = Array.from({ length: 11 }, (_, b) => 28 + ((b * 53) % 64));
@@ -24,7 +27,7 @@
            them apart. The kind still leads, because the control's job is to open a thing of that kind. -->
       <button class="tile {m.kind}" onclick={() => onopen(i)}
               aria-label={m.alt ? `Open ${m.kind}: ${m.alt}` : `Open ${m.kind}`}>
-        {#if failed.has(m.url)}
+        {#if failed.has(m.url) || !reader.resources.allows(m.url)}
           <span class="tile-failed">Couldn’t load</span>
         {:else if m.kind === "image"}
           <!-- alt="" is correct HERE and only here: the button above already carries the name, so labelling

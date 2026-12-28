@@ -9,6 +9,7 @@
   // (publish-time tiling stamps it on photos), so it stays on the image path and shows its raster.
   import { thumbnailCandidates, type MediaType, type ThumbnailSource } from "@render/core";
   import { thumbKind } from "../lib/media-thumb.js";
+  import { useReader } from "../reader.svelte.js";
 
   let { object, width = 480 }: {
     object: ThumbnailSource & { mediaType?: MediaType };
@@ -16,12 +17,13 @@
     width?: number;
   } = $props();
 
+  const reader = useReader();
   const kind = $derived(thumbKind(object));
   // The ordered candidate chain (thumbnail-mitigations gap 2): a remote/IIIF derive can 404 (level-0
   // hosts, misclassified extensionless URLs), so each onerror steps to the next candidate; only past
   // the end does the plate show the honest "couldn't load" card. Zero extra requests when the first
   // candidate renders.
-  const candidates = $derived(thumbnailCandidates(object, width));
+  const candidates = $derived(thumbnailCandidates(object, width).filter((url) => reader.resources.allows(url)));
 
   // Deterministic waveform bar heights (NoteMedia's av-cover motif, widened for the bigger plate) — a
   // drawn sound signature, not a real decode.
@@ -42,7 +44,7 @@
   {:else if kind === "video"}
     <!-- The baked poster, or a drawn frame of film. Never the recording: `preload="metadata"` was measured
          pulling 1648 KB of a 1 MB file for each card, and without a preload a <video> is an empty box. -->
-    {#if object.thumbnail && !posterFailed}
+    {#if object.thumbnail && !posterFailed && reader.resources.allows(object.thumbnail)}
       <img class="picture" src={object.thumbnail} alt="" loading="lazy" decoding="async" onerror={() => (posterFailed = true)} />
     {:else}
       <svg class="film" viewBox="0 0 48 36" aria-hidden="true">

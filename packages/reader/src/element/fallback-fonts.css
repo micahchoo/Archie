@@ -1,0 +1,8 @@
+/* The element asks for no font: a page can have a policy on fonts, and a shadow root cannot declare one. So the words
+   are in the visitor's system font, which is wider than Archie's own. In a narrow reader they need the room that
+   spacing takes. Classes are doubled to outrank the components' own scoped rules. */
+@container reader (max-width: 767.98px) {
+  .chrome-dock.chrome-dock { gap: var(--space-2); padding-inline: var(--space-3); }
+  .chrome-dock.chrome-dock button { min-width: 0; padding-inline: var(--space-2); letter-spacing: 0; font-size: 0.8125rem; white-space: nowrap; }
+  .arrival.arrival { width: max-content; max-width: calc(100% - 2 * var(--space-3)); box-sizing: border-box; }
+}

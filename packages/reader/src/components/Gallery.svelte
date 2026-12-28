@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useReader } from "../reader.svelte.js";
-  const { address, library: { isLiveSlug, publishedAssetUrl } } = useReader();
+  const reader = useReader();
+  const { address, natural, library: { isLiveSlug, publishedAssetUrl } } = reader;
   const summaryId = $props.id();
   // The Library Gallery (UX-Q7) — rendered FROM exhibits.json at runtime, PLUS an
   // all-images wall from the baked image index (ADR-0023 / Phase 3.3). One surface, two views (Exhibit
@@ -30,8 +31,9 @@
 
   // The public hall lists only LISTED exhibits (Archie-77b2) — an unlisted card is reachable by direct
   // URL but absent here. `hidden` also drops unlisted exhibits' tiles from the all-images wall below.
-  const cards = $derived(listedExhibits([...gallery.exhibits].sort((a, b) => a.order - b.order)));
-  const hidden = $derived(unlistedSlugSet(gallery.exhibits));
+  const listed = (exhibits: ExhibitsJson["exhibits"]) => (reader.host.showUnlisted ? exhibits : listedExhibits(exhibits));
+  const cards = $derived(listed([...gallery.exhibits].sort((a, b) => a.order - b.order)));
+  const hidden = $derived(reader.host.showUnlisted ? new Set<string>() : unlistedSlugSet(gallery.exhibits));
   const title = $derived(gallery.library.title ?? "Gallery");
   const wall = $derived(hasWall(imageIndex));
   const titles = $derived(new Map(cards.map((ex) => [ex.slug, ex.title])));
@@ -101,7 +103,7 @@
   }
 </script>
 
-<main class="gallery" bind:this={main}>
+<main class="gallery" bind:this={main} use:natural>
   <header class="intro">
     <p class="eyebrow">Gallery · {cards.length} {cards.length === 1 ? "exhibit" : "exhibits"}</p>
     <h1>{title}</h1>

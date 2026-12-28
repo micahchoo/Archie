@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useReader } from "../reader.svelte.js";
-  const { address } = useReader();
+  const { address, library: { publishedAssetUrl } } = useReader();
   // A typed cite preview for the non-exhibit ladder rungs (object / section / note / region) — ADR-0018 Phase 4.
   // Sibling to ExhibitCiteCard (which keeps the exhibit cover card). Links via the slug-qualified hash
   // router so a click routes in-app (ViewerShell follows it): object → #/<slug>/o/<id>,
@@ -18,7 +18,7 @@
   const href = $derived(address(routeToHash({ ...cite, view: "exhibit", slug: cite.slug ?? "" })));
   const kindLabel = $derived(cite.kind === "object" ? "Object" : cite.kind === "section" ? "Section" : cite.kind === "region" ? "Detail" : "Note");
   const go = $derived(cite.kind === "object" ? "→ open object" : cite.kind === "section" ? "→ open section" : cite.kind === "region" ? "→ open detail" : "→ open note");
-  const img = $derived(cite.kind === "region" ? undefined : entry?.cover);
+  const img = $derived(cite.kind === "region" ? undefined : publishedAssetUrl(entry?.cover));
 </script>
 
 <a class="cite-card cite-card--{cite.kind}" {href} title={`Open ${label}`}>

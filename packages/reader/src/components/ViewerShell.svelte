@@ -9,7 +9,8 @@
   import { on } from "svelte/events";
   import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
-  import { bootErrorMessage, type HomeLibrary } from "../published.js";
+  import { bootErrorMessage, OFFLINE_LIBRARY, type HomeLibrary } from "../published.js";
+  import type { GivenLibrary } from "../given-library.js";
   import type { ReaderHost } from "../reader-host.js";
   import { createReader, provideReader } from "../reader.svelte.js";
   import { stepObjectId } from "../exhibit-nav.js";
@@ -24,10 +25,12 @@
   import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
   import EmptyHall from "./EmptyHall.svelte";
 
-  let { host, home, onready, onownlibrary, siteAddressMismatch = false }: {
+  let { host, home, given, onready, onownlibrary, siteAddressMismatch = false }: {
     host: ReaderHost;
     /** The site's own libraries, for the reader that is the site's page. */
     home?: HomeLibrary;
+    /** The library that the page opens itself. */
+    given?: GivenLibrary | undefined;
     /** There is something to show: the library, the empty hall, or what went wrong. */
     onready?: () => void;
     /** Whether this browser's own Studio library is in the gallery. Not told for a library from a link. */
@@ -41,14 +44,14 @@
     loadGallery, loadImageIndex, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, closePortableLibrary,
     hasLiveSource, initLiveSource, isPortable, openExhibitWasReplaced, dispose,
   } = reader.library;
-  const { address, reload } = reader;
+  const { address, natural, reload } = reader;
   let route = $state<ViewerRoute>({ view: "gallery" });
   let gallery = $state<ExhibitsJson | null>(null);
   let imageIndex = $state<ImageIndex | null>(null); // ADR-0023 wall source; null → Gallery hides the wall
   // Expose the loaded gallery to the cite-card layer (ProseCites) without prop-drilling — a getter ref
   // so consumers re-derive as the library loads. See cite-context.ts.
   setContext(CITE_GALLERY, { get value() { return gallery; } } satisfies GalleryRef);
-  let phase = $state<"probing" | "empty" | "ready" | "error">("probing");
+  let phase = $state<"probing" | "empty" | "ready" | "error" | "unavailable">("probing");
   let errorMsg = $state("");
   let openError = $state(""); // shown in the empty hall when an open attempt fails
   // The library chooser is a DISMISSIBLE SURFACE, not a place (Archie-4635 / audit V1+V2). It used to be
@@ -79,11 +82,33 @@
   let galleryPlace = $state(galleryStart());
   let frame = $state<HTMLElement>();
   let routeElement = $state<HTMLElement>();
-  let exhibit = $state<{ goTo: (next: ViewerRoute) => boolean }>();
+  let exhibit = $state<{ goTo: (next: ViewerRoute) => boolean; openCanvas: () => string | null }>();
   /** Call before anything takes the gallery off the page: after that, its scroll position is gone. */
   function keepGalleryScroll() {
     if (phase === "ready" && route.view === "gallery" && !choosing && routeElement) galleryPlace.scrollTop = routeElement.scrollTop;
   }
+
+  const PAST_THIS_LIBRARY = "That link leads past what this library holds — showing the library instead";
+
+  /** The page around the reader opens a place in it. `null`: its link leads past what the library holds. */
+  export function arrive(place: ViewerRoute | null) {
+    if (phase !== "ready") return;
+    const hash = address(place ?? { view: "gallery" });
+    if (hash !== host.read().hash) host.push({ hash, state: null });
+    // Always as an arrival: to match a link from another program, every exhibit may have been opened, and then
+    // the pictures of the one on the screen are gone.
+    keepGalleryScroll();
+    choosing = false;
+    land(place);
+  }
+
+  function land(place: ViewerRoute | null) {
+    route = place ?? { view: "gallery" };
+    degradeNotice = place ? "" : PAST_THIS_LIBRARY;
+  }
+
+  /** The IIIF identifier of the item that is on the screen. Null while none is. */
+  export const openCanvas = (): string | null => (phase === "ready" && !choosing ? exhibit?.openCanvas() ?? null : null);
 
   function sync() {
     const next = parseRoute(host.read().hash);
@@ -151,7 +176,8 @@
       degradeNotice = "That exhibit isn’t in this library — showing the one it holds instead";
     } else {
       route = { view: "gallery" };
-      degradeNotice = "That exhibit isn’t in this library — showing the library instead";
+      degradeNotice = host.offline ? "This viewer is offline and can’t open that exhibit — showing the library instead"
+        : "That exhibit isn’t in this library — showing the library instead";
     }
     // V3: SAY SO. This rung degraded silently, while the object/note/section rungs each announced
     // themselves — a reader who followed a link to one exhibit landed on a gallery of six and was told
@@ -192,12 +218,35 @@
     }
   }
 
+  let gone = false;
   async function boot() {
     route = parseRoute(host.read().hash);
     reader.source = route.src;
     // The exhibit's code does not depend on the library, so it does not wait for it. The exhibit block
     // below imports it again, gets this same module, and is the one that tells the reader of a failure.
     if (route.view === "exhibit") import("./ExhibitView.svelte").catch(() => {});
+    if (given && !given.open) { phase = "empty"; return; }
+    if (given?.open) {
+      try {
+        await given.open(reader.library);
+        const start = await given.start(reader.library);
+        host.replace({ hash: address(start ?? { view: "gallery" }), state: null });
+        land(start);
+        if (!(await loadAndShow())) throw new Error("This file isn’t an Archie library.");
+      } catch (e) {
+        if (gone) return;
+        const reason = e instanceof Error ? e.message : "";
+        if (given.fixed) {
+          console.error("archie-viewer: couldn't open the library —", e);
+          errorMsg = reason === OFFLINE_LIBRARY ? reason : "This library can’t be shown right now.";
+          phase = "unavailable";
+        } else {
+          openError = reason || "This file isn’t an Archie library.";
+          phase = "empty";
+        }
+      }
+      return;
+    }
     // Live source (Q-3): probe the same-origin Studio working store BEFORE the gallery load so an
     // authored exhibit appears with no publish step. Quiet no-op everywhere it can't apply.
     if (!reader.source) { const here = await initLiveSource(); onownlibrary?.(here); }
@@ -243,7 +292,8 @@
     }
     reader.source = undefined;
     galleryPlace = galleryStart();
-    route = { view: "gallery" };
+    const start = given ? await given.start(reader.library).catch(() => null) : { view: "gallery" as const };
+    route = start ?? { view: "gallery" };
     host.replace({ hash: address(route), state: null });
     if (!(await loadAndShow())) {
       closePortableLibrary();
@@ -253,7 +303,7 @@
     // A replacement actually arrived — leave the chooser. On failure we deliberately stay, so the error
     // sits beside the control that produced it (the embed's failed-`src` pattern, audit V10).
     choosing = false;
-    degradeNotice = "";
+    degradeNotice = start ? "" : PAST_THIS_LIBRARY;
   }
 
   /**
@@ -306,6 +356,7 @@
       bc.onmessage = (e) => { if ((e.data as { type?: string } | null)?.type === "library-changed") void refreshLive(); };
     }
     return () => {
+      gone = true;
       stopListening();
       offLinks();
       window.removeEventListener("keydown", onKey);
@@ -339,7 +390,7 @@
   // The three-zone bar shows whenever a library is loaded (same gate as the old open-another chrome).
   // Hidden while the chooser is up: its "Open another library" button is the thing that opened it, and the
   // breadcrumb would offer navigation into a view the chooser is covering.
-  const showBar = $derived(phase === "ready" && !choosing);
+  const showBar = $derived(phase === "ready" && !choosing && (route.view === "exhibit" || !given?.fixed));
   // Where the open item is among its siblings, for the bar's stepper. Below 0 there is nothing to step.
   const itemIdx = $derived(carousel ? carousel.siblings.findIndex((s) => s.id === carousel!.currentId) : -1);
 </script>
@@ -393,7 +444,7 @@
       <CanvasStepper {unit} index={itemIdx} total={siblings.length}
         prevLabel={siblings[itemIdx - 1]?.label} nextLabel={siblings[itemIdx + 1]?.label}
         onstep={(delta) => { const id = stepObjectId(siblings, currentId, delta); if (id) navigate(id); }} />
-    {:else if !showCrumbs}
+    {:else if !showCrumbs && !given?.fixed}
       <div class="zone">
         <button class="text-link open-another" onclick={openAnother}>Open another library</button>
       </div>
@@ -420,6 +471,8 @@
        intact behind it, so oncancel simply stops showing it. -->
   <EmptyHall onfile={handleFile} cold={coldArrival} error={openError} retry={reader.source ? reload : undefined}
              oncancel={canCancelChoosing ? cancelChoosing : undefined} />
+{:else if phase === "unavailable"}
+  <div class="unavailable" use:natural><p role="alert">{errorMsg}</p></div>
 {:else if phase === "error"}
   <Status error text={errorMsg} action={reload} />
 {:else if route.view === "exhibit"}
@@ -541,6 +594,9 @@
   }
   .degrade .seal { color: var(--accent-2); }
   .degrade .dismiss { font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.08em; }
+
+  .unavailable { display: grid; place-items: center; box-sizing: border-box; min-height: 100%; padding: var(--space-6); text-align: center; font-family: var(--font-body), sans-serif; font-size: var(--text-lede); color: var(--ink-canvas-primary); background: var(--surface-canvas); }
+  .unavailable p { margin: 0; }
 
   .drift {
     /* DOCKED (2026-07-26) — the FIRST row of the shell, above the bar. Its whole history is a tour of

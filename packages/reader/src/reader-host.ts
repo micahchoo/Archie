@@ -10,6 +10,13 @@ export interface Place {
 }
 
 export interface ReaderHost {
+  /** The reader is the whole page. In a page that holds more, it must not take the page's keys, and its dialogs
+   *  close off the reader and not the page. */
+  readonly whole: boolean;
+  /** The page lets nothing load from the network but what is in the library itself. */
+  readonly offline?: boolean;
+  /** The page shows the exhibits that are not listed, too. */
+  readonly showUnlisted?: boolean;
   /** The place the visitor is at now. */
   read(): Place;
   /** One place further: Back returns from it. */
@@ -22,8 +29,11 @@ export interface ReaderHost {
   listen(moved: () => void): () => void;
   /** The name of what is on the screen. */
   title(text: string): void;
-  /** A link that opens the present place for anyone. The Cite panel copies it. */
-  link(): string;
+  /** A link that opens the present place for anyone. The Cite panel copies it. Null when there is none: a library
+   *  that came from a file has no address. */
+  link(): string | null;
+  /** How tall the view is that is on the screen, in px. Null for one that fills the height it gets, as a picture does. */
+  size?(natural: number | null): void;
   /** Start again at the present place, with nothing left of the library that was open. */
   restart(): void;
 }

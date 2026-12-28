@@ -3,6 +3,8 @@
   // read.
   import { commentOfAnnotation as commentOf, tagsOfAnnotation as tagsOf, stripMarkdown, type Reading, type W3CAnnotation } from "@render/core";
   import type { NoteSurface } from "../note-surface.svelte.js";
+  import { bringIntoPane } from "../lib/bring-into-pane.js";
+  import { focusedIn } from "../lib/focus.js";
   import { noteGroups } from "../note-list.js";
   import { noteIndexOpenMark } from "../product-copy.js";
   import { readingColourOf } from "../reading-colour.js";
@@ -23,6 +25,12 @@
   } = $props();
 
   const uid = $props.id();
+  const rows: Record<string, HTMLElement | null> = $state({});
+  // A link, the finder or a mark on the picture can open a note whose entry is far down the list.
+  $effect(() => {
+    const row = surface.selected !== null && rows[surface.selected];
+    if (row && focusedIn(row) !== row) bringIntoPane(row); // whoever chose it here knows where it is
+  });
   const groups = $derived(noteGroups(annotations, readings, activeReading));
 </script>
 
@@ -40,7 +48,7 @@
              can give (reading colour, tags, where you are in the list); what it drops is the copy of the
              prose that is, right now, fully legible on screen. `aria-current` says the same thing to a
              screen reader that `.active` says to the eye. -->
-        <button class:active={it.id === surface.selected} aria-current={it.id === surface.selected ? "true" : undefined} style="border-left-color: {readingColourOf(it, readings) ?? 'transparent'}" onclick={() => (surface.selected = it.id)} onfocus={() => onnotehover?.(it.id ?? null)} onblur={() => onnotehover?.(null)}>
+        <button bind:this={rows[it.id ?? ""]} class:active={it.id === surface.selected} aria-current={it.id === surface.selected ? "true" : undefined} style="border-left-color: {readingColourOf(it, readings) ?? 'transparent'}" onclick={() => (surface.selected = it.id)} onfocus={() => onnotehover?.(it.id ?? null)} onblur={() => onnotehover?.(null)}>
           {#if it.id === surface.selected}
             <span class="card-open">{noteIndexOpenMark(group.start + i, annotations.length)}</span>
           {:else}

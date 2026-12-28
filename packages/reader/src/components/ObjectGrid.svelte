@@ -4,6 +4,7 @@
   // the Phase-3 "overview-as-canvas" invention (a zoomable canvas-of-objects) — that stays gated.
   // Selecting a card opens its Reader.
   import { onMount, tick } from "svelte";
+  import { useReader } from "../reader.svelte.js";
   import { metadataRows, type AObject, type RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
   import Facts from "./Facts.svelte";
@@ -40,6 +41,8 @@
     /** And the item they saw last, after Previous and Next. Its card is in view and has the focus. */
     last?: string | undefined;
   } = $props();
+
+  const { natural } = useReader();
 
   // `metrics` drives the min column width AND the contain-intrinsic-size estimate TOGETHER, so the
   // content-visibility virtualization can't jank.
@@ -82,7 +85,7 @@
   const exhibitMeta = $derived(metadataRows(rights));
 </script>
 
-<main class="overview" bind:this={scroller}>
+<main class="overview" bind:this={scroller} use:natural>
   <header>
     <p class="eyebrow">Exhibit · {objects.length} {objects.length === 1 ? "item" : "items"}</p>
     <h1>{title}</h1>

@@ -20,6 +20,8 @@
   import CanvasStepper from "./CanvasStepper.svelte";
   import type { NotePlace } from "../note-surface.svelte.js";
   import { noteSurfaceName } from "../product-copy.js";
+  import { focusedIn } from "../lib/focus.js";
+  import { useReader } from "../reader.svelte.js";
   import type { NoteMediaItem } from "@render/core";
 
   let {
@@ -59,6 +61,7 @@
     onmedia?: (idx: number) => void;
   } = $props();
 
+  const reader = useReader();
   const isCard = $derived(size === "card");
 
   // V61/V62 — the card had no role, no accessible name, and no focus behaviour at all. Measured on the
@@ -81,7 +84,7 @@
   $effect(() => {
     const el = root;
     if (!el || !isCard) return;
-    const trigger = document.activeElement as HTMLElement | null;
+    const trigger = focusedIn(el);
     // Only pull focus when it is sitting on the CANVAS — i.e. the card was opened by activating a marker,
     // the path that announced nothing. Opening from a sidebar card leaves focus where the reader put it,
     // so the existing keyboard flow through the notes list is untouched.
@@ -90,7 +93,7 @@
     return () => {
       // Return focus on ANY dismissal (× or Escape or selection change), not just the one that happened to
       // work. Guarded so we never yank focus the reader has since moved somewhere else deliberately.
-      const active = document.activeElement;
+      const active = focusedIn(reader.root ?? el); // the card itself has left the page by now
       const strandedOrInside = active === document.body || active === null || el.contains(active);
       if (trigger?.isConnected && strandedOrInside) trigger.focus({ preventScroll: true });
     };

@@ -22,7 +22,7 @@
 // DOMPurify, with media lifted out by splitNoteMedia first), the
 // same sanitized pipeline the image note-card uses. Cue/whole-track LABELS use textContent, never HTML.
 
-import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
+import { ResourcePolicy, releaseMedia } from "@render/reader/resource-policy";
 import {
   mediaFragmentOfAnnotation,
   activeNoteIndex,

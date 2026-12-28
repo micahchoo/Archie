@@ -1,0 +1,411 @@
+// The next <archie-viewer> as a guest: what its page can ask of it, and what neither may do to the other. The cases of
+// the first element (packages/archie-viewer/src/element.test.ts, recipes/smoke.mjs) that say what it does are here;
+// those that name its markup are written for this one.
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+import { decodeContentState, encodeContentState } from "@render/core";
+import { buildSingleFileHtml } from "../../studio/src/single-file-export.js";
+import { canvasInk } from "./offline.js";
+import { go, ONE_FILE, openContracts, openPage, PUBLISHED, publishedZip } from "./element.js";
+
+const viewer = (page: Page) => page.locator("archie-viewer");
+const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+const set = (page: Page, name: string, value: string | null) => page.evaluate(([name, value]) => {
+  const el = document.querySelector("archie-viewer")!;
+  if (value === null) el.removeAttribute(name!); else el.setAttribute(name!, value);
+}, [name, value] as const);
+
+test.describe("what the page asks for", () => {
+  test("the element registers, and has the properties of its attributes", async ({ page }) => {
+    await openPage(page, "<archie-viewer></archie-viewer>");
+    await expect(viewer(page).getByRole("button", { name: /open a library/i })).toBeVisible();
+    expect(await page.evaluate(async () => {
+      const code = "/viewer/element/archie-viewer.js";
+      const all = await import(code);
+      const el = document.querySelector("archie-viewer")!;
+      all.defineArchieViewer(); // a second time changes nothing
+      el.offline = el.showUnlisted = true;
+      el.iiifContent = "abc";
+      el.target = "#/";
+      return {
+        same: customElements.get("archie-viewer") === all.ArchieViewerElement, exports: Object.keys(all).sort(),
+        markup: el.outerHTML, observed: all.ArchieViewerElement.observedAttributes, open: el.currentContentState(),
+      };
+    })).toEqual({
+      same: true, open: null, observed: ["src", "target", "iiif-content", "offline", "show-unlisted"],
+      markup: '<archie-viewer show-unlisted="" offline="" iiif-content="abc" target="#/"></archie-viewer>',
+      exports: ["ArchieViewerElement", "OfflineRemoteBlockedError", "SRC_MAX_BYTES", "defineArchieViewer", "isRemoteSource", "openFilesystem",
+        "openLibraryFromFile", "openLibraryFromSrc", "openLibraryFromTree", "openObject", "openZipBytes", "readExhibit"],
+    });
+  });
+
+  test("the gallery loads neither the canvas nor anything from another site, and finds every file", async ({ page }) => {
+    const parts: string[] = [];
+    page.on("request", (r) => { if (r.url().includes("/element/")) parts.push(r.url()); });
+    const log = await openPage(page, `<archie-viewer ${PUBLISHED}></archie-viewer>`);
+    await expect(viewer(page).locator("a.card")).toHaveCount(6);
+    await page.waitForLoadState("networkidle");
+    const bodies = await Promise.all(parts.map(async (url) => (await page.request.get(url).catch(() => null))?.text() ?? ""));
+    expect(parts.length).toBeGreaterThan(0);
+    expect(bodies.join("")).not.toContain("openseadragon-container");
+    expect(await page.evaluate(() => performance.getEntriesByType("resource").some((r) => /exhibits\.json$/.test(r.name) && !r.name.includes("/viewer/published/")))).toBe(false);
+    expect(log.missing).toEqual([]);
+    expect(log.errors).toEqual([]);
+    // Nor does it write the page's address, title or history.
+    await viewer(page).locator("a.card", { hasText: "Archie, Annotated" }).click();
+    await expect(viewer(page).locator(".narrative")).toBeVisible();
+    expect(await page.evaluate(() => [location.hash, document.title, history.length <= 2])).toEqual(["", "", true]);
+  });
+
+  test("target opens every rung of the address grammar, and a new one moves there", async ({ page }) => {
+    await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich"></archie-viewer>`);
+    await expect(heading(page, "The Whole Manuscript")).toBeVisible();
+    await set(page, "target", "#/voynich/o/ex-voynich.o2");
+    await expect(viewer(page).locator(".reader")).toBeVisible();
+    await expect(viewer(page).getByRole("navigation", { name: /item/i }).first()).toContainText("2 of 12");
+    await set(page, "target", "#/screenshots/s/s2-overview");
+    await expect(viewer(page).locator(".narrative .step-count, .narrative").first()).toContainText("2 of 21");
+    await set(page, "target", "#/");
+    await expect(heading(page, "Archie Library")).toBeVisible();
+    await set(page, "target", "#/nothing-here");
+    await expect(viewer(page).getByRole("status").filter({ hasText: "isn’t in this library" })).toBeVisible();
+    await expect(viewer(page).locator("a.card")).toHaveCount(6);
+  });
+
+  test("a link to a missing note opens its exhibit and says so", async ({ page }) => {
+    await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich/a/01NOTHING"></archie-viewer>`);
+    await expect(viewer(page).locator("button.object").first()).toBeVisible();
+    await expect(viewer(page).locator(".arrival")).toBeVisible();
+  });
+
+  test("an IIIF Content State opens the item, and the open item gives one", async ({ page }) => {
+    const manifest = await (await page.request.get("./published/voynich/manifest.json")).json() as { id: string; items: { id: string }[] };
+    const canvas = manifest.items[2]!.id;
+    const state = encodeContentState(canvas, canvas, { type: "FragmentSelector", value: "xywh=10,10,100,100" });
+    await openPage(page, `<archie-viewer ${PUBLISHED} iiif-content="${state}"></archie-viewer>`);
+    await expect(viewer(page).getByRole("navigation", { name: /item/i }).first()).toContainText("3 of 12");
+    const given = await page.evaluate(() => document.querySelector("archie-viewer")!.currentContentState());
+    expect(decodeContentState(given!)!.source).toBe(canvas);
+
+    // The way out, and back in by the same link.
+    await set(page, "iiif-content", encodeContentState(manifest.id, manifest.id, { type: "FragmentSelector" }));
+    await expect(heading(page, "The Whole Manuscript")).toBeVisible();
+    expect(await page.evaluate(() => document.querySelector("archie-viewer")!.currentContentState())).toBeNull();
+
+    for (const past of ["not a state", encodeContentState("https://else.test/c", "https://else.test/c", { type: "FragmentSelector" })]) {
+      await set(page, "iiif-content", past);
+      await expect(viewer(page).getByRole("status").filter({ hasText: "past what this library holds" })).toBeVisible();
+      await expect(viewer(page).locator("a.card")).toHaveCount(6);
+      await set(page, "iiif-content", null);
+      await expect(viewer(page).locator(".degrade")).toHaveCount(0);
+    }
+    await set(page, "iiif-content", state);
+    await expect(viewer(page).locator(".reader")).toBeVisible();
+    await set(page, "target", "#/"); // Archie's own address goes before it
+    await expect(heading(page, "Archie Library")).toBeVisible();
+  });
+
+  test("an exhibit that is not listed shows only on request, and a link opens it", async ({ page }) => {
+    await page.route(/\/published\/exhibits\.json/, async (route) => {
+      const library = await (await route.fetch()).json() as { exhibits: { slug: string; unlisted?: boolean }[] };
+      library.exhibits.find((e) => e.slug === "voynich")!.unlisted = true;
+      await route.fulfill({ json: library });
+    });
+    await openPage(page, `<archie-viewer ${PUBLISHED}></archie-viewer>`);
+    await expect(viewer(page).locator("a.card")).toHaveCount(5);
+    await set(page, "show-unlisted", "");
+    await expect(viewer(page).locator("a.card")).toHaveCount(7); // one of the fixtures is not listed either
+    await set(page, "show-unlisted", null);
+    await expect(viewer(page).locator("a.card")).toHaveCount(5);
+    await set(page, "target", "#/voynich");
+    await expect(heading(page, "The Whole Manuscript")).toBeVisible();
+  });
+
+  test("a new src opens that library, a wrong one says so, and none asks for a file", async ({ page }) => {
+    await openPage(page, `<archie-viewer ${PUBLISHED}></archie-viewer>`);
+    await expect(heading(page, "Archie Library")).toBeVisible();
+    await expect(viewer(page).getByRole("button", { name: "Open another library" })).toHaveCount(0);
+    await set(page, "src", "/viewer/nowhere/");
+    await expect(viewer(page).getByRole("alert")).toHaveText("This library can’t be shown right now.");
+    await expect(viewer(page).locator('input[type="file"], a.card')).toHaveCount(0);
+    await set(page, "src", "published/"); // relative to the page
+    await expect(viewer(page).locator("a.card")).toHaveCount(6);
+    await set(page, "src", null);
+    await expect(viewer(page).locator('input[type="file"]')).toHaveCount(1);
+  });
+
+  test("a file: from the page, from the visitor, and one that is no library", async ({ page }) => {
+    const zip = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
+    const log = await openPage(page, `<archie-viewer target="#/screenshots"></archie-viewer>`);
+    const file = { name: "library.archie.zip", mimeType: "application/zip", buffer: Buffer.from(zip) };
+    await viewer(page).locator('input[type="file"]').setInputFiles({ ...file, buffer: Buffer.from("no library") });
+    await expect(viewer(page).getByRole("alert")).toContainText("library.archie.zip");
+    await viewer(page).locator('input[type="file"]').setInputFiles(file);
+    await expect(viewer(page).locator(".narrative")).toBeVisible(); // the place that the page asked for
+    await expect.poll(() => canvasInk(page)).toBeGreaterThan(50);
+
+    await set(page, "target", null);
+    const open = (bytes: number[]) => page.evaluate((bytes) => document.querySelector("archie-viewer")!.openFile(new Blob([new Uint8Array(bytes)])), bytes);
+    await open([1, 2, 3]);
+    await expect(viewer(page).getByRole("alert")).toBeVisible();
+    await open([...await publishedZip((path) => /^[^/]*$/.test(path))]);
+    await expect(viewer(page).locator("a.card")).toHaveCount(6);
+    expect(log.errors).toEqual([]);
+  });
+
+  test("a tree that is not Archie's is refused", async ({ page }) => {
+    await openContracts(page);
+    await page.evaluate(async () => {
+      const fs = window.fixture.fs as unknown as { root(): Promise<{ getFile(n: string): Promise<{ writable(): Promise<{ write(t: string): Promise<void>; close(): Promise<void> }> }> }> };
+      const file = await (await (await fs.root()).getFile("archie.json")).writable();
+      await file.write('{"format":"another"}');
+      await file.close();
+      await window.el.openLibraryFs(window.fixture.fs);
+    });
+    await expect(viewer(page).getByRole("alert")).toBeVisible();
+    await expect(viewer(page).locator("a.card")).toHaveCount(0);
+  });
+
+  test("the element can leave the page and come back", async ({ page }) => {
+    const log = await openPage(page, `<archie-viewer ${PUBLISHED} target="#/screenshots"></archie-viewer>`);
+    await expect(viewer(page).locator(".narrative")).toBeVisible();
+    await page.evaluate(() => { const el = document.querySelector("archie-viewer")!; el.remove(); document.body.append(el); });
+    await expect(viewer(page).locator(".narrative")).toHaveCount(1);
+    expect(log.errors).toEqual([]);
+  });
+});
+
+test.describe("links", () => {
+  const link = async (page: Page) => {
+    await viewer(page).locator(".cite-trigger").click();
+    return viewer(page).getByRole("textbox", { name: /^Link for/ });
+  };
+
+  test("of a site: the address of its own viewer", async ({ page, baseURL }) => {
+    await openPage(page, `<archie-viewer src="/viewer/published" target="#/voynich/o/ex-voynich.o2"></archie-viewer>`);
+    await expect(await link(page)).toHaveValue(new URL("published/viewer.html#/voynich/o/ex-voynich.o2", baseURL).href);
+    await expect(viewer(page).getByRole("dialog")).not.toHaveAttribute("aria-modal"); // it covers the reader only
+  });
+
+  test("of a library without an address: none", async ({ page }) => {
+    await openContracts(page);
+    await go(page, "#/contracts/o/audio");
+    await expect(await link(page)).toHaveCount(0);
+    await expect(viewer(page).getByRole("textbox", { name: /^Citation for/ })).toBeVisible();
+  });
+});
+
+test.describe("size", () => {
+  const box = (page: Page) => viewer(page).evaluate((el) => ({ width: (el as HTMLElement).offsetWidth, height: (el as HTMLElement).offsetHeight }));
+  const cut = (page: Page) => page.evaluate(() => {
+    const all = [...document.querySelector("archie-viewer")!.shadowRoot!.querySelectorAll<HTMLElement>("*")];
+    return all.filter((n) => /auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1).map((n) => n.className);
+  });
+
+  for (const width of [390, 1440]) {
+    test(`with no height from the page, a list is as tall as itself, and a picture fits the window (${width} px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openPage(page, `<archie-viewer ${PUBLISHED}></archie-viewer><p>after</p>`);
+      await expect(viewer(page).locator("a.card")).toHaveCount(6);
+      await expect.poll(() => cut(page)).toEqual([]);
+      const whole = (await box(page)).height;
+      await viewer(page).getByRole("searchbox").or(viewer(page).locator("input").first()).first().fill("World map");
+      await expect.poll(async () => (await box(page)).height).toBeLessThan(whole);
+      await set(page, "target", "#/voynich");
+      await expect(viewer(page).locator("button.object")).toHaveCount(12);
+      await expect.poll(() => cut(page)).toEqual([]);
+      await set(page, "target", "#/voynich/o/ex-voynich.o1");
+      await expect.poll(async () => (await box(page)).height).toBe(width === 390 ? 720 : 630);
+    });
+
+    test(`with a height from the page, it is that height everywhere (${width} px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [style, height] of [["height:600px", 600], ["height:420px", 420], ["position:absolute;inset:0", 900], ["max-height:500px", 500]] as const) {
+        await openPage(page, `<archie-viewer ${PUBLISHED} style="${style}"></archie-viewer>`, { at: `h${height}.html` });
+        await expect(viewer(page).locator("a.card")).toHaveCount(6);
+        await expect.poll(async () => (await box(page)).height).toBe(height);
+        await set(page, "target", "#/screenshots");
+        await expect(viewer(page).locator(".narrative")).toBeVisible();
+        const end = await viewer(page).locator(".chrome-dock").evaluate((n) => n.getBoundingClientRect().bottom);
+        const top = await viewer(page).evaluate((n) => n.getBoundingClientRect().top);
+        if (style !== "max-height:500px") expect(Math.round(end - top)).toBe(height);
+      }
+    });
+  }
+
+  test("a narrow element in a wide window has the layout of a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPage(page, `<div style="width:380px"><archie-viewer ${PUBLISHED} target="#/screenshots"></archie-viewer></div>`);
+    await expect(viewer(page).locator(".narrative.stacked")).toBeVisible();
+    expect(await page.evaluate(() => {
+      const el = document.querySelector("archie-viewer")!, right = el.getBoundingClientRect().right;
+      const shown = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".narrative, .chrome-dock, .topbar, .note-pop")];
+      return shown.filter((n) => n.getBoundingClientRect().right > right + 1).map((n) => n.className);
+    })).toEqual([]);
+  });
+
+  test("in a frame it tells the page around how tall a list is, and is silent about a picture", async ({ page }) => {
+    await openPage(page, `<iframe src="/viewer/inner.html" style="width:800px;height:300px"></iframe>
+      <script>window.heights = []; addEventListener("message", (e) => { if (e.data.type === "archie-embed:height") { heights.push(e.data); document.querySelector("iframe").style.height = e.data.height + "px"; } });</script>`);
+    // The frame's own page is made by the same routes: add it, and load the frame again.
+    await page.route("**/inner.html", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><body style="margin:0"><archie-viewer id="one" ${PUBLISHED}></archie-viewer><script type="module" src="/viewer/element/archie-viewer.js"></script>` }));
+    await page.evaluate(() => { document.querySelector("iframe")!.src += ""; });
+    const inner = page.frameLocator("iframe").locator("archie-viewer");
+    await expect(inner.locator("a.card")).toHaveCount(6);
+    const heights = () => page.evaluate(() => (window as unknown as { heights: { id: string; height: number }[] }).heights);
+    await expect.poll(async () => (await heights()).at(-1)?.height ?? 0).toBeGreaterThan(600);
+    await expect.poll(async () => (await heights()).at(-1)!.height - await inner.evaluate((el) => (el as HTMLElement).offsetHeight)).toBe(0);
+    expect((await heights()).at(-1)).toMatchObject({ type: "archie-embed:height", id: "one" });
+    await page.waitForTimeout(500);
+    const before = (await heights()).length;
+    await inner.evaluate((el) => el.setAttribute("target", "#/screenshots"));
+    await expect(inner.locator(".narrative")).toBeVisible();
+    await page.waitForTimeout(500);
+    expect((await heights()).length).toBe(before);
+  });
+});
+
+test.describe("the page and the element leave each other alone", () => {
+  const HOSTILE = `<style>
+    html { font-size: 62.5%; } * { font-family: "Comic Sans MS", cursive; color: red; }
+    body { background: #111; color: #cde; font: italic 30px/3 serif; letter-spacing: .3em; word-spacing: 1em; text-align: right; text-transform: uppercase; text-indent: 3em; direction: rtl; white-space: pre; cursor: wait; visibility: visible; }
+    :root { --accent: red; --space-4: 90px; --surface-paper: #000; --font-body: cursive; --text-lede: 60px; }
+    button, a, input, p, h1, ul, li, div, .card, .shell, .reader, .note-pop { all: unset !important; display: none !important; }
+    .wrap, .fill { background: red !important; }
+  </style>`;
+  /** What the parts of the reader look like. */
+  const look = (page: Page) => page.evaluate(() => {
+    const root = document.querySelector("archie-viewer")!.shadowRoot!;
+    return [".narrative", ".topbar a", ".chrome-dock button", ".narrative article, .narrative li", ".pane-toggle button", ".notes-list button", ".note-pop", ".legend button"].map((s) => {
+      const n = root.querySelector(s);
+      if (!n) return s;
+      const c = getComputedStyle(n), { width, height } = n.getBoundingClientRect();
+      return [s, Math.round(width), Math.round(height), c.color, c.backgroundColor, c.font, c.letterSpacing, c.wordSpacing, c.textAlign, c.textTransform, c.textIndent, c.direction, c.whiteSpace, c.cursor, c.padding];
+    });
+  });
+
+  for (const address of ["#/screenshots", "#/voynich/o/ex-voynich.o1", "#/voynich", "#/"]) {
+    test(`a page with rough styles changes nothing in it (${address})`, async ({ page }) => {
+      const frame = `<archie-viewer ${PUBLISHED} target="${address}" style="display:block;position:absolute;left:0;top:0;width:900px;height:700px"></archie-viewer>`;
+      const shown = viewer(page).locator(".narrative, .reader, button.object, a.card").first();
+      await openPage(page, frame);
+      await expect(shown).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const plain = await look(page);
+      const picture = await viewer(page).locator(".topbar, .gallery header, .gallery").first().screenshot();
+      await openPage(page, frame, { head: HOSTILE, at: "hostile.html" });
+      await expect(shown).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await expect.poll(() => look(page)).toEqual(plain);
+      if (address !== "#/") expect((await viewer(page).locator(".topbar").first().screenshot()).equals(picture)).toBe(true);
+    });
+  }
+
+  test("nothing of it reaches the page", async ({ page }) => {
+    const styles = () => page.evaluate(() => {
+      const of = (n: Element) => { const c = getComputedStyle(n); return [...c].map((p) => `${p}:${c.getPropertyValue(p)}`).filter((p) => !/^(height|width|block-size|inline-size|perspective-origin|transform-origin)/.test(p)).join(); };
+      return { button: of(document.querySelector("#b")!), link: of(document.querySelector("#a")!), root: of(document.documentElement), sheets: document.styleSheets.length + document.adoptedStyleSheets.length, head: document.head.innerHTML };
+    });
+    await openPage(page, `<button id="b" class="soft-btn">b</button><a id="a" class="text-link card" href="#x">a</a><div id="here"></div>`);
+    const before = await styles();
+    await page.evaluate((attribute) => { document.querySelector("#here")!.innerHTML = `<archie-viewer ${attribute} target="#/screenshots"></archie-viewer>`; }, PUBLISHED);
+    await expect(viewer(page).locator(".openseadragon-canvas").first()).toBeVisible();
+    expect(await styles()).toEqual(before);
+  });
+
+  test("the page keeps its own keys until the visitor uses the element", async ({ page }) => {
+    await openPage(page, `<input id="mine"><archie-viewer ${PUBLISHED} target="#/screenshots"></archie-viewer>`);
+    await expect(viewer(page).locator(".narrative")).toBeVisible();
+    await page.locator("#mine").press("/");
+    await expect(page.locator("#mine")).toHaveValue("/");
+    await page.locator("#mine").evaluate((n) => n.blur());
+    await page.keyboard.press("/");
+    await expect(viewer(page).locator(".finder")).toHaveCount(0);
+    await viewer(page).locator(".bar-title").click();
+    await page.keyboard.press("/");
+    await expect(viewer(page).locator(".finder")).toBeVisible();
+    // A dialog in a shadow root: the focus goes in, stays in, and comes back.
+    await expect(viewer(page).getByRole("combobox").or(viewer(page).getByLabel("Search notes"))).toBeFocused();
+    await page.keyboard.type("s/");
+    await expect(viewer(page).getByLabel("Search notes")).toHaveValue("s/");
+    for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.querySelector("archie-viewer")!.shadowRoot!.activeElement?.closest(".finder"))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(viewer(page).locator(".finder")).toHaveCount(0);
+    await viewer(page).locator(".cite-trigger").focus();
+    await page.keyboard.press("Enter");
+    await expect(viewer(page).getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer(page).locator(".cite-trigger")).toBeFocused();
+  });
+
+  test("three on one page: each its own library, place and layout", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const log = await openPage(page, `<archie-viewer id="a" ${PUBLISHED}></archie-viewer>
+      <div style="width:380px"><archie-viewer id="b" ${PUBLISHED} target="#/screenshots" style="height:700px"></archie-viewer></div>
+      <archie-viewer id="c" src="/viewer/nowhere/"></archie-viewer>`);
+    const [a, b, c] = ["#a", "#b", "#c"].map((id) => page.locator(id)) as [ReturnType<Page["locator"]>, ReturnType<Page["locator"]>, ReturnType<Page["locator"]>];
+    await expect(a.locator("a.card")).toHaveCount(6);
+    await expect(b.locator(".narrative.stacked")).toBeVisible();
+    await expect(c.getByRole("alert")).toBeVisible();
+    await a.locator("a.card", { hasText: "Archie, Annotated" }).click();
+    await expect(a.locator(".narrative:not(.stacked)")).toBeVisible();
+    await b.locator(".canvas-nav button").last().click();
+    await expect(b.locator(".canvas-nav").first()).toContainText("2 of 21");
+    await expect(a.locator(".canvas-nav").first()).toContainText("1 of 21");
+    await page.keyboard.press("/");
+    await expect(b.locator(".finder")).toBeVisible();
+    await expect(a.locator(".finder")).toHaveCount(0);
+    await b.evaluate((n) => n.remove());
+    await a.getByRole("link", { name: "Archie Library" }).click();
+    await expect(a.locator("a.card")).toHaveCount(6);
+    expect(log.errors).toEqual([]);
+  });
+});
+
+test.describe("where a page or a browser is strict", () => {
+  test("script-src and style-src 'self': no eval, and no style that is written in the page", async ({ page }) => {
+    const log = await openPage(page, `<archie-viewer ${PUBLISHED} target="#/screenshots"></archie-viewer>`,
+      { policy: "default-src 'self'; script-src 'self'; style-src 'self'; img-src * data: blob:; media-src * data: blob:; connect-src *" });
+    await expect.poll(() => canvasInk(page)).toBeGreaterThan(50);
+    await viewer(page).getByRole("button", { name: /^Notes/ }).click();
+    await set(page, "target", "#/voynich");
+    await expect(viewer(page).locator("button.object")).toHaveCount(12);
+    expect(await viewer(page).locator("button.object").first().evaluate((n) => getComputedStyle(n).cursor)).toBe("pointer");
+    await viewer(page).locator("button.object").last().click();
+    await expect(viewer(page).locator(".player")).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(log.errors).toEqual([]);
+  });
+
+  test("the drawing of a recording's sound has its styles there too", async ({ page }) => {
+    const log = await openContracts(page, { policy: "default-src 'self'; script-src 'self'; style-src 'self'; img-src * data: blob:; media-src * data: blob:; connect-src * data:" });
+    await go(page, "#/contracts/o/audio");
+    await expect(viewer(page).locator(".waveform canvas").first()).toBeAttached();
+    await expect(viewer(page).locator(".waveform .scroll")).toHaveCSS("position", "relative");
+    expect(await viewer(page).locator(".waveform .cursor").evaluate((n) => getComputedStyle(n).position)).toBe("absolute");
+    expect(log.errors.length, "wavesurfer tries its own <style> once").toBe(1);
+  });
+
+  test("the one file opens from file://, with the library inside the page and nothing from the network", async ({ page }) => {
+    const dir = await mkdtemp(join(tmpdir(), "archie-element-"));
+    try {
+      const libraryBytes = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
+      // What Studio exports, with this element in it.
+      await writeFile(join(dir, "export.html"), buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), libraryBytes }));
+      const errors: string[] = [], remote: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("request", (r) => { if (/^(http|file)/.test(r.url())) remote.push(r.url()); });
+      await page.goto(pathToFileURL(join(dir, "export.html")).href);
+      await viewer(page).locator("a.card", { hasText: "Archie, Annotated" }).click();
+      await expect.poll(() => canvasInk(page)).toBeGreaterThan(50);
+      expect(errors).toEqual([]);
+      expect(remote).toEqual([pathToFileURL(join(dir, "export.html")).href]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

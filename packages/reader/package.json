@@ -15,7 +15,11 @@
     "./grid-density": "./src/grid-density.ts",
     "./status-copy": "./src/status-copy.ts",
     "./atmosphere.css": "./src/atmosphere.css",
-    "./stacked.css": "./src/stacked.css"
+    "./stacked.css": "./src/stacked.css",
+    "./resource-policy": "./src/resource-policy.ts",
+    "./content-state": "./src/content-state.ts",
+    "./embed-autogrow": "./src/embed-autogrow.ts",
+    "./element": "./src/element/archie-viewer.svelte.ts"
   },
   "scripts": {
     "test": "vitest run",

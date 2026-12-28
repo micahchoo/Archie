@@ -15,6 +15,9 @@
   // reload mid-read shows the text again rather than losing it.
   import ProseCites from "./ProseCites.svelte";
   import { dialog } from "../lib/dialog-a11y.js";
+  import { useReader } from "../reader.svelte.js";
+
+  const reader = useReader();
   import type { Reading } from "@render/core";
 
   let { reading, noteCount, sourceCount, onclose }: {
@@ -32,7 +35,7 @@
 </script>
 
 <div class="wall-scrim" role="presentation" style:--rd={colour} onclick={onclose}></div>
-<div class="wall" role="dialog" aria-modal="true" aria-label="Reading: {reading.name}" style:--rd={colour} use:dialog={{ onclose }}>
+<div class="wall" role="dialog" aria-modal={reader.modal} aria-label="Reading: {reading.name}" style:--rd={colour} use:dialog={{ onclose }}>
   <p class="eyebrow">A reading</p>
   <h2>{reading.name}</h2>
   <div class="prose"><ProseCites {text} /></div>

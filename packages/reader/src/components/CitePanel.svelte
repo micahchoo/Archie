@@ -13,13 +13,16 @@
   // this takes the ReadingSheet shape exactly: scrim + sheet as siblings, `use:dialog` for the focus
   // trap / initial focus / focus return, Escape delegated to the caller.
   import { dialog } from "../lib/dialog-a11y.js";
+  import { useReader } from "../reader.svelte.js";
+
+  const reader = useReader();
 
   let { label, link, citation, contentState, onclose }: {
     /** What is being cited, in words — the dialog's accessible name and its heading. */
     label: string;
     /** The address for the current rung. READ from the host by the caller, never re-derived
      *  here: two derivations of "where am I" drift, and then one of them is wrong. */
-    link: string;
+    link: string | null;
     /** The rendered reference (render-core `citationFor`). */
     citation: string;
     /** IIIF Content State (ADR-0022), or null when the current rung has no annotation to encode —
@@ -51,7 +54,7 @@
   }
 
   const grains = $derived([
-    { key: "link", title: "Link", hint: "Opens exactly this view.", value: link },
+    ...(link ? [{ key: "link", title: "Link", hint: "Opens exactly this view.", value: link }] : []),
     { key: "citation", title: "Citation", hint: "A formatted reference.", value: citation },
     ...(contentState
       ? [{ key: "state", title: "IIIF Content State", hint: "For other IIIF viewers.", value: contentState }]
@@ -62,7 +65,7 @@
 <!-- Scrim + sheet as SIBLINGS (ReadingSheet/NoteLightbox pattern): clicks inside the sheet don't
      reach the scrim, so no stopPropagation is needed. -->
 <div class="cite-scrim" role="presentation" onclick={onclose}></div>
-<div class="cite" role="dialog" aria-modal="true" aria-label={`Cite ${label}`} use:dialog={{ onclose }}>
+<div class="cite" role="dialog" aria-modal={reader.modal} aria-label={`Cite ${label}`} use:dialog={{ onclose }}>
   <header>
     <p class="eyebrow">Cite</p>
     <h2>{label}</h2>

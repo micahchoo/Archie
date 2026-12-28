@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire as makeRequire } from "node:module";
+import { drawingInputs, eagerOutputs } from "./bundle-facts.mjs";
 import { TOKENS_MODULE_ID, TOKENS_CSS_PATH } from "./tokens-source.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -116,25 +117,6 @@ async function buildSingleFile(outfile) {
   });
 }
 
-// The packages that DRAW notes. The embed only reads, so none of their code may reach any output (ADR-0019:
-// no PixiJS, no `unsafe-eval`). `@render/mount` exports both the drawing mount and the read-only one from
-// one barrel, and only its `"sideEffects": false` lets the bundler drop the first. Without that flag the
-// embed carried ~157KB gz of drawing code, in the lazy reader chunk, and no size number showed it as wrong.
-//
-// Read from the metafile, not from the bundle text: our own strings name Annotorious CSS classes (`a9s-`),
-// so a text search finds matches in a correct bundle.
-const DRAWING_PACKAGE = /node_modules\/(@annotorious|@pixi|pixi[^/]*)\//;
-function drawingInputs(metafile) {
-  const found = new Set();
-  for (const output of Object.values(metafile.outputs)) {
-    for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
-      const match = bytesInOutput > 0 && DRAWING_PACKAGE.exec(input);
-      if (match) found.add(match[1]);
-    }
-  }
-  return [...found].sort();
-}
-
 // The EAGER closure: every chunk reachable from the entry through STATIC (`import-statement`) edges
 // only — i.e. exactly what a host downloads and parses on page load, before opening anything. Walked
 // from esbuild's metafile, which is the only place the static/dynamic distinction actually survives.
@@ -147,19 +129,7 @@ function drawingInputs(metafile) {
 // eagerly or lazily. Both numbers moved <0.2KB when the leak was fixed and 225KB left the load path.
 // A lazy boundary is only real if something measures the closure; the file sizes cannot express it.
 function measureEagerGz(outdir, metafile) {
-  const outputs = metafile.outputs;
-  const entry = Object.keys(outputs).find((p) => basename(p) === "archie-viewer.js");
-  const reachable = new Set();
-  const walk = (p) => {
-    if (!p || reachable.has(p) || !outputs[p]) return;
-    reachable.add(p);
-    for (const imp of outputs[p].imports ?? []) {
-      if (imp.kind === "import-statement") walk(imp.path); // static only — dynamic-import is the boundary
-    }
-  };
-  walk(entry);
-  let gz = 0;
-  for (const p of reachable) gz += gzipSync(readFileSync(join(outdir, basename(p)))).length;
+  const gz = eagerOutputs(metafile, "archie-viewer.js").reduce((sum, p) => sum + gzipSync(readFileSync(join(outdir, basename(p)))).length, 0);
   return +(gz / 1024).toFixed(1);
 }
 

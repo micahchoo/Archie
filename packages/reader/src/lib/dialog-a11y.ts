@@ -11,8 +11,8 @@
 // CONTRACT FOR CALLERS: **do not unmount the trigger's container while the dialog is open.**
 // (Measured 2026-07-25, Archie-dbbc. Recorded here because this bit once and nothing caught it.)
 //
-// The restore target is captured from `document.activeElement` at ACTION MOUNT (`const trigger`
-// below) and restored in `destroy()` under `if (trigger && document.contains(trigger))`. Two
+// The restore target is captured from `focusedIn` (lib/focus.ts) at ACTION MOUNT (`const trigger`
+// below) and restored in `destroy()` under `if (trigger?.isConnected)`. Two
 // consequences that are not obvious from the call site:
 //
 //   1. There is NO restore-target parameter. `DialogOptions` carries `onclose` and nothing else, so a
@@ -21,7 +21,7 @@
 //      survives the round trip. Only restore-by-RE-QUERY (an `onrestore` callback that re-finds the
 //      element after a `tick()`) could work, and nothing needs it yet.
 //   2. Unmounting the trigger therefore breaks focus return SILENTLY — no throw, no type error, no
-//      unit-test failure. `document.contains(trigger)` is simply false and `destroy()` does nothing;
+//      unit-test failure. `trigger.isConnected` is simply false and `destroy()` does nothing;
 //      the reader is left on `<body>` behind a closed dialog.
 //
 // The failure is ORDER-INDEPENDENT, so "we'll sequence the effects correctly" is not a fix. Measured
@@ -35,6 +35,8 @@
 // open, specifically so its ⤢ stays in the document for this restore. See the comment there.
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+import { focusedIn } from "./focus.js";
+
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -46,12 +48,12 @@ export interface DialogOptions {
 export function dialog(node: HTMLElement, opts: DialogOptions) {
   let onclose = opts.onclose;
   // Snapshot the trigger so focus can return to it on close (only restore if it's still in the document).
-  const trigger = document.activeElement as HTMLElement | null;
+  const trigger = focusedIn(node);
 
   const focusables = (): HTMLElement[] =>
     Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
       // getClientRects() covers position:fixed focusables too (offsetParent is null for those) — review
-      (e) => e.getClientRects().length > 0 || e === document.activeElement,
+      (e) => e.getClientRects().length > 0 || e === focusedIn(node),
     );
 
   // Move focus INTO the dialog: prefer an explicit `[data-dialog-autofocus]` (e.g. a search input), else
@@ -81,7 +83,7 @@ export function dialog(node: HTMLElement, opts: DialogOptions) {
     }
     const firstItem = items[0]!;
     const lastItem = items[items.length - 1]!;
-    const active = document.activeElement as HTMLElement | null;
+    const active = focusedIn(node);
     // Wrap at both ends so Tab can't reach the page behind the scrim.
     if (e.shiftKey && (active === firstItem || !node.contains(active))) {
       e.preventDefault();
@@ -101,7 +103,7 @@ export function dialog(node: HTMLElement, opts: DialogOptions) {
     destroy() {
       node.removeEventListener("keydown", onkeydown);
       // Return focus to the trigger (close-the-loop) — guard against a trigger that left the DOM.
-      if (trigger && document.contains(trigger)) trigger.focus();
+      if (trigger?.isConnected) trigger.focus();
     },
   };
 }

@@ -12,6 +12,7 @@ export function memoryHost(start: string, restart: () => void, viewer: string): 
   const places: Place[] = [{ hash: start, state: null }];
   const listeners = new Set<() => void>();
   return {
+    whole: false,
     read: () => places.at(-1)!,
     push: (place) => { places.push(place); },
     replace: (place) => { places[places.length - 1] = place; },

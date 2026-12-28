@@ -8,6 +8,7 @@ Run `pnpm typecheck`, `pnpm test` and `pnpm build` for every change. Then pick t
 | A `.ts` file in Studio | `pnpm typecheck`. `svelte-check` relaxes `exactOptionalPropertyTypes`. |
 | Clicks in the embed | `recipes/smoke.mjs` in real Chromium. A synthetic `.click()` passes even when the viewer overlay swallows a real click. |
 | Embed bundle size | `packages/archie-viewer/build.mjs --check`. Read `eagerGzKB`, not only the totals. |
+| The next `<archie-viewer>` (`build-next.mjs`) | `apps/viewer/e2e/element.spec.ts` and `element-reader.spec.ts`. `build-next.mjs --check` holds its sizes against `bundle-size-next.json`. |
 | Navigation and hit-testing | `apps/studio/e2e` and `apps/viewer/e2e` (CI jobs `e2e-studio` and `e2e-viewer`). |
 | Publish output | `node scripts/export-fidelity.mjs` (CI job `browser-gates`). |
 | Publish speed | `scripts/perf/publishrun.mjs`, end to end. A benchmark of one step can mislead by 10x. |

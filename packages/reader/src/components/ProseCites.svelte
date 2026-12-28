@@ -23,7 +23,7 @@
   const galleryRef = getContext<GalleryRef | undefined>(CITE_GALLERY);
   const cards = $derived(galleryRef?.value?.exhibits ?? []);
   const slugs = $derived(new Set(cards.map((e) => e.slug)));
-  const segments = $derived(splitProseCites(renderMarkdown(text ?? ""), slugs));
+  const segments = $derived(splitProseCites(reader.resources.prose(renderMarkdown(text ?? "")), slugs));
   const entryFor = (slug?: string) => cards.find((e) => e.slug === slug);
 
   // --- Inline-cite hovercard ---

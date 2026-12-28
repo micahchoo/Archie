@@ -9,6 +9,9 @@
   import { buildSearchIndex, filterResults, locateNotes, type SearchDoc } from "../lib/search-index.js";
   import { flattenNotes } from "../note-tree.js";
   import { dialog } from "../lib/dialog-a11y.js";
+  import { useReader } from "../reader.svelte.js";
+
+  const reader = useReader();
 
   let { data, objects = [], sections = null, initialTag = null, onselect, onclose }: {
     /** The published exhibit's note tree — base notes + per-reading overlays, flattened into the index. */
@@ -76,7 +79,7 @@
 <div class="finder-scrim" role="presentation" onclick={onclose}></div>
 <!-- Dialog a11y (Q-5): role=dialog + aria-modal; `use:dialog` traps Tab inside the panel, moves focus
      into it on open (lands on the search input), binds ESC, and returns focus to the trigger on close. -->
-<div class="finder" role="dialog" aria-modal="true" aria-labelledby={titleId} use:dialog={{ onclose }}>
+<div class="finder" role="dialog" aria-modal={reader.modal} aria-labelledby={titleId} use:dialog={{ onclose }}>
   <header class="finder-head">
     <span class="eyebrow" id={titleId}>Find a note</span>
     <button class="finder-close" onclick={onclose} aria-label="Close finder">×</button>

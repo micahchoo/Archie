@@ -10,6 +10,7 @@
   import { useReader } from "../reader.svelte.js";
 
   const reader = useReader();
+  const { natural } = reader;
   let {
     onfile,
     cold = false,
@@ -67,7 +68,7 @@
   }
 </script>
 
-<main class="hall">
+<main class="hall" use:natural>
   <div class="frame">
     <p class="eyebrow">Archie</p>
     <h1>Open a library</h1>

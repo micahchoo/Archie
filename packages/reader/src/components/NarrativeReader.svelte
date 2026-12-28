@@ -19,6 +19,10 @@
   import type { MarkerStyle, FrameOverlay } from "@render/svelte";
   import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
   import { useReader } from "../reader.svelte.js";
+  import { isRemoteSource } from "../resource-policy.js";
+  import { OFFLINE_ITEM } from "../status-copy.js";
+  import Status from "@render/svelte/Status.svelte";
+  import { focusedIn } from "../lib/focus.js";
   import { noteGroups } from "../note-list.js";
   import { untrack } from "svelte";
   import { commentOfAnnotation as commentOf, metadataRows, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
@@ -149,6 +153,9 @@
   // svelte-ignore state_referenced_locally -- this is a one-shot cold-arrival seed; later route changes
   // are handled by ExhibitView remounting the narrative reader.
   let arrivalRegionActive = $state(Boolean(initialRegion));
+  // A link to a note shows the note: the section's own part of the picture waits for the next section.
+  // svelte-ignore state_referenced_locally -- as above
+  let arrivedAtNote = $state(initialSelected != null);
   const arrivalFocus = $derived(initialRegion ? withXywhHead(initialRegion) : null);
   // Selection lives on the shared note surface (`surface.selected`, seeded from `initialSelected` by
   // the factory — same initial-capture contract as the old `$state(initialSelected)`; later changes
@@ -291,7 +298,7 @@
   // (search jump Q-4, keyboard index Q-5), `initialSelected` changes to a new note. `selected` and
   // `activeIndex` were only seeded once at init, so without this the re-selection did nothing. Track the
   // previous value; on a new non-null target, select it AND jump to the section whose object owns it
-  // (mirrors arrivalSection — the canvas follows `activeSection.start`, so the camera fits the region).
+  // (mirrors arrivalSection).
   // svelte-ignore state_referenced_locally -- deliberately the initial value: the previous-value tracker
   // the $effect below compares against; seeding it reactively would defeat the comparison.
   let prevInitialSelected: string | null = initialSelected;
@@ -302,10 +309,9 @@
       // Owner search scans BASE + per-reading pages (4.9) — a reading-only note now lands on its section.
       const ownerId = ownerObjectOf(next, objectIds, { annotationsByObject, readingAnnotationsByObject });
       const idx = sections.findIndex((s) => s.objectId === ownerId);
-      // Both halves, as everywhere else now: the camera follows `activeSection.start`, and the prose
-      // comes with it. Without the scroll the reader landed on the right image beside the wrong beat.
+      // Both halves, as everywhere else now: the camera goes to the note, and the prose comes with it. Without the scroll the reader landed on the right image beside the wrong beat.
       // NOT via `goToSection` — that clears `selected`, and this seam has just set it.
-      if (idx >= 0) { arrivalRegionActive = false; activeIndex = idx; scrollToBeat(idx, "auto"); }
+      if (idx >= 0) { arrivalRegionActive = false; arrivedAtNote = true; activeIndex = idx; scrollToBeat(idx, "auto"); }
     }
     prevInitialSelected = next;
   });
@@ -377,7 +383,7 @@
   // to prevent — and the intent guard would not even catch it, because the intent would be honest.
   function goToSection(i: number, opts: { scroll?: boolean } = {}) {
     if (i < 0 || i >= sections.length) return;
-    arrivalRegionActive = false;
+    arrivalRegionActive = arrivedAtNote = false;
     activeIndex = i;
     surface.reset();
     if (opts.scroll !== false) scrollToBeat(i, reducedMotion() ? "auto" : "smooth");
@@ -499,7 +505,7 @@
     if (surface.lightbox || surface.readingSheet) return;
     if (e.key !== "Escape") return;
     if (surface.selected !== null) { surface.close(); e.preventDefault(); return; }
-    const active = document.activeElement as HTMLElement | null;
+    const active = mainEl && focusedIn(mainEl);
     if (active?.closest(".openseadragon-container")) {
       mainEl?.focus({ preventScroll: true });
       e.preventDefault();
@@ -582,16 +588,16 @@
         {/key}
       {:else}
         {#key activeObject.id}
-          <Canvas
+          {#if reader.resources.offline && isRemoteSource(activeObject)}<Status text={OFFLINE_ITEM} />{:else}<Canvas
             source={activeObject.source}
             tileSource={activeObject.tileSource}
             annotations={canvasNotes}
             styleOf={activeStyleOf}
             frame={canvasFrame}
-            focus={arrivalRegionActive && arrivalFocus ? arrivalFocus : (activeSection?.start ?? null)}
+            focus={arrivalRegionActive && arrivalFocus ? arrivalFocus : arrivedAtNote ? null : (activeSection?.start ?? null)}
             bind:selected={surface.selected}
             onzoom={(r) => (zoomRatio = r)}
-          />
+          />{/if}
         {/key}
       {/if}
     {/if}
