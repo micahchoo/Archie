@@ -762,7 +762,10 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const items = new Set<string>(ex.objects.map((o) => o.id));
     const canvases = new Set([...items].map((id) => canvasIdFor(baseUrl, ex.slug, id)));
     logsBySlug[ex.slug] = presentLog(log, await opts.getStructure?.(ex.id, ex.slug) ?? null,
-      (note) => canvases.has(rebaseCanvasId(targetSource(note), baseUrl, ex.slug, (id) => items.has(id))));
+      (note) => {
+        const on = rebaseCanvasId(targetSource(note), baseUrl, ex.slug, (id) => items.has(id));
+        return canvases.has(on) || !/\/canvas\/[^/]+$/.test(on); // a note on the exhibit itself is on its text page
+      });
   }
   const slugOf = new Map<string, string>(library.exhibits.map((ex) => [ex.id, ex.slug]));
   const linkIndex = buildLinkIndex(library.exhibits, (id) => logsBySlug[slugOf.get(id)!]!);
@@ -1044,8 +1047,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const itemOf = new Map(exhibit.objects.map((o) => [canvasIdFor(baseUrl, exhibit.slug, o.id), o.id as string]));
     /** A version as a public copy holds it, on the images of that copy. What cannot be scaled is reported below, with the pages. */
     const asPublished = (note: AnnotationRecord): AnnotationRecord => {
-      const item = itemOf.get(rebaseCanvasId(targetSource(note), baseUrl, exhibit.slug, isObjectId))!;
-      return scaleHeadTarget(rewriteHeadBodies(inListedReading(note, readings), exhibit.slug, forAuthor, []), opts.scaleSelectors?.(exhibit.slug, item) ?? null, exhibit.slug, item, []);
+      const item = itemOf.get(rebaseCanvasId(targetSource(note), baseUrl, exhibit.slug, isObjectId));
+      const words = rewriteHeadBodies(inListedReading(note, readings), exhibit.slug, forAuthor, []);
+      return item === undefined ? words : scaleHeadTarget(words, opts.scaleSelectors?.(exhibit.slug, item) ?? null, exhibit.slug, item, []);
     };
     const { index, pages } = toHistory(opts.presentOnly ? log.map(asPublished) : log, { baseUrl: citeBase, historyBase: historyBaseAbs }, ids.ids);
     const annotationsDir = await exDir.getDirectory("annotations", { create: true });

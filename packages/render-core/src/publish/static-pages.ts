@@ -547,7 +547,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   if (!opts.ownReader) parts.push(back);
   parts.push(`<h1>${esc(exhibit.title)}</h1>`);
   if (opts.ownReader) {
-    parts.push(`<p class="open"><a href="${esc(opts.viewerBase!)}#/${esc(exhibit.slug)}">See this exhibit with its pictures</a></p>`);
+    parts.push(`<p class="open"><a href="${esc(opts.viewerBase!)}#/${esc(exhibit.slug)}">Open the full exhibit</a></p>`);
     parts.push(`<p>This page has only the text of the exhibit.</p>`, back);
   }
   if (exhibit.summary) parts.push(`<p>${esc(exhibit.summary)}</p>`);

@@ -59,6 +59,13 @@ const scaleSelectors = (_: string, id: string) => (id === "o1" ? { sx: 0.4, sy: 
 const targets = (l: AnnotationLog) => projectHeads(l).map((n) => [(n.body as { value: string }).value.slice(0, 13), typeof n.target === "string" ? n.target : (n.target.selector as { value: string }).value, n.geo]);
 
 describe("a copy for the public", () => {
+  it("keeps a note on the exhibit as a whole, which its text page shows", async () => {
+    log = appendNew(log, { target: `${BASE}plates/manifest.json`, body: text("Shown about all of it"), lastEditor: ada }).log;
+    const fs = await publish(new MemoryFilesystem(), { presentOnly: true, scaleSelectors });
+    expect(new Map(await readAll(fs)).get("plates/index.html")).toContain("Shown about all of it");
+    expect(projectHeads((await loadLibrary(fs)).logs.plates!)).toHaveLength(5);
+  });
+
   it("has no text, title or name that a visitor cannot see, in any file", async () => {
     expect((await secretsIn(await publish(new MemoryFilesystem()))).length).toBeGreaterThan(5); // the look finds them
     const fs = await publish(new MemoryFilesystem(), { presentOnly: true });
