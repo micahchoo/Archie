@@ -160,7 +160,7 @@ test("a collection of which nothing came in says so, and leads back to the list"
   await chooseCollection(page, true);
   await dialog(page).getByRole("button", { name: "Create 2 exhibits" }).click();
   await expect(dialog(page).getByRole("heading", { name: "Nothing was imported" })).toBeVisible();
-  await dialog(page).getByRole("button", { name: "Back to the list" }).click();
+  await dialog(page).getByRole("button", { name: "Back" }).click();
   await expect(dialog(page).getByRole("button", { name: "Create 2 exhibits" })).toBeEnabled();
 });
 

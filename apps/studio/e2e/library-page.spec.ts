@@ -1,4 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { cpSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chooseFolder } from "./from-computer.js";
 import { libraryButton, libraryMenu } from "./exhibit-pages.js";
 
 const search = (page: Page) => page.getByRole("searchbox", { name: "Search exhibits, items and notes" });
@@ -109,4 +112,52 @@ test("on a phone the place of the work is said without a press, and all acts on 
   await page.evaluate(() => scrollTo(0, 2000));
   await expect(search(page)).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "New exhibit" })).toBeInViewport({ ratio: 1 });
+});
+
+test("a folder of folders becomes exhibits while the library stays on screen, and one line takes them away again", async ({ page }, info) => {
+  const told: string[] = [];
+  page.on("dialog", (d) => { told.push(d.message()); void d.accept(); });
+  const folder = info.outputPath("archive");
+  for (const box of ["Box 1", "Box 2", "Box 3"]) {
+    mkdirSync(join(folder, box), { recursive: true });
+    cpSync(resolve(process.cwd(), "public/voynich/script.jpg"), join(folder, box, "leaf.jpg"));
+  }
+  await seed(page, 0);
+  const cards = page.locator("main > ul .card").filter({ hasText: "Box" });
+  const before = await cards.count();
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFolder(page, folder);
+  await page.getByRole("button", { name: "Create 3 exhibits" }).click();
+  await expect(page.getByText("Added 3 files to 3 exhibits.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(cards).toHaveCount(before + 3);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(cards).toHaveCount(before);
+  await expect(page.getByText("Added 3 files to 3 exhibits.")).toHaveCount(0);
+  expect(told).toEqual([]);
+});
+
+test("a link that is not a picture makes nothing; one that is says so, and leads to its item", async ({ page }) => {
+  await page.route("https://fixture.test/**", (route) => route.request().url().endsWith("pier.jpg")
+    ? route.fulfill({ path: resolve(process.cwd(), "public/voynich/script.jpg") })
+    : route.fulfill({ contentType: "text/html", body: "<p>a page</p>" }));
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("Start empty", { exact: true }).click();
+  await page.locator("#createTitle").fill("Harbour");
+  await page.getByRole("button", { name: "Create exhibit", exact: true }).click();
+  const add = async (link: string, name: string) => {
+    await page.getByRole("button", { name: "Add media" }).first().click();
+    await page.getByText("From a link", { exact: true }).click();
+    await page.locator("#linkUrl").fill(link);
+    await page.locator("#linkLabel").fill(name);
+    await page.locator(".dialog").getByRole("button", { name: "Add to exhibit", exact: true }).click();
+  };
+  await add("https://fixture.test/watch?v=1", "A film");
+  await expect(page.getByText("Nothing was added: there is no picture at https://fixture.test/watch?v=1.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^1 A film/ })).toHaveCount(0);
+  await add("https://fixture.test/pier.jpg", "The pier");
+  await expect(page.getByText("Added “The pier” to “Harbour”.")).toBeVisible();
+  await page.getByRole("button", { name: "Open it" }).click();
+  await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue("The pier");
 });

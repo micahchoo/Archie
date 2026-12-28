@@ -121,7 +121,7 @@ test("an import stops when another library is opened, and leaves that library as
   await savedLibrary(page);
   await openAndHold(page);
   await startImport(page);
-  await expect(dialog(page).getByText(`Importing 1 of ${VOLUMES.length}…`)).toBeVisible();
+  await expect(dialog(page).getByText(`1 of ${VOLUMES.length} exhibits`)).toBeVisible();
   await letTheLibraryOpen(page);
   letManifestsGo();
 
@@ -130,7 +130,7 @@ test("an import stops when another library is opened, and leaves that library as
   await expectNothingToUndo(page);
 
   // The way on that the message names: the same list, into the library that is open now.
-  await dialog(page).getByRole("button", { name: "Back to the list" }).click();
+  await dialog(page).getByRole("button", { name: "Back" }).click();
   await dialog(page).getByRole("button", { name: `Create ${VOLUMES.length} exhibits` }).click();
   await expect(dialog(page).getByRole("heading", { name: "Import complete" })).toBeVisible();
   const imported = VOLUMES.map((i) => ({ title: `Volume ${i}`, objects: [`imported page ${i}`] }));

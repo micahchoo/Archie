@@ -19,7 +19,7 @@
   import { lazyComponent } from "./lazy.svelte.js";
   import type { RightsFieldsPatch } from "./bulk-rights.js";
   import { rightsOf } from "./rights-of.js";
-  import type { CollectionPreview, CollectionImportOutcome } from "./ingest-flows.js";
+  import type { CollectionPreview, CollectionImportOutcome, FolderImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest } from "./collection-import.js";
   import type { ManifestPlan } from "./iiif-import.js";
   import HeaderActions from "./HeaderActions.svelte";
@@ -41,6 +41,7 @@
   import CollectionBar from "./CollectionBar.svelte";
   import SelectionBar from "./SelectionBar.svelte";
   import UndoLine from "./UndoLine.svelte";
+  import UndoNote from "./UndoNote.svelte";
   import ViewSelect from "./ViewSelect.svelte";
 
   // Closed drawers and dialogs are not part of the library's first paint. Load each surface only
@@ -56,6 +57,7 @@
     onopen,
     oncreate,
     oncreatefromfolder,
+    oncreatefromfolders,
     oncreatefrommanifest,
     previewcollection,
     hydratemanifest,
@@ -103,6 +105,8 @@
     /** A whole media folder (images, audio, video) becomes a new exhibit (contributor-broadening ① — Archie-e1d6).
      *  `title` (Archie-46bf) is the create dialog's optional editable-title override, passed through unchanged. */
     oncreatefromfolder: (files: File[], title?: string) => void;
+    /** A folder of folders: one exhibit for each, made while this page stays (ingest-flows' newExhibitsFromFolder). */
+    oncreatefromfolders?: ((files: File[], hooks: { signal: AbortSignal; onProgress: (done: number, total: number) => void }) => Promise<FolderImportOutcome>) | undefined;
     /** A pasted IIIF manifest URL becomes a new exhibit (contributor-broadening ② — Archie-bc01).
      *  `title` (Archie-46bf) is the create dialog's optional editable-title override, passed through unchanged. */
     oncreatefrommanifest: (url: string, title?: string, plan?: ManifestPlan) => void;
@@ -452,11 +456,22 @@
     createOpen = true;
   }
 
+  // Folders that became exhibits, with the way back. A later act on this page has its own line, and takes its place.
+  let imported = $state.raw<{ message: string; slugs: string[]; inOpenLibrary: () => boolean } | null>(null);
+  $effect(() => { if (undoNote) imported = null; });
+  function undoImported() {
+    // Another library can have exhibits at the same addresses.
+    if (imported?.inOpenLibrary()) onundoimport?.(imported.slugs.filter((slug) => exhibits.some((e) => e.slug === slug)));
+    imported = null;
+  }
+
   // Page-level folder drop (Archie-8482 "B's best trait grafted"): dropping a folder anywhere on
   // the Library scale opens the create dialog pre-populated on the folder path, skipping the
   // in-dialog dropzone step. Lives here (not App.svelte) — this is a Library-scale affordance, not
   // an editor one.
   let libraryDragOver = $state(false);
+  // Of files only: a drag of a picture or of text that is on the page makes nothing here.
+  const bringsFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
   async function onLibraryDrop(e: DragEvent) {
     e.preventDefault();
     libraryDragOver = false;
@@ -500,8 +515,8 @@
   class="library"
   inert={opening}
   class:drag-over={libraryDragOver}
-  ondragover={(e) => { e.preventDefault(); libraryDragOver = true; }}
-  ondragleave={(e) => { if (e.target === e.currentTarget) libraryDragOver = false; }}
+  ondragover={(e) => { e.preventDefault(); libraryDragOver = bringsFiles(e); }}
+  ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) libraryDragOver = false; }}
   ondrop={onLibraryDrop}
 >
   <header>
@@ -537,6 +552,8 @@
       {takelibrary}
       {oncreate}
       {oncreatefromfolder}
+      {oncreatefromfolders}
+      onimported={(what) => (imported = what)}
       {oncreatefrommanifest}
       {previewcollection}
       {hydratemanifest}
@@ -592,7 +609,7 @@
   {#if goOn}<p class="go-on"><button type="button" class="text-link" onclick={goOn.run}>Go on with {goOn.label}</button></p>{/if}
   <!-- The box always filters BOTH corpora (Archie-2308). -->
   <CollectionBar bind:this={bar} search={ownExhibits.length + exampleExhibits.length > 0 ? gallerySearch : undefined} onsearch={onGallerySearch}
-    searchLabel="Search exhibits, items and notes" placeholder="Search exhibits, items and notes" selecting={selectMode}
+    searchLabel="Search exhibits, items and notes" placeholder="Exhibits, items, notes" selecting={selectMode}
     tools={exhibitsShown && ownExhibits.length > 0 ? tools : undefined}>
     {#snippet views()}
       {#if hasQuery}
@@ -700,7 +717,13 @@
   {/if}
 
   <!-- At the foot of the window, because a delete can start at any depth of a long library. -->
-  <UndoLine note={opening ? undefined : undoNote} />
+  {#snippet importedNote()}
+    {#if imported}<UndoNote message={imported.message} onundo={undoImported} ondismiss={() => (imported = null)} />{/if}
+  {/snippet}
+  <UndoLine note={opening ? undefined : undoNote ?? (imported ? importedNote : undefined)} />
+  {#if libraryDragOver && !createOpen}
+    <p class="drop-words">Drop photos, sound, film or a folder to make a new exhibit. Drop a library file to open it.</p>
+  {/if}
 </main>
 
 <style>
@@ -816,4 +839,5 @@
     .comfortable .title { grid-row: 2; }
     .comfortable .meta { grid-row: 3; }
   }
+  .drop-words { position: fixed; inset: auto var(--space-4) var(--space-6); z-index: 22; width: fit-content; max-width: 34rem; margin: 0 auto; padding: var(--space-3) var(--space-5); pointer-events: none; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.4; text-align: center; color: var(--ink-on-accent); background: var(--accent); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); }
 </style>

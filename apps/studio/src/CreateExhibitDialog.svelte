@@ -14,7 +14,7 @@
   // create-exhibit-dialog.ts and folder-drop.ts.
   //
   // Scrim/dismissal (CONTEXT.md → Surfaces): via the shared modality helper (Archie-5968) — scrim-click
-  // and Esc both close the WHOLE dialog in one action (the in-surface `‹ Back` link is the return-to-
+  // and Esc both close the WHOLE dialog in one action (the head's Back is the return-to-
   // chooser affordance, NOT an Esc rung). No close-confirmation guard (autosave makes dismissal lossless);
   // a mid-flight IIIF check cancels cleanly on close or supersede — iiifToken discards its result AND
   // iiifAbort stops the actual network request. Focus trap + return are the helper's, not hand-rolled.
@@ -32,17 +32,18 @@
     folderTitleFieldApplies, iiifTitleFieldApplies, prefillTitle, linkPathValid,
     routeCollectionPreview, checkedCount, selectedRefs, setAllChecked,
     hydrateRowLabels, skipNote, skipDetail,
-    summarizeImport, type ImportSummary,
+    summarizeImport, summarizeFolderImport, LIBRARY_GONE, type ImportSummary,
     buildFolderRows, selectedLinks, folderSkipNote, type FolderRow,
   } from "./create-exhibit-dialog.js";
   import { isFolderUrl, previewFolder } from "./folder-listing.js";
-  import type { CollectionPreview, CollectionImportOutcome } from "./ingest-flows.js";
+  import type { CollectionPreview, CollectionImportOutcome, FolderImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest, TraverseSkip } from "./collection-import.js";
   import { leftOutNote, type LeftOut, type ManifestPlan } from "./iiif-import.js";
   import { summarizeFolderFiles, folderGroupCount, leftOutMessage, leftOutOf, flattenedRelativePaths, type FolderSummary } from "./folder-import.js";
   import { receiveFolderDrop } from "./folder-drop.js";
   import { withRelativePath } from "./webkit-relative-path.js";
   import { isTauri, pickAndReadTauriFolder } from "./tauri-fs.js";
+  import DialogHead from "./DialogHead.svelte";
   import Spinner from "./Spinner.svelte";
   // Scrimmed surface via the shared helper (Archie-5968): the hand-rolled Esc handler, Tab-trap, and
   // focus-return this dialog carried are now the ONE modality implementation. `focusFirst` stays — it is
@@ -56,6 +57,8 @@
     takelibrary,
     oncreate,
     oncreatefromfolder,
+    oncreatefromfolders,
+    onimported,
     oncreatefrommanifest,
     previewcollection,
     hydratemanifest,
@@ -82,6 +85,10 @@
      *  only in the single-exhibit branch of new-exhibit scope (see folderTitleFieldApplies); undefined
      *  everywhere else, so callers fall back to the folder-derived name unchanged. */
     oncreatefromfolder: (files: File[], title?: string) => void;
+    /** A folder of folders becomes one exhibit for each. This dialog shows how far it is, as it does for a IIIF collection. */
+    oncreatefromfolders?: ((files: File[], hooks: { signal: AbortSignal; onProgress: (done: number, total: number) => void }) => Promise<FolderImportOutcome>) | undefined;
+    /** All of it went well and the dialog closes: the page says what was added, with Undo. */
+    onimported?: ((what: { message: string; slugs: string[]; inOpenLibrary: () => boolean }) => void) | undefined;
     /** Archie-46bf: same title arg as oncreatefromfolder, from the IIIF path's editable field —
      *  present only in new-exhibit scope (see iiifTitleFieldApplies); undefined in add-to-exhibit
      *  scope, where callers fall back to the manifest's own label. `plan` is the previewed manifest, so
@@ -146,6 +153,7 @@
   let filesEl = $state<HTMLInputElement | null>(null);
   // Archie-46bf: whether the folder path's editable title field applies right now — new-exhibit scope,
   // and not the "several exhibits" grouping choice (see folderTitleFieldApplies' docstring).
+  const exhibitsToMake = $derived(scope.kind === "new-exhibit" && grouping === "per-subfolder" ? Math.max(1, folderGroups) : 1);
   const folderTitleApplies = $derived(folderTitleFieldApplies(scope, folderGroups, grouping));
 
   // "From a IIIF link" path.
@@ -203,7 +211,7 @@
   type ImportPhase =
     | { kind: "idle" }
     | { kind: "running"; done: number; total: number }
-    | { kind: "done"; summary: ImportSummary; outcome: CollectionImportOutcome; total: number };
+    | { kind: "done"; summary: ImportSummary; outcome: Pick<CollectionImportOutcome, "createdSlugs" | "inOpenLibrary">; total: number };
   let importPhase = $state<ImportPhase>({ kind: "idle" });
   let importAbort: AbortController | undefined;
   const showOutcome = (outcome: CollectionImportOutcome, total: number) => { importPhase = { kind: "done", summary: summarizeImport(outcome, total), outcome, total }; };
@@ -511,6 +519,7 @@
   $effect(() => {
     const files = prefillFolderFiles;
     untrack(() => {
+      if (importPhase.kind === "running") return; // a folder that is dropped now must not stop the one that comes in
       resetAll();
       if (files && files.length > 0) {
         activePath = "folder";
@@ -521,7 +530,7 @@
   });
 
   // Esc/scrim-click both route here through the shared helper (onClose: requestDismiss): the WHOLE dialog
-  // closes in one action (the `‹ Back` link is the return-to-chooser affordance, not an Esc rung). No close
+  // closes in one action (the head's Back is the return-to-chooser affordance, not an Esc rung). No close
   // confirmation — autosave makes it lossless. A mid-flight IIIF check cancels cleanly (discard + abort);
   // focus-return to the opener is the helper's job now.
   function close() {
@@ -578,8 +587,27 @@
   function submitFolder() {
     if (!folderFiles || !folderPathValid(folderSummary, folderTitleApplies, title)) return;
     const files = grouping === "flatten" && folderGroups > 1 ? applyFlatten(folderFiles) : folderFiles;
+    if (exhibitsToMake > 1 && oncreatefromfolders) { void runFolders(files, oncreatefromfolders); return; }
     oncreatefromfolder(files, folderTitleApplies ? title.trim() : undefined);
     close();
+  }
+  async function runFolders(files: File[], run: NonNullable<typeof oncreatefromfolders>) {
+    const total = exhibitsToMake;
+    importAbort = new AbortController();
+    importPhase = { kind: "running", done: 0, total };
+    const outcome = await run(files, {
+      signal: importAbort.signal,
+      onProgress: (done, t) => { if (importPhase.kind === "running") importPhase = { kind: "running", done, total: t }; },
+    }).catch((e: unknown): FolderImportOutcome => {
+      // It never throws, but the code that does it may not have loaded.
+      console.error("[create-dialog] the folders were not imported", e);
+      return { createdSlugs: [], files: 0, troubles: [], cut: null, cancelled: false, fatal: String(e), inOpenLibrary: () => true };
+    });
+    const summary = summarizeFolderImport(outcome, total);
+    if (summary.tone === "success" && onimported) {
+      onimported({ message: summary.headline, slugs: outcome.createdSlugs, inOpenLibrary: outcome.inOpenLibrary });
+      close();
+    } else importPhase = { kind: "done", summary, outcome, total };
   }
 
   function submitIiif() {
@@ -725,8 +753,8 @@
   // import can end while this summary is on screen: then it removes nothing, and the summary says why.
   function undoImport() {
     if (importPhase.kind !== "done") return;
-    const { outcome, total } = importPhase;
-    if (!outcome.inOpenLibrary()) { showOutcome(outcome, total); return; }
+    const { outcome } = importPhase;
+    if (!outcome.inOpenLibrary()) { importPhase = { ...importPhase, summary: LIBRARY_GONE }; return; }
     onundoimport?.(outcome.createdSlugs);
     close();
   }
@@ -780,24 +808,19 @@
   {#if importPhase.kind === "running"}
     <!-- Import in flight (Archie-cbf6, PLAN §6). The dialog is committed to the batch: no path chooser,
          just live progress + Cancel. Esc/scrim/× route to Cancel (requestDismiss), never a silent close. -->
-    <div class="head">
-      <h2>Importing…</h2>
-    </div>
+    <DialogHead title="Importing…" />
     <div class="import-progress" role="status">
       <Spinner size={16} />
-      <span class="ip-count">Importing {importPhase.done} of {importPhase.total}…</span>
+      <span class="ip-count">{importPhase.done} of {importPhase.total} exhibits</span>
     </div>
     <div class="actions">
-      <button type="button" class="btn btn-ghost" onclick={cancelImport}>Cancel</button>
+      <button type="button" class="btn btn-ghost" onclick={cancelImport}>Stop</button>
     </div>
   {:else if importPhase.kind === "done"}
     <!-- Import summary (Archie-cbf6, PLAN §6/§8): outcome copy + per-failure lines (truncated past 10) +
          "Undo import" (removes exactly the created slugs) when the batch committed anything. -->
     {@const s = importPhase.summary}
-    <div class="head">
-      <h2>{s.title}</h2>
-      <button type="button" class="close-x" onclick={close} aria-label="Close"><Icon of={icon.close} /></button>
-    </div>
+    <DialogHead title={s.title} onclose={close} />
     <p class="import-summary" class:is-error={s.tone === "fatal" || (s.tone === "partial" && s.createdCount === 0)}>{s.headline}</p>
     {#snippet lineList(lines: string[], overflow: number)}
       <ul class="import-failures">
@@ -814,15 +837,12 @@
       {#if s.createdCount > 0 && onundoimport}
         <button type="button" class="btn btn-ghost" onclick={undoImport}>Undo import</button>
       {:else if s.createdCount === 0}
-        <button type="button" class="btn btn-ghost" onclick={() => (importPhase = { kind: "idle" })}>Back to the list</button>
+        <button type="button" class="btn btn-ghost" onclick={() => (importPhase = { kind: "idle" })}>Back</button>
       {/if}
       <button type="button" class="btn btn-primary" onclick={close}>Done</button>
     </div>
   {:else if activePath === null}
-    <div class="head">
-      <h2>{surfaceTitle(scope)}</h2>
-      <button type="button" class="close-x" onclick={close} aria-label="Close"><Icon of={icon.close} /></button>
-    </div>
+    <DialogHead title={surfaceTitle(scope)} onclose={close} />
     <div class="path-cards">
       {#if offersStartEmpty(scope)}
         <button type="button" class="path-card" onclick={() => selectPath("empty")}>
@@ -860,11 +880,7 @@
       <p class="about-items">Are the names, dates and credits of these items in a spreadsheet? <button type="button" class="text-link" onclick={onimportmetadata}>Import metadata…</button></p>
     {/if}
   {:else}
-    <div class="head">
-      <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From this computer" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
-      <button type="button" class="close-x" onclick={close} aria-label="Close"><Icon of={icon.close} /></button>
-    </div>
-    <button type="button" class="back-link" onclick={backToMenu}><Icon of={icon.chevronLeft} /> Back</button>
+    <DialogHead onback={backToMenu} onclose={close} title={activePath === "empty" ? "Start empty" : activePath === "folder" ? "From this computer" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"} />
 
     {#if activePath === "empty"}
       <div class="field">
@@ -955,7 +971,7 @@
       <input bind:this={filesEl} type="file" multiple style="display:none" aria-label="Choose images" onchange={onFilesChange} />
       <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
-        <button type="button" class="btn btn-primary" disabled={!folderPathValid(folderSummary, folderTitleApplies, title)} onclick={submitFolder}>{createActionLabel(scope)}</button>
+        <button type="button" class="btn btn-primary" disabled={!folderPathValid(folderSummary, folderTitleApplies, title)} onclick={submitFolder}>{createActionLabel(scope, exhibitsToMake)}</button>
       </div>
     {:else if activePath === "iiif"}
       <div class="field" class:has-success={iiifStatus === "valid"} class:has-error={iiifStatus === "invalid"}>
@@ -1164,22 +1180,6 @@
     width: min(640px, 92vw);
   }
 
-  .back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 0 0 var(--space-4);
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-sm);
-    color: var(--ink-canvas-secondary);
-  }
-  .back-link:hover {
-    color: var(--accent);
-  }
-
   .about-items { margin: var(--space-4) 0 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-canvas-secondary); }
   .path-cards {
     display: grid;
@@ -1215,7 +1215,6 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-family: var(--font-mono);
     font-size: 0.9rem;
     color: var(--accent);
     background: var(--accent-muted);
@@ -1341,7 +1340,7 @@
     font-size: var(--text-note);
   }
   .folder-summary .fs-counts {
-    font-family: var(--font-mono);
+    font-family: var(--font-ui);
     font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
@@ -1422,7 +1421,7 @@
     font-size: var(--text-ui-sm);
   }
   .manifest-preview .mp-count {
-    font-family: var(--font-mono);
+    font-family: var(--font-ui);
     font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
@@ -1446,7 +1445,7 @@
   }
   .collection-head .ch-count {
     flex: none;
-    font-family: var(--font-mono);
+    font-family: var(--font-ui);
     font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
@@ -1523,7 +1522,7 @@
     word-break: break-word;
   }
   .picker-row .pr-context {
-    font-family: var(--font-mono);
+    font-family: var(--font-ui);
     font-size: var(--text-ui-xs);
     color: var(--ink-canvas-muted);
   }
