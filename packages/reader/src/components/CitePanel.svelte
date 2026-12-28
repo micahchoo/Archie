@@ -49,7 +49,7 @@
   }
 
   const grains = $derived([
-    ...(link ? [{ key: "link", title: "Link", hint: "Send it to anyone. It opens exactly this view.", value: link }] : []),
+    ...(link ? [{ key: "link", title: "Link", hint: "Send it to anyone. It opens this same place.", value: link }] : []),
     { key: "citation", title: "Citation", hint: "A reference for a text, with the credit and the licence.", value: citation },
     ...(contentState
       ? [{ key: "state", title: "IIIF Content State", hint: "For other IIIF viewers.", value: contentState }]
