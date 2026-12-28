@@ -10,7 +10,7 @@ import { createIngestFlows } from "./ingest-flows.js";
 import { replaceCtx } from "./fake-ingest-context.js";
 import { publishDeps } from "./fake-publish-deps.js";
 import { createPublishFlows } from "./publish-flows.svelte.js";
-import { bootLibrary } from "./library-boot.js";
+import { bootLibrary, startNewList } from "./library-boot.js";
 import { removeOldLibraries } from "./library-swap.js";
 import { forgetLibraryForTests } from "./open-library.js";
 import { parkLibrary, parkedLibrary } from "./parked-library.js";
@@ -483,11 +483,18 @@ it("a library.json that lost all its text costs no picture and no note, and none
     stubLocalStorage();
     Object.assign(navigator, { locks: { query: async () => ({ held: [{ name: "archie.open-tab" }] }) } });
     let shown = DEFAULTS, saves = 0;
-    expect(await bootLibrary({ defaults: [], install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown); } })).toBeNull();
-    await removeOldLibraries();
-    return { shown, saves };
+    const said = await bootLibrary({ defaults: [], install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown); } });
+    if (said === null) await removeOldLibraries();
+    else expect(said).toMatchObject({ message: expect.stringMatching(/still stored/), mayStartNew: true });
+    return said === null ? { shown, saves } : { saves };
   };
-  // The start says nothing, shows a new library, and stores it at once. The empty file is set aside first.
+  // The start refuses, and changes nothing.
+  expect(await start()).toEqual({ saves: 0 });
+  expect(await collectFiles(project)).toEqual({ ...before, "library.json": { text: "" } });
+  // The person starts a new list. The empty file is set aside first.
+  const session = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v), removeItem: (k: string) => void session.delete(k) });
+  startNewList();
   expect(await start()).toEqual({ shown: DEFAULTS, saves: 1 });
   expect((await loadLibraryMeta())!.title).toBe(DEFAULTS.title);
   for (let reload = 0; reload < 2; reload++) {
@@ -517,6 +524,6 @@ it("a library that was opened over another one, and whose library.json lost all 
   await emptied(await project.getDirectory(name));
   const before = await collectFiles(project);
   newPage();
-  expect(await bootLibrary({ defaults: [], install: () => {}, persist: async () => { throw new Error("nothing may be stored"); } })).toContain("Archie did not start a new one, and nothing was changed.");
+  expect(await bootLibrary({ defaults: [], install: () => {}, persist: async () => { throw new Error("nothing may be stored"); } })).toMatchObject({ message: expect.stringMatching(/Nothing was changed.*still stored/) });
   expect(await collectFiles(project)).toEqual(before);
 });

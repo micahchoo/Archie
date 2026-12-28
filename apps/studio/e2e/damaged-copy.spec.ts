@@ -164,6 +164,8 @@ test("a library.json that lost all its text: every picture stays until a person 
   expect(Object.keys(before).filter((path) => path.includes("/assets/"))).toHaveLength(5);
   await put(page, "library.json", "");
   await page.reload();
+  await page.getByRole("button", { name: "Start a new list…" }).click(); // lost-list.spec.ts has the refused start
+  await page.getByRole("button", { name: "Start a new list", exact: true }).click();
   await expect.poll(async () => (await stored(page)).copies).toEqual({ [COPY]: "" });
   await page.reload();
   await expect(page.getByRole("button", { name: "Help" })).toBeVisible();

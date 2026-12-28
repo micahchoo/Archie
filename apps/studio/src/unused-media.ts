@@ -43,6 +43,9 @@ export interface UnusedMedia {
   /** Their size, by place. */
   files: ReadonlyMap<string, number>;
   library: string | null;
+  /** The addresses of exhibits that have notes or sections and that the list does not name, and whose media would
+   *  count as unused. A deletion clears those first, so the list lost these exhibits. Their media are not offered. */
+  lost: readonly string[];
   /** While there is one, no file is offered: it can name a file that is needed. */
   damaged: DamagedCopy | null;
 }
@@ -102,9 +105,12 @@ interface Stored { dir: FsDirectory; name: string; place: string }
 /** Where Archie sets a damaged file aside. The backup from before the ids changed took a copy that was there. */
 const COPY_PLACES: readonly string[] = [...DAMAGED_COPIES, ...DAMAGED_COPIES.map((name) => `${PRE_MIGRATION_DIR}/${name}`)];
 
-/** All media files, all text that is not on the screen, and the damaged copies. */
-async function readLibrary(project: FsDirectory): Promise<{ media: Stored[]; texts: string[]; copies: Map<string, ArrayBuffer> }> {
-  const media: Stored[] = [], texts: string[] = [], copies = new Map<string, ArrayBuffer>();
+interface Named { exhibits?: { slug: string }[] }
+/** All media files, all text that is not on the screen, the damaged copies, and the exhibits with notes, sections or
+ *  notes that wait for a place that the list does not name. */
+async function readLibrary(project: FsDirectory, space: LibrarySpace): Promise<{ media: Stored[]; texts: string[]; copies: Map<string, ArrayBuffer>; lost: Set<string> }> {
+  const media: Stored[] = [], texts: string[] = [], copies = new Map<string, ArrayBuffer>(), lost = new Set<string>();
+  const named = (space.onScreen() as (Named | null)[]).flatMap((part) => part?.exhibits ?? []); // a new one can wait for its save
   let library = false;
   async function read(dir: FsDirectory, path: string[]): Promise<void> {
     for await (const { name, kind } of dir.entries()) {
@@ -119,8 +125,11 @@ async function readLibrary(project: FsDirectory): Promise<{ media: Stored[]; tex
         if (COPY_PLACES.includes(place.join("/"))) { copies.set(place.join("/"), bytes); continue; }
         if (name.endsWith(".corrupt")) throw new Error(`${place.join("/")}: a damaged file that Archie did not set aside`);
         const text = new TextDecoder().decode(bytes);
-        if (name.endsWith(".json")) JSON.parse(text); // a torn one can have lost a name
-        if (place.join() === "library.json") library = true;
+        const data: unknown = name.endsWith(".json") ? JSON.parse(text) : null; // a torn one can have lost a name
+        if (place.join() === "library.json") { library = true; named.push(...(data as Named).exhibits ?? []); }
+        if (place.join() === "pending-notes.json") for (const [slug, notes] of Object.entries(data as Record<string, unknown[]>)) if (notes.length > 0) lost.add(slug);
+        const [exhibit, log] = path[0] === "exhibits" ? path.slice(1) : ["sample", path[0]]; // the first exhibit there was is at the top
+        if (log === "annotations" || log === "structure") lost.add(exhibit!);
         texts.push(text);
       }
     }
@@ -132,7 +141,8 @@ async function readLibrary(project: FsDirectory): Promise<{ media: Stored[]; tex
     console.error("[store] the unused media are not known", e);
     throw new UnreadableLibraryError(e);
   }
-  return { media, texts, copies };
+  for (const { slug } of named) lost.delete(slug);
+  return { media, texts, copies, lost };
 }
 
 /** The text as it is, and without what can stand between the letters of a name: JSON, address and Markdown escapes. */
@@ -151,6 +161,7 @@ function unusedIn(media: readonly Stored[], texts: readonly string[]): Stored[] 
     return !all.includes(stem.toLowerCase());
   });
 }
+const exhibitOf = (place: string): string => place.split("/")[1]!;
 /** What is not in a file of the library: the screen, and what this browser keeps for a page that closed. */
 function inMemory(space: LibrarySpace): string[] {
   const kept = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!) ?? "");
@@ -160,17 +171,30 @@ function inMemory(space: LibrarySpace): string[] {
 /** Look, and remove nothing. Rejects with UnreadableLibraryError. */
 export async function findUnusedMedia(space: LibrarySpace): Promise<UnusedMedia> {
   const files = new Map<string, number>();
-  const offer = (damaged: DamagedCopy | null = null): UnusedMedia => ({ bytes: [...files.values()].reduce((sum, size) => sum + size, 0), files, library: openLibraryId(), damaged });
+  const without = new Set<string>();
+  const offer = (damaged: DamagedCopy | null = null): UnusedMedia => ({ bytes: [...files.values()].reduce((sum, size) => sum + size, 0), files, lost: [...without].sort(), library: openLibraryId(), damaged });
   if (isTauri()) return offer(); // a folder that a person, or a sync tool, can put files in
   await space.store();
   await savesEnded();
   const project = await residentProjectDir(false);
   if (!project) return offer();
-  const { media, texts, copies } = await readLibrary(project);
+  const { media, texts, copies, lost } = await readLibrary(project, space);
   const place = COPY_PLACES.find((p) => copies.has(p)); // one at a time: the person answers for each
   if (place !== undefined) return offer({ place, bytes: copies.get(place)!, library: openLibraryId(), earlierLibrary: place === "library.json.corrupt" && await damagedCopyKeepsAnother() });
-  for (const { dir, name, place } of unusedIn(media, [...texts, ...inMemory(space)])) files.set(place, await (await dir.getFile(name)).size());
+  for (const { dir, name, place } of unusedIn(media, [...texts, ...inMemory(space)])) {
+    if (lost.has(exhibitOf(place))) without.add(exhibitOf(place));
+    else files.set(place, await (await dir.getFile(name)).size());
+  }
   return offer();
+}
+
+/** Why some media stay, or null. An exhibit has no title outside the list, so this names its address. */
+export function whyKept({ lost }: UnusedMedia): string | null {
+  if (lost.length === 0) return null;
+  const names = lost.map((slug) => `“${slug}”`).join(", ");
+  return lost.length === 1
+    ? `${names} is not in your list of exhibits, but its notes are still stored. The list can have lost it, so Archie keeps its media and does not count them here.`
+    : `${names} are not in your list of exhibits, but their notes are still stored. The list can have lost them, so Archie keeps their media and does not count them here.`;
 }
 
 const whyNotHere = (library: string | null, space: LibrarySpace): string | null =>
@@ -193,13 +217,13 @@ export async function removeUnusedMedia(offer: UnusedMedia, space: LibrarySpace)
     await assertLibraryStays();
     const project = await residentProjectDir(false);
     if (!project) return { removed: 0 };
-    const { media, texts, copies } = await readLibrary(project);
+    const { media, texts, copies, lost } = await readLibrary(project, space);
     if (copies.size > 0) throw new UnreadableLibraryError(new Error(`${[...copies.keys()].join()}: a damaged file was set aside`));
     const another = await whyNotAlone();
     // From here to the first removal nothing waits, so nothing can change.
     const late = refusal() ?? another;
     if (late !== null) return { refused: late };
-    const gone = unusedIn(media.filter(({ place }) => offer.files.has(place)), [...texts, ...inMemory(space)]);
+    const gone = unusedIn(media.filter(({ place }) => offer.files.has(place) && !lost.has(exhibitOf(place))), [...texts, ...inMemory(space)]);
     if (gone.length === 0) return { removed: 0 };
     space.endUndo();
     let removed = 0;
@@ -236,7 +260,7 @@ export async function removeDamagedCopy(copy: DamagedCopy, space: LibrarySpace):
   return holdSaves(["undo-delete", "library-meta", "pending-notes"], async () => {
     await assertLibraryStays();
     const project = await residentProjectDir(false);
-    const copies = project ? (await readLibrary(project)).copies : new Map<string, ArrayBuffer>();
+    const copies = project ? (await readLibrary(project, space)).copies : new Map<string, ArrayBuffer>();
     const another = await whyNotAlone();
     const [name, folder] = copy.place.split("/").reverse() as [string, string?];
     let dir: FsDirectory, now: ArrayBuffer;

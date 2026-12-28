@@ -28,6 +28,7 @@ import {
   readReadings,
 } from "@render/core";
 export type { ObjectProvenance, ObjectMeta, ExhibitMeta, LibraryMeta };
+import { openLibraryId } from "./open-library.js";
 import { PROJECT } from "./opfs-project.js";
 import { libraryIsStored, storingLibrary } from "./parked-library.js";
 import { keepParkedNotes, unparkNotes } from "./parked-notes.js";
@@ -136,6 +137,7 @@ export async function openExhibitStructureDirIfExists(slug: string): Promise<FsD
   }
 }
 
+const LIST = "library.json";
 const SET_ASIDE = ".corrupt";
 
 /**
@@ -158,52 +160,126 @@ async function snapshotIfUnparseable(dir: FsDirectory, name: string): Promise<vo
   }
   const text = new TextDecoder().decode(bytes);
   if (text === "" && !(await holdsMoreThan(dir, [name, ID_SCHEME_MARKER_FILE]))) return;
+  if (name === LIST ? listIn(text) : parses(text)) return; // a normal overwrite is safe
+  await setAside(dir, name, bytes);
+}
+async function setAside(dir: FsDirectory, name: string, bytes: ArrayBuffer): Promise<void> {
+  if (isBlank(new TextDecoder().decode(bytes)) && await holds(dir, name + SET_ASIDE)) return; // that one can have text
+  const w = await (await dir.getFile(name + SET_ASIDE, { create: true })).writable();
+  await w.write(bytes);
+  await w.close();
+  console.warn(`[store] ${name} could not be read; its bytes are in ${name}.corrupt.`);
+}
+/** A file that a power cut emptied has no text, or only NULs. */
+const isBlank = (text: string): boolean => /^[\s\0]*$/.test(text);
+function parses(text: string): boolean {
+  try { JSON.parse(text); return true; } catch { return false; }
+}
+/** The library in `text`, or null: anything without a list of exhibits is a damaged file. */
+function listIn(text: string): LibraryMeta | null {
   try {
-    JSON.parse(text);
-    return; // parses — a normal overwrite is safe
-  } catch {
-    if (/^[\s\0]*$/.test(text) && await holds(dir, name + SET_ASIDE)) return; // that one can have text
-    const backup = await dir.getFile(name + SET_ASIDE, { create: true });
-    const w = await backup.writable();
-    await w.write(bytes);
-    await w.close();
-    console.warn(`[store] ${name} was present but unparseable; preserved a copy as ${name}.corrupt before overwriting.`);
-  }
+    const meta = JSON.parse(text) as LibraryMeta | null;
+    return Array.isArray(meta?.exhibits) ? meta : null;
+  } catch { return null; }
 }
 
 async function holds(dir: FsDirectory, name: string): Promise<boolean> {
   try { await dir.getFile(name); return true; } catch (e) { if (isNotFound(e)) return false; throw e; }
 }
-/** Is there any file but these? A directory without files does not count: to open an exhibit makes some. */
+/** Is there any file but these? A directory without files does not count: to open an exhibit makes some. Nor does a
+ *  hidden one: on the desktop Archie, the system and a sync program put some in the library folder. */
 async function holdsMoreThan(dir: FsDirectory, names: readonly string[]): Promise<boolean> {
   for await (const { name, kind } of dir.entries()) {
-    if (kind === "directory" ? await holdsMoreThan(await dir.getDirectory(name), []) : !names.includes(name)) return true;
+    if (name.startsWith(".") || names.includes(name)) continue;
+    if (kind === "file" || await holdsMoreThan(await dir.getDirectory(name), [])) return true;
   }
   return false;
 }
+const PEAKS = "assets-peaks"; // drawn again from the sound, also for an example
+/** The same for the directory `name` of `dir`, which can be absent. */
+async function holdsWorkIn(dir: FsDirectory, name: string): Promise<boolean> {
+  try {
+    const within = await dir.getDirectory(name);
+    if (name !== "exhibits") return await holdsMoreThan(within, [PEAKS]);
+    for await (const { name: slug, kind } of within.entries()) if (kind === "directory" && await holdsWorkIn(within, slug)) return true;
+    return false;
+  } catch (e) {
+    if (isNotFound(e)) return false;
+    throw e;
+  }
+}
+/** Is work of a person stored beside the list? An example leaves none. */
+async function holdsWork(project: FsDirectory): Promise<boolean> {
+  for (const name of ["exhibits", "annotations", "structure"]) if (await holdsWorkIn(project, name)) return true;
+  if (await holds(project, "typing.json")) return true; // words that a field held when the page crashed
+  return holdsPending(project);
+}
+/** Unreadable counts as a note. */
+async function holdsPending(project: FsDirectory): Promise<boolean> {
+  try {
+    const text = new TextDecoder().decode(await (await project.getFile(PENDING_FILE)).readable());
+    return !isBlank(text) && (!parses(text) || Object.values((JSON.parse(text) ?? {}) as object).some((notes: unknown) => !Array.isArray(notes) || notes.length > 0));
+  } catch (e) {
+    if (isNotFound(e)) return false;
+    throw e;
+  }
+}
 
-/** Read the authored library structure. Null if OPFS unsupported or nothing authored yet. */
+/** The exhibits whose address is `base`, or begins with it and a dash, and that have something stored. The list need
+ *  not name them: it can have been lost, and a deleted exhibit leaves its media. */
+export async function storedAddresses(base: string): Promise<Set<string>> {
+  const stored = new Set<string>();
+  const isLike = (slug: string) => slug === base || slug.startsWith(`${base}-`);
+  try {
+    for (const [slug, notes] of Object.entries(await loadPendingNotes())) if (isLike(slug) && notes.length > 0) stored.add(slug);
+    const exhibits = await (await residentProjectDir(false))?.getDirectory("exhibits");
+    if (!exhibits) return stored;
+    const like: string[] = [];
+    for await (const { name, kind } of exhibits.entries()) if (kind === "directory" && isLike(name)) like.push(name);
+    for (const slug of like) if (await holdsWorkIn(exhibits, slug)) stored.add(slug);
+  } catch (e) {
+    if (!isNotFound(e)) throw e;
+  }
+  return stored;
+}
+
+/** library.json has no list of exhibits, or it is gone. */
+export class DamagedListError extends Error {
+  override name = "DamagedListError";
+  constructor(
+    /** What the file holds. Null: there is no file. */
+    readonly bytes: ArrayBuffer | null,
+    /** Something of a person is stored beside it, or was in it. */
+    readonly work: boolean,
+  ) { super("library.json has no list of exhibits"); }
+}
+
+/** Read the authored library structure. Null if OPFS unsupported, or if nothing is stored yet. Throws DamagedListError
+ *  when something is stored and the list is not there to be read. */
 export async function loadLibraryMeta(): Promise<LibraryMeta | null> {
   const project = await residentProjectDir();
   if (!project) return null;
-  const text = await readLibraryText(project); // unreadable throws: null would let boot persist the defaults over it
+  const bytes = await readLibraryBytes(project); // unreadable throws: null would let boot persist the defaults over it
+  const text = bytes && new TextDecoder().decode(bytes);
+  const meta = text === null ? null : listIn(text);
+  if (!meta) {
+    const first = openLibraryId() === null, blank = isBlank(text ?? "");
+    const alone = blank && !(await holdsMoreThan(project, [LIST]));
+    if (first || alone) await assertNoLibraryYet((await residentStoreRoot())!);
+    // A library that is not in the first layout was whole when it was opened.
+    if (!alone) throw new DamagedListError(bytes, !first || !blank || await holdsWork(project));
+  }
   libraryIsStored(text);
-  if (!text) {
-    const root = await residentStoreRoot();
-    if (root) await assertNoLibraryYet(root);
-  }
-  if (text === null) return null; // absent — first run
-  try {
-    const meta = JSON.parse(text) as LibraryMeta;
-    // A library that was imported before colours were checked at import can still have one that is no colour.
-    for (const exhibit of meta?.exhibits ?? []) if (exhibit.readings) exhibit.readings = readReadings(exhibit.readings);
-    return meta;
-  } catch {
-    // Present but corrupt: do NOT silently treat as empty-and-clobber — the next save snapshots it
-    // aside (snapshotIfUnparseable) so authored structure is never destroyed without a trace.
-    console.warn("[store] library.json is present but unparseable; treating the session as empty until it is replaced (a .corrupt copy is kept on the next save).");
-    return null;
-  }
+  // A library that was imported before colours were checked at import can still have one that is no colour.
+  for (const exhibit of meta?.exhibits ?? []) if (exhibit.readings) exhibit.readings = readReadings(exhibit.readings);
+  return meta;
+}
+
+/** Keep what is left of the list, before a person starts a new one. With no list there is an empty copy: it says that
+ *  the stored media can be of a lost exhibit (unused-media.ts). */
+export async function setListAside(): Promise<void> {
+  const project = await residentProjectDir();
+  if (project) await setAside(project, LIST, (await readLibraryBytes(project)) ?? new ArrayBuffer(0));
 }
 
 /**
@@ -231,14 +307,18 @@ export async function saveLibraryMeta(meta: LibraryMeta): Promise<void> {
   await storingLibrary(text, () => writeLibraryText(project, text));
   await restampResident(); // Archie reclaimed the folder — re-stamp so the next commit's check passes
 }
-/** The library.json of the library in `project`, which need not be the stored one. Null when there is none. */
-export async function readLibraryText(project: FsDirectory): Promise<string | null> {
+async function readLibraryBytes(project: FsDirectory): Promise<ArrayBuffer | null> {
   try {
-    return new TextDecoder().decode(await (await project.getFile("library.json")).readable());
+    return await (await project.getFile(LIST)).readable();
   } catch (e) {
     if (isNotFound(e)) return null;
     throw e;
   }
+}
+/** The library.json of the library in `project`, which need not be the stored one. Null when there is none. */
+export async function readLibraryText(project: FsDirectory): Promise<string | null> {
+  const bytes = await readLibraryBytes(project);
+  return bytes && new TextDecoder().decode(bytes);
 }
 /** Write it. */
 export async function writeLibraryText(project: FsDirectory, text: string): Promise<void> {
