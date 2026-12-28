@@ -433,6 +433,8 @@
     onPromoted: () => void restartIfIdle(),
     onDemoted: () => {
       typed.commit();
+      vs.creating = placingPendingId = null; // the tool leaves the hand, and what would still write closes
+      cmdkOpen = readingsOpen = mergeReviewOpen = false;
       sess.parkUnstored(); // notes from the last moments of writing; the next start stores them
       lib.parkUnsaved(); // and sections, names and the like
       if (fallbackNotice === PROMOTED_NOTICE) fallbackNotice = null;
@@ -479,6 +481,16 @@
   // at boot; the save-queue's writer gate still refuses that brief window as before.
   const tabReadOnly = $derived(writerLock.otherTabActive && !writerLock.canWrite);
   const canWriteNow = $derived(!tabReadOnly);
+  let wantsToWrite = $state(false); // here, in a tab that can only read
+  /** Every act of the item page that writes asks this first. In a tab that can only read the answer is no, and the band
+   *  at the top then says how to write here. `typing`: the act was a key. The focus stays, because the next key, a
+   *  space, would press the button. */
+  function mayWrite(typing = false): boolean {
+    if (canWriteNow) return true;
+    wantsToWrite = true;
+    if (!typing) focusOn("[data-take-over]");
+    return false;
+  }
   /** Run an act that a read-only tab refuses. Its controls are disabled there, but another tab can take over
    *  while a dialog is open: then say why nothing happened. */
   function unlessReadOnly(act: Promise<unknown>): void {
@@ -1297,7 +1309,7 @@
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragOver = false;
-    takeFiles([...(e.dataTransfer?.files ?? [])]);
+    if (mayWrite()) takeFiles([...(e.dataTransfer?.files ?? [])]);
   }
 
   // Signals adoption (Archie-acdd): every session mutation (create/edit/delete note, merge,
@@ -1347,8 +1359,8 @@
     if (note) { unhide(note); vs.selected = note.logicalId; }
     else confirmDone(`${verb} removed a note from “${item.label}”.`);
   }
-  const undoNewest = () => void takeHistory("Undo", undoWire.undoes, exhibitActs.undoNewest);
-  const redoNotes = () => void takeHistory("Redo", undoWire.redoes, exhibitActs.redo);
+  const undoNewest = () => void (mayWrite(true) && takeHistory("Undo", undoWire.undoes, exhibitActs.undoNewest));
+  const redoNotes = () => void (mayWrite(true) && takeHistory("Redo", undoWire.redoes, exhibitActs.redo));
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). A note change is taken back in the editor view only: the other pages
   // do not show it. There ⌘Z then does nothing, because the act before it is not the newest. Inside a text field the
   // browser's own text undo must win (the installer skips typing targets). The effect returns the installer's detach as its cleanup.
@@ -1652,7 +1664,7 @@
   let onePressNote: { id: string; place: string } | null = null;
   function dropEmptyNote() {
     const made = onePressNote;
-    if (!made || made.id !== vs.editing) return;
+    if (!canWriteNow || !made || made.id !== vs.editing) return;
     onePressNote = null;
     const r = undoWire.notes().find((n) => n.logicalId === made.id);
     if (r && !commentOf(r).trim() && tagsOf(r).length === 0 && selectorValue(r) === made.place) undoWire.deleteNote(r.logicalId);
@@ -1667,7 +1679,7 @@
       await EditorParts.ready(); // the form to focus is in it
       await tick();
     }
-    if (finger || window.matchMedia("(pointer: fine)").matches) commentEl?.focus({ preventScroll: true }); // the card scrolls itself into view
+    if (canWriteNow && (finger || window.matchMedia("(pointer: fine)").matches)) commentEl?.focus({ preventScroll: true }); // the card scrolls itself into view
   }
   const noteRow = (id: string) => `[data-note-id="${CSS.escape(id)}"]`;
   /** Close the note, and give the keyboard its row: the form that had the focus is gone. */
@@ -1691,6 +1703,7 @@
   }
   // --- canvas lifecycle ---
   function onCreate(a: W3CAnnotation) {
+    if (!mayWrite()) return resync();
     if (placingPendingId) {
       // Placing a coordinate-free import: the drawn box gives the staged note its geometry, then it's
       // consumed from the tray. Body mirrors importNotesCsv (comment + tags); reading + geo carried too.
@@ -1731,6 +1744,7 @@
   // CREATES one (there's no region to draw). CONVERTING an existing note is a separate, EXPLICIT affordance
   // in the note's own form (`setNoteScope`) — not an overload of this create button.
   function createWholeObjectNote() {
+    if (!mayWrite()) return;
     closeNote();
     const id = undoWire.createNote({ target: vs.canvasId, ...(rdg.newNoteReading() !== undefined ? { reading: rdg.newNoteReading()! } : {}) });
     onePressNote = { id, place: "" };
@@ -1741,7 +1755,7 @@
   // so the next draw gives the note geometry (onCreate's whole→region branch performs the edit). Both are
   // versioned `target` edits, reversible.
   function setNoteScope(scope: "whole" | "region") {
-    if (!vs.editing) return;
+    if (!vs.editing || !mayWrite()) return;
     if (scope === "whole") {
       if (!selHasSelector(model.sel)) return; // already whole-object — no-op
       undoWire.editNote(vs.editing as LogicalId, { target: srcOf(model.sel!.target) ?? vs.canvasId, ...(isMapCurrent ? { geo: null } : {}) });
@@ -1775,6 +1789,7 @@
     undoWire.editNote(a.id as LogicalId, { target, ...(isMapCurrent ? { geo: geoOf(a) ?? null } : {}) });
   };
   const ondelete = (id: string) => {
+    if (!mayWrite(true)) return resync();
     // Same gate as onUpdate: deleteNote resolves the linear head and throws on plural heads.
     if (model.conflictedNoteIds.has(id)) {
       refuse("Two people edited this note at the same time. Open Review to settle it before deleting it — nothing has changed.", () => model.conflictedNoteIds.has(id));
@@ -1792,6 +1807,7 @@
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
   // Without an `end` the author marked no range: the note is about this moment.
   function onCreateTime(start: number, end?: number, box?: { x: number; y: number; w: number; h: number }) {
+    if (!mayWrite()) return;
     const time = end === undefined ? avEditor!.moment(start) : { start, end };
     // A video region note is SPATIOTEMPORAL — `t=…&xywh=percent:…` (ADR-0006); audio/whole-frame stay `t=`.
     const value = box ? mediaFragmentValue({ time, box, unit: "percent" }) : timeFragmentValue(time.start, time.end);
@@ -1909,7 +1925,7 @@
   }
   // The note-Comment cite target: splice at the cursor, persist via applyForm, restore focus past the link.
   async function citeIntoComment(md: string) {
-    if (!model.sel) return;
+    if (!model.sel || !mayWrite(true)) return;
     const full = commentEl?.value ?? commentOf(model.sel);
     const start = commentEl?.selectionStart ?? full.length;
     const end = commentEl?.selectionEnd ?? full.length;
@@ -1975,6 +1991,7 @@
     // hint instead of a silent no-op (shortcuts.ts advertises ⌘K; the dead-key was a dogfood gap).
     if (matches(e, "⌘K") && vs.view === "editor") {
       e.preventDefault();
+      if (!mayWrite(true)) return;
       if (model.sel) void requestCite(citeIntoComment);
       else refuse(`Open a note first — then ${shownKeys("⌘K")} cites another note or exhibit into it.`, () => !model.sel);
       return;
@@ -2252,15 +2269,14 @@
        here won't save (the save-queue gate refuses it) until the user takes over. Reuses the amber
        banner styling (attention, not error). Archie-198c: names the other tab when known (otherTabWho),
        falling back to the impersonal phrasing when that tab is anonymous. -->
-  <div class="playground-banner" role="status">
-    <span class="pg-tag">Read-only</span>
+  <div class="playground-banner reads" role="status">
     {#if writerLock.promoted}
       <!-- The reload waits while the person types or has a dialog open (restartIfIdle). -->
-      <span class="pg-msg">The other tab closed. This tab must reload before you can edit here. It keeps the notes you wrote.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
-      <button class="pg-keep" onclick={() => void takeOverEditing()}>Reload and edit</button>
+      <span class="pg-msg">The other tab closed. This tab must reload before you can edit here.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
+      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over onclick={() => void takeOverEditing()}>Reload and edit</button>
     {:else}
-      <span class="pg-msg">{otherTabWho} in another tab — changes here won't be kept, to protect that tab's work.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
-      <button class="pg-keep" onclick={() => void takeOverEditing()}>Take over editing</button>
+      <span class="pg-msg">{wantsToWrite ? "You can only read in this tab. Take over editing to write here; the other tab can then only read." : `${otherTabWho} in another tab. You can only read here.`}{reloadProblem ? ` ${reloadProblem}` : ""}</span>
+      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over onclick={() => void takeOverEditing()}>Take over editing</button>
     {/if}
   </div>
 {/if}
@@ -2440,7 +2456,7 @@
       review={toReview.length > 0 ? { line: reviewLine(toReview), onopen: () => (reviewing = "") } : undefined}
       banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
-      onbulkdetails={(patches) => details.many(mediaDetails(), patches)}
+      onbulkdetails={(patches, said) => details.many(mediaDetails(), patches, said)}
       onvisible={(ids) => (visibleIds = ids)}
       bind:search={overviewSearch}
       bind:sortMode={overviewSort}
@@ -2531,7 +2547,7 @@
       <AboutPageLazy.current
         {slug} title={vs.currentExhibit.title} summary={vs.currentExhibit.summary ?? ""} rights={rightsOf(vs.currentExhibit)} unlisted={vs.currentExhibit.unlisted ?? false}
         itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit.sections?.length ?? 0}
-        readonly={!canWriteNow || isTemplate(slug)} readonlyWhy={isTemplate(slug) ? "" : undefined}
+        readonly={!canWriteNow || isTemplate(slug)} readonlyWhy=""
         edit={exhibitEditorOf(slug, libraryTurn)} onremove={() => (deletingSlugs = [slug])}
         onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
         banner={isTemplate(slug) ? exampleToRead : undefined} status={exhibitActs.message ? exhibitUndo : undefined}
@@ -2554,7 +2570,7 @@
     <!-- ONE WADM form definition (ADR-0006) — never forked. The panel opens it in the row of the note. -->
     {#snippet noteForm()}
       {#if EditorParts.current}
-      <EditorParts.current.NoteEditor sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
+      <EditorParts.current.NoteEditor readonly={!canWriteNow} onrefused={() => void mayWrite(true)} sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
         {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
       {:else}
@@ -2590,14 +2606,14 @@
           onmetadata={(metadata) => editObject(vs.currentObjectId, { metadata })}
           removeWarning={sectionsLosingItems(new Set([vs.currentObjectId]))}
           onremove={canWriteNow ? removeCurrentObject : undefined}
-          readonly={!canWriteNow}
+          readonly={!canWriteNow} readonlyWhy=""
         />
       {:else if vs.current}
         {@render loading(DetailsEditorLazy)}
       {/if}
     {/snippet}
     {#if EditorParts.current && vs.OBJECTS.length > 1}
-      <EditorParts.current.ItemColumn items={vs.OBJECTS} currentId={vs.currentObjectId} thumbFor={thumbSrc} countOf={model.noteCountOf} onopen={goToObject} onadd={() => (addMediaOpen = true)} />
+      <EditorParts.current.ItemColumn items={vs.OBJECTS} currentId={vs.currentObjectId} thumbFor={thumbSrc} countOf={model.noteCountOf} onopen={goToObject} onadd={() => { if (mayWrite()) addMediaOpen = true; }} />
     {/if}
     <main
       class:drawing={drawArmed}
@@ -2612,7 +2628,7 @@
         {#if EditorParts.current}
           {@const parts = EditorParts.current}
           <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={vs.creating} waiting={canvasWaiting} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
-            ontool={(tool) => (vs.creating = tool)} onwhole={createWholeObjectNote} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
+            ontool={(tool) => { if (mayWrite()) vs.creating = tool; }} onwhole={createWholeObjectNote} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
             {#snippet history()}{@render undoControls()}{/snippet}
           </parts.MarkTools>
         {:else}
@@ -2633,7 +2649,7 @@
             <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c); Review opens the card-by-card surface. -->
             <span class="ss-merge">
               <span class="ss-msg">{reviewLine(toReview)}</span>
-              <button type="button" class="ss-cancel" onclick={() => (reviewing = "")}>Review</button>
+              <button type="button" class="ss-cancel" onclick={() => { if (mayWrite()) reviewing = ""; }}>Review</button>
             </span>
           {/if}
         </div>
@@ -2647,7 +2663,7 @@
           <!-- AV object → temporal editor (remount on object switch so the media element reloads). -->
           {#key vs.canvasId}
             {#if AvEditorLazy.current}
-              <AvEditorLazy.current bind:this={avEditor} source={currentSource} mediaType={vs.current.mediaType}
+              <AvEditorLazy.current bind:this={avEditor} {mayWrite} source={currentSource} mediaType={vs.current.mediaType}
                 slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
                 annotations={model.annotations} marks={model.dotItems} bind:selected={vs.selected} onopen={(id) => void writeNote(id)} history={undoControls} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
                 destination={currentReadings.length ? filingInto : undefined}
@@ -2668,7 +2684,7 @@
         {:else if vs.current}
           <div class="no-canvas">Loading…</div>
         {:else}
-          <div class="no-canvas"><p>This exhibit has no items. Drop an image here, or <button type="button" class="text-link" onclick={() => (addMediaOpen = true)}>add media</button>.</p></div>
+          <div class="no-canvas"><p>This exhibit has no items. Drop an image here, or <button type="button" class="text-link" onclick={() => { if (mayWrite()) addMediaOpen = true; }}>add media</button>.</p></div>
         {/if}
       </div>
     </main>
@@ -2676,8 +2692,8 @@
     <aside class="panel" style:--panel-w={inspectorWidth != null ? `${inspectorWidth}px` : null} aria-label="This item and its notes">
       {#if EditorParts.current}
         <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} drawing={drawArmed} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
-          name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => (readingsOpen = true)}
-          onplace={startPlacing} onunplace={cancelPlacing} ondrop={removePending} onreview={() => (reviewing = vs.selected ?? "")}
+          name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => { if (mayWrite()) readingsOpen = true; }} {mayWrite}
+          onplace={(id) => { if (mayWrite()) startPlacing(id); }} onunplace={cancelPlacing} ondrop={(id) => { if (mayWrite()) removePending(id); }} onreview={() => { if (mayWrite()) reviewing = vs.selected ?? ""; }}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}
           oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} />
       {:else}
@@ -2850,11 +2866,12 @@
   .cn-msg { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-canvas-primary); }
   .cn-x { background: none; border: none; cursor: pointer; padding: 6px var(--space-2); font-size: 1rem; color: var(--ink-canvas-secondary); }
   .cn-x:hover { color: var(--ink-canvas-primary); }
-  @media (max-width: 600px) { .playground-banner { flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-4); } .playground-banner .pg-msg { flex-basis: 100%; order: 1; } .playground-banner .pg-tag { flex: 1; } }
+  @media (max-width: 600px) { .playground-banner { flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-4); } .playground-banner .pg-msg { flex-basis: 100%; order: 1; } .playground-banner .pg-tag { flex: 1; } .playground-banner.reads .pg-msg { order: 0; } }
   .pg-tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; color: var(--ink-canvas-muted); }
   .pg-msg { flex: 1; font-family: var(--font-ui); font-size: 0.95rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
   .pg-keep { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: background 160ms ease; }
   .pg-keep:hover { background: var(--surface-canvas-overlay); }
+  .pg-keep.wanted { outline: 2px solid var(--accent-2); outline-offset: 2px; }
   .pg-keep:disabled { opacity: 0.6; cursor: default; box-shadow: none; }
 
   /* Where the notes of a recording go, in the player's own row. */
@@ -2915,6 +2932,6 @@
   }
   /* The keyboard is on the screen, and a note is open: the picture with its mark, and the text. The rest waits. */
   @media (max-width: 767.98px) and (max-height: 560px) {
-    .app:has(> .body :global(.wadm)) > :global(:is(header, .playground-banner)), .body:has(:global(.wadm)) :global(.mark-tools) { display: none; }
+    .app:has(> .body :global(.wadm)) > :global(:is(header, .playground-banner:not(.reads))), .body:has(:global(.wadm)) :global(.mark-tools) { display: none; }
   }
 </style>

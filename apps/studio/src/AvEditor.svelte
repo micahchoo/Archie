@@ -40,6 +40,7 @@
     section = null,
     destination,
     purpose = "notes",
+    mayWrite = () => true,
   }: {
     source: string;
     mediaType?: "image" | "sound" | "video";
@@ -74,6 +75,8 @@
     destination?: Snippet | undefined;
     /** What a mark on the recording makes: a note, or the moment that a section shows. "play" makes nothing. */
     purpose?: "notes" | "moment" | "play";
+    /** Asked before a mark is made. No: the tab can only read, and has said so. `typing`: a key asks. */
+    mayWrite?: (typing?: boolean) => boolean;
   } = $props();
   const marking = $derived(purpose !== "play");
 
@@ -193,6 +196,7 @@
   }
   function overlayDown(e: MouseEvent) {
     if (!overlayEl || !marking) return; // draw-first: the overlay is always armed; a drag draws, a plain click is a no-op
+    if (!mayWrite()) return;
     const r = overlayEl.getBoundingClientRect();
     spatialDrag = { startX: ((e.clientX - r.left) / r.width) * 100, startY: ((e.clientY - r.top) / r.height) * 100 };
     isDragging = true;
@@ -364,11 +368,11 @@
     }
     input.value = "";
   }
-  function setIn() { if (status === "ready") markedIn = playhead(); }
+  function setIn(typing = false) { if (status === "ready" && mayWrite(typing)) markedIn = playhead(); }
   $effect(() => { if (!marking) { markedIn = null; draftBox = null; } });
   // Create a note: time window (start mark → here, or this moment) + the draft frame box (video → spatiotemporal).
-  function addNote() {
-    if (status !== "ready") return;
+  function addNote(typing = false) {
+    if (status !== "ready" || !mayWrite(typing)) return;
     const now = playhead();
     const range = stretchTo(now);
     const { start, end } = range && isRange(range) ? range : { start: now, end: undefined };
@@ -393,8 +397,8 @@
     else if (matches(e, "←")) { e.preventDefault(); stepMarker(-1); }
     else if (matches(e, "→")) { e.preventDefault(); stepMarker(1); }
     else if (!marking) return;
-    else if (matches(e, "I")) { e.preventDefault(); setIn(); }
-    else if (matches(e, "N")) { e.preventDefault(); addNote(); }
+    else if (matches(e, "I")) { e.preventDefault(); setIn(true); }
+    else if (matches(e, "N")) { e.preventDefault(); addNote(true); }
     else if (matches(e, "B") && isVideo && draftBox) { e.preventDefault(); draftBox = null; } // clear the pending frame box
   }
 </script>
@@ -469,14 +473,14 @@
 
   {#if marking}
   <div class="markbar">
-    <button class="mark" disabled={status !== "ready"} onclick={setIn} title="Marks the start of a time range — the note runs from here to where you are when you add it.">Mark start</button>
-    <button class="add" disabled={status !== "ready"} onclick={addNote} title={purpose === "moment" ? "This section plays from here" : "Create a note covering this moment"}>{addLabel}</button>
+    <button class="mark" disabled={status !== "ready"} onclick={() => setIn()} title="Marks the start of a time range — the note runs from here to where you are when you add it.">Mark start</button>
+    <button class="add" disabled={status !== "ready"} onclick={() => addNote()} title={purpose === "moment" ? "This section plays from here" : "Create a note covering this moment"}>{addLabel}</button>
     {#if oncreatewhole}
       <!-- Whole-object Note (ADR-0018): the whole recording, no time range — the AV analogue of "Whole image". -->
       <button class="mark" onclick={() => oncreatewhole?.()} title="A note about the WHOLE recording — no time range"><Icon of={icon.scan} /> Whole recording</button>
     {/if}
     {#if onimport}
-      <label class="import" title="Add captions (.vtt or .srt) — each line becomes a note at its time"><Icon of={icon.captions} /> Add captions<input type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" onchange={loadTranscript} /></label>
+      <label class="import" title="Add captions (.vtt or .srt) — each line becomes a note at its time"><Icon of={icon.captions} /> Add captions<input type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" onclick={(e) => { if (!mayWrite()) e.preventDefault(); }} onchange={loadTranscript} /></label>
     {/if}
     {#if ondownloadcaptions}
       <span class="download" role="group" aria-label="Download captions">

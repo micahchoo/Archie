@@ -17,7 +17,7 @@
   import { editorLabel, attributionChip } from "./collab-attribution.js";
 
   let { vs, model, rdg, readings, medium, author, drawing, pending, placing, commentOf, tagsOf, name, form, details,
-    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview }: {
+    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, mayWrite }: {
     vs: ViewState;
     model: EditorModel;
     rdg: ReadingState;
@@ -50,6 +50,8 @@
     oncsvtemplate: () => void;
     onannotations: (file: File) => void;
     onreview: () => void;
+    /** False: this tab can only read, and has said so. */
+    mayWrite: () => boolean;
   } = $props();
 
   const at = $derived(vs.OBJECTS.findIndex((o) => o.id === vs.currentObjectId));
@@ -239,11 +241,11 @@
   <summary>Import notes…</summary>
   {#if item && medium !== "recording"}
     <!-- A box is in pixels, so only for a picture or a map. -->
-    <button type="button" class="text-link" onclick={() => csvEl?.click()} title="Columns: object, comment. Also x, y, w, h, tags and reading, when you have them. The header row comes first. In the object column goes the name of an item, or nothing for this one. A row without x, y, w, h waits under “To place”. With other columns, Archie asks what each of them holds.">From a CSV</button>
+    <button type="button" class="text-link" onclick={() => { if (mayWrite()) csvEl?.click(); }} title="Columns: object, comment. Also x, y, w, h, tags and reading, when you have them. The header row comes first. In the object column goes the name of an item, or nothing for this one. A row without x, y, w, h waits under “To place”. With other columns, Archie asks what each of them holds.">From a CSV</button>
     <input bind:this={csvEl} type="file" accept=".csv,text/csv" hidden aria-label="Add notes from a CSV file" onchange={(e) => take(e.currentTarget, oncsv)} />
     <button type="button" class="text-link" onclick={oncsvtemplate} title="It has this exhibit's items in it already. Fill it in with Excel or Sheets, then add it here.">Download a starter CSV to fill in</button>
   {/if}
-  <button type="button" class="text-link" onclick={() => wadmEl?.click()} title="From Archie or another annotation tool">From an annotation file</button>
+  <button type="button" class="text-link" onclick={() => { if (mayWrite()) wadmEl?.click(); }} title="From Archie or another annotation tool">From an annotation file</button>
   <input bind:this={wadmEl} type="file" accept=".json,application/json,application/ld+json" hidden aria-label="Add notes from a file" onchange={(e) => take(e.currentTarget, onannotations)} />
 </details>
 

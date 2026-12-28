@@ -2,7 +2,8 @@
 // that its first save cannot put an old copy over the other tab's work.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
-import { persistedTargets } from "./persisted-targets.js";
+import { drawBox } from "./draw-box.js";
+import { expectNoteSaved, persistedTargets } from "./persisted-targets.js";
 import { expectStored } from "./stored-text.js";
 import { libraryButton, libraryMenu, openExport } from "./exhibit-pages.js";
 
@@ -83,7 +84,7 @@ test("a note finished just before another tab takes over is not lost", async ({ 
   await expectStored(b, "last words");
 });
 
-test("Undo in a tab counts like an edit: a tab that loses the role keeps it, and a read-only tab stores nothing", async ({ context }) => {
+test("Undo in a tab counts like an edit: a tab that loses the role keeps it", async ({ context }) => {
   const undo = (page: Page) => page.getByRole("button", { name: "Undo note change" });
   const { a, b } = await twoTabs(context);
   await writeNote(a, "kept");
@@ -95,29 +96,99 @@ test("Undo in a tab counts like an edit: a tab that loses the role keeps it, and
   await undo(a).click();
   await restarts(b, () => takeOver(b).click());
   await expect.poll(() => notes(b)).toEqual(["kept"]);
-
-  await a.close();
-
-  // A read-only tab takes notes that it cannot store. Undo there is no more than that.
-  const c = await context.newPage();
-  await c.goto(b.url());
-  await expect(takeOver(c)).toBeVisible({ timeout: 20_000 });
-  await writeNote(c, "not stored");
-  await undo(c).click();
-  await expect(c.getByRole("list", { name: "Notes on this item" })).not.toContainText("not stored");
-  await c.waitForTimeout(2_000); // longer than an autosave waits
-  expect(await notes(b)).toEqual(["kept"]);
 });
 
-test("a person who types in the read-only tab is asked before it reloads, and keeps the note", async ({ context }) => {
+test("a tab that can only read makes no note, and each way to write leads to the take-over", async ({ context }) => {
   const { a, b } = await twoTabs(context);
-  // It cannot store anything, so the notice for a part that did not load must not wait for that.
-  await writeNote(b, "given up");
+  await writeNote(a, "note from A");
+  await expectStored(a, "note from A");
+  await b.reload();
+  await expect(wholeImage(b)).toBeVisible();
+  await expect(b.getByText(/Read-only/i)).toHaveCount(1); // said once
+
+  const list = b.getByRole("list", { name: "Notes on this item" }), rows = list.locator(".note-opt");
+  const how = b.getByRole("status").filter({ hasText: "Take over editing to write here" });
+  const box = b.getByRole("button", { name: "Box", exact: true });
+  await box.click();
+  await expect(how).toBeVisible();
+  await expect(takeOver(b)).toBeFocused();
+  await expect(box).toHaveAttribute("aria-pressed", "false");
+  const plate = (await b.locator(".canvas-plate").first().boundingBox())!;
+  await drawBox(b, [plate.x + plate.width * 0.45, plate.y + plate.height * 0.3], [plate.x + plate.width * 0.55, plate.y + plate.height * 0.5]);
+  await box.focus();
+  await b.keyboard.press("Enter");
+  await expect(takeOver(b)).toBeFocused();
+  await wholeImage(b).click();
+  await expect(takeOver(b)).toBeFocused();
+  await b.getByRole("button", { name: "New reading" }).click();
+  await expect(b.getByRole("dialog")).toHaveCount(0);
+  await expect(b.locator(".note-editor-region")).toHaveCount(0);
+  await expect(rows).toHaveCount(1);
+
+  // A note opens to be read.
+  await rows.first().click();
+  await expect(noteText(b)).toHaveValue("note from A");
+  await b.keyboard.press("Delete");
+  await noteText(b).click();
+  await b.keyboard.type("more words");
+  await expect(noteText(b)).toHaveValue("note from A");
+  await expect(noteText(b)).toBeFocused(); // a space on the button would press it
+  await expect(b.getByRole("button", { name: "Delete note" })).toHaveCount(0);
+  await expect(rows).toHaveCount(1);
+  expect(await notes(a)).toEqual(["note from A"]);
+
+  await restarts(b, () => takeOver(b).click());
+  await writeNote(b, "note from B");
+  await expectStored(b, "note from B");
+});
+
+test("words in an open note stay when another tab takes over, and that tab has them", async ({ context }) => {
+  const { a, b } = await twoTabs(context);
+  await wholeImage(a).click();
+  await noteText(a).pressSequentially("not finished");
+  await restarts(b, () => takeOver(b).click());
+  await expect(takeOver(a)).toBeVisible();
+  await expect(noteText(a)).toHaveValue("not finished");
+  await noteText(a).press("x");
+  await expect(noteText(a)).toHaveValue("not finished");
+  await b.reload(); // at the latest, the next start has them
+  await expect(b.getByRole("list", { name: "Notes on this item" })).toContainText("not finished");
+});
+
+test("a tab that lost the role asks before it closes when its last words are kept nowhere, and a take-over keeps them", async ({ context }) => {
+  const { a, b } = await twoTabs(context);
+  await wholeImage(a).click();
+  await expectNoteSaved(a, "canvas");
+  await a.evaluate(() => { // no room for what a closing page leaves
+    const put = Storage.prototype.setItem;
+    (window as any).room = () => { Storage.prototype.setItem = put; };
+    Storage.prototype.setItem = function (key, value) { if (key.startsWith("archie.parkedNotes")) throw new DOMException("full", "QuotaExceededError"); put.call(this, key, value); };
+  });
+  await noteText(a).pressSequentially("last words");
+  await restarts(b, () => takeOver(b).click());
+  await expect(takeOver(a)).toBeVisible();
+  const asked = a.waitForEvent("dialog");
+  void a.close({ runBeforeUnload: true });
+  const question = await asked;
+  expect(question.type()).toBe("beforeunload");
+  await question.dismiss();
+  await expect(noteText(a)).toHaveValue("last words");
+
+  await a.evaluate(() => (window as any).room());
+  a.on("dialog", () => { throw new Error("it is kept now, so nothing is to be asked"); });
+  await restarts(a, () => takeOver(a).click());
+  await expectStored(a, "last words");
+});
+
+test("a person who reads a note in the second tab is asked before it reloads", async ({ context }) => {
+  const { a, b } = await twoTabs(context);
+  await writeNote(a, "note from A");
+  await expectStored(a, "note from A");
   await b.evaluate(() => window.dispatchEvent(new Event("vite:preloadError")));
   await restarts(b, () => b.getByRole("alert").getByRole("button", { name: "Reload" }).click(), false);
 
-  await wholeImage(b).click();
-  await noteText(b).pressSequentially("typed in the read-only tab");
+  await b.getByRole("list", { name: "Notes on this item" }).locator(".note-opt").click();
+  await noteText(b).click();
   await a.close();
   const reload = b.getByRole("button", { name: "Reload and edit" });
   await expect(reload).toBeVisible();
@@ -125,10 +196,10 @@ test("a person who types in the read-only tab is asked before it reloads, and ke
   await reload.click();
   await expect(b.getByText(/Archie can't be reached/)).toBeVisible();
   await b.unrouteAll();
-  await expect(noteText(b)).toHaveValue("typed in the read-only tab");
+  await expect(noteText(b)).toHaveValue("note from A");
   await restarts(b, () => reload.click());
-  await expectStored(b, "typed in the read-only tab");
-  expect(await notes(b)).toEqual(["typed in the read-only tab"]);
+  await writeNote(b, "note from B");
+  await expectStored(b, "note from B");
 });
 
 test("with three tabs, each reloads at most once and one of them writes", async ({ context }) => {

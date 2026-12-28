@@ -26,6 +26,10 @@
  import { parseClock } from "./typed-time.js";
 
  interface Props {
+  /** This tab can only read. The fields show what they hold and take nothing. */
+  readonly?: boolean;
+  /** The person typed all the same. */
+  onrefused?: () => void;
   /** The selected record being edited (the WADM form is keyed to it). */
   sel: AnnotationRecord;
   /** The editing logicalId (for the Delete action — non-null while this form shows). */
@@ -62,6 +66,8 @@
   undo: () => void;
  }
  let {
+  readonly = false,
+  onrefused,
   sel,
   editing,
   medium,
@@ -89,6 +95,7 @@
  // ⌘Z is then for the note.
  let typed = false;
  function onCommentKey(e: KeyboardEvent) {
+  if (readonly) return;
   if (typed || !matches(e, "⌘Z")) return;
   e.preventDefault();
   undo();
@@ -151,8 +158,11 @@
  }
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (a field that takes nothing says why) -->
 <form
  class="wadm"
+ class:readonly
+ onkeydown={(e) => { if (readonly && (e.key.length === 1 || e.key === "Backspace") && !e.ctrlKey && !e.metaKey && !e.altKey) onrefused?.(); }}
  onsubmit={(e) => {
   e.preventDefault();
  }}
@@ -163,6 +173,7 @@
   id="note-comment-{editing}"
   aria-label="Comment"
   placeholder="What do you want to say about this {isRegion ? (recording ? "moment" : "place") : medium}?"
+  {readonly}
   data-draft="note {editing} comment"
   value={comment}
   oninput={() => (typed = true)}
@@ -179,6 +190,7 @@
      bind:this={startEl}
      type="text"
      placeholder="m:ss"
+     {readonly}
      value={formatClock(trange.start)}
      aria-describedby={timeError ? "note-time-error" : undefined}
      onchange={(e) => takeTime("start", e.currentTarget)}
@@ -189,6 +201,7 @@
      bind:this={endEl}
      type="text"
      placeholder="m:ss"
+     {readonly}
      value={formatClock(trange.end ?? trange.start)}
      aria-describedby={timeError ? "note-time-error" : undefined}
      onchange={(e) => takeTime("end", e.currentTarget)}
@@ -199,7 +212,7 @@
  {/if}
  <label class="row"
   ><span>Reading</span>
-  <select value={sel.reading ?? ""} onchange={(e) => takeReading(e.currentTarget)}>
+  <select disabled={readonly} value={sel.reading ?? ""} onchange={(e) => takeReading(e.currentTarget)}>
    <option value="">General notes</option>
    {#each currentReadings as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
    <option value={NEW}>New reading…</option>
@@ -208,7 +221,8 @@
  <label class="row"
   ><span>Tags</span>{#key undone.turn}<input
    aria-label="Tags (comma-separated)"
-   placeholder="with commas between them"
+   placeholder={readonly ? "None" : "with commas between them"}
+   {readonly}
    data-draft="note {editing} tags"
    value={tags}
    onchange={(e) =>
@@ -218,6 +232,7 @@
  <label class="row"
   ><span>Emphasis</span>
   <select
+   disabled={readonly}
    value={emphasis}
    onchange={(e) =>
     setNoteEmphasis((e.currentTarget as HTMLSelectElement).value as Emphasis)}
@@ -235,16 +250,18 @@
    <span title={isRegion && !recording ? "Drag the outline to move it, or a corner to correct it" : undefined}
     >{isRegion ? (place ?? (recording ? "A part of the recording" : "A part of the " + medium)) : "The whole " + medium}</span
    >
-   {#if recording && !isRegion}
+   {#if readonly}<!-- nothing to change -->
+   {:else if recording && !isRegion}
     <button type="button" class="text-link" onclick={giveTime} title="It starts where the recording is now">Give it a time</button>
    {:else if !recording}
     <button type="button" class="text-link" onclick={() => setNoteScope("region")} title="Draw it with Box or Outline">{isRegion ? "Draw it again" : "Draw a place"}</button>
    {/if}
-   {#if isRegion}
+   {#if isRegion && !readonly}
     <button type="button" class="text-link" onclick={() => setNoteScope("whole")}>Use the whole {medium}</button>
    {/if}
   </span>
  </div>
+ {#if !readonly}
  <div class="row">
   <span>Link</span>
   <!-- It puts a link in the text where the cursor is. -->
@@ -264,6 +281,7 @@
    >Delete note</button
   >
  </div>
+ {/if}
 </form>
 
 <style>
@@ -282,6 +300,8 @@
  .row > input { border-bottom-color: var(--border-paper-emphasis); }
  .row > :is(select, input):is(:hover, :focus) { background-color: var(--surface-paper-card); border-color: var(--border-paper-emphasis); }
  .row > :is(select, input):focus { border-color: var(--accent-2); }
+ .readonly :is(textarea, select, input) { background: none; border-color: transparent; opacity: 1; color: inherit; resize: none; appearance: none; }
+ .readonly textarea { min-height: 0; }
  .place { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); padding: 0 var(--space-2); }
  .place .text-link { min-height: 28px; font-size: inherit; text-align: start; }
  kbd { font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-paper-secondary); }
