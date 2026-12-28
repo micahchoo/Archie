@@ -3,7 +3,8 @@
 // ONE template for every per-exhibit page — getStaticPaths enumerates EVERY card in
 // public/published/exhibits.json. The page gives crawlers and link previews this exhibit's own words and
 // picture, then opens it in the same app as the gallery (ViewerApp).
-// This is the ALL-cards enumeration (Archie-77b2): an `unlisted` exhibit STILL gets its page built (reachable by direct URL) even though it drops out of the hall + og-image's `exhibitSlugs`
+// This is the ALL-cards enumeration (Archie-77b2): an `unlisted` exhibit STILL gets its page built
+// (reachable by direct URL) even though it drops out of the hall + og-image's `exhibitSlugs`
 // (the LISTED enumeration sitemap.xml.ts routes from). So the two sources deliberately DIFFER: every
 // slug builds a page; only the listed subset is advertised in the hall and sitemap.
 // Per-slug copy (title / og / JSON-LD type+about+license) is carried as props from getStaticPaths;
