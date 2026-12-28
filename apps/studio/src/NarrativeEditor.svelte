@@ -50,6 +50,7 @@
     onframe,
     oncancelframe,
     onnavigate,
+    onshow,
     onrequestcite,
   }: {
     /** The exhibit that holds the objects, for their thumbnails. */
@@ -80,6 +81,8 @@
     /** Navigate to a section: jump the rail to its object and focus its framed region on the canvas
      *  (mirrors the viewer's NarrativeReader.activate — the card is how you move between the exhibit's objects). */
     onnavigate: (sectionId: string) => void;
+    /** The same, and bring the canvas into view: "Go to" asks for it. */
+    onshow: (sectionId: string) => void;
     /** Open App's cite palette (⌘K) with an insert closure that splices the chosen link into a prose field
      *  — the SAME palette notes use; a Section's only structural link to a Note is this prose link (ADR-0005). */
     onrequestcite: (insert: (md: string) => void) => void;
@@ -329,7 +332,7 @@
               {#if object}
                 <!-- aria-current marks the section whose frame is currently shown; the action verb lives in the
                      accessible name (aria-label), not just the title (which screen readers announce unreliably). -->
-                <button type="button" class="go-to" onclick={() => onnavigate(s.id)}
+                <button type="button" class="go-to" onclick={() => onshow(s.id)}
                   aria-current={activeSectionId === s.id ? "true" : undefined}
                   title={goLabel} aria-label={goLabel}>{here ? "" : "Go to "}{object.label}</button>
               {:else}

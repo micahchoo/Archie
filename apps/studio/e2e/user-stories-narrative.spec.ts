@@ -203,10 +203,27 @@ test('with many items, the chooser starts at the one that is shown and finds ano
   await page.getByRole('button', { name: /^Change the item/ }).click();
   await expect(chooser(page).getByRole('button', { name: /leaf 128/ })).toBeInViewport();
   await page.keyboard.type('none such'); // the field has the focus
-  await expect(chooser(page)).toContainText('No title matches “none such”');
+  await expect(chooser(page).getByRole('status')).toHaveText('No title matches “none such”.');
   await page.keyboard.press('Control+A');
   await page.keyboard.type('103');
   await page.keyboard.press('Enter');
   await expect(chooser(page)).toHaveCount(0);
   await expect(openSection(page)).toContainText('leaf 103');
+});
+
+test('on a phone the page stays at the section when its item changes, and Go to shows the canvas', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); // the canvas, the notes and the narrative stack, so the page scrolls
+  await openNarrative(page, ['Opening']);
+  const change = page.getByRole('button', { name: /^Change the item/ });
+  for (const item of [/^herbal/, /^article/, /^herbal/]) {
+    await change.click();
+    await chooser(page).getByRole('button', { name: item }).click();
+    await expect(change).toBeFocused();
+    await page.waitForTimeout(1000); // a smooth scroll of the page would take less
+    await expect(change).toBeInViewport({ ratio: 1 });
+  }
+
+  await page.getByRole('navigation', { name: 'Exhibit objects' }).getByRole('button', { name: /article/ }).click();
+  await page.getByRole('button', { name: /^Go to herbal/ }).click();
+  await expect(page.locator('.canvas-plate').first()).toBeInViewport({ ratio: 0.9 });
 });

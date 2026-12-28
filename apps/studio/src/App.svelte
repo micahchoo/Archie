@@ -834,6 +834,12 @@
     focusSectionIsNew = isNew;
     focusSectionId = sectionId; // set AFTER switchObject → drives the canvas focus fragment + the open section
   }
+  /** "Go to" in the open section asks for the canvas, which is out of view where the parts stack. */
+  let mainEl = $state<HTMLElement | null>(null);
+  function showSection(sectionId: string) {
+    navigateToSection(sectionId);
+    void tick().then(() => mainEl?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }
   // --- Spine deep link (Archie-696d, decision Archie-da38): each read-only overview spine row is a beat
   // link — "editor at the beat's object with the Narrative panel scrolled to that section". ADR-0024 #1
   // ("selected notes/panels/scroll are never in the URL") rules out a new URL rung for the section, so the
@@ -1325,7 +1331,11 @@
   let railEl = $state<HTMLElement | null>(null);
   $effect(() => {
     void vs.currentObjectId;
-    railEl?.querySelector(".obj.on")?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    const tile = railEl?.querySelector(".obj.on")?.getBoundingClientRect();
+    if (!railEl || !tile) return;
+    // Not scrollIntoView: that scrolls the page too where the parts stack, away from the section at work.
+    const rail = railEl.getBoundingClientRect();
+    railEl.scrollBy({ left: tile.left + tile.width / 2 - rail.left - rail.width / 2, behavior: "smooth" });
   });
 
   // --- Filmstrip rail roving tabindex + aria-current (Archie-f260 §2, docs/research/a11y-interactions.md §2).
@@ -2409,6 +2419,7 @@
                 onframe={startFraming}
                 oncancelframe={cancelFraming}
                 onnavigate={navigateToSection}
+                onshow={showSection}
                 onrequestcite={requestCite}
               />
             {/if}
@@ -2520,7 +2531,7 @@
       </section>
     </aside>
     <ResizeDivider side="left" label="sidebar" min={260} max={760} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={persistAside} />
-    <main
+    <main bind:this={mainEl}
       class:drawing={drawArmed}
       class:drag-over={dragOver}
       ondrop={onDrop}

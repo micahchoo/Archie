@@ -53,10 +53,9 @@
           <span class="use">{o.id === currentId ? "Shown now" : (use.get(o.id) ?? "")}</span>
         </button>
       </li>
-    {:else}
-      <li class="none" role="status">No title matches “{query.trim()}”.</li>
     {/each}
   </ul>
+  <p class="none" role="status">{matches.length === 0 ? `No title matches “${query.trim()}”.` : ""}</p>
 </div>
 
 <style>
@@ -65,11 +64,13 @@
   .chooser .head { margin: 0; }
   .chooser h2 { min-width: 0; overflow-wrap: anywhere; }
   .find { box-sizing: border-box; width: 100%; padding: var(--space-2) var(--space-3); font-family: var(--font-body); font-size: 1rem; color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
+  .none:empty { position: absolute; } /* stays in the tree, so its text is announced, but takes no room */
+  .items:empty { display: none; }
   .items { list-style: none; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-1); min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); align-content: start; gap: var(--space-2); }
   .items button { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--space-2); text-align: left; cursor: pointer; background: none; border: none; border-radius: var(--radius-md); color: var(--ink-canvas-primary); transition: background 120ms ease; }
   .items button:hover { background: var(--surface-canvas-overlay); }
   .items button[aria-current] { background: var(--accent-muted); }
   .name { margin-top: var(--space-1); font-family: var(--font-body); font-size: 0.9rem; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
   .use { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
-  .none { grid-column: 1 / -1; padding: var(--space-4) var(--space-2); font-family: var(--font-body); color: var(--ink-canvas-secondary); }
+  .none { margin: 0; font-family: var(--font-body); color: var(--ink-canvas-secondary); }
 </style>
