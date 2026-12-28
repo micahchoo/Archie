@@ -21,6 +21,9 @@ export * from "./object-id.js";
 // The annotation spine: append-only log (source) + projections (merge / heads / serialize).
 export * from "./spine/index.js";
 
+// The names of keys, as on the reader's own keyboard.
+export * from "./key-names.js";
+
 // The Studio editor session (authoring loop over the log + persistence).
 export * from "./session/session.js";
 

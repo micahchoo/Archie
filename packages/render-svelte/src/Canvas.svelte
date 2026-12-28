@@ -22,7 +22,7 @@
     canvasId?: string;
     tool?: DrawTool;
     drawing?: boolean;
-    /** The corners of the open note's outline can be moved. */
+    /** The open note's outline can be moved, as a whole or by a corner. */
     editable?: boolean;
     oncreate?: (a: W3CAnnotation) => void;
     onupdate?: (a: W3CAnnotation) => void;
@@ -36,6 +36,9 @@
   let drawn = false; // the host selects the mark that the author has just drawn: the view must not move under the hand
   let shell: CanvasView | undefined;
   export const viewRegion = (): string | null => shell?.viewRegion() ?? null;
+
+  /** Show the whole media again. */
+  export const fitAll = (): void => surface?.fitAll();
 
   const mount: ComponentProps<typeof CanvasView>["mount"] = async (el, opts) => {
     surface = await createMount(el, { ...opts, ...(canvasId ? { canvasId } : {}), ...(nativeFetch ? { nativeFetch } : {}) });

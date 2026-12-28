@@ -1,22 +1,32 @@
 // Handles at the corners of the open note's outline, so that an author corrects it where it is wrong and keeps the
-// rest. Our own, and not the drawing engine's editor: that one catches every drag inside the outline, so the picture
+// rest, and a grip that moves all of it: the outline itself, or the button under it. Our own, and not the drawing engine's editor: that one catches every drag inside the outline, so the picture
 // cannot be moved while a note is open; it adds a handle that turns a box, which our fragments cannot say; and it
 // tells of a change only when the note closes.
 //
 // Each handle is a button of HANDLE px round a small dot: easy to take with a finger, and it covers little. It can
 // also be moved with the arrow keys (WCAG 2.5.7: nothing may need a drag).
+//
+// A drag INSIDE the outline moves the picture, always: a mark can fill the window, and nobody may move it by accident.
+// Excalidraw takes a shape without a fill by its line only, too. A finger has no cursor that says what it will take, so
+// for a finger the line is picture as well, and the button is the grip.
 
-import { overlayShapeFor, valueOfShape, type OverlayShape } from "./overlay-shape.js";
+import { isFlat, keepIn, overlayShapeFor, valueOfShape, type OverlayShape } from "./overlay-shape.js";
+import type { ContentSize } from "./fitbounds.js";
 import type { OverlayView } from "./read-overlay.js";
+import { overlayBBox, NS } from "./overlay-core.js";
 import { selectorOf, type AnnotationLike, type Point } from "@render/core";
 
 /** The size of what can be taken, in px. WCAG 2.5.8 asks for 24. */
 export const HANDLE = 28;
+const GRIP = 14; // px across the line of the outline, where the mouse takes it
+const SLACK = 3; // px: a press on the line that moves less is no move
 const STEP = 4; // px on screen for one press of an arrow key
 
 export interface OutlineHandlesView extends Pick<OverlayView, "element" | "toScreen" | "onChange"> {
   /** A place in `element`, in image pixels. */
   toImage(x: number, y: number): Point;
+  /** The picture's size in its own pixels. A mark is not moved out of it. */
+  size?(): ContentSize | undefined;
 }
 
 export interface OutlineHandles {
@@ -39,10 +49,20 @@ export function moveCorner(shape: OverlayShape, i: number, to: Point): OverlaySh
   return { kind: "rect", box: { x: Math.min(fixed.x, to.x), y: Math.min(fixed.y, to.y), w: Math.abs(to.x - fixed.x), h: Math.abs(to.y - fixed.y) } };
 }
 
-const isFlat = (shape: OverlayShape): boolean => {
-  const at = cornersOf(shape), xs = at.map((p) => p.x), ys = at.map((p) => p.y);
-  return Math.max(...xs) - Math.min(...xs) < 1 || Math.max(...ys) - Math.min(...ys) < 1;
-};
+/** `shape` at another place, `by` away, but not further out of a picture of this size. */
+export function moveShape(shape: OverlayShape, by: Point, size?: ContentSize): OverlayShape {
+  const box = overlayBBox(shape);
+  const keep = (d: number, from: number, to: number, end: number | undefined) =>
+    end === undefined ? d : Math.max(Math.min(0, -from), Math.min(Math.max(0, end - to), d));
+  const x = keep(by.x, box.x, box.x + box.w, size?.width), y = keep(by.y, box.y, box.y + box.h, size?.height);
+  return shape.kind === "polygon"
+    ? { kind: "polygon", points: shape.points.map((p) => ({ x: p.x + x, y: p.y + y })) }
+    : { kind: "rect", box: { ...box, x: box.x + x, y: box.y + y } };
+}
+
+/** What is in the hand: one corner, or the whole outline. */
+type Part = number | "all";
+const placeOf = (shape: OverlayShape, part: Part): Point => (part === "all" ? overlayBBox(shape) : cornersOf(shape)[part]!);
 
 /**
  * `onmove` hears the shape while a corner moves, for the host to draw. `onchange` hears the annotation once, with its
@@ -55,14 +75,17 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
   let note: AnnotationLike | null = null;
   let shape: OverlayShape | null = null; // as it is on screen
   let stored: OverlayShape | null = null;
-  let held: { i: number; dx: number; dy: number } | null = null;
-  let buttons: HTMLButtonElement[] = [];
+  const isMoved = (): boolean => !!shape && !!stored && valueOfShape(shape) !== valueOfShape(stored);
+  let held: { part: Part; dx: number; dy: number; from: Point; moves: boolean } | null = null;
+  let buttons: HTMLButtonElement[] = []; // one for each corner
+  let line: SVGPolygonElement | null = null, mover: HTMLButtonElement | null = null;
 
   const layer = document.createElement("div");
   layer.className = "archie-outline-handles";
-  // The layer is as large as the picture and catches nothing; only the handles do. PIXI, which paints the marks, puts a
+  // The layer is as large as the picture and catches nothing; only the handles do. `clip`, because a layer that is
+  // merely `hidden` scrolls to a handle outside it that gets the focus. PIXI, which paints the marks, puts a
   // sheet with z-index 2 over the picture at each Tab key, until the mouse moves: the handles stand above it.
-  Object.assign(layer.style, { position: "absolute", inset: "0", overflow: "hidden", pointerEvents: "none", zIndex: "3" });
+  Object.assign(layer.style, { position: "absolute", inset: "0", overflow: "clip", pointerEvents: "none", zIndex: "3" });
   view.element.append(layer);
 
   const place = (): void => {
@@ -71,6 +94,13 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
       const at = view.toScreen(p.x, p.y), b = buttons[i];
       if (b) b.style.transform = `translate(${at.x - HANDLE / 2}px, ${at.y - HANDLE / 2}px)`;
     });
+    line?.setAttribute("points", cornersOf(shape).map((p) => { const at = view.toScreen(p.x, p.y); return `${at.x},${at.y}`; }).join(" "));
+    if (!mover) return;
+    // Under the outline, or over it when there is no room. Never inside: there the picture is taken.
+    const box = overlayBBox(shape), a = view.toScreen(box.x, box.y), b = view.toScreen(box.x + box.w, box.y + box.h);
+    const under = b.y + HANDLE, over = a.y - HANDLE, room = view.element.clientHeight - HANDLE / 2;
+    const y = under > room && over > HANDLE / 2 ? over : under;
+    mover.style.transform = `translate(${(a.x + b.x) / 2 - HANDLE / 2}px, ${y - HANDLE / 2}px)`;
   };
   const draw = (next: OverlayShape): void => {
     shape = next;
@@ -79,54 +109,98 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
   };
   const commit = (): void => {
     if (!note || !shape || !stored) return;
-    const value = valueOfShape(shape);
-    if (value === valueOfShape(stored)) return;
+    if (!isMoved()) return;
     if (isFlat(shape)) return draw(stored); // nothing is left of it: the author let go on the wrong place
     stored = shape;
     const target = note.target as { selector: unknown };
     const own = Array.isArray(target.selector) ? target.selector[0] : target.selector;
-    note = { ...note, target: { ...target, selector: { ...(own as object), value } } };
+    note = { ...note, target: { ...target, selector: { ...(own as object), value: valueOfShape(shape) } } };
     on.change(note);
   };
 
-  const handle = (i: number, of: number): HTMLButtonElement => {
+  const moved = (from: OverlayShape, part: Part, to: Point): OverlayShape => {
+    if (part !== "all") return moveCorner(from, part, keepIn(to, view.size?.()));
+    const at = placeOf(from, part);
+    return moveShape(from, { x: to.x - at.x, y: to.y - at.y }, view.size?.());
+  };
+
+  const button = (label: string): HTMLButtonElement => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "archie-outline-handle";
-    b.setAttribute("aria-label", `Corner ${i + 1} of ${of} of the outline. Move it with the arrow keys.`);
+    b.setAttribute("aria-label", label);
     Object.assign(b.style, {
       position: "absolute", left: "0", top: "0", width: `${HANDLE}px`, height: `${HANDLE}px`, padding: "0", border: "0", borderRadius: "50%",
       background: "radial-gradient(circle, #fff 0 5px, #1a1a1a 5.5px 6.5px, transparent 7px)", cursor: "move", pointerEvents: "auto", touchAction: "none",
     });
-    b.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
+    return b;
+  };
+
+  /** Let this element move that part. */
+  const takes = <T extends HTMLElement | SVGElement>(b: T, part: Part, finger = true): T => {
+    b.addEventListener("mousedown", (e) => e.preventDefault()); // the focus stays in the text: the author writes on after the drag
+    b.addEventListener("pointerdown", (event) => {
+      const e = event as PointerEvent;
+      if (e.button !== 0 || (!finger && e.pointerType === "touch")) return;
       e.stopPropagation(); // else the picture moves too
       b.setPointerCapture(e.pointerId);
-      const box = view.element.getBoundingClientRect(), p = cornersOf(shape!)[i]!, at = view.toScreen(p.x, p.y);
-      held = { i, dx: at.x - (e.clientX - box.left), dy: at.y - (e.clientY - box.top) }; // the corner does not jump to the pointer
+      const box = view.element.getBoundingClientRect(), p = placeOf(shape!, part), at = view.toScreen(p.x, p.y);
+      held = { part, dx: at.x - (e.clientX - box.left), dy: at.y - (e.clientY - box.top), from: { x: e.clientX, y: e.clientY }, moves: part !== "all" }; // the corner does not jump to the pointer
     });
-    b.addEventListener("pointermove", (e) => {
-      if (held?.i !== i) return;
+    b.addEventListener("pointermove", (event) => {
+      const e = event as PointerEvent;
+      if (held?.part !== part) return;
+      held.moves ||= Math.hypot(e.clientX - held.from.x, e.clientY - held.from.y) > SLACK;
+      if (!held.moves) return;
       const box = view.element.getBoundingClientRect();
-      draw(moveCorner(stored!, i, view.toImage(e.clientX - box.left + held.dx, e.clientY - box.top + held.dy)));
+      draw(moved(stored!, part, view.toImage(e.clientX - box.left + held.dx, e.clientY - box.top + held.dy)));
     });
-    b.addEventListener("pointerup", () => { if (held?.i === i) { held = null; commit(); } });
-    b.addEventListener("pointercancel", () => { if (held?.i === i) { held = null; draw(stored!); } });
-    b.addEventListener("keydown", (e) => {
+    b.addEventListener("pointerup", () => { if (held?.part === part) { held = null; commit(); } });
+    b.addEventListener("pointercancel", () => { if (held?.part === part) { held = null; draw(stored!); } });
+    b.addEventListener("keydown", (event) => {
+      const e = event as KeyboardEvent;
       if (e.key === "Escape" && (held || shape !== stored)) { e.preventDefault(); e.stopPropagation(); held = null; draw(stored!); return; }
+      if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); e.stopPropagation(); return; } // they delete the note elsewhere
       const dx = e.key === "ArrowLeft" ? -STEP : e.key === "ArrowRight" ? STEP : 0, dy = e.key === "ArrowUp" ? -STEP : e.key === "ArrowDown" ? STEP : 0;
       if (!(dx || dy) || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
       e.stopPropagation(); // the picture has these keys too
-      const p = cornersOf(shape!)[i]!, at = view.toScreen(p.x, p.y);
+      const p = placeOf(shape!, part), at = view.toScreen(p.x, p.y);
       // From the shape as it is, so that one press adds to the one before. A box that is turned inside out would give
       // the corner another number under the keys, so there it stops.
-      const next = moveCorner(shape!, i, view.toImage(at.x + dx, at.y + dy)), now = cornersOf(next)[i]!;
-      if (shape!.kind === "rect" && Math.hypot(view.toScreen(now.x, now.y).x - at.x - dx, view.toScreen(now.x, now.y).y - at.y - dy) > 1) return;
+      const next = moved(shape!, part, view.toImage(at.x + dx, at.y + dy)), now = placeOf(next, part);
+      if (part !== "all" && shape!.kind === "rect" && Math.hypot(view.toScreen(now.x, now.y).x - at.x - dx, view.toScreen(now.x, now.y).y - at.y - dy) > 1) return;
       draw(next);
     });
-    b.addEventListener("keyup", (e) => { if (e.key.startsWith("Arrow")) commit(); }); // one change for a key that is held
+    b.addEventListener("keyup", (e) => { if ((e as KeyboardEvent).key.startsWith("Arrow")) commit(); }); // one change for a key that is held
     b.addEventListener("blur", () => { if (!held) commit(); });
+    return b;
+  };
+
+  const outline = (): SVGSVGElement => {
+    const svg = document.createElementNS(NS, "svg") as SVGSVGElement;
+    Object.assign(svg.style, { position: "absolute", inset: "0", width: "100%", height: "100%" });
+    line = takes(document.createElementNS(NS, "polygon") as SVGPolygonElement, "all", false);
+    line.setAttribute("class", "archie-outline-line");
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke-width", String(GRIP));
+    Object.assign(line.style, { pointerEvents: "stroke", cursor: "move" });
+    svg.append(line);
+    return svg;
+  };
+  const moverButton = (): HTMLButtonElement => {
+    const b = takes(button("The whole outline. Move it with the arrow keys."), "all");
+    b.title = "Move the outline";
+    b.style.background = "radial-gradient(circle, #fff 0 10px, #1a1a1a 10.5px 11.5px, transparent 12px)";
+    const svg = document.createElementNS(NS, "svg"), arrows = document.createElementNS(NS, "path");
+    svg.setAttribute("viewBox", "0 0 28 28");
+    svg.setAttribute("aria-hidden", "true");
+    arrows.setAttribute("d", "M14 7v14M7 14h14M12 9l2-2 2 2M12 19l2 2 2-2M9 12l-2 2 2 2M19 12l2 2-2 2");
+    arrows.setAttribute("fill", "none");
+    arrows.setAttribute("stroke", "#1a1a1a");
+    arrows.setAttribute("stroke-width", "1.5");
+    svg.append(arrows);
+    b.append(svg);
     return b;
   };
 
@@ -136,19 +210,26 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
     show(annotation) {
       const selector = annotation && selectorOf(annotation);
       const next = selector ? overlayShapeFor(selector) : null;
-      if (held && annotation?.id === note?.id) return; // the author has it in hand
+      if (annotation?.id === note?.id && (held || isMoved())) return; // the author has it in hand, or on a key that is down
+      held = null;
+      commit(); // a move is stored before anything takes its place
       const same = next && shape && note?.id === annotation?.id && cornersOf(next).length === buttons.length;
       note = annotation;
       shape = stored = next;
       if (!same) { // else the buttons stay, and with them the focus
         held = null;
         layer.replaceChildren();
+        line = mover = null;
         const n = next ? cornersOf(next).length : 0;
-        buttons = Array.from({ length: n }, (_, i) => handle(i, n));
-        layer.append(...buttons);
+        buttons = Array.from({ length: n }, (_, i) => takes(button(`Corner ${i + 1} of ${n} of the outline. Move it with the arrow keys.`), i));
+        if (n > 0) layer.append(outline(), ...buttons, (mover = moverButton()));
       }
       place();
     },
-    destroy: () => layer.remove(),
+    destroy() {
+      held = null;
+      commit();
+      layer.remove();
+    },
   };
 }

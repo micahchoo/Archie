@@ -2,6 +2,7 @@
 // region (read-overlay.ts's per-annotation shapes, selection-halo.ts's ring), so the halo can use
 // the vocabulary gate without importing a RENDERER.
 
+import type { ContentSize } from "./fitbounds.js";
 import {
   parseFragmentXYWH,
   parsePolygonPoints,
@@ -30,6 +31,24 @@ export function overlayShapeFor(selector: W3CSelector): OverlayShape | null {
   // SvgSelector → polygon (isV1Shape already restricted to Polygon among SVG shapes).
   const points = parsePolygonPoints(selector.value);
   return points ? { kind: "polygon", points } : null;
+}
+
+/** The place in a picture of this size that is nearest to `p`. */
+export const keepIn = (p: Point, size: ContentSize | undefined): Point =>
+  size ? { x: Math.min(size.width, Math.max(0, p.x)), y: Math.min(size.height, Math.max(0, p.y)) } : p;
+
+/** The part of a drawn shape that is on the picture. A hand that draws goes past the edge without looking. */
+export function clipShape(shape: OverlayShape, size: ContentSize | undefined): OverlayShape {
+  if (shape.kind === "polygon") return { kind: "polygon", points: shape.points.map((p) => keepIn(p, size)) };
+  const { x, y, w, h } = shape.box, a = keepIn({ x, y }, size), b = keepIn({ x: x + w, y: y + h }, size);
+  return { kind: "rect", box: { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y } };
+}
+
+/** Less than one pixel of the picture in one direction: nothing that can be seen. */
+export function isFlat(shape: OverlayShape): boolean {
+  if (shape.kind === "rect") return shape.box.w < 1 || shape.box.h < 1;
+  const xs = shape.points.map((p) => p.x), ys = shape.points.map((p) => p.y);
+  return Math.max(...xs) - Math.min(...xs) < 1 || Math.max(...ys) - Math.min(...ys) < 1;
 }
 
 const at = (n: number) => String(Math.round(n * 100) / 100);

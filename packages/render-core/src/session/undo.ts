@@ -164,6 +164,26 @@ export class AnnotationUndoManager {
     }
     return null;
   }
+  /** The notes that Undo changes now. None when it takes back something else than a note change. */
+  get undoes(): LogicalId[] {
+    const left = this.left(this.pending);
+    if (left.length > 0) return left;
+    for (let i = this.undos.length - 1; i >= 0; i--) {
+      const act = this.undos[i]!;
+      if (isOther(act)) { if (act.message() !== null) return []; continue; }
+      const ids = this.left(act);
+      if (ids.length > 0) return ids;
+    }
+    return [];
+  }
+  /** The notes that Redo changes now. */
+  get redoes(): LogicalId[] {
+    for (let i = this.redos.length - 1; i >= 0; i--) {
+      const ids = this.left(this.redos[i]!);
+      if (ids.length > 0) return ids;
+    }
+    return [];
+  }
   get canUndo(): boolean { return this.newest !== null; }
   get canRedo(): boolean { return this.redos.length > 0; }
 
@@ -187,6 +207,10 @@ export class AnnotationUndoManager {
   isLeft(step: Step): boolean {
     for (const [id, change] of step) if (this.wayBack(id, change)) return true;
     return false;
+  }
+
+  private left(step: Step): LogicalId[] {
+    return [...step].flatMap(([id, change]) => (this.wayBack(id, change) ? [id] : []));
   }
 
   /** The live notes, straight from the session. */

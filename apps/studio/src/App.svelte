@@ -8,7 +8,7 @@
   // Studio editor (Phase-2 UI, browser-verified later). Real annotate loop over the headless-
   // tested @render/core AnnotationSession: draw on the canvas → create note → edit body/tags/
   // layers in the WADM form → publish to .archie.zip. Logic lives in core; this is the thin shell.
-  import { onMount, tick, untrack } from "svelte";
+  import { flushSync, onMount, tick, untrack } from "svelte";
   import { lazyComponent, lazyPart } from "./lazy.svelte.js";
   import { missingPart, reloadSafely, whyNoReload } from "./missing-part.svelte.js";
   import SafetyState from "./SafetyState.svelte";
@@ -47,7 +47,7 @@
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
-    DZI_TILE_SIZE,
+    DZI_TILE_SIZE, shownKeys,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import type { DrawTool } from "@render/mount";
@@ -642,10 +642,12 @@
     if (!item) return;
     openObject(item.id);
     itemFrom = "Notes";
+    unhide(note);
+    void writeNote(id);
+  }
+  function unhide(note: AnnotationRecord) {
     if (!rdg.noteVisible(note)) rdg.toggle(note.reading ?? "base");
     model.editorFilter = "all";
-    vs.selected = id;
-    void EditorParts.ready().then(() => focusOn(`[data-note-id="${CSS.escape(id)}"]`)); // the list of notes is in it
   }
   // Library-Gallery wall click-through (Phase 3.2): open an object in ITS exhibit's editor. ALWAYS
   // openExhibit first — `currentSlug` is a cursor, NOT a "this exhibit is loaded" flag: after
@@ -1279,8 +1281,25 @@
     return note ? (part === "tags" ? tagsOf(note).join(", ") : commentOf(note)) : null;
   });
   const exhibitActs = createExhibitLine(undoWire, () => canWriteNow, () => void epochTick);
-  const undoNewest = () => void exhibitActs.undoNewest().then(followHistory);
-  const redoNotes = () => { exhibitActs.redo(); followHistory(); };
+  /** The item that these notes are on, when the author does not see it now. */
+  const awayItemOf = (ids: readonly string[]) => {
+    const at = new Set(ids.map((id) => srcOf(undoWire.conflictHeads(id as LogicalId)[0]?.target)));
+    const items = vs.view === "editor" ? vs.OBJECTS.filter((o) => at.has(vs.canvasIdOf(o.id))) : [];
+    return items.some((o) => o.id === vs.currentObjectId) ? undefined : items[0];
+  };
+  /** Undo and Redo of a note on another item go there: a change that nobody sees looks like a button that failed. */
+  async function takeHistory(verb: "Undo" | "Redo", ids: readonly string[], act: () => void | Promise<void>) {
+    const item = awayItemOf(ids);
+    await act();
+    followHistory();
+    if (!item) return;
+    goToObject(item.id);
+    const note = undoWire.notes().find((n) => ids.includes(n.logicalId) && srcOf(n.target) === vs.canvasIdOf(item.id));
+    if (note) { unhide(note); vs.selected = note.logicalId; }
+    else confirmDone(`${verb} removed a note from “${item.label}”.`);
+  }
+  const undoNewest = () => void takeHistory("Undo", undoWire.undoes, exhibitActs.undoNewest);
+  const redoNotes = () => void takeHistory("Redo", undoWire.redoes, exhibitActs.redo);
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). A note change is taken back in the editor view only: the other pages
   // do not show it. There ⌘Z then does nothing, because the act before it is not the newest. Inside a text field the
   // browser's own text undo must win (the installer skips typing targets). The effect returns the installer's detach as its cleanup.
@@ -1293,6 +1312,8 @@
   // to the template; reading sess.session tracks the exhibit switch (fresh manager ⇒ both false).
   const newestAct = $derived.by(() => { void epochTick; return undoWire.newest; });
   const notesRedoable = $derived.by(() => { void epochTick; return undoWire.canRedo; });
+  const undoAt = $derived.by(() => { void epochTick; return awayItemOf(undoWire.undoes)?.label ?? ""; });
+  const redoAt = $derived.by(() => { void epochTick; return awayItemOf(undoWire.redoes)?.label ?? ""; });
   // `editing` drives the WADM form. It FOLLOWS `selected` on real selections but NOT on the null
   // deselect Annotorious fires when setAnnotations replaces the set (which happens on every edit) —
   // otherwise the form would close after every change (P2-5). Cleared explicitly on delete/switch.
@@ -1573,13 +1594,37 @@
     const r = undoWire.notes().find((n) => n.logicalId === made.id);
     if (r && !commentOf(r).trim() && tagsOf(r).length === 0 && selectorValue(r) === made.place) undoWire.deleteNote(r.logicalId);
   }
-  /** Open a new note to write in it. With a finger the focus would raise a keyboard over the image. */
-  async function writeNote(id: string) {
+  /** Open a note to write in it. The cursor goes into its text, or the letters would be shortcuts. With a finger that
+   *  raises a keyboard, which would cover an image; a recording has nothing to cover. */
+  async function writeNote(id: string, finger = false) {
     vs.selected = id;
     vs.creating = null; // the gesture produced its note; disarm back to ambient selection (ADR-0011)
-    await EditorParts.ready(); // the form to focus is in it
-    await tick();
-    if (window.matchMedia("(pointer: fine)").matches) commentEl?.focus({ preventScroll: true }); // the card scrolls itself into view
+    if (EditorParts.current) flushSync(); // a phone shows its keyboard only during the press
+    else {
+      await EditorParts.ready(); // the form to focus is in it
+      await tick();
+    }
+    if (finger || window.matchMedia("(pointer: fine)").matches) commentEl?.focus({ preventScroll: true }); // the card scrolls itself into view
+  }
+  const noteRow = (id: string) => `[data-note-id="${CSS.escape(id)}"]`;
+  /** Close the note, and give the keyboard its row: the form that had the focus is gone. */
+  function leaveNote() {
+    const id = vs.editing ?? vs.selected;
+    const beside = id && rowBeside(id);
+    closeNote();
+    if (id) void tick().then(() => focusOn(document.querySelector(noteRow(id)) ? noteRow(id) : beside || UNDO_BUTTON)); // an empty note leaves with its form
+  }
+  /** The row that takes the place of this one when it goes. */
+  function rowBeside(id: string): string {
+    const rows = [...document.querySelectorAll<HTMLElement>(".notes-list [data-note-id]")], at = rows.findIndex((r) => r.dataset["noteId"] === id);
+    const next = rows[at + 1] ?? rows[at - 1];
+    return at >= 0 && next ? noteRow(next.dataset["noteId"]!) : "";
+  }
+  const UNDO_BUTTON = ".undo-controls button:not(:disabled)"; // what is left to press after the last note
+  /** What is chosen on the image. After an edit the image reports the open note again: the cursor stays where it is then. */
+  function chooseNote(id: string | null) {
+    if (id === null || id === vs.selected || id === vs.editing) vs.selected = id;
+    else void writeNote(id);
   }
   // --- canvas lifecycle ---
   function onCreate(a: W3CAnnotation) {
@@ -1599,7 +1644,8 @@
           ...(p.reading ? { reading: p.reading } : {}),
         });
         removePending(p.id); // drop from the worklist + persist (reveals Notes once the list empties)
-        vs.selected = id;
+        placingPendingId = null;
+        void writeNote(id);
       }
       placingPendingId = null;
       return;
@@ -1610,7 +1656,7 @@
     if (redrawn) {
       const cgeo = isMapCurrent ? geoOf(a) ?? null : undefined;
       undoWire.editNote(redrawn.logicalId, { target: oneTarget(a.target), ...(cgeo !== undefined ? { geo: cgeo } : {}) });
-      vs.creating = null;
+      void writeNote(redrawn.logicalId);
       return;
     }
     // On a Map, capture the region's geo-truth (lng/lat) alongside the pixel selector (Q4/ADR-0015).
@@ -1625,8 +1671,7 @@
     closeNote();
     const id = undoWire.createNote({ target: vs.canvasId, ...(rdg.newNoteReading() !== undefined ? { reading: rdg.newNoteReading()! } : {}) });
     onePressNote = { id, place: "" };
-    if (isAvCurrent) vs.selected = id; // no focus: the keys of the player stay in use
-    else void writeNote(id);
+    void writeNote(id, isAvCurrent);
   }
   // Change the OPEN note's scope (ADR-0018) — the explicit conversion affordance, surfaced in the note form
   // beside the note it acts on. "whole" drops the selector → bare IRI (clearing any geo); "region" arms a box
@@ -1637,6 +1682,7 @@
     if (scope === "whole") {
       if (!selHasSelector(model.sel)) return; // already whole-object — no-op
       undoWire.editNote(vs.editing as LogicalId, { target: srcOf(model.sel!.target) ?? vs.canvasId, ...(isMapCurrent ? { geo: null } : {}) });
+      void writeNote(vs.editing); // the button that was pressed is gone
     } else if (isAvCurrent) {
       if (avEditor) applyTime(avEditor.moment());
     } else {
@@ -1659,8 +1705,10 @@
       return;
     }
     const target = oneTarget(a.target), shown = undoWire.notes().find((r) => r.logicalId === a.id);
+    if (!shown) return; // a move that was still on a key when its note was deleted
     // The canvas also reports a shape that was only opened and closed. That is no edit, and no step for ⌘Z.
-    if (shown && srcOf(shown.target) === srcOf(target) && selectorValue(shown) === selectorValue({ target })) return;
+    if (srcOf(shown.target) === srcOf(target) && selectorValue(shown) === selectorValue({ target })) return;
+    typed.commit(); // the words came before the move, and are taken back after it
     undoWire.editNote(a.id as LogicalId, { target, ...(isMapCurrent ? { geo: geoOf(a) ?? null } : {}) });
   };
   const ondelete = (id: string) => {
@@ -1670,9 +1718,12 @@
       resync(); // no log write happened — force the re-read so the refused delete leaves the canvas as it is
       return;
     }
+    const next = rowBeside(id) || UNDO_BUTTON;
     undoWire.deleteNote(id as LogicalId); if (vs.selected === id) vs.selected = null; if (vs.editing === id) vs.editing = null;
+    focusOn(next);
   };
   const recordingTarget = (value: string) => ({ type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) });
+  let canvas = $state<{ fitAll: () => void } | null>(null);
   let avEditor = $state<{ moment: (at?: number) => { start: number; end: number }; length: () => number } | null>(null);
   // Hand-annotate AV: AvEditor marked a [start,end] region → create a supplementing time note, then
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
@@ -1685,7 +1736,7 @@
     const reading = rdg.newNoteReading();
     const id = undoWire.createNote({ target: recordingTarget(value), body: [{ type: "TextualBody", value: "", purpose: "supplementing" }], motivation: "supplementing", ...(reading !== undefined ? { reading } : {}) });
     if (end === undefined && !box) onePressNote = { id, place: value };
-    vs.selected = id;
+    void writeNote(id, true);
   }
   // Import a WebVTT/SRT transcript for the current AV object → supplementing time notes. APPEND-ONLY
   // (archie-av Q-1, advisor): each cue becomes a new note even if it overlaps existing ones — no
@@ -1729,6 +1780,7 @@
     zoomRatio: () => zoomRatio,
     srcOf,
     commentOf,
+    open: (id) => void writeNote(id),
   });
 
   const placeLabelOf = (r: AnnotationRecord): string | null => placeLabel(r, vs.current);
@@ -1852,7 +1904,7 @@
     if (matches(e, "⌘K") && vs.view === "editor") {
       e.preventDefault();
       if (model.sel) void requestCite(citeIntoComment);
-      else refuse("Open a note first — then ⌘K cites another note or exhibit into it.", () => !model.sel);
+      else refuse(`Open a note first — then ${shownKeys("⌘K")} cites another note or exhibit into it.`, () => !model.sel);
       return;
     }
     // Overview organizing (Phase 2): select-all + bulk delete, only at the overview scale and not while
@@ -1865,7 +1917,7 @@
     if (matches(e, "Esc")) {
       if (vs.creating) { e.preventDefault(); vs.creating = null; return; } // disarm a new-note gesture first
       if (placingPendingId) { e.preventDefault(); cancelPlacing(); return; } // disarm a pending-note placement
-      if (model.sel) { e.preventDefault(); vs.selected = null; vs.editing = null; return; }
+      if (model.sel) { e.preventDefault(); leaveNote(); return; }
       // Phase 2 rungs — clear a selection first, then leave select-mode, BEFORE backing out of the overview.
       if (vs.view === "overview" && selection.size > 0) { e.preventDefault(); clearSel(); return; }
       if (vs.view === "overview" && selectMode) { e.preventDefault(); selectMode = false; return; }
@@ -2406,7 +2458,7 @@
       {#if EditorParts.current}
       <EditorParts.current.NoteEditor sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
-        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
+        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
       {:else}
         {@render loading(EditorParts)}
       {/if}
@@ -2417,6 +2469,9 @@
         <option value="base">General notes</option>
         {#each currentReadings as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
       </select></label>
+    {/snippet}
+    {#snippet undoControls()}
+      {#if EditorParts.current}<EditorParts.current.UndoControls newest={newestAct === "notes" ? "note change" : newestAct?.message() ?? null} canRedo={notesRedoable} {undoAt} {redoAt} onundo={undoNewest} onredo={redoNotes} />{/if}
     {/snippet}
     {#snippet itemName()}
       <!-- Enter or leaving the field stores it. -->
@@ -2462,8 +2517,8 @@
         {#if EditorParts.current}
           {@const parts = EditorParts.current}
           <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={vs.creating} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
-            ontool={(tool) => (vs.creating = tool)} onwhole={createWholeObjectNote} oninto={(id) => rdg.setActive(id)}>
-            {#snippet history()}<parts.UndoControls newest={newestAct === "notes" ? "note change" : newestAct?.message() ?? null} canRedo={notesRedoable} onundo={undoNewest} onredo={redoNotes} />{/snippet}
+            ontool={(tool) => (vs.creating = tool)} onwhole={createWholeObjectNote} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
+            {#snippet history()}{@render undoControls()}{/snippet}
           </parts.MarkTools>
         {:else}
           <div class="tools-place"></div>
@@ -2499,7 +2554,7 @@
             {#if AvEditorLazy.current}
               <AvEditorLazy.current bind:this={avEditor} source={currentSource} mediaType={vs.current.mediaType}
                 slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
-                annotations={model.annotations} marks={model.dotItems} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
+                annotations={model.annotations} marks={model.dotItems} bind:selected={vs.selected} onopen={(id) => void writeNote(id)} history={undoControls} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
                 destination={currentReadings.length ? filingInto : undefined}
                 onimporterror={(msg) => refuse(msg)}
                 ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
@@ -2510,10 +2565,7 @@
         {:else if vs.current && assets.sourceReadyFor(vs.currentSlug, vs.current)}
           {#key vs.canvasId}
             {#if CanvasLazy.current}
-              <!-- noteViewFraction 0.5: selecting a note frames it at HALF the view, not edge-to-edge —
-                   an editing canvas needs the surrounding context and the shape's resize handles on
-                   screen, and a full-bleed fit shoved the marker under the viewport edges. -->
-              <CanvasLazy.current source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator editable={canWriteNow && !!model.sel} dots={model.dotItems} bind:selected={vs.selected} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} nativeFetch={nativeFetch} />
+              <CanvasLazy.current bind:this={canvas} source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator editable={canWriteNow && !!model.sel} dots={model.dotItems} bind:selected={() => vs.selected, chooseNote} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} nativeFetch={nativeFetch} />
             {:else}
               {@render loading(CanvasLazy)}
             {/if}
@@ -2534,7 +2586,7 @@
     <aside class="panel" style:--panel-w={inspectorWidth != null ? `${inspectorWidth}px` : null} aria-label="This item and its notes">
       {#if EditorParts.current}
         <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} drawing={drawArmed} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
-          name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onstep={stepObject} onreadings={() => (readingsOpen = true)}
+          name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => (readingsOpen = true)}
           onplace={startPlacing} onunplace={cancelPlacing} ondrop={removePending} onreview={() => (mergeReviewOpen = true)}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}
           oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} />

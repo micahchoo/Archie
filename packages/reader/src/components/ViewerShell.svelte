@@ -7,7 +7,7 @@
   // It fills the element that it is mounted in, and takes nothing from the page around that but `host`.
   import { flushSync, onMount, setContext } from "svelte";
   import { on } from "svelte/events";
-  import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
+  import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, shownKeys, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
   import { bootErrorMessage, OFFLINE_LIBRARY, type HomeLibrary } from "../published.js";
   import type { GivenLibrary } from "../given-library.js";
@@ -439,7 +439,7 @@
             {#if bar.hiddenPanel.steps}<CanvasStepper {...bar.hiddenPanel.steps} />{/if}
             <button type="button" class="text-link show-panel" onclick={bar.hiddenPanel.show}>Show {bar.hiddenPanel.label}</button>
           {/if}
-          {#if bar.search}<button type="button" class="text-link finder-trigger" title="Search the notes (⌘K)" onclick={bar.search}>Search</button>{/if}
+          {#if bar.search}<button type="button" class="text-link finder-trigger" title={`Search the notes (${shownKeys("⌘K")})`} onclick={bar.search}>Search</button>{/if}
           <button type="button" class="text-link cite-trigger" aria-label={`Share ${bar.citeKind}`} onclick={bar.cite}>Share</button>
           {#if canOpenAnother && !bar.up}<button type="button" class="text-link open-another" onclick={openAnother}>Open another library</button>{/if}
         </div>

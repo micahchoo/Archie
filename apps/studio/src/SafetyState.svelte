@@ -16,7 +16,7 @@
   import { matches } from "./shortcuts.js";
   import { isTauri } from "./tauri-fs.js";
   import { typing } from "./typing-draft.svelte.js";
-  import type { Binding } from "@render/core";
+  import { shownKeys, type Binding } from "@render/core";
   import type { FolderStop } from "./binding-store.svelte.js";
   import type { SaveHealth } from "./save-queue.svelte.js";
 
@@ -75,7 +75,7 @@
   // What the person must do differs by cause: a folder that the browser locked needs a click to give access; a
   // stale `file`, or a folder that someone else may have changed, needs a write; an `unbound` library needs a place.
   const act = $derived(safety !== "action-needed" || example ? null
-    : bindingStopped === "unreachable" ? "Allow access to save" : bindingKind === "unbound" ? "Save to disk" : "Save (⌘S)");
+    : bindingStopped === "unreachable" ? "Allow access to save" : bindingKind === "unbound" ? "Save to disk" : `Save (${shownKeys("⌘S")})`);
 
   /** The store has the work, and the bound copy does not, and will not without the person. */
   const behind = $derived(typing.words === "kept" || bindingDirty && (safety === "action-needed" || safety === "failed"));
@@ -128,19 +128,22 @@
 
 <svelte:window onkeydown={onSaveKey} />
 
-<!-- One element for all states, so that a screen reader hears each change. -->
-<span class="safety-state {tone}" class:affirm role="status" data-settled={saving ? settled : undefined}>{#if tone === "failed" || tone === "behind"}<span aria-hidden="true">⚠{" "}</span>{/if}{status}</span>
+<!-- One element for all states, so that a screen reader hears each change. Its box has one width, so that nothing in the
+     header moves when the state changes: the author is about to press there. -->
+<div class="save-state">
+<span class="safety-state {tone}" class:affirm role="status" title={status}>{#if tone === "failed" || tone === "behind"}<span aria-hidden="true">⚠{" "}</span>{/if}{status}</span>
 {#if act}<button type="button" class="btn btn-ghost" onclick={flush}>{act}</button>{/if}
+</div>
 
 <style>
+  .save-state { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); width: 21rem; min-width: 0; min-height: 1.9rem; }
   .safety-state {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; line-height: 1.4;
     color: var(--ink-canvas-secondary); transition: color 200ms ease;
   }
-  /* While a save runs, holds the width of the settled status, so that the header does not move at each save. */
-  .safety-state::after { content: attr(data-settled); display: block; height: 0; overflow: hidden; visibility: hidden; }
   .safety-state.affirm { color: var(--semantic-success); }
   .safety-state.behind { color: var(--semantic-warning); }
   .safety-state.failed { color: var(--semantic-error); font-weight: 600; }
-  .btn { padding: var(--space-1) var(--space-3); }
+  .btn { flex: none; white-space: nowrap; padding: var(--space-1) var(--space-3); }
 </style>
