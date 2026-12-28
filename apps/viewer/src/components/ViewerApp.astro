@@ -7,7 +7,7 @@
 // link to another library, or to an exhibit) or not yet in its final form (an exhibit's list of items).
 import Status from "@render/svelte/Status.svelte";
 import ViewerShell from "./ViewerShell.svelte";
-import { EXHIBIT_FAILED, OPENING_EXHIBIT, OPENING_LIBRARY } from "../status-copy.js";
+import { EXHIBIT_FAILED, LIBRARY_FAILED, OPENING_EXHIBIT, OPENING_LIBRARY } from "../status-copy.js";
 import { OWN_LIBRARY_HERE } from "../own-library.js";
 const { page } = Astro.props as { page: "gallery" | "exhibit" };
 // Canonical builds (build-gh-pages.sh sets PUBLIC_CANONICAL_ORIGIN) bake their expected origin
@@ -26,7 +26,7 @@ const expectedBase = process.env.PUBLIC_CANONICAL_ORIGIN; // frontmatter runs in
 </style>
 <div class="opening-app"><Status text={OPENING_LIBRARY} /></div>
 <div class="failed-app"><Status strip error text={page === "gallery" ? "The search and the other controls couldn’t be loaded." : EXHIBIT_FAILED} action={{ label: "Reload", run() {} }} /></div>
-<script is:inline define:vars={{ page, OPENING_EXHIBIT, OWN_LIBRARY_HERE }}>
+<script is:inline define:vars={{ page, OPENING_EXHIBIT, EXHIBIT_FAILED, LIBRARY_FAILED, OWN_LIBRARY_HERE }}>
   // Before the body below is read, so that the wrong library is never painted.
   var html = document.documentElement;
   var hash = location.hash.split("?");
@@ -50,10 +50,14 @@ const expectedBase = process.env.PUBLIC_CANONICAL_ORIGIN; // frontmatter runs in
     delete html.dataset.app;
     if (scrolled) requestAnimationFrame(function () { document.querySelector(".route").scrollTop = scrolled; });
   }, { once: true });
-  // Its code did not arrive: the static body is still true, and its links work. Not when the link named
-  // another library: the body is then the wrong one.
+  // Its code did not arrive: the static body is still true, and its links work. Not when another library
+  // was asked for: the body is then the wrong one.
   addEventListener("astro:hydration-error", function () {
-    if (source) document.querySelector(".static-body").remove();
+    var said = document.querySelector(".failed-app p");
+    if (source || (own && !exhibit)) {
+      document.querySelector(".static-body").remove();
+      said.textContent = LIBRARY_FAILED;
+    } else if (exhibit) said.textContent = EXHIBIT_FAILED;
     html.dataset.app = "failed";
   });
   document.querySelector(".failed-app button").onclick = function () { location.reload(); };

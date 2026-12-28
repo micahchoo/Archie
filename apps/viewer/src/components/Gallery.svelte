@@ -11,7 +11,6 @@
   import { isLiveSlug, publishedAssetUrl } from "../published.js";
   import { hasWall, filterByTitle, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, type GalleryPlace } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
-  import Status from "@render/svelte/Status.svelte";
   import { OPENING_LIBRARY } from "../status-copy.js";
   import Credit from "./Credit.svelte";
   import GridToolbar from "./GridToolbar.svelte";
@@ -119,12 +118,10 @@
     {#if saved.sentence}<p class="saved">{saved.sentence}</p>{/if}
   </header>
 
-  {#if opening}
-    <div class="opening"><Status text={OPENING_LIBRARY} /></div>
-  {:else if cards.length > 0}
+  {#if cards.length > 0}
     <!-- One name for one corpus: the box searches the whole library, so it says so and never swaps
          meaning underneath the reader. -->
-    <GridToolbar bind:this={toolbar} bind:query={place.query} bind:density {scroller}
+    <GridToolbar bind:this={toolbar} bind:query={place.query} bind:density {scroller} opening={opening ? OPENING_LIBRARY : undefined}
       search={wall ? { placeholder: "Search this library…", label: "Search this library by title" } : { placeholder: "Search exhibits…", label: "Search exhibits by title" }}>
       <!-- The lens governs BROWSING only, so it hides while a search is live (V6). -->
       {#if wall && !searching}
@@ -216,8 +213,6 @@
   .credit-row { margin: var(--space-3) 0 0; }
   .saved { margin: var(--space-3) 0 0; font-family: var(--font-body); font-size: var(--text-note); color: var(--ink-paper-secondary); }
   .summary-toggle { display: none; }
-  /* The place and the size of the toolbar that follows, so that the cards stay where they are. */
-  .opening { height: 49px; margin: 0 calc(-1 * var(--space-2)) var(--space-4); border-radius: 0 0 var(--radius-md) var(--radius-md); overflow: hidden; }
 
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--grid-min, 280px), 1fr)); gap: var(--space-6); }
   .card { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; text-decoration: none; background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-md); overflow: hidden; transition: transform 200ms ease; }
@@ -256,7 +251,6 @@
     .blurb { font-size: 1rem; line-height: 1.5; }
     .blurb:not(.expanded) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
     .summary-toggle { display: inline-block; margin-top: var(--space-1); padding: var(--space-2) 0; }
-    .opening { height: 85px; margin-inline: calc(-1 * var(--page-gutter)); border-radius: 0; }
     .grid { gap: var(--space-3); }
     .cover { aspect-ratio: 16 / 9; }
     .compact .c-title { font-size: 1.05rem; }

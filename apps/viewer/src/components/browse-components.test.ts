@@ -162,6 +162,13 @@ describe("web addresses in what a curator wrote", () => {
     expect(document.querySelector(".credit button")).toBeNull();
   });
 
+  it("an address keeps its own brackets, and not those around it", () => {
+    show(Credit, { rights: { requiredStatement: { label: "", value: "Wikipedia (https://en.wikipedia.org/wiki/Mercury_(planet)), and (https://example.org/a)." } } });
+    expect(all(".credit a").map((a) => a.getAttribute("href"))).toEqual([
+      "https://en.wikipedia.org/wiki/Mercury_(planet)", "https://example.org/a",
+    ]);
+  });
+
   it("a licence that is not a web address is text, never a link", () => {
     show(Credit, { rights: { rights: "javascript:alert(1)" } });
     expect(document.querySelector("a")).toBeNull();

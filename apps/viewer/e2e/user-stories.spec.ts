@@ -151,7 +151,8 @@ test.describe("focused user-story baseline", () => {
     await expect(page.getByRole("alert")).toBeVisible({ timeout: 30_000 });
   });
 
-  test("VIEW-040: delayed published data shows opening state before the gallery", async ({ page }) => {
+  for (const width of [390, 700, 1280]) test(`VIEW-040: delayed published data shows opening state before the gallery, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
     await goOffline(page);
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
@@ -163,7 +164,7 @@ test.describe("focused user-story baseline", () => {
       const line = page.getByText("Opening the library…").filter({ visible: true });
       await expect(line).toBeInViewport();
       await expect(line).toHaveCount(1);
-      await expect(page.locator("input.search")).toHaveCount(0); // nothing that does not work yet
+      await expect(page.locator("input.search")).toBeHidden(); // nothing that does not work yet
       await page.evaluate(() => document.fonts.ready);
       before = [await where("h1"), await where("a.card")];
     } finally {

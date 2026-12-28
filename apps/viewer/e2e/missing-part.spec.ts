@@ -45,6 +45,19 @@ test("a gallery whose app cannot load says so, and its links stay", async ({ pag
   await expect(page.getByText("Opening the library…").filter({ visible: true })).toHaveCount(0);
 });
 
+for (const [asked, hash, said, cards] of [
+  ["another library", "#/?src=https%3A%2F%2Fexample.org%2Flibrary%2F", "This library couldn’t be opened. Reload to try again.", 0],
+  ["an exhibit", "#/voynich", "This exhibit couldn’t be opened. Reload to try again.", 1],
+] as const) {
+  test(`a link to ${asked} whose app cannot load says what did not open`, async ({ page }) => {
+    await goOffline(page);
+    await withoutPart(page, "ViewerShell");
+    await page.goto(`./${hash}`);
+    await expect(page.getByRole("alert")).toContainText(said);
+    await expect(page.locator('a.card[href$="/voynich/"]')).toHaveCount(cards);
+  });
+}
+
 test("an image that did not load can be tried again in its place", async ({ page }) => {
   await goOffline(page);
   await page.route(/\/screenshots\/assets\//, (route) => route.abort());

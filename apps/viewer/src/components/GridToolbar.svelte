@@ -5,8 +5,9 @@
   import { onMount, tick, type Snippet } from "svelte";
   import { type Density, loadGridDensity, saveGridDensity } from "../grid-density.js";
   import { searchActive } from "../gallery-view.js";
+  import Status from "@render/svelte/Status.svelte";
 
-  let { query = $bindable(""), density = $bindable(), search, scroller, children }: {
+  let { query = $bindable(""), density = $bindable(), search, scroller, opening, children }: {
     query?: string;
     /** The saved choice of this device is read here, and each change is saved. */
     density: Density;
@@ -14,6 +15,8 @@
     search?: { placeholder: string; label: string } | undefined;
     /** The element that scrolls the grid. */
     scroller?: HTMLElement | undefined;
+    /** What the bar says while its controls do not work yet. They keep its size, so that the grid does not move later. */
+    opening?: string | undefined;
     children?: Snippet;
   } = $props();
 
@@ -35,7 +38,7 @@
 </script>
 
 <!-- Search is first, so that the controls that leave during a search do not move it. -->
-<div class="toolbar" class:stays={search} bind:this={bar}>
+<div class="toolbar" class:stays={search} class:opening bind:this={bar}>
   {#if search}
     <input class="search" type="search" bind:value={query} oninput={showFromStart} placeholder={search.placeholder} aria-label={search.label} />
   {/if}
@@ -46,6 +49,7 @@
       <button type="button" class:on={density === "compact"} aria-pressed={density === "compact"} onclick={() => setDensity("compact")}>Compact</button>
     </div>
   {/if}
+  {#if opening}<div class="wait"><Status text={opening} /></div>{/if}
 </div>
 
 <style>
@@ -60,6 +64,9 @@
     /* A focused card is scrolled clear of the bar, never under it. */
     .stays ~ :global(* :is(a, button)) { scroll-margin-top: 8rem; }
   }
+  .opening { position: relative; overflow: hidden; }
+  .opening > :global(*) { visibility: hidden; }
+  .opening > .wait { position: absolute; inset: 0; margin: 0; visibility: visible; }
   .search {
     flex: 1 1 12rem; max-width: 22rem;
     font-family: var(--font-body); font-size: 1rem; color: var(--ink-paper-primary);

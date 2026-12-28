@@ -57,7 +57,13 @@ const description = exhibitsJson.library.summary ?? "An Archie library of annota
             }
           } catch (e) { /* storage is off: there is no choice */ }
           var summary = gallery.querySelector(".blurb");
-          if (summary && summary.scrollHeight > summary.clientHeight + 1) gallery.querySelector(".opening").style.marginTop = "37px";
+          if (summary) {
+            var room = document.createElement("div");
+            room.style.height = "37px";
+            var fit = function () { if (summary.scrollHeight > summary.clientHeight + 1) summary.after(room); else room.remove(); };
+            fit();
+            document.fonts.ready.then(fit); // the page's own letters can take more lines
+          }
           gallery.addEventListener("error", function (e) { e.target.style.visibility = "hidden"; }, true);
         })();
       </script>
