@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { forkExample } from "./fork-example.js";
+import { chooseFolder } from "./from-computer.js";
 import { outputFolder } from "./output-folder.js";
 
 // The export surface (Archie-c367) — driven, because the thing under test is prop WIRING and hit
@@ -308,4 +309,54 @@ test("in a large library, Export and Save keep their button in view, and one exh
   // The one place that says a partial file replaces the library: in view with the button, not below the list.
   await expect(dialog.getByText(/opening it later replaces your library/)).toBeInViewport({ ratio: 1 });
   await expect(save).toBeInViewport({ ratio: 1 });
+});
+
+test("the Save dialog keeps the typed name and the unticked exhibits when an import adds an exhibit", async ({ page }, info) => {
+  await seedIdentity(page);
+  await removeFolderPicker(page);
+  await page.addInitScript(() => {
+    // @ts-expect-error non-optional in the lib types, deletable at runtime.
+    delete window.showSaveFilePicker;
+    // The import waits at the picture of the ninth exhibit until the test lets it go on.
+    const w = window as any, released = new Promise<void>((resolve) => { w.letImportGo = resolve; });
+    const createWritable = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (...args) {
+      if (this.name.includes("leaf-09")) { w.importWaits = true; await released; }
+      return createWritable.apply(this, args);
+    };
+  });
+  page.on("dialog", (d) => void d.accept()); // "Added 10 files to 10 exhibits."
+  const folder = info.outputPath("archive");
+  for (let i = 1; i <= 10; i++) { // more than 8, so that the list has Select none
+    const n = String(i).padStart(2, "0");
+    mkdirSync(join(folder, `Album ${n}`), { recursive: true });
+    cpSync(resolve(process.cwd(), "public/voynich/script.jpg"), join(folder, `Album ${n}`, `leaf-${n}.jpg`));
+  }
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFolder(page, folder);
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).importWaits), { timeout: 30_000 }).toBe(true);
+
+  await page.keyboard.press("Control+s");
+  const dialog = page.getByRole("dialog", { name: "Save your library" });
+  const name = dialog.getByRole("textbox", { name: /^File name/ });
+  await expect(dialog.getByText("All 9 exhibits", { exact: true })).toBeVisible();
+  await name.fill("for-the-museum");
+  await dialog.getByText("Choose exhibits", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Select none", exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Album 02", exact: true }).check();
+
+  await page.evaluate(() => (window as any).letImportGo());
+  // The new exhibit is in, as every exhibit is at the start. The others stay as the person left them.
+  await expect(dialog.getByRole("checkbox", { name: "Album 10", exact: true })).toBeChecked();
+  await expect(dialog.getByText("2 of 10 exhibits", { exact: true })).toBeVisible();
+  await expect(name).toHaveValue("for-the-museum");
+
+  const [file] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save", exact: true }).click()]);
+  expect(file.suggestedFilename()).toBe("for-the-museum.archie.zip");
+  const listing = execFileSync("unzip", ["-Z1", await file.path()], { encoding: "utf8" });
+  expect(listing).toContain("album-02");
+  expect(listing).toContain("album-10");
+  expect(listing).not.toContain("album-01");
 });
