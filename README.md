@@ -31,7 +31,7 @@ For a launcher menu, open `start.cmd` on Windows, `start.command` on macOS, or `
 
 ## Publish or embed
 
-**Publish** creates a website. **Export a copy** creates a file you can download and share.
+**Publish** creates a website. **Export…** creates a file you can download and share.
 Storage and publishing options differ between browser and desktop Studio. See the [capability matrix](docs/CAPABILITIES.md).
 
 The [publishing guide](docs/guide/06-publish.md) covers the workflow.

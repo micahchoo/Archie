@@ -1,4 +1,5 @@
 import { copyFileSync, writeFileSync } from "node:fs";
+import { openPlaces, toCopies } from "./exhibit-pages.js";
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { makeWav } from "./wav.js";
@@ -20,8 +21,7 @@ async function openPublishAtWebQuality(page: Page) {
   await page.evaluate(() => {
     Object.defineProperty(File.prototype, "size", { configurable: true, get: () => 150e6 });
   });
-  await page.locator(".publish-signal").click();
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = await openPlaces(page);
   await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(1); // the weighing is done
   await page.evaluate(() => { delete (File.prototype as any).size; });
   return dialog;
@@ -38,8 +38,8 @@ const writtenImages = (page: Page) => page.evaluate(async () => {
 });
 
 async function publishToFolder(dialog: Awaited<ReturnType<typeof openPublishAtWebQuality>>) {
-  await dialog.getByRole("button", { name: /Export a copy|file instead|export/i }).last().click();
-  await dialog.getByRole("button", { name: /A folder with the reader built in/ }).click();
+  await toCopies(dialog);
+  await dialog.getByRole("button", { name: /a folder with the reader built in/i }).click();
   await expect(dialog.getByRole("heading", { name: /Your site is in/ })).toBeVisible({ timeout: 30_000 });
 }
 
@@ -79,7 +79,7 @@ test("Save keeps the full-size images after Publish moved itself to Web quality"
 test("the size of a working copy is the size at the chosen quality", async ({ page }) => {
   await openLocalArticle(page);
   const dialog = await openPublishAtWebQuality(page);
-  await dialog.getByRole("button", { name: /Export a copy|file instead|export/i }).last().click();
+  await toCopies(dialog);
   // Each image says that it is 150 MB. At full quality the row counts that, and at Web quality it does not.
   await expect(dialog.locator('[data-export="zip"] .x-facts')).toHaveText(/^about (\d{1,2} MB|\d+ KB)$/);
 });

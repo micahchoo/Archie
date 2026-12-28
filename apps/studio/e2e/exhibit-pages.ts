@@ -53,6 +53,20 @@ export async function openExport(page: Page): Promise<void> {
   else await libraryMenu(page, "Export…");
 }
 
+/** Publish of a library that was never published: past the first question, to the places for a website. */
+export async function openPlaces(page: Page): Promise<Locator> {
+  await page.locator(".publish-signal").click();
+  const dialog = page.getByRole("dialog", { name: "Publish" });
+  await dialog.locator('[data-way="web"]').click();
+  await expect(dialog.getByRole("heading", { name: "Where should your website be?" })).toBeVisible();
+  return dialog;
+}
+/** From the places for a website back to the first question, and on to the copies for somebody else. */
+export async function toCopies(dialog: Locator): Promise<void> {
+  await dialog.getByRole("button", { name: "← Back" }).click();
+  await dialog.locator('[data-way="give"]').click();
+}
+
 /** From the library to the facts of one exhibit, and back. */
 export async function openAbout(page: Page, title: string): Promise<void> {
   await page.locator(".card").filter({ has: page.getByText(title, { exact: true }) }).click();

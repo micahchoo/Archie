@@ -11,12 +11,21 @@ are in the library.
 
 ## Publish a site
 
-1. Select **Publish library**.
-2. Choose where the library will live.
-3. If Archie asks for media quality, choose the quality for this destination.
-4. Complete the steps for that destination.
+1. Select **Publish library**. This sends nothing. The first time, Archie asks what
+   you want to do.
+2. Select **Put it on the web**. The other two answers, **Give it to somebody** and
+   **Keep a copy**, lead to the [copies](#export-a-copy).
+3. Choose where your website should be: on GitHub Pages, in a folder on this
+   computer, or in storage that you rent.
+4. Read the line about quality. It says what Archie chose for this library. Select
+   **Change** for the other choice.
+5. Complete the steps for that place.
 
-The next time, Archie starts from the destination of your last publish.
+Before the button that sends the site, **When you press Publish** says what goes,
+where to, who can see it, and what it replaces.
+
+The next time, Archie starts from the place of your last publish, so it takes two
+presses.
 **Change where this publishes…** keeps the old site until a publish to another
 place is done.
 
@@ -24,11 +33,12 @@ While Archie works, it shows the step and how far it is. You can close the box a
 go on working. **Publish library** brings you back to it. Keep the tab or the app
 open until the publish is done.
 
-A folder destination writes a site to a folder that you choose. Folder access
-depends on the browser or desktop app. A static web host can serve that folder.
+A folder gets the finished website as files. It is not online until you, or somebody
+who helps you, put the folder on a web host. Folder access depends on the browser or
+desktop app.
 
 Desktop Studio offers GitHub sign-in with a device code. **Continue with GitHub**
-starts the flow. Archie uses the OS keyring to retain the token for later visits.
+starts the flow. When you are signed in and have a site, **Publish changes** sends it at once. Archie uses the OS keyring to retain the token for later visits.
 If the keyring is unavailable, Archie reports that it cannot keep you signed in.
 **Sign out** clears the stored credential and the list of published file names that
 Archie keeps to make the next publish faster.
@@ -38,14 +48,28 @@ steps and the site address.
 
 Browser Studio publishes with a personal access token:
 
-1. Select **Create a repository on GitHub**, and create it there.
-2. Copy its address, and paste it into **Owner** or **Repository**. It fills both.
-3. Select **Create a token on GitHub**. The permissions are filled in. Under
-   **Repository access**, choose only this repository.
-4. Paste the token, then select **Publish**.
+1. Make a GitHub account, if you have none. GitHub is a company that keeps files for
+   people, and it makes free websites from them.
+2. Select **Create a repository on GitHub**, and create it there. A repository is a
+   folder with a name, on GitHub's computers.
+3. Copy its address, and paste it into **Address of the repository**.
+4. Select **Create a token on GitHub**. An access token is a long code that lets
+   Archie put the site in the repository, so you never give Archie your password.
+   The permissions are filled in. Under **Repository access**, choose only this
+   repository. Copy the code: GitHub shows it only once.
+5. Paste the token, read **When you press Publish**, then select **Publish**.
 
-Archie sends the token only to GitHub. It asks for a token at each publish, because
-it never stores one. The other fields are filled in the next time.
+You do the first three steps once. A token works for 30 days, if you do not choose
+another time on GitHub. Archie sends it only to GitHub, to look at the place and to
+publish. It never stores a token, so it asks for one at each publish. Keep the token
+where you keep your passwords to use it again.
+
+When the address and the token are there, Archie asks GitHub what is at the top of the
+branch, and names what is not in the new version and goes away. If GitHub gives no
+answer, you see the general warning, and you can still publish.
+
+A new site is not there at once. GitHub can need 10 minutes. The result screen says
+what to check after that.
 
 The site goes to the `gh-pages` branch, and replaces everything there but a
 domain of your own, if you set one on GitHub. To use another branch, open
@@ -57,12 +81,18 @@ the reason is at the **Publish** button.
 1. Select **Export…**. On the library page it is in the **Library** menu.
 2. Choose the copy that fits your task.
 
+To give to somebody:
+
+- **One `.html` file** is for reading. It opens with a double-click, subject to the size limit in the dialog.
 - **A working copy** produces a `.archie.zip` for exchange, or for later editing in Studio.
   If Archie does not know your name yet, it asks here. The name is optional. It goes on the notes that you write from then on.
   The copy holds every exhibit. To send only some of a large library, select **Choose exhibits**, then **Select none**, and tick the ones to send.
-- **One `.html` file** includes a reader for direct opening, subject to the size limit in the dialog.
-- **A folder with the reader built in** produces a site for static hosting.
-- **A deposit copy** includes checksums in a BagIt archive layout.
+- **A folder with the reader built in** is the finished website, for a person who has a web host.
+
+To keep:
+
+- **A backup of everything** is the same as **Save**. It holds your original photos and the places where they were taken.
+- **A deposit copy** is for an archive. It includes checksums in a BagIt archive layout.
 
 Export keeps the remembered publish destination. Local assets travel with the
 appropriate copy. Remote media still depends on its source. The Viewer can open

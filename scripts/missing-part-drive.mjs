@@ -111,7 +111,7 @@ try {
   await dialog.waitFor({ state: "detached" });
   readerGone = true;
   await page.getByRole("button", { name: "Export…", exact: true }).click();
-  await page.getByRole("button", { name: /A folder with the reader built in/ }).click();
+  await page.getByRole("button", { name: /a folder with the reader built in/i }).click();
   await page.getByText("Nothing was published or saved, because part of Archie didn't load.").waitFor();
   assert.deepEqual(await inFolder(), []);
   await page.keyboard.press("Escape");
@@ -121,7 +121,7 @@ try {
   assert.equal(await title.inputValue(), "Renamed just before the reload");
   await page.evaluate(() => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true }); });
   await page.getByRole("button", { name: "Export…", exact: true }).click();
-  await page.getByRole("button", { name: /A folder with the reader built in/ }).click();
+  await page.getByRole("button", { name: /a folder with the reader built in/i }).click();
   await page.getByRole("heading", { name: /Your site is in/ }).waitFor();
   assert.ok((await inFolder()).includes("_viewer"));
   console.log("  [PASS] without the reader's files nothing is written, and after Reload the site has them");

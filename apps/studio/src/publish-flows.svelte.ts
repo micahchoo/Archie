@@ -6,7 +6,7 @@
 // primitive + per-host adapters" now has one home. A `.svelte.ts` rune module (cf.
 // library-meta.svelte.ts): the $state container is never reassigned, getters stay live.
 import {
-  MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId, thumbFileName,
+  MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId, thumbFileName,
   preflightTree, rightsCoverageFinding, blocksPublish, writeBag, type PreflightFinding,
   type Filesystem, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult,
   type SelectorScale, type UnscaledSelector, type PublishOptions,
@@ -1076,6 +1076,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       rememberTokenRepo(library, target);
       return result;
     },
+    /** What a publish of this library takes away from a place on GitHub. It only reads. */
+    whatGoes: (target: GitHubTarget) => whatPublishRemoves(target, deps.buildFullLibrary().exhibits.map((e) => e.slug)),
     /** The projected static-site tree for the desktop one-motion deploy (Task 13). The SAME projection
      *  (media tiling / baked thumbnails) every other sink uses — deploy-flows flattens it into one git
      *  pack, so it never has to duplicate the browser-only tiling closures. Flushes the current exhibit

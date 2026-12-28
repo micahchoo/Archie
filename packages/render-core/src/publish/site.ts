@@ -484,6 +484,11 @@ const EXHIBIT_ENTRIES = new Set([
   "annotations", "assets", "assets-original", "assets-thumb", "canvas", "index.html", "readings.json",
   OLD_SECTION_PROSE_FILE, "structure",
 ]);
+/** Everything publishLibrary writes at the top of a site, besides a folder for each exhibit. */
+export const SITE_ENTRIES: ReadonlySet<string> = new Set([
+  ".nojekyll", "archie.json", "CITATION.cff", "collection.json", "exhibits.json", FIXITY_MANIFEST_NAME, "images.json",
+  "index.html", NOT_FOUND_PAGE, "sitemap.txt", "sitemap.xml", TREE_VIEWER_DIR, TREE_VIEWER_PAGE,
+]);
 /** Delete a published exhibit, and only that. The tree can sit in a folder the user picked, where a
  *  directory of their own may share the slug, and this delete cannot be undone. So a directory with no
  *  manifest is not ours, and anything else inside one that is stays. The manifest goes last, so a prune
