@@ -50,14 +50,13 @@ export function copyOfExample(example: ExhibitMeta, shown: readonly AnnotationRe
 
 /**
  * Store a copy, its notes before its exhibit. So the copy has its notes wherever the author is when it is stored, and
- * no copy without them stays behind: when one of the two cannot be stored, neither stays, and this throws
+ * no copy without them stays behind. Its address must be free (exhibit-addresses.ts): this clears nothing first. When one of the two cannot be stored, neither stays, and this throws
  * NotStoredError. False: this browser has no storage, so the notes are nowhere yet.
  */
 export async function storeCopy({ exhibit, notes }: { exhibit: ExhibitMeta; notes: readonly NewNote[] }, author: () => ClientId, addExhibit: (exhibit: ExhibitMeta) => Promise<void>): Promise<boolean> {
   const { slug, title } = exhibit;
   let inStore = false;
   const stored = await enqueueSave(`ann:${slug}`, "Notes", async () => {
-    await clearExhibitAnnotations(slug); // a page that closed between the two steps can have left some
     const dir = await openExhibitAnnotationsDir(slug);
     if (!dir) return;
     const session = new AnnotationSession(author);

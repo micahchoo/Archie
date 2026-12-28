@@ -10,7 +10,7 @@
   import DamagedCopyDialog from "./DamagedCopyDialog.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { formatBytes, refreshQuota } from "./storage-quota.svelte.js";
-  import { UnreadableLibraryError, removeUnusedMedia, type LibrarySpace, type Removal, type UnusedMedia } from "./unused-media.js";
+  import { UnreadableLibraryError, removeUnusedMedia, whyKept, type LibrarySpace, type Removal, type UnusedMedia } from "./unused-media.js";
 
   let { offer, space, onclose }: { offer: UnusedMedia; space: LibrarySpace; onclose: () => void } = $props();
 
@@ -75,6 +75,7 @@
     <div id="free-space-what">
       <p class="lede">Nothing in your library uses {n === 1 ? "this file" : `these ${n} files`}. {n === 1 ? "It is" : "They are"} left from items you deleted and from imports that did not finish.</p>
       <p class="undo-ends"><strong>After this, Undo can't bring back what you deleted in this visit, or take back other changes. Only note changes that you made with an item open can still be undone.</strong></p>
+      {#if whyKept(offer)}<p class="lede">{whyKept(offer)}</p>{/if}
       <p class="lede">The files on your computer and in a linked folder are not touched.</p>
     </div>
     <p class="problem" role="alert">{#if problem}Nothing was removed. {problem}{/if}</p>

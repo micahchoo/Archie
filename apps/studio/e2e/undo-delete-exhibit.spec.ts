@@ -124,8 +124,12 @@ test("a double click on Delete deletes nothing, and the whole library comes back
   await expect.poll(async () => (await storedExhibits(page)).map((e) => e.title)).toEqual(expect.arrayContaining(["Alpha", "Beta", "Gamma"]));
 });
 
+/** The address of the open exhibit. */
+const address = (page: Page) => new URL(page.url()).hash.split("/")[1];
+
 test("Undo stays while other exhibits are opened, and ends for an address that is used again", async ({ page }) => {
   await openLocalArticle(page);
+  const deleted = address(page);
   await page.getByRole("button", { name: /Whole image/ }).click();
   await page.locator(".note-editor-region textarea").first().fill("The old note");
   await page.locator(".note-editor-region textarea").first().blur();
@@ -139,14 +143,17 @@ test("Undo stays while other exhibits are opened, and ends for an address that i
   await expect(page.getByText("Deleted 2 exhibits.")).toBeVisible();
   await expect(page.getByRole("toolbar", { name: "Exhibit selection" })).toHaveCount(0); // nothing left to select
 
-  await createLocalArticle(page); // the same folder, so the same address
+  await createLocalArticle(page); // the same folder, but its pictures are still stored for Undo: it gets another address
+  expect(address(page)).not.toBe(deleted);
   await expect(page.getByRole("button", { name: /Whole image/ })).toBeVisible();
   await expect(page.getByText("The old note")).toHaveCount(0);
   await page.getByRole("link", { name: /^Items/ }).click();
   await toLibrary(page);
-  await expect(page.getByText("Deleted “Beta”.")).toBeVisible();
+  await expect(page.getByText("Deleted 2 exhibits.")).toBeVisible();
+  await createEmpty(page, "Beta"); // nothing is stored for the deleted one, so this takes its address
+  await expect(page.getByText("Deleted “voynich” and its 5 media items.")).toBeVisible();
   await undo(page).click();
-  await expect(own(page)).toHaveText(["voynich", "Beta"]);
+  await expect(own(page)).toHaveText(["Beta", "voynich", "voynich"]);
 });
 
 test("a reload after a delete leaves no part of the exhibit behind for the next one with its name", async ({ page }) => {
@@ -192,7 +199,7 @@ test("notes that wait for a place go with their exhibit, and come back only with
   await expect(waiting).toContainText("Waits for its box");
 
   await remove();
-  await createLocalArticle(page); // the same folder, so the same address
+  await createLocalArticle(page); // the same folder
   await page.reload();
   await expect(page.getByRole("button", { name: /Whole image/ })).toBeVisible();
   await expect(page.getByText(/^Take Box or Outline/)).toBeVisible();

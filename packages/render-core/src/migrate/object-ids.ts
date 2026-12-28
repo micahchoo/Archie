@@ -186,16 +186,18 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   // build the exhibit-id map (and must not clobber), so we treat the store as nothing-to-migrate. (A
   // corrupt library.json would already read as an empty library everywhere else — the studio keeps a
   // `.corrupt` aside; we do not touch it here.)
-  let libraryRaw: LibraryShape;
+  let libraryRaw: LibraryShape | null;
   try {
-    libraryRaw = JSON.parse(decode(await (await projectDir.getFile(LIBRARY_FILE)).readable())) as LibraryShape;
+    libraryRaw = JSON.parse(decode(await (await projectDir.getFile(LIBRARY_FILE)).readable())) as LibraryShape | null;
   } catch {
     return passThrough(fromScheme);
   }
 
+  const exhibits = libraryRaw?.exhibits;
+  if (!Array.isArray(exhibits)) return passThrough(fromScheme); // damaged too, although it parses
+
   if (fromScheme === CURRENT_ID_SCHEME) return passThrough(fromScheme);
 
-  const exhibits = Array.isArray(libraryRaw.exhibits) ? libraryRaw.exhibits : [];
   const exhibitIdBySlug = new Map<string, string>();
   for (const ex of exhibits) {
     if (ex && typeof ex.slug === "string" && typeof ex.id === "string") exhibitIdBySlug.set(ex.slug, ex.id);

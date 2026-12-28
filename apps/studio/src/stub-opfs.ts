@@ -24,7 +24,7 @@ export function stubOpfs(): { text(path: string): string | undefined; put(path: 
         createWritable: async () => {
           if (full) throw new DOMException("no space left", "QuotaExceededError");
           let next = "";
-          return { write: async (data: string | Blob) => { next += typeof data === "string" ? data : await data.text(); }, close: async () => { dir.set(name, next); } };
+          return { write: async (data: string | Blob | ArrayBuffer) => { next += typeof data === "string" ? data : await new Blob([data]).text(); }, close: async () => { dir.set(name, next); } };
         },
       };
     },

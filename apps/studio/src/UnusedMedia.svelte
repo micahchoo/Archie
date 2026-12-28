@@ -8,7 +8,7 @@
   // is something to remove, or when nobody can tell.
   import { untrack } from "svelte";
   import { formatBytes } from "./storage-quota.svelte.js";
-  import { UnreadableLibraryError, findUnusedMedia, whyNoOffer, type LibrarySpace, type UnusedMedia } from "./unused-media.js";
+  import { UnreadableLibraryError, findUnusedMedia, whyKept, whyNoOffer, type LibrarySpace, type UnusedMedia } from "./unused-media.js";
 
   let { space, changed, row = false, onask }: {
     space: LibrarySpace;
@@ -53,6 +53,7 @@
   const DAMAGED = "Archie once could not read a part of your library, and it kept a damaged copy of that part. The copy can name pictures that you need, so Archie can't tell which media are unused. You can download the copy, then remove it.";
   const EMPTY = "A part of your library was empty when Archie read it, so something can have been lost. Pictures of the lost part can still be stored here, so Archie can't tell which media are unused.";
   const empty = $derived(damaged?.bytes.byteLength === 0);
+  const kept = $derived(found && whyKept(found));
   const why = $derived(damaged ? (empty ? EMPTY : DAMAGED) : problem);
 </script>
 
@@ -64,7 +65,7 @@
   <div class="row">
     <div class="label">
       <span class="title">Unused media</span>
-      <span class="desc" id="{uid}-what">{why ?? "Left from items you deleted and from imports that did not finish."}</span>
+      <span class="desc" id="{uid}-what">{why ?? "Left from items you deleted and from imports that did not finish."}{#if kept}{" "}{kept}{/if}</span>
     </div>
     <span class="value" role="status">
       {#if bytes > 0 || damaged}{@render button()}{:else if looks}Looking…{:else}{problem === null ? "None" : "Not known"}{/if}
@@ -72,8 +73,8 @@
   </div>
 {:else if bytes > 0}
   {@render button()}
-{:else if why !== null}
-  <span class="why">{why}</span>
+{:else if why ?? kept}
+  <span class="why">{why ?? kept}</span>
   {#if damaged}{@render button()}{/if}
 {/if}
 
