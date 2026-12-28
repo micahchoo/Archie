@@ -2,8 +2,8 @@
 //
 // WHY: bake.ts builds its canvas with document.createElement, so every imported image pins the UI
 // thread. Measured 2026-07-24: 277 ms master + 60 ms thumbnail = ~336 ms per image, and a 70-object
-// folder import runs that ~70 times => ~23.5 s of a frozen app. Ingest already fans out over files
-// (ingest-flows.ts), but that fan-out buys nothing while the pixel work is all on one thread.
+// folder import runs that ~70 times => ~23.5 s of a frozen app. An import sends two photos at a time
+// (`addInTurn` in ingest-flows.ts), and a publish sends all of them; `inTurn` below keeps the line.
 //
 // CONTRACT: these are drop-in async equivalents of bake.ts's functions and MUST stay behaviourally
 // identical — same dimension seam (fitWithin/exceedsCap, imported by the worker from the same core
