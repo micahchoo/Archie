@@ -12,3 +12,9 @@ export function isHttpUrl(value: unknown): boolean {
     return false;
   }
 }
+
+/**
+ * A web address in text that somebody wrote. The mark that ends a sentence, or closes a bracket that was open before it,
+ * is not part of it. A pair of brackets is: …/wiki/Mercury_(planet)
+ */
+export const WEB_ADDRESS = /https?:\/\/(?:\([^\s<>"()]*\)|[^\s<>"()])*(?:\([^\s<>"()]*\)|[^\s<>"().,;:!?\]])/;

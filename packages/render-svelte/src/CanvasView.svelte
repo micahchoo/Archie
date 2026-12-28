@@ -11,6 +11,7 @@
   import { dotsVisibleForBand, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
   import Status from "./Status.svelte";
   import NoteMark from "./NoteMark.svelte";
+  import { mapCredit } from "./map-credit.js";
   import { createCanvasController, createDotLayer, pinPlaces, type CanvasController, type DotLayer } from "./controller.js";
 
   let {
@@ -140,6 +141,7 @@
   const seen = $derived(status === "ready" && (smallHere || picture === "here"));
   $effect(() => onpicture?.(seen));
   const what = $derived(tileSource ? "map" : "image");
+  const credit = $derived(mapCredit(tileSource));
   const failure = $derived(`This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`);
 
   onMount(open);
@@ -250,6 +252,11 @@
       {/if}
     {/each}
   {/if}
+  {#if credit.length > 0 && status !== "error"}
+    <!-- Every map of every page is drawn here, and its licence asks for this on it, always and without a click. At the
+         left: the small map has the right corner. -->
+    <p class="map-credit" dir="auto">{#each credit as { text, href }, i (i)}{#if href}<a class="text-link" {href} target="_blank" rel="noopener noreferrer">{text}</a>{:else}{text}{/if}{/each}</p>
+  {/if}
   {#if status === "error"}
     <div class="overlay"><Status error text={failure} action={{ label: "Try again", run: open }} /></div>
   {:else if picture === "waiting"}
@@ -286,6 +293,12 @@
   .marker-dot:hover { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
   .marker-dot:focus-visible { outline: 2px solid var(--accent, #d98a2b); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .marker-dot { transition: none; } }
+  /* Its own plate, and not a veil: the map under it can be of any colour. Above the picture, below the marks. */
+  .map-credit {
+    position: absolute; left: 0; bottom: 0; z-index: 25; box-sizing: border-box; max-width: 80%; margin: 0; padding: 2px var(--space-2);
+    font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.4; overflow-wrap: anywhere;
+    color: var(--ink-canvas-primary); background: var(--surface-canvas-raised);
+  }
   .overlay { position: absolute; inset: 0; }
   .through { pointer-events: none; }
   /* Not for a picture that is here in a moment: that would be a flash. */

@@ -87,12 +87,13 @@
 </script>
 
 <!-- With a tool in the hand a drag is meant to draw. While that cannot be, it must not move the picture instead. -->
-<div class="hand" class:wait={drawing && waiting}>
+<div class="hand" class:drawing class:wait={drawing && waiting}>
   <CanvasView bind:this={shell} {...view} onsettled={() => { settled = true; onsettled?.(); }} annotations={measured ? annotations : []} {mount} keepView={() => drawn} bind:selected />
 </div>
 
 <style>
   .hand { display: contents; }
+  .drawing > :global(.archie-canvas-wrap .map-credit) { pointer-events: none; }
   .wait > :global(.archie-canvas-wrap) { cursor: wait; }
   .wait > :global(.archie-canvas-wrap *) { pointer-events: none !important; }
   /* Nothing lies over the picture that an author works on. While the small copy is there, "Loading the image…" is only

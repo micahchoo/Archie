@@ -2647,11 +2647,6 @@
               {@render loading(CanvasLazy)}
             {/if}
           {/key}
-          {#if isMapCurrent && currentTileSource?.kind === "xyz" && currentTileSource.attribution}
-            <!-- Basemap attribution (REQUIRED by the tile provider's terms — DESIGN.md D6). Narrowed to the
-                 xyz (basemap) variant: only XyzTileSource carries attribution, DZI is an image pyramid (Issue 12). -->
-            <div class="map-attribution">{currentTileSource.attribution}</div>
-          {/if}
         {:else if vs.current}
           <div class="no-canvas">Loading…</div>
         {:else}
@@ -2864,13 +2859,6 @@
   .body { display: flex; flex: 1; min-height: 0; }
   main { flex: 1; min-width: 0; background: var(--surface-canvas); display: flex; flex-direction: column; }
   .canvas-plate { flex: 1; min-height: 0; position: relative; }
-  /* Geo-annotation: basemap attribution credit (REQUIRED by the tile provider — DESIGN.md D6). Bottom-left
-     so it clears the bottom-right OSD locator mini-map. Warm charcoal scrim keeps it legible over map tiles. */
-  .map-attribution {
-    position: absolute; left: var(--space-2); bottom: var(--space-2); z-index: 25; pointer-events: none;
-    font-family: var(--font-ui, system-ui), sans-serif; font-size: 0.7rem; color: var(--paper);
-    background: rgba(59, 49, 56, 0.55); padding: 3px var(--space-2); border-radius: var(--radius-sm);
-  }
   /* The armed canvas wears its mode — soft inset accent ring + crosshair, gone on disarm (scoped to the
      plate so the ring frames the image, never the tool strip above it). */
   main.drawing .canvas-plate { cursor: crosshair; }
