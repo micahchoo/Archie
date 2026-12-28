@@ -188,6 +188,25 @@ const readBranch = (api: string, headers: Record<string, string>, branch: string
 
 const tipOf = async (res: Response): Promise<string> => (await res.json() as { object: { sha: string } }).object.sha;
 
+/**
+ * Give an empty repository its first commit. GitHub answers 409 to every git request until it has one, and names
+ * this endpoint as the way to start (docs.github.com, "Using the REST API to interact with your Git database").
+ * GitHub also answers 409 while a repository is not available, so this writes only after the list of branches came
+ * back empty. The request has no `sha`, so GitHub refuses to replace a file. The file goes to the default branch.
+ */
+async function startEmptyRepo(api: string, headers: Record<string, string>): Promise<void> {
+  const notReady = () => new GitHubPublishError("Couldn't publish: the repository isn't ready. If it is new and empty, open it on GitHub, add a README file, then publish again.", 409);
+  const branches = await fetch(`${api}/branches?per_page=1`, { headers, cache: "no-store" });
+  const list: unknown = branches.ok ? await branches.json().catch(() => null) : null;
+  if (!Array.isArray(list) || list.length > 0) throw notReady();
+  const res = await fetch(`${api}/contents/README.md`, {
+    method: "PUT", headers,
+    body: JSON.stringify({ message: "Start the repository", content: btoa("Published with Archie. The website has a branch of its own.\n") }),
+  });
+  if (res.status === 409 || res.status === 422) throw notReady();
+  if (!res.ok) throw await ghError(res, "first file");
+}
+
 /** Point the branch at `commitSha`, only if it still holds `baseSha` (undefined: the branch is new).
  *  GitHub answers 409 or 422 for a moved branch and for other refusals alike, so read the branch again
  *  to tell them apart. */
@@ -222,8 +241,7 @@ async function moveBranch(api: string, headers: Record<string, string>, branch: 
  * a path absent from `files` is absent from the tree. See `push-delta.ts` for why the failure
  * directions are all "re-upload" and never "skip".
  *
- * @deprecated Legacy browser-PAT path; do not extend. It requires an initialized repository
- * (GitHub cannot create a reference in an empty repository). Desktop uses git push instead.
+ * @deprecated Legacy browser-PAT path; do not extend. Desktop uses git push instead.
  *
  * BROWSER/NETWORK — verified in the browser, not headless. The pure tree-building and the pure delta
  * are unit-tested; the sequence + error mapping are covered with a mocked fetch.
@@ -240,7 +258,11 @@ export async function publishToGitHub(
 
   // 1. base ref -> base commit. A missing branch (404) is fine (fresh branch); other failures are real.
   //    This runs BEFORE the upload now: the base commit's tree is what makes the push incremental.
-  const refRes = await readBranch(api, headers, branch);
+  let refRes = await readBranch(api, headers, branch);
+  if (refRes.status === 409) {
+    await startEmptyRepo(api, headers);
+    refRes = await readBranch(api, headers, branch);
+  }
   if (!refRes.ok && refRes.status !== 404) throw await ghError(refRes, "branch lookup");
   const baseCommitSha = refRes.ok ? await tipOf(refRes) : undefined;
 
