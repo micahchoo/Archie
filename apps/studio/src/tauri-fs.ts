@@ -9,7 +9,7 @@
 // is false there, so the import() never runs). That keeps the desktop deps off the browser's hot
 // path while still letting the packaged app load them from the bundle.
 
-import { TauriFilesystem, ZipStreamFilesystem, writeAllToHandle, type TauriFsBridge, type TauriDirEntry, type TauriWriteHandle } from "@render/core";
+import { TauriFilesystem, writeAllToHandle, type TauriFsBridge, type TauriDirEntry, type TauriWriteHandle } from "@render/core";
 import { readNativeFolderFiles, type NativeFolderResult } from "./folder-native.js";
 import type { StreamingZipTarget } from "./binding.js"; // type-only — erased, no runtime cycle
 
@@ -203,6 +203,7 @@ export async function openTauriStreamingZipSave(suggestedName: string): Promise<
     filters: [{ name: "Archie library", extensions: ["zip"] }],
   });
   if (!path) return null;
+  const { ZipStreamFilesystem } = await import("./library-tree.js");
   const fsp = await import("@tauri-apps/plugin-fs");
   const fh = await openRawHandle(fsp, path);
   const fs = new ZipStreamFilesystem({
