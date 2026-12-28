@@ -174,9 +174,12 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   // mark it had, and reports an empty selection a moment later. That report is about the old mark; passed on,
   // it would close the note that the host has just opened.
   let selectedHasNoMark = false;
+  // The annotator also selects the shape that the author has just drawn, under an id of its own, and reports it
+  // late. The host has opened the note it made from that shape by then; passed on, the report would close it.
+  let drawnId: string | undefined;
   annotator.on("selectionChanged", (selected: W3CImageAnnotation[]) => {
     const id = (selected[0] as { id?: string } | undefined)?.id ?? null;
-    if (id === null && selectedHasNoMark) return;
+    if (id === null ? selectedHasNoMark : id === drawnId) return;
     selectedHasNoMark = false;
     selectedHaloId = id;
     paintHalo(id); // Archie-52a0 — the ring follows the USER's selection, not just setSelected's
@@ -190,6 +193,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       if (id !== undefined) annotator.removeAnnotation(id);
       return;
     }
+    drawnId = id;
     for (const l of createL) l(a);
   });
   annotator.on("updateAnnotation", (a: W3CImageAnnotation, previous: W3CImageAnnotation) => {

@@ -99,7 +99,7 @@ test('STU-UX-010 and STU-ANN-010 a citation picked with the keyboard goes into t
   await page.getByRole('button', { name: /Whole image/ }).click();
   const editor = page.locator('.note-editor-region');
   await editor.getByRole('textbox').first().fill('Citation UX');
-  await editor.getByRole('button', { name: /Comment Citation UX/ }).click();
+  await editor.getByRole('button', { name: /Cite/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('tab', { name: 'Browse' }).click();
@@ -122,7 +122,7 @@ test('the cite palette leaves out the examples, and an export says which link ha
   const editor = page.locator('.note-editor-region');
   const text = 'See [the lost exhibit](archie:lost/).';
   await editor.getByRole('textbox').first().fill(text);
-  await editor.getByRole('button', { name: /Comment See/ }).click();
+  await editor.getByRole('button', { name: /Cite/ }).click();
   const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
   await palette.getByPlaceholder(/Search for a note or exhibit/).fill('The Whole Manuscript'); // an example, which is never published
   await expect(palette).toContainText(/No notes, objects, or exhibits match/);

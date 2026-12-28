@@ -8,9 +8,12 @@ To create a note about a region:
 1. Open an image from the exhibit overview.
 2. Select **Box** for a rectangle or **Outline** for an irregular region.
 3. Draw the region.
-4. Enter the note in the form that opens.
+4. Type the note. The cursor is already in **Comment**. To take back a bad region
+   before you type, press <kbd>Cmd</kbd> or <kbd>Ctrl</kbd> + <kbd>Z</kbd>.
+5. Select **Done**.
 
-**Whole image** creates a note without a region. The note list contains the
+**Whole image** creates a note without a region. If you write nothing in it, it
+goes away when you close it. A drawn region stays, also without text. The note list contains the
 notes on the current object. A note selection returns the canvas to its region.
 
 The **Readings** panel names different interpretations, such as a cipher reading

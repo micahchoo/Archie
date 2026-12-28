@@ -45,7 +45,7 @@
     annotations?: W3CAnnotation[];
     selected?: string | null;
     /** Create a time note (audio/video), optionally with a spatial frame region (video → spatiotemporal). */
-    oncreate: (start: number, end: number, box?: Box) => void;
+    oncreate: (start: number, end?: number, box?: Box) => void;
     /** Create a whole-object Note on this recording — no time range (bare canvas IRI, ADR-0018). */
     oncreatewhole?: () => void;
     onimport?: (text: string) => void;
@@ -142,7 +142,7 @@
       const t = rangeOf(a);
       if (!t || a.id == null) continue;
       const end = t.end ?? t.start;
-      out.push({ id: a.id, start: t.start, end, lead: noteLead(a) || "(untitled)", sel: a.id === selected, active: currentTime >= t.start && currentTime <= end });
+      out.push({ id: a.id, start: t.start, end, lead: noteLead(a) || "No text yet", sel: a.id === selected, active: currentTime >= t.start && currentTime <= end });
     }
     return out.sort((x, y) => x.start - y.start);
   });
@@ -351,11 +351,11 @@
     input.value = "";
   }
   function setIn() { markedIn = playhead(); }
-  // Create a note: time window (marked in → here, or 5s at the playhead) + the draft frame box (video → spatiotemporal).
+  // Create a note: time window (marked in → here, or this moment) + the draft frame box (video → spatiotemporal).
   function addNote() {
     const now = playhead();
     const start = markedIn ?? now;
-    const end = markedIn !== null ? Math.max(now, markedIn + 0.1) : now + 5;
+    const end = markedIn !== null ? Math.max(now, markedIn + 0.1) : undefined;
     markedIn = null;
     const box = isVideo && draftBox ? draftBox : undefined;
     draftBox = null;

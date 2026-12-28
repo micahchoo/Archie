@@ -24,7 +24,7 @@ async function savedEditor(page: Page) {
 async function editComment(page: Page, text: string) {
   await comment(page).fill(text);
   await comment(page).blur();
-  await expect(notes(page)).toContainText(text);
+  await expect(comment(page)).toHaveValue(text);
 }
 
 async function reopenSaved(page: Page) {
@@ -46,16 +46,20 @@ test("two completed note creations undo and redo separately", async ({ page }) =
   await create.click();
   await expect(notes(page).locator(".note-opt")).toHaveCount(count + 1);
   const first = await notes(page).locator(".note-opt[aria-expanded=true]").getAttribute("data-note-id");
+  await comment(page).fill("Not empty, so it stays"); // a third action, between the two
   await create.click();
   await expect(notes(page).locator(".note-opt")).toHaveCount(count + 2);
   await undo(page).click();
   await expect(notes(page).locator(".note-opt")).toHaveCount(count + 1);
   await expect(notes(page).locator(`[data-note-id="${first}"]`)).toBeVisible();
   await undo(page).click();
+  await expect(notes(page).locator(`[data-note-id="${first}"]`)).toContainText("No text yet");
+  await undo(page).click();
   await expect(notes(page).locator(".note-opt")).toHaveCount(count);
   await redo(page).click();
   await expect(notes(page).locator(`[data-note-id="${first}"]`)).toBeVisible();
   await expect(notes(page).locator(".note-opt")).toHaveCount(count + 1);
+  await redo(page).click();
   await redo(page).click();
   await expect(notes(page).locator(".note-opt")).toHaveCount(count + 2);
   expect(errors).toEqual([]);

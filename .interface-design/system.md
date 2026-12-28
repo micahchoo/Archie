@@ -162,7 +162,7 @@ App.svelte (663 lines) decomposes into:
 Within the Exhibit Workspace, the three actions coexist as modes on the same surface — no page transitions:
 
 - **View media:** Default state. Select tool active. Click a note → fitBounds to its region. Object rail to switch objects.
-- **Annotate media:** Draw tool active (Rect or Polygon). Draw on canvas → creates note → switches to Select mode, selects the new note, opens WADM form in sidebar.
+- **Annotate media:** Draw tool active (Rect or Polygon). Draw on canvas → creates note → switches to Select mode, selects the new note, opens WADM form in sidebar with the cursor in Comment. The view does not move: the region is in view already. Done stays at the bottom edge of the panel.
 - **View annotations:** Sidebar shows the note list. Click a note → fitBounds to its region on canvas, highlight its shape, show popup. WADM form opens for the selected note for editing body/tags/layers.
 
 Narrative (Phase 3) adds a prose pane (drawer, 3-state: mini/half/full) that drives the canvas via scroll-spy + click-to-activate section links, reusing the same OSD mount + fitBounds contract.

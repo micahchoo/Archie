@@ -18,10 +18,9 @@
   AnnotationRecord,
   Reading,
   Emphasis,
-  ClientId,
  } from "@render/core";
  import { readingBadge } from "./reading-index.js";
- import { attributionChip } from "./collab-attribution.js";
+ import { matches } from "./shortcuts.js";
 
  interface Props {
   /** The selected record being edited (the WADM form is keyed to it). */
@@ -30,10 +29,6 @@
   editing: string;
   /** The exhibit's readings (the Reading <select> options). */
   currentReadings: Reading[];
-  /** Attribution chip (Archie-90f1) — "Meera · 2d ago" next to the form title. Gated by the caller on
-   *  ≥2 distinct editors (hasMultipleEditors); `you` resolves "your own edits read 'You'". */
-  showAttribution?: boolean;
-  you?: ClientId;
   /** The comment textarea element — bound out so App's cite-splice + commit-on-close reach it. */
   commentEl?: HTMLTextAreaElement | null;
   // Reader helpers (pure projections off the record) — injected so logic stays in App / core.
@@ -56,14 +51,14 @@
   citeIntoComment: (md: string) => void;
   closeNote: () => void;
   ondelete: (id: string) => void;
+  /** Undo the last note change. */
+  undo: () => void;
  }
  let {
   sel,
   editing,
   currentReadings,
   commentEl = $bindable(null),
-  showAttribution = false,
-  you,
   commentOf,
   tagsOf,
   timeOf,
@@ -76,10 +71,19 @@
   citeIntoComment,
   closeNote,
   ondelete,
+  undo,
   coLocatedIndex,
   coLocatedCount,
   cycleCoLocated,
  }: Props = $props();
+
+ // After a bad draw the cursor is in an empty box, where the browser has no text to undo: ⌘Z is then for the note.
+ let typed = false;
+ function onCommentKey(e: KeyboardEvent) {
+  if (typed || comment || !matches(e, "⌘Z")) return;
+  e.preventDefault();
+  undo();
+ }
 
  // Scope (ADR-0018): a note is a "region" if its target carries a selector, else it's whole-object.
  const isRegion = $derived(
@@ -114,11 +118,6 @@
   e.preventDefault();
  }}
 >
- <h3>
-  Edit note{#if showAttribution && you}<span class="attribution"
-    >{attributionChip(sel, you)}</span
-   >{/if}
- </h3>
  {#if coLocatedCount > 1}
   <!-- Stacked notes: several notes share this spot (overlapping hitboxes — e.g. rival reading notes on one
          region) and can't be separated by clicking the canvas, so step between them here. -->
@@ -138,9 +137,9 @@
    >
   </div>
  {/if}
- <label>
+ <div class="comment-field">
   <span class="field-head"
-   >Comment<button
+   ><label for="note-comment-{editing}">Comment</label><button
     type="button"
     class="cite"
     onclick={() => void requestCite(citeIntoComment)}
@@ -150,12 +149,21 @@
   >
   <textarea
    bind:this={commentEl}
-   rows="3"
+   id="note-comment-{editing}"
    value={comment}
+   oninput={() => (typed = true)}
+   onkeydown={onCommentKey}
    onchange={(e) =>
     applyForm((e.currentTarget as HTMLTextAreaElement).value, tags)}
   ></textarea>
- </label>
+ </div>
+ <label
+  >Tags (comma-separated)<input
+   value={tags}
+   onchange={(e) =>
+    applyForm(comment, (e.currentTarget as HTMLInputElement).value)}
+  /></label
+ >
  {#if trange}
   <fieldset class="time">
    <legend>Time (m:ss)</legend>
@@ -224,13 +232,6 @@
   </div>
  </div>
  <label
-  >Tags (comma-separated)<input
-   value={tags}
-   onchange={(e) =>
-    applyForm(comment, (e.currentTarget as HTMLInputElement).value)}
-  /></label
- >
- <label
   >Reading
   <select
    value={reading ?? ""}
@@ -258,8 +259,8 @@
   </select>
  </label>
  <div class="wadm-actions">
-  <!-- The press leaves the focus in the field. Otherwise the field gives its text on the press, the note's
-         header grows, and Done moves away before the release: no click. closeNote takes the text. Not for
+  <!-- The press leaves the focus in the field. Otherwise the field gives its text on the press, a
+         message can appear above, and Done moves away before the release: no click. closeNote takes the text. Not for
          Delete: the text would then arrive after its note is gone. -->
   <button
    type="button"
@@ -285,6 +286,7 @@
  }
  /* Scope control — eyebrow label (matching the other fields) over a read-out + contextual actions (ADR-0018).
      The `.field-head` here is NOT inside a <label>, so it needs the eyebrow type explicitly. */
+ .comment-field,
  .scope-field {
   display: flex;
   flex-direction: column;
@@ -340,25 +342,6 @@
   border-color: var(--accent);
   color: var(--accent);
  }
- .wadm h3 {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  font-family: var(--font-display);
-  font-size: 1.3rem;
-  font-weight: 400;
-  letter-spacing: 0;
-  color: var(--ink-paper-primary);
- }
- /* Attribution chip (Archie-90f1) — "Meera · 2d ago" beside the form title; quiet UI type, not display. */
- .wadm h3 .attribution {
-  font-family: var(--font-ui);
-  font-size: 0.7rem;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  color: var(--ink-paper-muted);
- }
  .wadm label {
   display: flex;
   flex-direction: column;
@@ -404,6 +387,7 @@
   padding: 0 var(--space-1);
  }
  .wadm textarea,
+ .wadm select,
  .wadm input:not([type]) {
   font-family: var(--font-body);
   font-size: 1rem;
@@ -413,12 +397,16 @@
   border: 1px solid var(--border-paper-emphasis);
   border-radius: var(--radius-sm);
  }
- /* The comment is the primary authoring field — let it grow with content (drag the handle). */
+ /* The comment is the primary authoring field: it grows with its text, or by its handle, up to 40vh. */
  .wadm textarea {
+  field-sizing: content;
+  line-height: 1.5;
   resize: vertical;
-  min-height: 4.5rem;
+  min-height: 7rem;
+  max-height: 40vh;
  }
  .wadm textarea:focus,
+ .wadm select:focus,
  .wadm input:focus {
   outline: none;
   border-color: var(--accent-2);
@@ -475,8 +463,14 @@
   background: var(--surface-paper-hover);
   border-color: var(--semantic-error);
  }
- /* Note-editor action row — Done (commit + close the form) beside Delete. */
+ /* Done and Delete stay at the bottom edge while the form is longer than the panel. The margin covers the
+    padding of the card. */
  .wadm-actions {
+  position: sticky;
+  bottom: 0;
+  margin-bottom: calc(-1 * var(--space-3));
+  padding-block: var(--space-2) var(--space-3);
+  background: var(--surface-paper-card);
   display: flex;
   align-items: center;
   gap: var(--space-3);

@@ -238,7 +238,10 @@
     baseUrl: BASE,
     initialSlug: DEFAULT_EXHIBITS[0]!.slug,
     onObjectSwitch: () => { placingPendingId = null; focusSectionId = null; },
-    onLeave: typed.commit,
+    onLeave: (part) => {
+      typed.commit();
+      if (part !== "selected") dropEmptyNote(); // an edit empties `selected` for a moment, and the form stays
+    },
   });
 
   // --- Place-addressable navigation (ADR-0024). A *place* — library | overview(slug) | editor(slug,objId)
@@ -1458,7 +1461,7 @@
       const objectId = (srcOf(r.target) ?? "").split("/canvas/")[1] ?? "";
       const start = selectorValue(r);
       const prose = commentOf(r);
-      return { id: r.logicalId, objectId, ...(start ? { start } : {}), ...(prose.trim() ? { prose } : {}), lead: stripMarkdown(prose) || "(untitled)" };
+      return { id: r.logicalId, objectId, ...(start ? { start } : {}), ...(prose.trim() ? { prose } : {}), lead: stripMarkdown(prose) || "No text yet" };
     });
   });
   // --- Readings (ADR-0007): the exhibit's curated interpretive passes. Persisted on ExhibitMeta,
@@ -1540,8 +1543,25 @@
   $effect(() => {
     const id = vs.editing;
     if (!id) return;
-    notesListEl?.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    notesListEl?.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(id)}"]`)?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   });
+  // A note made with one press (whole item, or this moment) that nobody wrote in leaves with its form. A drawn
+  // region stays: the outline is work too, and its text can come later.
+  let onePressNote: { id: string; place: string } | null = null;
+  function dropEmptyNote() {
+    const made = onePressNote;
+    if (!made || made.id !== vs.editing) return;
+    onePressNote = null;
+    const r = undoWire.notes().find((n) => n.logicalId === made.id);
+    if (r && !commentOf(r).trim() && tagsOf(r).length === 0 && selectorValue(r) === made.place) undoWire.deleteNote(r.logicalId);
+  }
+  /** Open a new note to write in it. With a finger the focus would raise a keyboard over the image. */
+  async function writeNote(id: string) {
+    vs.selected = id;
+    vs.creating = null; // the gesture produced its note; disarm back to ambient selection (ADR-0011)
+    await tick();
+    if (window.matchMedia("(pointer: fine)").matches) commentEl?.focus({ preventScroll: true }); // the card scrolls itself into view
+  }
   // --- canvas lifecycle ---
   function onCreate(a: W3CAnnotation) {
     if (framingSectionId) {
@@ -1585,16 +1605,17 @@
     // On a Map, capture the region's geo-truth (lng/lat) alongside the pixel selector (Q4/ADR-0015).
     const geo = geoOf(a);
     const id = undoWire.createNote({ target: oneTarget(a.target), ...(geo ? { geo } : {}), ...(rdg.newNoteReading() !== undefined ? { reading: rdg.newNoteReading()! } : {}) }); // the PEN, never visibility (Q1)
-    vs.selected = id;
-    vs.creating = null; // the gesture produced its note; disarm back to ambient selection (ADR-0011)
+    void writeNote(id);
   }
   // Whole-object (Object-level) Note — a BARE canvas IRI target, no selector (ADR-0018). The toolbar toggle
   // CREATES one (there's no region to draw). CONVERTING an existing note is a separate, EXPLICIT affordance
   // in the note's own form (`setNoteScope`) — not an overload of this create button.
   function createWholeObjectNote() {
+    closeNote();
     const id = undoWire.createNote({ target: vs.canvasId, ...(rdg.newNoteReading() !== undefined ? { reading: rdg.newNoteReading()! } : {}) });
-    vs.selected = id;
-    vs.creating = null;
+    onePressNote = { id, place: "" };
+    if (isAvCurrent) vs.selected = id; // no focus: the keys of the player stay in use
+    else void writeNote(id);
   }
   // Change the OPEN note's scope (ADR-0018) — the explicit conversion affordance, surfaced in the note form
   // beside the note it acts on. "whole" drops the selector → bare IRI (clearing any geo); "region" arms a box
@@ -1638,17 +1659,21 @@
   };
   // Hand-annotate AV: AvEditor marked a [start,end] region → create a supplementing time note, then
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
-  function onCreateTime(start: number, end: number, box?: { x: number; y: number; w: number; h: number }) {
+  // Without an `end` the author marked no range: the note is about this moment, and gets five seconds.
+  function onCreateTime(start: number, end?: number, box?: { x: number; y: number; w: number; h: number }) {
+    const until = end ?? start + 5;
     // A video region note is SPATIOTEMPORAL — `t=…&xywh=percent:…` (ADR-0006); audio/whole-frame stay `t=`.
-    const value = box ? mediaFragmentValue({ time: { start, end }, box, unit: "percent" }) : timeFragmentValue(start, end);
+    const value = box ? mediaFragmentValue({ time: { start, end: until }, box, unit: "percent" }) : timeFragmentValue(start, until);
     if (framingSectionId) {
       // Framing an AV-bound narrative camera: the moment (± region) becomes the section's `start`, not a note.
       setSectionStart(framingSectionId, value);
       framingSectionId = null;
       return;
     }
+    closeNote();
     const target = { type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) };
     const id = undoWire.createNote({ target, body: [{ type: "TextualBody", value: "", purpose: "supplementing" }], motivation: "supplementing" });
+    if (end === undefined && !box) onePressNote = { id, place: value };
     vs.selected = id;
   }
   // Import a WebVTT/SRT transcript for the current AV object → supplementing time notes. APPEND-ONLY
@@ -2344,9 +2369,8 @@
          reach it; a single definition keeps the edit form identical wherever it hosts. -->
     {#snippet noteForm()}
       <NoteEditor sel={model.sel!} editing={vs.editing!} {currentReadings} bind:commentEl
-        showAttribution={model.showAttribution} you={author}
         {commentOf} {tagsOf} {timeOf}
-        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete}
+        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={() => undoWire.undo()}
         coLocatedIndex={model.coLocatedIndex} coLocatedCount={model.coLocated.length} cycleCoLocated={model.cycleCoLocated} />
     {/snippet}
     <!-- Two-zone sidebar (Archie-5e96): a labeled "Exhibit" scope zone (the narrative spine — ADR-0016
@@ -2728,17 +2752,22 @@
               aria-controls={expanded ? `note-editor-${r.logicalId}` : undefined}
               onmouseenter={() => (vs.hoverNote = r.logicalId)} onmouseleave={() => (vs.hoverNote = null)}
               onclick={() => (vs.selected = vs.selected === r.logicalId ? null : r.logicalId)}>
-              <span class="comment">{stripMarkdown(commentOf(r)) || "(untitled)"}</span>
+              <!-- An open note has its text, tags and reading in the form, so its header says only what the note is on. -->
+              <span class="comment">{expanded ? `Note on ${selHasSelector(r) ? place ?? "a region" : `the whole ${isAvCurrent ? "recording" : isMapCurrent ? "map" : "image"}`}` : stripMarkdown(commentOf(r)) || "No text yet"}</span>
+              {#if !expanded || model.showAttribution}
               <span class="meta">
+                {#if !expanded}
                   {#if place}<span class="place" title={isMapCurrent ? "Longitude and latitude — the centre of this region on the map." : undefined}>{place}</span>{/if}
                   {#each tagsOf(r) as t}<span class="tag">#{t}</span>{/each}
                   <!-- border carries the reading colour; text stays ink so ANY user colour passes AA on paper (viewer Reader's border-only pattern).
                        The circled reading number (Archie-f260 §3) leads the chip so the note's reading is identified without relying on the border colour. -->
                   {#if r.reading}{@const rd = currentReadings.find((x) => x.id === r.reading)}<span class="layer" style={rd?.colour ? `border-color:${rd.colour}` : ""}><span class="layer-num" aria-hidden="true">{readingBadge(r.reading, readingIds)}</span> {rd?.name ?? r.reading}</span>{:else if currentReadings.length > 0}<span class="layer" style={`border-color:${BASE_MARKER}`}><span class="layer-num" aria-hidden="true">{readingBadge("base", readingIds)}</span> General notes</span>{/if}
+                {/if}
                   <!-- Attribution chip (Archie-90f1) — "Meera · 2d ago", gated on ≥2 distinct editors. -->
                   {#if model.showAttribution}<span class="attribution">{attributionChip(r, author)}</span>{/if}
                   {#if model.conflictedNoteIds.has(r.logicalId)}<span class="conflict-badge" title="Two people edited this note — Review to resolve">Needs review</span>{/if}
               </span>
+              {/if}
             </button>
             {#if showForm}
               <!-- Selected note EXPANDS in place into the edit form (never forked — the same {@render noteForm()}
@@ -3194,7 +3223,7 @@
      dock. Width is a persisted view preference (--studio-inspector-w, set by the ResizeDivider). */
   .inspector {
     width: var(--studio-inspector-w, clamp(280px, 22vw, 420px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
-    padding: 0 var(--space-5) var(--space-4); scroll-padding-top: 6rem;
+    padding: 0 var(--space-5); scroll-padding: 6rem 0 4rem; /* clear of the head, and of the form's row with Done */
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
   }
@@ -3232,7 +3261,7 @@
   ul { list-style: none; margin: 0; padding: 0; }
   /* The notes list lives in the inspector now (Archie-d48e), which scrolls as one column — so the list is
      natural height (no nested 45vh scroll) and the expanded in-place editor is never boxed into a sub-pane. */
-  .notes-list { margin-bottom: var(--space-3); }
+  .notes-list { padding-bottom: var(--space-4); }
   /* Each note is a disclosure item (Archie-d48e): the button header + (when open) its editor region. The li
      carries the inter-item spacing so the header and its region stay flush. */
   .note-item { margin-bottom: var(--space-2); }
@@ -3256,8 +3285,7 @@
   .note-opt.sel { border-left-color: var(--accent); background: var(--accent-muted); }
   .note-opt.sel[aria-expanded="true"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .comment { font-family: var(--font-body); font-size: var(--text-note); line-height: 1.6; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-  /* The open note has its whole text in the form below. One line here, so that new text does not move the form. */
-  .note-opt.sel[aria-expanded="true"] .comment { -webkit-line-clamp: 1; line-clamp: 1; }
+  .note-opt[aria-expanded="true"] .comment { font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-secondary); }
   .meta { margin-top: var(--space-2); display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
   .tag { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-2); }
   /* Where the note sits: longitude and latitude on a map, the time on a recording. */

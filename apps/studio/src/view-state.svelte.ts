@@ -41,7 +41,7 @@ export interface ViewStateDeps {
   onObjectSwitch: () => void;
   /** The cursor is about to leave a view, exhibit, item or note, and still names it. The fields on screen write
    *  through the cursor, so this is the last moment at which their text reaches its owner (typed-text.ts). */
-  onLeave?: () => void;
+  onLeave?: (part: "view" | "currentSlug" | "currentObjectId" | "selected" | "editing") => void;
 }
 
 export function createViewState(deps: ViewStateDeps) {
@@ -81,7 +81,7 @@ export function createViewState(deps: ViewStateDeps) {
   /** Move one part of the cursor. Every move comes through here, so that none can skip `onLeave`. */
   function move<K extends "view" | "currentSlug" | "currentObjectId" | "selected" | "editing">(part: K, to: (typeof s)[K]) {
     // Untracked: an effect that moves the cursor must not run again for what the fields read.
-    untrack(() => { if (to !== s[part]) deps.onLeave?.(); });
+    untrack(() => { if (to !== s[part]) deps.onLeave?.(part); });
     s[part] = to;
   }
 
