@@ -56,7 +56,7 @@
     exhibitName: string;
     objects: ImportObject[];
     /** The planned updates, each carrying a KEYED PARTIAL patch. The host forwards each to
-     *  lib.patchObject — it must NOT reconstruct anything from them
+     *  lib.patchObjects — it must NOT reconstruct anything from them
      *  (.claude/rules/metadata-rights-keyed-writebacks.md). */
     onapply: (updates: PlannedUpdate[]) => void;
     onclose: () => void;
@@ -282,7 +282,6 @@
   /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
   .dialog {
     width: min(760px, 94vw);
-    max-height: 88vh;
   }
 
   .field {

@@ -2,6 +2,8 @@
 // filmstrip jump, ←/→ object-stepping, and the "Object N of M" / "Section N of M" indicators. Kept
 // out of the Svelte components so the index math is unit-testable (the components stay presentational,
 // as the viewer's `note-tree` / `section-landing` helpers already are). Viewer-local.
+import { matchesTitle } from "@render/core";
+import { searchActive } from "./gallery-view.js";
 
 /** Step from `currentId` by `delta` (±1) over an ordered object list, WITHOUT wrapping. Returns the
  *  target object id, or null when there is no neighbour (at an end, an unknown/absent current, or a
@@ -16,6 +18,14 @@ export function stepObjectId(
   const j = i + delta;
   if (j < 0 || j >= objects.length) return null; // at an end — no wrap
   return objects[j]!.id;
+}
+
+/** More items than this are several screens of cards, so the grid gets a search. */
+export const MANY_ITEMS = 24;
+
+/** The items that the grid shows for a search, in the exhibit's order. Previous and Next go through the same. */
+export function foundItems<T extends { label: string }>(objects: readonly T[], query: string): readonly T[] {
+  return objects.length > MANY_ITEMS && searchActive(query) ? objects.filter((o) => matchesTitle(o.label, query)) : objects;
 }
 
 /** A persistent position indicator: 1-based `index` of `total`, named by `unit` (e.g. "Object 14 of 32",

@@ -758,21 +758,21 @@
   {#if importPhase.kind === "running"}
     <!-- Import in flight (Archie-cbf6, PLAN §6). The dialog is committed to the batch: no path chooser,
          just live progress + Cancel. Esc/scrim/× route to Cancel (requestDismiss), never a silent close. -->
-    <div class="head chooser-head">
+    <div class="head">
       <h2>Importing…</h2>
     </div>
     <div class="import-progress" role="status">
       <Spinner size={16} />
       <span class="ip-count">Importing {importPhase.done} of {importPhase.total}…</span>
     </div>
-    <div class="path-actions">
+    <div class="actions">
       <button type="button" class="btn btn-ghost" onclick={cancelImport}>Cancel</button>
     </div>
   {:else if importPhase.kind === "done"}
     <!-- Import summary (Archie-cbf6, PLAN §6/§8): outcome copy + per-failure lines (truncated past 10) +
          "Undo import" (removes exactly the created slugs) when the batch committed anything. -->
     {@const s = importPhase.summary}
-    <div class="head chooser-head">
+    <div class="head">
       <h2>{s.title}</h2>
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
@@ -788,7 +788,7 @@
       <p class="import-summary">{s.leftOut.total}</p>
       {@render lineList(s.leftOut.lines, s.leftOut.overflow)}
     {/if}
-    <div class="path-actions">
+    <div class="actions">
       {#if s.createdCount > 0 && onundoimport}
         <button type="button" class="btn btn-ghost" onclick={undoImport}>Undo import</button>
       {:else if s.createdCount === 0}
@@ -797,7 +797,7 @@
       <button type="button" class="btn btn-primary" onclick={close}>Done</button>
     </div>
   {:else if activePath === null}
-    <div class="head chooser-head">
+    <div class="head">
       <h2>{surfaceTitle(scope)}</h2>
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
@@ -835,7 +835,7 @@
       {/if}
     </div>
   {:else}
-    <div class="head chooser-head">
+    <div class="head">
       <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From this computer" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
@@ -846,7 +846,7 @@
         <label class="field-head" for="createTitle">Exhibit title</label>
         <input id="createTitle" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
       </div>
-      <div class="path-actions">
+      <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
         <button type="button" class="btn btn-primary" disabled={!emptyPathValid(title)} onclick={submitEmpty}>{createActionLabel(scope)}</button>
       </div>
@@ -926,7 +926,7 @@
       <!-- No `accept`: a system picker that does not know a type (.tiff, .avif, .opus) would hide the file. The
            summary counts only what can be added, as it does for a folder. -->
       <input bind:this={filesEl} type="file" multiple style="display:none" aria-label="Choose images" onchange={onFilesChange} />
-      <div class="path-actions">
+      <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
         <button type="button" class="btn btn-primary" disabled={!folderPathValid(folderSummary, folderTitleApplies, title)} onclick={submitFolder}>{createActionLabel(scope)}</button>
       </div>
@@ -997,7 +997,7 @@
             </li>
           {/each}
         </ul>
-        <div class="path-actions">
+        <div class="actions">
           <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
           <button type="button" class="btn btn-primary" disabled={checkedRowCount === 0 || !oncreatefromcollection} onclick={submitCollection}>Create {checkedRowCount} exhibit{checkedRowCount === 1 ? "" : "s"}</button>
         </div>
@@ -1011,7 +1011,7 @@
             <span class="f-hint">We used the manifest's label — change it if you like.</span>
           </div>
         {/if}
-        <div class="path-actions">
+        <div class="actions">
           <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
           <button type="button" class="btn btn-primary" disabled={!iiifPathValid(iiifStatus, iiifTitleApplies, title)} onclick={submitIiif}>{createActionLabel(scope)}</button>
         </div>
@@ -1055,7 +1055,7 @@
             </li>
           {/each}
         </ul>
-        <div class="path-actions">
+        <div class="actions">
           <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
           <button type="button" class="btn btn-primary" disabled={linkFolderChecked === 0 || !onaddlinks} onclick={submitLinkFolder}>Add {linkFolderChecked} image{linkFolderChecked === 1 ? "" : "s"}</button>
         </div>
@@ -1071,7 +1071,7 @@
         {:else if linkStatus === "invalid" && linkMessage}
           <div class="iiif-status invalid" role="alert">{linkMessage}</div>
         {/if}
-        <div class="path-actions">
+        <div class="actions">
           <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
           <button type="button" class="btn btn-primary" disabled={!linkPathValid(linkUrl) || linkStatus === "checking"} onclick={submitLink}>{linkIsFolder ? "Find images" : createActionLabel(scope)}</button>
         </div>
@@ -1123,7 +1123,7 @@
         <input bind:value={customAttribution} placeholder="Attribution (e.g. © Provider)" />
         <p class="map-hint">Most providers require an attribution.</p>
       </details>
-      <div class="path-actions">
+      <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
         <button type="button" class="btn btn-primary" disabled={!mapValid} onclick={submitMap}>{createActionLabel(scope)}</button>
       </div>
@@ -1135,11 +1135,6 @@
   /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
   .dialog {
     width: min(640px, 92vw);
-    max-height: 86vh;
-  }
-
-  .chooser-head {
-    margin-bottom: var(--space-4);
   }
 
   .back-link {
@@ -1548,14 +1543,6 @@
   .import-failures .if-more {
     color: var(--ink-canvas-muted);
     font-style: italic;
-  }
-
-  .path-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-3);
-    margin-top: var(--space-5);
   }
 
   /* ── Map path (Archie-56cf, absorbed from AddMapModal) — restyled onto the dialog's canvas palette. */

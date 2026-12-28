@@ -13,8 +13,6 @@ import { forkExample } from "./fork-example.js";
 // ADR-0020 marker check. All three are green-in-unit and could still be broken in the browser.
 //
 // Fixture (apps/studio/src/seed-data.ts): "The Rosettes", slug `voynich-rosettes`, single object `o9`.
-// The Publish control lives in the OBJECT EDITOR header (App.svelte `.publish-signal`), not the
-// library or overview screens, so the walk lands on the editor route directly.
 //
 // The walk FORKS the example first, and that is load-bearing rather than incidental setup. Every
 // seeded exhibit carries `seedVersion` (seed-data.ts:65-84), and `buildFullLibrary` excludes templates
@@ -37,10 +35,6 @@ test("preview renders the reader inside the Publish surface", async ({ page }) =
 
   await forkExample(page);
   await page.locator(".publish-signal").click();
-
-  // First open in a fresh profile asks for a display name before the publish surface (App.svelte
-  // `maybePromptIdentity`). Skipping is a first-class path, not a workaround.
-  await page.getByRole("button", { name: /skip for now/i }).click(); // a fresh profile always asks for a name first
 
   // THE assertion this spec exists for: the control renders at all. An unbound prop makes this fail
   // while every static gate stays green.

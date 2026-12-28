@@ -915,7 +915,7 @@ describe("publish machine — advanced token form", () => {
     await flush();
   });
 
-  it("resetAdvanced (what close() calls) drops the secret + phase and hides the result screen; fields persist", async () => {
+  it("resetAdvanced (what every close calls) drops the secret + phase and hides the result screen; fields persist", async () => {
     const d = deferredAdvancedPublish();
     const m = createPublishMachine(makeDeps({ onpublish: d.onpublish }));
     m.advOwner = "micah";
@@ -925,7 +925,7 @@ describe("publish machine — advanced token form", () => {
     d.resolve({ commitUrl: "c", pagesUrl: "p", pagesEnabled: false });
     await flush();
     expect(m.advPhase).toBe("done"); // the result screen is showing
-    m.resetAdvanced(); // the surface's close() path
+    m.resetAdvanced(); // the surface's close path
     expect(m.advPhase).toBe("idle"); // the result must not re-appear on a later visit
     expect(m.advToken).toBe("");
     expect(m.advOwner).toBe("micah"); // form fields persist, matching the pre-fold close()

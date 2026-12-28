@@ -22,7 +22,7 @@
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
-  import HelpMenu from "./HelpMenu.svelte";
+  import LibraryActions from "./LibraryActions.svelte";
   // About this app's diagnostics — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
   import { bakePoolSize, bakeFallbackCount } from "./bake-async.js";
@@ -52,7 +52,7 @@
   import { formatZoomRatio, type DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore, NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
-  import { ReadOnlyTabError, enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
+  import { ReadOnlyTabError, enqueueSave, holdSaves, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import StorageBar from "./StorageBar.svelte";
   import { refreshQuota, storageQuota } from "./storage-quota.svelte.js";
   import { createWriterLock } from "./writer-lock.svelte.js";
@@ -90,7 +90,9 @@
   // inspector panel's width. Same module the overview Grid/List + library lens live in.
   import { viewPrefs } from "./view-prefs.svelte.js";
   import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
-  import RemovedNote from "./RemovedNote.svelte";
+  import UndoNote from "./UndoNote.svelte";
+  import { createUndoLine, type Act } from "./undo-line.svelte.js";
+  import { createDetailsEdits, type DetailsOf, type DetailsPatch } from "./details-edits.js";
   // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
   // session factories (seededFor), and the shared region/time selector constructors + BASE.
   import { DEFAULT_EXHIBITS, seededFor, BASE } from "./seed-data.js";
@@ -162,37 +164,13 @@
   function markFirstAddSeen(slug: string) { persistedFlag(FIRST_ADD_KEY(slug)).set(true); }
   const author = $derived(asClientId(identity || "anonymous"));
 
-  // Lazy identity prompt (Archie-2bf1, decision Archie-d71c): asked the first time a colleague's copy
-  // lands with OTHERS' notes in it, or the first share/publish action — never at boot, always skippable.
-  // `pendingAfterIdentity` lets a trigger resume its own action (e.g. opening Publish) once the prompt
-  // closes, whether the user named themselves or skipped — skip does NOT persist (identity stays null),
-  // so the next visit asks again (the "gentle re-prompt" the component's header comments).
+  // Asked when a colleague's library opens with THEIR notes in it, never at boot, and always skippable. A skip
+  // stores nothing, so the next such library asks again. A working copy that goes the other way has the same
+  // question as an optional field, in the dialog that makes it (Publish.svelte).
   let identityPromptOpen = $state(false);
-  let pendingAfterIdentity: (() => void) | null = null;
-  let identitySkipped = false; // this visit only: gone when the page reloads
-  function maybePromptIdentity(after: () => void) {
-    if (identity === null) { pendingAfterIdentity = after; identityPromptOpen = true; }
-    else after();
-  }
-  /** Publish and Export are repeated in one sitting, so a skip answers them until the next visit.
-   *  Another person's library does not use this: its notes are a new reason to want a name. */
-  function maybePromptIdentityOnce(after: () => void) {
-    if (identitySkipped) after();
-    else maybePromptIdentity(after);
-  }
-  function resumePendingIdentity() {
-    identityPromptOpen = false;
-    const after = pendingAfterIdentity;
-    pendingAfterIdentity = null;
-    after?.();
-  }
   function onIdentitySave(name: string) {
     setIdentity(name);
-    resumePendingIdentity();
-  }
-  function onIdentitySkip() {
-    identitySkipped = true; // identity stays null — nothing persisted, so the next visit asks again
-    resumePendingIdentity();
+    identityPromptOpen = false;
   }
   /** Permanent identity edit from Library Details (the other 2bf1 surface) — an explicit name/clear,
    *  distinct from skip: clearing here writes "" (anonymous), same as IDENTITY_KEY's existing semantics,
@@ -589,7 +567,7 @@
     }); // this exhibit's coordinate-free imports awaiting a box
     rdg.resetForExhibit(); // fresh exhibit = everything visible, pen on base (fixes the cross-exhibit leak)
     model.editorFilter = "all"; // the editor lens is exhibit-scoped too — a filter from the outgoing exhibit must not silently hide notes here
-    previewSlug = null; firstAddCueSlug = null; removals = []; // drop any narrative-staging cue from the outgoing exhibit
+    firstAddCueSlug = null; exhibitActs.clear(); // drop any narrative-staging cue from the outgoing exhibit
     // The SESSION swap is now one ATOMIC transition (fix #3): exhibit-session.open flushes the OUTGOING
     // exhibit, resolves THIS exhibit's thumbs, then loads/seeds + installs session/annDir/storeReady in a
     // single synchronous batch — no subscriber ever sees a half-opened exhibit (the old inline version
@@ -680,24 +658,18 @@
       () => blocking.some((id) => model.conflictedNoteIds.has(id)));
   }
 
-  /** What was removed since this exhibit opened, newest last, each with the act that brings it back. Later edits
-   *  do not cancel one: `putBack` finds its place among what is there now. Cleared when an exhibit opens. */
-  interface Removal { message: string; undo: () => void }
-  let removals = $state.raw<Removal[]>([]);
-  const lastRemoval = $derived(canWriteNow ? removals.at(-1) : undefined);
-  let notesAtRemoval = -1; // epochTick then. ⌘Z takes the newest act back, so a later note change goes first.
-  function offerUndo(removal: Removal) {
+  /** What was removed or changed since this exhibit opened. Later edits do not cancel an act: `putBack` finds its
+   *  place among what is there now. Cleared when an exhibit opens. */
+  const exhibitActs = createUndoLine(() => canWriteNow);
+  let notesAtAct = -1; // epochTick then. ⌘Z takes the newest act back, so a later note change goes first.
+  function offerUndo(act: Act) {
     goOn(); // an older success is not about this act
-    removals = [...removals, removal];
-    notesAtRemoval = epochTick;
-    focusUndo();
+    exhibitActs.offer(act);
+    notesAtAct = epochTick;
   }
-  function undoRemoval() {
-    const last = lastRemoval;
-    if (!last) return;
-    removals = removals.slice(0, -1);
-    last.undo();
-    notesAtRemoval = epochTick;
+  function undoAct() {
+    void exhibitActs.undo();
+    notesAtAct = epochTick;
   }
   /** Move the keyboard, once the screen shows the change. */
   function focusOn(selector: string) {
@@ -705,7 +677,7 @@
   }
   /** The button that removed the thing is often gone with it. Here, and not where the line is drawn: the next
    *  view draws the line again, and must not take the keyboard. */
-  const focusUndo = () => focusOn("[data-undo-removal]");
+  const focusUndo = () => focusOn("[data-undo]");
 
   /** Remove items with their notes: one stored change, and one Undo for all of it. False = refused. */
   async function removeItems(ids: ReadonlySet<string>, refusalSubject: string): Promise<boolean> {
@@ -729,7 +701,7 @@
       if (next) vs.switchObject(next.id);
     }
     offerUndo({
-      message: removedItemsMessage(gone.map((o) => o.label), notes.length),
+      message: () => removedItemsMessage(gone.map((o) => o.label), notes.length),
       undo: () => {
         void lib.setObjects(slug, putBack(vs.OBJECTS, before, ids));
         restoreNotes();
@@ -738,6 +710,7 @@
         focusOn(`[data-plate-id="${CSS.escape(first)}"], [data-obj-id="${CSS.escape(first)}"]`);
       },
     });
+    focusUndo();
     await stored;
     return true;
   }
@@ -753,63 +726,72 @@
   // The full ordering rationale (forgetCurrent Archie-79be; structure.forget + clearExhibitStructure Archie-2a9a;
   // content-first / meta-last) lives with the sequence in exhibit-teardown.ts.
   // It refuses, with nothing torn down, in a read-only tab: call it through unlessReadOnly.
-  function removeExhibitsById(slugs: string[]) {
-    return teardownAndRemoveExhibits(
+  async function removeExhibitsById(slugs: string[]) {
+    const putLogsBack = await teardownAndRemoveExhibits(
       {
         keepLogs: async (slug) => {
           if (slug === sess.openSlug) { await sess.save(slug); sess.parkUnstored(); } // a save that failed leaves notes
           await structure.flush(slug).catch(() => {}); // the exhibit's own `sections` hold what could not be stored
-          return keepExhibitLogs(slug);
+          const waiting = (await holdSaves(["pending-notes"], loadPendingNotes))[slug] ?? [];
+          const putLogsBack = await keepExhibitLogs(slug);
+          return async () => {
+            await putLogsBack();
+            if (waiting.length > 0 && !(await persistPending(slug, waiting))) throw new Error("The notes that wait for a place are not stored");
+          };
         },
         currentSlug: sess.openSlug ?? vs.currentSlug,
         forgetCurrentSession: () => sess.forgetCurrent(),
         forgetStructure: (slug) => structure.forget(slug),
         clearStructure: clearExhibitStructure,
-        clearAnnotations: clearExhibitAnnotations,
+        clearAnnotations: async (slug) => { await clearExhibitAnnotations(slug); await persistPending(slug, []); },
         removeMeta: (ss) => lib.removeExhibits(ss),
         revokeAssets: () => assets.revokeAll(),
       },
       slugs,
     );
     for (const slug of slugs) messages.forget(slug); // or a new exhibit of the same name inherits them
+    return putLogsBack;
   }
 
   let deletingSlugs = $state<string[]>([]); // the exhibits that the open question is about
   const deleting = $derived(lib.meta.exhibits.filter((e) => deletingSlugs.includes(e.slug)));
-  /** What was deleted since this library was opened, newest last. Only in memory, so a reload ends it. */
-  interface Deletion { exhibits: ExhibitMeta[]; before: ExhibitMeta[]; putLogsBack: Map<string, () => Promise<void>> }
-  let deletions = $state.raw<Deletion[]>([]);
-  // An exhibit made since then can have the address of a deleted one. That one has no way back any more.
-  const undoable = (d: Deletion) => d.exhibits.filter((e) => !lib.meta.exhibits.some((now) => now.slug === e.slug));
-  const lastDeletion = $derived(canWriteNow ? deletions.filter((d) => undoable(d).length > 0).at(-1) : undefined);
+  /** What was deleted or changed in the library since it was opened. Only in memory, so a reload ends it. */
+  const libraryActs = createUndoLine(() => canWriteNow);
   async function deleteExhibits(slugs: string[]) {
     const before = lib.meta.exhibits;
     const putLogsBack = await removeExhibitsById(slugs);
     vs.view = "library";
-    deletions = [...deletions, { exhibits: before.filter((e) => putLogsBack.has(e.slug)), before, putLogsBack }];
-    focusUndo();
-  }
-  async function undoDeletion() {
-    const last = lastDeletion;
-    if (!last) return;
-    const back = undoable(last);
-    deletions = deletions.filter((d) => d !== last);
-    // The logs first. A page that closes in between leaves logs without an exhibit, never the reverse.
-    const stored = await enqueueSave("undo-delete", "The deleted exhibits", async () => {
-      await Promise.all(back.map(({ slug }) => last.putLogsBack.get(slug)!()));
+    const gone = before.filter((e) => putLogsBack.has(e.slug));
+    // An exhibit made since then can have the address of a deleted one. That one has no way back any more.
+    const undoable = () => gone.filter((e) => !lib.meta.exhibits.some((now) => now.slug === e.slug));
+    libraryActs.offer({
+      message: () => (undoable().length > 0 ? deletedExhibitsMessage(undoable()) : null),
+      undo: async () => {
+        const back = undoable();
+        // The logs first. A page that closes in between leaves logs without an exhibit, never the reverse.
+        const stored = await enqueueSave("undo-delete", "The deleted exhibits", async () => {
+          await Promise.all(back.map(({ slug }) => putLogsBack.get(slug)!()));
+        });
+        if (!stored) return false;
+        void lib.restoreExhibits(putBack(lib.meta.exhibits, before, new Set(back.map((e) => e.id))), back.map((e) => e.slug));
+        focusOn(`[data-exhibit="${CSS.escape(back[0]!.slug)}"]`);
+        return true;
+      },
     });
-    if (!stored) { deletions = [...deletions, last]; return; }
-    void lib.restoreExhibits(putBack(lib.meta.exhibits, last.before, new Set(back.map((e) => e.id))), back.map((e) => e.slug));
-    focusOn(`[data-exhibit="${CSS.escape(back[0]!.slug)}"]`);
+    focusUndo();
   }
   // The leading published surface is a pure function of sections.length (ADR-0016): the first section makes the
   // exhibit open with the narrative, and without sections it opens with the grid. The first one is announced once
   // per exhibit; the last one says it in its removal message.
   let firstAddCueSlug = $state<string | null>(null); // slug whose inline "now opens with your narrative" cue is showing
-  let previewSlug = $state<string | null>(null); // the exhibit the "Preview how it opens" dialog is showing
-  /** The publish projection reads stored data, so an edit still inside its save delay is stored first. */
+  let previewing = $state<{ slug: string | null } | null>(null); // what the Preview dialog opens at: an exhibit, or the library's front page
+  /** A copy is made from stored data, so an edit still inside its save delay is stored first. A read-only tab
+   *  stores nothing, and what the other tab stored is what it can preview and copy. */
+  async function storeForCopy() {
+    if (!tabReadOnly) await flushAuthoring();
+  }
   async function currentPreviewTree() {
-    await flushAuthoring();
+    await storeForCopy();
     return (await ensurePub()).previewTree();
   }
   function dismissFirstAddCue() { firstAddCueSlug = null; }
@@ -835,12 +817,13 @@
     if (framingSectionId === id) framingSectionId = null;
     setSections(before.filter((s) => s.id !== id));
     offerUndo({
-      message: `Removed section “${before[at]!.title || `Section ${at + 1}`}”.${before.length === 1 ? " The exhibit opens with its media again." : ""}`,
+      message: () => `Removed section “${before[at]!.title || `Section ${at + 1}`}”.${before.length === 1 ? " The exhibit opens with its media again." : ""}`,
       undo: () => {
         setSections(putBack(vs.currentExhibit?.sections ?? [], before, new Set([id])));
         focusOn(`[data-section-id="${CSS.escape(id)}"]`);
       },
     });
+    focusUndo();
   }
   // --- narrative camera FRAMING (ADR-0005 + placement correction 2026-05-25) ---
   // A Section's camera (`start`) is set by FRAMING it on the editor canvas — the same gesture as a note's
@@ -998,6 +981,7 @@
     const place = parsePlace(location.hash);
     if (serializePlace(place) === committedUrl) return;
     goOn();
+    previewing = null; pub?.close(); // they were opened over the screen that Back leaves
     void applyPlace(place, "silent");
   }
 
@@ -1139,7 +1123,7 @@
     if (!ex || !isTemplate(vs.currentSlug)) return;
     keeping = true;
     try {
-      const copy = copyOfExample(ex, sess.session.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
+      const copy = copyOfExample(ex, undoWire.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
       await lib.addExhibit(copy.exhibit);
       await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
       undoWire.startWith(copy.notes);
@@ -1216,7 +1200,7 @@
       // stamped with a DIFFERENT editor and this browser has never chosen (or explicitly skipped) a
       // name, ask now (the moment collaboration first becomes real), not at boot.
       const others = Object.values(r.loaded.logs).some((log) => log.some((rec) => rec.lastEditor !== undefined && rec.lastEditor !== author));
-      if (others) maybePromptIdentity(() => {});
+      if (others && identity === null) identityPromptOpen = true;
     }
   }
 
@@ -1305,14 +1289,14 @@
   // by construction: the wire mints a FRESH manager per session instance, so history never crosses
   // an exhibit switch (and never survives a reload — the log is the only durable thing).
   const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings);
-  const removalIsNewest = () => lastRemoval !== undefined && notesAtRemoval === epochTick;
+  const actIsNewest = () => exhibitActs.message !== null && notesAtAct === epochTick;
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). For notes in the editor view only — the library/overview screens
   // have no notes on screen, and inside a text field the browser's own text undo must win (the installer
   // skips typing targets). The effect returns the installer's detach as its cleanup.
   $effect(() => installUndoKeyboard({
-    undo: () => { if (vs.view === "library") void undoDeletion(); else if (removalIsNewest()) undoRemoval(); else undoWire.undo(); },
+    undo: () => { if (vs.view === "library") void libraryActs.undo(); else if (actIsNewest()) undoAct(); else undoWire.undo(); },
     redo: () => undoWire.redo(),
-    enabled: () => vs.view === "editor" || (vs.view === "overview" ? removalIsNewest() : lastDeletion !== undefined && !modality.hasScrim),
+    enabled: () => vs.view === "editor" || (!modality.hasScrim && (vs.view === "overview" ? actIsNewest() : libraryActs.message !== null)),
   }));
   // Reactive gates for the affordance: the epoch tick makes the manager's plain-array state visible
   // to the template; reading sess.session tracks the exhibit switch (fresh manager ⇒ both false).
@@ -1426,7 +1410,7 @@
     railFocusId = id;
     railEl?.querySelector<HTMLElement>(`[data-obj-id="${CSS.escape(id)}"]`)?.focus();
   }
-  // --- pending notes (coordinate-free imports → "Set area" placement; Archie-79c0 sub-cycle B) ---
+  // --- pending notes (coordinate-free imports → "Place on image"; Archie-79c0 sub-cycle B) ---
   // This item's own, then the rest as counts per item. A note whose item was removed waits everywhere, so
   // that its text is never out of reach.
   const notesToPlace = $derived(pendingNotes.filter((p) => (p.objectId === vs.currentObjectId || !vs.OBJECTS.some((o) => o.id === p.objectId))
@@ -1438,8 +1422,8 @@
   // Persist the current exhibit's pending list into the slug-keyed sidecar (whole-map I/O; single writer).
   // Routed through the save queue (SILENCE row 1, tend Issue 4): a direct OPFS write here had no catch
   // anywhere in its call chain, so a quota/permission failure was an unhandled rejection — invisible.
-  async function persistPending(slug: string, notes: PendingNote[]) {
-    await persistPendingNotes({ load: loadPendingNotes, save: savePendingNotes, enqueue: enqueueSave }, slug, notes);
+  function persistPending(slug: string, notes: PendingNote[]): Promise<boolean> {
+    return persistPendingNotes({ load: loadPendingNotes, save: savePendingNotes, enqueue: enqueueSave }, slug, notes);
   }
   // IngestContext hook: stage coordinate-free CSV rows, deduped by (object, comment). Returns the NEW count.
   function addPendingNotes(incoming: CsvPendingNote[]): number {
@@ -1496,9 +1480,8 @@
   // reconstructs nothing (.claude/rules/metadata-rights-keyed-writebacks.md rule 2).
   let metadataImportOpen = $state(false);
   function applyMetadataImport(updates: import("./metadata-import.js").PlannedUpdate[]) {
-    for (const u of updates) lib.patchObject(vs.currentSlug, u.objectId, u.patch);
     const n = updates.length;
-    confirmDone(`Updated ${n} media item${n === 1 ? "" : "s"} from your spreadsheet.`);
+    details.many(mediaDetails(), new Map(updates.map((u) => [u.objectId, u.patch])), `Updated ${n} media item${n === 1 ? "" : "s"} from your spreadsheet.`);
   }
   function goToObject(objId: string) {
     if (objId !== vs.currentObjectId) goOn();
@@ -1515,7 +1498,7 @@
   function renameObject(objId: string, label: string) {
     const l = label.trim();
     if (!l) return;
-    lib.patchObject(vs.currentSlug, objId, { label: l });
+    editObject(objId, { label: l });
   }
 
   // --- Reading mode (ADR-0016 "narrative as an emergent reading mode"): the leading surface is a PURE
@@ -1577,51 +1560,43 @@
     undoWire.editNote(vs.editing as LogicalId, { emphasis });
   }
 
-  // --- Rights & credit (rights grill Phase 2): the shared RightsEditor sets these at all three levels.
-  // Each replaces the level's rights fields with the editor's emitted next-state, then persists.
-  // DELIBERATE EXCLUSION (Archie-5a9b metadata audit): these patches are KEYED to rights +
-  // requiredStatement only — `metadata` (the Dublin Core entries) is NOT part of the RightsEditor
-  // loop, and the keyed patch + spread-preserving reducers leave an object's/exhibit's/library's
-  // entries intact. Do not widen these to a whole-RightsFields replace. ---
-  function setObjectRights(next: RightsFields) {
-    const objId = vs.currentObjectId;
-    lib.patchObject(vs.currentSlug, objId, { rights: next.rights, requiredStatement: next.requiredStatement });
+  // --- Details: title, description, credit, license and metadata, for the media, the exhibits and the library.
+  // Each change is a KEYED patch, so it never takes along a field that it is not about (Archie-5a9b), and each has
+  // an Undo: in the library's own line, or in the line of the open exhibit. ---
+  const details = createDetailsEdits(window);
+  function mediaDetails(): DetailsOf {
+    const slug = vs.currentSlug;
+    return {
+      many: "media items",
+      now: () => new Map(lib.meta.exhibits.find((e) => e.slug === slug)?.objects.map((o) => [o.id, o])),
+      put: (patches) => lib.patchObjects(slug, patches),
+      offer: offerUndo,
+      show: (ids) => {
+        if (vs.view === "editor" && !ids.includes(vs.currentObjectId)) vs.switchObject(ids[0]!);
+        focusOn(ids.map((id) => `[data-plate-id="${CSS.escape(id)}"], [data-obj-id="${CSS.escape(id)}"]`).join());
+      },
+    };
   }
-  function setExhibitRights(next: RightsFields) {
-    lib.patchExhibit(vs.currentSlug, { rights: next.rights, requiredStatement: next.requiredStatement });
+  function exhibitDetails(): DetailsOf {
+    const inLibrary = vs.view === "library";
+    return {
+      many: "exhibits",
+      now: () => new Map(lib.meta.exhibits.map((e) => [e.slug, e])),
+      put: (patches) => lib.patchExhibits(patches),
+      offer: inLibrary ? libraryActs.offer : offerUndo,
+      show: (slugs) => focusOn(inLibrary ? slugs.map((s) => `[data-exhibit="${CSS.escape(s)}"]`).join() : "[data-own-details]"),
+    };
   }
-  function setLibraryRights(next: RightsFields) {
-    lib.patchLibrary({ rights: next.rights, requiredStatement: next.requiredStatement });
-  }
-
-  // --- Title + description editing (Phase 4): library/exhibit/object identity, editable wherever the
-  // level's details surface lives. Object TITLE is the inline rail label (renameObject); object DESCRIPTION
-  // (summary) is set here. Empty string clears (stripped at publish). ---
-  function setLibraryTitle(v: string) { lib.patchLibrary({ title: v }); }
-  function setLibrarySummary(v: string) { lib.patchLibrary({ summary: v }); }
-  function setExhibitTitle(v: string) {
-    lib.patchExhibit(vs.currentSlug, { title: v });
-  }
-  function setExhibitSummary(v: string) {
-    lib.patchExhibit(vs.currentSlug, { summary: v });
-  }
-  // Gallery-visibility lever (Archie-bdc0): the "Hide from the public gallery" toggle writes straight to the
-  // working-store `unlisted` field, which buildFullLibrary → workingToLibrary projects onto the published
-  // exhibits.json card. Storing `false` (not clearing) is fine — workingToLibrary drops any falsy value, so a
-  // re-listed exhibit publishes with no card flag.
-  function setExhibitUnlisted(v: boolean) {
-    lib.patchExhibit(vs.currentSlug, { unlisted: v });
-  }
-  function setObjectSummary(v: string) {
-    const objId = vs.currentObjectId;
-    lib.patchObject(vs.currentSlug, objId, { summary: v });
-  }
-
-  // --- Per-item metadata edit (pencil CRUD, Archie-79be): id-parameterized siblings of the cursor wrappers
-  // above. The library grid edits any EXHIBIT and the overview edits any OBJECT without opening it, so these
-  // take an explicit id instead of reading currentSlug/currentObjectId. Object edits target the open exhibit. ---
-  function patchExhibitMeta(slug: string, fields: Partial<ExhibitMeta>) { lib.patchExhibit(slug, fields); }
-  function patchObjectMeta(objId: string, fields: Partial<ObjectMeta>) { lib.patchObject(vs.currentSlug, objId, fields); }
+  const libraryDetails: DetailsOf = {
+    now: () => new Map([["", lib.meta]]),
+    put: (patches) => { for (const patch of patches.values()) lib.patchLibrary(patch); },
+    offer: libraryActs.offer,
+    show: () => focusOn("[data-own-details]"),
+  };
+  const editObject = (id: string, patch: DetailsPatch) => details.one(mediaDetails(), id, patch);
+  const editExhibit = (slug: string, patch: DetailsPatch) => details.one(exhibitDetails(), slug, patch);
+  const editLibrary = (patch: DetailsPatch) => details.one(libraryDetails, "", patch);
+  const creditAndLicense = (next: RightsFields) => ({ rights: next.rights, requiredStatement: next.requiredStatement });
 
   let mergeReviewOpen = $state(false);
   // --- Notes-panel DISCLOSURE surface (Archie-f260 §4 obligation, re-derived for Archie-d48e).
@@ -1724,8 +1699,7 @@
       if (!selHasSelector(model.sel)) return; // already whole-object — no-op
       undoWire.editNote(vs.editing as LogicalId, { target: srcOf(model.sel!.target) ?? vs.canvasId, ...(isMapCurrent ? { geo: null } : {}) });
     } else if (isAvCurrent) {
-      const start = avEditor?.playhead() ?? 0;
-      applyTime({ start, end: start + MOMENT_SECONDS });
+      if (avEditor) applyTime(avEditor.moment());
     } else {
       // "Draw a region" (whole→region) OR "Redraw bounds" (replace a region): arm a draw that re-targets
       // THIS note. Default to a box; the toolbar can switch to Outline before drawing (the redraw persists).
@@ -1756,16 +1730,15 @@
     }
     undoWire.deleteNote(id as LogicalId); if (vs.selected === id) vs.selected = null; if (vs.editing === id) vs.editing = null;
   };
-  const MOMENT_SECONDS = 5;
   const recordingTarget = (value: string) => ({ type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) });
-  let avEditor = $state<{ playhead: () => number } | null>(null);
+  let avEditor = $state<{ moment: (at?: number) => { start: number; end: number }; length: () => number } | null>(null);
   // Hand-annotate AV: AvEditor marked a [start,end] region → create a supplementing time note, then
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
-  // Without an `end` the author marked no range: the note is about this moment, and gets five seconds.
+  // Without an `end` the author marked no range: the note is about this moment.
   function onCreateTime(start: number, end?: number, box?: { x: number; y: number; w: number; h: number }) {
-    const until = end ?? start + MOMENT_SECONDS;
+    const time = end === undefined ? avEditor!.moment(start) : { start, end };
     // A video region note is SPATIOTEMPORAL — `t=…&xywh=percent:…` (ADR-0006); audio/whole-frame stay `t=`.
-    const value = box ? mediaFragmentValue({ time: { start, end: until }, box, unit: "percent" }) : timeFragmentValue(start, until);
+    const value = box ? mediaFragmentValue({ time, box, unit: "percent" }) : timeFragmentValue(time.start, time.end);
     if (framingSectionId) {
       // Framing an AV-bound narrative camera: the moment (± region) becomes the section's `start`, not a note.
       setSectionStart(framingSectionId, value);
@@ -2046,7 +2019,7 @@
       bnd.closeProject(); // the bound copy is of the old library; whoever opened the new one binds it
       sess.forgetCurrent();
       structure.reset();
-      deletions = [];
+      libraryActs.clear();
       vs.currentSlug = lib.meta.exhibits[0]!.slug;
       vs.view = "library";
       pendingNotes = [];
@@ -2110,7 +2083,7 @@
       // canvas ids on a domain nobody owns. Resolved per publish instead: the library's live URL if it
       // has deployed, else relative ids. See deploy/remembered.ts.
       publishBase: () => publishBaseFor(openLibrarySiteId()),
-      flushExhibit: flushAuthoring,
+      flushExhibit: storeForCopy,
       loadAllLogs: () => loadLogs(true),
       annotationCorruption: () => publishAnnotationCorruption, // findings from that same load → dialog advisory
       buildFullLibrary: () => buildFullLibrary(),
@@ -2226,14 +2199,12 @@
     <button type="button" class="cn-x" onclick={() => (fallbackNotice = null)} aria-label="Dismiss">✕</button>
   </div>
 {/if}
-<!-- What was just removed, and its Undo: in the overview's band and in the editor's status strip. -->
-{#snippet removedNote()}
-  {#if lastRemoval}<RemovedNote message={lastRemoval.message} onundo={undoRemoval} ondismiss={() => (removals = [])} />{/if}
+<!-- What was just done, and its Undo: in the overview's band and in the editor's status strip. -->
+{#snippet exhibitUndo()}
+  {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={undoAct} ondismiss={exhibitActs.clear} />{/if}
 {/snippet}
-{#snippet deletedNote()}
-  {#if lastDeletion}
-    <RemovedNote message={deletedExhibitsMessage(undoable(lastDeletion))} onundo={() => void undoDeletion()} ondismiss={() => (deletions = [])} />
-  {/if}
+{#snippet libraryUndo()}
+  {#if libraryActs.message}<UndoNote message={libraryActs.message} onundo={() => void libraryActs.undo()} ondismiss={libraryActs.clear} />{/if}
 {/snippet}
 {#if deleting.length > 0 && DeleteExhibitsDialogLazy.current}
   <DeleteExhibitsDialogLazy.current
@@ -2251,6 +2222,14 @@
     bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error} bindingStopped={bnd.stopped}
     hasRealWork={safetyHasRealWork} onflush={requestSave} />
 {/snippet}
+{#snippet libraryActions()}
+  {@const slug = vs.view === "library" ? null : vs.currentSlug}
+  <LibraryActions
+    onpreview={exportableExhibits.length > 0 && !(slug && isTemplate(slug)) ? () => (previewing = { slug }) : undefined}
+    onpublish={() => void ensurePub().then((p) => p.openMenu("publish"))}
+    onexport={() => void ensurePub().then((p) => p.openMenu("export"))}
+    ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)} onabout={() => (aboutOpen = true)} />
+{/snippet}
 {#snippet loading(part: { readonly failed: boolean })}
   <div class="no-canvas">{part.failed ? "This part of Archie didn't load. Reload to try again." : "Loading…"}</div>
 {/snippet}
@@ -2266,6 +2245,7 @@
   <header>
     <span class="wordmark">Archie</span><span class="sub">Studio</span>
     <span class="opening" role="status">{#if opening}<span><Spinner size={12} /> Opening “{opening.title}”…</span>{/if}</span>
+    <div class="hdr-actions" inert={opening !== null}>{@render libraryActions()}</div>
   </header>
   <LibraryHome
     exhibits={lib.meta.exhibits}
@@ -2301,19 +2281,16 @@
     onrecover={() => { bnd.closeProject(); void bnd.saveProject(); }}
     ondismisserror={() => bnd.dismissError()}
     rights={rightsOf(lib.meta)}
-    onrights={setLibraryRights}
-    onmetadata={(metadata) => lib.patchLibrary({ metadata })}
+    onrights={(next) => editLibrary(creditAndLicense(next))}
+    onmetadata={(metadata) => editLibrary({ metadata })}
     libTitle={lib.meta.title}
     librarySummary={lib.meta.summary}
-    ontitle={setLibraryTitle}
-    onsummary={setLibrarySummary}
-    onpatchexhibit={patchExhibitMeta}
-    onbulkrights={(slugs, patch) => void lib.patchExhibits(slugs, patch)}
+    ontitle={(title) => editLibrary({ title })}
+    onsummary={(summary) => editLibrary({ summary })}
+    onpatchexhibit={editExhibit}
+    onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(slugs.map((s) => [s, patch])))}
     ondelete={(slugs) => (deletingSlugs = slugs)}
-    deleted={lastDeletion ? deletedNote : undefined}
-    ontutorial={() => (tutorialOpen = true)}
-    onshortcuts={() => (helpOpen = true)}
-    onabout={() => (aboutOpen = true)}
+    undoNote={libraryActs.message ? libraryUndo : undefined}
     identity={identity ?? ""}
     onidentity={setIdentity}
     bind:gallerySearch
@@ -2323,6 +2300,7 @@
     {#if ExhibitOverviewLazy.current}
     <ExhibitOverviewLazy.current
       safety={safetyState}
+      actions={libraryActions}
       title={vs.currentExhibit.title}
       layout={currentLayout}
       objects={vs.OBJECTS}
@@ -2345,7 +2323,8 @@
       onclear={clearSel}
       onbulkdelete={requestBulkDelete}
       bulkWarning={bulkConfirming ? sectionsLosingItems(selection) : null}
-      removed={lastRemoval ? removedNote : undefined}
+      undoNote={exhibitActs.message ? exhibitUndo : undefined}
+      onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
       onvisible={(ids) => (visibleIds = ids)}
       bind:search={overviewSearch}
       bind:sortMode={overviewSort}
@@ -2357,13 +2336,13 @@
       onimportdismiss={() => messages.dismiss(vs.currentSlug)}
       onstartnarrative={() => { goOn(); openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId); showNarrative(); }}
       rights={rightsOf(vs.currentExhibit)}
-      onrights={setExhibitRights}
-      onmetadata={(metadata) => lib.patchExhibit(vs.currentSlug, { metadata })}
+      onrights={(next) => editExhibit(vs.currentSlug, creditAndLicense(next))}
+      onmetadata={(metadata) => editExhibit(vs.currentSlug, { metadata })}
       summary={vs.currentExhibit.summary}
       unlisted={vs.currentExhibit.unlisted ?? false}
-      onunlisted={setExhibitUnlisted}
-      ontitle={setExhibitTitle}
-      onsummary={setExhibitSummary}
+      onunlisted={(unlisted) => editExhibit(vs.currentSlug, { unlisted })}
+      ontitle={(title) => editExhibit(vs.currentSlug, { title })}
+      onsummary={(summary) => editExhibit(vs.currentSlug, { summary })}
       onremove={() => (deletingSlugs = [vs.currentSlug])}
     />
     {:else}
@@ -2382,9 +2361,9 @@
           rights={rightsOf(editingObject)}
           scope="object"
           ontitle={(v) => renameObject(editingObject!.id, v)}
-          onsummary={(v) => patchObjectMeta(editingObject!.id, { summary: v })}
-          onrights={(next) => patchObjectMeta(editingObject!.id, { rights: next.rights, requiredStatement: next.requiredStatement })}
-          onmetadata={(metadata) => patchObjectMeta(editingObject!.id, { metadata })}
+          onsummary={(v) => editObject(editingObject!.id, { summary: v })}
+          onrights={(next) => editObject(editingObject!.id, creditAndLicense(next))}
+          onmetadata={(metadata) => editObject(editingObject!.id, { metadata })}
           removeWarning={sectionsLosingItems(new Set([editingObject.id]))}
           onremove={canWriteNow ? () => { const id = editingObject!.id; editingObjectId = null; void removeItems(new Set([id]), "That item"); } : undefined}
           readonly={!canWriteNow}
@@ -2414,16 +2393,7 @@
          ("New note" in the notes pane, or narrative camera framing). -->
     <div class="hdr-actions">
       {@render safetyState()}
-      <!-- ONE entry point, two verbs (Q-15): the primary publishes the library to its home (or runs the
-           first-run setup); the menu reaches the artifact exports. They were one dialog carrying both,
-           which is what made that surface unreadable. -->
-      <div class="publish-entry">
-        <button class="publish-signal" onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
-        <button class="publish-more" data-action="export-a-copy" aria-label="Export a copy"
-          onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
-      </div>
-      <HelpMenu ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)}
-        onabout={() => (aboutOpen = true)} />
+      {@render libraryActions()}
     </div>
   </header>
 
@@ -2483,7 +2453,7 @@
   <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Between the rail and the canvas: the ONE
        slim bar the rail's non-nav cargo moved into — mode banners (framing / drawing) and import toasts,
        off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
-  {#if framingSectionId || vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || lastRemoval || model.noteConflicts.length > 0 || storageQuota.level === "critical"}
+  {#if framingSectionId || vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0 || storageQuota.level === "critical"}
     <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
       {#if framingSectionId}
         <span class="ss-tag">Setting the view</span>
@@ -2495,7 +2465,7 @@
         {#if !redrawn}<span class="ss-into" title="This note goes to the reading you chose in the Readings panel.">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>{/if}
         <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
       {/if}
-      {#if lastRemoval}{@render removedNote()}{/if}
+      {@render exhibitUndo()}
       {#if ingestActivity?.kind === "running"}
         <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
       {:else if ingestActivity?.kind === "done"}
@@ -2524,7 +2494,7 @@
          reach it; a single definition keeps the edit form identical wherever it hosts. -->
     {#snippet noteForm()}
       <NoteEditor sel={model.sel!} editing={vs.editing!} recording={isAvCurrent} {currentReadings} bind:commentEl
-        {commentOf} {tagsOf} {timeOf}
+        {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
         {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={() => undoWire.undo()}
         coLocatedIndex={model.coLocatedIndex} coLocatedCount={model.coLocated.length} cycleCoLocated={model.cycleCoLocated} />
     {/snippet}
@@ -2558,10 +2528,6 @@
         <div class="narrative-cue" role="status">
           <p class="nc-msg">Visitors now see your sections first.</p>
           <div class="nc-actions">
-            {#if !isTemplate(vs.currentSlug)}
-              <!-- An example is left out of every publish, so there is no visitor's view of it to show. -->
-              <button type="button" class="nc-preview" onclick={() => (previewSlug = vs.currentSlug)}>Preview how it opens</button>
-            {/if}
             <button type="button" class="nc-dismiss" onclick={dismissFirstAddCue} aria-label="Dismiss">Got it</button>
           </div>
         </div>
@@ -2693,9 +2659,9 @@
               summary={vs.current.summary ?? ""}
               rights={rightsOf(vs.current)}
               scope="object"
-              onsummary={setObjectSummary}
-              onrights={setObjectRights}
-              onmetadata={(metadata) => patchObjectMeta(vs.currentObjectId, { metadata })}
+              onsummary={(summary) => editObject(vs.currentObjectId, { summary })}
+              onrights={(next) => editObject(vs.currentObjectId, creditAndLicense(next))}
+              onmetadata={(metadata) => editObject(vs.currentObjectId, { metadata })}
               removeWarning={sectionsLosingItems(new Set([vs.currentObjectId]))}
               onremove={canWriteNow ? removeCurrentObject : undefined}
               readonly={!canWriteNow}
@@ -2939,58 +2905,61 @@
     </aside>
   </div>
 
-  {#if pub && PublishLazy.current}
-    {@const p = pub}
-    {@const dp = deployProps}
-    <!-- ONE merged Publish & Share surface (Archie-1921): the old PublishDialog (destination chooser) +
-         Publish (GitHub wizard) are now one component with one open flag. The GitHub-specific seams below
-         degrade gracefully (optional props, `?.`) for the brief window before `deployProps` resolves —
-         the destination chooser itself is available the moment `pub`/PublishLazy are ready, same as
-         PublishDialog was before the merge. -->
-    <PublishLazy.current
-      open={p.open}
-      onclose={() => p.close()}
-      onfolder={p.localPublishFolder}
-      ondownload={p.download}
-      onenterweb={p.openPublish}
-      previewtree={p.previewTree}
-      onexportselfcontained={(name) => p.exportSelfContained({ name })}
-      ondeposit={() => p.depositBag()}
-      probe={p.probe}
-      probing={p.probing}
-      videoTell={p.videoTell}
-      onprobe={(onProgress) => p.probeLibrary(onProgress)}
-      tier={p.tier}
-      ontier={(t) => p.setTier(t)}
-      unscaledSelectors={p.unscaledSelectors}
-      exhibits={exportableExhibits}
-      suggestedZipName={suggestedZipName}
-      library={deployLibrary}
-      deviceFlowAvailable={dp?.deviceFlowAvailable ?? false}
-      intent={p.intent}
-      initialSession={initialSession}
-      signIn={dp?.signIn}
-      persistSession={dp?.persistSession}
-      signOut={dp?.signOut}
-      deploy={dp?.deployToPages}
-      checkRepoExists={dp?.checkRepoExists}
-      listRepos={dp?.listRepos}
-      recheckPages={dp?.recheckPages}
-      onpublish={p.publish}
-      brokenLinks={p.brokenLinks}
-      incompleteCanvases={p.incompleteCanvases}
-      corruptLogs={p.corruptLogs}
-      missingAssets={p.missingAssets}
-      missingOriginals={p.missingOriginals}
-      placeDoubts={p.placeDoubts}
-      tierFallbackReasons={p.tierFallbackReasons}
-      preflight={p.preflight}
-    />
-  {/if}
-  {#if previewSlug && PreviewDialogLazy.current}
-    <PreviewDialogLazy.current slug={previewSlug} previewtree={currentPreviewTree} onclose={() => (previewSlug = null)} />
-  {/if}
   {#if cmdkOpen && CmdKLazy.current}<CmdKLazy.current entries={cmdkEntries} onpick={insertCite} onclose={() => (cmdkOpen = false)} />{/if}
+{/if}
+<!-- GLOBAL: Publish, Export and Preview. Their buttons are in the header of every screen. -->
+{#if pub && PublishLazy.current}
+  {@const p = pub}
+  {@const dp = deployProps}
+  <!-- ONE merged Publish & Share surface (Archie-1921): the old PublishDialog (destination chooser) +
+       Publish (GitHub wizard) are now one component with one open flag. The GitHub-specific seams below
+       degrade gracefully (optional props, `?.`) for the brief window before `deployProps` resolves —
+       the destination chooser itself is available the moment `pub`/PublishLazy are ready, same as
+       PublishDialog was before the merge. -->
+  <PublishLazy.current
+    open={p.open}
+    onclose={() => p.close()}
+    onfolder={p.localPublishFolder}
+    ondownload={p.download}
+    onenterweb={p.openPublish}
+    previewtree={p.previewTree}
+    onexportselfcontained={(name) => p.exportSelfContained({ name })}
+    ondeposit={() => p.depositBag()}
+    probe={p.probe}
+    probing={p.probing}
+    videoTell={p.videoTell}
+    onprobe={(onProgress) => p.probeLibrary(onProgress)}
+    tier={p.tier}
+    ontier={(t) => p.setTier(t)}
+    unscaledSelectors={p.unscaledSelectors}
+    exhibits={exportableExhibits}
+    suggestedZipName={suggestedZipName}
+    library={deployLibrary}
+    askName={identity === null}
+    onname={setIdentity}
+    deviceFlowAvailable={dp?.deviceFlowAvailable ?? false}
+    intent={p.intent}
+    initialSession={initialSession}
+    signIn={dp?.signIn}
+    persistSession={dp?.persistSession}
+    signOut={dp?.signOut}
+    deploy={dp?.deployToPages}
+    checkRepoExists={dp?.checkRepoExists}
+    listRepos={dp?.listRepos}
+    recheckPages={dp?.recheckPages}
+    onpublish={p.publish}
+    brokenLinks={p.brokenLinks}
+    incompleteCanvases={p.incompleteCanvases}
+    corruptLogs={p.corruptLogs}
+    missingAssets={p.missingAssets}
+    missingOriginals={p.missingOriginals}
+    placeDoubts={p.placeDoubts}
+    tierFallbackReasons={p.tierFallbackReasons}
+    preflight={p.preflight}
+  />
+{/if}
+{#if previewing && PreviewDialogLazy.current}
+  <PreviewDialogLazy.current slug={previewing.slug} previewtree={currentPreviewTree} onclose={() => (previewing = null)} />
 {/if}
 {#if replacing}
   {@const { Dialog, question, from, sameFolder, answer } = replacing}
@@ -3045,9 +3014,9 @@
 {#if aboutOpen && AboutAppLazy.current}
   <AboutAppLazy.current onclose={() => (aboutOpen = false)} diagnostics={appDiagnostics} />
 {/if}
-<!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by maybePromptIdentity, never at boot. -->
+<!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by openZipFile, never at boot. -->
 {#if identityPromptOpen && IdentityPromptLazy.current}
-  <IdentityPromptLazy.current open={true} onsave={onIdentitySave} onskip={onIdentitySkip} />
+  <IdentityPromptLazy.current open={true} onsave={onIdentitySave} onskip={() => (identityPromptOpen = false)} />
 {/if}
 <!-- GLOBAL: MergeReview (Archie-90f1) — opened by the status strip's "Review", source-agnostic over
      however sess.session got its plural heads (a merged zip today; live sync later). -->
@@ -3088,29 +3057,12 @@
   .opening > span { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); animation: opening-late 0.2s 0.3s both; } /* most exhibits open sooner, with no flash of this */
   @keyframes opening-late { from { opacity: 0; } }
   h1.wordmark { font-weight: 300; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
-  .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
+  .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); margin-right: auto; }
   .overview-stage { flex: none; min-height: 100vh; display: flex; background: var(--surface-canvas); }
   .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
   .exhibit-back:hover { color: var(--accent-2); }
   .no-objects { font-family: var(--font-ui); font-size: 0.78rem; color: var(--ink-canvas-secondary); align-self: center; }
   .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
-  /* Header buttons → quiet .soft-btn idiom (warm paper, soft border, ink text). The ONE signal
-     (publish) is promoted separately below — every other header action stays quiet. */
-  header > button, .publish-entry > button {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.06em;
-    padding: var(--space-1) var(--space-3);
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); cursor: pointer;
-    transition: color 160ms ease, background 160ms ease;
-  }
-  header > button:hover { color: var(--ink-canvas-primary); background: var(--surface-canvas-overlay); }
-  /* The ONE rationed signal on the editor surface: Publish & Share. */
-  .publish-entry { display: flex; align-items: stretch; gap: var(--space-2); }
-  .publish-entry > button.publish-signal { background: var(--accent); color: var(--ink-on-accent); border: none; box-shadow: var(--shadow-signal-glow); }
-  .publish-entry > button.publish-signal:hover { background: var(--accent-hover); color: var(--ink-on-accent); box-shadow: var(--shadow-signal-glow); }
-  /* Secondary by design: exporting a file is the rarer verb, and it must not compete with publishing. */
-  .publish-entry > button.publish-more { background: transparent; border: 1px solid currentColor; font-size: 0.85em; }
-
   /* Playground banner — honest ephemerality. Warm clay-tinted card; the keep action stays a
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
   .playground-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); margin: var(--space-3) var(--space-5) 0; background: var(--accent-3-muted); border: none; border-radius: var(--radius-md); }
@@ -3262,8 +3214,6 @@
   .narrative-cue .nc-msg { margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-primary); }
   .narrative-cue .nc-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .narrative-cue button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }
-  .nc-preview { background: var(--surface-paper); color: var(--ink-paper-secondary); border: 1px solid var(--border-paper-emphasis); }
-  .nc-preview:hover { color: var(--ink-paper-primary); border-color: var(--ink-paper-secondary); }
   .nc-dismiss { background: var(--surface-paper); color: var(--accent); border: 1px solid var(--border-paper-emphasis); }
   .nc-dismiss:hover { border-color: var(--accent); }
 

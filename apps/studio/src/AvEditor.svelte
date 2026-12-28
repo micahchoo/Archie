@@ -204,7 +204,16 @@
   // `any`: dynamically-imported browser lib (glue, not core)
   let ws: any = null;
 
-  export const playhead = (): number => (isVideo ? (mediaEl?.currentTime ?? currentTime) : (ws?.getCurrentTime?.() ?? currentTime));
+  const playhead = (): number => (isVideo ? (mediaEl?.currentTime ?? currentTime) : (ws?.getCurrentTime?.() ?? currentTime));
+  /** The length in seconds. 0 until it is known. */
+  export const length = (): number => duration;
+  /** What a note about one moment covers: five seconds, or what is left of the recording. At the very end that
+   *  is its last second, because a note that covers no time never shows while the recording plays. */
+  export function moment(at = playhead()): { start: number; end: number } {
+    const last = duration || Infinity;
+    const start = Math.min(at, Math.max(0, last - 1));
+    return { start, end: Math.min(start + 5, last) };
+  }
   function seek(t: number) {
     if (isVideo) { if (mediaEl) mediaEl.currentTime = t; }
     else ws?.setTime?.(t);

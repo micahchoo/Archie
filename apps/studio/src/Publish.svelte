@@ -10,7 +10,7 @@
   //   Step 1 (`menuPhase === "choose"`) — the SITE half, and which screen it draws depends on whether the
   //   library already has a home (Q-15): `PublishSheet` states the remembered destination and offers one
   //   button, `SetupFlow` asks where it should live when there is no home yet. `menuPhase === "export"` is
-  //   the ARTIFACT half (`ExportMenu`) — reached from the header's "Export a copy…" or from either site
+  //   the ARTIFACT half (`ExportMenu`) — reached from the header's "Export…" or from either site
   //   screen's link. This file is the shell and the router; the three screens own their own copy.
   //   Choosing GitHub Pages enters the wizard (`menuPhase === "wizard"`) IN THE SAME surface —
   //   no second modal opens over/behind the first. The wizard's entry screens (intro-desktop / web-intro) get
@@ -93,6 +93,8 @@
     suggestedZipName = "",
     // --- desktop device-flow seams (App.svelte wires these from deploy-flows) ---
     library = { id: "", title: "" },
+    askName = false,
+    onname,
     deviceFlowAvailable = false,
     intent = "publish",
     initialSession = null,
@@ -161,6 +163,10 @@
     /** The name the export starts from — the bound zip's name, else derived from the library title. */
     suggestedZipName?: string;
     library?: { id: string; title: string };
+    /** The author has never given a name. A working copy asks for one, because its notes come back beside
+     *  a colleague's. No other copy asks. */
+    askName?: boolean;
+    onname?: (name: string) => void;
     deviceFlowAvailable?: boolean;
     /** Which half the entry point asked for (Q-15). Read on OPEN only — once the surface is up the
      *  author navigates it freely, so this must not keep forcing a phase. */
@@ -371,6 +377,9 @@
         console.error("Publish: archive probe failed", e);
       });
     });
+    // However the surface closes (its own Close, or the browser's Back, which App handles), the token is dropped
+    // and a finished or failed token publish does not come back on the next visit.
+    return () => machine.resetAdvanced();
   });
   // Tick the device-code countdown once a second while it's showing AND the surface is open — no point
   // ticking a countdown nobody can see, and it keeps this effect quiet while the surface is closed.
@@ -471,6 +480,7 @@
   let exportBase = $state(""); // file name without the .archie.zip suffix (shown as a fixed adornment)
   let exportSel = $state<Record<string, boolean>>({});
   let exportOriginals = $state(false); // off at every opening: most people need only the pictures that are shown
+  let ownName = $state("");
   let exporting = $state(false);
   const canExportNow = $derived(canExport(exportSel, exhibits));
   function openZipOptions() {
@@ -485,7 +495,9 @@
   async function saveWorkingCopy() {
     exporting = true; destErrorMsg = "";
     try {
-      if (await ondownload({ ...exportOpts(exportBase, exportSel, exhibits), originals: exportOriginals })) menuPhase = "done-download";
+      if (!(await ondownload({ ...exportOpts(exportBase, exportSel, exhibits), originals: exportOriginals }))) return;
+      menuPhase = "done-download";
+      if (askName && ownName.trim()) onname?.(ownName.trim());
     } catch (e) {
       destErrorMsg = e instanceof Error ? e.message : "Couldn't save the file.";
     } finally { exporting = false; }
@@ -495,9 +507,6 @@
     menuPhase = "choose";
     destErrorMsg = "";
     zipUrl = ""; copiedKey = null;
-    // The token-secret lifecycle lives in the machine: closing drops the advanced form's secret and
-    // resets its phase (a finished/failed attempt must not re-appear on the next visit).
-    machine.resetAdvanced();
     onclose();
   }
   /** Dismiss a FINISHED wizard attempt (Done on success / Cancel on error) — unlike `close()`, this
@@ -700,9 +709,18 @@
   {/if}
 {/snippet}
 
+<!-- One status line for every browser-open in the wizard (Archie-2139): they all go through the machine's
+     openExternal. Not fatal: the link stays on screen to copy. Rendered above the action row, which must
+     be last in the dialog and would cover it. -->
+{#snippet openFailedNote()}
+  {#if machine.openUrlFailed}
+    <p class="note warn" role="status">We couldn't open your browser — copy the link and go there yourself.</p>
+  {/if}
+{/snippet}
+
 {#if open}
-  <div class="scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Publish" tabindex="-1"
+  <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+  <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" tabindex="-1"
     use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
 
     {#if menuPhase === "choose" && exhibits.length === 0}
@@ -791,6 +809,12 @@
       <div class="body">
         <ZipExportFields {exhibits} bind:name={exportBase} bind:selected={exportSel}
           subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy.">
+          {#if askName}
+            <label class="own-name"><span class="field-head">Your name (optional)</span>
+              <input bind:value={ownName} placeholder="e.g. Ada Lovelace" autocomplete="off" />
+              <span class="cb-sub">Shown next to the notes you write from now on, so a colleague can tell them from their own. Anyone who gets your work can see it.</span>
+            </label>
+          {/if}
           <label class="cb"><input type="checkbox" bind:checked={exportOriginals} />{@render originalsText()}</label>
           {#snippet actions()}
             {#if destErrorMsg}<p class="err">⚠ {destErrorMsg}</p>{/if}
@@ -833,7 +857,7 @@
           <p class="line"><strong>iframe</strong> <span class="muted">— the fallback for hosts that strip scripts / custom elements (Notion, Substack, Squarespace, locked-down WordPress).</span></p>
           <pre class="cmd"><code>{embedSnippet}</code></pre>
           {#if canCopy}
-            <div class="actions share-actions">
+            <div class="share-actions">
               <button type="button" class="ghost" onclick={() => copyText("shareLink")}>{copiedKey === "shareLink" ? "Copied" : "Copy link"}</button>
               <button type="button" class="ghost" onclick={() => copyText("wc")}>{copiedKey === "wc" ? "Copied" : "Copy Web Component"}</button>
               <button type="button" class="ghost" onclick={() => copyText("embed")}>{copiedKey === "embed" ? "Copied" : "Copy iframe"}</button>
@@ -910,7 +934,7 @@
 {rcloneLines[1]}</code></pre>
         <p class="line muted">The second line is not optional. It sends the one small file that tells a reader the library is complete, and it has to arrive after everything else.</p>
         {#if canCopy}
-          <div class="actions share-actions">
+          <div class="share-actions">
             <button type="button" class="ghost" onclick={() => copyText("rclone")}>{copiedKey === "rclone" ? "Copied" : "Copy both commands"}</button>
           </div>
         {/if}
@@ -972,6 +996,7 @@
             <Spinner size={16} />
             Waiting for you to authorize… <span class="muted">(expires {machine.countdownLabel})</span>
           </p>
+          {@render openFailedNote()}
         </div>
         <!-- ‹Back› (SHOULD-FIX 1): the parked device code is otherwise a dead end for the rest of the
              session — reopening always resumes straight back here (isResumableState), so without an
@@ -1144,7 +1169,7 @@
                 <p class="note">Paste this into a blog post, a course page, or your own site — readers get the exhibit without leaving the page.</p>
                 <pre class="cmd"><code>{sitEmbedSnippet}</code></pre>
                 {#if canCopy}
-                  <div class="actions share-actions">
+                  <div class="share-actions">
                     <button type="button" class="ghost" onclick={() => copyText("siteEmbed")}>{copiedKey === "siteEmbed" ? "Copied" : "Copy embed code"}</button>
                   </div>
                 {:else}
@@ -1168,6 +1193,7 @@
               <p class="note"><a href={commitUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, commitUrl)}>Commit {machine.result?.commitSha.slice(0, 7)}</a></p>
             {/if}
           </div>
+          {@render openFailedNote()}
         </div>
         <!-- Done ACKNOWLEDGES this result (finishWizard, not close) — the next open recomputes the normal
              entry screen (a return-visit lands on update-confirm) instead of re-showing this success screen. -->
@@ -1191,6 +1217,7 @@
           {@render publishFindings()}
           {@render keptNotice()}
           <p class="note">Once you've saved, your site will live at <a href={machine.result?.url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.result?.url)}>{machine.result?.url}</a>.</p>
+          {@render openFailedNote()}
         </div>
         <div class="actions">
           <!-- "Later" is a plain close (stays resumable) — the site IS live, but Pages isn't flipped on
@@ -1252,7 +1279,8 @@
               <p class="line">Open <a href={machine.advPagesSettingsUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesSettingsUrl)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, and pick the <code>{machine.advBranch}</code> branch. Your site then appears at <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>.</p>
             {/if}
             <p class="line muted">A published Pages site is read-only. To keep editing, open your library in Studio.</p>
-            <button class="primary" onclick={close}>Done</button>
+            {@render openFailedNote()}
+            <div class="actions"><button class="primary" onclick={close}>Done</button></div>
           </div>
         {:else}
           <form onsubmit={(e) => { e.preventDefault(); if (machine.advCanPublish) void machine.publishAdvanced(); }}>
@@ -1279,13 +1307,6 @@
           </form>
         {/if}
       {/if}
-      <!-- One shared status line for EVERY browser-open in the wizard (Archie-2139): "Open my site",
-           "Open GitHub to enter it", and the desktop-routed anchors all funnel through the machine's
-           openExternal, so a rejected open surfaces here instead of dying silently. Honest and
-           non-fatal — the link stays on screen to copy. -->
-      {#if machine.openUrlFailed}
-        <p class="note warn" role="status">We couldn't open your browser — copy the link and go there yourself.</p>
-      {/if}
 
     {:else}
       <!-- menuPhase: working | error. -->
@@ -1311,25 +1332,9 @@
   /* Soft Static: warm paper modal floating on a warm-charcoal scrim, soft lift shadow, generous rounded
      corners, no hard border. The single publish action carries the rationed signal-orange; everything
      else stays quiet. */
-  .scrim { position: fixed; inset: 0; background: rgba(59,49,56,0.55); backdrop-filter: blur(2px); z-index: 40; }
-  .dialog {
-    position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: min(34rem, calc(100vw - var(--space-8))); box-sizing: border-box;
-    background: var(--surface-canvas-raised); color: var(--ink-paper-primary);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lift-mid); padding: var(--space-6);
-    /* A centred fixed dialog with no height cap overflows BOTH edges once its content exceeds the
-       viewport, and nothing can scroll it back — the content above the top edge is unreachable, not
-       merely off-screen. Latent since the surface was built; the chooser crossed the threshold when
-       it grew a fourth destination card. Caught by e2e/preview.spec.ts ("element is outside of the
-       viewport" with scroll-into-view already attempted), which is the only gate that could see it. */
-    max-height: calc(100vh - var(--space-8)); overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 10rem;
-  }
-  header { margin-bottom: var(--space-5); }
+  .dialog { width: min(34rem, calc(100vw - var(--space-8))); }
   .eyebrow { color: var(--ink-paper-muted); }
   .handle { color: var(--ink-paper-secondary); }
-  h2 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; line-height: 1.15; margin: var(--space-1) 0 var(--space-2); color: var(--ink-paper-primary); text-shadow: var(--shadow-text-haze); }
-  .lede { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; }
 
   /* The nothing-to-publish screen's one paragraph: the way FORWARD, held apart from the lede (which
      says why there's nothing) so the reader's next action isn't buried in the explanation. */
@@ -1343,11 +1348,10 @@
 
   .body, .result { display: flex; flex-direction: column; gap: var(--space-3); }
   .result a { color: var(--accent-2); }
-  .result .primary { align-self: flex-end; margin-top: var(--space-2); }
   .share-url {
     width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: 0.8rem;
   }
-  .share-actions { justify-content: flex-start; margin: 0; }
+  .share-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
   .line { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; overflow-wrap: anywhere; }
   .line.muted { color: var(--ink-paper-muted); font-size: 0.82rem; }
   code { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-primary); }
@@ -1422,12 +1426,14 @@
   .cb input { margin-top: 2px; accent-color: var(--accent-2); }
   .cb-text { font-family: var(--font-body); font-size: 0.8125rem; color: var(--ink-paper-primary); }
   .cb-sub { color: var(--ink-paper-secondary); }
+  .own-name { margin-bottom: var(--space-4); }
+  .own-name .cb-sub { font-family: var(--font-body); font-size: 0.8125rem; line-height: 1.5; }
 
 
   /* --- advanced (token) form --- */
   form { display: flex; flex-direction: column; gap: var(--space-3); }
   .row { display: flex; gap: var(--space-3); }
-  .row label { flex: 1; }
+  .row label { flex: 1; min-width: 0; }
   label { display: flex; flex-direction: column; gap: var(--space-1); }
   input {
     font-family: var(--font-body); font-size: 1rem; padding: var(--space-2) var(--space-3);
@@ -1450,7 +1456,6 @@
   .broken.blocker { border-left-color: var(--semantic-error); }
   .broken.report { border-left-color: var(--ink-paper-muted); }
 
-  .actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-4); }
   /* The ONE focal action → rationed signal-orange, soft rounded, signal glow. */
   .primary {
     font-family: var(--font-body); font-size: 0.9rem; font-weight: 600;

@@ -196,6 +196,119 @@ test.describe("an exhibit of many items", () => {
     await expect(items(page)).toHaveCount(60);
   });
 
+  // By its caption: offline, the name of the button also says that the picture is missing.
+  const item = (page: Page, name: string) => items(page).filter({ has: page.getByText(name, { exact: true }) });
+
+  /** Open the item with the visitor's mouse, and say where on the screen its card was. */
+  async function openItem(page: Page, name: string): Promise<number> {
+    const card = item(page, name);
+    await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    let last = -1; // a card takes its real height when it comes into view, so the page settles first
+    await expect.poll(async () => { const was = last; last = (await card.boundingBox())!.y; return last === was; }).toBe(true);
+    await card.click();
+    await expect(page.locator(".reader")).toBeVisible();
+    return last;
+  }
+  async function expectPlace(page: Page, name: string, y: number) {
+    const card = item(page, name);
+    await expect(card).toBeFocused();
+    await expect.poll(async () => Math.abs((await card.boundingBox())!.y - y)).toBeLessThan(3);
+  }
+
+  test("browser Back and the breadcrumb return to the same place in the grid", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await open(page, "voynich", 60, false);
+    await search(page).fill("harbour");
+    let y = await openItem(page, "Harbour 45");
+    await page.goBack();
+    await expect(items(page)).toHaveCount(48);
+    await expectPlace(page, "Harbour 45", y);
+    await expect(search(page)).toHaveValue("harbour");
+
+    y = await openItem(page, "Harbour 33");
+    await page.reload(); // the way back does not depend on what the page remembers
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByText("The Whole Manuscript").click();
+    await expectPlace(page, "Harbour 33", y);
+    await expect(search(page)).toHaveValue("harbour");
+
+    await page.goBack(); // each way up leaves one grid behind, not two
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  test("Previous and Next go through the items that a search found", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await open(page, "voynich", 60, false);
+    await search(page).fill("harbour 3");
+    await openItem(page, "Harbour 30");
+    const position = page.locator(".topbar .cn-pos");
+    await expect(position).toHaveText("Result 1 of 10");
+    await page.getByRole("button", { name: "Next result: Harbour 31" }).click();
+    await page.keyboard.press("ArrowRight");
+    await expect(position).toHaveText("Result 3 of 10");
+    // The strip shows the whole exhibit, at the item that is open.
+    const open32 = page.getByRole("button", { name: "Harbour 32 — item 33 of 60" });
+    await expect(open32).toHaveAttribute("aria-current", "true");
+    await expect(open32).toBeInViewport({ ratio: 1 });
+
+    // An impatient visitor is still in the exhibit, at the item they saw last.
+    await page.evaluate(() => { for (let i = 0; i < 2; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await expect(item(page, "Harbour 32")).toBeFocused();
+    await page.goForward();
+    await expect(position).toHaveText("Result 3 of 10");
+    await page.getByRole("button", { name: "Harbour 34 — item 35 of 60" }).click();
+    await expect(position).toHaveText("Result 5 of 10");
+    await page.getByRole("button", { name: "Harbour 29 — item 30 of 60" }).click();
+    await expect(position).toHaveText("Item 30 of 60"); // not one of the results, so the whole exhibit again
+  });
+
+  test("Back returns to the opened item when the item seen last is not in the search", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await open(page, "voynich", 60, false);
+    await search(page).fill("harbour");
+    const y = await openItem(page, "Harbour 45");
+    const first = page.getByRole("button", { name: /— item 1 of 60$/ }); // from the strip, which shows the whole exhibit
+    await first.click();
+    await expect(first).toHaveAttribute("aria-current", "true");
+    await page.goBack();
+    await expect(search(page)).toHaveValue("harbour");
+    await expectPlace(page, "Harbour 45", y);
+  });
+
+  test("the way back to the grid does not scroll a page that shows the Viewer in a frame", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await open(page, "voynich", 60, false);
+    const address = page.url();
+    await page.route("**/host.html", (route) => route.fulfill({ contentType: "text/html",
+      body: `<body style="margin:0;height:3000px"><iframe style="width:1000px;height:600px;border:0" src="${address}"></iframe></body>` }));
+    await page.goto("./host.html");
+    const viewer = page.frameLocator("iframe");
+    const card = viewer.locator("button.object").filter({ has: page.getByText("Harbour 45", { exact: true }) });
+    await card.click();
+    await expect(viewer.locator(".reader")).toBeVisible();
+    await page.evaluate(() => scrollTo(0, 590)); // the reader of the page has gone on, and the frame is almost out of view
+    await page.evaluate(() => history.back()); // `goBack` waits for the page to load, and only the frame goes back
+    await expect(card).toBeFocused();
+    await page.waitForTimeout(300); // the grid corrects its place for some frames
+    expect(await page.evaluate(() => scrollY)).toBe(590);
+  });
+
+  test("Back from an item of a story returns to the list, and from there to the same section", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await open(page, "voynich-reading", 60, false);
+    const sections = page.locator("aside ol.sections > li");
+    await sections.nth(2).click();
+    await expect(page).toHaveURL(/\/s\//);
+    const section = page.url();
+    await page.locator("button.to-index").click();
+    await search(page).fill("harbour");
+    const y = await openItem(page, "Harbour 45");
+    await page.goBack();
+    await expectPlace(page, "Harbour 45", y);
+    await page.getByRole("button", { name: "Back to the reading" }).click();
+    await expect(sections.first()).toBeVisible();
+    await expect(page).toHaveURL(section);
+  });
+
   test("is searched in the item list of a story too, below the way back to the story", async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 600 });
     await open(page, "voynich-reading", 60, false);

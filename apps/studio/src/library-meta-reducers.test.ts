@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn } from "./library-meta-reducers.js";
+import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectsIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta } from "./store.js";
 
 // The pure reducers behind the library-meta store. Immutability + per-slug/per-object isolation are the
@@ -30,9 +30,9 @@ describe("library-meta reducers", () => {
     expect(next.exhibits.find((e) => e.slug === "a")).toBe(m.exhibits[0]); // unmatched ref preserved
   });
 
-  it("patchObjectIn updates ONLY the matched object in the matched slug", () => {
+  it("patchObjectsIn updates ONLY the matched object in the matched slug", () => {
     const m = meta();
-    const next = patchObjectIn(m, "a", "o2", { label: "TWO" });
+    const next = patchObjectsIn(m, "a", new Map([["o2", { label: "TWO" }]]));
     const exA = next.exhibits.find((e) => e.slug === "a")!;
     expect(exA.objects.find((o) => o.id === "o2")!.label).toBe("TWO");
     expect(exA.objects.find((o) => o.id === "o1")!.label).toBe("one"); // sibling object untouched
@@ -117,9 +117,9 @@ describe("library-meta reducers", () => {
   });
 
   // patchExhibitsIn — the bulk rights-edit sibling of patchExhibitIn (Archie-d2cc).
-  it("patchExhibitsIn applies ONE patch to the whole set; unmatched exhibits keep identity", () => {
+  it("patchExhibitsIn patches many; unmatched exhibits keep identity", () => {
     const m = triMeta();
-    const next = patchExhibitsIn(m, new Set(["a", "c"]), { rights: "http://cc/by" });
+    const next = patchExhibitsIn(m, new Map([["a", { rights: "http://cc/by" }], ["c", { rights: "http://cc/by" }]]));
     expect(next.exhibits.find((e) => e.slug === "a")!.rights).toBe("http://cc/by");
     expect(next.exhibits.find((e) => e.slug === "c")!.rights).toBe("http://cc/by");
     expect(next.exhibits.find((e) => e.slug === "b")!.rights).toBeUndefined(); // untouched
@@ -127,15 +127,15 @@ describe("library-meta reducers", () => {
     expect(m.exhibits[0]!.rights).toBeUndefined(); // input untouched
   });
 
-  it("patchExhibitsIn accepts an array of slugs and ignores unknown ones", () => {
-    const next = patchExhibitsIn(triMeta(), ["a", "nope"], { requiredStatement: { label: "Attribution", value: "Held by X" } });
+  it("patchExhibitsIn ignores unknown slugs", () => {
+    const next = patchExhibitsIn(triMeta(), new Map(["a", "nope"].map((s) => [s, { requiredStatement: { label: "Attribution", value: "Held by X" } }])));
     expect(next.exhibits.find((e) => e.slug === "a")!.requiredStatement).toEqual({ label: "Attribution", value: "Held by X" });
     expect(next.exhibits.find((e) => e.slug === "b")!.requiredStatement).toBeUndefined();
   });
 
   it("patchExhibitsIn with a present-but-undefined key clears the field on matched exhibits (a bulk clear)", () => {
     const m: LibraryMeta = { title: "L", exhibits: [{ id: "e1", slug: "a", title: "A", rights: "http://cc/by", objects: [] }] };
-    const next = patchExhibitsIn(m, ["a"], { rights: undefined });
+    const next = patchExhibitsIn(m, new Map([["a", { rights: undefined }]]));
     // Clear DROPS the key (matches RightsEditor's `delete` + exactOptionalPropertyTypes) — never an
     // `undefined`-valued key. Set fields elsewhere in the same patch still apply.
     expect("rights" in next.exhibits[0]!).toBe(false);
@@ -148,16 +148,14 @@ describe("library-meta reducers", () => {
 
   it("patchExhibitsIn clears one field while setting another in the same patch", () => {
     const m: LibraryMeta = { title: "L", exhibits: [{ id: "e1", slug: "a", title: "A", rights: "http://cc/by", requiredStatement: { label: "Attribution", value: "old" }, objects: [] }] };
-    const next = patchExhibitsIn(m, ["a"], { rights: undefined, requiredStatement: { label: "Attribution", value: "new" } });
+    const next = patchExhibitsIn(m, new Map([["a", { rights: undefined, requiredStatement: { label: "Attribution", value: "new" } }]]));
     expect("rights" in next.exhibits[0]!).toBe(false); // cleared
     expect(next.exhibits[0]!.requiredStatement).toEqual({ label: "Attribution", value: "new" }); // set
     expect(next.exhibits[0]!.title).toBe("A"); // untouched field kept
   });
 
-  it("patchExhibitsIn returns the SAME meta ref on an empty slug set OR an empty patch (no spurious write)", () => {
+  it("patchExhibitsIn returns the SAME meta ref when nothing is patched (no spurious write)", () => {
     const m = triMeta();
-    expect(patchExhibitsIn(m, [], { rights: "x" })).toBe(m);
-    expect(patchExhibitsIn(m, new Set(), { rights: "x" })).toBe(m);
-    expect(patchExhibitsIn(m, ["a"], {})).toBe(m);
+    expect(patchExhibitsIn(m, new Map())).toBe(m);
   });
 });

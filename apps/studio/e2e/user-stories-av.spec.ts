@@ -260,7 +260,7 @@ test('a video note keeps its box when its time changes, and its place is never a
   await page.mouse.move(frame.x + frame.width * .7, frame.y + frame.height * .7, { steps: 5 });
   await page.mouse.up();
   await page.getByRole('button', { name: /Add note/ }).click();
-  await expect.poll(() => selectors(page)).toEqual([expect.stringMatching(/^t=0,5&xywh=percent:/)]);
+  await expect.poll(() => selectors(page)).toEqual([expect.stringMatching(/^t=0,2(\.\d+)?&xywh=percent:/)]);
   const box = (await selectors(page))[0].split('&')[1];
 
   await editorOf(page).getByLabel('End').fill('0:01');
@@ -273,5 +273,35 @@ test('a video note keeps its box when its time changes, and its place is never a
   await editorOf(page).getByRole('button', { name: 'Give it a time' }).click();
   await expect(editorOf(page).getByLabel('Start')).toBeFocused();
   await expect(page.getByText(/on the image/)).toHaveCount(0);
-  await expect.poll(() => selectors(page)).toEqual(['t=0,5']);
+  await expect.poll(() => selectors(page)).toEqual([expect.stringMatching(/^t=0,2(\.\d+)?$/)]); // the clip lasts two seconds
+});
+
+test('a note at the end of a recording ends with it, and a time after the end is refused', async ({ page }) => {
+  await openAv(page, 'audio'); // four seconds
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({ timeout: 15000 });
+  const wave = (await page.locator('.wave').boundingBox())!;
+  const seek = (part: number) => page.mouse.click(wave.x + wave.width * part, wave.y + wave.height / 2);
+  const add = async (text: string) => {
+    await page.getByRole('button', { name: /Add note/ }).click();
+    await editorOf(page).getByRole('textbox').first().fill(text);
+  };
+  const times = async () => (await selectors(page)).map((v) => v.slice(2).split(',').map(Number));
+  await seek(0.3);
+  await expect(page.locator('.clock')).toHaveText('0:01');
+  await add('Near the end');
+  await expect.poll(async () => (await times())[0]?.[1]).toBe(4);
+
+  const end = editorOf(page).getByLabel('End');
+  await end.fill('0:05');
+  await end.press('Tab');
+  await expect(editorOf(page).getByRole('alert')).toHaveText('The recording ends at 0:04. The end is still 0:04.');
+  await expect(end).toHaveValue('0:04');
+
+  // Play to the very end: the note still covers a stretch that plays.
+  await seek(0.9);
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.clock')).toHaveText('0:04');
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await add('The last word');
+  await expect.poll(times).toEqual([[expect.closeTo(1.2, 1), 4], [3, 4]]);
 });

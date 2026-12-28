@@ -46,7 +46,9 @@
   const SearchOverlayLazy = lazyComponent(() => import("./SearchOverlay.svelte"));
   const CitePanelLazy = lazyComponent(() => import("./CitePanel.svelte"));
   const ReadingWallTextLazy = lazyComponent(() => import("./ReadingWallText.svelte"));
-  import { stepObjectId } from "../exhibit-nav.js";
+  import { foundItems, stepObjectId } from "../exhibit-nav.js";
+  import { addItemEntry, gridHere, itemFrom, keepGrid, type GridPlace } from "../exhibit-place.js";
+  import type { NavUnit } from "../product-copy.js";
   import Status from "@render/svelte/Status.svelte";
   import { EXHIBIT_FAILED, OPENING_EXHIBIT, RELOAD } from "../status-copy.js";
 
@@ -67,7 +69,7 @@
      *  PAUSED (section-142), on landing (Phase 3 / 4.2 + 4.7). */
     t?: string;
     onnav?: (
-      nav: { siblings: { id: string; label: string }[]; currentId: string; navigate: (id: string) => void; toOverview?: () => void } | null,
+      nav: { unit: NavUnit; siblings: { id: string; label: string }[]; currentId: string; navigate: (id: string) => void; toOverview?: () => void } | null,
     ) => void;
     /** Slug-level degrade-upward (Phase 3 / 4.3): a load failure (slug absent from the library) calls this
      *  so the shell falls back to the Gallery / the single exhibit. */
@@ -122,8 +124,16 @@
   const hasNotes = $derived(!!data && flattenNotes(data).length > 0); // without notes there is nothing to find
   let finderOpen = $state(false);
   let finderTag = $state<string | null>(null);
-  // The grid leaves the page while an item is open, so its search is kept here.
-  let itemQuery = $state("");
+  // The grid leaves the page while an item is open, so its search is kept here. `walkQuery` is the search
+  // that the open item was found with: Previous and Next go through what it found.
+  let itemQuery = $state(gridHere()?.query ?? itemFrom() ?? "");
+  let walkQuery = $state(itemFrom() ?? "");
+  // The cards that the grid comes back to: see ObjectGrid.
+  let cameBack = $state<{ opened?: GridPlace["opened"]; last?: string | undefined }>({ opened: gridHere()?.opened, last: gridHere()?.opened?.id });
+  function search(query: string) {
+    itemQuery = query;
+    if (gridHere()) keepGrid({ query }); // a visitor who came back to the grid now looks for something else
+  }
   function openFinder(tag: string | null = null) { finderTag = tag; finderOpen = true; }
 
   onMount(async () => {
@@ -145,6 +155,8 @@
       // `isAV && activeData` branch before the narrative branch is ever reached (MF-2: dead-end trap,
       // no onback/siblings wired for that branch). Narrative gets null, same as grid.
       selectedObjectId = l.type === "grid" || l.type === "narrative" ? null : (l.objects[0]?.id ?? null);
+      // A reload in the item list of a story.
+      if (l.type === "narrative" && !objectId && !noteId && gridHere()) narrativeIndex = true;
       // Object-cite arrival (#/<slug>/o/<id>, ADR-0018): land on the whole Object, not the overview/spine.
       // A narrative layout ignores selectedObjectId (it renders the spine), so open the object FROM the
       // index instead (indexObjectId → its own Reader); grid/single consume selectedObjectId.
@@ -224,7 +236,8 @@
    *
    * `replaceState`, never `pushState`. Escape and browser Back both already mean "up a level"; a
    * history entry per selection would redefine Back as "the previous note", which is a different and
-   * worse contract. (If a case for pushState appears it is ARRIVAL, not selection.)
+   * worse contract. Opening an item from the grid or the story is one level down, so that one does add an
+   * entry (`openItem`), and stepping from item to item stays in it.
    *
    * Built through `routeToHash` — the inverse already exists, and hand-building strings here is how
    * the writer and the parser drift into disagreeing. That is not hypothetical: an address nothing
@@ -258,7 +271,7 @@
     // target was missing, `normalizeAddressToExhibit` owns the bar. Re-asserting a locus here would
     // race it and could restore the dead address the reader was just rescued from (V4).
     if (locus === null || linkMissing || objectMissing) return;
-    if (location.hash !== locus) history.replaceState(null, "", locus);
+    if (location.hash !== locus) history.replaceState(history.state, "", locus);
   });
 
   // The cite panel (V102/V106, Archie-3ea1). Opens over whatever rung is current; the panel itself is
@@ -331,6 +344,7 @@
   function arriveAtNote(targetNote: string, region: string | null = null): boolean {
     if (!data || !layout) return false;
     arrivedRegion = region;
+    arrivedSection = null;
     const arrival = locate(targetNote, data, layout.objects);
     if (arrival) {
       if (arrival.reading) reading.activeReading = arrival.reading; // a jump into a reading opens that reading
@@ -381,7 +395,7 @@
       const t = e.target as HTMLElement | null;
       const tag = t?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "VIDEO" || tag === "AUDIO" || t?.isContentEditable) return;
-      const target = stepObjectId(layout.objects, selectedObjectId, e.key === "ArrowRight" ? 1 : -1);
+      const target = stepObjectId(walk, selectedObjectId, e.key === "ArrowRight" ? 1 : -1);
       if (target) { e.preventDefault(); selectedObjectId = target; }
     }
   }
@@ -420,9 +434,75 @@
   // for a grid OBJECT (siblings to step) and is suppressed on the overview and for single-object exhibits.
   const reader = $derived(
     layout?.type === "narrative"
-      ? { obj: indexObject, set: (id: string) => (indexObjectId = id) }
-      : { obj: activeObject, set: (id: string) => (selectedObjectId = id) },
+      ? { obj: indexObject, set: (id: string | null) => (indexObjectId = id) }
+      : { obj: activeObject, set: (id: string | null) => (selectedObjectId = id) },
   );
+  // Previous and Next: the items of the search, while the open item is one of them.
+  const walk = $derived.by(() => {
+    const all = layout?.objects ?? [];
+    const found = foundItems(all, walkQuery);
+    return found.some((o) => o.id === reader.obj?.id) ? found : all;
+  });
+
+  /** Nothing of an earlier note, or of a link that missed, belongs to the place the reader goes to now. */
+  function forgetArrival() {
+    arrivedNote = arrivedRegion = locusNote = null;
+    linkMissing = objectMissing = chromeVisible = false;
+  }
+
+  /** Before an item opens from the grid or from the story: browser Back comes back here. */
+  function leaveForItem(opened?: GridPlace["opened"]) {
+    forgetArrival();
+    walkQuery = showingGrid ? itemQuery : "";
+    if (showingGrid) keepGrid({ query: itemQuery, ...(opened ? { opened } : {}) });
+    addItemEntry(showingGrid ? itemQuery : null);
+  }
+  function openItem(id: string, top?: number) {
+    if (!reader.obj) leaveForItem(top === undefined ? undefined : { id, top });
+    reader.set(id);
+  }
+
+  function closeItem(grid?: GridPlace) {
+    cameBack = { opened: grid?.opened, last: reader.obj?.id };
+    if (grid) itemQuery = grid.query;
+    forgetArrival();
+    reader.set(null);
+  }
+  let goingBack = false; // history.back() takes a moment, and a second Escape in it would leave the exhibit
+  /** Out of the open item, by a control on the page. Where that is where Back goes, it is the same step. */
+  function leaveItem() {
+    if (goingBack) return;
+    goingBack = itemFrom() !== undefined;
+    if (goingBack) history.back();
+    else closeItem();
+  }
+
+  /**
+   * The address changed between an item and what is above it, so the exhibit stays, with its reading and
+   * its search. False for every other change: that is an arrival, for which the shell mounts a new view.
+   */
+  export function goTo(next: ViewerRoute): boolean {
+    if (!data || !layout || layout.type === "single" || next.view !== "exhibit" || next.slug !== slug) return false;
+    if (next.noteId) return false;
+    if (next.objectId) {
+      if (reader.obj || !layout.objects.some((o) => o.id === next.objectId)) return false;
+      forgetArrival();
+      walkQuery = itemFrom() ?? "";
+      reader.set(next.objectId);
+      return true;
+    }
+    if (!reader.obj) return false;
+    const grid = gridHere();
+    if (layout.type === "narrative") {
+      const section = resolveSectionIndex(next.sectionId, layout.sections ?? []);
+      if (next.sectionId && section === null) return false;
+      if (section !== null) arrivedSection = section;
+      narrativeIndex = !!grid;
+    }
+    closeItem(grid);
+    goingBack = false;
+    return true;
+  }
 
   // Filmstrip visibility (Phase 4): a multi-object exhibit shows the strip everywhere EXCEPT a full
   // ObjectGrid surface (the grid overview, or the narrative index) — the grid already IS the survey there,
@@ -474,8 +554,10 @@
   // lifted to the top bar so the un-routed object selection resets on a crumb click (ViewerShell wiring).
   // Narrative's overview is the leading read (close any index-opened object); grid's is the object grid.
   function toOverview() {
-    if (layout?.type === "narrative") { indexObjectId = null; narrativeIndex = false; }
-    else selectedObjectId = null;
+    if (layout?.type !== "narrative" || itemFrom() === null) return leaveItem();
+    keepGrid(); // this entry is the story now
+    narrativeIndex = false;
+    closeItem();
   }
 
   // Lift the object-nav snapshot to ViewerShell's top bar (dba2). Reads the derived `reader` so it
@@ -490,7 +572,8 @@
     onnav?.(
       showCarousel
         ? {
-            siblings: objs.map((o) => ({ id: o.id, label: o.label })),
+            unit: walk.length < objs.length ? "result" : "item",
+            siblings: walk.map((o) => ({ id: o.id, label: o.label })),
             currentId: navObject!.id,
             navigate: reader.set,
             toOverview,
@@ -542,7 +625,7 @@
           rights={objectRightsOf(activeData.id)}
           {exhibitRights}
           initialSeek={t}
-          onoverview={isGrid ? () => (selectedObjectId = null) : undefined}
+          onoverview={isGrid ? leaveItem : undefined}
           onopenfinder={(tag) => openFinder(tag)}
           readings={data.readings}
           activeReading={reading.activeReading}
@@ -561,7 +644,7 @@
         <!-- Keyed like the grid-AV player: stepping the carousel between AV index objects must remount. -->
         {#key indexData.id}
           {#if MediaPlayerLazy.current}
-            <MediaPlayerLazy.current object={indexData} annotations={reading.annotationsOf(indexData.id)} rights={objectRightsOf(indexData.id)} {exhibitRights} initialSeek={t} onback={() => (indexObjectId = null)} onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }} onopenfinder={(tag) => openFinder(tag)} readings={data.readings} activeReading={reading.activeReading} onreading={reading.openReading} readingCount={reading.readingCountOf(indexData.id)} />
+            <MediaPlayerLazy.current object={indexData} annotations={reading.annotationsOf(indexData.id)} rights={objectRightsOf(indexData.id)} {exhibitRights} initialSeek={t} onback={leaveItem} onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }} onopenfinder={(tag) => openFinder(tag)} readings={data.readings} activeReading={reading.activeReading} onreading={reading.openReading} readingCount={reading.readingCountOf(indexData.id)} />
           {:else}{@render waitFor(MediaPlayerLazy)}
           {/if}
         {/key}
@@ -577,7 +660,7 @@
             readingCount={reading.readingCountOf(indexObject.id)}
             styleOf={reading.readingStyleOf(indexObject.id)}
             frame={reading.frameFor(indexObject.id, indexData?.width, indexData?.height)}
-            onback={() => (indexObjectId = null)}
+            onback={leaveItem}
             rights={objectRightsOf(indexObject.id)}
             {exhibitRights}
             initialSelected={arrivedNote}
@@ -594,7 +677,7 @@
     {:else if narrativeIndex}
       <!-- Escape-out (§137): the index is a side-trip; one quiet step returns to the leading read. -->
       <div class="index-bar">
-        <button class="to-read" onclick={() => (narrativeIndex = false)}>
+        <button class="to-read" onclick={() => { keepGrid(); narrativeIndex = false; }}>
           <span class="back-mark" aria-hidden="true">‹</span>Back to the reading
         </button>
       </div>
@@ -603,9 +686,10 @@
         summary={data.summary}
         objects={layout.objects}
         countOf={(id) => reading.annotationsOf(id).length}
-        onselect={(id) => (indexObjectId = id)}
+        onselect={openItem}
         rights={exhibitRights}
-        bind:query={itemQuery}
+        bind:query={() => itemQuery, search}
+        {...cameBack}
       />
     {:else}
       {#if NarrativeReaderLazy.current}
@@ -629,10 +713,10 @@
           initialSelected={arrivedNote}
           initialRegion={arrivedRegion}
           initialSection={arrivedSection}
-          onlocus={(l) => { locusSection = l.sectionId; locusNote = l.noteId; locusRegion = l.xywh; }}
+          onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, layout?.sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}
           notesHidden={reading.notesHidden}
           onhiddenchange={(v) => (reading.notesHidden = v)}
-          onindex={() => (narrativeIndex = true)}
+          onindex={() => { forgetArrival(); cameBack = {}; narrativeIndex = true; }}
           onopenfinder={(tag) => openFinder(tag)}
         />
       {:else}{@render waitFor(NarrativeReaderLazy)}
@@ -651,7 +735,7 @@
         readingCount={reading.readingCountOf(activeObject.id)}
         styleOf={reading.readingStyleOf(activeObject.id)}
         frame={reading.frameFor(activeObject.id, activeData?.width, activeData?.height)}
-        onback={isGrid ? () => (selectedObjectId = null) : undefined}
+        onback={isGrid ? leaveItem : undefined}
         rights={objectRightsOf(activeObject.id)}
         {exhibitRights}
         initialSelected={arrivedNote}
@@ -661,7 +745,7 @@
         notesHidden={reading.notesHidden}
         onhiddenchange={(v) => (reading.notesHidden = v)}
         onopenfinder={(tag) => openFinder(tag)}
-        onoverview={isGrid ? () => (selectedObjectId = null) : undefined}
+        onoverview={isGrid ? leaveItem : undefined}
       />
     {:else}{@render waitFor(ReaderLazy)}
     {/if}
@@ -671,9 +755,10 @@
       summary={data.summary}
       objects={layout.objects}
       countOf={(id) => reading.annotationsOf(id).length}
-      onselect={(id) => (selectedObjectId = id)}
+      onselect={openItem}
       rights={exhibitRights}
-      bind:query={itemQuery}
+      bind:query={() => itemQuery, search}
+      {...cameBack}
     />
   {/if}
 
@@ -696,11 +781,11 @@
     {#if showFilmstrip && layout}
       <Filmstrip
         objects={layout.objects}
-        currentId={reader.obj?.id ?? null}
+        currentId={reader.obj?.id ?? layout.sections?.find((s) => s.id === locusSection)?.objectId ?? null}
         collapsed={filmstripCollapsed}
         thumbWidth={stripWidth}
         waiting={stripWaits}
-        onjump={(id) => reader.set(id)}
+        onjump={(id) => openItem(id)}
         ontoggle={() => (filmstripCollapsed = !filmstripCollapsed)}
       />
     {/if}
@@ -739,7 +824,7 @@
         objects={layout.objects}
         sections={layout.type === "narrative" ? (layout.sections ?? null) : null}
         initialTag={finderTag}
-        onselect={(id) => arriveAtNote(id)}
+        onselect={(id) => { if (isGrid && !reader.obj) leaveForItem(); arriveAtNote(id); }}
         onclose={() => (finderOpen = false)}
       />
     {/if}

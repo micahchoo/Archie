@@ -222,7 +222,7 @@ export async function writeLibraryText(project: FsDirectory, text: string): Prom
   await w.close();
 }
 
-// --- pending notes (coordinate-free imports awaiting "Set area" placement; Archie-79c0 sub-cycle B) ---
+// --- pending notes (coordinate-free imports awaiting "Place on image"; Archie-79c0 sub-cycle B) ---
 // A CSV may carry note TEXT without pixel regions. Such notes can't enter the annotation log (it refuses
 // degenerate geometry — session.ts), so they're staged in a project-level sidecar, keyed by exhibit slug,
 // until the author draws each one's box in the editor. NOT authored structure (kept out of library.json /

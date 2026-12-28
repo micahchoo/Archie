@@ -116,7 +116,7 @@ test('STU-UX-010 and STU-ANN-010 a citation picked with the keyboard goes into t
 });
 
 test('the cite palette leaves out the examples, and an export says which link has nowhere to go', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'UX Tester')); // or the export asks for a name
+  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'UX Tester'));
   await openLocalArticle(page);
   await page.getByRole('button', { name: /Whole image/ }).click();
   const editor = page.locator('.note-editor-region');
@@ -138,7 +138,7 @@ test('the cite palette leaves out the examples, and an export says which link ha
 });
 
 test('a kept copy of an example links to itself, keeps its whole-image notes, and exports only the links that lead out of it as dead', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'UX Tester')); // or the export asks for a name
+  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'UX Tester'));
   await serveRosettes(page);
   await page.goto('/studio/#/voynich-rosettes/o/ex-voynich.o9');
   await page.getByRole('button', { name: /Whole image/ }).click();

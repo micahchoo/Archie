@@ -10,7 +10,7 @@
 
   let { objects, currentId, collapsed, thumbWidth, waiting = false, onjump, ontoggle }: {
     objects: AObject[];
-    /** The object currently open in the reader (highlighted), or null when reading the narrative spine. */
+    /** The object on screen (highlighted): the open one, or the one that a narrative's section shows. */
     currentId: string | null;
     collapsed: boolean;
     /** Width to ask an image service for. The host picks it, because it knows what is already cached. */
@@ -37,6 +37,16 @@
   });
 
   let frameEls: HTMLElement[] = [];
+  let strip = $state<HTMLElement>();
+  // The strip opens at the item on screen and follows it. Not `scrollIntoView`, which also scrolls a page
+  // that shows the Viewer in a frame (as in ReadingLegend).
+  $effect(() => {
+    const frame = strip && frameEls[objects.findIndex((o) => o.id === currentId)];
+    if (!frame) return;
+    const row = strip!.getBoundingClientRect(), box = frame.getBoundingClientRect();
+    if (box.left - box.width >= row.left && box.right + box.width <= row.right) return; // its neighbours are in view too
+    strip!.scrollLeft += (box.left + box.right - row.left - row.right) / 2;
+  });
   function focusFrame(i: number) {
     const clamped = Math.max(0, Math.min(objects.length - 1, i));
     roveId = objects[clamped]?.id ?? null;
@@ -62,7 +72,7 @@
   </button>
 
   {#if !collapsed}
-    <ul class="strip" aria-label="Jump to an item">
+    <ul class="strip" bind:this={strip} aria-label="Jump to an item">
       {#each objects as o, i (o.id)}
         <li>
           <!-- V28: the frame carried only `title` (a tooltip — not an accessible name for AT) wrapping a
@@ -120,7 +130,7 @@
   .frame {
     flex: 0 0 auto; width: 88px; padding: 0; cursor: pointer;
     background: none; border: 2px solid transparent; border-radius: var(--radius-sm);
-    overflow: hidden; line-height: 0;
+    overflow: hidden;
     transition: border-color 160ms ease, transform 160ms ease;
   }
   /* The box and ground of MediaThumbnail's `.thumb`, so nothing moves when the thumbnail comes. */

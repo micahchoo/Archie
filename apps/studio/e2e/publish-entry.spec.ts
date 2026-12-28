@@ -5,7 +5,7 @@ import { answerReplace } from "./replace-answer.js";
 
 // THE SPLIT ENTRY POINT (Q-15) — one header control, two verbs.
 //
-// "Publish" opens the site half (the home card, or the first-run setup); "Export a copy…" opens the
+// "Publish" opens the site half (the home card, or the first-run setup); "Export…" opens the
 // artifact half directly. Driven, because `intent` is a NEW PROP threaded App → publish-flows →
 // Publish.svelte, and a prop can be typed and never destructured while svelte-check reports 0/0
 // (.claude/rules/two-typescript-compilers.md — that exact defect shipped a dead Cancel button once).
@@ -53,59 +53,101 @@ test("the two entries are independent — each visit honours the button that ope
   await expect(dialog.getByRole("heading", { name: /export a copy/i })).toBeVisible();
 });
 
-test("Publish and Export ask for a name once per visit; another person's library still asks", async ({ page }) => {
+test("Preview, Publish, Export and Help are in the header of the library, the exhibit page and the editor", async ({ page }) => {
+  await forkExample(page);
+  const surface = page.getByRole("dialog", { name: "Publish" });
+  const preview = page.getByRole("button", { name: "Preview", exact: true });
+  const publish = page.getByRole("button", { name: "Publish library", exact: true });
+  const exportCopy = page.getByRole("button", { name: "Export…", exact: true });
+  const reader = page.getByRole("dialog", { name: "Preview" }).locator("archie-viewer");
+
+  for (const [place, onScreen, readerHeading] of [
+    ["#/", "Open a library…", "Archie Library"],
+    ["#/voynich-rosettes-copy", "Exhibits", "The Rosettes"],
+    ["#/voynich-rosettes-copy/o/ex-voynich.o9", "Overview", "The Rosettes"],
+  ] as const) {
+    await page.goto(`/studio/${place}`);
+    await expect(page.getByRole("button", { name: onScreen })).toBeVisible();
+    // No question about a name comes first, although this person never gave one.
+    await publish.click();
+    await expect(surface.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(publish).toBeFocused();
+    await exportCopy.click();
+    await expect(surface.getByRole("heading", { name: "Export a copy" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await preview.click();
+    await expect(reader.getByRole("heading", { level: 1 })).toContainText(readerHeading, { timeout: 40_000 });
+    await page.keyboard.press("Escape");
+    await expect(preview).toBeFocused();
+
+    await page.getByRole("button", { name: "Help" }).click();
+    await expect(page.getByRole("menuitem", { name: "Start the tutorial" })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+
+  // The browser's Back leaves the screen that the dialog was opened over, so the dialog goes too.
+  for (const [open, dialog] of [[preview, reader], [publish, surface]] as const) {
+    await page.goto("/studio/#/");
+    await page.goto("/studio/#/voynich-rosettes-copy");
+    await expect(page.getByRole("button", { name: "Exhibits" })).toBeVisible();
+    await open.click();
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("button", { name: "Open a library…" })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+test("only a working copy asks for a name; another person's library also does", async ({ page }) => {
   const ask = page.getByRole("dialog", { name: "Your display name" });
   const surface = page.getByRole("dialog", { name: "Publish" });
-  const publish = page.locator("button.publish-signal");
   const exportCopy = page.locator('[data-action="export-a-copy"]');
-  const skip = ask.getByRole("button", { name: "Skip for now" });
+  const name = surface.getByRole("textbox", { name: "Your name" });
+  const saveCopy = async () => {
+    const [saved] = await Promise.all([page.waitForEvent("download"), surface.getByRole("button", { name: "Save copy" }).click()]);
+    return readFileSync((await saved.path())!);
+  };
 
   await page.addInitScript(() => { // native pickers cannot be driven; without them Studio downloads and uploads
     delete (window as any).showDirectoryPicker; delete (window as any).showSaveFilePicker;
   });
 
-  // Ada keeps a copy and saves it as a file. Its notes carry her name.
-  await page.goto("/studio/");
-  await page.evaluate((key) => localStorage.setItem(key, "Ada"), IDENTITY_KEY);
-  await page.reload(); // the name is read at the start
   await forkExample(page);
   await exportCopy.click();
   await surface.locator('[data-export="zip"]').click();
-  const [saved] = await Promise.all([page.waitForEvent("download"), surface.getByRole("button", { name: "Save copy" }).click()]);
-  const adasLibrary = readFileSync((await saved.path())!);
+  await expect(surface.getByRole("textbox")).not.toHaveCount(0);
+  await name.fill("Ada");
+  await saveCopy();
+  await surface.getByRole("button", { name: "Done" }).click();
+  expect(await page.evaluate((key) => localStorage.getItem(key), IDENTITY_KEY)).toBe("Ada");
 
-  // Then a person with no name starts a visit.
-  await page.evaluate((key) => localStorage.removeItem(key), IDENTITY_KEY);
+  // The name is known now, so the field is gone. The notes that Ada makes from here carry her name.
   await page.reload();
-  await publish.click();
-  await expect(ask).toContainText("including on a published site"); // the name leaves this computer with the notes
-  await skip.click();
-  await expect(surface).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(surface).toBeHidden();
+  await page.getByRole("button", { name: "Whole image" }).click();
+  await page.getByRole("textbox", { name: "Comment" }).fill("Seen by Ada");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await exportCopy.click();
+  await surface.locator('[data-export="zip"]').click();
+  await expect(name).toHaveCount(0);
+  const adasLibrary = await saveCopy();
+  await surface.getByRole("button", { name: "Done" }).click();
 
-  for (const entry of [publish, exportCopy]) {
-    await entry.click();
-    await expect(surface).toBeVisible();
-    await expect(ask).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(surface).toBeHidden();
-  }
-
-  // Ada's library arrives in the same visit: her notes make the name matter, so Studio asks.
-  // Reached with the app's own way back, not a page load, which would start a new visit.
-  const openLibrary = page.getByRole("button", { name: "Open a library…" });
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), openLibrary.click()]);
+  // A person with no name opens it: her notes make the name matter, so Studio asks. A skip stores nothing.
+  await page.evaluate((key) => localStorage.removeItem(key), IDENTITY_KEY);
+  await page.goto("/studio/#/");
+  await page.reload();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a library…" }).click()]);
   await chooser.setFiles({ name: "ada.archie.zip", mimeType: "application/zip", buffer: adasLibrary });
   await answerReplace(page);
   await expect(ask).toBeVisible({ timeout: 60_000 });
-  await skip.click();
+  await ask.getByRole("button", { name: "Skip for now" }).click();
+  await expect(ask).toHaveCount(0);
 
-  // The answer lasts for the visit only.
-  await page.goto("/studio/#/voynich-rosettes-copy/o/ex-voynich.o9");
-  await page.reload();
+  // The skip is not an answer for good: the next working copy still offers the field, and can go without it.
   await exportCopy.click();
-  await expect(ask).toBeVisible();
+  await surface.locator('[data-export="zip"]').click();
+  await expect(name).toBeVisible();
+  await saveCopy();
 });
