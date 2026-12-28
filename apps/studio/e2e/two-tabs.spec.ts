@@ -82,6 +82,32 @@ test("a note finished just before another tab takes over is not lost", async ({ 
   await expectStored(b, "last words");
 });
 
+test("Undo in a tab counts like an edit: a tab that loses the role keeps it, and a read-only tab stores nothing", async ({ context }) => {
+  const undo = (page: Page) => page.getByRole("button", { name: "Undo note change" });
+  const { a, b } = await twoTabs(context);
+  await writeNote(a, "kept");
+  await writeNote(a, "taken back");
+  await expectStored(a, "taken back");
+  await a.clock.install();
+  await a.clock.pauseAt(Date.now() + 60_000); // its autosave waits
+  await undo(a).click();
+  await undo(a).click();
+  await restarts(b, () => takeOver(b).click());
+  await expect.poll(() => notes(b)).toEqual(["kept"]);
+
+  await a.close();
+
+  // A read-only tab takes notes that it cannot store. Undo there is no more than that.
+  const c = await context.newPage();
+  await c.goto(b.url());
+  await expect(takeOver(c)).toBeVisible({ timeout: 20_000 });
+  await writeNote(c, "not stored");
+  await undo(c).click();
+  await expect(c.getByRole("list", { name: "Notes on this object" })).not.toContainText("not stored");
+  await c.waitForTimeout(2_000); // longer than an autosave waits
+  expect(await notes(b)).toEqual(["kept"]);
+});
+
 test("a person who types in the read-only tab is asked before it reloads, and keeps the note", async ({ context }) => {
   const { a, b } = await twoTabs(context);
   // It cannot store anything, so the notice for a part that did not load must not wait for that.

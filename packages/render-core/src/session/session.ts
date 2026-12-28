@@ -224,11 +224,8 @@ export class AnnotationSession {
     return record.logicalId;
   }
 
-  /** Append a new authored version. After session-only undo, `shown` is
-   *  the visible content to carry forward. The parent remains the current single head,
-   *  including a tombstone: editing a restored note explicitly resumes its history.
-   *  Without that live historical basis, editing a tombstone still refuses. */
-  editNote(logicalId: LogicalId, changes: NoteEdit, shown?: AnnotationRecord): void {
+  /** Append a new authored version. Refuses a deleted note, and one with competing versions. */
+  editNote(logicalId: LogicalId, changes: NoteEdit): void {
     if (changes.target !== undefined && isDegenerateTarget(changes.target)) throw new Error("editNote: degenerate target selector (empty/NaN geometry) must not enter the log");
     const head = this.index.linearHead(logicalId);
     // The head comes from the index (O(1)); appendEdit would otherwise re-derive it with a whole-log
@@ -243,19 +240,23 @@ export class AnnotationSession {
       ...(changes.wholeObject !== undefined ? { wholeObject: changes.wholeObject } : {}),
       ...(changes.geo !== undefined ? { geo: changes.geo } : {}),
       ...(changes.motivation !== undefined ? { motivation: changes.motivation } : {}),
-    }, shown ?? head);
-    this.advance({ ...record, parent: head.rev, version: head.version + 1 });
-  }
-
-  /** Append a tombstone (append-only delete). */
-  deleteNote(logicalId: LogicalId): void {
-    const record = deleteRecord(logicalId, { lastEditor: this.stamp() }, this.index.linearHead(logicalId));
+    }, head);
     this.advance(record);
   }
 
-  /** Take a delete or a change back: append the note as it is in `was`, with the editor and time that it has there. */
-  restoreNote(logicalId: LogicalId, was: AnnotationRecord): void {
-    this.advance(restoreRecord(was, this.index.linearHead(logicalId)));
+  /** Append a tombstone (append-only delete). `head` = which of the competing versions it takes the place of. */
+  deleteNote(logicalId: LogicalId, head: AnnotationRecord = this.index.linearHead(logicalId)): AnnotationRecord {
+    const record = deleteRecord(logicalId, { lastEditor: this.stamp() }, head);
+    this.advance(record);
+    return record;
+  }
+
+  /** Take a change back: append the note as it is in `was`, deleted or not, with the editor and time that it has there.
+   *  It takes the place of `heads`. The heads that are not named stay, and so does a conflict with them. */
+  restoreNote(logicalId: LogicalId, was: AnnotationRecord, heads: readonly AnnotationRecord[] = [this.index.linearHead(logicalId)]): AnnotationRecord {
+    const record = restoreRecord(was, heads);
+    this.advance(record);
+    return record;
   }
 
   /** The current live notes (head records) — for the sidebar list. Array identity is stable until the next mutation. */
@@ -288,6 +289,11 @@ export class AnnotationSession {
    *  Equivalent to `headsOf(entries, logicalId)`, pinned by head-index.test.ts. */
   conflictHeads(logicalId: LogicalId): AnnotationRecord[] {
     return this.index.headsOf(logicalId);
+  }
+
+  /** Every version of one note, in the order in which they came into this log. */
+  versionsOf(logicalId: LogicalId): readonly AnnotationRecord[] {
+    return this.index.versionsOf(logicalId);
   }
 
   /** Resolve a conflict by appending a merge node with the chosen/merged content, stamped with this

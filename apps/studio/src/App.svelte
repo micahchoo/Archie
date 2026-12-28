@@ -78,7 +78,7 @@
   // commentOf). The pure helpers it owns and App still calls directly are imported from the same module.
   import { createEditorModel, oneTarget, selHasSelector } from "./editor-model.svelte.js";
   // Note undo/redo (Archie-9da0): the ONE mutation seam — every sess.session note mutation routes
-  // through the wire so it lands in the projection-overlay history, plus the ⌘Z/⇧⌘Z window binding
+  // through the wire so that it can be undone, plus the ⌘Z/⇧⌘Z window binding
   // (registry rows in shortcuts.ts) and the tool-strip affordance (UndoControls).
   import { createUndoWire, installUndoKeyboard, type NotesChange } from "./undo-wire.js";
   import type { NoteActsDeps } from "./note-acts.js";
@@ -1281,13 +1281,10 @@
   const resync = () => { epochTick += 1; };
 
   // ── The undo wire (Archie-9da0) — the ONE note-mutation seam. ──
-  // Every sess.session create/edit/delete/resolve of NOTES routes through `undoWire` (the manager
-  // records the projection diff; the append-only log is never rewritten), and the surface derives
-  // from the wire's undo-aware projection. notify = resync: routed mutations already move
-  // session.revision (the epoch edge above fires on its own), but undo/redo move ONLY the overlay,
-  // so this explicit tick is what makes them visible. Session-scoped by decision (Archie-69a6) and
-  // by construction: the wire mints a FRESH manager per session instance, so history never crosses
-  // an exhibit switch (and never survives a reload — the log is the only durable thing).
+  // Every sess.session create/edit/delete/resolve of NOTES routes through `undoWire`, which remembers what it
+  // changed. Undo and Redo append versions to the log, so they move session.revision and are saved, published and
+  // exported like an edit. notify = resync: some calls change only what can be undone. What can be undone is
+  // remembered for this visit to the exhibit (Archie-69a6): the wire mints a FRESH manager per session instance.
   const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings);
   const actIsNewest = () => exhibitActs.canUndo && notesAtAct === epochTick;
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). For notes in the editor view only — the library/overview screens
@@ -1739,7 +1736,7 @@
   const commentOf = (r: AnnotationRecord) => commentTextOf(r) ?? "";
   // Constructed after commentOf, which the model takes as a dependency. UI-only state (notesListEl, mergeReviewOpen) stays in App.
   const model = createEditorModel({
-    session: () => undoWire, // the undo-aware read surface (Archie-9da0): notes/workingAnnotations carry the overlay
+    session: () => undoWire, // its notes are the stored ones, each in a reading that exists
     vs,
     rdg,
     structure,

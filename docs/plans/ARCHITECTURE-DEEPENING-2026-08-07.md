@@ -116,7 +116,7 @@ a small number of structural facts about the seams — not about the subsystems.
 | Open | `render-core/publish/open.ts` | untrusted zip decode + ADR-0020 validate | canonicalized (Issue 5) |
 | Publish | `render-core/publish/site.ts` | `publishLibrary`, one deep writer | deep; inverse `loadLibrary` lossy |
 | Marker gate | `publish/marker.ts` + `publish/read.ts` | ADR-0020 version policy | twin implementation + verifier 3rd copy |
-| Session | `session/session.ts` + `undo.ts` | authoring loop + undo overlay | twin working projection |
+| Session | `session/session.ts` + `undo.ts` | authoring loop + undo | twin working projection |
 | Mount | `render-mount/*` | OSD + overlay lifecycle | overlay lifecycle ×3, OSD construction ×2 |
 | Video | `src-tauri/video.rs` ↔ `studio/video-transcode.ts` | ffmpeg sidecar | built on both sides, **never connected** |
 

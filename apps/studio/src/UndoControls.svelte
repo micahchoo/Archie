@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Undo and Redo for notes. Undo is session-scoped by decision (Archie-69a6, 2026-07-28): the stack is memory,
-  // and the append-only log (ADR-0003) is the only durable thing. undo.test.ts pins the property ("THE BOUNDARY").
+  // Undo and Redo for notes. What they do is stored like any edit; what can still be undone is remembered for one
+  // visit only (Archie-69a6, 2026-07-28).
   // The limit is said where it is asked for, on the buttons and in the shortcuts help, not on the image's own row.
   let { canUndo, canRedo, onundo, onredo }: {
     canUndo: boolean;

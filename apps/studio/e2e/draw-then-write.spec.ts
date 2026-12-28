@@ -94,8 +94,8 @@ test("a note on the whole image that stays empty leaves nothing, and a drawn reg
   await done(page).click();
   await expect(cards(page)).toHaveText(["No text yet", "Kept", "No text yet"]);
   await expectNoteSaved(page, "Kept");
-  // Undo is for this visit only, so what is stored is the written note and the region.
-  await expect.poll(async () => (await persistedTargets(page)).map((n) => Boolean(n.target?.selector))).toEqual([false, true]);
+  // What Undo brought back is stored too.
+  await expect.poll(async () => (await persistedTargets(page)).map((n) => Boolean(n.target?.selector))).toEqual([false, false, true]);
 });
 
 test("on a recording, an empty note at this moment leaves nothing, and a marked range stays", async ({ page }) => {
