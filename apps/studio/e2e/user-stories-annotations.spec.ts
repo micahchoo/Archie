@@ -62,3 +62,72 @@ test('STU-ANN-003/004 whole-image note: edit comment/tags and reload', async ({ 
   await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue('Whole image persistence probe');
   await expect(page.locator('.note-editor-region').getByLabel('Tags (comma-separated)')).toHaveValue('local, article');
 });
+
+test('a cancelled redraw lets go of the note, and a redraw that changes shape does not', async ({ page }) => {
+  await openLocalArticle(page);
+  const strip = page.locator('.status-strip'), editor = page.locator('.note-editor-region');
+  const box = page.getByRole('button', { name: 'Box', exact: true });
+  const rows = page.getByRole('list', { name: 'Notes on this object' }).locator('.note-opt');
+  const at = async (x: number, y: number): Promise<[number, number]> => {
+    const plate = (await page.locator('.canvas-plate').first().boundingBox())!;
+    return [plate.x + plate.width * x, plate.y + plate.height * y];
+  };
+  const draw = async (y: number) => drawBox(page, await at(.45, y), await at(.55, y + .08));
+  const placeOf = async (comment: string) => (await persistedTargets(page)).find((n) => JSON.stringify(n.body).includes(comment))?.target;
+  const write = async (comment: string) => {
+    await editor.getByRole('textbox').first().fill(comment);
+    await editor.getByRole('button', { name: 'Done' }).click();
+    await expectNoteSaved(page, comment);
+  };
+
+  await box.click();
+  await expect(strip).toContainText('new note');
+  await draw(.16);
+  await write('Finished work');
+  const finished = await placeOf('Finished work');
+
+  const cancels = [
+    ['Esc', () => page.keyboard.press('Escape')],
+    ['Cancel', () => strip.getByRole('button', { name: 'Cancel' }).click()],
+    ['the armed tool', () => box.click()],
+  ] as const;
+  for (const [i, [name, cancel]] of cancels.entries()) await test.step(`cancelled with ${name}`, async () => {
+    await rows.filter({ hasText: 'Finished work' }).click();
+    await editor.getByRole('button', { name: 'Redraw bounds' }).click();
+    await expect(strip).toContainText('“Finished work”');
+    await cancel();
+    await expect(strip).toHaveCount(0);
+    await box.click();
+    await draw(.3 + i * .12);
+    await expect(rows).toHaveCount(i + 2);
+    await write(`Drawn after ${name}`);
+    expect(await placeOf('Finished work')).toEqual(finished);
+  });
+
+  // From box to outline is still the same redraw.
+  await rows.filter({ hasText: 'Finished work' }).click();
+  await editor.getByRole('button', { name: 'Redraw bounds' }).click();
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await expect(strip).toContainText('“Finished work”');
+  for (const [x, y] of [[.45, .7], [.55, .7], [.55, .8]] as const) await page.mouse.click(...await at(x, y));
+  await page.mouse.dblclick(...await at(.45, .7));
+  await expect(strip).toHaveCount(0);
+  await expect(rows).toHaveCount(cancels.length + 1);
+  await expect.poll(async () => JSON.stringify(await placeOf('Finished work')), { intervals: [100] }).toMatch(/SvgSelector/);
+});
+
+test('a draw makes a new note when the note to redraw is deleted first', async ({ page }) => {
+  await openLocalArticle(page);
+  const plate = (await page.locator('.canvas-plate').first().boundingBox())!;
+  const draw = (y: number) => drawBox(page, [plate.x + plate.width * .45, plate.y + plate.height * y], [plate.x + plate.width * .55, plate.y + plate.height * (y + .1)]);
+  const rows = page.getByRole('list', { name: 'Notes on this object' }).locator('.note-opt');
+  await page.getByRole('button', { name: 'Box', exact: true }).click();
+  await draw(.2);
+  await page.getByRole('button', { name: 'Redraw bounds' }).click();
+  await expect(page.locator('.status-strip')).toContainText('“Untitled note”');
+  await page.keyboard.press('Backspace');
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator('.status-strip')).toContainText('your new note’s place');
+  await draw(.5);
+  await expect(rows).toHaveCount(1);
+});
