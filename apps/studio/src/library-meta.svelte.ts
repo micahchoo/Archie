@@ -5,6 +5,7 @@
 // Cross-module rune rule: the $state CONTAINER is never reassigned (only `s.meta` is), so reads stay
 // live across modules. `persist` is injected with `onAfterPersist` (the App's `touchBinding`) so the
 // binding seam stays on the App side — the store owns persistence, not binding state.
+import { openLibraryId } from "./open-library.js";
 import { saveLibraryMeta, type LibraryMeta, type ExhibitMeta, type ObjectMeta } from "./store";
 import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectsIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn, type ExhibitMetaPatch, type ObjectMetaPatch } from "./library-meta-reducers";
 import { parkLibrary, unparkLibrary } from "./parked-library";
@@ -131,11 +132,15 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
     },
     /** An exhibit that could not be stored is taken away again: nobody has opened it, so nothing is lost. */
     async addExhibit(ex: ExhibitMeta) {
+      const library = openLibraryId();
       s.meta = addExhibitIn(s.meta, ex);
       opts.onDirty?.({ kind: "exhibit-assets", slug: ex.slug });
       if (!(await persist())) {
-        s.meta = removeExhibitsIn(s.meta, [ex.slug]);
-        opts.onDirty?.({ kind: "exhibit-removed", slug: ex.slug });
+        // Another library can be open by now, with an exhibit of its own at this address.
+        if (openLibraryId() === library) {
+          s.meta = removeExhibitsIn(s.meta, [ex.slug]);
+          opts.onDirty?.({ kind: "exhibit-removed", slug: ex.slug });
+        }
         throw new NotStoredError(`“${ex.title}” wasn't created.`);
       }
       signalLibraryChanged();

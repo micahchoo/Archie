@@ -7,6 +7,7 @@ const saveLibraryMeta = vi.fn(async () => {});
 vi.mock("./store.js", () => ({ saveLibraryMeta }));
 
 const { createLibraryStore } = await import("./library-meta.svelte.js");
+const { openedLibrary, forgetLibraryForTests } = await import("./open-library.js");
 type LibraryMeta = import("./store.js").LibraryMeta;
 
 const initial = (): LibraryMeta => ({ title: "L", exhibits: [{ id: "e1", slug: "a", title: "A", objects: [] }] });
@@ -44,8 +45,8 @@ describe("library-meta store (rune wrapper)", () => {
     const obj = { id: "o2", source: "", label: "" };
     const edits: ((lib: ReturnType<typeof createLibraryStore>) => unknown)[] = [
       (lib) => lib.patchExhibit("a", { title: "A" }),
-      (lib) => lib.patchExhibits(["a"], { rights: "x" }),
-      (lib) => lib.patchObject("a", "o1", { label: "x" }),
+      (lib) => lib.patchExhibits(new Map([["a", { rights: "x" }]])),
+      (lib) => lib.patchObjects("a", new Map([["o1", { label: "x" }]])),
       (lib) => lib.appendObject("a", obj),
       (lib) => lib.appendObjects("a", [obj]),
       (lib) => lib.setObjects("a", []),
@@ -131,6 +132,21 @@ describe("library-meta store (rune wrapper)", () => {
     saveLibraryMeta.mockRejectedValueOnce(new Error("quota"));
     await expect(lib.appendObject("a", { ...scan, id: "o2" })).rejects.toThrow(/not stored/);
     expect(lib.meta.exhibits[0]!.objects.map((o) => o.id)).toEqual(["o1", "o2"]);
+  });
+
+  it("addExhibit that cannot be stored leaves another library alone that was opened meanwhile", async () => {
+    const lib = createLibraryStore(initial());
+    openedLibrary("first");
+    let fail!: (e: Error) => void;
+    saveLibraryMeta.mockImplementationOnce(() => new Promise<void>((_, no) => { fail = no; }));
+    const refused = expect(lib.addExhibit({ id: "ex-b", slug: "b", title: "B", objects: [] })).rejects.toThrow(/“B” wasn't created/);
+    await vi.waitFor(() => expect(saveLibraryMeta).toHaveBeenCalled());
+    openedLibrary("second");
+    lib.setMeta({ title: "Second", exhibits: [{ id: "ex-b", slug: "b", title: "Its own B", objects: [] }] });
+    fail(new Error("full"));
+    await refused;
+    expect(lib.meta.exhibits.map((e) => e.title)).toEqual(["Its own B"]);
+    forgetLibraryForTests();
   });
 
   it("awaitable addExhibit appends and persists before resolving", async () => {
