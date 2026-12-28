@@ -10,9 +10,19 @@ import type { FsDirectory } from "../fs/seam.js";
 /** One published file: UTF-8 text (JSON pages) or base64-encoded bytes (image assets). */
 export type FileContent = { text: string } | { base64: string };
 
-/** Every media type a library can publish must be here: text decoding replaces invalid UTF-8, which
- *  corrupts the file. */
+/** Media, which is bytes without a look at it. */
 const BINARY_EXT_RE = /\.(jpe?g|png|webp|avif|heic|gif|tiff?|bmp|ico|mp4|webm|mov|m4v|ogv|m4a|mp3|wav|ogg|oga|opus|flac|aac|pdf)$/i;
+/** Of all else, text only when it gives the same bytes back. The name does not tell: a list of endings forgets the next new kind of
+ *  file, and a decoder that is not `fatal` then damages it without a word. */
+const exact = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+function contentOf(name: string, bytes: ArrayBuffer): FileContent {
+  const asBytes = () => ({ base64: toBase64(new Uint8Array(bytes)) });
+  if (BINARY_EXT_RE.test(name)) return asBytes();
+  try {
+    const text = exact.decode(bytes);
+    return text.includes("\0") ? asBytes() : { text }; // git's own sign of a file that is not text
+  } catch { return asBytes(); }
+}
 
 /** Base64-encode bytes in chunks — String.fromCharCode(...bytes) blows the call stack on a large image or library. */
 export function toBase64(bytes: Uint8Array): string {
@@ -30,7 +40,7 @@ export async function collectFiles(dir: FsDirectory, prefix = ""): Promise<Recor
     if (entry.kind === "file") {
       const file = await dir.getFile(entry.name);
       const buf = await file.readable();
-      out[path] = BINARY_EXT_RE.test(entry.name) ? { base64: toBase64(new Uint8Array(buf)) } : { text: new TextDecoder().decode(buf) };
+      out[path] = contentOf(entry.name, buf);
     } else {
       Object.assign(out, await collectFiles(await dir.getDirectory(entry.name), path));
     }
