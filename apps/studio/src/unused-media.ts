@@ -11,6 +11,7 @@ import { assertLibraryStays, residentProjectDir } from "./resident-store.js";
 import { failedKeys, holdSaves, savesEnded } from "./save-queue.svelte.js";
 import { removeWhenFree } from "./store.js";
 import { isTauri } from "./tauri-fs.js";
+import { TYPING_QUEUE, held, typing } from "./typing-draft.svelte.js";
 
 /** What the app knows, and the store does not. */
 export interface LibrarySpace {
@@ -22,8 +23,12 @@ export interface LibrarySpace {
   openExhibit(): string | null;
   state(): {
     readOnly: boolean;
+    /** This page took the writer role from another tab. An Archie from before open-tabs.ts there is seen by nobody. */
+    tookOver: boolean;
     /** An import stores a file before the library names it. */
     importing: boolean;
+    /** A copy, a preview or a publish began with the library as it was then. */
+    copying: boolean;
     /** A folder or a file is being read or written. */
     busy: boolean;
   };
@@ -42,19 +47,21 @@ export type Removal = { removed: number; /** It failed after that much. */ stopp
 export class UnreadableLibraryError extends Error {
   override name = "UnreadableLibraryError";
   constructor(cause: unknown) {
-    super("Archie couldn't read a part of your library, so it can't tell which media are unused. Nothing was removed.", { cause });
+    super("Archie couldn't read a part of your library, so it can't tell which media are unused.", { cause });
   }
 }
 
-/** Why nothing may be removed now, or null. */
-function whyNotNow(space: LibrarySpace, busyToo = true): string | null {
-  const { readOnly, importing, busy } = space.state();
+/** Why nothing may be removed now, or null. A look removes nothing, so it need not wait for what only reads. */
+function whyNotNow(space: LibrarySpace, look = false): string | null {
+  const { readOnly, tookOver, importing, copying, busy } = space.state();
   if (readOnly) return "This tab is read-only, so it can't remove anything.";
+  if (tookOver) return "This tab took over from another tab, which can have changes that are not stored yet. Close the other tab, reload this one, then try again.";
   if (importing) return "An import is not finished yet. Wait until it ends, then try again.";
-  if (busy && busyToo) return "Archie is still reading or writing your folder or file. Wait a moment, then try again.";
-  // The screen has the library with its sections, and the notes of one exhibit. A note of another one that could not be
+  if (copying && !look) return "Archie is still making a copy of your library, and the copy can need these files. Wait until it is finished, then try again.";
+  if (busy && !look) return "Archie is still reading or writing your folder or file. Wait a moment, then try again.";
+  // The screen has the library with its sections, the notes of one exhibit, and the words that are being typed. A note of another one that could not be
   // stored is only in the save that failed.
-  const seen = ["library-meta", `ann:${space.openExhibit()}`];
+  const seen = ["library-meta", TYPING_QUEUE, `ann:${space.openExhibit()}`];
   if (failedKeys().some((key) => !seen.includes(key) && !key.startsWith("structure:"))) return "Some of your work is not stored yet. Choose “Try again” at the top of the page first.";
   return null;
 }
@@ -65,9 +72,9 @@ async function whyNotAlone(): Promise<string | null> {
   if (others === "some") return "Archie is open in another tab, which can have changes that are not stored yet. Close that tab, then try again.";
   return others === "none" ? null : "This browser can't tell if Archie is open in another tab, so Archie removes nothing here.";
 }
-/** Why there is nothing to offer now. A folder that is written now stops a removal, and not a look. */
+/** Why there is nothing to offer now. */
 export async function whyNoOffer(space: LibrarySpace): Promise<string | null> {
-  return whyNotNow(space, false) ?? await whyNotAlone();
+  return whyNotNow(space, true) ?? await whyNotAlone();
 }
 
 const DIRS: ReadonlySet<string> = new Set([...MEDIA_DIRS, "assets-peaks"]);
@@ -123,7 +130,7 @@ function unusedIn(media: readonly Stored[], texts: readonly string[]): Stored[] 
 /** What is not in a file of the library: the screen, and what this browser keeps for a page that closed. */
 function inMemory(space: LibrarySpace): string[] {
   const kept = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!) ?? "");
-  return [...space.onScreen().map((part) => JSON.stringify(part) ?? ""), ...kept];
+  return [...[...space.onScreen(), held.live, typing.lost].map((part) => JSON.stringify(part) ?? ""), ...kept];
 }
 
 /** Look, and remove nothing. Rejects with UnreadableLibraryError. */

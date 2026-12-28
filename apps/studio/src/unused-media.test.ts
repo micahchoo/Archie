@@ -29,7 +29,7 @@ async function has(path: string, root?: string): Promise<boolean> {
   const [dir, leaf] = await at(path, root);
   return dir.getFile(leaf).then(() => true, () => false);
 }
-const free = { readOnly: false, importing: false, busy: false };
+const free = { readOnly: false, tookOver: false, importing: false, copying: false, busy: false };
 
 /** A page that has this library on screen, and stored. `space` is what the app gives. */
 async function page(library: object, over: object = {}, store: Filesystem = fs) {
@@ -182,7 +182,7 @@ describe("between the offer and the answer", () => {
     expect(await removing).toEqual({ removed: 0 });
     expect([await has(D), await has(E)]).toEqual([true, true]);
   });
-  for (const [what, word] of [["readOnly", "read-only"], ["importing", "import"], ["busy", "folder"]] as const) {
+  for (const [what, word] of [["readOnly", "read-only"], ["tookOver", "took over"], ["importing", "import"], ["copying", "making a copy"], ["busy", "folder"]] as const) {
     it(`it refuses while the page is ${what}, also when that begins during the look`, async () => {
       for (const late of [false, true]) {
         const { m, now, space } = await page(lib());
@@ -221,7 +221,15 @@ describe("between the offer and the answer", () => {
     await enqueueSave("ann:z", "Notes", async () => {});
     await enqueueSave("ann:a", "Notes", fail);
     await enqueueSave("library-meta", "", fail);
+    await enqueueSave("typing", "", fail);
     expect(await m.removeUnusedMedia(offer, space)).toEqual({ removed: 8 });
+  });
+  it("a file that is named in words that could not be stored stays", async () => {
+    const { removeAll } = await page(lib());
+    const { held } = await import("./typing-draft.svelte.js");
+    held.live = [{ slug: "z", item: "K", field: "note:n:text", over: [], text: "![](/assets/D-p.jpg)", left: true, written: false }];
+    expect(await removeAll()).toEqual({ removed: 5 });
+    expect([await has(D), await has(E)]).toEqual([true, false]);
   });
   it("it waits for a note of another exhibit that is on its way to the store", async () => {
     const { m, space } = await page(lib());

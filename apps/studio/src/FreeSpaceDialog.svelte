@@ -60,7 +60,7 @@
       {#if done.stopped}<p class="lede">Then Archie had to stop. The other unused media are still there. Reload the page, then try again.</p>
       {:else if done.removed > 0}<p class="lede">There is space for new files now.</p>
       {:else}<p class="lede">Your library uses these media now.</p>{/if}
-      {#if done.removed > 0 || done.stopped}<p class="lede">What you deleted before this can't come back, so Undo is not offered for it.</p>{/if}
+      {#if done.removed > 0 || done.stopped}<p class="lede">What you deleted or changed before this can't be undone now, except note changes that you made with an item open.</p>{/if}
     </div>
     <div class="actions">
       <button type="button" class="btn btn-ghost" bind:this={closeButton} aria-describedby="free-space-what" onclick={onclose}>Close</button>
@@ -69,7 +69,7 @@
     <div class="head"><h2 id="free-space-title">Remove {size} of unused media?</h2></div>
     <div id="free-space-what">
       <p class="lede">Nothing in your library uses {n === 1 ? "this file" : `these ${n} files`}. {n === 1 ? "It is" : "They are"} left from items you deleted and from imports that did not finish.</p>
-      <p class="undo-ends"><strong>After this, Undo can't bring back anything you deleted in this visit.</strong></p>
+      <p class="undo-ends"><strong>After this, Undo can't bring back what you deleted in this visit, or take back other changes. Only note changes that you made with an item open can still be undone.</strong></p>
       <p class="lede">The files on your computer and in a linked folder are not touched.</p>
     </div>
     <p class="problem" role="alert">{#if problem}Nothing was removed. {problem}{/if}</p>
