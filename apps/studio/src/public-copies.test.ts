@@ -34,6 +34,7 @@ vi.mock("./binding.js", async (original) => ({
 }));
 vi.mock("./folder-backend.js", async (original) => ({
   ...(await original<typeof import("./folder-backend.js")>()),
+  placeIn: async (chosen: unknown) => chosen,
   pickFolderBinding: async () => ({ fs: (h.out = h.site ?? new MemoryFilesystem()), name: "site", key: "k" }),
 }));
 vi.mock("./bake-async.js", async (original) => ({

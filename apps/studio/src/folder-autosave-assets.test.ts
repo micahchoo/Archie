@@ -54,6 +54,7 @@ vi.mock("./binding.js", async (original) => ({
   loadRecents: () => [], saveRecents: () => {}, saveLastBinding: () => {}, subscribeRecents: () => () => {},
 }));
 vi.mock("./folder-backend.js", () => ({
+  placeIn: async (chosen: unknown) => chosen,
   folderSinkSupported: () => true,
   pickFolderBinding: async () => ({ fs: h.picked, name: "Docs", key: "k" }),
   reopenFolderBinding: async () => ({ fs: h.picked, name: "Docs", key: "k" }),
@@ -121,7 +122,7 @@ async function savedFolder(exhibits: Exhibit[], opts: { logs?: Record<string, An
     writeToFolder: (fs, plan) => flows.writeToFolder(fs, plan),
     downloadProjectZip: flows.downloadProjectZip,
     replaceProjectFrom: async () => ({ missing: [] }),
-    zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
   });
   const fs = new WatchedFolder();
   h.picked = fs;
@@ -430,13 +431,10 @@ it("the check for deleted files costs two file lookups per image, and grows with
 
 // A website holds no earlier versions (ADR-0028). In this folder it would take them out of the author's save, and the
 // next save would put them all back, on the website.
-it("a website does not go into the folder that the library saves to, nor into any other saved library", async () => {
+it("a website does not go into the folder that the library saves to", async () => {
   const w = await savedFolder([exhibit("a", "1")]);
   const before = await tree(w.fs);
-  await expect(w.flows.localPublishFolder()).rejects.toThrow("“Docs” holds a saved Archie library");
   const linked = createPublishFlows(publishDeps(() => w.lib, { isLinkedFolder: async (key) => key === "k" }));
-  h.picked = new MemoryFilesystem();
   await expect(linked.localPublishFolder()).rejects.toThrow("“Docs” is the folder where Archie saves your library");
-  expect(await tree(h.picked as Filesystem)).toEqual({});
   expect(await tree(w.fs)).toEqual(before);
 });

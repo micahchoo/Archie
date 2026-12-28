@@ -95,7 +95,7 @@ const volumes = async (page: Page) => (await storedExhibits(page)).filter((e) =>
 
 async function openAndHold(page: Page): Promise<void> {
   await page.evaluate(() => (window as any).holdCopy());
-  await libraryMenu(page, "Open a library…");
+  await libraryMenu(page, "Open a library folder…");
   await expect.poll(() => page.evaluate(() => (window as any).copyStarted)).toBe(true);
 }
 async function letTheLibraryOpen(page: Page): Promise<void> {

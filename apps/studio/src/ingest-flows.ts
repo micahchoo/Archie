@@ -296,6 +296,10 @@ export interface IngestContext {
   fetchRemoteAsBlobUrl?: (url: string) => Promise<string>;
 }
 
+/** What the open seam says of a zip that nobody made with Archie, for a person who has photos in it. */
+const ORDINARY_ZIP = "It is an ordinary zip file, not an Archie library. If it has photos in it, unzip it first. Then add the photos, or their folder, to an exhibit.";
+const isForeignZip = (e: unknown): boolean => e instanceof NotAnArchieLibraryError && e.message.startsWith("This file isn't an Archie library");
+
 export function createIngestFlows(ctx: IngestContext) {
   // ALL ticking flows go through this tracker, never ctx.setImportStatus directly: every ingest call
   // site is fire-and-forget, so two runs can overlap, and with four flows writing the one unkeyed
@@ -1396,7 +1400,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // openArchieLibrary (@render/core) is the canonical untrusted-zip open seam (ISSUES.md Issue 5):
     // ZipFilesystem.fromZip's zip-bomb caps (ZIP_LIMITS) AND validateArchieMarker's ADR-0020 reject
     // both throw a specific, user-facing message, which App shows (SILENCE row, tend Issue 4).
-    const srcFs = await openArchieLibrary(file);
+    const srcFs = await openArchieLibrary(file).catch((e: unknown) => { throw isForeignZip(e) ? new NotAnArchieLibraryError(ORDINARY_ZIP) : e; });
     const loaded = await loadLibrary(srcFs);
     if (!(await ctx.confirmReplace(loaded, file))) return null;
     const { missing } = await replaceProjectFrom(loaded, srcFs);

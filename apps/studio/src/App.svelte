@@ -126,7 +126,7 @@
   import { structureRevlogEnabled } from "./feature-flags.js";
   import { createAssetUrls } from "./asset-urls.svelte.js";
   // Place-addressable navigation (ADR-0024): the pure place model (parse/serialize/resolve) + Tauri detection.
-  import { parsePlace, serializePlace, resolvePlace, librarySnapshot, type Place, type Missing } from "./place.js";
+  import { parsePlace, serializePlace, resolvePlace, librarySnapshot, wordsForPlace, type Place, type Missing } from "./place.js";
   import { isTauri, fetchRemoteAsBlobUrl, fetchRemoteJson } from "./tauri-fs.js";
 
   // The library is Studio's entry surface. Keep overview-only UI and closed dialogs out of its
@@ -163,13 +163,35 @@
 
   const author = $derived(asClientId(identity || "anonymous"));
 
-  // Asked when a colleague's library opens with THEIR notes in it, never at boot, and always skippable. A skip
-  // stores nothing, so the next such library asks again. A working copy that goes the other way has the same
+  // Asked at the first note in a library that was opened with notes in it, never at boot, and always skippable.
+  // After a skip only the next such library asks again. A working copy that goes the other way has the same
   // question as an optional field, in the dialog that makes it (Publish.svelte).
   let identityPromptOpen = $state(false);
+  // The library that was opened with notes in it, until its first note here. It outlives the page: the note can come
+  // the next day.
+  const ASK_NAME_KEY = "archie.askName.v1";
+  let unnamedNote: LogicalId | null = null; // the note that made Archie ask
+  /** A library was opened. Without a name here, a colleague who has none either looks the same as this person. */
+  function expectOwnNotes({ logs }: LoadedLibrary) {
+    if (identity === null && Object.values(logs).some((log) => log.length > 0)) safeSet(ASK_NAME_KEY, openLibrarySiteId());
+    else safeRemove(ASK_NAME_KEY);
+  }
+  function askNameFor(note: LogicalId) {
+    if (identity !== null || safeGet(ASK_NAME_KEY) !== openLibrarySiteId()) return;
+    unnamedNote = note;
+    identityPromptOpen = true;
+  }
   function onIdentitySave(name: string) {
     setIdentity(name);
+    // A new version of the note, by the same words, so its name is right also when nothing more is written (ADR-0003:
+    // a version is never changed). Nobody else can have this note yet, so it starts no conflict.
+    if (unnamedNote && undoWire.notes().some((n) => n.logicalId === unnamedNote)) undoWire.changeNotes([unnamedNote], () => ({}));
+    onIdentityAsked();
+  }
+  function onIdentityAsked() {
+    safeRemove(ASK_NAME_KEY);
     identityPromptOpen = false;
+    unnamedNote = null;
   }
   /** Permanent identity edit from Library Details (the other 2bf1 surface) — an explicit name/clear,
    *  distinct from skip: clearing here writes "" (anonymous), same as IDENTITY_KEY's existing semantics,
@@ -241,6 +263,10 @@
   // effect can overwrite it (the persist effect writes on every place change).
   const LAST_PLACE_KEY = "archie.lastPlace.v1";
   const savedLastPlace: Place = parsePlace(safeGet(LAST_PLACE_KEY) ?? "");
+  // In a browser a bare address is the library (#5), which then offers the way back to that place, until the author
+  // goes somewhere.
+  let lastPlace = $state.raw<Place | null>(null);
+  const goOnLabel = $derived(lastPlace && wordsForPlace(lastPlace, lib.meta.exhibits));
 
   // --- Transient screen state mirrors (ADR-0024 #6). Bound into the child screens; App remembers them
   // across the child's remount within the session. The overview's GRID scroll offset is per-slug (an
@@ -459,7 +485,7 @@
       messages.say(LIBRARY, { message: e.message, ok: false });
     });
   }
-  let zipInputEl = $state<HTMLInputElement | null>(null); // hidden picker for "Open" on non-Chromium
+  let zipInputEl = $state<HTMLInputElement | null>(null); // hidden picker for "Open a library file…"
 
   // Until the start is done, the startup screen stays in place of the app. The library in memory is still the
   // built-in one, and the start chooses the first screen last, so whatever a person did before then would be lost.
@@ -545,7 +571,9 @@
     window.addEventListener("popstate", onLocationChange);
     window.addEventListener("hashchange", onLocationChange);
     navReady = true;
-    try { await applyPlace(isTauri() ? savedLastPlace : parsePlace(location.hash), "replace"); }
+    const addressed = parsePlace(location.hash);
+    if (!isTauri() && addressed.kind === "library" && savedLastPlace.kind !== "library" && !isTemplate(savedLastPlace.slug)) lastPlace = savedLastPlace;
+    try { await applyPlace(isTauri() ? savedLastPlace : addressed, "replace"); }
     finally { started = true; tendStoredLibrary(); }
     fetchAhead();
     if (takeOver === "promoted" && writerLock.canWrite) fallbackNotice ??= PROMOTED_NOTICE;
@@ -909,9 +937,11 @@
     fallbackNotice = null; // any successful (push) navigation clears a stale degrade notice (N2)
   }
   $effect(() => { void vs.currentPlace; syncUrl(); });
-  // Desktop-only: remember the last place so a relaunch (no address bar) can restore it (ADR-0024 #5).
+  // For the next start (ADR-0024 #5). The desktop app opens there. A browser offers it on the library page, so there
+  // the library itself is no such place.
   function rememberLastPlace(url: string) {
-    if (!isTauri()) return;
+    if (!isTauri() && parsePlace(url).kind === "library") return;
+    lastPlace = null;
     safeSet(LAST_PLACE_KEY, url);
   }
   // Best-effort session memory for the overview's transient look (ADR-0024 #6): restore/remember the GRID
@@ -1188,13 +1218,21 @@
     if (r) {
       if (r.missing.length > 0) bnd.openedWithGaps(file.name, r.missing.length);
       else bnd.bindToFile(file.name);
-      // Lazy identity trigger (Archie-2bf1): a colleague's copy just landed — if it carries notes
-      // stamped with a DIFFERENT editor and this browser has never chosen (or explicitly skipped) a
-      // name, ask now (the moment collaboration first becomes real), not at boot.
-      const others = Object.values(r.loaded.logs).some((log) => log.some((rec) => rec.lastEditor !== undefined && rec.lastEditor !== author));
-      if (others && identity === null) identityPromptOpen = true;
+      expectOwnNotes(r.loaded);
     }
   }
+
+  /** Files that came as media, by a drop or from a dialog. True = they were a library, which is opened, or the page
+   *  says what to do. */
+  async function takeLibrary(files: File[]): Promise<boolean> {
+    const among = await import("./library-file.js").then((m) => m.libraryAmong(files, bnd.canFolder), () => null);
+    if (among === null) return false;
+    messages.dismiss(LIBRARY);
+    if (typeof among === "string") messages.say(LIBRARY, { message: among, ok: false });
+    else unlessReadOnly(openZipFile(among));
+    return true;
+  }
+  const takeFiles = (files: File[]) => void takeLibrary(files).then((taken) => { if (!taken) void addFiles(files); });
 
   // --- add media to the current exhibit (Archie-56cf: one scoped chooser) ---
   // The overview's Add media button + the editor "+ Add media" button both open the SAME CreateExhibitDialog
@@ -1255,7 +1293,7 @@
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragOver = false;
-    addFiles([...(e.dataTransfer?.files ?? [])]);
+    takeFiles([...(e.dataTransfer?.files ?? [])]);
   }
 
   // Signals adoption (Archie-acdd): every session mutation (create/edit/delete note, merge,
@@ -1658,7 +1696,7 @@
         });
         removePending(p.id); // drop from the worklist + persist (reveals Notes once the list empties)
         placingPendingId = null;
-        void writeNote(id);
+        void writeNote(id).then(() => askNameFor(id));
       }
       placingPendingId = null;
       return;
@@ -1675,7 +1713,7 @@
     // On a Map, capture the region's geo-truth (lng/lat) alongside the pixel selector (Q4/ADR-0015).
     const geo = geoOf(a);
     const id = undoWire.createNote({ target: oneTarget(a.target), ...(geo ? { geo } : {}), ...(rdg.newNoteReading() !== undefined ? { reading: rdg.newNoteReading()! } : {}) }); // the PEN, never visibility (Q1)
-    void writeNote(id);
+    void writeNote(id).then(() => askNameFor(id));
   }
   // Whole-object (Object-level) Note — a BARE canvas IRI target, no selector (ADR-0018). The toolbar toggle
   // CREATES one (there's no region to draw). CONVERTING an existing note is a separate, EXPLICIT affordance
@@ -1684,7 +1722,7 @@
     closeNote();
     const id = undoWire.createNote({ target: vs.canvasId, ...(rdg.newNoteReading() !== undefined ? { reading: rdg.newNoteReading()! } : {}) });
     onePressNote = { id, place: "" };
-    void writeNote(id, isAvCurrent);
+    void writeNote(id, isAvCurrent).then(() => askNameFor(id));
   }
   // Change the OPEN note's scope (ADR-0018) — the explicit conversion affordance, surfaced in the note form
   // beside the note it acts on. "whole" drops the selector → bare IRI (clearing any geo); "region" arms a box
@@ -1749,7 +1787,7 @@
     const reading = rdg.newNoteReading();
     const id = undoWire.createNote({ target: recordingTarget(value), body: [{ type: "TextualBody", value: "", purpose: "supplementing" }], motivation: "supplementing", ...(reading !== undefined ? { reading } : {}) });
     if (end === undefined && !box) onePressNote = { id, place: value };
-    void writeNote(id, true);
+    void writeNote(id, true).then(() => askNameFor(id));
   }
   // Import a WebVTT/SRT transcript for the current AV object → supplementing time notes. APPEND-ONLY
   // (archie-av Q-1, advisor): each cue becomes a new note even if it overlaps existing ones — no
@@ -2019,6 +2057,7 @@
       libraryActs.clear();
       forgetFailedSaves();
       libraryPlace = undefined;
+      lastPlace = null; safeRemove(LAST_PLACE_KEY); // the new one can have an exhibit of the same address
       vs.currentSlug = lib.meta.exhibits[0]!.slug;
       vs.view = "library";
       pendingNotes = [];
@@ -2112,9 +2151,15 @@
     // into a deleted exhibit). It says only which images are unchanged, and the writer checks that claim.
     writeToFolder: async (fs, plan) => (await ensurePub()).writeToFolder(fs, plan),
     downloadProjectZip: async (opts) => (await ensurePub()).downloadProjectZip(opts),
-    replaceProjectFrom: (loaded, srcFs) => libraryFlows.replaceProjectFrom(loaded, srcFs),
+    replaceProjectFrom: async (loaded, srcFs) => {
+      const done = await libraryFlows.replaceProjectFrom(loaded, srcFs);
+      expectOwnNotes(loaded);
+      return done;
+    },
+    openFile: openZipFile,
+    library: () => buildFullLibrary(),
     confirmReplace,
-    tell: (message) => messages.say(LIBRARY, { message, ok: false }),
+    tell: (message, ok = false) => messages.say(LIBRARY, { message, ok }),
     zipName: () => zipNameFor(lib.meta.title || PROJECT_TITLE),
   });
   function stopSavingThere() {
@@ -2122,8 +2167,9 @@
     bnd.closeProject();
     messages.say(LIBRARY, { ok: true, message: `Your changes are now kept only in ${bindingLocationLabel(bnd.binding, isTauri())}. “${name}” ${behind ? "does not have your last changes" : "stays as it is"}.` });
   }
-  /** The capability-routed Open (folder on Chromium, else the zip file picker). */
-  function openProject() { messages.dismiss(LIBRARY); if (bnd.canFolder) unlessReadOnly(bnd.openProjectFolder()); else zipInputEl?.click(); }
+  // Two acts, because no picker of a browser takes a file and a folder.
+  function openLibraryFile() { messages.dismiss(LIBRARY); zipInputEl?.click(); }
+  function openLibraryFolder() { messages.dismiss(LIBRARY); unlessReadOnly(bnd.openProjectFolder()); }
   // The Save dialog (SaveZipDialog): shown only when this Save lands in a `.archie.zip` — a file
   // binding, or the first save on a browser with no folder picker. A folder-bound Save writes the
   // tree in place with no prompt (unchanged), and the automatic safety flushes below never route
@@ -2321,8 +2367,11 @@
     actions={libraryActions}
     opening={opening !== null}
     recents={bnd.recents}
-    onopenproject={openProject}
-    onopenrecent={(r) => { messages.dismiss(LIBRARY); unlessReadOnly(bnd.openRecent(r, openProject)); }}
+    onopenfile={openLibraryFile}
+    onopenfolder={bnd.canFolder ? openLibraryFolder : undefined}
+    takelibrary={takeLibrary}
+    goOn={goOnLabel === null ? undefined : { label: goOnLabel, run: () => { goOn(); void applyPlace(lastPlace!, "push"); } }}
+    onopenrecent={(r) => { messages.dismiss(LIBRARY); unlessReadOnly(bnd.openRecent(r, r.kind === "folder" && bnd.canFolder ? openLibraryFolder : openLibraryFile)); }}
     onforgetrecent={(r) => bnd.forgetRecent(r)}
     onclose={stopSavingThere}
     rights={rightsOf(lib.meta)}
@@ -2358,7 +2407,7 @@
       onopenobject={(objId) => { goOn(); openObject(objId); }}
       oneditobject={(objId) => { editingIds = visibleIds; editingObjectId = objId; }}
       onaddobject={() => (addMediaOpen = true)}
-      onfiles={canWriteNow ? (files) => void addFiles(files) : undefined}
+      onfiles={canWriteNow ? takeFiles : undefined}
       onback={() => { goOn(); void backToLibrary(); }}
       onreorder={reorderObjects}
       lastAnnotatedOf={model.lastAnnotatedOf}
@@ -2711,6 +2760,7 @@
   <CreateExhibitDialogLazy.current
     scope={{ kind: "add-to-exhibit", slug: vs.currentSlug, title: vs.currentExhibit.title }}
     oncreate={() => {}}
+    takelibrary={takeLibrary}
     oncreatefromfolder={addFiles}
     oncreatefrommanifest={(url, _title, plan) => addMedia((flows) => flows.addManifestToExhibit(url, plan), "Couldn't finish adding from that IIIF link — the import stopped part-way. Anything already added is in the grid; try again.")}
     onaddmap={(m) => addMedia((flows) => flows.addMapObject(m), "Couldn't add that map — nothing was added. Try again.")}
@@ -2740,9 +2790,9 @@
 {#if aboutOpen && AboutAppLazy.current}
   <AboutAppLazy.current onclose={() => (aboutOpen = false)} unusedMedia={unusedMediaRow} diagnostics={appDiagnostics} />
 {/if}
-<!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by openZipFile, never at boot. -->
+<!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by the first note in a library that was opened with notes in it, never at boot. -->
 {#if identityPromptOpen && IdentityPromptLazy.current}
-  <IdentityPromptLazy.current open={true} onsave={onIdentitySave} onskip={() => (identityPromptOpen = false)} />
+  <IdentityPromptLazy.current open={true} onsave={onIdentitySave} onskip={onIdentityAsked} />
 {/if}
 <!-- GLOBAL: MergeReview (Archie-90f1) — opened by the status strip's "Review", source-agnostic over
      however sess.session got its plural heads (a merged zip today; live sync later). -->

@@ -5,9 +5,9 @@
 // The disk primitives are injected (publish-flows.svelte.ts, ingest-flows.ts).
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts): the $state container is never
 // reassigned, so getters stay live across the module boundary.
-import { isNotFound, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type RecentProject } from "@render/core";
+import { isNotFound, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type Library, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents, type Removal } from "./binding.js";
-import { folderSinkSupported, pickFolderBinding, reopenFolderBinding, forgetFolderBinding, isSameFolder } from "./folder-backend.js";
+import { folderIn, folderSinkSupported, pickFolderBinding, placeIn, reopenFolderBinding, forgetFolderBinding, isSameFolder } from "./folder-backend.js";
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
@@ -54,8 +54,12 @@ export interface BindingDeps {
   /** Ask whether `incoming` may take the place of the library that is here. `from` names what is opened; it has
    *  a `key` when that is a folder. */
   confirmReplace: (incoming: LoadedLibrary, from: { name: string; key?: string }) => Promise<boolean>;
-  /** Say how an open ended, where it stays until the person has seen it. */
-  tell: (message: string) => void;
+  /** Open a library file that was found in a chosen folder. */
+  openFile: (file: File) => Promise<void>;
+  /** The library as it is saved. Its name and its items find its place in a folder. */
+  library: () => Library;
+  /** Say how an open or a save ended, where it stays until the person has seen it. `ok` = it is no problem. */
+  tell: (message: string, ok?: boolean) => void;
   /** The zip-binding display name to establish on a fresh non-Chromium Save As. */
   zipName: () => string;
 }
@@ -262,6 +266,16 @@ export function createBindingStore(deps: BindingDeps) {
     const [files, are] = count === 1 ? ["1 media file", "is"] : [`${count} media files`, "are"];
     deps.tell(`Opened “${name}”, but ${files} in it couldn't be read and ${are} missing here. Archie has not linked this library to “${name}”, so that Save cannot replace what is there. To try again, open it again.`);
   }
+  /** The person chose the folder that a library is in, as for a Save. Open that one. False = there is none. */
+  async function openInside(fb: { fs: Filesystem; name: string; key: string }): Promise<boolean> {
+    const { librariesInside, severalLibraries } = await import("./folder-place.js");
+    const { folders, files } = await librariesInside(fb.fs).catch(() => ({ folders: [], files: [] }));
+    const names = [...folders, ...files];
+    if (names.length > 1) deps.tell(severalLibraries(`“${fb.name}”`, names));
+    else if (folders[0] !== undefined) await openFolder(await folderIn(fb, folders[0]));
+    else if (files[0] !== undefined) await deps.openFile(await (await (await fb.fs.root()).getFile(files[0])).getFile());
+    return names.length > 0;
+  }
   /** Replace the library in the browser with the one in a folder, and bind to that folder. The caller holds
    *  `busy`. */
   async function openFolder(fb: { fs: Filesystem; name: string; key: string }): Promise<void> {
@@ -275,6 +289,7 @@ export function createBindingStore(deps: BindingDeps) {
     catch (e) {
       // A disk that did not answer says nothing about what the folder holds. (A desktop file error is a string.)
       const known = refusalIn(e) !== null || (!isNotFound(e) && (e instanceof DOMException || typeof e === "string"));
+      if (!known && await openInside(fb)) return;
       replaceFailed(fb.name, known ? e : new NotAnArchieLibraryError("That folder isn't an Archie library."));
       return;
     }
@@ -314,17 +329,19 @@ export function createBindingStore(deps: BindingDeps) {
       } else {
         await deps.flushExhibit(); // flush the current exhibit's edits so the published tree is current
         if ((s.binding.kind === "unbound" || elsewhere) && canFolder) {
-          const fb = await pickFolderBinding();
-          if (!fb) return;
-          if (opening && await isSameFolder(fb.key, opening.key)) {
-            void forgetFolderBinding(fb.key);
-            s.error = `“${fb.name}” is the folder that you are opening. Choose another folder for this library.`;
+          const chosen = await pickFolderBinding();
+          if (!chosen) return;
+          if (opening && await isSameFolder(chosen.key, opening.key)) {
+            void forgetFolderBinding(chosen.key);
+            s.error = `“${chosen.name}” is the folder that you are opening. Choose another folder for this library.`;
             return;
           }
+          const fb = await placeIn(chosen, deps.library(), "library").catch((e: Error) => { s.error = e.message; throw e; });
           // The new mirror has no removals: what was deleted while unbound was never written to this folder,
           // so an entry of that name there belongs to the user.
           bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
           wrote = await writeBound(fb.fs, { by: "save", overwrite: true });
+          if (wrote && fb.inside !== undefined) deps.tell(`Saved in a new folder, “${fb.name}”, inside “${fb.inside}”. Your other files there are as they were.`, true);
         } else {
           const at = edited;
           if (!(await deps.downloadProjectZip(opts))) return; // declined the large-library zip → stay unsaved

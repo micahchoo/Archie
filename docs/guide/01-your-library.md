@@ -23,8 +23,8 @@ only what you see: a published library keeps library order.
 The search finds exhibits by their title, description and details, and images by their title. It does not
 search notes. To search the notes of an exhibit, open that exhibit.
 
-The **Library** menu has what you do with the library as a whole: **Export…**, **Open a library…**, your recent
-libraries, and **Library details…** for its title, description, credit and license. On a phone these are
+The **Library** menu has what you do with the library as a whole: **Export…**, **Open a library file…**, **Open a library folder…**
+(in a browser that can open folders), your recent libraries, and **Library details…** for its title, description, credit and license. On a phone these are
 under **⋯**.
 
 To create an empty exhibit:
@@ -51,5 +51,11 @@ desktop app. A linked file needs an explicit **Save** after further edits.
 A save holds your photos exactly as you added them, so it is also your backup. To send a copy to
 someone else, use **Export…** → **A working copy**. That `.archie.zip` leaves out
 the places where your photos were taken. Neither one includes media from remote sources. If you clear site data, browser storage can disappear.
+
+If somebody sent you such a file, drop it on the library page, or choose **Open a library file…**. Archie asks
+before it replaces a library of your own. At your first note in it, Archie asks which name your notes get.
+
+If the folder that you choose for **Save to disk** has other files in it, Archie makes a new folder there, with the
+name of your library, and says so. It never writes over your own files.
 
 → Next: [Inside an exhibit](02-inside-an-exhibit.md)

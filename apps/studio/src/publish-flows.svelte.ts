@@ -17,13 +17,13 @@ import { headerEdge } from "./image-size.js";
 import { neededPart } from "./missing-part.svelte.js";
 import { inlineFonts, readerFiles } from "./reader-files.js";
 import { libraryInventory } from "./archive-inventory.js";
-import { folderSinkSupported, pickFolderBinding } from "./folder-backend.js";
+import { folderSinkSupported, pickFolderBinding, placeIn } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import { openLibraryId } from "./open-library.js";
-import { holdsSavedLibrary, readFolderMarker } from "./mirror-stamp.js";
+import { readFolderMarker } from "./mirror-stamp.js";
 import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, storedThumbNames, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type LibraryMeta } from "./store.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
 import {
@@ -1146,14 +1146,13 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      *  `leavingHome`: this folder takes the place of the library's site, so its ids must not name that site. */
     async localPublishFolder({ leavingHome = false } = {}): Promise<string | null> {
       await deps.flushExhibit(); // flush current edits so the published tree is current
-      const fb = await pickFolderBinding();
-      if (!fb) return null;
-      // A website has no earlier versions, so writing one here would take them out of the author's own save. And a
-      // linked folder gets them all back with the next save, which would put them on the website.
-      if (await deps.isLinkedFolder(fb.key)) throw new Error(`Nothing was written. “${fb.name}” is the folder where Archie saves your library. Choose another folder for the website.`);
-      if (await holdsSavedLibrary(fb.fs)) throw new Error(`Nothing was written. “${fb.name}” holds a saved Archie library, and the website would replace it. Choose another folder for the website.`);
+      const chosen = await pickFolderBinding();
+      if (!chosen) return null;
+      // A linked folder gets every earlier version back with the next save, which would put them on the website.
+      if (await deps.isLinkedFolder(chosen.key)) throw new Error(`Nothing was written. “${chosen.name}” is the folder where Archie saves your library. Choose another folder for the website.`);
+      const fb = await placeIn(chosen, deps.buildFullLibrary(), "site");
       report(await publishInto(fb.fs, publicCopy(), undefined, (run) => ({ ...siteOpts, ...siteTiles(run), ...(leavingHome ? { baseUrl: "" } : {}) })));
-      return fb.name;
+      return fb.inside === undefined ? fb.name : `${fb.inside}/${fb.name}`;
     },
   };
 }

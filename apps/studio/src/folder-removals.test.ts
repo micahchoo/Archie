@@ -10,6 +10,7 @@ const stored = stubLocalStorage();
 const reopenFolderBinding = vi.fn();
 const pickFolderBinding = vi.fn();
 vi.mock("./folder-backend.js", () => ({
+  placeIn: async (chosen: unknown) => chosen,
   folderSinkSupported: () => true, pickFolderBinding, reopenFolderBinding, forgetFolderBinding: async () => {}, isSameFolder: async () => false,
 }));
 
@@ -44,7 +45,7 @@ async function start(lib: Library, { getAsset = readable as () => Promise<Blob |
       return { receipt: null };
     },
     downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }),
-    zipName: () => "l", confirmReplace: async () => true, tell: () => {},
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, tell: () => {},
   });
   store.boot();
   return Object.assign(page, { store });

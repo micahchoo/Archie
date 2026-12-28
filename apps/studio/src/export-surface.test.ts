@@ -167,6 +167,12 @@ describe("factsFor", () => {
 });
 
 describe("rcloneCommands — the marker lands last (Archie-c85f)", () => {
+  it("quotes a folder whose name has spaces", () => {
+    expect(rcloneCommands("Documents/Lower Marsh website", "r2:my-archive")).toEqual([
+      'rclone sync "Documents/Lower Marsh website" r2:my-archive --exclude archie.json',
+      'rclone copyto "Documents/Lower Marsh website/archie.json" r2:my-archive/archie.json',
+    ]);
+  });
   it("is two passes: everything but the marker, then the marker alone", () => {
     const [sync, marker] = rcloneCommands("./out", "r2:my-archive");
     // The whole point: the first pass must NOT carry archie.json, and the second must carry only it.

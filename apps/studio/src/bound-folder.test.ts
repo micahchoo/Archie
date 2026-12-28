@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   canFolder: true,
 }));
 vi.mock("./folder-backend.js", () => ({
+  placeIn: async (chosen: unknown) => chosen,
   folderSinkSupported: () => h.canFolder,
   pickFolderBinding: async () => ({ fs: h.disk[h.picked], name: h.picked, key: h.picked }),
   reopenFolderBinding: async (key: string, name: string, ask: boolean) => {
@@ -54,7 +55,7 @@ function computer(over: Partial<BindingDeps> = {}) {
     },
     downloadProjectZip: async () => true,
     replaceProjectFrom: async () => ({ missing: [] }),
-    zipName: () => "lib.archie.zip",
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip",
     confirmReplace: async () => true,
     tell,
     ...over,

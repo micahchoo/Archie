@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   serializePlace, parsePlace, resolvePlace, librarySnapshot,
-  LIBRARY, type Place,
+  LIBRARY, type Place, wordsForPlace,
 } from "./place.js";
 
 const overview = (slug: string): Place => ({ kind: "overview", slug });
@@ -119,4 +119,11 @@ describe("resolvePlace degrades to the nearest surviving ancestor (ADR-0024 #4)"
     expect(r.place).toEqual(LIBRARY);
     expect(r.missing).toEqual({ kind: "exhibit", slug: "gone" });
   });
+});
+
+it("says a place in words, and nothing for one that is gone", () => {
+  const exhibits = [{ slug: "harvest", title: "Harvest", objects: [{ id: "o1", label: "Barn" }] }];
+  expect(wordsForPlace(overview("harvest"), exhibits)).toBe("Harvest, Items");
+  expect(wordsForPlace(editor("harvest", "o1"), exhibits)).toBe("Harvest, Barn");
+  for (const gone of [LIBRARY, overview("gone"), editor("harvest", "o9")]) expect(wordsForPlace(gone, exhibits)).toBeNull();
 });
