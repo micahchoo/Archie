@@ -275,6 +275,11 @@ test('the whole narrative is written with the keyboard, and the arrows go throug
   // The view, from what is on screen: the image has the focus and is moved with its own keys.
   const seaDragon = stage(page).locator('.openseadragon-canvas');
   await expect(seaDragon).toBeVisible();
+  // Not before the image is there: it starts at its whole view, whatever was zoomed until then.
+  await expect.poll(() => seaDragon.locator('canvas').first().evaluate((c: HTMLCanvasElement) => {
+    const { data } = c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1);
+    return data[3];
+  }), { message: 'the image is drawn' }).toBeGreaterThan(0);
   await seaDragon.focus();
   for (let i = 0; i < 6; i++) await page.keyboard.press('Equal');
   await page.waitForTimeout(1500); // the zoom takes its time

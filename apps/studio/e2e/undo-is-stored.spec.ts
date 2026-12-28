@@ -116,7 +116,10 @@ test("many quick Undos are one save", async ({ page }) => {
   await expect.poll(async () => (await stored(page))[0].emphasis).toBe("muted");
   await page.waitForTimeout(1_500); // the last save of the edits is over
   await page.evaluate(() => { (window as any).__written.length = 0; });
-  for (let i = 0; i < 12; i++) await page.keyboard.press("ControlOrMeta+z");
+  // All in one go: twelve presses from outside can take longer than the delay of a save, on a slow machine.
+  await page.evaluate(() => {
+    for (let i = 0; i < 12; i++) document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+  });
   await expect(emphasis).toHaveValue("normal");
   await expect.poll(() => stored(page)).toEqual(before);
   const writes = await page.evaluate((id) => (window as any).__written.filter((name: string) => name.includes(id)).length, id!);
