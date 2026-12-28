@@ -21,6 +21,21 @@ it("a problem stays in its exhibit, and a success leaves when the author goes on
   expect(messages.of("a")).toEqual({ kind: "done", ...lost });
 });
 
+it("a success that the author has to know stays until they close it", () => {
+  const { messages, go } = setup();
+  const changed = { message: "You had changed index.html.", ok: true, stays: true };
+  messages.say("", changed);
+  go(null);
+  go("a");
+  expect(messages.elsewhere).toEqual([{ slug: "", message: changed.message, ok: true }]);
+  messages.say("", added);
+  expect(messages.elsewhere[0]?.message).toBe(`${changed.message} ${added.message}`);
+  go("b");
+  expect(messages.elsewhere[0]?.message).toBe(changed.message);
+  messages.dismiss("");
+  expect(messages.elsewhere).toEqual([]);
+});
+
 it("a result that comes while the author is elsewhere is said there until they open its exhibit", () => {
   const { messages, go } = setup();
   const run = messages.begin("a");

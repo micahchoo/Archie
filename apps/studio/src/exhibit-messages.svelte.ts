@@ -25,7 +25,7 @@ export function createExhibitMessages(onScreen: () => string | null) {
     return entry;
   }
   function add(slug: string, entry: Entry, note: IngestNote, keep: boolean): void {
-    entry.notes = keep ? [...entry.notes, note] : [note];
+    entry.notes = [...entry.notes.filter((n) => keep || n.stays), note];
     entry.missed = onScreen() !== slug;
   }
   const activityOf = ({ runs, status, notes }: Entry): IngestActivity | null => ingestActivityOf(runs, status,
@@ -71,7 +71,7 @@ export function createExhibitMessages(onScreen: () => string | null) {
     goOn(): void {
       for (const [slug, entry] of Object.entries(entries)) {
         const said = activityOf(entry);
-        if (said?.kind === "done" && said.ok) entry.notes = [];
+        if (said?.kind === "done" && said.ok) entry.notes = entry.notes.filter((n) => n.stays);
         else if (slug === onScreen()) entry.missed = false;
       }
     },

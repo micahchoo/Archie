@@ -30,6 +30,8 @@ export type IngestNote = {
   full?: boolean;
   /** For a refusal: whether its reason still holds. The message leaves when it does not. */
   stands?: () => boolean;
+  /** Stays until the author closes it, also a success: it says something that they have to know. */
+  stays?: boolean;
 };
 
 export type IngestActivity =

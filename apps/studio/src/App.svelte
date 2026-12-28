@@ -2159,7 +2159,7 @@
     openFile: openZipFile,
     library: () => buildFullLibrary(),
     confirmReplace,
-    tell: (message, ok = false) => messages.say(LIBRARY, { message, ok }),
+    tell: (message, ok = false, stays = false) => messages.say(LIBRARY, { message, ok, stays }),
     zipName: () => zipNameFor(lib.meta.title || PROJECT_TITLE),
   });
   function stopSavingThere() {

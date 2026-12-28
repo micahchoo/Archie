@@ -88,6 +88,6 @@ it("a picture that the person changed in the folder is written again by Save, an
   await put({ [`map/assets/${ONE}-a.jpg`]: "MY BETTER PICTURE" });
   for (let n = 0; n < 2; n++) { page.store.markExhibitDirty("map"); await page.store.saveProject(); }
   expect(await text(`map/assets/${ONE}-a.jpg`)).toBe("img");
-  expect(page.told).toEqual([expect.stringMatching(/^You had changed map\/assets\/.*-a\.jpg\. Archie wrote it again/)]);
+  expect(page.told).toEqual([expect.stringMatching(/^In the folder “Papers” you had changed map\/assets\/.*-a\.jpg\. Archie wrote it again/)]);
   expect([page.store.dirty, page.store.error]).toEqual([false, null]);
 });
