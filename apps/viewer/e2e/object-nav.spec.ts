@@ -34,11 +34,10 @@ async function openNarrative(page: Page) {
 test.describe("the nav is present in BOTH sidebar states (V65's discoverability half)", () => {
   test("narrative: the nav and an open note are there with the spine open, then collapsed", async ({ page }) => {
     await openNarrative(page);
-    const nav = page.locator(".canvas-nav");
+    const nav = page.locator(".canvas-dock").getByRole("navigation", { name: "Sections in this narrative" });
 
     await expect(nav).toBeVisible();
-    expect(await nav.evaluate((e) => !!e.closest(".canvas-dock"))).toBe(true);
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText(/^Section \d+ of \d+$/);
+    await expect(nav.locator(".cn-pos")).toHaveText(/^Section \d+ of \d+$/);
     // One landmark, and it names sections: this reader steps sections, not items.
     await expect(page.locator('nav[aria-label="Sections in this narrative"]')).toHaveCount(1);
     await expect(itemNavLandmarks(page)).toHaveCount(0);
@@ -51,9 +50,9 @@ test.describe("the nav is present in BOTH sidebar states (V65's discoverability 
     await toggleAside(page, "narrative");
     await expect(page.locator("aside.collapsed")).toHaveCount(1);
     await expect(nav).toBeVisible();
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText(/^Section \d+ of \d+$/);
+    await expect(nav.locator(".cn-pos")).toHaveText(/^Section \d+ of \d+$/);
     await expect(page.locator(".note-pop")).toBeVisible();
-    await expect(page.locator(".note-pop nav")).toHaveCount(0);
+    await expect(page.locator(".note-pop").getByText(/^(Section|Item) /)).toHaveCount(0); // the card steps only notes
   });
 });
 
@@ -99,12 +98,12 @@ test.describe("the open note and the nav do not touch each other", () => {
     await expect(card).toBeVisible();
     await toggleAside(page, "notes");
     await expect(card).toBeVisible();
-    await expect(page.locator(".note-pop nav")).toHaveCount(0); // nothing inside the card navigates
+    await expect(card.getByText(/^(Section|Item) \d/)).toHaveCount(0); // the card steps only notes
 
     // The next object opens with no note open on the reader's behalf. A nav control whose effect depends
     // on whether a note happens to be open behaves differently for reasons the reader cannot see.
-    await page.locator(".canvas-nav .cn-step").last().click();
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText(/^Item 2 of \d+$/);
+    await page.locator(".topbar .cn-step").last().click();
+    await expect(page.locator(".topbar .cn-pos")).toHaveText(/^Item 2 of \d+$/);
     await expect(card).toHaveCount(0);
     await expect(page.locator("aside li button[aria-current]")).toHaveCount(0);
   });

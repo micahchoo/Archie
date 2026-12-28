@@ -70,16 +70,16 @@
   dt {
     font-family: var(--font-ui), monospace; font-size: 0.62rem; font-weight: 500;
     letter-spacing: 0.18em; text-transform: uppercase;
-    color: var(--ink-paper-muted); opacity: 0.62;
+    color: var(--ink-paper-muted);
   }
-  dd { margin: 0; font-family: var(--font-body), sans-serif; font-size: 0.86rem; line-height: 1.6; color: var(--ink-paper-primary); }
+  dd { margin: 0; font-family: var(--font-body), sans-serif; font-size: 0.86rem; line-height: 1.6; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
 
   /* Repeat delimiter: a middot in its own fixed gutter, the value block beside it. Because the value
      is a separate flex item, its WRAPPED lines align under the text rather than under the bullet —
      that offset is what stops a wrapped line reading as a second value. */
   .repeats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .repeats li { display: flex; gap: 0.45em; }
-  .repeats li::before { content: "·"; flex: none; color: var(--ink-paper-muted); opacity: 0.62; }
+  .repeats li::before { content: "·"; flex: none; color: var(--ink-paper-muted); }
   .cell { display: block; min-width: 0; }
 
   /* 3-line clamp — the note-card clamp count. Applied ONLY to a value the projection flagged long

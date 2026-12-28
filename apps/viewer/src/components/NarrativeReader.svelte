@@ -13,12 +13,13 @@
   import ScaleCue from "./ScaleCue.svelte";
   import NotePopup from "./NotePopup.svelte";
   import Credit from "./Credit.svelte";
-  import MetadataRun from "./MetadataRun.svelte";
+  import Facts from "./Facts.svelte";
   import ReadingLegend from "./ReadingLegend.svelte";
   import ProseCites from "./ProseCites.svelte";
   import type { MarkerStyle, FrameOverlay } from "@render/svelte";
   import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
   import { stacked } from "../stacked.js";
+  import { noteGroups } from "../note-list.js";
   import { untrack } from "svelte";
   import { commentOfAnnotation as commentOf, metadataRows, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { ownerObjectOf, arrivalSectionIndex } from "../narrative-landing.js";
@@ -485,6 +486,7 @@
   // above via prevInitialSelected.
   const surface = createNoteSurface({
     annotations: () => activeNotes,
+    listed: () => noteGroups(activeNotes, readings, activeReading).flatMap((g) => g.notes),
     textOf: commentOf,
     eyebrow: () => noteEyebrow,
     get onopenfinder() { return onopenfinder; },
@@ -520,7 +522,7 @@
     <!-- Canvas chrome, DOCKED: readings at the leading end, section nav + escapes + readout trailing. -->
     <div class="canvas-dock">
       {#if onreading && readings.length > 0}
-        <ReadingLegend {readings} active={activeReading} onselect={onreading} hidden={notesHidden} {onhiddenchange} count={readingCount} oninfo={onreadinginfo} />
+        <ReadingLegend {readings} active={activeReading} onselect={(id) => surface.changeReading(id, onreading)} hidden={notesHidden} {onhiddenchange} count={readingCount} oninfo={onreadinginfo} />
       {:else}
         <span class="dock-spacer"></span>
       {/if}
@@ -600,7 +602,7 @@
     {#if surface.current}
       <!-- THE NOTE (shared NotePopup), in narrative form: the eyebrow is "Section · object" where the
            Reader's is the object label — the mode difference is DATA, which is why one component still
-           serves both (Archie-c982). It carries no stepper: section nav is canvas chrome now.
+           serves both (Archie-c982). It steps through the notes of the item; section nav is canvas chrome.
            `hidden-behind-sheet`: see Reader.svelte's note, which
            records the full reasoning — anvil's mount guard (EmbeddedReader.svelte:670/:689) is the
            stronger form and is unavailable here, because unmounting the card takes the ⤢ that
@@ -612,6 +614,8 @@
         media={surface.noteParts.media}
         tags={surface.tags}
         geoCoord={surface.geoCoord}
+        place={surface.place}
+        onstep={surface.step}
         onclose={surface.close}
         onexpand={surface.expand}
         onopenfinder={surface.openFinder}
@@ -645,17 +649,9 @@
     <p class="hint">{asidePane === "sections"
       ? `Read down the page, or jump to any section. The image follows along, zooming to what each section is about${multiObject ? ", and switching between items as you go" : ""}.`
       : "Notes written on the item you’re reading. Select one to open it — its marker lights up on the image."}</p>
-    <!-- The credit stays UNCONDITIONALLY VISIBLE and must never move inside the disclosure below: it
-         renders the IIIF `requiredStatement`, which is MUST-display, and a closed `<details>` is not
-         displayed. The metadata run is `metadata` — additive, not MUST-display (presentation.ts:31) —
-         so that is the half that folds. -->
+    <!-- The credit stays outside the fold: it is a IIIF requiredStatement, which must be displayed. -->
     <p class="credit-row"><Credit {rights} tone="paper" /></p>
-    {#if exhibitMeta.length > 0}
-      <details class="meta-fold">
-        <summary>Details · {exhibitMeta.length}</summary>
-        <MetadataRun rows={exhibitMeta} tone="paper" />
-      </details>
-    {/if}
+    <Facts heading="About this exhibit" groups={[{ name: "Exhibit", rows: exhibitMeta }]} />
     <!-- Pane toggle: the authored read (sections) ⇄ the active object's notes. Without it, an item's
          notes were reachable only by spotting canvas markers — no listable surface in the narrative. -->
     <div class="pane-toggle" role="group" aria-label="Show sections or notes">
@@ -720,7 +716,7 @@
   }
   .dock-spacer { flex: 1 1 auto; }
   .note-dock {
-    flex: none; max-height: 38%; min-height: 0; overflow: auto;
+    flex: none; max-height: 38%; min-height: 0; display: flex; flex-direction: column;
     background: var(--surface-canvas); border-top: 1px solid var(--border-canvas);
   }
   /* Broken-reference state: a section points at a deleted object. Quiet found-meta chrome over the canvas
@@ -764,29 +760,6 @@
     border-bottom: 1px solid var(--border-canvas);
   }
 
-  /* The exhibit's Dublin Core rows, folded. Open they are the tallest thing in this header, and every
-     pixel here pushes the sticky bar's resting position down and eats the spine. Closed by default —
-     descriptive metadata is reference material a reader consults, not something they read on arrival.
-     The credit line above is deliberately NOT in here (MUST-display; see the markup comment). */
-  .meta-fold { margin: 0 0 var(--space-4); }
-  .meta-fold > summary {
-    cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: var(--space-2);
-    padding: var(--space-1) 0;
-    font-family: var(--font-ui); font-size: 0.7rem; font-weight: 500;
-    text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-paper-muted);
-    transition: color 160ms ease;
-  }
-  .meta-fold > summary::-webkit-details-marker { display: none; }
-  /* The affordance: a caret that turns. Drawn here rather than left to the UA marker so the row keeps
-     the eyebrow's voice, and so `list-style: none` above cannot leave it with no open/closed signal. */
-  .meta-fold > summary::before {
-    content: "▸"; display: inline-block; font-size: 0.85em;
-    transition: transform 160ms ease;
-  }
-  .meta-fold[open] > summary::before { transform: rotate(90deg); }
-  .meta-fold > summary:hover { color: var(--ink-paper-primary); }
-  .meta-fold > summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: var(--radius-sm); }
-  .meta-fold[open] > summary { margin-bottom: var(--space-2); }
   .pane-toggle button {
     flex: none; cursor: pointer; padding: var(--space-2) var(--space-3);
     background: none; border: none; border-radius: var(--radius-sm);

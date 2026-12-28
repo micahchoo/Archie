@@ -5,6 +5,7 @@
   // host's chrome bar; the active reading's prose lives in ReadingWallText.
   import { readingMarkerStyle } from "@render/core";
   import type { Reading } from "@render/core";
+  import { BASE_COLOUR } from "../reading-colour.js";
   import { visibleReadings } from "../reading-walltext.js";
 
   let { readings, active, onselect, hidden = false, onhiddenchange, count, oninfo }: {
@@ -89,12 +90,12 @@
   <aside class="legend" aria-label="Readings">
     <span class="title">Readings</span>
     <div bind:this={row} onscroll={findHidden} class="opts" class:dimmed={hidden} class:more-before={moreBefore} class:more-after={moreAfter} role="radiogroup" aria-label="Readings of this source">
-      <button type="button" role="radio" aria-checked={active === null} class="opt" class:on={active === null && !hidden} style="--rd: var(--ink-canvas-muted)" onclick={() => pick(null)}>
-        {@render swatch("var(--ink-canvas-muted)")}<span>General notes</span>{#if count}<span class="ct" title="{count(null)} notes on this image">{count(null)}</span>{/if}
+      <button type="button" role="radio" aria-checked={active === null} class="opt" class:on={active === null && !hidden} style="--rd: {BASE_COLOUR}" onclick={() => pick(null)}>
+        {@render swatch(BASE_COLOUR)}<span>General notes</span>{#if count}<span class="ct" title="{count(null)} notes on this image">{count(null)}</span>{/if}
       </button>
       {#each visible as r (r.id)}
-        <button type="button" role="radio" aria-checked={active === r.id} class="opt" class:on={active === r.id && !hidden} style="--rd:{r.colour ?? 'var(--accent)'}" onclick={() => pick(r.id)}>
-          {@render swatch(r.colour ?? "var(--accent)")}<span>{r.name}</span>{#if count}<span class="ct" title="{count(r.id)} notes on this image">{count(r.id)}</span>{/if}
+        <button type="button" role="radio" aria-checked={active === r.id} class="opt" class:on={active === r.id && !hidden} style="--rd: {r.colour ?? BASE_COLOUR}" onclick={() => pick(r.id)}>
+          {@render swatch(r.colour ?? BASE_COLOUR)}<span>{r.name}</span>{#if count}<span class="ct" title="{count(r.id)} notes on this image">{count(r.id)}</span>{/if}
         </button>
       {/each}
     </div>

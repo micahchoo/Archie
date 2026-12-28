@@ -1,4 +1,4 @@
-// Archie-b50f review nits 2 & 3 — what the FLAGSHIP seed's Details tab actually reads like.
+// Archie-b50f review nits 2 & 3 — what the FLAGSHIP seed's facts actually read like.
 //
 // The seed is the default impression of the metadata panel: whatever it ships is what a first-time
 // visitor (and every screenshot) sees. Two things were wrong with the first cut, and both are

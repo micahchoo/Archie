@@ -177,13 +177,32 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   // The annotator also selects the shape that the author has just drawn, under an id of its own, and reports it
   // late. The host has opened the note it made from that shape by then; passed on, the report would close it.
   let drawnId: string | undefined;
+  // The annotator also forgets its selection when the host replaces the set of notes, and reports that late. A note
+  // that is in the new set too is still open. Do not select it again here: the annotator then reports an update,
+  // Studio writes it and replaces the set, and that does not end.
+  let droppedByReplace = false;
+  // Then the note is open here, and the annotator has nothing to clear: it does not report a click on empty image.
+  let openUnreported = false;
   annotator.on("selectionChanged", (selected: W3CImageAnnotation[]) => {
     const id = (selected[0] as { id?: string } | undefined)?.id ?? null;
-    if (id === null ? selectedHasNoMark : id === drawnId) return;
+    const dropped = droppedByReplace;
+    droppedByReplace = false;
+    // Late again: this is not what is selected now, so the host has selected another note, or one with no mark.
+    if (id !== (annotator.getSelected()[0]?.id ?? null)) return;
+    openUnreported = id === null && dropped;
+    if (id === null ? selectedHasNoMark || dropped : id === drawnId) return;
     selectedHasNoMark = false;
     selectedHaloId = id;
     paintHalo(id); // Archie-52a0 — the ring follows the USER's selection, not just setSelected's
     for (const l of selectL) l(id);
+  });
+  // The annotator selects at the release, before this event.
+  viewer.addHandler("canvas-click", (e) => {
+    if (!e.quick || !openUnreported || annotator.getSelected().length > 0) return;
+    openUnreported = false;
+    selectedHaloId = null;
+    paintHalo(null);
+    for (const l of selectL) l(null);
   });
   annotator.on("createAnnotation", (a: W3CImageAnnotation) => {
     const id = (a as { id?: string }).id;
@@ -338,7 +357,10 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       // The MountSurface contract takes W3CAnnotation[]; the OSD annotator's external model is
       // W3CImageAnnotation. setAnnotations accepts Partial<E>[] (replace mode) — a WADM record that
       // omits optional fields is still a valid partial. Narrow to that instead of erasing the type.
+      const wasSelected = annotator.getSelected().length > 0;
       annotator.setAnnotations(ok as Partial<W3CImageAnnotation>[], true);
+      droppedByReplace = wasSelected && annotator.getSelected().length === 0
+        && selectedHaloId !== null && annotator.getAnnotationById(selectedHaloId) !== undefined;
       renderNavDots(); // note positions may have moved — reconcile the navigator dots
       // The ring is anchored to a geometry that may have just been replaced or removed. Repaint
       // against the NEW list rather than leaving a halo floating over a mark that no longer exists.
@@ -374,6 +396,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       applyFitBounds(viewer.viewport as unknown as ViewportLike, selector, ...fitArgs());
     },
     setSelected(id: SelectionId | null) {
+      openUnreported = false;
       selectedHasNoMark = id !== null && !annotator.getAnnotationById(id);
       if (id === null || selectedHasNoMark) annotator.cancelSelected();
       else annotator.setSelected(id);

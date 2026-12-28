@@ -3,7 +3,7 @@ import { goOffline } from "./offline.js";
 
 // Archie-36e6 — the exhibit's credit, licence and metadata MUST be on screen in every reader.
 //
-// The defect: `MetadataRun` was mounted only in `ObjectGrid`, and a single-object exhibit routes
+// The defect: the exhibit's metadata was shown only in `ObjectGrid`, and a single-object exhibit routes
 // straight past the grid to the Reader. So `voynich-rosettes` — one object, carrying an exhibit
 // `requiredStatement`, a `rights` URI and three metadata entries — rendered NONE of them anywhere in
 // the SPA. A IIIF requiredStatement is MUST-display, and the failure was invisible: the page looked
@@ -23,7 +23,7 @@ const exhibitLine = ".credit .line[data-level='exhibit']";
 const objectLine = ".credit .line[data-level='object']";
 
 test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
-  test("a SINGLE-object exhibit shows the exhibit credit, licence and metadata", async ({ page }) => {
+  test("a SINGLE-object exhibit shows the exhibit credit and licence, and its metadata in the fold", async ({ page }) => {
     await goOffline(page);
     // voynich-rosettes: one object ⇒ resolveLayout picks `single` ⇒ straight to the Reader, no grid.
     await page.goto("./#/voynich-rosettes");
@@ -42,8 +42,12 @@ test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
     await expect(licence).toHaveAttribute("href", "http://creativecommons.org/publicdomain/mark/1.0/");
 
     // 3. The exhibit metadata run renders its rows. This is the count the ticket measured at ZERO.
-    const pairs = page.locator(".reader dl.run .pair");
-    await expect(pairs.first(), "exhibit metadata rows in the reader").toBeVisible();
+    // They are folded (they are not MUST-display, and the notes come first), so the heading is what is on screen.
+    const facts = page.locator(".reader details.facts");
+    await expect(facts.locator("dl").first()).toBeHidden();
+    await facts.locator("summary").click();
+    await expect(facts.locator("h3")).toHaveText(["This image", "Exhibit"]);
+    await expect(facts.locator("h3:last-of-type + dl dt").first()).toBeVisible();
     // 4. The object has its own credit. Both lines say which level they are, and they are not the same
     // sentence: an unnamed pair reads as one credit printed twice.
     await expect(page.locator(objectLine)).toHaveCount(1);

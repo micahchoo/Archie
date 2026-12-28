@@ -19,11 +19,11 @@
 import { positionLabel } from "./exhibit-nav.js";
 
 /** What a stepper steps, in the word a reader sees: items in the top bar, or only the ones that a search
- *  found, and sections in a narrative. */
-export type NavUnit = "item" | "result" | "section";
+ *  found, sections in a narrative, and notes on the open note. */
+export type NavUnit = "item" | "result" | "section" | "note";
 
 /** Title-case noun for a unit, as it leads a position label ("Item 2 of 12"). */
-const NOUN_CAP: Record<NavUnit, string> = { item: "Item", result: "Result", section: "Section" };
+const NOUN_CAP: Record<NavUnit, string> = { item: "Item", result: "Result", section: "Section", note: "Note" };
 
 /** The stepper's VISIBLE position — "Item 2 of 12", "Section 3 of 6". Speaks the noun on purpose:
  *  a bare "2 / 12" beside a filmstrip, a breadcrumb and a spine tells the reader a number and leaves
@@ -32,7 +32,7 @@ export function navPosition(index: number, total: number, unit: NavUnit): string
   return positionLabel(index, total, NOUN_CAP[unit]);
 }
 
-const REGION: Record<NavUnit, string> = { item: "Items in this exhibit", result: "Items that your search found", section: "Sections in this narrative" };
+const REGION: Record<NavUnit, string> = { item: "Items in this exhibit", result: "Items that your search found", section: "Sections in this narrative", note: "Notes on this item" };
 
 /** The nav landmark's accessible name — "Items in this exhibit" / "Sections in this narrative". */
 export function navRegionName(unit: NavUnit): string {
