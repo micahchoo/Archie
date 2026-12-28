@@ -15,6 +15,11 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 /* Form fields already carry the accent-muted glow on :focus; don't double the offset border. */
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 1px; }
 
+/* ── Buttons have no edge until a rule draws one ──
+   The browser's own edge is a 2px black bevel. It returned on every card and row whose rule sets a fill
+   but no border. */
+button { border: 0; }
+
 /* ── Scrollbars — quiet warm ── */
 * { scrollbar-color: var(--mist-blue) transparent; scrollbar-width: thin; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }

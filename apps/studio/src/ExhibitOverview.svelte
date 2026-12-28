@@ -1118,10 +1118,10 @@
      metadata-label voice (eyebrows, counts) — guidance styled as a label doesn't get read. */
   .grid-hint { max-width: 100%; margin: var(--space-4) var(--space-6) 0; padding: 0; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
 
-  .plate { position: relative; display: flex; flex-direction: column; gap: var(--space-2); width: var(--plate-w, 12.5rem); cursor: pointer; text-align: left; padding: var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-md); transition: transform 180ms ease; }
+  .plate { position: relative; display: flex; flex-direction: column; gap: var(--space-2); width: var(--plate-w, 12.5rem); cursor: pointer; text-align: left; padding: var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-md); transition: background 160ms ease; }
   /* No lift: a plate sits ON the overview, it does not float. The raised fill separates it at rest;
-     the 2px rise is the hover affordance. (Archie-1244 / 5c1d Option C) */
-  .plate:hover { transform: translateY(-2px); }
+     a darker fill is the hover affordance. (Archie-1244 / 5c1d Option C) */
+  .plate:hover { background: var(--surface-canvas-overlay); }
   .plate .order { font-family: var(--font-mono); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-canvas-muted); }
   .frame { position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-canvas-overlay); display: flex; align-items: center; justify-content: center; }
   /* A real <img> (gap 8, was a background-image span): absolute inset + explicit 100% fill because an
@@ -1156,8 +1156,9 @@
      the same treatment the list rows and GalleryWall's `.wall > li` use. Explicit width (from --plate-w) keeps
      wrapping stable while skipped; contain-intrinsic-size reserves the plate height (--plate-intrinsic) so the
      scrollbar never jumps. Both come from the density metrics IN LOCKSTEP (view-prefs), so a narrower Compact
-     column always pairs with a shorter estimate. */
-  .plate-wrap { position: relative; width: var(--plate-w, 12.5rem); content-visibility: auto; contain-intrinsic-size: auto var(--plate-intrinsic, 15.5rem); }
+     column always pairs with a shorter estimate. content-visibility also clips at the wrapper's edge; the
+     clip margin lets the plate's selection ring, focus ring and drop bar show. */
+  .plate-wrap { position: relative; width: var(--plate-w, 12.5rem); content-visibility: auto; contain-intrinsic-size: auto var(--plate-intrinsic, 15.5rem); overflow-clip-margin: 4px; }
   /* Position + idle-visibility only — the pencil's own look is the shared .details-pencil
      (atmosphere.css), so it's identical to the LibraryHome card pencil and the list-row pencil below. */
   .plate-edit {
@@ -1167,12 +1168,13 @@
   .plate-wrap:hover .plate-edit, .plate-wrap:focus-within .plate-edit { opacity: 1; }
   .plate-edit:focus-visible { opacity: 1; }
   .plate.add.over { border-color: var(--accent); border-style: solid; color: var(--accent); }
-  /* Leading "insert before first" drop zone (grid): a thin column that only takes space while armed; shows
-     the same accent insert bar as a plate's .over state. Not virtualized (no content-visibility) — a
-     reserved-height sentinel would break the insert-line. */
-  .dropstart { width: 0; align-self: stretch; border-radius: var(--radius-sm); transition: width 120ms ease; }
-  .dropstart.armed { width: 1.5rem; border: 1px dashed var(--border-canvas-emphasis); }
-  .dropstart.over { border-color: var(--accent); border-style: solid; box-shadow: 4px 0 0 var(--accent); }
+  /* Leading "insert before first" drop zone (grid): it lies in the grid's left padding, and its negative
+     margins cancel its width and its gap, so no plate moves for it. Shows the same accent insert bar as a
+     plate's .over state. Not virtualized (no content-visibility) — a reserved-height sentinel would break
+     the insert-line. */
+  .dropstart { width: var(--space-6); margin-inline: calc(-1 * var(--space-6)); box-sizing: border-box; border-radius: var(--radius-sm); }
+  .dropstart.armed { border: 1px dashed var(--border-canvas-emphasis); }
+  .dropstart.over { border-color: var(--accent); border-style: solid; box-shadow: inset -4px 0 0 var(--accent); }
 
   /* First-use "click to open" hint — a quiet line under the grid (in normal flow, always visible).
      Instruction voice (O8), same treatment as .grid-hint. */
@@ -1189,7 +1191,7 @@
      would break the insert-line affordance. */
   /* One fixed row height (Archie-a9fc chrome trim retired the density slider that used to feed this via
      --row-h; 3.3rem is the former slider's midpoint value). */
-  .list > div:not(.dropstart-row):not(.end) { content-visibility: auto; contain-intrinsic-size: auto 3.3rem; }
+  .list > div:not(.dropstart-row):not(.end) { content-visibility: auto; contain-intrinsic-size: auto 3.3rem; overflow-clip-margin: 4px; }
   /* :not(.row-edit) — the row-open button gets the fixed row height, but the trailing Details pencil
      must stay the shared .details-pencil 1.85rem square (review fix: min-height was beating its height). */
   .list > div:not(.dropstart-row):not(.end) button:not(.row-edit) { min-height: 3.3rem; box-sizing: border-box; }

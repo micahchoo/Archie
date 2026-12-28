@@ -597,7 +597,7 @@
     <li class="card-wrap">
       <!-- In select-mode a selectable card is a TOGGLE (aria-pressed reflects it); a template is inert
            there and off-mode it opens the exhibit (onCardClick routes both). -->
-      <button class="card" class:template={isTemplate(ex.slug)} class:selected
+      <button class="card" class:selected
         aria-pressed={selectMode && canSelect ? selected : undefined}
         onclick={(e) => onCardClick(ex, e)}>
         {#if selectMode && canSelect}<span class="checkbox" class:checked={selected} aria-hidden="true"></span>{/if}
@@ -823,7 +823,7 @@
     display: flex; flex-direction: column; gap: var(--space-2); width: 100%; min-height: 7.5rem; cursor: pointer; text-align: left;
     padding: var(--space-5);
     background: var(--surface-canvas-raised); color: inherit;
-    border-radius: var(--radius-md);
+    border: 1px solid var(--border-canvas); border-radius: var(--radius-md);
     transition: background 160ms ease, transform 160ms ease;
   }
   .card:hover { background: var(--surface-canvas-overlay); transform: translateY(-2px); }
@@ -841,8 +841,7 @@
   /* padding-right reserves the top-right pencil's gutter (--space-3 inset + ~1.85rem button) so a long title wraps before it. */
   .title { font-family: var(--font-display); font-size: 1.6rem; font-weight: 400; line-height: 1.15; color: var(--ink-canvas-primary); padding-right: calc(var(--space-3) + 1.85rem); }
   .meta { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-canvas-muted); }
-  /* Example (template) marker — a soft warm dashed edge + quiet warning label (transient, not yours-yet). */
-  .card.template { box-shadow: inset 0 0 0 1px var(--border-canvas-emphasis); }
+  /* Example (template) marker — a quiet warning label (transient, not yours-yet). */
   .badge { align-self: flex-start; font-family: var(--font-ui); font-size: 0.6rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--semantic-warning); border: 1px solid var(--semantic-warning); border-radius: var(--radius-sm); padding: 1px var(--space-2); }
   /* Freshness badge (Archie-abf9) — a calm collaboration signal, not a warning, so it borrows the
      quiet accent-2 family (Publish's "leading choice" hairline) instead of the Example badge's amber. */
