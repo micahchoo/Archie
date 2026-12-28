@@ -36,6 +36,7 @@ import { planWadmImport } from "./wadm-import.js";
 import { createImportRunTracker, type ImportTone, type IngestStatus } from "./ingest-activity.js";
 import { collabBreakdown, collabSummaryText } from "./collab.js";
 import { recordImportFreshness } from "./import-freshness.js";
+import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
 import { rectSel } from "./seed-data.js";
 import { assertMayPersist, enqueueSave, FOLDER_QUEUE, holdSaves } from "./save-queue.svelte.js";
 import { reportStorageFailure, reportStorageOk, requestPersistence } from "./storage-quota.svelte.js";
@@ -57,12 +58,6 @@ const THUMB_DIM = 640; // grid/overview thumbnail longest-edge px — covers ret
 // docs/state/NEGSPACE.md row 5). Exported so folder-listing.ts's preview fetch enforces the SAME cap —
 // one definition, not a second copy that could drift.
 export const IIIF_MANIFEST_MAX_BYTES = 32 * 1024 * 1024;
-
-// The three local-file bulk-import vectors (CSV notes, WADM notes, VTT/SRT captions) had no size cap
-// either — a many-hundred-MB file gets `.text()`-read then synchronously parsed on the main thread with
-// nothing to stop it (tend Issue 7, docs/state/NEGSPACE.md rows 6-8). These are hand-authored annotation
-// files; legitimate ones are KBs to low MBs even for thousands of notes.
-export const LOCAL_TEXT_IMPORT_MAX_BYTES = 64 * 1024 * 1024;
 
 // The fetch + double-cap + parse CORE, shared by the single-manifest head (fetchManifestPlan), the
 // collection preview (fetchCollectionPreview), create-exhibit-dialog.ts's previewManifest, and

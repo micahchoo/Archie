@@ -100,15 +100,11 @@
   // Geo-note selector math (pure, taking the tileSource explicitly) — the geo half of the DOMINO cut.
   import { geoLabelOf, geoForTarget, selectorValue } from "./geo-notes.js";
   // The ingest flows (object-add, exhibit-create, bulk-note import, library-replace) — the DOMINO cut.
-  import { createIngestFlows, LOCAL_TEXT_IMPORT_MAX_BYTES } from "./ingest-flows.js";
+  import { onDemand } from "./on-demand.js";
+  import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
   import { ingestActivityOf, type IngestNote, type IngestStatus } from "./ingest-activity.js";
   import Spinner from "./Spinner.svelte";
-  import {
-    buildCsvTemplate,
-    csvHeaderConforms,
-    parseCsv,
-    type CsvPendingNote,
-  } from "./csv-import.js";
+  import type { CsvPendingNote } from "./csv-import.js";
   // The per-exhibit session state machine (session lifecycle + atomic open) — the DOMINO cut.
   import { createExhibitSession } from "./exhibit-session.svelte.js";
   import { persistPendingNotes } from "./pending-notes-persist.js";
@@ -1209,7 +1205,7 @@
     dragOver = false;
     showAllMedia();
     // addFiles can reject on an OPFS write failure (e.g. quota).
-    flows.addFiles(e.dataTransfer?.files ?? null).catch((err) => { console.error("File add failed", err); window.alert("Couldn't add that file."); });
+    flows.addFiles([...(e.dataTransfer?.files ?? [])]).catch((err) => { console.error("File add failed", err); window.alert("Couldn't add that file."); });
   }
 
   // Signals adoption (Archie-acdd): every session mutation (create/edit/delete note, merge,
@@ -1390,7 +1386,8 @@
   }
   function cancelPlacing() { placingPendingId = null; }
   // "Fill in the blank" on-ramp: download a starter CSV seeded with THIS exhibit's items (csv-import).
-  function downloadCsvTemplate() {
+  async function downloadCsvTemplate() {
+    const { buildCsvTemplate } = await import("./csv-import.js");
     const csv = buildCsvTemplate(vs.OBJECTS.map((o) => ({ id: o.id, label: o.label, ...(o.mediaType ? { mediaType: o.mediaType } : {}) })));
     triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${vs.currentSlug || "exhibit"}-notes-template.csv`, 60_000);
   }
@@ -1407,6 +1404,7 @@
       importNote = { message: `“${f.name}” is too large (${Math.round(f.size / (1024 * 1024))} MB) to import as notes — check it's really a CSV of your annotations.`, ok: false };
       return;
     }
+    const { parseCsv, csvHeaderConforms } = await import("./csv-import.js");
     const rows = parseCsv(await f.text());
     const head = rows[0] ?? [];
     if (csvHeaderConforms(head)) {
@@ -1882,7 +1880,8 @@
   // CSV/WADM bulk-note import, and the destructive open-zip/open-folder replace. Every component-scope
   // dependency arrives through the explicit context — reactive reads are getters (live value at call
   // time), mutations are setters. Created BEFORE bnd (which consumes flows.replaceProjectFrom).
-  const flows = createIngestFlows({
+  // They load at the first import, or when the browser is idle, so that opening Studio does not wait for them.
+  const ingest = onDemand(() => import("./ingest-flows.js").then((m) => m.createIngestFlows({
     baseUrl: BASE,
     lib,
     author: () => author,
@@ -1929,7 +1928,9 @@
     // Desktop only (Archie-fada): the dimension probe pulls remote image bytes through Tauri's native http
     // so a CORS-restricted / redirecting host still yields width/height. Absent on web → the plain <img> probe.
     ...(nativeFetch ? { fetchRemoteAsBlobUrl: nativeFetch.toBlobUrl } : {}),
-  });
+  })));
+  const flows = ingest.calls;
+  onMount(() => { (window.requestIdleCallback ?? window.setTimeout)(() => ingest.preload()); });
 
   // The publish flows (worklist 0.3 cut 2): every Library→world path — the unified Publish menu's
   // two destinations (local folder / GitHub Pages), the zip download, the site projection + cache,
