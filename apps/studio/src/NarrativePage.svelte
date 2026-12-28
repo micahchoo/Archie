@@ -29,7 +29,7 @@
   import { serializePlace } from "./place.js";
   import { matches } from "./shortcuts.js";
 
-  let { slug, title, sections, objects, noteCount, sectionId, onsection, store, media, thumbFor, canWrite, conflictedIds, hasNotes, onpicknote, onrequestcite, onback, safety, actions, banner, status }: {
+  let { slug, title, sections, objects, noteCount, sectionId, onsection, store, media, thumbFor, canWrite, conflictedIds, onreview, hasNotes, onpicknote, onrequestcite, onback, safety, actions, banner, status }: {
     slug: string;
     title: string;
     sections: readonly Section[];
@@ -44,6 +44,8 @@
     thumbFor: (object: ObjectMeta) => string;
     canWrite: boolean;
     conflictedIds: ReadonlySet<string>;
+    /** Show the versions of a section that was changed in two places, and let the author choose. */
+    onreview: (sectionId: string) => void;
     hasNotes: boolean;
     /** Let the author choose a note of this exhibit. */
     onpicknote: (use: (note: NarrativeNote) => void) => void;
@@ -312,7 +314,7 @@
               <Menu label={`Section ${i + 1}: move or remove`} class="section-menu" acts={actsOn(s, i)}><Icon of={icon.ellipsis} /></Menu>
             {/if}
           </div>
-          {#if conflicted}<p class="conflict" role="status">Edited in two places at once — editing is paused until the versions are reconciled.</p>{/if}
+          {#if conflicted}<p class="conflict"><span>This section was changed in two places at once. {canWrite ? "Choose which version to keep, then you can write in it again." : "It has more than one version."}</span> <button type="button" class="btn btn-ghost" onclick={() => onreview(s.id)}>Review</button></p>{/if}
           <!-- As tall as its text: a hidden copy (data-text) shares its grid cell. field-sizing: content would do it
                alone, but Firefox and the desktop webview do not have it. -->
           <div class="title" data-text={s.title}>
@@ -393,7 +395,8 @@
   .title textarea:disabled { opacity: 1; }
   .title::after { content: attr(data-text) " "; visibility: hidden; white-space: pre-wrap; }
   .title { margin-bottom: var(--space-2); }
-  .conflict { margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-radius: var(--radius-sm); }
+  .conflict > span { flex: 1 1 14rem; }
+  .conflict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-radius: var(--radius-sm); }
 
   .cite, .n :global(.section-menu) { flex: none; min-height: 32px; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--accent-2); background: none; border: none; border-radius: var(--radius-sm); }
   .n :global(.section-menu) { min-width: 32px; margin-right: calc(-1 * var(--space-2)); font-size: 1.25rem; line-height: 1; color: var(--ink-paper-secondary); }
