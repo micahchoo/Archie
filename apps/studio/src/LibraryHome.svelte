@@ -92,6 +92,7 @@
     onbulkdelete,
     ontutorial,
     onshortcuts,
+    onabout,
     onopenobject,
     identity = "",
     onidentity,
@@ -173,9 +174,10 @@
      *  import summary's Undo — so it gets its own prop rather than overloading either. Selection only ever holds
      *  non-template slugs (selectableSlugs), so this can never delete a template. */
     onbulkdelete: (slugs: string[]) => void;
-    /** Help menu actions (threaded from App): open the onboarding tutorial / the shortcuts cheat-sheet. */
+    /** Help menu actions (threaded from App): open the onboarding tutorial / the shortcuts cheat-sheet / About this app. */
     ontutorial: () => void;
     onshortcuts: () => void;
+    onabout: () => void;
     /** All-images wall click-through (Phase 3.2): open an object in ITS exhibit's editor. App owns the
      *  cross-exhibit navigation (openExhibit → object → editor); this only signals which object. */
     onopenobject: (slug: string, objId: string) => void;
@@ -466,7 +468,7 @@
           title="Details — title, description, credit & license for the whole library"
           aria-label={`Details — ${libTitle && libTitle.trim() ? libTitle : "Library"}`}
           >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
-        <HelpMenu {ontutorial} {onshortcuts} />
+        <HelpMenu {ontutorial} {onshortcuts} {onabout} />
       </div>
     </div>
     <p class="lede">An exhibit is a collection of annotated media — images, audio, video, or maps you mark up with notes. Create one any time; your work is kept automatically as you go.</p>

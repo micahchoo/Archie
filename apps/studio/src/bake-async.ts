@@ -40,7 +40,7 @@ export function bakeWorkersAvailable(): boolean {
 let fallbacks = 0;
 export const bakeFallbackCount = (): number => fallbacks;
 
-/** The pool width this machine will use. Exported so a READOUT (the Settings panel's diagnostics)
+/** The pool width this machine will use. Exported so a READOUT (About this app's diagnostics)
  *  reports the number the pool actually builds, rather than re-deriving it from a copied POOL_MAX —
  *  a duplicated ceiling is a readout that silently starts lying the day the ceiling moves. */
 export function bakePoolSize(): number {
