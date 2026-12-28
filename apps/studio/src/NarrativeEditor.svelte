@@ -3,7 +3,7 @@
  * @surface {paper}
  * @composes {Narrative spine editor}
  * @variants {empty, populated (one section open, the rest rows), framing, conflicted (plural rev-log heads)}
- * @constraint {paper surface: warm tokens (--surface-paper, --ink-paper-*); section is bound to its object at creation}
+ * @constraint {paper surface: warm tokens (--surface-paper, --ink-paper-*); a section shows one object, and only the author changes which}
  */
   // The narrative SPINE, authored in the EDITOR sidebar beside the object-local notes — NOT a separate
   // overview screen (placement correction 2026-05-25: a section's camera must be framed on the object's
@@ -17,13 +17,17 @@
   // fields; every other one is a single row that names its title and its item, so 25 of them can be scanned.
   // A row is ALSO the navigation control (onnavigate): it opens the section, jumps the rail to its object and
   // focuses its framed region on the canvas — the editor counterpart of the viewer's
-  // focus={activeSection.start} (NarrativeReader.svelte). A section is bound to its object at creation; the
-  // spine is WALKED between objects, never rebound.
+  // focus={activeSection.start} (NarrativeReader.svelte). Walking the spine never changes which object a section
+  // shows: only "Change" does, in the open section.
   //
   // The list has no scroll of its own. The sidebar is the one scroll area, so the wheel does one thing.
   import { tick, untrack } from "svelte";
   import { formatClock, parseTimeFragment } from "@render/core";
   import type { Section } from "@render/core";
+  import type { ObjectMeta } from "./store.js";
+  import GalleryThumb from "./GalleryThumb.svelte";
+  import ItemChooser from "./ItemChooser.svelte";
+  import { sectionUse } from "./section-use.js";
   import { matches } from "./shortcuts.js";
   import { END, moveBlock } from "./overview-selection.js";
   import {
@@ -33,6 +37,7 @@
   } from "./overview-move-mode.js";
 
   let {
+    slug,
     sections,
     objects,
     currentObjectId,
@@ -47,8 +52,10 @@
     onnavigate,
     onrequestcite,
   }: {
+    /** The exhibit that holds the objects, for their thumbnails. */
+    slug: string;
     sections: Section[];
-    objects: ReadonlyArray<{ id: string; label: string; mediaType?: "image" | "sound" | "video" }>;
+    objects: ReadonlyArray<ObjectMeta>;
     /** The object the editor canvas is currently showing. */
     currentObjectId: string;
     /** Section ids with UNRESOLVED concurrent edits (plural rev-log heads; archie.structureRevlog ON —
@@ -100,7 +107,8 @@
       const card = cardEls[id];
       if (!card) return;
       const title = isNew ? card.querySelector<HTMLInputElement>(".title") : null;
-      (title ?? card).focus({ preventScroll: true });
+      // A control of this section that has the focus keeps it: the author is at work there, not arriving.
+      if (title || !card.contains(document.activeElement)) (title ?? card).focus({ preventScroll: true });
       title?.select();
       card.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion ? "auto" : "smooth" });
     });
@@ -136,6 +144,28 @@
     onchange(sections.filter((s) => s.id !== id));
     await tick();
     if (next) cardEls[next.id]?.focus(); // the button that had the focus is gone with its section
+  }
+
+  // --- Change the item (ADR-0005, amended 2026-12-27). A framed area belongs to the item it was drawn on, so the
+  // new item is shown whole. The old item and its area are kept here until an area is set anew.
+  let choosingId = $state<string | null>(null);
+  const choosing = $derived(sections.find((s) => s.id === choosingId));
+  let kept = $state<Pick<Section, "id" | "objectId" | "start"> | null>(null);
+  function show(id: string, objectId: string) {
+    choosingId = null;
+    const { start, ...rest } = sections.find((s) => s.id === id)!;
+    if (objectId !== rest.objectId) {
+      const back = kept?.id === id && kept.objectId === objectId ? kept.start : undefined;
+      if (start) kept = { id, objectId: rest.objectId, start };
+      onchange(sections.map((s) => (s.id === id ? { ...rest, objectId, ...(back ? { start: back } : {}) } : s)));
+    }
+    onnavigate(id);
+  }
+  /** "Go back" goes away with its press, so the focus moves to the button that says which item is shown now. */
+  async function goBack(id: string, objectId: string) {
+    show(id, objectId);
+    await tick();
+    cardEls[id]?.querySelector<HTMLElement>(".change")?.focus();
   }
 
   // --- Reorder: the media list's grammar (ExhibitOverview), with the same reducer and announcements. Drag the
@@ -232,7 +262,7 @@
     {:else if cleared}
       <p class="empty">Narrative cleared — visitors see the media grid again. Add a section to lead with your writing.</p>
     {:else}
-      <p class="empty">A section is one passage in this exhibit's narrative, shown with one media item. Your first will be shown with {objectLabel(currentObjectId)}.</p>
+      <p class="empty">A section is one passage in this exhibit's narrative, shown with one media item.</p>
     {/if}
   {:else}
   <!-- Once the narrative is started the definition has been read, so it folds (usability pass 2026-07-18). -->
@@ -246,10 +276,11 @@
     {#each rows as s, i (s.id)}
       {@const open = openId === s.id}
       {@const here = s.objectId === currentObjectId}
-      {@const gone = !objects.some((o) => o.id === s.objectId)}
+      {@const object = objects.find((o) => o.id === s.objectId)}
+      {@const keptObject = kept?.id === s.id ? objects.find((o) => o.id === kept!.objectId) : undefined}
       {@const conflicted = conflictedIds.has(s.id)}
       {@const cam = cameraLabel(s)}
-      {@const goLabel = here ? "Center the canvas on this section's framed view" : `Go to ${objectLabel(s.objectId)} and show this section's framed view`}
+      {@const goLabel = here ? `Center the canvas on this section's framed view of ${objectLabel(s.objectId)}` : `Go to ${objectLabel(s.objectId)} and show this section's framed view`}
       <!-- tabindex="-1" + bind:this: a one-shot focus TARGET for an arrival (Archie-696d) — not normally
            tabbable. aria-label carries the name, since the <li> has no other accessible name. -->
       <li class="card" class:open class:dragging={dragId === s.id} class:moving={lifted?.movingId === s.id}
@@ -287,21 +318,43 @@
                  Studio-UX map's Archie-d71c/90f1; this is data-honesty only, not conflict UI). -->
             <p class="conflict-note" role="status">Edited in two places at once — editing is paused until the versions are reconciled.</p>
           {/if}
-          <div class="line">
-            {#if gone}
-              <span class="on-obj">Media item removed</span>
-            {:else}
-              <!-- aria-current marks the section whose frame is currently shown; the action verb lives in the
-                   accessible name (aria-label), not just the title (which screen readers announce unreliably). -->
-              <button type="button" class="go-to" onclick={() => onnavigate(s.id)}
-                aria-current={activeSectionId === s.id ? "true" : undefined}
-                title={goLabel} aria-label={goLabel}>
-                <span aria-hidden="true">{here ? "◎" : "↗"}</span>
-                <span class="on-obj">{here ? "Showing" : "Go to"} {objectLabel(s.objectId)}</span>
-              </button>
+          <!-- What the visitor sees with this section: the item, and the part of it. -->
+          <div class="shown" class:gone={!object}>
+            {#if object}
+              <span class="thumb" aria-hidden="true">
+                {#key object.source}<GalleryThumb {slug} source={object.source} mediaType={object.mediaType} tileSource={object.tileSource} />{/key}
+              </span>
             {/if}
-            <button type="button" class="cite" onclick={() => citeInto(s.id)} disabled={conflicted} title="Cite a note or exhibit (⌘K)"><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button>
+            <div class="line">
+              {#if object}
+                <!-- aria-current marks the section whose frame is currently shown; the action verb lives in the
+                     accessible name (aria-label), not just the title (which screen readers announce unreliably). -->
+                <button type="button" class="go-to" onclick={() => onnavigate(s.id)}
+                  aria-current={activeSectionId === s.id ? "true" : undefined}
+                  title={goLabel} aria-label={goLabel}>{here ? "" : "Go to "}{object.label}</button>
+              {:else}
+                <span class="removed">Media item removed</span>
+              {/if}
+              {#if objects.length > (object ? 1 : 0)}
+                <button type="button" class="act change" onclick={() => (choosingId = s.id)} disabled={conflicted}
+                  aria-label={object ? `Change the item, now ${object.label}` : undefined}>{object ? "Change" : "Choose an item"}</button>
+              {/if}
+            </div>
+            {#if object}
+              <div class="line">
+                {#if framingId === s.id}
+                  <span class="framing-now">{avBound(s.objectId) ? "Set the moment on the recording" : "Set the area on the image"}</span>
+                  <button type="button" class="act cancel" onclick={oncancelframe}>Cancel</button>
+                {:else}
+                  <span class="cam" class:set={!!cam}>{cam ? (avBound(s.objectId) ? `⏱ ${cam}` : `▭ ${cam}`) : "Whole item"}</span>
+                  <button type="button" class="act" onclick={() => onframe(s.id)} disabled={conflicted}>{cam ? "Change view" : avBound(s.objectId) ? "Set moment" : "Set area"}</button>
+                {/if}
+              </div>
+            {/if}
           </div>
+          {#if keptObject && !s.start && !conflicted}
+            <p class="kept">{avBound(keptObject.id) ? "The moment" : "The area"} is still on {keptObject.label}. <button type="button" class="text-link" aria-label={`Go back to ${keptObject.label}`} onclick={() => goBack(s.id, keptObject.id)}>Go back</button></p>
+          {/if}
           <!-- The box is as tall as its text: a hidden copy of the text (data-text) shares its grid cell.
                field-sizing: content would do it alone, but Firefox and the desktop webview do not have it. -->
           <div class="prose-wrap" data-text={s.prose ?? ""}>
@@ -311,13 +364,7 @@
               onchange={(e) => update(s.id, { prose: (e.currentTarget as HTMLTextAreaElement).value })}></textarea>
           </div>
           <div class="line">
-            {#if framingId === s.id}
-              <span class="framing-now">{avBound(s.objectId) ? "Set the moment on the recording" : "Set the area on the image"}</span>
-              <button type="button" class="cancel" onclick={oncancelframe}>Cancel</button>
-            {:else}
-              <span class="cam" class:set={!!cam}>{cam ? (avBound(s.objectId) ? `⏱ ${cam}` : `▭ ${cam}`) : "Whole item shown"}</span>
-              <button type="button" class="set-cam" onclick={() => onframe(s.id)} disabled={conflicted || gone}>{cam ? "Change view" : avBound(s.objectId) ? "Set moment" : "Set area"}</button>
-            {/if}
+            <button type="button" class="cite" onclick={() => citeInto(s.id)} disabled={conflicted} title="Cite a note or exhibit (⌘K)"><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button>
             {#if canReorder}
               <span class="mv">
                 <button type="button" onclick={(e) => step(s.id, -1, e.currentTarget)} disabled={i === 0 || conflicted} aria-label="Move up" title="Move up">▲</button>
@@ -331,6 +378,11 @@
   </ol>
   {/if}
 </section>
+
+{#if choosing}
+  <ItemChooser {slug} title={`Item for “${sectionName(choosing)}”`} {objects} currentId={choosing.objectId} use={sectionUse(sections)}
+    onpick={(objectId) => show(choosing.id, objectId)} onclose={() => (choosingId = null)} />
+{/if}
 
 <style>
   .spine { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -376,21 +428,26 @@
   .prose-wrap::after { content: attr(data-text) " "; visibility: hidden; white-space: pre-wrap; overflow-wrap: break-word; border: 1px solid transparent; }
 
   .line { display: flex; align-items: center; gap: var(--space-2); }
-  .go-to { display: flex; align-items: center; gap: var(--space-1); min-width: 0; min-height: 24px; padding: 0; cursor: pointer; text-align: left; background: none; border: none; color: var(--accent-2); }
-  .on-obj { min-width: 0; font-family: var(--font-ui); font-size: 0.78rem; font-weight: 500; overflow-wrap: anywhere; color: var(--ink-paper-secondary); transition: color 120ms ease; }
-  .go-to:hover .on-obj { color: var(--accent-2); }
+  .shown { display: grid; grid-template-columns: 4rem 1fr; align-items: center; gap: var(--space-1) var(--space-2); }
+  .shown.gone { grid-template-columns: 1fr; }
+  .shown .thumb { grid-row: span 2; }
+  .go-to, .removed { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.3; }
+  .go-to { min-width: 0; min-height: 24px; padding: 0; cursor: pointer; text-align: left; background: none; border: none; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; color: var(--ink-paper-primary); transition: color 120ms ease; }
+  .go-to:hover { color: var(--accent-2); }
+  .removed { color: var(--ink-paper-secondary); }
+  .kept { margin: 0; font-family: var(--font-body); font-size: 0.8rem; line-height: 1.5; color: var(--ink-paper-secondary); overflow-wrap: anywhere; }
   /* ¶ Cite — the SAME affordance the note Comment has; cites a note/exhibit into the prose (ADR-0005 bridge). */
-  .cite { flex: none; margin-left: auto; min-height: 24px; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; background: none; border: none; padding: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-2); }
+  .cite { flex: none; min-height: 24px; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; background: none; border: none; padding: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-2); }
   .cite:hover { color: var(--accent-2-hover); }
   .cite kbd { font-family: var(--font-mono); font-size: 0.6rem; color: var(--ink-paper-muted); background: var(--surface-paper-hover); border: 1px solid var(--border-paper); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
 
   .cam { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.04em; color: var(--ink-paper-muted); }
   .cam.set { color: var(--ink-paper-secondary); }
   .framing-now { font-family: var(--font-ui); font-size: 0.78rem; font-weight: 500; color: var(--accent-2); }
-  /* Frame / Cancel — both quiet secondary controls (the rationed emerald is reserved for Add). */
-  .set-cam, .cancel { flex: none; cursor: pointer; min-height: 24px; font-family: var(--font-ui); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px var(--space-2); background: var(--surface-paper); border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); color: var(--ink-paper-secondary); transition: color 120ms ease, border-color 120ms ease; }
-  .set-cam { color: var(--accent-2); }
-  .set-cam:hover, .cancel:hover { border-color: currentColor; }
+  /* Change / Frame / Cancel — quiet secondary controls (the rationed emerald is reserved for Add). */
+  .act { flex: none; margin-left: auto; cursor: pointer; min-height: 24px; font-family: var(--font-ui); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px var(--space-2); background: var(--surface-paper); border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); color: var(--accent-2); transition: border-color 120ms ease; }
+  .act.cancel { color: var(--ink-paper-secondary); }
+  .act:hover { border-color: currentColor; }
 
   .mv { flex: none; margin-left: auto; display: flex; gap: var(--space-1); }
   .mv button, .del { flex: none; width: 24px; height: 24px; padding: 0; cursor: pointer; font-size: 0.7rem; line-height: 1; background: none; border: none; border-radius: var(--radius-sm); color: var(--ink-paper-secondary); transition: color 120ms ease, background 120ms ease; }

@@ -22,6 +22,7 @@
   import { moveBlock, marqueeHits, START, END, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
+  import { sectionUse } from "./section-use.js";
   import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage, type OverviewSortMode } from "./reorder-state.js";
   import { isIdentifierTitle, midEllipsis, splitForMidTruncation } from "./mid-ellipsis.js";
   import type { IngestActivity } from "./ingest-activity.js";
@@ -106,8 +107,7 @@
     onopenobject: (objId: string) => void;
     /** Beat deep link (Archie-696d): activate a spine row → editor at that beat's object, Narrative panel
      *  scrolled to the section with a transient highlight (App: navigate + focusSectionId). Distinct from
-     *  onopenobject (a plain plate click) because it also carries WHICH section to focus. Only called for
-     *  a row whose beat object still exists — see the ns-beat-gone branch below (requirement 5). */
+     *  onopenobject (a plain plate click) because it also carries WHICH section to focus. */
     onopenbeat: (sectionId: string) => void;
     /** Per-plate/per-row pencil CRUD (Archie-79be): open the App-owned object details drawer (title /
      *  description / credit / remove) WITHOUT descending into the object editor. */
@@ -202,7 +202,8 @@
   // ordered spine list + the drag-legend disambiguation. Beats are NOT authored here (§56) — the spine is
   // read-only at this scale; "Start the narrative" / a spine row drops into the object editor.
   const hasNarrative = $derived(sections.length > 0);
-  const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? id;
+  const use = $derived(sectionUse(sections));
+  const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? "Media item removed";
 
   // Reading intent per derived reading-mode (Archie-1f0e): name what the VISITOR experiences, not the
   // feature. `layout` is the DERIVED LayoutType — now the canonical render-core resolveLayoutType result
@@ -779,28 +780,15 @@
         <p class="ns-eyebrow">Exhibit narrative · {sections.length} {sections.length === 1 ? "section" : "sections"}</p>
         <ol class="ns-spine">
           {#each sections as s, i (s.id)}
-            {@const beatObjectExists = objects.some((o) => o.id === s.objectId)}
             <li>
-              {#if beatObjectExists}
-                <!-- Beat deep link (Archie-696d): real button semantics → keyboard-activable (Enter/Space),
-                     real focus ring. Jumps to the editor at this beat's object with the Narrative panel
-                     scrolled + highlighted on this section — NOT just "open the media item" anymore. -->
-                <button class="ns-beat" onclick={() => onopenbeat(s.id)} title="Open this section in the editor">
-                  <span class="ns-n">{i + 1}</span>
-                  <span class="ns-title">{s.title || `Section ${i + 1}`}</span>
-                  <span class="ns-with">{objectLabel(s.objectId)}</span>
-                </button>
-              {:else}
-                <!-- Requirement 5 (degrade gracefully): the beat's media item was removed but its section
-                     wasn't pruned (deleteObjectNotesAndMeta drops the object, not orphaned sections). No
-                     sensible editor target exists for it, so the row goes inert rather than link to a
-                     nonexistent object — never a button/link, so it's out of the tab order too. -->
-                <div class="ns-beat ns-beat-gone" title="This section's media item was removed">
-                  <span class="ns-n">{i + 1}</span>
-                  <span class="ns-title">{s.title || `Section ${i + 1}`}</span>
-                  <span class="ns-with">Media item removed</span>
-                </div>
-              {/if}
+              <!-- Beat deep link (Archie-696d): real button semantics → keyboard-activable (Enter/Space),
+                   real focus ring. Jumps to the editor at this beat's object with the Narrative panel
+                   scrolled + highlighted on this section — NOT just "open the media item" anymore. -->
+              <button class="ns-beat" onclick={() => onopenbeat(s.id)} title="Open this section in the editor">
+                <span class="ns-n">{i + 1}</span>
+                <span class="ns-title">{s.title || `Section ${i + 1}`}</span>
+                <span class="ns-with">{objectLabel(s.objectId)}</span>
+              </button>
             </li>
           {/each}
         </ol>
@@ -862,7 +850,8 @@
               aria-pressed={selectMode ? selection.has(o.id) : undefined}
               title={o.label}>
               {#if selectMode}<span class="checkbox" class:checked={selection.has(o.id)} aria-hidden="true"></span>{/if}
-              <span class="order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>
+              <!-- With a narrative, a bare number here would read as a section number, so it gives way to one. -->
+              <span class="order">{hasNarrative ? (use.get(o.id) ?? "") : (orderIndexOf.get(o.id) ?? 0) + 1}</span>
               <span class="frame">
                 {#if thumb && !failed.has(o.id)}<img class="img" src={thumb} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => markFailed(o.id)} />{:else}<span class="glyph" aria-hidden="true">{typeGlyph(o.mediaType)}</span>{/if}
               </span>
@@ -968,6 +957,7 @@
               <span class="li-order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>
               <span class="li-thumb">{#if thumbFor(o) && !failed.has(o.id)}<img src={thumbFor(o)} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => markFailed(o.id)} />{:else}<span class="glyph" aria-hidden="true">{typeGlyph(o.mediaType)}</span>{/if}</span>
               <span class="li-lbl" class:authored={!isIdentifierTitle(o.label)}>{isIdentifierTitle(o.label) ? midEllipsis(o.label, 40) : o.label}</span>
+              {#if use.has(o.id)}<span class="li-cnt">{use.get(o.id)}</span>{/if}
               {#if noteCountOf(o.id) > 0}<span class="li-cnt">{noteCountOf(o.id)} {noteCountOf(o.id) === 1 ? "note" : "notes"}</span>{/if}
             </button>
           </span>
@@ -1092,13 +1082,6 @@
   .ns-beat .ns-n { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--accent-2); min-width: 1.25rem; }
   .ns-beat .ns-title { flex: 1; font-family: var(--font-display); font-size: 1.05rem; font-weight: 400; color: var(--ink-canvas-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ns-beat .ns-with { font-family: var(--font-mono); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-canvas-muted); white-space: nowrap; }
-  /* A row whose beat object was removed (requirement 5): inert, not a link — dimmed + no pointer/hover
-     affordance, so it reads as "can't act on this" rather than a broken/silent click. */
-  /* Inert rows drop the channel too — the cue must mean "actionable", so a dead row keeps none of it. */
-  .ns-beat-gone { cursor: default; opacity: 0.5; border-left-color: transparent; }
-  .ns-beat-gone:hover { background: transparent; border-left-color: transparent; }
-  .ns-beat-gone .ns-with { font-style: italic; }
-
   /* The title takes the room that the controls leave. When that is less than its basis, the row wraps. */
   header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
   /* One quiet chip family; the saturated CTA stays rationed to "Start the narrative". */
@@ -1144,7 +1127,7 @@
   /* No lift: a plate sits ON the overview, it does not float. The raised fill separates it at rest;
      a darker fill is the hover affordance. (Archie-1244 / 5c1d Option C) */
   .plate:hover { background: var(--surface-canvas-overlay); }
-  .plate .order { font-family: var(--font-mono); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-canvas-muted); }
+  .plate .order { min-height: 1lh; font-family: var(--font-mono); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-canvas-muted); }
   .frame { position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-canvas-overlay); display: flex; align-items: center; justify-content: center; }
   /* A real <img> (gap 8, was a background-image span): absolute inset + explicit 100% fill because an
      absolutely-positioned replaced element keeps its intrinsic size; object-fit replaces the old

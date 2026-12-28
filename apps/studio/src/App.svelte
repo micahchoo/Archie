@@ -800,8 +800,8 @@
   // A Section's camera (`start`) is set by FRAMING it on the editor canvas — the same gesture as a note's
   // geometry — not by typing a fragment. "Frame camera" on a section rail-JUMPS to that section's object
   // (an explicit, visible move — never an implicit rebind), then arms the canvas draw; the next drawn box
-  // (or AV in-out) becomes the camera instead of creating a note. A section is bound to its object at
-  // creation; navigating between objects (navigateToSection) WALKS the spine, it never rebinds.
+  // (or AV in-out) becomes the camera instead of creating a note. Navigating between objects (navigateToSection)
+  // WALKS the spine: only "Change" in the open section changes the object that the section shows.
   let framingSectionId = $state<string | null>(null);
   function startFraming(sectionId: string) {
     const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
@@ -841,11 +841,8 @@
   // that's already in history — no special-casing needed). WHICH section to focus is transient screen state,
   // carried through the same focusSectionId channel the in-editor "Go to" card control already drives
   // (navigateToSection, above) — NarrativeEditor turns a focusSectionId change into scroll and opens
-  // that section. ExhibitOverview only renders a row as a link when the beat's object still exists
-  // (degraded rows never call this), so the guard below is belt-and-suspenders against a stale click.
+  // that section. A section whose object was removed opens too, because there the author gives it another one.
   function openBeat(sectionId: string) {
-    const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
-    if (!s || !vs.OBJECTS.some((o) => o.id === s.objectId)) return;
     goOn();
     editingObjectId = null;
     vs.view = "editor";
@@ -969,6 +966,8 @@
     setSections([...secs, { id, title: `Section ${secs.length + 1}`, ...seed }]);
     navigateToSection(id, true);
   }
+  // The new section shows the item in view, so the button says which one it is when there is a choice.
+  const addSectionLabel = $derived(vs.OBJECTS.length > 1 && vs.current ? `Add a section with ${vs.current.label}` : "Add a section");
   function addSection() {
     if (vs.currentObjectId) appendSection({ objectId: vs.currentObjectId });
   }
@@ -2397,6 +2396,7 @@
             {/if}
             {#if NarrativeEditorLazy.current}
               <NarrativeEditorLazy.current
+                slug={vs.currentSlug}
                 sections={vs.currentExhibit?.sections ?? []}
                 objects={vs.OBJECTS}
                 currentObjectId={vs.currentObjectId}
@@ -2414,7 +2414,7 @@
             {/if}
             <!-- Held at the foot of the view, so section 26 needs no scroll. -->
             <div class="panel-create">
-              <button type="button" class="create-add" onclick={addSection} disabled={vs.OBJECTS.length === 0} title="Add a new section to this exhibit's narrative"><span aria-hidden="true">＋</span> Add a section</button>
+              <button type="button" class="create-add" onclick={addSection} disabled={vs.OBJECTS.length === 0} title={addSectionLabel}><span aria-hidden="true">＋</span> {addSectionLabel}</button>
               {#if narrativeNotes.length > 0}
                 <select class="from-note" aria-label="Add a section from an existing note" title="Turn an existing note into a new section"
                   onchange={(e) => { const el = e.currentTarget as HTMLSelectElement; const n = narrativeNotes.find((x) => x.id === el.value); if (n) addSectionFromNote(n); el.selectedIndex = 0; }}>
@@ -3014,8 +3014,8 @@
   .panel-title-row:first-child { margin-top: 0; }
   .panel-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; line-height: 1; color: var(--ink-paper-primary); }
   .panel-note { margin-left: auto; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); letter-spacing: 0.04em; color: var(--ink-paper-muted); }
-  .panel-create { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) calc(-1 * var(--space-5)) 0; padding: var(--space-2) var(--space-5); background: var(--surface-paper); border-top: 1px solid var(--border-paper); }
-  .panel-create .create-add { flex: none; box-shadow: none; }
+  .panel-create { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) calc(-1 * var(--space-5)) 0; padding: var(--space-2) var(--space-5); background: var(--surface-paper); border-top: 1px solid var(--border-paper); }
+  .panel-create .create-add { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: none; }
 
   /* Readings panel — a quiet legend in the object zone: visibility checkbox + swatch + name +
      count + the file-into pen; retired the floating canvas rail. Rows are compact so it reads as SECONDARY. */
@@ -3200,7 +3200,7 @@
     padding: 0 var(--space-5); /* none above or below: a held row stops at it, and the list would show in the gap */
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
-    scroll-padding: 9rem 0 4.5rem; /* a field that takes the focus, or the line being typed, clears the held header and Add row */
+    scroll-padding: 9rem 0 7rem; /* a field that takes the focus, or the line being typed, clears the held header and Add row, which takes two lines when there are notes */
     position: relative; /* holds the hidden reading radios; without it they make the page taller than the window */
   }
   /* Collapsed = give the canvas the whole width (image-first). The divider stays (anti-trap: always expandable). */
@@ -3214,7 +3214,7 @@
     main { flex: none; height: max(24rem, 60vh); }
     .inspector, .sidebar, .sidebar.collapsed { width: auto; padding: var(--space-4) var(--space-5); border-left: 0; border-top: 1px solid var(--border-canvas); overflow: visible; }
     .sidebar { order: 1; }
-    :global(html:has(.panel-create)) { scroll-padding: 5rem 0 4.5rem; } /* the page scrolls here, so it does the job of .sidebar's scroll-padding */
+    :global(html:has(.panel-create)) { scroll-padding: 5rem 0 7rem; } /* the page scrolls here, so it does the job of .sidebar's scroll-padding */
   }
   ul { list-style: none; margin: 0; padding: 0; }
   /* The notes list lives in the inspector now (Archie-d48e), which scrolls as one column — so the list is

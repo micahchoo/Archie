@@ -168,6 +168,6 @@ test("text typed in a library while another replaces it does not land in the new
   await typeInto(page.getByRole("textbox", { name: "Section title" }), " of the old library");
   await page.evaluate(() => (window as any).release());
   await page.locator("button.card").click(); // the new library has this one exhibit, and shows its sections as it holds them
-  await expect(page.getByRole("button", { name: /Section 1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^1 Section 1/ })).toBeVisible();
   await expect(page.getByText(/of the old library/)).toHaveCount(0);
 });
