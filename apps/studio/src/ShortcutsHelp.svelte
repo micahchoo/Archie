@@ -47,7 +47,7 @@
 <style>
   .dialog { width: min(40rem, calc(100vw - var(--space-8))); }
 
-  .groups { display: grid; grid-template-columns: 1fr; gap: var(--space-5); }
+  .groups { margin-top: var(--space-2); display: grid; grid-template-columns: 1fr; gap: var(--space-5); }
   /* Section labels — quiet tracked-mono eyebrows, found not announced */
   section h3 { margin: 0 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-paper-secondary); }
   dl { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }

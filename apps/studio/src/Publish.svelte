@@ -700,6 +700,15 @@
   {/if}
 {/snippet}
 
+<!-- One status line for every browser-open in the wizard (Archie-2139): they all go through the machine's
+     openExternal. Not fatal: the link stays on screen to copy. Rendered above the action row, which must
+     be last in the dialog and would cover it. -->
+{#snippet openFailedNote()}
+  {#if machine.openUrlFailed}
+    <p class="note warn" role="status">We couldn't open your browser — copy the link and go there yourself.</p>
+  {/if}
+{/snippet}
+
 {#if open}
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" tabindex="-1"
@@ -972,6 +981,7 @@
             <Spinner size={16} />
             Waiting for you to authorize… <span class="muted">(expires {machine.countdownLabel})</span>
           </p>
+          {@render openFailedNote()}
         </div>
         <!-- ‹Back› (SHOULD-FIX 1): the parked device code is otherwise a dead end for the rest of the
              session — reopening always resumes straight back here (isResumableState), so without an
@@ -1168,6 +1178,7 @@
               <p class="note"><a href={commitUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, commitUrl)}>Commit {machine.result?.commitSha.slice(0, 7)}</a></p>
             {/if}
           </div>
+          {@render openFailedNote()}
         </div>
         <!-- Done ACKNOWLEDGES this result (finishWizard, not close) — the next open recomputes the normal
              entry screen (a return-visit lands on update-confirm) instead of re-showing this success screen. -->
@@ -1191,6 +1202,7 @@
           {@render publishFindings()}
           {@render keptNotice()}
           <p class="note">Once you've saved, your site will live at <a href={machine.result?.url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.result?.url)}>{machine.result?.url}</a>.</p>
+          {@render openFailedNote()}
         </div>
         <div class="actions">
           <!-- "Later" is a plain close (stays resumable) — the site IS live, but Pages isn't flipped on
@@ -1252,6 +1264,7 @@
               <p class="line">Open <a href={machine.advPagesSettingsUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesSettingsUrl)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, and pick the <code>{machine.advBranch}</code> branch. Your site then appears at <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>.</p>
             {/if}
             <p class="line muted">A published Pages site is read-only. To keep editing, open your library in Studio.</p>
+            {@render openFailedNote()}
             <div class="actions"><button class="primary" onclick={close}>Done</button></div>
           </div>
         {:else}
@@ -1278,13 +1291,6 @@
             </div>
           </form>
         {/if}
-      {/if}
-      <!-- One shared status line for EVERY browser-open in the wizard (Archie-2139): "Open my site",
-           "Open GitHub to enter it", and the desktop-routed anchors all funnel through the machine's
-           openExternal, so a rejected open surfaces here instead of dying silently. Honest and
-           non-fatal — the link stays on screen to copy. -->
-      {#if machine.openUrlFailed}
-        <p class="note warn" role="status">We couldn't open your browser — copy the link and go there yourself.</p>
       {/if}
 
     {:else}
