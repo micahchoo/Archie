@@ -2151,6 +2151,9 @@
   }
   const exportableExhibits = $derived(lib.meta.exhibits.filter((e) => !isTemplate(e.slug)).map((e) => ({ slug: e.slug, title: e.title })));
   const suggestedZipName = $derived(bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || PROJECT_TITLE));
+  // A copy of a library that has no name of its own is named after its only exhibit. A Save is not: the
+  // library can grow, and its file would keep the name of one exhibit.
+  const exportName = $derived(bnd.binding.kind === "file" || (lib.meta.title || PROJECT_TITLE) !== PROJECT_TITLE || exportableExhibits.length !== 1 ? suggestedZipName : zipNameFor(exportableExhibits[0]!.title));
 </script>
 
 <svelte:window onkeydown={onGlobalKey} />
@@ -2913,13 +2916,14 @@
     ondeposit={() => p.depositBag()}
     probe={p.probe}
     probing={p.probing}
+    building={p.building}
     videoTell={p.videoTell}
     onprobe={(onProgress) => p.probeLibrary(onProgress)}
     tier={p.tier}
     ontier={(t) => p.setTier(t)}
     unscaledSelectors={p.unscaledSelectors}
     exhibits={exportableExhibits}
-    suggestedZipName={suggestedZipName}
+    suggestedZipName={exportName}
     library={deployLibrary}
     askName={identity === null}
     onname={setIdentity}

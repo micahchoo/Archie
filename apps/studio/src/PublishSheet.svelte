@@ -6,8 +6,7 @@
   // publish weighs, and offers one primary action. That is the ≤2-click publish the redesign exists
   // for — open, press Publish changes.
   //
-  // Changing the home is deliberately a quiet link rather than a control: it is rare, and it is the
-  // one action here that throws away a decision.
+  // Changing the home is deliberately a quiet link rather than a control: it is rare.
   import { factsFor } from "./export-surface.js";
   import type { ArchiveProbe } from "./archive-probe.js";
   import type { RememberedHome } from "./deploy/remembered.js";
@@ -15,7 +14,6 @@
   let {
     home,
     probe = null,
-    canPublish = true,
     onpublish,
     onviewsite,
     onchangehome,
@@ -27,9 +25,6 @@
      *  home, so this component never has to render an "unknown destination" state. */
     home: RememberedHome;
     probe?: ArchiveProbe | null;
-    /** False ⇒ something blocks this publish (a preflight finding). The reason is shown by the caller;
-     *  the button simply refuses rather than redirecting. */
-    canPublish?: boolean;
     onpublish: () => void;
     /** Absent ⇒ no address to visit. */
     onviewsite?: () => void;
@@ -84,7 +79,6 @@
   {#if onviewsite}
     <button type="button" class="x-link" data-action="view-site" onclick={onviewsite}>View site</button>
   {/if}
-  <!-- Rare, and it discards a decision — so a link, not a control competing with the primary action. -->
   <button type="button" class="x-link" data-action="change-home" onclick={onchangehome}>Change where this publishes…</button>
   {#if onexport}
     <button type="button" class="x-link" data-action="open-export-menu" onclick={onexport}>
@@ -98,7 +92,7 @@
     <button type="button" class="btn btn-ghost" onclick={onpreview}>Preview as reader</button>
   {/if}
   <button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
-  <button class="btn btn-primary" data-action="publish-changes" disabled={!canPublish} onclick={onpublish}>Publish changes</button>
+  <button class="btn btn-primary" data-action="publish-changes" onclick={onpublish}>Publish changes</button>
 </div>
 
 <style>

@@ -90,10 +90,10 @@ function deferredAdvancedPublish() {
 }
 
 describe("publish machine — opening state", () => {
-  it("web (!isTauri) opens on web-intro with no GitHub sign-in offered", () => {
+  it("web (!isTauri) opens on the token form, because GitHub sign-in cannot run there", () => {
     const m = createPublishMachine(makeDeps({ isTauriEnv: false }));
     m.open();
-    expect(m.state).toBe("web-intro");
+    expect(m.state).toBe("advanced");
     expect(m.canContinueWithGitHub).toBe(false);
   });
 
@@ -524,7 +524,7 @@ describe("publish machine — return visit + fallbacks (Task 12)", () => {
 describe("publish machine — session-resumable auth & progress (Archie-7d9b)", () => {
   it("isResumableState marks device-code / auth-expired / publishing / success / manual-pages / error, and nothing else", () => {
     const resumable = ["device-code", "auth-expired", "publishing", "success", "manual-pages", "error"] as const;
-    const cold = ["intro-desktop", "web-intro", "auth-cancelled", "auth-config-error", "update-confirm", "name-site", "name-taken", "repo-picker", "advanced"] as const;
+    const cold = ["intro-desktop", "auth-cancelled", "auth-config-error", "update-confirm", "name-site", "name-taken", "repo-picker", "advanced"] as const;
     for (const s of resumable) expect(isResumableState(s)).toBe(true);
     for (const s of cold) expect(isResumableState(s)).toBe(false);
   });
@@ -827,7 +827,7 @@ describe("publish machine — advanced token form", () => {
     void m.publishAdvanced();
     expect(m.advPhase).toBe("publishing");
     d.progress({ phase: "uploading", done: 3, total: 10, unchanged: 2 });
-    expect(m.advProgressText).toBe("Uploading media — 3 of 10… (2 already up to date)");
+    expect(m.advToken, "the form kept the token while the publish runs").toBe("");
     d.resolve({
       commitUrl: "https://github.com/micah/voynich-folios/commit/abc123",
       pagesUrl: "https://micah.github.io/voynich-folios/",
@@ -838,7 +838,6 @@ describe("publish machine — advanced token form", () => {
     expect(m.advCommitUrl).toBe("https://github.com/micah/voynich-folios/commit/abc123");
     expect(m.advPagesUrl).toBe("https://micah.github.io/voynich-folios/");
     expect(m.advPagesEnabled).toBe(true);
-    expect(m.advToken).toBe(""); // the secret is dropped the instant the publish is done
     expect(d.target()).toEqual({ owner: "micah", repo: "voynich-folios", branch: "main", token: "github_pat_secret" });
     expect(d.opts()).toEqual({ includeOriginals: false });
   });
@@ -893,26 +892,67 @@ describe("publish machine — advanced token form", () => {
     expect(m.advPhase).toBe("idle");
   });
 
-  it("advProgressText maps each progress phase to its human copy (Archie-53e3)", async () => {
+  it("advSteps says what is being done and how far it is", async () => {
     const d = deferredAdvancedPublish();
-    const m = createPublishMachine(makeDeps({ onpublish: d.onpublish }));
+    const deps = makeDeps({ onpublish: d.onpublish, building: { done: 3, total: 380 } });
+    const m = createPublishMachine(deps);
+    const now = () => { const i = m.advSteps.findIndex((x) => x.status === "active"), { label, count } = m.advSteps[i]!; return [i, label, count]; };
     m.advOwner = "micah";
     m.advRepo = "voynich-folios";
     m.advToken = "github_pat_secret";
     void m.publishAdvanced();
-    expect(m.advProgressText).toBe("Preparing the library…");
+    expect(now()).toEqual([0, "Getting your library ready", { done: 3, total: 380, of: "items" }]);
+    deps.building = null;
+    expect(now()).toEqual([0, "Getting your library ready", undefined]);
     d.progress({ phase: "comparing" });
-    expect(m.advProgressText).toBe("Checking what's already published…");
+    expect(now()).toEqual([1, "Checking what is on GitHub already", undefined]);
     d.progress({ phase: "uploading", done: 3, total: 10, unchanged: 0 });
-    expect(m.advProgressText).toBe("Uploading media — 3 of 10…");
-    d.progress({ phase: "uploading", done: 3, total: 10, unchanged: 2 });
-    expect(m.advProgressText).toBe("Uploading media — 3 of 10… (2 already up to date)");
+    expect(now()).toEqual([2, "Uploading the files", { done: 3, total: 10, of: "files" }]);
+    d.progress({ phase: "uploading", done: 3, total: 10, unchanged: 4129 });
+    expect(m.advSteps[2]!.count!.note).toBe("4,129 are there already");
     d.progress({ phase: "committing" });
-    expect(m.advProgressText).toBe("Creating the commit…");
+    expect(now()).toEqual([3, "Adding them to the branch", undefined]);
     d.progress({ phase: "enabling-pages" });
-    expect(m.advProgressText).toBe("Turning on GitHub Pages…");
+    expect(now()).toEqual([4, "Turning on GitHub Pages", undefined]);
     d.resolve({ commitUrl: "c", pagesUrl: "p", pagesEnabled: true });
     await flush();
+  });
+
+  it("advWhyNot gives the reason that the button is off, and a blocker comes before the rest", () => {
+    let blocked = false;
+    const deps = makeDeps({ checking: true, publishBlocked: () => blocked });
+    const m = createPublishMachine(deps);
+    expect(m.advWhyNot).toMatch(/Add the repository/);
+    m.advOwner = "micah";
+    m.advRepo = "voynich-folios";
+    expect(m.advWhyNot).toMatch(/access token/);
+    m.advToken = "github_pat_secret";
+    expect(m.advWhyNot).toMatch(/Checking the size/);
+    deps.checking = false;
+    expect([m.advWhyNot, m.advCanPublish]).toEqual(["", true]);
+    blocked = true;
+    m.advToken = "";
+    expect(m.advWhyNot).toMatch(/Publishing is off/);
+  });
+
+  it("a publish goes on when the box is closed, and the next visit shows it, then how it ended", async () => {
+    const d = deferredAdvancedPublish();
+    const library = { id: "lib1", title: "Voynich Folios" };
+    const m = createPublishMachine(makeDeps({ isTauriEnv: false, library, onpublish: d.onpublish }));
+    m.open();
+    m.advOwner = "micah";
+    m.advRepo = "voynich-folios";
+    m.advToken = "github_pat_secret";
+    void m.publishAdvanced();
+    m.resetAdvanced(); // the surface's close() path
+    expect([m.resumable, m.advPhase]).toEqual([true, "publishing"]);
+    d.resolve({ commitUrl: "c", pagesUrl: "p", pagesEnabled: true });
+    await flush();
+    m.open();
+    expect([m.resumable, m.advPhase]).toEqual([true, "done"]);
+    library.id = "lib2"; // another library was opened: the result is not of this one
+    m.open();
+    expect([m.resumable, m.advPhase, m.advRepo]).toEqual([false, "idle", ""]);
   });
 
   it("resetAdvanced (what every close calls) drops the secret + phase and hides the result screen; fields persist", async () => {

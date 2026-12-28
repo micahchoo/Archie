@@ -35,6 +35,8 @@ export interface PreflightFinding {
   examples: string[];
   /** Bytes, for `tree-size` only. */
   bytes?: number;
+  /** `count` by level, for `rights-gap` only: a library, an exhibit and an object are not one kind of thing. */
+  levels?: Record<RightsGap["kind"], number>;
 }
 
 /**
@@ -111,7 +113,7 @@ export async function preflightTree(
 /** One level that carries neither a licence nor a credit. */
 export interface RightsGap {
   kind: "library" | "exhibit" | "object";
-  /** `slug` for an exhibit, `slug/label` for an object, the title for the library. */
+  /** Its title, and for an object the title of its exhibit before it. */
   where: string;
 }
 
@@ -134,9 +136,9 @@ export function rightsCoverage(library: Library): RightsGap[] {
 
   if (bare(library)) gaps.push({ kind: "library", where: library.title ?? "This library" });
   for (const ex of library.exhibits) {
-    if (bare(ex)) gaps.push({ kind: "exhibit", where: ex.slug });
+    if (bare(ex)) gaps.push({ kind: "exhibit", where: ex.title });
     for (const obj of ex.objects) {
-      if (bare(obj)) gaps.push({ kind: "object", where: `${ex.slug}/${obj.label}` });
+      if (bare(obj)) gaps.push({ kind: "object", where: `${ex.title} · ${obj.label}` });
     }
   }
   return gaps;
@@ -151,6 +153,7 @@ export function rightsCoverageFinding(library: Library): PreflightFinding | null
     severity: "report",
     count: gaps.length,
     examples: gaps.slice(0, MAX_EXAMPLES).map((g) => g.where),
+    levels: gaps.reduce((n, { kind }) => ({ ...n, [kind]: n[kind] + 1 }), { library: 0, exhibit: 0, object: 0 }),
   };
 }
 

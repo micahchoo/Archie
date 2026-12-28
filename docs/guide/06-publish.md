@@ -16,7 +16,13 @@ are in the library.
 3. If Archie asks for media quality, choose the quality for this destination.
 4. Complete the steps for that destination.
 
-Archie remembers the destination for later updates.
+The next time, Archie starts from the destination of your last publish.
+**Change where this publishes…** keeps the old site until a publish to another
+place is done.
+
+While Archie works, it shows the step and how far it is. You can close the box and
+go on working. **Publish library** brings you back to it. Keep the tab or the app
+open until the publish is done.
 
 A folder destination writes a site to a folder that you choose. Folder access
 depends on the browser or desktop app. A static web host can serve that folder.
@@ -30,10 +36,20 @@ Archie keeps to make the next publish faster.
 The desktop flow uploads the site and attempts to enable GitHub Pages. If GitHub needs manual setup, Archie shows the remaining
 steps and the site address.
 
-Browser Studio offers an advanced **I already use GitHub** path. This form takes
-a repository owner, repository name, branch, and personal access token. The default
-branch is `gh-pages`. The token stays in memory for the attempt and clears after
-completion, failure, or dismissal.
+Browser Studio publishes with a personal access token:
+
+1. Select **Create a repository on GitHub**, and create it there.
+2. Copy its address, and paste it into **Owner** or **Repository**. It fills both.
+3. Select **Create a token on GitHub**. The permissions are filled in. Under
+   **Repository access**, choose only this repository.
+4. Paste the token, then select **Publish**.
+
+Archie sends the token only to GitHub. It asks for a token at each publish, because
+it never stores one. The other fields are filled in the next time.
+
+The site goes to the `gh-pages` branch, and replaces everything there. To use another
+branch, open **Branch and original photos**. If something must be repaired before you
+can publish, the reason is at the **Publish** button.
 
 ## Export a copy
 

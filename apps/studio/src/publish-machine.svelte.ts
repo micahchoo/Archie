@@ -37,8 +37,7 @@ export type PublishState =
   | "success"
   | "manual-pages"
   | "error"
-  | "advanced"
-  | "web-intro";
+  | "advanced";
 
 /** States that represent real progress a close (Esc / scrim-click / the surface's own destination-chooser
  *  "‹ Back") must NOT discard (Archie-7d9b): a pending device code, an in-flight publish, or one that
@@ -107,6 +106,10 @@ export interface PublishMachineDeps {
    *  blocksPublish is the single definition — this is its wiring, not a second predicate written here).
    *  Optional: unwired, no preflight gate. `| undefined` explicit for the same live-getter reason. */
   publishBlocked?: (() => boolean) | undefined;
+  /** True while the library is still being measured, so it is not known yet if GitHub can take it. */
+  checking?: boolean;
+  /** How far the copy that is being built has come, in media items. */
+  building?: { done: number; total: number } | null;
   /** Clock seam so the countdown is testable. Defaults to `Date.now`. */
   now?: () => number;
 }
@@ -120,7 +123,22 @@ const PUBLISH_STEPS: ReadonlyArray<{ phase: DeployProgress["phase"]; label: stri
   { phase: "enabling-pages", label: "Switching your site on…" },
 ];
 
-export type PublishStep = { label: string; status: "done" | "active" | "pending" };
+/** The same for the token form. The first step has no phase of its own: nothing is sent yet. */
+const TOKEN_STEPS: ReadonlyArray<{ phase: PublishProgress["phase"] | null; label: string }> = [
+  { phase: null, label: "Getting your library ready" },
+  { phase: "comparing", label: "Checking what is on GitHub already" },
+  { phase: "uploading", label: "Uploading the files" },
+  { phase: "committing", label: "Adding them to the branch" },
+  { phase: "enabling-pages", label: "Turning on GitHub Pages" },
+];
+
+/** `count` is there when it is known how far the step is. */
+export type PublishStep = { label: string; status: "done" | "active" | "pending"; count?: { done: number; total: number; of: string; note?: string } };
+
+function stepsAt(steps: ReadonlyArray<{ phase: string | null; label: string }>, phase: string | null, count: PublishStep["count"] | null): PublishStep[] {
+  const cur = steps.findIndex((x) => x.phase === phase);
+  return steps.map(({ label }, i) => ({ label, status: i < cur ? "done" : i === cur ? "active" : "pending", ...(i === cur && count ? { count } : {}) }));
+}
 
 /** Slugify a library title into a default GitHub repo / site name. Only the prefill seed;
  *  validateSiteName checks what the author types. */
@@ -274,9 +292,9 @@ export function createPublishMachine(deps: PublishMachineDeps) {
 
   /** Compute the opening screen from the runtime + any restored session (GHPAGES-PUBLISH-UX §states). A
    *  signed-in return visit to a library that has published before opens straight on the one-click
-   *  `update-confirm`; a signed-in first publish opens on naming; signed-out opens the intro. */
+   *  `update-confirm`; a signed-in first publish opens on naming; signed-out opens the intro. A browser has only the token form. */
   function computeInitial(): PublishState {
-    if (!deps.isTauriEnv) return "web-intro"; // device flow is CORS-impossible in a browser tab
+    if (!deps.isTauriEnv) return "advanced"; // device flow is CORS-impossible in a browser tab
     if (deps.initialSession) return deps.remembered ? "update-confirm" : "name-site";
     return "intro-desktop";
   }
@@ -309,6 +327,11 @@ export function createPublishMachine(deps: PublishMachineDeps) {
    *  state that itself transitions, to the plain start-again sentinel. A result stays only for the library
    *  that it is of. */
   function open(): void {
+    if (tokenResultPending()) {
+      // A publish goes on when the box is closed, so the next visit shows it, or how it ended.
+      if (s.advanced.phase === "publishing" || s.advanced.library === deps.library.id) return;
+      s.advanced.phase = "idle"; // it ended, and it was of another library
+    }
     fillTokenForm();
     s.openUrlFailed = false; // click-scoped feedback — a reopen never shows a stale "couldn't open" note
     const isResult = s.state === "success" || s.state === "manual-pages" || s.state === "error";
@@ -325,6 +348,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     if (deps.initialSession) s.session = deps.initialSession;
     startAgain();
   }
+  const tokenResultPending = (): boolean => s.state === "advanced" && s.advanced.phase !== "idle";
   /** The names that a person typed stay between visits, but only for the library that they typed them for. */
   function fillTokenForm(): void {
     if (s.advanced.library === deps.library.id) return;
@@ -419,9 +443,8 @@ export function createPublishMachine(deps: PublishMachineDeps) {
 
   // --- advanced (token) form (the pre-Task-10 flow, folded into the machine) ---
 
-  /** Run the raw-token publish. The secret lives only for the duration of ONE publish — dropped the
-   *  instant we're done with it, on success AND error (never retained across a failure either). A
-   *  no-op when the seam is unwired (the button is disabled then anyway, via `advCanPublish`). */
+  /** Run the raw-token publish. The secret lives only for the duration of ONE publish. A no-op when the
+   *  seam is unwired. */
   async function publishAdvanced(): Promise<void> {
     const onpub = deps.onpublish;
     if (!onpub) return;
@@ -435,26 +458,27 @@ export function createPublishMachine(deps: PublishMachineDeps) {
         branch: s.advanced.branch.trim() || "gh-pages",
         token: s.advanced.token.trim(),
       };
+      s.advanced.token = ""; // the form keeps no copy while the publish runs, nor after it, however it ends
       const res = await onpub(target, { includeOriginals: s.advanced.includeOriginals }, (p) => (s.advanced.progress = p));
       s.advanced.commitUrl = res.commitUrl;
       s.advanced.pagesUrl = res.pagesUrl;
       s.advanced.pagesEnabled = res.pagesEnabled;
       s.advanced.phase = "done";
-      s.advanced.token = ""; // drop the secret the instant we're done with it
     } catch (e) {
       s.advanced.error = e instanceof Error ? e.message : "Couldn't publish. Check the repository name and that your token has Contents and Pages write access.";
       s.advanced.phase = "error";
-      s.advanced.token = ""; // never retain the secret across an error either
     }
   }
 
   /** Drop the token-form secret + reset its phase — the view calls this on surface close. The paste-in
    *  token is never retained past the close that hides the form, and a finished/failed attempt's screen
    *  must not re-appear on a later visit (phase back to `idle`; the result fields stay readable until
-   *  the next publish overwrites them, matching the pre-fold behavior). */
+   *  the next publish overwrites them, matching the pre-fold behavior). A publish that still runs is not
+   *  a finished attempt: it stays, and `open` returns to it. */
   function resetAdvanced(): void {
-    s.advanced.phase = "idle";
     s.advanced.token = "";
+    if (s.advanced.phase === "publishing") return;
+    s.advanced.phase = "idle";
     s.advanced.progress = null;
   }
 
@@ -613,6 +637,8 @@ export function createPublishMachine(deps: PublishMachineDeps) {
   return {
     // --- reactive reads (live through getters, per the cross-module rune rule) ---
     get state(): PublishState { return s.state; },
+    /** The next visit must return to the screen that the person left: see `open`. */
+    get resumable(): boolean { return isResumableState(s.state) || tokenResultPending(); },
     get code() { return s.code; },
     get session(): DeploySession | null { return s.session; },
     get owner(): string { return s.owner; },
@@ -655,11 +681,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     /** The publish checklist with per-step status, for the stepped `publishing` UI. */
     get steps(): PublishStep[] {
       const phase = s.progress?.phase ?? "staging";
-      const cur = PUBLISH_STEPS.findIndex((x) => x.phase === phase);
-      return PUBLISH_STEPS.map((step, i) => {
-        const status: PublishStep["status"] = i < cur ? "done" : i === cur ? "active" : "pending";
-        return { label: step.label, status };
-      });
+      return stepsAt(PUBLISH_STEPS, phase, phase === "staging" && deps.building ? { ...deps.building, of: "items" } : null);
     },
 
     /** Plain-language error copy + whether to offer "Sign in again" (401 only). */
@@ -722,34 +744,33 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       if (ownerMsg !== "") return ownerMsg;
       return validateSiteName(s.advanced.repo);
     },
-    /** The token form's Publish gate: both names + the token filled, both names valid, not already
-     *  publishing, and no `block` preflight finding (render-core's blocksPublish — the single
-     *  definition — wired through the `publishBlocked` dep, not a second predicate). */
-    get advCanPublish(): boolean {
-      return (
-        s.advanced.owner.trim() !== "" &&
-        s.advanced.repo.trim() !== "" &&
-        s.advanced.token.trim() !== "" &&
-        this.advNameError === "" &&
-        s.advanced.phase !== "publishing" &&
-        deps.publishBlocked?.() !== true
-      );
+    /** Why the token form cannot publish now, in words for the person; "" when it can. The form shows it
+     *  beside the button. A blocker comes first, because nothing in the form can repair it. */
+    get advWhyNot(): string {
+      const { owner, repo, token } = s.advanced;
+      if (deps.publishBlocked?.()) return "Publishing is off until the files above are replaced.";
+      if (this.advNameError !== "") return "Correct the repository first.";
+      if (!owner.trim() || !repo.trim()) return "Add the repository to publish to.";
+      if (!token.trim()) return "Paste an access token to publish.";
+      return deps.checking ? "Checking the size of your library…" : "";
+    },
+    get advCanPublish(): boolean { return s.advanced.phase !== "publishing" && this.advWhyNot === ""; },
+    /** The site's address, once both names are in. */
+    get advSiteUrl(): string {
+      const owner = s.advanced.owner.trim(), repo = s.advanced.repo.trim();
+      return owner && repo && this.advNameError === "" ? pagesUrlFor(owner, repo) : "";
     },
     /** Where the author flips Pages on if the token couldn't (private repo / token without Pages scope). */
     get advPagesSettingsUrl(): string {
       return `https://github.com/${s.advanced.owner.trim()}/${s.advanced.repo.trim()}/settings/pages`;
     },
-    /** Human-readable progress for the long push (media upload is one request per asset → show the
-     *  count). The republish case says what it SKIPPED as well as what it's sending: a publish that
-     *  uploads 3 of 4,132 files and one that uploads all 4,132 look identical without it (Archie-53e3). */
-    get advProgressText(): string {
+    /** The steps of a publish with a token. The upload says what it SKIPS as well: a publish that sends 3 of
+     *  4,132 files and one that sends all of them look the same without it (Archie-53e3). */
+    get advSteps(): PublishStep[] {
       const p = s.advanced.progress;
-      return p?.phase === "comparing" ? "Checking what's already published…"
-        : p?.phase === "uploading"
-          ? `Uploading media — ${p.done} of ${p.total}…${p.unchanged > 0 ? ` (${p.unchanged} already up to date)` : ""}`
-          : p?.phase === "committing" ? "Creating the commit…"
-          : p?.phase === "enabling-pages" ? "Turning on GitHub Pages…"
-          : "Preparing the library…";
+      return stepsAt(TOKEN_STEPS, p?.phase ?? null,
+        p?.phase === "uploading" ? { done: p.done, total: p.total, of: "files", ...(p.unchanged > 0 ? { note: `${p.unchanged.toLocaleString()} are there already` } : {}) }
+        : !p && deps.building ? { ...deps.building, of: "items" } : null);
     },
 
     // --- transitions ---

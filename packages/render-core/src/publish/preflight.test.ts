@@ -123,12 +123,13 @@ describe("rightsCoverage (Archie-8772)", () => {
   });
 
   it("names WHERE each gap is, so the report is actionable", () => {
-    expect(rightsCoverage(lib()).map((g) => g.where)).toEqual(["Lib", "a", "a/Folio 1"]);
+    expect(rightsCoverage(lib()).map((g) => g.where)).toEqual(["Lib", "A", "A · Folio 1"]);
   });
 
   it("is a REPORT and can never gate — coverage is a curatorial decision, not a correctness one", () => {
     const finding = rightsCoverageFinding(lib())!;
     expect(finding.severity).toBe("report");
+    expect(finding.levels).toEqual({ library: 1, exhibit: 1, object: 1 });
     expect(blocksPublish([finding])).toBe(false);
   });
 

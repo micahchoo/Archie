@@ -13,7 +13,8 @@
   //   the ARTIFACT half (`ExportMenu`) — reached from the header's "Export…" or from either site
   //   screen's link. This file is the shell and the router; the three screens own their own copy.
   //   Choosing GitHub Pages enters the wizard (`menuPhase === "wizard"`) IN THE SAME surface —
-  //   no second modal opens over/behind the first. The wizard's entry screens (intro-desktop / web-intro) get
+  //   no second modal opens over/behind the first. In a browser, a library that was last published to GitHub
+  //   opens there. The wizard's entry screens (intro-desktop / the token form) get
   //   an in-surface "← Back" that returns to step 1 — the modality contract's nested-flow rule (CONTEXT.md →
   //   Surfaces: "opening one from inside another replaces it — in-surface back affordance if the flow is
   //   nested"). The wizard state machine + all its copy live in publish-machine.svelte.ts (typechecked +
@@ -46,8 +47,8 @@
   import { blocksPublish, REPO_SIZE_SOFT_LIMIT_BYTES, type PreflightFinding } from "@render/core";
   import type { DeploySession, DeployTarget, DeployProgress } from "./deploy/types.js";
   import type { DeployResult } from "./deploy/deploy-flows.svelte.js";
-  import { untrack, type Snippet } from "svelte";
-  import { createPublishMachine, isResumableState } from "./publish-machine.svelte.js";
+  import { tick, untrack, type Snippet } from "svelte";
+  import { createPublishMachine } from "./publish-machine.svelte.js";
   import { keptFullSize, type TierFallbacks } from "./kept-full-size.js";
   import Spinner from "./Spinner.svelte";
   import ViewerPreview from "./ViewerPreview.svelte";
@@ -70,7 +71,9 @@
   // The LIGHT home store — deliberately not read through `deployProps`, which is null until the lazy
   // deploy bundle loads. Routing on that would show an author who HAS a home the first-run setup for
   // as long as the import takes. `deploy/remembered.ts` exists to be readable without that bundle.
-  import { rememberedTarget, forgetTarget, tokenRepo } from "./deploy/remembered.js";
+  import { rememberedTarget, forgetTarget, tokenRepo, lastDestination, rememberDestination } from "./deploy/remembered.js";
+  import { newRepoUrl, newTokenUrl, parseRepoAddress } from "./github-links.js";
+  import PublishSteps from "./PublishSteps.svelte";
   import { folderSinkSupported } from "./folder-backend.js";
 
   let {
@@ -84,6 +87,7 @@
     ondeposit,
     probe = null,
     probing = false,
+    building = null,
     videoTell = "",
     onprobe,
     tier = "archival",
@@ -118,14 +122,14 @@
   }: {
     open?: boolean;
     onclose: () => void;
-    onfolder: () => Promise<string | null>;
+    /** `leavingHome`: the folder takes the place of the site that the library has. */
+    onfolder: (opts: { leavingHome: boolean }) => Promise<string | null>;
     /** Save the library as a portable .archie.zip — a copy to keep, re-open, or hand to someone.
      *  `opts` from the working-copy chooser: a custom file name and/or the exhibit subset to include.
      *  Resolves true only if a save actually happened (false = size-guard declined / picker cancelled). */
     ondownload: (opts?: { name?: string; slugs?: string[]; originals?: boolean }) => Promise<boolean>;
-    /** Entering the GitHub wizard step from the chooser: runs the size-guard confirm + caches the site
-     *  projection (publish-flows' openPublish). Resolves false if the author declined the guard — stay put. */
-    onenterweb: () => Promise<boolean>;
+    /** Entering the GitHub wizard step: starts the site projection (publish-flows' openPublish). */
+    onenterweb: () => void;
     /** Build the published tree in memory for the "as a reader sees it" preview (publish-flows'
      *  previewTree). Optional: absent ⇒ the preview affordance is not offered at all, which is how a
      *  host that cannot project a site (no library open) degrades — not a button that errors. */
@@ -142,6 +146,8 @@
     probe?: ArchiveProbe | null;
     /** True while the inventory pass is walking the library's assets. */
     probing?: boolean;
+    /** How far the copy that is being made has come, in media items. */
+    building?: { done: number; total: number } | null;
     /** The honest video measure-and-tell for this platform (Archie-7e6f H4): non-empty when the
      *  library has video and no transcode is reachable — quoted under the destination list so the
      *  web-tier numbers on the rows are not mistaken for what this machine can actually produce. */
@@ -240,7 +246,7 @@
     isTauriEnv,
     get deviceFlowAvailable() { return deviceFlowAvailable; },
     get library() { return library; },
-    get remembered() { return library.id ? rememberedTarget(library.id) : null; },
+    get remembered() { return home; },
     get tokenRepo() { return library.id ? tokenRepo(library.id) : null; },
     get initialSession() { return initialSession; },
     get signIn() { return signIn ?? (async () => { throw { kind: "device-flow-disabled", message: "GitHub sign-in isn't available in this build." }; }); },
@@ -256,6 +262,8 @@
     // closure re-reads `preflight` at call time: the machine invokes `publishBlocked?.()` fresh when
     // advCanPublish derives, so a block finding that lands AFTER open() still refuses the publish.
     get publishBlocked() { return () => blocksPublish(preflight); },
+    get checking() { return checking; },
+    get building() { return building; },
     openUrl: defaultOpenUrl,
     copy: defaultCopy,
   });
@@ -282,23 +290,25 @@
   /** The author's `remote:bucket` for the rclone hand-off. Placeholder until they type their own. */
   let rcloneRemote = $state("");
 
-  const rows = $derived(probe ? rowsFor(probe, tier, { desktop: isTauriEnv }) : []);
+  const rows = $derived(rowsFor(probe, tier, { desktop: isTauriEnv }));
   /** Publish is live only on an AVAILABLE destination. A refusal, never a redirect — the greyed row's
    *  own reason is already on screen saying why. */
-  const canPublishHere = $derived(!!probe && !!destination && isPublishable(probe, destination, tier) && !blocksPublish(preflight));
+  const canPublishHere = $derived(!!probe && !!destination && isPublishable(probe, destination, tier));
 
   /** Pre-select the probe's recommendation — the surface CONFIRMS a decision rather than posing a fresh
    *  one. Also pushes the tier into the ENGINE: a pre-checked control the engine cannot see would
    *  publish at a tier the surface never showed. */
   function applyRecommendation(p: ArchiveProbe): void {
-    const initial = chooseInitial(p);
+    const initial = chooseInitial(p), last = lastDestination(library.id);
     if (!initial) { destination = null; return; }
     // The setup flow asks where the library LIVES, and a `.archie.zip` is not a place — it is an
     // artifact, and it lives in the export menu now (Q-15). The probe can still recommend it (its
     // verdict layer is destination-complete on purpose), so a zip recommendation must land on the
     // first SITE destination that actually fits rather than pre-selecting a row this screen does not
     // draw — an invisible selection is the greyed-row swap wearing a different hat.
-    if (!SITE_DESTINATIONS.includes(initial.destination)) {
+    if (last && isPublishable(p, last, initial.tier)) {
+      destination = last;
+    } else if (!SITE_DESTINATIONS.includes(initial.destination)) {
       const fallback = SITE_DESTINATIONS.find((id) => isPublishable(p, id, initial.tier));
       destination = fallback ?? null;
     } else {
@@ -361,20 +371,30 @@
       destErrorMsg = ""; zipUrl = ""; copiedKey = null;
       // Re-read the home on every open: a deploy that landed since the last open wrote one.
       homeNonce += 1;
+      if (!machine.resumable) changingHome = false;
       machine.open();
       // Resumable machine state wins over any intent: a device code pending or a publish in flight is
       // real progress, and dropping the author onto the export menu instead would discard it
-      // (Archie-7d9b). Otherwise the entry point decides which half opens.
-      menuPhase = isResumableState(machine.state) ? "wizard" : intent === "export" ? "export" : "choose";
+      // (Archie-7d9b). Otherwise the entry point decides which half opens. A browser that last published
+      // this library to GitHub goes on to the token form, and its ← Back leads to the destinations.
+      const again = !isTauriEnv && !machine.resumable && intent === "publish" && exhibits.length > 0 && !home && lastDestination(library.id) === "github-pages";
+      checking = again;
+      menuPhase = machine.resumable || again ? "wizard" : intent === "export" ? "export" : "choose";
       // Probe the library on every open (Archie-c367). Not once-ever: the author edits between opens,
       // and a recommendation computed against a library three imports ago is worse than none. The pass
       // is chunked and yields (archive-inventory.ts), so this cannot wedge the surface while it opens.
       probeDone = 0; probeTotal = 0;
       void onprobe?.((done, total) => { probeDone = done; probeTotal = total; }).then((p) => { if (p) applyRecommendation(p); }).catch((e) => {
-        // A failed probe degrades to "no recommendation" — every destination then draws as available
-        // and the author picks. Logged rather than swallowed; a surface that silently shows a menu
-        // where it promised a recommendation should say so somewhere.
+        // A failed probe degrades to "no recommendation". Logged rather than swallowed; a surface that
+        // silently shows a menu where it promised a recommendation should say so somewhere.
         console.error("Publish: archive probe failed", e);
+      }).then(() => {
+        if (!checking) return;
+        checking = false;
+        if (menuPhase !== "wizard") return;
+        // The library can have grown past what GitHub takes. The list says so, with the reason.
+        if (probe && !isPublishable(probe, "github-pages", tier)) menuPhase = "choose";
+        else onenterweb();
       });
     });
     // However the surface closes (its own Close, or the browser's Back, which App handles), the token is dropped
@@ -389,16 +409,49 @@
     return () => clearInterval(id);
   });
 
+  /** The library is being measured while the token form is on screen already: see `again` above. */
+  let checking = $state(false);
+  let dialogEl = $state<HTMLElement>();
+  // The token form, its progress and its result replace each other, and the button that had the focus goes
+  // with them. Go to the first field that is still empty, or to the dialog when there is none to fill.
+  $effect(() => {
+    const phase = machine.advPhase;
+    if (!open || menuPhase !== "wizard" || machine.state !== "advanced") return;
+    void tick().then(() => {
+      const empty = phase === "idle" || phase === "error" ? dialogEl?.querySelector<HTMLElement>("form input:placeholder-shown") : null;
+      (empty ?? dialogEl)?.focus();
+    });
+  });
+  const newRepo = $derived(newRepoUrl(library.title));
+  const newToken = $derived(newTokenUrl(machine.advOwner));
+  const lastRepo = $derived.by(() => {
+    homeNonce; // re-read trigger
+    return library.id ? tokenRepo(library.id) : null;
+  });
+  const publishedThere = $derived(lastRepo?.owner === machine.advOwner.trim() && lastRepo.repo === machine.advRepo.trim());
+  /** An address copied from GitHub fills both fields, whichever one it is pasted into. Anything else is an
+   *  ordinary paste. */
+  function pasteRepo(e: ClipboardEvent): void {
+    const found = parseRepoAddress(e.clipboardData?.getData("text") ?? "");
+    if (!found) return;
+    e.preventDefault();
+    machine.advOwner = found.owner;
+    machine.advRepo = found.repo;
+  }
+
   /** The folder sink, shared by the `folder` and `object-storage` destinations — object storage IS a
    *  folder plus an upload command (Archie-c85f decided Archie never handles credentials), so there is
    *  one writer and two success panels. `then` says which panel. A cancelled picker returns to the
-   *  chooser rather than to a folder-specific screen; there is no folder-specific screen any more. */
-  async function chooseFolder(then: "done-folder" | "done-object") {
+   *  chooser rather than to a folder-specific screen; there is no folder-specific screen any more.
+   *  `to` is absent for an export, which says nothing about where the library lives. */
+  async function chooseFolder(then: "done-folder" | "done-object", to?: DestinationId) {
     menuPhase = "working"; destErrorMsg = "";
+    const libraryId = library.id;
     try {
-      const name = await onfolder();
+      const name = await onfolder({ leavingHome: !!to && changingHome });
       if (name === null) { menuPhase = "choose"; return; } // cancelled the picker
       folderName = name;
+      if (to) publishedTo(to, libraryId);
       menuPhase = then;
     } catch (e) { destErrorMsg = e instanceof Error ? e.message : "Couldn't write to the folder."; menuPhase = "error"; }
   }
@@ -408,9 +461,9 @@
    *  never reached with one. */
   function publishChosen() {
     if (!canPublishHere || !destination) return;
-    if (destination === "github-pages") { void enterWizard(); return; }
-    if (destination === "folder") { void chooseFolder("done-folder"); return; }
-    if (destination === "object-storage") { void chooseFolder("done-object"); return; }
+    if (destination === "github-pages") { enterWizard(); return; }
+    if (destination === "folder") { void chooseFolder("done-folder", destination); return; }
+    if (destination === "object-storage") { void chooseFolder("done-object", destination); return; }
     openZipOptions();
   }
   /** "Deposit a copy" (Archie-039e) — an additional export action, not a destination row, exactly as
@@ -431,10 +484,18 @@
       menuPhase = "error";
     } finally { depositing = false; }
   }
-  /** Step 1 → the GitHub wizard: run the size-guard + cache the projection, then enter — the guard's own
-   *  confirm dialog is the feedback, so declining it just leaves the author on the chooser. */
-  async function enterWizard() {
-    if (await onenterweb()) menuPhase = "wizard";
+  /** Step 1 → the GitHub wizard. */
+  function enterWizard() { onenterweb(); menuPhase = "wizard"; }
+  /** A publish that finished: the next one starts from there. */
+  function publishedTo(to: DestinationId, libraryId: string): void {
+    rememberDestination(libraryId, to);
+    if (changingHome) forgetTarget(libraryId);
+    changingHome = false;
+  }
+  async function publishWithToken() {
+    const libraryId = library.id;
+    await machine.publishAdvanced();
+    if (machine.advPhase === "done") publishedTo("github-pages", libraryId);
   }
   /** In-surface "← Back" from the wizard's entry screens to step 1 (the modality contract's nested-flow
    *  rule) — NOT a close, so it never touches machine state. */
@@ -449,15 +510,16 @@
   /** Re-read on every open rather than derived once: a deploy that lands while the surface is open
    *  updates the store, and the next visit must see it. */
   let homeNonce = $state(0);
+  /** The author looks for another place. The old one stays the home until a publish to a new one is done. */
+  let changingHome = $state(false);
   const home = $derived.by(() => {
     homeNonce; // re-read trigger
-    return library.id ? rememberedTarget(library.id) : null;
+    return library.id && !changingHome ? rememberedTarget(library.id) : null;
   });
   function changeHome() {
-    if (library.id) forgetTarget(library.id);
-    homeNonce += 1;
+    changingHome = true;
     destErrorMsg = "";
-    machine.open(); // it chose its first screen for the home that is gone now
+    machine.open(); // it chose its first screen for the old home
   }
   // The single-file export reuses the working/error phases the other destinations use — same shape,
   // same recovery.
@@ -571,6 +633,13 @@
   // its readable pages. Reader-facing family words.
   const lostLogs = $derived(corruptLogs.filter((c) => c.allCorrupt));
   const partialLogs = $derived(corruptLogs.filter((c) => !c.allCorrupt));
+  const titleOf = (slug: string) => exhibits.find((e) => e.slug === slug)?.title ?? slug;
+  const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+  /** "380 items, 60 exhibits and the library". */
+  const levelsText = ({ library, exhibit, object }: NonNullable<PreflightFinding["levels"]>) => {
+    const parts = [object && plural(object, "item"), exhibit && plural(exhibit, "exhibit"), library && "the library"].filter(Boolean);
+    return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : String(parts[0]);
+  };
   const familyWord = (f: CorruptLogFinding["family"]) => (f === "annotations" ? "annotations" : "section history");
 </script>
 
@@ -618,12 +687,12 @@
 {#snippet originalsText()}
   <span class="cb-text">Include your original photos <span class="cb-sub">— the files from before Archie turned them upright. Archie takes out the place where a photo was taken, here and in every copy that you publish or export.</span></span>
 {/snippet}
-{#snippet brokenLinkRow(b: BrokenLink)}in <code>/{b.exhibitSlug}</code> → <code>/{b.target.exhibitSlug}</code>{#if citedPart(b)} · {citedPart(b)}{/if}{/snippet}
-{#snippet placeDoubtRow(d: PlaceDoubt)}<code>/{d.exhibitSlug}</code> · {fileName(d.name)}{/snippet}
-{#snippet missingAssetRow(m: MissingAsset)}<code>/{m.exhibitSlug}</code> · {m.name}{/snippet}
+{#snippet brokenLinkRow(b: BrokenLink)}in {titleOf(b.exhibitSlug)}, to {titleOf(b.target.exhibitSlug)}{#if citedPart(b)} · {citedPart(b)}{/if}{/snippet}
+{#snippet placeDoubtRow(d: PlaceDoubt)}{titleOf(d.exhibitSlug)} · {fileName(d.name)}{/snippet}
+{#snippet missingAssetRow(m: MissingAsset)}{titleOf(m.exhibitSlug)} · {fileName(m.name)}{/snippet}
 {#snippet incompleteCanvasRow(c: IncompleteCanvas)}{c.label}{/snippet}
-{#snippet lostLogRow(c: CorruptLogFinding)}<code>/{c.slug}</code> · {familyWord(c.family)}{/snippet}
-{#snippet partialLogRow(c: CorruptLogFinding)}<code>/{c.slug}</code> · {familyWord(c.family)} · {c.corruptCount} unreadable {c.corruptCount === 1 ? "page" : "pages"}{/snippet}
+{#snippet lostLogRow(c: CorruptLogFinding)}{titleOf(c.slug)} · {familyWord(c.family)}{/snippet}
+{#snippet partialLogRow(c: CorruptLogFinding)}{titleOf(c.slug)} · {familyWord(c.family)} · {c.corruptCount} unreadable {c.corruptCount === 1 ? "page" : "pages"}{/snippet}
 <!-- PREFLIGHT (Archie-0cd6 / Archie-8772). The three severities read differently on purpose: a blocker
      states what is wrong and that Publish is off; a warn states the degradation and lets you through; the
      rights report states a fact and asks nothing. -->
@@ -632,65 +701,35 @@
     <div class="broken blocker" role="alert">
       {#if b.code === "lfs-pointer"}
         <p class="b-head">{b.count} {b.count === 1 ? "file is" : "files are"} a Git LFS placeholder, not the real image</p>
-        <p class="b-sub">These files hold a few lines of text pointing at an image stored elsewhere, not the image itself — and a published site serves that text, so every one of them would appear broken to your readers. Publishing is off until they're replaced. This usually means the library came from a checkout that didn't download its large files; fetch them, then re-add the images.</p>
+        <p class="b-sub">Such a file only says where the image is stored, so visitors would see a broken picture. This happens when a library comes from a Git copy that left its large files out. Download them there, then add the images again.</p>
       {/if}
       <ul>
-        {#each b.examples as e}<li><code>{e}</code></li>{/each}
+        {#each b.examples as e}<li>{e}</li>{/each}
         {#if b.count > b.examples.length}<li class="more">…and {b.count - b.examples.length} more</li>{/if}
       </ul>
     </div>
   {/each}
 {/snippet}
+<!-- Worth knowing, but nobody has to act on it before a publish: one line each, with the rest behind it.
+     A blocker and lost work stay open above, so that they are not one more line among these. -->
 {#snippet linksNotice()}
   {#if brokenLinks.length > 0}
-    <div class="broken" role="status">
-      <p class="b-head">{brokenLinks.length} cited {brokenLinks.length === 1 ? "link has" : "links have"} nowhere to go</p>
-      <p class="b-sub">They point to something that was deleted, or that isn't included here. Readers see the words without the link. Your own library keeps the links.</p>
+    <details class="tip">
+      <summary>{brokenLinks.length} cited {brokenLinks.length === 1 ? "link has" : "links have"} nowhere to go</summary>
+      <p>They point to something that was deleted, or that isn't included here. Readers see the words without the link. Your own library keeps the links.</p>
       {@render cappedList(brokenLinks, brokenLinkRow)}
-    </div>
+    </details>
   {/if}
 {/snippet}
 <!-- What a published site lacks. The token form shows this before the publish, and the result screens of
      both ways to publish show it after, so the words must be true at either time. -->
-{#snippet publishFindings()}
+{#snippet publishLosses()}
   {@render placeNotice()}
-  {@render linksNotice()}
   {#if missingAssets.length > 0}
     <div class="broken" role="status">
       <p class="b-head">{missingAssets.length} {missingAssets.length === 1 ? "image isn't" : "images aren't"} in this library's storage</p>
       <p class="b-sub">The published site refers to these images but can't show them. This usually means the library was opened from a copy that didn't carry its image files — to fix it, re-add the originals and publish.</p>
       {@render cappedList(missingAssets, missingAssetRow)}
-    </div>
-  {/if}
-  {#if incompleteCanvases.length > 0}
-    <div class="broken" role="status">
-      <p class="b-head">{incompleteCanvases.length} {incompleteCanvases.length === 1 ? "image has" : "images have"} no known width/height</p>
-      <p class="b-sub">Some IIIF viewers need an image's pixel dimensions to display it — these still publish, but may not render correctly outside Archie. This usually means the image couldn't be loaded when added; try re-adding it.</p>
-      {@render cappedList(incompleteCanvases, incompleteCanvasRow)}
-    </div>
-  {/if}
-  {#each preflightWarns as w}
-    <div class="broken" role="status">
-      {#if w.code === "tree-size"}
-        <p class="b-head">This library is {gb(w.bytes)} — over GitHub's {gb(REPO_SIZE_SOFT_LIMIT_BYTES)} guideline</p>
-        <p class="b-sub">Publishing still works. GitHub asks repositories to stay under this size and may email you about it; if that becomes a problem, publishing fewer exhibits at a time is the usual answer.</p>
-      {:else if w.code === "no-404"}
-        <p class="b-head">No “page not found” page</p>
-        <p class="b-sub">Your site works without one. A reader who mistypes a link will see your host's default error page instead of yours.</p>
-      {/if}
-    </div>
-  {/each}
-  {#if rightsGap}
-    <!-- REPORT, never a gate: which items carry a licence is a curatorial decision, and a
-         tool that blocked on it would be asserting an editorial policy it has no standing
-         to assert. It says what is missing and gets out of the way. -->
-    <div class="broken report" role="status">
-      <p class="b-head">{rightsGap.count} {rightsGap.count === 1 ? "item has" : "items have"} no credit or licence</p>
-      <p class="b-sub">Nothing is wrong — this is just what your published site says about who owns what. Add a credit or a licence in each item's details if you want it shown.</p>
-      <ul>
-        {#each rightsGap.examples as e}<li><code>{e}</code></li>{/each}
-        {#if rightsGap.count > rightsGap.examples.length}<li class="more">…and {rightsGap.count - rightsGap.examples.length} more</li>{/if}
-      </ul>
     </div>
   {/if}
   {#if lostLogs.length > 0}
@@ -708,6 +747,44 @@
     </div>
   {/if}
 {/snippet}
+{#snippet publishTips()}
+  {@render linksNotice()}
+  {#if incompleteCanvases.length > 0}
+    <details class="tip">
+      <summary>{incompleteCanvases.length} {incompleteCanvases.length === 1 ? "image has" : "images have"} no known width or height</summary>
+      <p>Some IIIF viewers need an image's pixel dimensions to display it — these still publish, but may not render correctly outside Archie. This usually means the image couldn't be loaded when added; try re-adding it.</p>
+      {@render cappedList(incompleteCanvases, incompleteCanvasRow)}
+    </details>
+  {/if}
+  {#each preflightWarns as w}
+    <details class="tip">
+      {#if w.code === "tree-size"}
+        <summary>This library is {gb(w.bytes)} — over GitHub's {gb(REPO_SIZE_SOFT_LIMIT_BYTES)} guideline</summary>
+        <p>Publishing still works. GitHub asks repositories to stay under this size and may email you about it; if that becomes a problem, publishing fewer exhibits at a time is the usual answer.</p>
+      {:else if w.code === "no-404"}
+        <summary>No “page not found” page</summary>
+        <p>Your site works without one. A reader who mistypes a link will see your host's default error page instead of yours.</p>
+      {/if}
+    </details>
+  {/each}
+  {#if rightsGap?.levels}
+    <!-- REPORT, never a gate: which items carry a licence is a curatorial decision, and a
+         tool that blocked on it would be asserting an editorial policy it has no standing
+         to assert. It says what is missing and gets out of the way. -->
+    <details class="tip">
+      <summary>No credit or licence for {levelsText(rightsGap.levels)}</summary>
+      <p>Visitors see nothing there about who made it or how they may use it. You can add both in the details of an item, an exhibit or the library.</p>
+      <ul>
+        {#each rightsGap.examples as e}<li>{e}</li>{/each}
+        {#if rightsGap.count > rightsGap.examples.length}<li class="more">…and {rightsGap.count - rightsGap.examples.length} more</li>{/if}
+      </ul>
+    </details>
+  {/if}
+{/snippet}
+{#snippet publishFindings()}
+  {@render publishLosses()}
+  {@render publishTips()}
+{/snippet}
 
 <!-- One status line for every browser-open in the wizard (Archie-2139): they all go through the machine's
      openExternal. Not fatal: the link stays on screen to copy. Rendered above the action row, which must
@@ -720,7 +797,7 @@
 
 {#if open}
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" tabindex="-1"
+  <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" tabindex="-1" bind:this={dialogEl}
     use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
 
     {#if menuPhase === "choose" && exhibits.length === 0}
@@ -748,8 +825,7 @@
       <PublishSheet
         {home}
         {probe}
-        canPublish={!blocksPublish(preflight)}
-        onpublish={() => void enterWizard()}
+        onpublish={enterWizard}
         onviewsite={home.url ? () => void machine.openExternal(home.url) : undefined}
         onchangehome={changeHome}
         onexport={ondeposit || onexportselfcontained ? openExportMenu : undefined}
@@ -1133,16 +1209,8 @@
           <p class="eyebrow">Publish</p>
           <h2>Publishing…</h2>
         </header>
-        <ul class="checklist">
-          {#each machine.steps as step}
-            <li class={step.status}>
-              <span class="tick" aria-hidden="true">{step.status === "done" ? "✓" : step.status === "active" ? "" : "○"}</span>
-              {#if step.status === "active"}<Spinner size={13} />{/if}
-              <span class="step-label">{step.label}</span>
-            </li>
-          {/each}
-        </ul>
-        <p class="note">This usually takes under a minute. You can leave this open.</p>
+        <PublishSteps steps={machine.steps} back="Publish library" />
+        <div class="actions"><button type="button" class="ghost" onclick={close}>Close</button></div>
 
       {:else if machine.state === "success"}
         <header>
@@ -1244,65 +1312,70 @@
           {/if}
         </div>
 
-      {:else if machine.state === "web-intro"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Share your library.</h2>
-          <p class="lede">GitHub sign-in can't run safely from a browser tab, so the one-button publish lives in the Archie desktop app. From here you can export a copy and send it to someone.</p>
-        </header>
-        <div class="stack">
-          <button class="primary" onclick={openExportMenu}>Export a copy to send</button>
-          <p class="note">Want a permanent site you own? Open Archie on your desktop to publish straight to GitHub Pages.</p>
-          <div class="quiet-links">
-            <button type="button" class="text-link linkish" onclick={() => machine.openAdvanced()}>I already use GitHub →</button>
-          </div>
-        </div>
-        <div class="actions"><button type="button" class="ghost" onclick={backToChooser}>← Back</button></div>
-
       {:else if machine.state === "advanced"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Connect to GitHub</h2>
-          <p class="lede">Publish your whole library, every exhibit, to a GitHub Pages branch. Your token is used once to publish and is never stored.</p>
-        </header>
-
-        {#if machine.advPhase === "done"}
+        {#if machine.advPhase === "publishing"}
+          <header>
+            <p class="eyebrow">Publish</p>
+            <h2>Publishing…</h2>
+            <p class="lede">To {machine.advSiteUrl}</p>
+          </header>
+          <PublishSteps steps={machine.advSteps} back="Publish library" />
+          <div class="actions"><button type="button" class="ghost" onclick={close}>Close</button></div>
+        {:else if machine.advPhase === "done"}
+          <header>
+            <p class="eyebrow">Publish</p>
+            <h2>Published to GitHub Pages.</h2>
+          </header>
           <div class="result">
-            <p class="ok">Published to GitHub Pages.</p>
-            {@render publishFindings()}
-            {@render keptNotice()}
-            <p class="line">Commit · <a href={machine.advCommitUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advCommitUrl)}>{machine.advCommitUrl}</a></p>
             {#if machine.advPagesEnabled}
-              <p class="line">Pages · <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a> <span class="muted">(may take a minute to go live)</span></p>
+              <a class="text-link hero-url" href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>
+              <p class="line muted">A new site can take a minute to appear. Visitors can only read it; to change it, edit your library here and publish again.</p>
             {:else}
               <p class="line">Your files are on the <code>{machine.advBranch}</code> branch. One step left to put them on the web: turn on GitHub Pages for this repository.</p>
               <p class="line">Open <a href={machine.advPagesSettingsUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesSettingsUrl)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, and pick the <code>{machine.advBranch}</code> branch. Your site then appears at <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>.</p>
             {/if}
-            <p class="line muted">A published Pages site is read-only. To keep editing, open your library in Studio.</p>
+            {@render publishFindings()}
+            {@render keptNotice()}
+            <p class="line muted"><a href={machine.advCommitUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advCommitUrl)}>See what changed, on GitHub</a></p>
             {@render openFailedNote()}
             <div class="actions"><button class="primary" onclick={close}>Done</button></div>
           </div>
         {:else}
-          <form onsubmit={(e) => { e.preventDefault(); if (machine.advCanPublish) void machine.publishAdvanced(); }}>
-            {@render blockerCards()}
-            {@render publishFindings()}
+          <header>
+            <p class="eyebrow">Publish</p>
+            <h2>Publish to GitHub Pages</h2>
+            {#if !lastRepo}
+              <p class="lede">You need a GitHub account. No account? <button type="button" class="text-link linkish inline" onclick={openExportMenu}>Export a copy to send</button> instead.</p>
+            {/if}
+          </header>
+          <form onsubmit={(e) => { e.preventDefault(); if (machine.advCanPublish) void publishWithToken(); }}>
+            {#if blockers.length > 0}{@render blockerCards()}{:else if !checking}{@render publishLosses()}{/if}
             <div class="row">
-              <label class="field-head">Owner<input bind:value={machine.advOwner} placeholder="your-username" autocomplete="off" /></label>
-              <label class="field-head">Repository<input bind:value={machine.advRepo} placeholder="my-exhibit" autocomplete="off" /></label>
+              <label class="field-head">Owner<input bind:value={machine.advOwner} onpaste={pasteRepo} placeholder="your-username" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+              <label class="field-head">Repository<input bind:value={machine.advRepo} onpaste={pasteRepo} placeholder="my-exhibit" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
             </div>
-            {#if machine.advNameError}<p class="err">{machine.advNameError}</p>{/if}
-            <label class="field-head">Branch<input bind:value={machine.advBranch} placeholder="gh-pages" autocomplete="off" /></label>
-            <p class="note">Publishing <strong>replaces everything</strong> on this branch with the current library — use a branch you keep for the published site (<code>gh-pages</code> by default).</p>
-            <label class="field-head">Access token (fine-grained, with Contents and Pages write access)
-              <input type="password" bind:value={machine.advToken} placeholder="github_pat_…" autocomplete="off" />
+            {#if machine.advNameError}
+              <p class="err">{machine.advNameError}</p>
+            {:else if machine.advSiteUrl}
+              <p class="note">{#if publishedThere}Your site is at <a href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>{:else}Your site will be at <strong>{machine.advSiteUrl}</strong>{/if}. Publishing <strong>replaces everything</strong> on the <code>{machine.advBranch.trim() || "gh-pages"}</code> branch.</p>
+            {:else}
+              <p class="note"><a href={newRepo} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newRepo)}>Create a repository on GitHub</a>, or use one that you have. Then paste its address here: it fills both fields.</p>
+            {/if}
+            <label class="field-head">Access token
+              <input type="password" bind:value={machine.advToken} placeholder="github_pat_…" autocomplete="off" aria-describedby="token-note" />
             </label>
-            <label class="cb"><input type="checkbox" bind:checked={machine.advIncludeOriginals} />{@render originalsText()}</label>
-            <p class="note">Your token stays in this browser — it's sent only to GitHub to publish, then dropped the moment it's done. Archie never stores it. Giving the token <strong>Pages</strong> write access lets Archie switch on your live site for you; without it, publishing still works and you flip the switch yourself (we'll show you where).</p>
-            {#if machine.advPhase === "publishing"}<p class="note" role="status">{machine.advProgressText} <span class="muted">Keep this tab open.</span></p>{/if}
-            {#if machine.advPhase === "error"}<p class="err">{machine.advErrorMsg}</p>{/if}
+            <p class="note" id="token-note"><a href={newToken} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newToken)}>Create a token on GitHub</a>. Its permissions are filled in. Under Repository access, choose <strong>Only select repositories</strong> and pick {machine.advRepo.trim() || "the repository"}. Archie sends the token only to GitHub, for this publish, and never stores it.</p>
+            {#if blockers.length === 0 && !checking}{@render publishTips()}{/if}
+            <details class="tip">
+              <summary>Branch and original photos</summary>
+              <label class="field-head">Branch<input bind:value={machine.advBranch} placeholder="gh-pages" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+              <label class="cb"><input type="checkbox" bind:checked={machine.advIncludeOriginals} />{@render originalsText()}</label>
+            </details>
+            {#if machine.advPhase === "error"}<p class="err" role="alert">{machine.advErrorMsg}</p>{/if}
             <div class="actions">
-              <button type="button" class="ghost" onclick={() => machine.backToIntro()}>← Back</button>
-              <button type="submit" class="primary" disabled={!machine.advCanPublish}>{machine.advPhase === "publishing" ? "Publishing…" : "Publish"}</button>
+              {#if machine.advWhyNot}<p class="why-not" id="why-not">{machine.advWhyNot}</p>{/if}
+              <button type="button" class="ghost" onclick={() => (isTauriEnv ? machine.backToIntro() : backToChooser())}>← Back</button>
+              <button type="submit" class="primary" disabled={!machine.advCanPublish} aria-describedby={machine.advWhyNot ? "why-not" : undefined}>Publish</button>
             </div>
           </form>
         {/if}
@@ -1316,7 +1389,7 @@
       </header>
       <div class="body">
         {#if menuPhase === "working"}
-          <p class="note" role="status"><Spinner size={16} /> Writing the files. You can leave this open.</p>
+          <PublishSteps steps={[{ label: "Writing the files", status: "active", ...(building ? { count: { ...building, of: "items" } } : {}) }]} />
         {:else}
           <p class="err">⚠ {destErrorMsg}</p>
           <div class="actions">
@@ -1403,14 +1476,6 @@
   }
   .waiting { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-body); font-size: 0.9rem; color: var(--ink-paper-secondary); margin: 0; }
 
-  /* Publishing checklist — steps tick in order. */
-  .checklist { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-  .checklist li { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-body); font-size: 0.95rem; color: var(--ink-paper-muted); }
-  .checklist li.done { color: var(--ink-paper-secondary); }
-  .checklist li.active { color: var(--ink-paper-primary); }
-  .checklist .tick { width: 1rem; text-align: center; color: var(--semantic-success); }
-  .checklist li.pending .tick { color: var(--ink-paper-muted); }
-
   /* Success hero — the live URL is the focal element. */
   /* Chrome comes from .text-link; the mono face + wrapping are local. It no longer suppresses its
      underline at rest — this is the published URL, the one thing on the panel meant to be clicked. */
@@ -1442,18 +1507,31 @@
   }
   input:focus { outline: none; border-color: var(--accent-2); }
 
+  /* A finding that needs no action: one line until it is opened. */
+  .tip { border-top: 1px solid var(--border-paper); padding-top: var(--space-2); font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
+  .tip + .tip { margin-top: calc(-1 * var(--space-1)); }
+  .tip summary { cursor: pointer; color: var(--ink-paper-primary); border-radius: var(--radius-sm); }
+  .tip summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .tip p { margin: var(--space-1) 0; }
+  .tip ul { margin: 0; padding-left: var(--space-4); }
+  .tip .more { list-style: none; color: var(--ink-paper-muted); }
+  .tip label { margin-top: var(--space-3); }
+  form .actions { flex-wrap: wrap; } /* on a phone the reason is a line of its own */
+  @media (max-width: 30rem) { form .actions .why-not { flex-basis: 100%; } }
+  .why-not { flex: 1 1 12rem; align-self: center; margin: 0; font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
+
   /* Broken-link warning — quiet warm tint (degradation is recoverable, not an error). */
   .broken { padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-left: 3px solid var(--semantic-warning); border-radius: var(--radius-sm); }
   .broken .b-head { margin: 0; font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-paper-secondary); }
   .broken .b-sub { margin: var(--space-1) 0 var(--space-2); font-family: var(--font-body); font-size: 0.78rem; line-height: 1.6; color: var(--ink-paper-secondary); }
   .broken ul { margin: 0; padding-left: var(--space-4); }
   .broken li { font-family: var(--font-body); font-size: 0.78rem; line-height: 1.6; color: var(--ink-paper-secondary); }
-  .broken code { font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-paper-primary); }
   .broken .more { list-style: none; color: var(--ink-paper-muted); }
   /* The severity model, in three weights of the SAME block — a blocker must not look like a fourth
      kind of thing. Warning tint is the middle case above; a blocker escalates the stripe to danger,
      a report drops it to a neutral rule since nothing is wrong. */
   .broken.blocker { border-left-color: var(--semantic-error); }
+  .broken.blocker .b-head { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--ink-paper-primary); }
   .broken.report { border-left-color: var(--ink-paper-muted); }
 
   /* The ONE focal action → rationed signal-orange, soft rounded, signal glow. */

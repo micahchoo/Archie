@@ -133,8 +133,8 @@ test('the cite palette leaves out the examples, and an export says which link ha
   await page.locator('[data-action="export-a-copy"]').click();
   const dialog = page.getByRole('dialog', { name: 'Publish' });
   await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
-  await expect(dialog.getByRole('status')).toContainText('1 cited link has nowhere to go');
-  await expect(dialog.getByRole('status')).toContainText('/lost');
+  await dialog.getByText('1 cited link has nowhere to go').click();
+  await expect(dialog.getByRole('listitem')).toContainText('to lost');
 });
 
 test('a kept copy of an example links to itself, keeps its whole-image notes, and exports only the links that lead out of it as dead', async ({ page }) => {
@@ -159,8 +159,8 @@ test('a kept copy of an example links to itself, keeps its whole-image notes, an
   const dialog = page.getByRole('dialog', { name: 'Publish' });
   await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
   // Only the link to the other example, which the copy cannot mend. It also shows that the whole-image note is in the export.
-  await expect(dialog.getByRole('status')).toContainText('1 cited link has nowhere to go');
-  await expect(dialog.getByRole('status')).toContainText('/geo-map');
+  await dialog.getByText('1 cited link has nowhere to go').click();
+  await expect(dialog.getByRole('listitem')).toContainText('to geo-map');
 });
 
 test('STU-UX-003 rail keyboard activates a media item', async ({ page }) => {

@@ -120,7 +120,7 @@ describe("the publish base is the DESTINATION's, resolved before the tree is pro
     // and caches, and ONLY THEN do owner/repo exist. Await the cached projection before pushing —
     // without this the push might re-project for the mundane reason that no cache had landed yet,
     // which would prove nothing about the reuse path.
-    expect(await flows.openPublish()).toBe(true);
+    flows.openPublish();
     await vi.waitFor(() => expect(h.bases.length).toBe(1));
     expect(h.bases[0]).toBe(""); // the pre-destination projection is relative, as it must be
 
@@ -147,7 +147,7 @@ describe("the publish base is the DESTINATION's, resolved before the tree is pro
 
   it("a second push to the SAME destination reuses the cache — re-projection is keyed on the base, not unconditional", async () => {
     const flows = createPublishFlows(deps());
-    expect(await flows.openPublish()).toBe(true);
+    flows.openPublish();
     await vi.waitFor(() => expect(h.bases.length).toBe(1));
 
     await flows.publish(TARGET);

@@ -259,6 +259,7 @@ export interface TierEstimate {
   zipBytes: number;
   /** Bytes of the biggest single master in that tree. */
   largestFileBytes: number;
+  largestFileName: string;
   /** Bytes of `assets-original/` — carried ONLY by destinations that opt in (the zip; a folder with
    *  `withOriginals`). The only non-regenerable bytes. */
   originalBytes: number;
@@ -489,12 +490,12 @@ function estimateTier(
   let tileBytes = 0;
   let originalBytes = 0;
   let largestFileBytes = 0;
-  const addMaster = (kind: MediaKind, bytes: number) => {
-    bytesByMedia[kind] += bytes;
-    largestFileBytes = Math.max(largestFileBytes, bytes);
-  };
-
+  let largestFileName = "";
   for (const f of files) {
+    const addMaster = (kind: MediaKind, bytes: number) => {
+      bytesByMedia[kind] += bytes;
+      if (bytes > largestFileBytes) [largestFileBytes, largestFileName] = [bytes, f.name];
+    };
     const kind = kinds.get(f);
     if (!kind) continue;
     objects++;
@@ -560,7 +561,7 @@ function estimateTier(
   const top = entries[0];
   const driver = top && publishedBytes > 0 && top[1] / publishedBytes > 0.5 ? top[0] : null;
 
-  return { tier, publishedBytes, zipBytes, publishedFiles, largestFileBytes, originalBytes, bytesByMedia, driver, tileFiles, objects };
+  return { tier, publishedBytes, zipBytes, publishedFiles, largestFileBytes, largestFileName, originalBytes, bytesByMedia, driver, tileFiles, objects };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -614,7 +615,7 @@ function githubVerdict(t: TierEstimate, limits: GithubPagesLimits): DestinationV
     return {
       ...base,
       fits: false,
-      reason: `one file is too big — ${humanBytes(t.largestFileBytes)}, and GitHub accepts files up to ${humanBytes(limits.maxFileBytes)}`,
+      reason: `one file is too big — ${t.largestFileName} is ${humanBytes(t.largestFileBytes)}, and GitHub accepts files up to ${humanBytes(limits.maxFileBytes)}`,
     };
   }
   if (t.publishedFiles > limits.practicalFileCeiling) {
@@ -807,7 +808,8 @@ function recommend(
 
     let why: string;
     if (chosen.tier === "archival") {
-      why = `Your archive fits at full fidelity — ${humanBytes(chosen.estimatedBytes)}. ${capitalise(chosen.reason)}.`;
+      const cost = chosen.estimatedMonthlyCostUsd ?? 0;
+      why = `Your library fits at full quality, ${cost > 0 ? `for about $${cost.toFixed(2)} a month` : "for free"}.`;
     } else if (fileBlowup && archival?.fits) {
       why =
         `Full fidelity would fit here, but it slices every image into deep-zoom tiles — ` +
@@ -829,4 +831,3 @@ function recommend(
   return null;
 }
 
-const capitalise = (s: string) => (s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1));
