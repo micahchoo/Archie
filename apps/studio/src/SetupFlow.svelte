@@ -150,11 +150,11 @@
     transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
   }
   .dest:hover:not(.unavailable) { background: var(--surface-paper-hover); }
-  .dest.chosen { border-color: var(--accent-2); box-shadow: var(--shadow-lift-mid); }
+  .dest.chosen { border-color: var(--accent); box-shadow: var(--shadow-lift-mid); }
   /* GREYED WITH ITS REASON. Dimmed and not selectable — but still drawn with its reason, because the
      reason is the entire point of leaving it on screen. */
   .dest.unavailable { cursor: not-allowed; opacity: 0.62; box-shadow: none; background: transparent; }
-  .dest input { margin-top: 0.28rem; flex: none; accent-color: var(--accent-2); }
+  .dest input { margin-top: 0.28rem; flex: none; }
   .d-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .d-title { font-family: var(--font-ui); font-size: var(--text-lede); font-weight: 400; color: var(--ink-paper-primary); display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
   .d-rec { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--accent-2); }

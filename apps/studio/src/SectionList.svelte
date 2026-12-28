@@ -146,7 +146,6 @@
   .grip:hover { color: var(--ink-canvas-primary); }
   .grip:active { cursor: grabbing; }
   .grip[aria-pressed="true"] { color: var(--accent); }
-  .grip:disabled { opacity: 0.3; cursor: default; }
   a { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-2); text-decoration: none; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.3; color: var(--ink-canvas-secondary); border-left: 3px solid transparent; border-radius: var(--radius-sm); }
   a:hover { color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); }
   a[aria-current] { color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border-left-color: var(--accent); }

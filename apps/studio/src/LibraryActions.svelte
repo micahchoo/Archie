@@ -53,7 +53,6 @@
     transition: background 160ms ease;
   }
   .library-actions > button:hover:not(:disabled), .library-actions :global(.library-menu:hover) { background: var(--surface-canvas-overlay); }
-  .library-actions > button:disabled { opacity: 0.5; cursor: default; }
   @media (max-width: 35rem) { .library-actions > button, .library-actions :global(.library-menu) { padding-inline: var(--space-2); } } /* one row on a phone */
   /* The one that others see the result of. Marked, not filled. */
   .library-actions > button.publish-signal { border-color: var(--accent); color: var(--accent); font-weight: 600; }

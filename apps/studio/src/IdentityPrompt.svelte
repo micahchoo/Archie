@@ -51,10 +51,5 @@
 <style>
   .dialog { width: min(30rem, calc(100vw - var(--space-8))); }
   form { display: flex; flex-direction: column; gap: var(--space-4); }
-  input {
-    font-family: var(--font-ui); font-size: var(--text-lede); padding: var(--space-3) var(--space-3);
-    background: var(--surface-canvas); color: var(--ink-paper-primary);
-    border: 1px solid var(--border-control); border-radius: var(--radius-sm);
-  }
-  input:focus { outline: none; border-color: var(--accent); }
+  input { padding: var(--space-3); font-size: var(--text-lede); }
 </style>

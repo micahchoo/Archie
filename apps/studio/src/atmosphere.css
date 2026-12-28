@@ -12,8 +12,20 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
-/* Form fields already carry the accent-muted glow on :focus; don't double the offset border. */
-input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 1px; }
+/* A field has an edge already, so its ring takes that place. */
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: -1px; }
+
+/* ── What is chosen, what is off, what opens ──
+   One look for each, here and in no component. A component that needs another one says why. */
+html { accent-color: var(--accent); }
+:where(button):disabled { opacity: 0.45; cursor: default; }
+summary { width: fit-content; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before {
+  content: ""; display: inline-block; width: 1em; height: 1em; margin-right: var(--space-1); vertical-align: -0.15em;
+  background: currentColor; mask: var(--icon-chevron-right) center / contain no-repeat; transition: rotate 160ms ease;
+}
+[open] > summary::before { rotate: 90deg; }
 
 /* ── Buttons have no edge until a rule draws one ──
    The browser's own edge is a 2px black bevel. It returned on every card and row whose rule sets a fill
@@ -174,6 +186,14 @@ button { border: 0; }
   color: var(--semantic-error);
 }
 
+/* A field in a dialog. Its edge, ground and ink are those of every field (@render/core/atmosphere.css). */
+:where(.canvas-dialog, .drawer) :where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])) {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-ui-sm);
+  resize: vertical;
+}
+
 /* The name of a form field, in every form. The ink token is the only dim: opacity on top of it drops the
    text below 4.5:1. */
 .field-head {
@@ -202,16 +222,12 @@ button { border: 0; }
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
-.btn-primary:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
 .btn-ghost {
   background: var(--surface-canvas-raised);
   color: var(--ink-canvas-primary);
   border-color: var(--border-canvas-emphasis);
 }
-.btn-ghost:hover {
+.btn-ghost:hover:not(:disabled) {
   background: var(--surface-canvas-overlay);
 }
 
@@ -301,8 +317,9 @@ button { border: 0; }
   :is(button, [role="button"], [role="tab"], select, summary):not(.text-link, .marker-pin, .marker-dot, .archie-outline-handle, .clear) { min-height: 44px; }
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) { min-height: 44px; }
   .head { --control: 44px; }
+  :where(.canvas-dialog, .drawer) :where(select, textarea, input) { font-size: var(--text-note); } /* below 16 px, iOS zooms the page in on the field */
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .soft-btn { transition: none; }
+  .soft-btn, summary::before { transition: none; }
 }

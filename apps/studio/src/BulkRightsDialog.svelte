@@ -165,41 +165,14 @@
     flex-direction: column;
     gap: var(--space-1);
   }
-  select,
-  textarea {
-    width: 100%;
-    box-sizing: border-box;
-    font-family: var(--font-ui);
-    font-size: var(--text-note);
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm);
-    transition: border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
-  }
-  select {
-    font-family: var(--font-ui);
-    cursor: pointer;
-  }
-  textarea {
-    resize: vertical;
-    min-height: 2.6rem;
-  }
-  select:focus,
-  textarea:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-muted);
-  }
+  /* Off until its box is ticked. */
   select:disabled,
   textarea:disabled {
     opacity: 0.45;
-    cursor: default;
   }
   .spread {
-    font-family: var(--font-mono);
-    font-size: var(--text-ui-xs, 0.7rem);
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
 

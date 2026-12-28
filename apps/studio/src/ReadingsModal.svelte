@@ -51,8 +51,7 @@
 
 <style>
   .dialog { width: min(38rem, calc(100vw - var(--space-8))); }
-  summary { cursor: pointer; width: fit-content; min-height: 24px; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
-  summary:hover { color: var(--accent-2); }
+  summary { min-height: 24px; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .lede em { font-style: italic; color: var(--ink-paper-primary); }
   .points { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
   .points li { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }

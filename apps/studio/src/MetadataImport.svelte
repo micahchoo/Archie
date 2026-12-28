@@ -330,41 +330,14 @@
     flex-direction: column;
     gap: var(--space-1);
   }
-  select,
-  textarea,
-  input[type="file"] {
-    width: 100%;
-    box-sizing: border-box;
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-sm);
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm);
-    transition: border-color 160ms ease, box-shadow 160ms ease;
-  }
-  select {
-    cursor: pointer;
-  }
-  textarea {
-    resize: vertical;
-  }
-  select:focus,
-  textarea:focus,
-  input[type="file"]:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-muted);
-  }
   .match-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-3);
   }
   .spread {
-    font-family: var(--font-mono);
-    font-size: var(--text-ui-xs, 0.7rem);
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
   .list-from {
