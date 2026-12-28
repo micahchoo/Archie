@@ -1,5 +1,6 @@
 // What a removal says before and after it happens, and how a removed thing finds its place again.
 import type { Section } from "@render/core";
+import type { ExhibitMeta } from "./store.js";
 
 /** `now` with the `gone` ones of `before` back in it, each behind the neighbour it had. Order and content that
  *  changed since the removal stay as they are. */
@@ -31,4 +32,28 @@ export function removedItemsMessage(labels: readonly string[], notes: number): s
   const what = labels.length === 1 ? quoted(labels) : `${labels.length} items`;
   const theirs = labels.length === 1 ? "its" : "their";
   return `Removed ${what}${notes === 0 ? "" : ` and ${theirs} ${notes === 1 ? "note" : `${notes} notes`}`}.`;
+}
+
+const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** What a deletion takes, before it happens. `all` = no exhibit of the author's own is left. */
+export function deletionQuestion(exhibits: readonly ExhibitMeta[], all: boolean): { title: string; takes: string; button: string } {
+  const n = exhibits.length, items = exhibits.reduce((sum, e) => sum + e.objects.length, 0);
+  const media = items === 0 ? "" : `${count(items, "media item")} and all notes`;
+  const names = exhibits.map((e) => e.title);
+  if (n === 1) return { title: `Delete ${quoted(names)}?`, takes: media && `It goes with its ${media}.`, button: "Delete exhibit" };
+  const shown = n > 4 ? `${quoted(names.slice(0, 3))} and ${n - 3} more` : quoted(names);
+  return {
+    title: `Delete ${all ? "all " : ""}${n} exhibits?`,
+    takes: `${shown}${media && `, with their ${media}`}.`,
+    button: `Delete ${n} exhibits`,
+  };
+}
+
+/** What went: “Deleted “Star charts” and its 3 media items.” */
+export function deletedExhibitsMessage(exhibits: readonly ExhibitMeta[]): string {
+  if (exhibits.length > 1) return `Deleted ${exhibits.length} exhibits.`;
+  const { title, objects } = exhibits[0]!;
+  const name = title.length > 50 ? `${title.slice(0, 48).trimEnd()}…` : title; // the line lies over the cards
+  return `Deleted “${name}”${objects.length === 0 ? "" : ` and its ${count(objects.length, "media item")}`}.`;
 }

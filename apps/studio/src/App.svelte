@@ -50,7 +50,7 @@
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import { formatZoomRatio, type DrawTool } from "@render/mount";
-  import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
+  import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore, NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
   import { ReadOnlyTabError, enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import StorageBar from "./StorageBar.svelte";
@@ -89,7 +89,8 @@
   // Persisted editor-chrome view preferences (Archie-c7ef): the filmstrip's collapsed state + the
   // inspector panel's width. Same module the overview Grid/List + library lens live in.
   import { viewPrefs } from "./view-prefs.svelte.js";
-  import { putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
+  import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
+  import DeleteExhibitsDialog from "./DeleteExhibitsDialog.svelte";
   import RemovedNote from "./RemovedNote.svelte";
   // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
   // session factories (seededFor), and the shared region/time selector constructors + BASE.
@@ -747,9 +748,14 @@
   // The full ordering rationale (forgetCurrent Archie-79be; structure.forget + clearExhibitStructure Archie-2a9a;
   // content-first / meta-last) lives with the sequence in exhibit-teardown.ts.
   // It refuses, with nothing torn down, in a read-only tab: call it through unlessReadOnly.
-  async function removeExhibitsById(slugs: string[]) {
-    await teardownAndRemoveExhibits(
+  function removeExhibitsById(slugs: string[]) {
+    return teardownAndRemoveExhibits(
       {
+        keepLogs: async (slug) => {
+          if (slug === sess.openSlug) { await sess.save(slug); sess.parkUnstored(); } // a save that failed leaves notes
+          await structure.flush(slug).catch(() => {}); // the exhibit's own `sections` hold what could not be stored
+          return keepExhibitLogs(slug);
+        },
         currentSlug: sess.openSlug ?? vs.currentSlug,
         forgetCurrentSession: () => sess.forgetCurrent(),
         forgetStructure: (slug) => structure.forget(slug),
@@ -762,9 +768,34 @@
     );
     for (const slug of slugs) messages.forget(slug); // or a new exhibit of the same name inherits them
   }
-  async function removeCurrentExhibit() {
-    await removeExhibitsById([vs.currentSlug]);
+
+  let deletingSlugs = $state<string[]>([]); // the exhibits that the open question is about
+  const deleting = $derived(lib.meta.exhibits.filter((e) => deletingSlugs.includes(e.slug)));
+  /** What was deleted since this library was opened, newest last. Only in memory, so a reload ends it. */
+  interface Deletion { exhibits: ExhibitMeta[]; before: ExhibitMeta[]; putLogsBack: Map<string, () => Promise<void>> }
+  let deletions = $state.raw<Deletion[]>([]);
+  // An exhibit made since then can have the address of a deleted one. That one has no way back any more.
+  const undoable = (d: Deletion) => d.exhibits.filter((e) => !lib.meta.exhibits.some((now) => now.slug === e.slug));
+  const lastDeletion = $derived(canWriteNow ? deletions.filter((d) => undoable(d).length > 0).at(-1) : undefined);
+  async function deleteExhibits(slugs: string[]) {
+    const before = lib.meta.exhibits;
+    const putLogsBack = await removeExhibitsById(slugs);
     vs.view = "library";
+    deletions = [...deletions, { exhibits: before.filter((e) => putLogsBack.has(e.slug)), before, putLogsBack }];
+    focusUndo();
+  }
+  async function undoDeletion() {
+    const last = lastDeletion;
+    if (!last) return;
+    const back = undoable(last);
+    deletions = deletions.filter((d) => d !== last);
+    // The logs first. A page that closes in between leaves logs without an exhibit, never the reverse.
+    const stored = await enqueueSave("undo-delete", "The deleted exhibits", async () => {
+      await Promise.all(back.map(({ slug }) => last.putLogsBack.get(slug)!()));
+    });
+    if (!stored) { deletions = [...deletions, last]; return; }
+    void lib.restoreExhibits(putBack(lib.meta.exhibits, last.before, new Set(back.map((e) => e.id))), back.map((e) => e.slug));
+    focusOn(`[data-exhibit="${CSS.escape(back[0]!.slug)}"]`);
   }
   // The leading published surface is a pure function of sections.length (ADR-0016): the first section makes the
   // exhibit open with the narrative, and without sections it opens with the grid. The first one is announced once
@@ -1251,9 +1282,9 @@
   // have no notes on screen, and inside a text field the browser's own text undo must win (the installer
   // skips typing targets). The effect returns the installer's detach as its cleanup.
   $effect(() => installUndoKeyboard({
-    undo: () => { if (removalIsNewest()) undoRemoval(); else undoWire.undo(); },
+    undo: () => { if (vs.view === "library") void undoDeletion(); else if (removalIsNewest()) undoRemoval(); else undoWire.undo(); },
     redo: () => undoWire.redo(),
-    enabled: () => vs.view === "editor" || (vs.view === "overview" && removalIsNewest()),
+    enabled: () => vs.view === "editor" || (vs.view === "overview" ? removalIsNewest() : lastDeletion !== undefined && !modality.hasScrim),
   }));
   // Reactive gates for the affordance: the epoch tick makes the manager's plain-array state visible
   // to the template; reading sess.session tracks the exhibit switch (fresh manager ⇒ both false).
@@ -1925,6 +1956,7 @@
       bnd.closeProject(); // the bound copy is of the old library; whoever opened the new one binds it
       sess.forgetCurrent();
       structure.reset();
+      deletions = [];
       vs.currentSlug = lib.meta.exhibits[0]!.slug;
       vs.view = "library";
       pendingNotes = [];
@@ -2101,6 +2133,19 @@
 {#snippet removedNote()}
   {#if lastRemoval}<RemovedNote message={lastRemoval.message} onundo={undoRemoval} ondismiss={() => (removals = [])} />{/if}
 {/snippet}
+{#snippet deletedNote()}
+  {#if lastDeletion}
+    <RemovedNote message={deletedExhibitsMessage(undoable(lastDeletion))} onundo={() => void undoDeletion()} ondismiss={() => (deletions = [])} />
+  {/if}
+{/snippet}
+{#if deleting.length > 0}
+  <DeleteExhibitsDialog
+    exhibits={deleting}
+    all={lib.meta.exhibits.every((e) => isTemplate(e.slug) || deleting.includes(e))}
+    ondelete={() => { const slugs = deletingSlugs; deletingSlugs = []; unlessReadOnly(deleteExhibits(slugs)); }}
+    onclose={() => (deletingSlugs = [])}
+  />
+{/if}
 <!-- The one save UI (Archie-0b7b / Archie-c76d), shared by the overview and editor headers. Inert text when
      Saved/Saving, the control itself when Action needed/Failed; owns ⌘S. sessDirty is passed explicitly
      (optional prop — silent under-report if omitted, save-reviewer contract). -->
@@ -2166,9 +2211,9 @@
     ontitle={setLibraryTitle}
     onsummary={setLibrarySummary}
     onpatchexhibit={patchExhibitMeta}
-    onremoveexhibit={(slug) => unlessReadOnly(removeExhibitsById([slug]))}
     onbulkrights={(slugs, patch) => void lib.patchExhibits(slugs, patch)}
-    onbulkdelete={(slugs) => unlessReadOnly(removeExhibitsById(slugs))}
+    ondelete={(slugs) => (deletingSlugs = slugs)}
+    deleted={lastDeletion ? deletedNote : undefined}
     ontutorial={() => (tutorialOpen = true)}
     onshortcuts={() => (helpOpen = true)}
     onabout={() => (aboutOpen = true)}
@@ -2222,7 +2267,7 @@
       onunlisted={setExhibitUnlisted}
       ontitle={setExhibitTitle}
       onsummary={setExhibitSummary}
-      onremove={() => unlessReadOnly(removeCurrentExhibit())}
+      onremove={() => (deletingSlugs = [vs.currentSlug])}
     />
     {:else}
       {@render loading(ExhibitOverviewLazy)}

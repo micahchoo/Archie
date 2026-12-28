@@ -38,7 +38,7 @@
 - **Dismissal contract** — Esc closes the topmost floater, else the one scrimmed
   surface; scrim-click = Esc; a scrimmed surface traps focus and returns it to
   its opener on close. There are no close-confirmation guards — autosave makes
-  dismissal lossless. (A destructive *act* offers Undo; one without Undo has a two-step confirm.)
+  dismissal lossless. (A destructive *act* offers Undo. Deleting exhibits asks first as well, in a dialog.)
   Toasts expire on their own; banners are page content — neither is a dismissal
   target.
 
