@@ -3,6 +3,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createIngestFlows } from "./ingest-flows.js";
 import { makeCtx } from "./fake-ingest-context.js";
+import { createUndoWire } from "./undo-wire.js";
+import { AnnotationSession, asClientId } from "@render/core";
 import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
 import { saveThumbFile, type ExhibitMeta } from "./store.js";
 import { bakeThumbnail, downscaleIfNeeded } from "./bake.js";
@@ -256,6 +258,34 @@ describe("no-byte-cap fixes (NEGSPACE rows 5-7)", () => {
     await flows.importNotesWadm(file);
     expect(text).not.toHaveBeenCalled();
     expect(notes.at(-1)).toMatch(/too large/);
+  });
+});
+
+describe("the same notes from a file again", () => {
+  const csv = () => new File(["object,comment,x,y,w,h\n,one,1,10,20,20\n,two,2,10,20,20\n,three,3,10,20,20\n"], "n.csv");
+  const page = (canvas: string) => new File([JSON.stringify({ type: "AnnotationPage", items: ["one", "two", "three"].map((value, i) => ({
+    type: "Annotation", body: [{ type: "TextualBody", value, purpose: "commenting" }],
+    target: { type: "SpecificResource", source: canvas, selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=pixel:${i},10,20,20` } },
+  })) })], "n.json");
+  it.each(["csv", "wadm"] as const)("%s: a note that is gone is added again, and one that is here is not, also when its text was changed", async (kind) => {
+    const { ctx, notes, exhibits, switchTo } = makeCtx();
+    exhibits.push({ id: "ex-a", slug: "a", title: "A", objects: [{ id: "o1", source: "/m.png", label: "Item", width: 100, height: 100 }] } as unknown as ExhibitMeta);
+    switchTo("a");
+    const session = new AnnotationSession(() => asClientId("alice")), wire = createUndoWire(() => session, () => {});
+    Object.assign(ctx, { session: () => wire, currentObjectId: () => "o1", canvasIdOf: (id: string) => `https://example.org/canvas/${id}` });
+    const flows = createIngestFlows(ctx);
+    const put = async () => { await (kind === "csv" ? flows.importNotesCsv(csv()) : flows.importNotesWadm(page(ctx.canvasIdOf("o1")))); return [wire.notes().length, notes.at(-1)]; };
+    const from = kind === "csv" ? " from your CSV" : "";
+    expect(await put()).toEqual([3, `Added 3 notes${from}.`]);
+    wire.undo();
+    expect(await put()).toEqual([3, `Added 3 notes${from}.`]);
+    expect(await put()).toEqual([3, "No notes were added. 3 are already here."]);
+    const [first, second] = wire.notes();
+    wire.editNote(first!.logicalId, { body: [{ type: "TextualBody", value: "One, corrected", purpose: "commenting" }] });
+    wire.deleteNote(second!.logicalId); // on purpose: the file asks for it again, and one Undo takes that back
+    expect(await put()).toEqual([3, `Added 1 note${from}. 2 are already here.`]);
+    wire.undo();
+    expect(wire.notes()).toHaveLength(2);
   });
 });
 

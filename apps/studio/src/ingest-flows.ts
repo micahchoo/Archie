@@ -164,6 +164,12 @@ type AddFileResult = { added: boolean; note?: string; reason?: AddFileRefusal };
 
 // What the two note imports say when nothing came of a file.
 const NONE_ADDED = "No notes were added.";
+/** Every version of the notes that the exhibit has: a note from a file is still that note after somebody corrected it.
+ *  Not of a note that is gone, by Undo or because the author deleted it: who opens the file again asks for its notes. */
+const versionsHere = (session: Pick<UndoWire, "notes" | "entries">) => {
+  const here = new Set(session.notes().map((n) => n.logicalId));
+  return session.entries.filter((e) => here.has(e.logicalId));
+};
 const alreadyHere = (n: number) => `${n} ${n === 1 ? "is" : "are"} already here.`;
 
 /** One clause per reason, in both numbers — so a batch that loses 200 files reads as ONE sentence naming
@@ -1234,7 +1240,7 @@ export function createIngestFlows(ctx: IngestContext) {
       const b = arr.find((x): x is W3CTextualBody => x.type === "TextualBody" && x.purpose !== "tagging");
       return b?.value ?? "";
     };
-    const existing = new Set(session.entries.map((e) => keyFor(e.target, commentValue(e.body))));
+    const existing = new Set(versionsHere(session).map((e) => keyFor(e.target, commentValue(e.body))));
     let imported = 0, dup = 0;
     session.batch(() => {
     for (const n of plan.notes) {
@@ -1289,7 +1295,7 @@ export function createIngestFlows(ctx: IngestContext) {
     catch { ctx.setImportNote(`Couldn't read “${file.name}” — it isn't a valid notes file.`, "problem"); return; }
     const plan = planWadmImport(json, { objectIds: new Set(ctx.objects().map((o) => o.id)) });
     const keyFor = (target: unknown, body: unknown) => `${JSON.stringify(target)}|${JSON.stringify(body)}`;
-    const existing = new Set(session.entries.map((e) => keyFor(e.target, e.body ?? [])));
+    const existing = new Set(versionsHere(session).map((e) => keyFor(e.target, e.body ?? [])));
     let imported = 0, dup = 0;
     session.batch(() => {
     for (const n of plan.notes) {

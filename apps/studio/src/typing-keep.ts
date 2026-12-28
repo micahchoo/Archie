@@ -26,6 +26,8 @@ export interface DraftDeps {
   /** The store has every edit. */
   stored: () => boolean;
 }
+/** The text that the owner of a field has now, by the field's `data-draft`. Null: the owner is gone. Undefined: not known. */
+export type TextOf = (field: string) => string | null | undefined;
 type Field = HTMLElement & { value: string; type?: string };
 
 let last = 0;
@@ -33,7 +35,7 @@ const now = (): number => (last = Math.max(Date.now(), last + 1)); // a clock ca
 
 /** `focused` and `typed`: the field that had the focus, with the text it had then, and the one that was typed in, before
  *  this module was here. */
-export function keepDrafts(page: EventTarget, deps: DraftDeps, focused: { el: EventTarget; text: string } | null, typed: EventTarget | null): { left(field: EventTarget): void; forget(): void } {
+export function keepDrafts(page: EventTarget, deps: DraftDeps, focused: { el: EventTarget; text: string } | null, typed: EventTarget | null): { left(field: EventTarget): void; follow(textOf: TextOf): void; forget(): void } {
   let el: Field | null = null, draft: Live | null = null; // the field that was typed in, and its draft if it has one
   let before = focused as { el: Field; text: string } | null;
   let soon: ReturnType<typeof setTimeout> | undefined, look: ReturnType<typeof setInterval> | undefined;
@@ -128,6 +130,22 @@ export function keepDrafts(page: EventTarget, deps: DraftDeps, focused: { el: Ev
   return {
     /** Its owner gets the text now. */
     left,
+    /** After Undo or Redo. The store can be behind, or get the edit and not its Undo, and a start must then give back
+     *  what was on the screen and not the words that were taken back. */
+    follow(textOf) {
+      const slug = deps.exhibit()?.slug;
+      if (!mayPersist()) return;
+      for (const d of held.live) {
+        if (!d.left || d.slug !== slug) continue; // the author is in this field
+        const text = textOf(d.field);
+        if (text === undefined) continue;
+        d.written = text !== null; // for a Redo, the text of a note that is gone stays in `held`
+        if (text === null || text === d.text) continue;
+        d.over.push(d.text);
+        d.text = text; d.at = now();
+      }
+      if (held.live.length > 0) { noteLeft(); void store(); }
+    },
     /** Another library is open: the old one's file went with it. */
     forget() {
       clearTimeout(soon);

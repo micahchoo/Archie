@@ -110,3 +110,18 @@ test("the result of a CSV names the list where notes wait, and says when no note
   await importCsv(page, ["No such image,Lost,5,5,20,20,"]);
   await expect(page.getByText(/^No notes were added\. Skipped 1: line 2: /)).toBeVisible();
 });
+
+test("notes from a CSV that Undo took back can be added from it again, also after a reload", async ({ page }) => {
+  await openLocalArticle(page);
+  const sheet = ["article,One,5,5,20,20,", "article,Two,6,5,20,20,"];
+  await importCsv(page, sheet);
+  await expect(cards(page)).toHaveCount(2);
+  await page.getByRole("button", { name: "Undo note change" }).click();
+  await expect(cards(page)).toHaveCount(0);
+  await expect(page.locator(".safety-state")).toHaveText(/^Saved/);
+  await page.reload();
+  await expect(page.locator(".safety-state")).toHaveText(/^Saved/);
+  await importCsv(page, sheet);
+  await expect(page.getByText("Added 2 notes from your CSV.")).toBeVisible();
+  await expect(cards(page)).toHaveCount(2);
+});
