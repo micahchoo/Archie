@@ -50,7 +50,7 @@
 
   // `onnav` (dba2): publishes the object-nav snapshot up to ViewerShell, which renders the carousel in
   // the persistent top bar. `selectedObjectId` stays the source of truth here; ViewerShell only reflects
-  // it. Emits null whenever the carousel shouldn't show (grid overview, AV, narrative, single object).
+  // it. Emits null whenever the carousel shouldn't show (grid overview, narrative, single object).
   let { slug, noteId, objectId, sectionId, xywh, t, onnav, ondegrade }: {
     slug: string;
     noteId?: string;
@@ -388,13 +388,6 @@
   }
 
   const isGrid = $derived(layout?.type === "grid");
-  // Sibling objects for the visible sidebar stepper (R4) — non-narrative multi-object exhibits only (the
-  // narrative spine is section-led, not object-stepped). null ⇒ no sidebar nav for this reader.
-  const gridSiblings = $derived(
-    layout && layout.type !== "narrative" && layout.objects.length > 1
-      ? layout.objects.map((o) => ({ id: o.id, label: o.label }))
-      : null,
-  );
   // The object opened FROM the narrative index (its own Reader), resolved against both the layout
   // descriptor (for the OSD Reader props) and the published data (for mediaType/duration → AV routing).
   const indexObject = $derived(layout?.objects.find((o) => o.id === indexObjectId));
@@ -558,10 +551,7 @@
           rights={objectRightsOf(activeData.id)}
           {exhibitRights}
           initialSeek={t}
-          siblings={gridSiblings ?? undefined}
-          currentId={activeData.id}
-          onstep={(id) => (selectedObjectId = id)}
-          onoverview={() => (selectedObjectId = null)}
+          onoverview={isGrid ? () => (selectedObjectId = null) : undefined}
           onopenfinder={(tag) => openFinder(tag)}
           readings={data.readings}
           activeReading={reading.activeReading}
@@ -680,10 +670,7 @@
         notesHidden={reading.notesHidden}
         onhiddenchange={(v) => (reading.notesHidden = v)}
         onopenfinder={(tag) => openFinder(tag)}
-        siblings={gridSiblings ?? undefined}
-        currentId={activeObject.id}
-        onstep={(id) => (selectedObjectId = id)}
-        onoverview={() => (selectedObjectId = null)}
+        onoverview={isGrid ? () => (selectedObjectId = null) : undefined}
       />
     {:else if ReaderLazy.failed}{@render cannotRead()}
     {/if}
