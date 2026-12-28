@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { forkExample } from "./fork-example.js";
 import { answerReplace } from "./replace-answer.js";
-import { libraryButton, libraryMenu, openExport } from "./exhibit-pages.js";
+import { openLocalArticle } from "./local-article.js";
+import { libraryButton, libraryMenu, openExport, openPlaces } from "./exhibit-pages.js";
 
 // THE SPLIT ENTRY POINT (Q-15) — one header control, two verbs.
 //
@@ -156,4 +157,41 @@ test("only a working copy asks for a name; another person's library also does", 
   await surface.locator('[data-export="zip"]').click();
   await expect(name).toBeVisible();
   await saveCopy();
+});
+
+test("a library without a name is asked for one, once, and the first page of the site has it", async ({ page }) => {
+  const dialog = page.getByRole("dialog", { name: "Publish" }), field = dialog.getByRole("textbox", { name: "Name" });
+  const give = async () => {
+    await page.locator(".publish-signal").click();
+    await dialog.locator('[data-way="give"]').click();
+  };
+  await page.addInitScript(() => { delete (window as any).showSaveFilePicker; });
+  await openLocalArticle(page);
+  await give();
+  await expect(field).toBeFocused();
+  await field.fill("St Mary's Church");
+  await page.keyboard.press("Enter");
+  const [saved] = await Promise.all([page.waitForEvent("download"), dialog.locator('[data-export="single-file"]').click()]);
+  expect(saved.suggestedFilename()).toBe("st-mary-s-church.html");
+  const file = test.info().outputPath("site.html");
+  await saved.saveAs(file);
+  const site = await page.context().newPage();
+  await site.goto(`file://${file}`);
+  await expect(site.getByText("St Mary's Church").first()).toBeVisible();
+  await expect(site.getByText("Archie Library")).toHaveCount(0);
+  await site.close();
+
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await give();
+  await expect(dialog.getByRole("heading", { name: "Give it to somebody" })).toBeVisible();
+});
+
+test("a person who gives no name is not asked again", async ({ page }) => {
+  await openLocalArticle(page);
+  const dialog = await openPlaces(page); // goes past the question
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.locator(".publish-signal").click();
+  await dialog.locator('[data-way="give"]').click();
+  await expect(dialog.getByRole("heading", { name: "Give it to somebody" })).toBeVisible();
 });

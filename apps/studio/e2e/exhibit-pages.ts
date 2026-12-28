@@ -53,11 +53,19 @@ export async function openExport(page: Page): Promise<void> {
   else await libraryMenu(page, "Export…");
 }
 
+/** A library without a name is asked for one, once, on the way to `next`. */
+export async function skipName(dialog: Locator, next: Locator): Promise<void> {
+  const ask = dialog.getByRole("heading", { name: "What is the name of your library?" });
+  await expect(ask.or(next)).toBeVisible();
+  if (await ask.isVisible()) await dialog.getByRole("button", { name: "Next", exact: true }).click();
+}
+
 /** Publish of a library that was never published: past the first question, to the places for a website. */
 export async function openPlaces(page: Page): Promise<Locator> {
   await page.locator(".publish-signal").click();
   const dialog = page.getByRole("dialog", { name: "Publish" });
   await dialog.locator('[data-way="web"]').click();
+  await skipName(dialog, dialog.getByRole("heading", { name: "Where should your website be?" }));
   await expect(dialog.getByRole("heading", { name: "Where should your website be?" })).toBeVisible();
   return dialog;
 }

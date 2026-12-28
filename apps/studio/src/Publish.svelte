@@ -4,7 +4,7 @@
 /**
  * @surface {dialog}
  * @composes {Spinner, ZipExportFields, publish-machine, modality helper}
- * @variants {start (PublishStart), choose (PublishSheet | SetupFlow), export (ExportMenu), zip-options/working/done-folder/done-object/done-download/done-html/done-deposit/error, wizard, preview}
+ * @variants {start (PublishStart), name (PublishName), choose (PublishSheet | SetupFlow), export (ExportMenu), zip-options/working/done-folder/done-object/done-download/done-html/done-deposit/error, wizard, preview}
  * @constraint {single-scrim invariant; surface is mounted for app lifetime, machine state survives close; in-surface "← Back" for nested flow}
  */
   // Publish & Share — the ONE merged surface (Archie-1921, decision Archie-7d9b) for every "Library → the
@@ -75,13 +75,14 @@
   import ExportMenu from "./ExportMenu.svelte";
   import { fileName, missingOriginalsText, type PlaceDoubt } from "./missing-originals.js";
   import PublishStart from "./PublishStart.svelte";
+  import PublishName from "./PublishName.svelte";
   import BeforePublish from "./BeforePublish.svelte";
   import SetupFlow from "./SetupFlow.svelte";
   import PublishSheet from "./PublishSheet.svelte";
   // The LIGHT home store — deliberately not read through `deployProps`, which is null until the lazy
   // deploy bundle loads. Routing on that would show an author who HAS a home the first-run setup for
   // as long as the import takes. `deploy/remembered.ts` exists to be readable without that bundle.
-  import { rememberedTarget, forgetTarget, tokenRepo, lastDestination, rememberDestination, pagesStep, rememberPagesStep } from "./deploy/remembered.js";
+  import { rememberedTarget, forgetTarget, tokenRepo, lastDestination, rememberDestination, nameAsked, pagesStep, rememberNameAsked, rememberPagesStep } from "./deploy/remembered.js";
   import { newRepoUrl, newTokenUrl, siteAnswers } from "./github-links.js";
   import PublishSteps from "./PublishSteps.svelte";
   import { folderSinkSupported } from "./folder-backend.js";
@@ -109,6 +110,7 @@
     library = { id: "", title: "" },
     askName = false,
     onname,
+    onnamelibrary,
     deviceFlowAvailable = false,
     intent = "publish",
     initialSession = null,
@@ -314,7 +316,7 @@
   // rule (see this file's header): opening one surface from inside another replaces it, with an
   // in-surface back affordance. A preview overlay on top of the dialog would break the single-scrim
   // invariant.
-  type MenuPhase = "start" | "choose" | "export" | "zip-options" | "working" | "done-folder" | "done-object" | "done-download" | "done-html" | "done-deposit" | "error" | "wizard" | "preview";
+  type MenuPhase = "start" | "name" | "choose" | "export" | "zip-options" | "working" | "done-folder" | "done-object" | "done-download" | "done-html" | "done-deposit" | "error" | "wizard" | "preview";
   let menuPhase = $state<MenuPhase>("start");
   let folderName = $state("");
   let destErrorMsg = $state("");
@@ -479,7 +481,7 @@
   // A press that opens the next screen takes its own button away, and the focus with it.
   $effect(() => {
     void menuPhase; void machine.state;
-    if (open) void tick().then(() => { if (!dialogEl?.contains(document.activeElement)) dialogEl?.focus(); });
+    if (open) void tick().then(() => { if (!dialogEl?.contains(document.activeElement)) (dialogEl?.querySelector<HTMLElement>("[autofocus]") ?? dialogEl)?.focus(); });
   });
   // The token form, its progress and its result replace each other, and the button that had the focus goes
   // with them. Go to the first field that is still empty, or to the dialog when there is none to fill. The
@@ -584,6 +586,20 @@
   const folderSupported = folderSinkSupported();
   /** The group of copies that the first question chose. "Export…" asks for all of them. */
   let copies = $state<"give" | "keep">();
+  /** App gives a library without a name this title. */
+  const NO_NAME = "Archie Library";
+  let afterName = () => {};
+  /** Go on to what other people will see: first ask what it is called, if nobody has said it. */
+  function named(next: () => void) {
+    if (!onnamelibrary || library.title !== NO_NAME || nameAsked(library.id)) return next();
+    afterName = next;
+    menuPhase = "name";
+  }
+  function nameLibrary(name: string) {
+    rememberNameAsked(library.id);
+    if (name) onnamelibrary?.(name);
+    afterName();
+  }
   function openCopies(purpose: "give" | "keep") { destErrorMsg = ""; copies = purpose; menuPhase = "export"; }
   /** What is being made, and the screen to go back to when it fails or is cancelled. */
   let workingOn = $state("");
@@ -959,7 +975,10 @@
       <p class="line">Start an exhibit of your own with <strong>New exhibit</strong>, or open an example and press <strong>Keep a copy</strong>. A copy belongs to you, and it publishes.</p>
 
     {:else if menuPhase === "start"}
-      <PublishStart onweb={() => (menuPhase = "choose")} ongive={() => openCopies("give")} onkeep={() => openCopies("keep")} onclose={close} />
+      <PublishStart onweb={() => named(() => (menuPhase = "choose"))} ongive={() => named(() => openCopies("give"))} onkeep={() => openCopies("keep")} onclose={close} />
+
+    {:else if menuPhase === "name"}
+      <PublishName onnext={nameLibrary} onback={() => (menuPhase = "start")} onclose={close} />
 
     {:else if menuPhase === "choose" && home}
       <!-- THE RETURN VISIT (Q-15): the destination was decided once and remembered, so this states
@@ -1477,7 +1496,6 @@
   .dialog { width: min(34rem, calc(100vw - var(--space-8))); }
 
   .body, .result { display: flex; flex-direction: column; gap: var(--space-3); }
-  .result a { color: var(--accent-2); }
   .share-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
   .line { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; overflow-wrap: anywhere; }
   .line.muted { color: var(--ink-paper-muted); font-size: var(--text-ui-xs); }
@@ -1495,7 +1513,6 @@
   /* manual-pages fallback — the three numbered switches on GitHub. */
   .steps { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
   .steps li { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
-  .steps a { color: var(--accent-2); }
 
   /* name-site live preview — the calm "your site will live at ___" address. */
   .preview { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
@@ -1532,7 +1549,6 @@
 
   .note { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.6; color: var(--ink-paper-muted); margin: 0; }
   .note.warn { color: var(--ink-paper-secondary); }
-  .note a { color: var(--accent-2); }
   /* Checkbox rows (stay-signed-in + citation opt-in). */
   .cb { flex-direction: row; align-items: flex-start; gap: var(--space-2); }
   .cb input { margin-top: 2px; }
@@ -1546,7 +1562,6 @@
   .step { display: flex; flex-direction: column; gap: var(--space-2); }
   .step + .step { padding-top: var(--space-3); border-top: 1px solid var(--border-paper); }
   .step h3 { margin: 0; font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; color: var(--ink-paper-primary); }
-  .step .line a { color: var(--accent-2); }
   form { display: flex; flex-direction: column; gap: var(--space-3); }
   label { display: flex; flex-direction: column; gap: var(--space-1); }
 

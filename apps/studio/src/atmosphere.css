@@ -166,6 +166,7 @@ button { border: 0; }
   }
 }
 
+:where(.canvas-dialog a:not(.btn)) { color: var(--accent-2); }
 :where(.canvas-dialog) .lede {
   margin: 0 0 var(--space-5);
   font-family: var(--font-ui);
