@@ -1834,7 +1834,7 @@
     focusOn(next);
   };
   const recordingTarget = (value: string) => ({ type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) });
-  let canvas = $state<{ fitAll: () => void } | null>(null);
+  let canvas = $state<{ zoomIn: () => void; zoomOut: () => void; fitAll: () => void } | null>(null);
   let avEditor = $state<{ moment: (at?: number) => { start: number; end: number }; length: () => number } | null>(null);
   // Hand-annotate AV: AvEditor marked a [start,end] region → create a supplementing time note, then
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
@@ -2655,7 +2655,7 @@
         {#if EditorParts.current}
           {@const parts = EditorParts.current}
           <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={vs.creating} waiting={canvasWaiting} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
-            ontool={(tool) => { if (mayWrite()) vs.creating = tool; }} onwhole={createWholeObjectNote} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
+            ontool={(tool) => { if (mayWrite()) vs.creating = tool; }} onwhole={createWholeObjectNote} onzoomin={() => canvas?.zoomIn()} onzoomout={() => canvas?.zoomOut()} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
             {#snippet history()}{@render undoControls()}{/snippet}
           </parts.MarkTools>
         {:else}

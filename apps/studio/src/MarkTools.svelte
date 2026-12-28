@@ -9,7 +9,7 @@
   import type { Reading } from "@render/core";
   import NotesInto from "./NotesInto.svelte";
 
-  let { medium, tool, waiting, redrawing, readings, into, zoom, history, ontool, onwhole, onfit, oninto }: {
+  let { medium, tool, waiting, redrawing, readings, into, zoom, history, ontool, onwhole, onzoomin, onzoomout, onfit, oninto }: {
     medium: "image" | "map";
     /** The tool in the author's hand. Null: a press on the picture chooses a note. */
     tool: DrawTool | null;
@@ -25,6 +25,8 @@
     history: Snippet;
     ontool: (tool: DrawTool | null) => void;
     onwhole: () => void;
+    onzoomin: () => void;
+    onzoomout: () => void;
     /** Show the whole picture again. */
     onfit: () => void;
     oninto: (reading: string) => void;
@@ -54,6 +56,8 @@
     <span class="rest">
       {@render history()}
       <span class="zoom" aria-live="polite">Zoom {formatZoomRatio(zoom)}</span>
+      <button type="button" class="step" onclick={onzoomout} aria-label="Zoom out" title="Zoom out">−</button>
+      <button type="button" class="step" onclick={onzoomin} aria-label="Zoom in" title="Zoom in">+</button>
       <button type="button" disabled={Math.abs(zoom - 1) < 0.05} onclick={onfit} title={`Show the whole ${medium} again`}>Fit</button>
     </span>
   {/if}
@@ -76,12 +80,14 @@
   .cancel { border-color: var(--border-canvas-emphasis); }
   kbd { margin-left: var(--space-1); font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-canvas-secondary); }
   .rest { flex: none; display: flex; align-items: center; margin-left: auto; }
-  .zoom { margin-left: var(--space-2); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); white-space: nowrap; }
+  .step { min-width: 32px; padding: 0; font-size: 1.15rem; line-height: 1; }
+  .zoom { margin-inline: var(--space-2) var(--space-1); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); white-space: nowrap; }
   /* The container is the row itself, so its children answer. What gives way first is what the picture shows anyway. */
-  @container mark-tools (max-width: 44rem) { .zoom, .sign { display: none; } }
+  @container mark-tools (max-width: 44rem) { .zoom, .sign { display: none; } .lead:has(~ :global(.into)) { display: none; } } /* the reading needs that room for its name */
   @container mark-tools (max-width: 34rem) {
     .lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .cancel { margin-left: auto; }
+    .mark-tools:has(> :global(.into)) .step { display: none; } /* a phone has no room for both, and its fingers zoom */
     .mark-tools > button { padding-inline: 6px; }
     .say { font-size: var(--text-ui-sm); }
   }
