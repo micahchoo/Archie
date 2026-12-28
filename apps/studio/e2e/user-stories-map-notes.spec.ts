@@ -64,3 +64,21 @@ for (const leaving of ['reloads', 'closes'] as const) test(`a note finished just
   await expect(notes.getByText('Last words')).toHaveCount(1); // merged, not doubled
   await expect.poll(() => storedPlace(page, 'Last words'), { intervals: [100] }).toMatchObject({ type: 'bbox' });
 });
+
+test('adding a map asks for no basemap, uses one that needs no key, and shows its credit', async ({ page }) => {
+  const hosts = new Set<string>();
+  await page.route(/\/\d+\/\d+\/\d+\.png$/, (route) => {
+    hosts.add(new URL(route.request().url()).host);
+    return route.abort();
+  });
+  await openOwnedOverview(page);
+  await page.getByRole('button', { name: 'Add media' }).first().click();
+  await page.getByText('A map', { exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('#mapName')).toBeFocused();
+  await expect(dialog.getByRole('combobox')).toHaveCount(0); // one basemap, so there is no wrong choice
+  await expect(dialog.getByText('© OpenStreetMap contributors')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Add to exhibit', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Box', exact: true })).toBeVisible({ timeout: 15000 });
+  await expect.poll(() => [...hosts]).toEqual(['tile.openstreetmap.org']);
+});
