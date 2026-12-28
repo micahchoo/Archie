@@ -17,6 +17,8 @@
     ondelete,
     nativeFetch,
     onmeasured,
+    onwaiting,
+    onsettled,
     annotations = [],
     ...view
   }: Omit<ComponentProps<typeof CanvasView>, "mount" | "keepView"> & {
@@ -34,6 +36,8 @@
     nativeFetch?: NativeFetch;
     /** Whether a place on the canvas is known to be that place on the picture: not yet while only its small copy is here. */
     onmeasured?: (known: boolean) => void;
+    /** Whether the picture is still on its way to a size, so that nothing can be drawn on it. Not when it has failed. */
+    onwaiting?: (waiting: boolean) => void;
   } = $props();
 
   let surface: MountSurface | undefined;
@@ -41,6 +45,9 @@
   // draws, so both wait for the picture to tell its size.
   let measured = $state(false);
   $effect(() => onmeasured?.(measured));
+  let settled = $state(false);
+  const waiting = $derived(!measured && !settled);
+  $effect(() => onwaiting?.(waiting));
   async function onSize() {
     measured = true;
     await tick(); // now the marks are there
@@ -56,7 +63,7 @@
   export const fitAll = (): void => surface?.fitAll();
 
   const mount: ComponentProps<typeof CanvasView>["mount"] = async (el, opts) => {
-    measured = false;
+    measured = settled = false;
     surface = await createMount(el, { ...opts, onSize, ...(canvasId ? { canvasId } : {}), ...(nativeFetch ? { nativeFetch } : {}) });
     if (oncreate) surface.onCreate((a) => {
       drawn = true;
@@ -79,9 +86,15 @@
   $effect(() => { const e = editable; surface?.setOutlineEditable(e); });
 </script>
 
-<CanvasView bind:this={shell} {...view} annotations={measured ? annotations : []} {mount} keepView={() => drawn} bind:selected />
+<!-- With a tool in the hand a drag is meant to draw. While that cannot be, it must not move the picture instead. -->
+<div class="hand" class:wait={drawing && waiting}>
+  <CanvasView bind:this={shell} {...view} onsettled={() => { settled = true; onsettled?.(); }} annotations={measured ? annotations : []} {mount} keepView={() => drawn} bind:selected />
+</div>
 
 <style>
+  .hand { display: contents; }
+  .wait > :global(.archie-canvas-wrap) { cursor: wait; }
+  .wait > :global(.archie-canvas-wrap *) { pointer-events: none !important; }
   /* Nothing lies over the picture that an author works on. While the small copy is there, "Loading the image…" is only
      for a screen reader; without the copy it stands in the picture's empty place, as before. */
   :global(.archie-canvas-wrap .overlay.quiet) { inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); animation: none; }

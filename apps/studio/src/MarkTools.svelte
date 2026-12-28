@@ -5,15 +5,17 @@
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import type { Snippet } from "svelte";
-  import { formatZoomRatio, type DrawTool } from "@render/mount";
+  import { formatZoomRatio, outlineByDragging, type DrawTool } from "@render/mount";
   import { readingLook, type Reading } from "@render/core";
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import { BASE } from "./reading-state.svelte.js";
 
-  let { medium, tool, redrawing, readings, into, zoom, history, ontool, onwhole, onfit, oninto }: {
+  let { medium, tool, waiting, redrawing, readings, into, zoom, history, ontool, onwhole, onfit, oninto }: {
     medium: "image" | "map";
     /** The tool in the author's hand. Null: a press on the picture chooses a note. */
     tool: DrawTool | null;
+    /** The picture has not told its size yet, so nothing can be drawn. The tool works when it has. */
+    waiting: boolean;
     /** The words of the note that gets another place. Null: the next drawing makes a new note. */
     redrawing: string | null;
     readings: readonly Reading[];
@@ -39,7 +41,9 @@
       title={id === "rectangle" ? `Draw a box on the ${medium}` : `Trace an outline on the ${medium}`}><span class="sign" aria-hidden="true"><Icon of={sign} /></span> {name}</button>
   {/each}
   {#if tool}
-    <span class="say" role="status">Draw {tool === "rectangle" ? "a box" : "an outline"} on the {medium} for {redrawing === null ? "your new note" : `“${redrawing}”`}.</span>
+    <span class="say" role="status">{#if waiting}Wait for the {medium}…
+      {:else if tool === "rectangle"}Draw a box on the {medium} for {redrawing === null ? "your new note" : `“${redrawing}”`}.
+      {:else}{outlineByDragging() ? "Drag from corner to corner. To finish, end on the first one" : "Press each corner. To finish, press the first one or Enter"}.{redrawing === null ? "" : ` For “${redrawing}”.`}{/if}</span>
     <button type="button" class="cancel" onclick={() => ontool(null)}>Cancel <kbd>Esc</kbd></button>
   {:else}
     <button type="button" class="tool" onclick={onwhole} title={`A note on all of the ${medium}, without a mark`}><span class="sign" aria-hidden="true"><Icon of={icon.scan} /></span> Whole {medium}</button>

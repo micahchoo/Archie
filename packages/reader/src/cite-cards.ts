@@ -30,10 +30,9 @@ export function splitProseCites(html: string, knownSlugs: ReadonlySet<string>): 
   const out: ProseSegment[] = [];
   let buf: string[] = [];
   const flush = () => {
-    if (buf.length > 0) {
-      out.push({ kind: "html", html: buf.join("<br>") });
-      buf = [];
-    }
+    const html = buf.join("<br>").replace(/^(<br>)+|(<br>)+$/g, ""); // the empty line beside a card
+    if (html) out.push({ kind: "html", html });
+    buf = [];
   };
   for (const line of lines) {
     const m = line.trim().match(ONLY_LINK);

@@ -1,6 +1,6 @@
 // The Notes page of an exhibit: its rows in the order of the items.
 import {
-  commentOfAnnotation, foldForSearch, formatClock, logicalIdOf, mediaFragmentOfAnnotation, readingIdOf, selectorBBox, selectorOf,
+  commentOfAnnotation, foldForSearch, formatClock, logicalIdOf, mediaFragmentOfAnnotation, readingIdOf, searchFor, selectorBBox, selectorOf,
   stripMarkdown, tagsOfAnnotation, wholeObjectFlagOf, type AObject, type Box, type W3CAnnotation,
 } from "@render/core";
 import { recordingGroups } from "./note-list.js";
@@ -45,6 +45,6 @@ export function noteRows(data: NoteTreeData, objects: readonly AObject[]): NoteR
 }
 
 export function foundRows(rows: readonly NoteRow[], query: string, reading: string): NoteRow[] {
-  const wanted = foldForSearch(query.trim());
-  return rows.filter((r) => (!reading || r.reading === reading) && r.find.includes(wanted));
+  const search = searchFor(query);
+  return rows.filter((r) => (!reading || r.reading === reading) && search.finds(r.find));
 }

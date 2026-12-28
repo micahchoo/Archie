@@ -25,23 +25,23 @@ describe("buildSearchIndex", () => {
   const index = buildSearchIndex(annotations);
 
   it("finds a note by its body prose", () => {
-    const hits = index.search("door").map((r) => r.id);
+    const hits = filterResults(index, "door", []).map((r) => r.id);
     expect(hits).toContain("n1");
   });
 
   it("finds a note by its tag", () => {
-    const hits = index.search("cipher").map((r) => r.id);
+    const hits = filterResults(index, "cipher", []).map((r) => r.id);
     expect(hits).toContain("n2");
   });
 
   it("indexes stripped markdown prose, not the markup", () => {
-    expect(index.search("Heading").map((r) => r.id)).toContain("n3");
-    expect(index.search("link").map((r) => r.id)).toContain("n3");
+    expect(filterResults(index, "Heading", []).map((r) => r.id)).toContain("n3");
+    expect(filterResults(index, "link", []).map((r) => r.id)).toContain("n3");
   });
 
   it("does NOT index the stripped-out URL", () => {
-    expect(index.search("http").map((r) => r.id)).not.toContain("n3");
-    expect(index.search("example").map((r) => r.id)).not.toContain("n3");
+    expect(filterResults(index, "http", []).map((r) => r.id)).not.toContain("n3");
+    expect(filterResults(index, "example", []).map((r) => r.id)).not.toContain("n3");
   });
 });
 
@@ -77,6 +77,14 @@ describe("filterResults", () => {
 
   it("a query alone (no tags) searches the whole union, including reading-only notes", () => {
     expect(filterResults(index, "cipher", []).map((d) => d.id).sort()).toEqual(["n1", "n3"]);
+  });
+});
+
+describe("the order of what is found", () => {
+  const index = buildSearchIndex([note("apart", "The horse was called Captain"), note("other", "A horse"), note("phrase", "Horse captain of the fair")]);
+  it("puts the phrase itself first, and leaves out a note with only one of the words", () => {
+    expect(filterResults(index, "horse captain", []).map((d) => d.id)).toEqual(["phrase", "apart"]);
+    expect(filterResults(index, '"horse captain"', []).map((d) => d.id)).toEqual(["phrase"]);
   });
 });
 

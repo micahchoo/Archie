@@ -46,10 +46,8 @@ export default defineConfig({
     // These are declared as direct viewer deps (so pnpm symlinks them into the app
     // root and Vite can resolve the bare specifiers) and pre-bundled here under their
     // bare names — so the optimized chunk is "fflate.js", matching the bare import.
-    // minisearch is imported directly by src/lib/search-index.ts; pre-bundling it
-    // at startup avoids a mid-session re-optimization (which 504s already-open tabs).
     // openseadragon (reached only through the lazy ExhibitView import via @render/mount/read) must be
-    // pre-bundled for the same reason, plus a worse one: unlike plain Vite (studio), Astro has no
+    // pre-bundled to avoid a mid-session re-optimization (which 504s already-open tabs), and for a worse reason: unlike plain Vite (studio), Astro has no
     // index.html crawl, so a dep absent from this list is optimized only on the FIRST exhibit visit of a
     // server run — and any sibling instance booting against the shared node_modules/.vite/deps then
     // rewrites the cache WITHOUT it, wedging the running server into serving transforms whose ?v= hash
@@ -59,7 +57,6 @@ export default defineConfig({
         "fflate",
         "isomorphic-dompurify",
         "snarkdown",
-        "minisearch",
         "openseadragon",
         // wavesurfer is reached only through MediaPlayer's LAZY import, which is exactly the case
         // viewer-optimizedeps-bare-includes.md says still needs an entry: Astro's dev server has no

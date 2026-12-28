@@ -8,6 +8,7 @@
  * @constraint {single-scrim invariant; one press chooses, so there is no confirm button}
  */
   import { onMount } from "svelte";
+  import { matchesTitle } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import GalleryThumb from "./GalleryThumb.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
@@ -25,7 +26,7 @@
   } = $props();
 
   let query = $state("");
-  const matches = $derived(objects.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase())));
+  const matches = $derived(objects.filter((o) => matchesTitle(o.label, query)));
   let field = $state<HTMLInputElement | null>(null);
   let list = $state<HTMLUListElement | null>(null);
   onMount(() => {

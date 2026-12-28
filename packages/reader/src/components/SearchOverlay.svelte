@@ -119,7 +119,7 @@
                `SearchHit.jsx:120-125` renders the canvas label inline above each hit's snippet, which
                is what a relevance-ranked list needs. clover-iiif's `ContentSearch.tsx:83-88` header-
                per-canvas idiom is the better shape for ITS list and the wrong one for ours — it
-               groups by `target.source.id` (`:50-58`), and grouping a MiniSearch result set by object
+               groups by `target.source.id` (`:50-58`), and grouping the results by object
                would reorder it by place instead of by match quality. Section naming follows quire,
                the one corpus system that labels a hit by narrative unit rather than by canvas
                (`content/_assets/javascript/application/index.js:108-109`). -->

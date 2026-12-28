@@ -14,6 +14,7 @@
   // note cards (forest-green active border = the "link affordance" accent, system.md §19). Presentation
   // only: the parent builds the entries (incl. the encoded `archie:` ref) and performs the insertion.
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
+  import { foldForSearch, searchFor } from "@render/core";
   import type { CmdEntry } from "./cmdk-entry.js";
 
   let {
@@ -35,10 +36,11 @@
   let active = $state(0);
   let view = $state<"search" | "browse">("search"); // Search = text list · Browse = thumbnail tiles (one picker, two views)
 
+  const texts = $derived(entries.map((e) => foldForSearch(`${e.text ?? e.label} ${e.exhibitTitle} ${e.exhibitSlug}`))); // once, and not at each key
   const filtered = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    if (q.length === 0) return entries;
-    return entries.filter((e) => `${e.label} ${e.exhibitTitle} ${e.exhibitSlug}`.toLowerCase().includes(q));
+    if (!query.trim()) return entries;
+    const search = searchFor(query);
+    return entries.filter((_, i) => search.finds(texts[i]!));
   });
 
   // Keep `active` in range as the filter narrows. (Initial focus is the modality helper's job —

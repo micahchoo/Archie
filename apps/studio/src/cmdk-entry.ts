@@ -7,6 +7,7 @@ export interface CmdEntry {
   exhibitSlug: string;
   exhibitTitle: string;
   label: string; // the note's text lead, the object label, or the exhibit title
+  text?: string; // all of the note's text, to find it by
   ref: string;   // the encoded archie: URI to insert
   thumb?: string; // optional preview image — feeds the Browse (tile) view
 }
@@ -27,8 +28,8 @@ export function buildCmdEntries(library: Library, getLog: (exhibitId: string) =>
       { ...at, id: `ex:${slug}`, kind: "exhibit" as const, label: linkLabel(title), ref: encodeLinkRef({ exhibitSlug: slug }), thumb: thumbOf(slug) },
       // Whole-Object cites (ADR-0018) — each object is a Browse tile and a Search row ("cite this folio").
       ...objects.map((o) => ({ ...at, id: `o:${slug}:${o.id}`, kind: "object" as const, label: linkLabel(o.label ?? o.id), ref: encodeLinkRef({ exhibitSlug: slug, objectId: o.id }), thumb: thumbOf(slug, o.id) })),
-      ...[...index.get(slug)!.notes.values()].map((n) => ({
-        ...at, id: `n:${slug}:${n.logicalId}`, kind: "note" as const, label: linkLabel(stripMarkdown(commentTextOf(n) ?? "")),
+      ...[...index.get(slug)!.notes.values()].map((n) => ({ n, text: stripMarkdown(commentTextOf(n) ?? "") })).map(({ n, text }) => ({
+        ...at, id: `n:${slug}:${n.logicalId}`, kind: "note" as const, label: linkLabel(text), text,
         ref: encodeLinkRef({ exhibitSlug: slug, noteLogicalId: n.logicalId }), thumb: thumbOf(slug, targetSource(n).split("/canvas/")[1] ?? ""),
       })),
     ];

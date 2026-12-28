@@ -33,5 +33,8 @@ export function sanitizeHtml(dirty: string): string {
  */
 export function renderMarkdown(md: string): string {
   if (typeof md !== "string" || md.length === 0) return "";
-  return sanitizeHtml(snarkdown(md));
+  // snarkdown makes one line break of a blank line, so two paragraphs stood as two lines. The mark (a character that
+  // no text has) says which breaks were blank lines; where a list, a heading or code took the blank line it goes.
+  const marked = md.replace(/\r\n?/g, "\n").replace(/\n[ \t]*\n\s*(?![>*+-]\s|\d+\.\s|#{1,6}\s|```|\s)/g, "\n\n\u2029");
+  return sanitizeHtml(snarkdown(marked).replace(/<br \/>\u2029/g, "<br /><br />").replaceAll("\u2029", ""));
 }

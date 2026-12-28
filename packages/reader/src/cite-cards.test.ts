@@ -16,6 +16,11 @@ describe("splitProseCites (against real renderMarkdown output)", () => {
     ]);
   });
 
+  it("leaves no empty line between a card and the text round it", () => {
+    const segs = splitProseCites(renderMarkdown(`One.\n\n[Bidar](${VB}#/bidar)\n\nTwo.\n\nThree.`), known);
+    expect(segs.map((s) => (s.kind === "html" ? s.html : s.kind))).toEqual(["One.", "cite", "Two.<br><br>Three."]);
+  });
+
   it("classifies standalone object, note, and region cites", () => {
     expect(cites(`[folio 1r](${VB}#/voynich/o/o1)`)).toEqual([{ kind: "cite", cite: { kind: "object", slug: "voynich", objectId: "o1" }, label: "folio 1r" }]);
     expect(cites(`[the cipher case](${VB}#/voynich/s/s2)`)).toEqual([{ kind: "cite", cite: { kind: "section", slug: "voynich", sectionId: "s2" }, label: "the cipher case" }]);

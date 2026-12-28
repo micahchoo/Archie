@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { drawBox } from './draw-box.js';
 import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
 import { openLocalArticle } from './local-article.js';
@@ -46,6 +46,55 @@ test('STU-ANN-002 polygon note: vertices and finish gesture', async ({ page }) =
   expect(JSON.stringify(storedTargets)).toMatch(/SvgSelector|polygon/i);
   await page.getByLabel('This item and its notes').getByRole('button', { name: 'Polygon persistence probe' }).click();
   await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue('Polygon persistence probe');
+});
+
+for (const [how, finish] of [
+  ['Enter', (page: Page) => page.keyboard.press('Enter')],
+  ['a press on the first corner', (page: Page, first: readonly [number, number]) => page.mouse.click(...first)],
+  ['a double click', (page: Page, _: readonly [number, number], last: readonly [number, number]) => page.mouse.dblclick(...last)],
+] as const) test(`an outline is finished with ${how}, and the row of tools says how`, async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'Annotation tester'));
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await expect(page.locator('.mark-tools')).toContainText('Press each corner. To finish, press the first one or Enter.');
+  const box = (await page.locator('.canvas-plate').first().boundingBox())!;
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  await page.keyboard.press('Enter').catch(() => {}); // nothing is drawn: the button lets the tool go
+  await expect(page.locator('.mark-tools')).not.toContainText('Press each corner');
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await page.mouse.click(...at(.45, .2));
+  await page.mouse.click(...at(.55, .2));
+  if (how === 'Enter') { await page.keyboard.press('Enter'); await expect(page.locator('.note-editor-region')).toHaveCount(0); } // two corners are no outline
+  if (how !== 'a double click') await page.mouse.click(...at(.55, .4));
+  if (how === 'Enter') await page.mouse.move(...at(.7, .7)); // the pointer rests anywhere
+  await finish(page, at(.45, .2), at(.55, .4));
+  await expect(page.locator('.note-editor-region')).toBeVisible();
+  await page.locator('.note-editor-region').getByRole('textbox').first().fill('Three corners');
+  await page.locator('.note-editor-region').getByRole('button', { name: 'Done' }).click();
+  await expectNoteSaved(page, 'Three corners');
+  const target = JSON.stringify((await persistedTargets(page)).map((n) => n.target));
+  expect(target.match(/points=\\*"([^"\\]*)/)?.[1]?.trim().split(/\s+/)).toHaveLength(3);
+});
+
+test('with a finger an outline is drawn from corner to corner, and the row of tools says so', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL: baseURL!, viewport: { width: 820, height: 1180 }, hasTouch: true });
+  const page = await context.newPage();
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).tap();
+  await expect(page.locator('.mark-tools')).toContainText('Drag from corner to corner. To finish, end on the first one.');
+  const box = (await page.locator('.canvas-plate').first().boundingBox())!;
+  const cdp = await context.newCDPSession(page);
+  const send = (type: string, at?: readonly [number, number]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: at ? [{ x: box.x + box.width * at[0], y: box.y + box.height * at[1] }] : [] });
+  const corners = [[.4, .3], [.6, .3], [.6, .5], [.4, .3]] as const;
+  for (let i = 1; i < corners.length; i++) {
+    const from = corners[i - 1]!, to = corners[i]!;
+    await send('touchStart', from);
+    for (let n = 1; n <= 5; n++) await send('touchMove', [from[0] + (to[0] - from[0]) * n / 5, from[1] + (to[1] - from[1]) * n / 5]);
+    await send('touchEnd');
+    await page.waitForTimeout(400); // a browser takes a touch right after a drag as part of it
+  }
+  await expect(page.locator('.note-editor-region')).toBeVisible();
+  await context.close();
 });
 
 test('STU-ANN-003/004 whole-image note: edit comment/tags and reload', async ({ page }) => {

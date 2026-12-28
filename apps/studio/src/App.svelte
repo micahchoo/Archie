@@ -1349,6 +1349,7 @@
   let pendingNotesLoadGeneration = 0;
   let placingPendingId = $state<string | null>(null);
   const drawArmed = $derived(vs.creating !== null || placingPendingId !== null); // canvas in draw mode while any gesture is live
+  let canvasWaiting = $state(false); // for the picture: nothing can be drawn on it yet
   const drawShape = $derived<DrawTool>(vs.creating ?? "rectangle"); // a placement always draws a box
   // P-2 (archie-ux Q-2): reading DISPLAY state — visible SET + active pen, never conflated.
   // ItemPanel shows the first and changes it; the second is at the tools, because it is about the next note.
@@ -2544,7 +2545,7 @@
       {#if vs.current && !isAvCurrent}
         {#if EditorParts.current}
           {@const parts = EditorParts.current}
-          <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={vs.creating} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
+          <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={vs.creating} waiting={canvasWaiting} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
             ontool={(tool) => (vs.creating = tool)} onwhole={createWholeObjectNote} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
             {#snippet history()}{@render undoControls()}{/snippet}
           </parts.MarkTools>
@@ -2593,7 +2594,7 @@
         {:else if vs.current && assets.sourceReadyFor(vs.currentSlug, vs.current)}
           {#key vs.canvasId}
             {#if CanvasLazy.current}
-              <CanvasLazy.current bind:this={canvas} source={currentSource} tileSource={currentTileSource} small={currentSmall} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator editable={canWriteNow && !!model.sel} dots={model.dotItems} bind:selected={() => vs.selected, chooseNote} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} nativeFetch={nativeFetch} />
+              <CanvasLazy.current bind:this={canvas} source={currentSource} tileSource={currentTileSource} small={currentSmall} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} onwaiting={(on) => (canvasWaiting = on)} styleOf={model.styleOfLive} locator editable={canWriteNow && !!model.sel} dots={model.dotItems} bind:selected={() => vs.selected, chooseNote} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} nativeFetch={nativeFetch} />
             {:else}
               {@render loading(CanvasLazy)}
             {/if}

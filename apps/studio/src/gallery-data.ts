@@ -7,7 +7,7 @@
 // component could render both — but Studio reads OPFS LIVE (never the baked index; unpublished edits
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
-import { foldForSearch, matchesTitle, type XyzTileSource } from "@render/core";
+import { foldForSearch, matchesTitle, searchFor, type XyzTileSource } from "@render/core";
 import type { ExhibitMeta, ObjectMeta } from "./store.js";
 
 // PERF: image titles are folded ONCE, at flatten time. matchesTitle re-folds both arguments per call —
@@ -88,7 +88,7 @@ export function coverOf(exhibit: ExhibitMeta): Cover | null {
 /** An exhibit's own words have the query: its title, its description or its details (creator, place, date…). A
  *  collection import writes where an exhibit came from into its description, so that is found here too. */
 const inOwnWords = (e: ExhibitMeta, q: string): boolean =>
-  matchesTitle(e.title, q) || matchesTitle(e.summary ?? "", q) || !!e.metadata?.some((m) => matchesTitle(m.value, q));
+  matchesTitle([e.title, e.summary ?? "", ...(e.metadata ?? []).map((m) => m.value)].join("\n"), q);
 
 /** The exhibits that a search finds, each group in the order it came in: first by their own words, then by the
  *  titles of their media. `mediaHits` has the number of those for each slug (countByExhibit). An empty or
@@ -117,16 +117,14 @@ export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string,
 }
 
 /** Filter wall tiles by object title (same primitive as the cards + the overview toolbar — ONE definition,
- *  same MATCH semantics as matchesTitle, through core's foldForSearch). PERF: folds the query ONCE here rather
- *  than per-tile (matchesTitle would re-fold both sides on every call); each tile's side of the fold is
- *  already sitting in `searchKey` from flatten time, so this is a plain substring test per tile, not a
+ *  same MATCH semantics as matchesTitle, through core's searchFor). PERF: each tile's side of the fold is
+ *  already sitting in `searchKey` from flatten time, so this is a plain substring test per typed word, not a
  *  normalize+strip+lowercase per tile. Empty / whitespace query still returns the input array unchanged
  *  (identity — no needless re-render), matching filterExhibits and the pre-PERF behavior exactly. */
 export function filterImages(images: ReadonlyArray<GalleryImage>, query: string): ReadonlyArray<GalleryImage> {
-  const trimmed = query.trim();
-  if (!trimmed) return images;
-  const q = foldForSearch(trimmed);
-  return images.filter((im) => im.searchKey.includes(q));
+  if (!query.trim()) return images;
+  const search = searchFor(query);
+  return images.filter((im) => search.finds(im.searchKey));
 }
 
 const SEARCH_DEBOUNCE_MS = 130;

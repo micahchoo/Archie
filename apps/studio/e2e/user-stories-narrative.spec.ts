@@ -193,6 +193,72 @@ test('the view of a section is set on the image, changed, and taken off with an 
   await expect(stage(page)).toContainText('Part of the image');
 });
 
+/** All that the author sees of the picture is what the section shows, so it is asked of the store. */
+const storedStart = (page: Page) => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta())
+  .exhibits.find((e: any) => e.slug === 'voynich-2').sections?.[0]?.start as string | undefined);
+
+test('the view is set by zooming and moving the picture, and the button says what will be used', async ({ page }) => {
+  await openNarrative(page, ['Opening']);
+  await expect(viewers(page)).toHaveCount(1);
+  const button = (name: string) => stage(page).getByRole('button', { name, exact: true });
+  await button('Set the view').click();
+  const use = button('Use what is on screen');
+  await expect(button('Use the whole image')).toBeVisible();
+  const media = (await stage(page).locator('.media').boundingBox())!;
+  const at = (x: number, y: number) => [media.x + media.width * x, media.y + media.height * y] as const;
+  await page.mouse.move(...at(0.5, 0.5));
+  for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(60); }
+  await expect(use).toBeVisible();
+  await page.waitForTimeout(1500); // the zoom comes to rest
+  await use.click();
+  await expect(stage(page)).toContainText('Part of the image');
+  await expect.poll(() => storedStart(page)).toMatch(/^xywh=/);
+  const zoomed = await storedStart(page);
+
+  // The same view, moved with a drag.
+  const zoom = async () => { await page.mouse.move(...at(0.5, 0.5)); for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(60); } await page.waitForTimeout(1500); };
+  await button('Set the view').click();
+  await button('Move the image').click();
+  await zoom();
+  await drawBox(page, at(0.6, 0.6), at(0.4, 0.4));
+  await expect(use).toBeVisible(); // it moved the picture, and drew no box
+  await page.waitForTimeout(1500);
+  await use.click();
+  await expect.poll(() => storedStart(page)).not.toBe(zoomed);
+
+  // A box can still be drawn, also after a zoom.
+  const moved = await storedStart(page);
+  await button('Set the view').click();
+  await zoom();
+  await drawBox(page, at(0.4, 0.4), at(0.6, 0.6));
+  await expect(button('Set the view')).toBeVisible();
+  await expect.poll(() => storedStart(page)).not.toBe(moved);
+});
+
+test('the next section can be added while the cursor is in the first text, and the text stays', async ({ page }) => {
+  await openLocalArticle(page);
+  await toNarrative(page);
+  const add = page.getByRole('button', { name: 'Add a section', exact: true });
+  await expect(add).toHaveCount(0);
+  await passageOf(page, 1).click();
+  const part = 'The harvest began on a Monday. '.repeat(60).trim();
+  await pasteInto(passageOf(page, 1), 'text/plain', part);
+  await expect(passageOf(page, 1)).toBeFocused();
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await add.click();
+  await expect(titleOf(page, 2)).toBeFocused();
+  await expect(passageOf(page, 1)).toHaveText(part);
+  await expect.poll(() => stored(page)).toEqual([part, '']);
+});
+
+test('a text from Word keeps its paragraphs, its bold and its headings', async ({ page }) => {
+  await openNarrative(page, ['One']);
+  await passageOf(page, 1).click();
+  await pasteInto(passageOf(page, 1), 'text/html', '<h2>Harvest</h2><p class=MsoNormal>The <b>horse</b> was called Captain.<o:p></o:p></p><p class=MsoNormal>He was old.</p>');
+  await titleOf(page, 1).focus();
+  await expect.poll(() => stored(page)).toEqual(['### Harvest\n\nThe **horse** was called Captain.\n\nHe was old.']);
+});
+
 test('the item of a section is changed on the image, and an area on the old one can come back', async ({ page }) => {
   await openNarrative(page, ['Opening']);
   await stage(page).getByRole('button', { name: 'Set the view' }).click();
@@ -614,6 +680,15 @@ test('at 390 px the text comes first, and the image is one touch away, with all 
   const touch = (x: number, y: number) => [{ x: media.x + media.width * x, y: media.y + media.height * y }];
   const cdp = await context.newCDPSession(page);
   await page.waitForTimeout(500); // the viewer opens
+  // Two fingers zoom, and draw nothing.
+  const two = (d: number) => [{ ...touch(0.5 - d, 0.5)[0]!, id: 0 }, { ...touch(0.5 + d, 0.5)[0]!, id: 1 }];
+  await expect(stage(page).getByRole('button', { name: 'Use the whole image' })).toBeVisible();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [two(0.1)[0]!] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(0.1) });
+  for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: two(0.1 + i * 0.035) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(stage(page).getByRole('button', { name: 'Use what is on screen' })).toBeVisible();
+  await page.waitForTimeout(500);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(0.3, 0.4) });
   for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(0.3 + i * 0.04, 0.4 + i * 0.02) });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

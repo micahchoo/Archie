@@ -30,7 +30,11 @@ test("a word finds a note on any item, one press opens it there, and Back leads 
   await keepExample(page, "notes");
   const all = await rows(page).count();
   await expect(tabs(page).getByRole("link", { name: /^Notes/ })).toHaveText(`Notes ${all}`);
-  await search(page).fill("opening leaf");
+  await search(page).fill('"leaf opening"');
+  await expect(rows(page)).toHaveCount(0);
+  await search(page).fill("leaf opening"); // the words, in any order
+  await expect(rows(page).filter({ hasText: /opening leaf/i })).toHaveCount(1);
+  await search(page).fill('"opening leaf"'); // as it stands
   await expect(rows(page)).toHaveCount(1);
   const row = rows(page).first(), text = await row.locator(".text").innerText(), item = await row.locator(".item").innerText();
   await row.click();
@@ -38,7 +42,7 @@ test("a word finds a note on any item, one press opens it there, and Back leads 
   await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue(item);
   await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue(new RegExp(text.slice(0, 16)));
   await page.goBack();
-  await expect(search(page)).toHaveValue("opening leaf");
+  await expect(search(page)).toHaveValue('"opening leaf"');
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toBeFocused();
 
