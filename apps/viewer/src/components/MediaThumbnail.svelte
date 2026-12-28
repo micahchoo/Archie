@@ -1,17 +1,17 @@
 <script lang="ts">
-  // Object thumbnail for the exhibit overview — one designed plate per IMPORTABLE media type, so an
+  // Object thumbnail for an exhibit's items and for All images — one designed plate per IMPORTABLE media type, so an
   // audio/video/map object reads as the thing it is instead of a broken image. Extends NoteMedia's
   // av-cover language (video poster + ▶, audio waveform + ♪) up to object scale and adds the one type
   // NoteMedia has no equivalent for: a MAP (geo object, an `xyz` AObject.tileSource). Image is the real
   // picture; the others are intentional motifs on warm paper, distinct from the HONEST "couldn't load"
-  // error fallback an actual broken file gets. Type is read off the object in lib/media-thumb.ts:
+  // error fallback an actual broken image gets. Type is read off the object in lib/media-thumb.ts:
   // xyz tileSource ⇒ map, else mediaType — a `dzi` tileSource is a baked pyramid of an ordinary IMAGE
   // (publish-time tiling stamps it on photos), so it stays on the image path and shows its raster.
-  import { thumbnailCandidates, type AObject } from "@render/core";
-  import { thumbKind, videoPosterSrc } from "../lib/media-thumb.js";
+  import { thumbnailCandidates, type MediaType, type ThumbnailSource } from "@render/core";
+  import { thumbKind } from "../lib/media-thumb.js";
 
   let { object, width = 480 }: {
-    object: AObject;
+    object: ThumbnailSource & { mediaType?: MediaType };
     /** Width to ask an image service for. A baked thumbnail has one size and ignores it. */
     width?: number;
   } = $props();
@@ -22,15 +22,14 @@
   // the end does the plate show the honest "couldn't load" card. Zero extra requests when the first
   // candidate renders.
   const candidates = $derived(thumbnailCandidates(object, width));
-  // A baked poster if the object has one; otherwise nothing is fetched for this card (see below).
-  const poster = $derived(videoPosterSrc(object));
 
   // Deterministic waveform bar heights (NoteMedia's av-cover motif, widened for the bigger plate) — a
   // drawn sound signature, not a real decode.
   const bars = Array.from({ length: 17 }, (_, b) => 22 + ((b * 53) % 72));
 
-  let attempt = $state(0); // image: index into the candidate chain; past the end ⇒ the honest fallback
-  let failed = $state(false); // an actual video file failed to load — show the honest fallback
+  // Both start again when the object changes: a library that is read again gives each picture a new address.
+  let attempt = $derived.by(() => (void candidates, 0)); // image: index into the candidate chain; past the end ⇒ the honest fallback
+  let posterFailed = $derived.by(() => (void candidates, false));
 </script>
 
 <div class="thumb {kind}">
@@ -41,16 +40,14 @@
       <img class="picture" src={candidates[attempt]} alt="" loading="lazy" decoding="async" onerror={() => (attempt += 1)} />
     {/if}
   {:else if kind === "video"}
-    {#if failed}
-      <span class="broken">Couldn’t load this recording</span>
-    {:else if poster}
-      <!-- A baked poster: the first-frame look at ~5 KB instead of fetching the recording. -->
-      <img class="picture" src={poster} alt="" loading="lazy" decoding="async" onerror={() => (failed = true)} />
+    <!-- The baked poster, or a drawn frame of film. Never the recording: `preload="metadata"` was measured
+         pulling 1648 KB of a 1 MB file for each card, and without a preload a <video> is an empty box. -->
+    {#if object.thumbnail && !posterFailed}
+      <img class="picture" src={object.thumbnail} alt="" loading="lazy" decoding="async" onerror={() => (posterFailed = true)} />
     {:else}
-      <!-- NO poster ⇒ preload="none". `preload="metadata"` was measured pulling 1648 KB for a 1 MB
-           file — 82% of this page's arrival bytes, per card. The element stays so the plate keeps its
-           shape and an unplayable file still trips onerror; it just fetches nothing until opened. -->
-      <video class="picture" src={object.source} muted preload="none" tabindex="-1" onerror={() => (failed = true)}></video>
+      <svg class="film" viewBox="0 0 48 36" aria-hidden="true">
+        <path fill-rule="evenodd" d="M3 0h42a3 3 0 0 1 3 3v30a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3zM4 4v4h4V4zm0 8v4h4v-4zm0 8v4h4v-4zm0 8v4h4v-4zM40 4v4h4V4zm0 8v4h4v-4zm0 8v4h4v-4zm0 8v4h4v-4zM19 10v16l13-8z" />
+      </svg>
     {/if}
     <span class="badge"><span class="glyph" aria-hidden="true">▶</span>Video</span>
   {:else if kind === "sound"}
@@ -76,13 +73,15 @@
   }
   /* The work rests WHOLE (contain) — don't crop a portrait or a wide landscape (matches the prior grid). */
   .picture { width: 100%; height: 100%; object-fit: contain; display: block; }
-  video.picture { object-fit: cover; background: var(--surface-canvas-overlay); }
   /* Honest error (a real file failed) — quiet, distinct from the intentional type motifs below. */
   .broken { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-style: italic; color: var(--ink-canvas-muted); padding: var(--space-4); text-align: center; }
 
   /* Audio — a soft warm-line waveform (the av-cover motif), centred on the cream. */
   .wave { display: flex; align-items: center; gap: 4px; height: 56%; }
   .wave span { width: 4px; border-radius: var(--radius-sm); background: var(--accent-3); display: block; }
+
+  /* Film — one frame of it, for a recording without a poster. */
+  .film { width: 34%; max-width: 88px; height: auto; fill: var(--accent-3); }
 
   /* Map — a faint coordinate graticule + a single located pin. The grid reads "a place with coordinates",
      the pin reads "here"; both quiet, the curator's-study map drawer, not a loud icon. */

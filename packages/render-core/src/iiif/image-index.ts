@@ -4,16 +4,15 @@
 //
 // Built by reading each exhibit's PUBLISHED `manifest.json` AFTER the write loop, so it is uniform for
 // freshly-written AND incrementally-skipped exhibits (a skipped exhibit's manifest is the untouched prior
-// one — still correct). The thumbnail ref it copies is `canvas.thumbnail` — a baked `{slug}/assets-thumb/…`
-// path OR a derived IIIF thumbnail URL — read DIRECTLY off the canvas (unlike `objectsFromManifest`, which
-// recovers only baked thumbs), so remote-source Objects get a wall thumbnail too, and the ref provably
-// survives a byte-pass-skipped incremental publish (the recover path re-emits `canvas.thumbnail` verbatim).
+// one — still correct).
 
 import type { Filesystem } from "../fs/seam.js";
-import type { Library } from "../model/model.js";
+import type { Library, MediaType } from "../model/model.js";
 import { fsJsonSource } from "../publish/read.js";
-import { objIdFromCanvasId } from "./manifest.js";
+import { objectsFromManifest } from "./manifest.js";
 import type { IIIFManifest } from "./presentation.js";
+import type { XyzTileSource } from "./resolve.js";
+import { thumbnailCandidates } from "./thumb-fallback.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 
 /** One Object in the library-level image index (ADR-0023 pinned format). */
@@ -21,9 +20,15 @@ export interface ImageIndexEntry {
   objectId: string;
   exhibitSlug: string;
   title: string;
-  /** Published thumbnail ref (baked `{slug}/assets-thumb/…` OR derived IIIF URL). Omitted for a
-   *  thumbnail-less Object — e.g. an AV object with no baked derivative (spike-0004 deviation note). */
+  /** The picture to show. A file of this tree is named from the tree's root (`{slug}/assets-thumb/…`), as a
+   *  cover in `exhibits.json` is, so it is found wherever the tree is: on a server, in a zip or in a browser's
+   *  storage. A small image has no baked thumbnail and is its own picture. Omitted for a recording without a
+   *  poster and for a map: they show the sign of their type. */
   thumbnail?: string;
+  /** Omitted for an image. */
+  mediaType?: MediaType;
+  /** Present for a map only. */
+  tileSource?: XyzTileSource;
   /** Canvas dimensions when known — lets the wall lay out a justified grid without measuring each thumb. */
   width?: number;
   height?: number;
@@ -54,15 +59,23 @@ export async function buildImageIndex(fs: Filesystem, library: Library): Promise
   const perExhibit = await mapLimit(library.exhibits, PUBLISH_CONCURRENCY, async (exhibit) => {
     const manifest = await src.getOptional<IIIFManifest>(`${exhibit.slug}/manifest.json`); // torn → throws (loud); absent → null (omit)
     if (!manifest) return [];
-    return manifest.items.map((canvas): ImageIndexEntry => {
-      const thumbnail = canvas.thumbnail?.[0]?.id;
+    return objectsFromManifest(manifest).map((object, i): ImageIndexEntry => {
+      const canvas = manifest.items[i]!;
+      const map = object.tileSource?.kind === "xyz" ? object.tileSource : undefined;
+      const isImage = !map && object.mediaType === undefined;
+      const picture = canvas.thumbnail?.[0]?.id ?? (isImage ? thumbnailCandidates(object, 240)[0] : undefined);
+      // `{baseUrl}{slug}/`: the address the exhibit was published for, which need not be where it is read.
+      const published = canvas.id.slice(0, canvas.id.lastIndexOf("/canvas/") + 1);
+      const thumbnail = picture?.startsWith(published) ? `${exhibit.slug}/${picture.slice(published.length)}` : picture;
       return {
-        objectId: objIdFromCanvasId(canvas.id),
+        objectId: object.id,
         exhibitSlug: exhibit.slug,
-        title: canvas.label?.none?.[0] ?? "",
+        title: object.label,
         ...(thumbnail !== undefined ? { thumbnail } : {}),
-        ...(canvas.width !== undefined ? { width: canvas.width } : {}),
-        ...(canvas.height !== undefined ? { height: canvas.height } : {}),
+        ...(object.mediaType !== undefined ? { mediaType: object.mediaType } : {}),
+        ...(map ? { tileSource: map } : {}),
+        ...(object.width !== undefined ? { width: object.width } : {}),
+        ...(object.height !== undefined ? { height: object.height } : {}),
       };
     });
   });

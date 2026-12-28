@@ -34,6 +34,33 @@ describe("a picture that does not load", () => {
     failToLoad("img.picture");
     expect(one(".thumb .broken").textContent).toBe("Couldn’t load this image");
   });
+
+  it("leaves the sign for film on a video's plate, and never asks for the recording", () => {
+    show(MediaThumbnail, { object: { mediaType: "video", source: "https://example.org/clip.mp4", thumbnail: "https://example.org/clip.jpg" } });
+    expect(document.querySelector(".film")).toBeNull();
+    failToLoad("img.picture");
+    expect(one(".thumb").querySelector(".film")).not.toBeNull();
+    expect(document.querySelector("img, video")).toBeNull();
+  });
+});
+
+describe("All images", () => {
+  it("shows a picture, or the sign of its type, for every item", () => {
+    const item = (objectId: string, more: object) => ({ objectId, exhibitSlug: "alpha", title: objectId, ...more });
+    show(Gallery, {
+      gallery: { library: { id: "L", title: "A library" }, exhibits: [{ id: "e1", slug: "alpha", title: "Alpha Exhibit", order: 0 }] } as unknown as ExhibitsJson,
+      imageIndex: { images: [
+        item("Photo", { thumbnail: "https://example.org/photo.jpg" }),
+        item("Talk", { mediaType: "sound" }),
+        item("Clip", { mediaType: "video" }),
+        item("Place", { tileSource: { kind: "xyz", template: "https://tile.example/{z}/{x}/{y}.png", maxZoom: 6 } }),
+      ] },
+    });
+    click(all(".views button")[1]!);
+    expect(all("a.tile").map((t) => [t.querySelector("img")?.getAttribute("src") ?? t.querySelector(".badge")?.textContent?.slice(1), t.querySelector(".name")?.textContent])).toEqual([
+      ["https://example.org/photo.jpg", "Photo"], ["Audio", "Talk"], ["Video", "Clip"], ["Map", "Place"],
+    ]);
+  });
 });
 
 describe("exhibits that are saved only in this browser", () => {

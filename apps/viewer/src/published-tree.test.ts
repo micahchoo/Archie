@@ -141,7 +141,7 @@ describe("the committed published tree is not stale", () => {
       const metadata = await sharp(thumbnailPath).metadata();
       expect(Math.max(metadata.width ?? 0, metadata.height ?? 0)).toBeLessThanOrEqual(640);
       const objectId = canvas.id.split("/").pop()!;
-      expect(indexed.get(objectId)).toBe(thumbnailUrl);
+      expect(indexed.get(objectId)).toBe(`screenshots/assets-thumb/${thumbnailName}`);
     }
   });
 });

@@ -57,6 +57,16 @@ before first ship):
   and the thumbnail ref provably survives byte-pass-skipped publishes (the recover path re-emits
   `canvas.thumbnail` verbatim).
 
+**Amended 2026-12-27.** The Viewer's wall had no picture for an author's own photographs, for two reasons.
+A `thumbnail` was an absolute address at the publish base. For a library in the browser's storage or in an opened
+zip, no server answers there. And a photograph too small to need a baked thumbnail had no entry at all. So:
+
+- A `thumbnail` in this tree is written from the tree's root (`{slug}/assets-thumb/{name}`), as an `exhibits.json`
+  cover is. Each reader resolves it where the tree is.
+- Every image has a `thumbnail`. One without a baked or derived thumbnail names its own source.
+- An entry has `mediaType?` (`sound` or `video`) and `tileSource?` (a map), so that an item without a picture
+  shows the sign of its type. `MediaThumbnail.svelte` draws it, as in an exhibit's grid.
+
 ## Consequences
 
 - The Viewer wall costs one index fetch + lazily-loaded thumbnails regardless of Library size;
