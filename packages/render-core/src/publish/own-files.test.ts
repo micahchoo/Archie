@@ -1,5 +1,6 @@
 // Archie deletes or replaces only a file that it can prove it made (ADR-0029). Each test puts a person's files into a
 // tree that Archie wrote, writes again, and looks if each of them is there with its own bytes.
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,13 +16,19 @@ import type { Filesystem, FsDirectory } from "../fs/seam.js";
 import { appendDelete, appendNew } from "../spine/log.js";
 import type { AnnotationLog } from "../wadm/types.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
+import { dziPyramid, dziTileSource, tilePath } from "../geometry/dzi.js";
 import type { AObject, Exhibit, Library } from "../model/model.js";
 
 const BASE = "https://u.gh.io/lib/", ONE = "01KX0000000000000000000001", TWO = "01KX0000000000000000000002";
 const item = (id: string, name = `${id}-photo.jpg`): AObject => ({ id: asObjectId(id), source: `/assets/${name}`, thumbnail: `/assets-thumb/${name}`, originalName: "photo.tif", label: id, width: 6000, height: 4000 });
 const exhibit = (slug: string, objects: AObject[], extra: Partial<Exhibit> = {}): Exhibit => ({ id: asExhibitId(`ex-${slug}`), slug, title: slug.toUpperCase(), objects, ...extra });
 const lib = (...exhibits: Exhibit[]): Library => ({ id: asLibraryId("lib"), title: "Lib", exhibits });
-const pyramid = (ext = "jpeg") => ({ tiles: new Map([`0/0_0.${ext}`, `1/0_0.${ext}`, `1/1_0.${ext}`].map((p) => [p, new Blob([p])] as const)), descriptor: { kind: "dzi" as const, width: 2, height: 1, tileSize: 1, overlap: 0, format: ext } });
+/** The tiles of a small picture, with the names and the descriptor that Studio's slicer gives. */
+const pyramid = (shape = dziPyramid(2, 1, 1, 0), format = "image/jpeg") => {
+  const tiles = new Map<string, Blob>();
+  for (const { level, cols, rows } of shape.levels) for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) tiles.set(tilePath(level, c, r, format), new Blob([`${level}/${c}_${r}`]));
+  return { tiles, descriptor: dziTileSource(shape, format, "x_files") };
+};
 const media: PublishOptions = { baseUrl: BASE, getThumbnail: async () => new Blob(["t"]), getAsset: async (_, name) => new Blob([`full ${name}`]), getOriginal: async () => new Blob(["tif"]), tileObject: (async () => pyramid()) as never };
 const site: PublishOptions = { ...media, presentOnly: true };
 let log: AnnotationLog = appendNew([], { target: `${BASE}a/canvas/${ONE}`, body: { type: "TextualBody", value: "One", format: "text/plain" }, lastEditor: asClientId("me") }).log;
@@ -53,7 +60,7 @@ const list = async (fs: Filesystem) => JSON.parse(await readText(fs, ["archie-fi
 const mine = Object.fromEntries([
   "a/assets/my-own.pdf", "a/assets-thumb/me.png", "a/assets-original/scan.tif", "a/canvas/plan.txt", `a/canvas/${ONE}/my.json`, "a/canvas/other/x.json",
   "a/annotations/notes.txt", "a/annotations/history/old.json", "a/annotations/readings/mine.json", "a/structure/plan.json", "a/structure/history/x.json",
-  "a/page_files/a.jpg", "a/page_files/style.css", "a/scan_files/0/1_2.jpg", `a/${ONE}-photo.jpg_files/0/7_7.jpeg`, `a/${ONE}-photo.jpg_files/notes.txt`, "a/letter.txt", "a/readings.json", "_viewer/my.js", "CNAME",
+  "a/page_files/a.jpg", "a/page_files/style.css", "a/scan_files/0/1_2.jpg", `a/${ONE}-photo.jpg_files/0/7_7.jpg`, `a/${ONE}-photo.jpg_files/notes.txt`, "a/letter.txt", "a/readings.json", "_viewer/my.js", "CNAME",
 ].map((path) => [path, `MINE ${path}`]));
 const expectMine = async (fs: Filesystem, own: Record<string, string> = mine) => { for (const [path, text] of Object.entries(own)) expect(await readText(fs, path.split("/")).catch(() => "GONE"), path).toBe(text); };
 
@@ -151,7 +158,7 @@ describe("the list of Archie's own files", () => {
     // Those that come after it say themselves whose they are.
     expect(Object.keys(listed)).toEqual((await paths(fs)).filter((path) => !/_files\/|^archie(-files)?\.json$|^manifest-sha256/.test(path)));
     expect(listed["exhibits.json"]).toBe(new TextEncoder().encode((all["exhibits.json"] as { text: string }).text).length);
-    expect(tiles).toEqual({ [`a/${ONE}-photo.jpg_files/*.jpeg`]: { 0: [0, 0], 1: [1, 0] } });
+    expect(tiles).toEqual({ [`a/${ONE}-photo.jpg_files/*.jpg`]: { 0: [0, 0], 1: [1, 0] } });
     expect(exhibits).toEqual(["a"]);
     const sums = await readText(fs, ["manifest-sha256.txt"]);
     expect(sums.match(/archie-files\.json/g)).toHaveLength(1);
@@ -227,6 +234,47 @@ describe("a write that stops at any file", () => {
   });
 });
 
+// The trees that the tests above write are of this Archie. These are as an older one really left them, with each kind of item.
+describe("a tree that an older Archie wrote", () => {
+  const old = JSON.parse(readFileSync(new URL("../../test/fixtures/own-files/trees-without-a-list.json", import.meta.url), "utf8")) as { library: Library; log: AnnotationLog; save: Record<string, string>; site: Record<string, string | null> };
+  const siteTree = Object.fromEntries(Object.entries({ ...old.save, ...old.site }).filter((e): e is [string, string] => e[1] !== null));
+  const bundle = async () => new Map([["archie-viewer.js", '/*! Archie reader */import("./part-2.js")'], ["part-2.js", "/*! Archie reader */"]]);
+  const without = (keep: (id: string) => boolean): Library => ({ ...old.library, exhibits: old.library.exhibits.map((e) => ({ ...e, sections: [], objects: e.objects.filter((o) => keep(o.id)) })) });
+  describe.each([["a save", old.save, media], ["a site", siteTree, { ...site, notFoundPage: true }]] as const)("%s", (_, tree, base) => {
+    const copies = Object.fromEntries(Object.keys(tree).filter((path) => /\/.*\.(?:jpg|mp4|mp3|tif|json)$/.test(path)).map((path) => [path.replace(/(\.\w+)$/, " copy$1"), "MINE"]));
+    const start = async () => { const fs = new MemoryFilesystem(); await seedWritableFs(fs, { ...tree, ...copies }); return fs; };
+    const write = (fs: Filesystem, library: Library, more: PublishOptions = {}) => publishLibrary(fs, structuredClone(library), (id) => (id === "ex-harbour" ? old.log : []), {
+      ...base, getViewerBundle: bundle, ...more, tileObject: (async (_: string, name: string) => (name.endsWith(".jpg") ? pyramid(dziPyramid(900, 600, 512, 1)) : null)) as never });
+
+    it("is written again, and each file in it is known", async () => {
+      const fs = await start(), result = await write(fs, old.library);
+      expect([result.inTheWay, result.taken, result.changed, result.leftExhibits]).toEqual([[], [], [], []]);
+      expect(result.unproven.filter((path) => !(path in copies))).toEqual([]);
+      await expectMine(fs, copies);
+      expect((await paths(fs)).filter((path) => path.includes("part-1"))).toEqual([]); // the reader has another part now
+      const { files: listed, tiles } = await list(fs), pictures = Object.keys(tiles).map((of) => of.slice(0, of.indexOf("*")));
+      expect(Object.keys(tree).filter((path) => !/part-1|^archie\.json$/.test(path) && !(path in listed) && !pictures.some((of) => path.startsWith(of)))).toEqual([]);
+    });
+    it("loses each item that is gone, with all its files", async () => {
+      const objects = old.library.exhibits.flatMap((e) => e.objects.map((o) => ({ slug: e.slug, objId: o.id, assetName: o.source.replace("/assets/", ""), ...(o.originalName ? { originalName: o.originalName } : {}) })));
+      for (const { objId } of objects) {
+        const fs = await start(), result = await write(fs, without((id) => id !== objId), { removedObjects: objects.filter((o) => o.objId === objId) });
+        expect(result.inTheWay).toEqual([]);
+        expect((await paths(fs)).filter((path) => path.includes(objId) && !(path in copies))).toEqual([]);
+        await expectMine(fs, copies);
+      }
+    });
+    it("loses or names each exhibit that is gone", async () => {
+      for (const { slug } of old.library.exhibits) {
+        const fs = await start(), result = await write(fs, { ...old.library, exhibits: old.library.exhibits.filter((e) => e.slug !== slug) }, base === media ? { removedExhibits: [slug] } : {});
+        const left = (await paths(fs)).filter((path) => path.startsWith(`${slug}/`) && !(path in copies));
+        if (base === media) expect(left).toEqual([]); else expect(result.leftExhibits.map((e) => e.slug)).toEqual([slug]);
+        await expectMine(fs, copies);
+      }
+    });
+  });
+});
+
 describe("a tree without a good list", () => {
   const copies = { [`a/assets/${ONE}-photo copy.jpg`]: "MINE", [`a/assets/${ONE}-photo-retouched.jpg`]: "MINE", [`a/annotations/history/${ONE}.json`]: "MINE", [`a/canvas/${ONE}/${ONE}.json`]: "MINE" };
   const spoil: [string, (fs: Filesystem) => Promise<unknown>][] = [
@@ -260,8 +308,22 @@ describe("a tree without a good list", () => {
     expect((await paths(fs)).filter((path) => path.includes(ONE))).toEqual([]);
   });
 
+  it("a text exhibit of an older Archie, with a reading, is written again, and is named when it is gone", async () => {
+    for (const opts of [media, site]) {
+      const fs = new MemoryFilesystem(), words = exhibit("words", [], { readings: [{ id: "r1", name: "R" }] });
+      await publish(fs, lib(exhibit("a", [item(ONE)]), words), opts);
+      await noList(fs);
+      expect((await publish(fs, lib(exhibit("a", [item(ONE)]), words), opts)).inTheWay).toEqual([]);
+      if (opts === media) continue;
+      await noList(fs);
+      const cards = JSON.parse(await readText(fs, ["exhibits.json"])) as { exhibits: { slug: string }[] };
+      await seedWritableFs(fs, { "exhibits.json": JSON.stringify({ ...cards, exhibits: cards.exhibits.filter((c) => c.slug === "a") }) }); // that Archie updated the site after the deletion
+      expect((await publish(fs, lib(exhibit("a", [item(ONE)])), opts)).leftExhibits).toEqual([{ slug: "words", title: "WORDS" }]);
+    }
+  });
+
   it("a list with nonsense in it stops no write", async () => {
-    for (const nonsense of [{ tiles: { [`a/${ONE}-photo.jpg_files`]: { ext: "jpeg" }, [`a/${ONE}-photo.jpg_files/*.jpeg`]: { 0: 7 } } }, { files: { "../x": 1, "a/index.html": "big", "a/b.txt": null } }, { files: null, tiles: 3, exhibits: [4, "..", null] }]) {
+    for (const nonsense of [{ tiles: { [`a/${ONE}-photo.jpg_files`]: { ext: "jpeg" }, [`a/${ONE}-photo.jpg_files/*.jpg`]: { 0: 7 } } }, { files: { "../x": 1, "a/index.html": "big", "a/b.txt": null } }, { files: null, tiles: 3, exhibits: [4, "..", null] }]) {
       const fs = new MemoryFilesystem();
       await publish(fs, lib(exhibit("a", [item(ONE)])), site);
       await seedWritableFs(fs, { "archie-files.json": JSON.stringify({ ...await list(fs), ...nonsense }) });
@@ -282,6 +344,20 @@ describe("a site that is written again", () => {
     const fs = new MemoryFilesystem();
     await publish(fs, lib(exhibit("a", [item(ONE)]), exhibit("words", [])), site);
     expect((await publish(fs, lib(exhibit("a", [item(ONE)])), site)).leftExhibits).toEqual([{ slug: "words", title: "WORDS" }]);
+  });
+
+  it.each([["with a page", { "b/index.html": "MINE", "b/p.txt": "MINE" }], ["with a manifest", { "b/index.html": "MINE", "b/manifest.json": '{"mine":1}' }]])("does not call a folder Archie's that the person made after they deleted the old one: %s", async (_, own) => {
+    for (const older of [false, true]) {
+      const fs = new MemoryFilesystem(), both = lib(exhibit("a", [item(ONE)]), exhibit("b", [item(TWO)])), one = lib(exhibit("a", [item(ONE)]));
+      await publish(fs, both, site);
+      await publish(fs, one, site);
+      await (await fs.root()).remove("b");
+      await seedWritableFs(fs, own);
+      if (older) await seedWritableFs(fs, { "archie.json": JSON.stringify({ ...JSON.parse(await readText(fs, ["archie.json"])), files: undefined }) });
+      expect((await publish(fs, one, site)).leftExhibits).toEqual([]);
+      expect((await publish(fs, both, site)).taken).toEqual([{ slug: "b", title: "B" }]);
+      await expectMine(fs, own);
+    }
   });
 
   it("says which files the person had changed, also after a write that stopped, and only once", async () => {
