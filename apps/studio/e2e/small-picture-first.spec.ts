@@ -85,6 +85,8 @@ async function importPictures(page: Page): Promise<void> {
   await expect(page.getByText("Pictures", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create exhibit", exact: true }).click();
   await expect(plates(page)).toContainText("odd", { timeout: 20_000 });
+  // The titles come before the pictures. A test that counts requests must not count the grid's own.
+  await expect.poll(() => plates(page).locator("img").evaluateAll((all) => all.length > 0 && all.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
 }
 const openItem = (page: Page, name: string) => plates(page).getByRole("button", { name: new RegExp(`^\\d+ ${name}\\b`) }).click();
 const toItem = (page: Page, name: string) => page.getByRole("navigation", { name: "All items" }).getByRole("button", { name: new RegExp(`^${name} `) }).click();
