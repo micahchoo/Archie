@@ -812,16 +812,16 @@ function recommend(
       why = `Your library fits at full quality, ${cost > 0 ? `for about $${cost.toFixed(2)} a month` : "for free"}.`;
     } else if (fileBlowup && archival?.fits) {
       why =
-        `Full fidelity would fit here, but it slices every image into deep-zoom tiles — ` +
+        `Full quality would fit here, but it slices every image into deep-zoom tiles — ` +
         `${plural(tiers.archival.publishedFiles, "file")} against ${plural(tiers.web.publishedFiles, "file")} at web quality. ` +
         `Your originals stay on your disk either way.`;
     } else if (costsMoney && archival?.fits) {
       why =
-        `Full fidelity would fit here, but ${humanBytes(tiers.archival.publishedBytes)} costs about ` +
+        `Full quality would fit here, but ${humanBytes(tiers.archival.publishedBytes)} costs about ` +
         `$${monthlyCost(tiers.archival.publishedBytes, pricing).toFixed(2)}/month to host, where ${humanBytes(tiers.web.publishedBytes)} at web quality is free. ` +
         `Your originals stay on your disk either way.`;
     } else {
-      why = `At full fidelity this is ${humanBytes(tiers.archival.publishedBytes)}, which does not fit; at web quality it is ${humanBytes(chosen.estimatedBytes)}, which does. Your originals stay on your disk either way.`;
+      why = `At full quality this is ${humanBytes(tiers.archival.publishedBytes)}, which does not fit; at web quality it is ${humanBytes(chosen.estimatedBytes)}, which does. Your originals stay on your disk either way.`;
     }
     if (tiers.web.driver === "video" && folder.video > 0 && tiers.web.bytesByMedia.video === tiers.archival.bytesByMedia.video) {
       why += ` Your ${plural(folder.video, "video file")} publish unchanged at both qualities — that is what sets the size here.`;

@@ -1,5 +1,6 @@
 // A dialog taller than the window scrolls between its title and its action row: both stay in view, so the
 // form never looks finished without a button. The window here is low, so each of these dialogs must scroll.
+import { openPlaces, toCopies } from "./exhibit-pages.js";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { forkExample } from "./fork-example.js";
 
@@ -46,12 +47,14 @@ test("the map and the spreadsheet import keep their title and buttons in view", 
 test("each step of Publish and Export keeps its title and buttons in view", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "E2E Tester"));
   await forkExample(page);
-  await page.locator(".publish-signal").click();
-  const dialog = page.getByRole("dialog", { name: "Publish" });
-  await expect(dialog.locator("[data-destination]")).toHaveCount(3);
-  await expectHeld(dialog, "Where should this library live?", "Publish");
-  await dialog.locator('[data-action="open-export-menu"]').click();
-  await expectHeld(dialog, "Export a copy", "← Back");
+  const dialog = await openPlaces(page);
+  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(1);
+  await expectHeld(dialog, "Where should your website be?", "Next");
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await expectHeld(dialog, "Put your site on GitHub", "Publish");
+  await dialog.getByRole("button", { name: "← Back" }).click();
+  await toCopies(dialog);
+  await expectHeld(dialog, "Give it to somebody", "← Back");
 });
 
 test("Add a field starts with the common fields, and finds one by its everyday name", async ({ page }) => {

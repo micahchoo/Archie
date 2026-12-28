@@ -6,6 +6,7 @@
 
 import { planPush, localBlobShas, EMPTY_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
 import type { FileContent } from "./snapshot.js";
+import { SITE_ENTRIES } from "./site.js";
 import { mapLimit } from "../concurrency.js";
 
 /** A git-trees entry: inline `content` for text, or `base64` for binary (uploaded as a blob first). */
@@ -192,6 +193,29 @@ async function readRemoteTree(api: string, headers: Record<string, string>, comm
       err instanceof GitHubPublishError ? err.status : undefined,
     );
   }
+}
+
+/** Something at the top of the published branch that the next publish takes away. */
+export interface RemovedEntry { name: string; folder: boolean }
+
+/**
+ * What a publish of these exhibits takes away from the top of the branch: all that is there now, but for the names
+ * that the new site also has and {@link DOMAIN_FILE}. An exhibit that was deleted is in the list, because its
+ * folder goes too, and one listing cannot tell who made a folder.
+ *
+ * One request: GitHub takes a branch name where it asks for a tree. A branch or a repository that it does not find
+ * (404), or a repository with nothing in it (409), has nothing to take away. Any other failure throws, so that the
+ * caller does not say "nothing goes" when nobody looked.
+ */
+export async function whatPublishRemoves(target: GitHubTarget, exhibitSlugs: readonly string[]): Promise<RemovedEntry[]> {
+  const branch = encodeURIComponent(target.branch ?? "gh-pages");
+  const res = await fetch(`https://api.github.com/repos/${target.owner}/${target.repo}/git/trees/${branch}`, { headers: ghHeaders(target.token), cache: "no-store" });
+  if (res.status === 404 || res.status === 409) return [];
+  if (!res.ok) throw await ghError(res, "remote tree");
+  const { tree, truncated } = await res.json() as { tree?: { path?: string; type?: string }[]; truncated?: boolean };
+  if (!Array.isArray(tree) || truncated) throw new GitHubPublishError("GitHub did not list the top folder of the branch");
+  const stays = new Set([...SITE_ENTRIES, ...exhibitSlugs, DOMAIN_FILE]);
+  return tree.flatMap(({ path, type }) => (path && !stays.has(path) ? [{ name: path, folder: type === "tree" }] : []));
 }
 
 /** Read the branch's current commit. GitHub lets a browser reuse this answer for a minute, and a stale

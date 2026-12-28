@@ -15,10 +15,11 @@
 // preview, or persisted target.
 
 import { formatClock, pagesUrlFor } from "@render/core";
-import type { GitHubTarget, GitHubPublishResult, PublishProgress } from "@render/core";
+import type { GitHubTarget, GitHubPublishResult, PublishProgress, RemovedEntry } from "@render/core";
 import type { DeploySession, DeployTarget, DeployProgress, DeployError } from "./deploy/types.js";
 import type { DeployResult } from "./deploy/deploy-flows.svelte.js";
 import { slugify } from "./slug.js";
+import { parseRepoAddress } from "./github-links.js";
 
 /** Every screen the dialog can show. `name-taken` / `repo-picker` are the existing-repo paths (Task 11);
  *  `update-confirm` is the return-visit one-click re-publish and `manual-pages` the org-policy fallback
@@ -102,6 +103,8 @@ export interface PublishMachineDeps {
   onpublish?: ((target: GitHubTarget, opts: { includeOriginals: boolean }, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>) | undefined;
   /** The repository and branch that this library was last published to with a token, to fill the token form. */
   tokenRepo?: { owner: string; repo: string; branch?: string } | null;
+  /** What a publish to this place takes away from it (render-core's `whatPublishRemoves`). It only reads. */
+  whatGoes?: ((target: GitHubTarget) => Promise<RemovedEntry[]>) | undefined;
   /** Live gate wired by the view: true when a `block` preflight finding refuses the publish (render-core's
    *  blocksPublish is the single definition — this is its wiring, not a second predicate written here).
    *  Optional: unwired, no preflight gate. `| undefined` explicit for the same live-getter reason. */
@@ -174,7 +177,7 @@ export function errorCopyFor(err: DeployError): { message: string; offerSignInAg
     case "push":
       return { message: err.message || "Something went wrong while uploading your library. Try publishing again.", offerSignInAgain: false };
     case "device-flow-disabled":
-      return { message: "This build isn't set up for GitHub sign-in. Open “I already use GitHub” to publish with a token instead.", offerSignInAgain: false };
+      return { message: "This build isn't set up for GitHub sign-in. Select “Use an access token instead” to publish.", offerSignInAgain: false };
     default:
       return { message: err.message || "Something went wrong. Try again.", offerSignInAgain: false };
   }
@@ -234,6 +237,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     persistFailed: boolean; // "couldn't stay signed in" — surfaced on success, non-fatal
     recheckPending: boolean; // manual-pages: a [recheck] round-trip is in flight
     recheckSaysOff: boolean; // manual-pages: the last recheck came back "still not on" (honest, non-fatal)
+    going: RemovedEntry[] | null; // what the next publish takes away; null = not looked at, or could not
     openUrlFailed: boolean; // the last "open in browser" was rejected (Archie-2139) — honest, non-fatal
     // --- advanced (token) form state (the pre-Task-10 flow, folded into the machine) ---
     // `token` here is THE SECRET: held only for the duration of ONE publish and dropped on success,
@@ -241,8 +245,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     // above and never read into any copy, preview, or persisted target (Q-12).
     advanced: {
       library: string | null; // the library that the names are for; null = the form was never filled
-      owner: string; // the author's GitHub login (bare name)
-      repo: string; // the repository name (bare name)
+      address: string; // the repository, as the person typed or pasted it
       branch: string; // which branch to publish onto ("gh-pages" default)
       token: string; // the paste-in PAT
       includeOriginals: boolean; // opt-in: ship preserved source originals for citation
@@ -273,11 +276,11 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     persistFailed: false,
     recheckPending: false,
     recheckSaysOff: false,
+    going: null,
     openUrlFailed: false,
     advanced: {
       library: null,
-      owner: "",
-      repo: "",
+      address: "",
       branch: "gh-pages",
       token: "",
       includeOriginals: false,
@@ -352,8 +355,8 @@ export function createPublishMachine(deps: PublishMachineDeps) {
   /** The names that a person typed stay between visits, but only for the library that they typed them for. */
   function fillTokenForm(): void {
     if (s.advanced.library === deps.library.id) return;
-    const { owner = "", repo = "", branch = "gh-pages" } = deps.tokenRepo ?? {};
-    Object.assign(s.advanced, { library: deps.library.id, owner, repo, branch, includeOriginals: false });
+    const { owner, repo, branch = "gh-pages" } = deps.tokenRepo ?? deps.remembered?.target ?? {};
+    Object.assign(s.advanced, { library: deps.library.id, address: owner && repo ? `https://github.com/${owner}/${repo}` : "", branch, includeOriginals: false });
   }
   function startAgain(): void {
     s.library = deps.library.id;
@@ -443,6 +446,38 @@ export function createPublishMachine(deps: PublishMachineDeps) {
 
   // --- advanced (token) form (the pre-Task-10 flow, folded into the machine) ---
 
+  const tokenPlace = () => parseRepoAddress(s.advanced.address);
+  const tokenTarget = (): GitHubTarget => {
+    const { owner = "", repo = "" } = tokenPlace() ?? {};
+    return { owner, repo, branch: s.advanced.branch.trim() || "gh-pages", token: s.advanced.token.trim() };
+  };
+
+  /** The place that the screen would publish to, once all of it is known. A new site of the desktop app has no
+   *  place yet: Archie makes it. */
+  function placeOnScreen(): GitHubTarget | null {
+    if (s.state === "advanced") {
+      const target = tokenTarget();
+      return target.owner && target.token ? target : null;
+    }
+    const isThere = s.state === "update-confirm" || s.state === "name-taken" || (s.state === "name-site" && s.intent === "update");
+    return s.session && isThere ? { ...targetOf(), token: s.session.token } : null;
+  }
+  let looks = 0; // an answer counts only while its question is the last one
+  function forgetPlace(): void { looks++; s.going = null; }
+  /** Read what the next publish takes away, to name it before the press. When GitHub does not say, `going` stays
+   *  null: the screen then gives the general warning, and the publish is not held up. */
+  async function lookAtPlace(): Promise<void> {
+    forgetPlace();
+    const target = placeOnScreen(), look = looks;
+    if (!target || !deps.whatGoes) return;
+    try {
+      const going = await deps.whatGoes(target);
+      if (look === looks) s.going = going;
+    } catch (e) {
+      console.warn("Publish: couldn't look at what is online now", e);
+    }
+  }
+
   /** Run the raw-token publish. The secret lives only for the duration of ONE publish. A no-op when the
    *  seam is unwired. */
   async function publishAdvanced(): Promise<void> {
@@ -452,12 +487,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     s.advanced.error = "";
     s.advanced.progress = null;
     try {
-      const target: GitHubTarget = {
-        owner: s.advanced.owner.trim(),
-        repo: s.advanced.repo.trim(),
-        branch: s.advanced.branch.trim() || "gh-pages",
-        token: s.advanced.token.trim(),
-      };
+      const target = tokenTarget();
       s.advanced.token = ""; // the form keeps no copy while the publish runs, nor after it, however it ends
       const res = await onpub(target, { includeOriginals: s.advanced.includeOriginals }, (p) => (s.advanced.progress = p));
       s.advanced.commitUrl = res.commitUrl;
@@ -571,13 +601,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
 
   // --- return visit: update-confirm (Task 12) ---
 
-  /** "Publish somewhere else…" — leave the one-click confirm for the full naming step (where they can type
-   *  a new name or open the picker to update a different existing site). Editing the name away from the
-   *  remembered repo reverts intent to `new` via the `repo` setter, so a fresh name is re-checked. */
-  function publishElsewhere(): void {
-    s.state = "name-site";
-  }
-
   /** "Sign out" — forget the stored token, drop the in-memory session, and return to the signed-out intro.
    *  The keyring clear is best-effort (a failure still signs the author out of this session). */
   async function doSignOut(): Promise<void> {
@@ -659,8 +682,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     /** The last browser-open was rejected (Archie-2139) — the view shows an honest, non-fatal note. */
     get openUrlFailed(): boolean { return s.openUrlFailed; },
 
-    /** The remembered live URL for the return-visit confirm ("Update {url}…"). */
-    get updateUrl(): string { return deps.remembered?.url ?? ""; },
     /** GitHub's per-repo Pages settings deep link — the manual-pages fallback sends the author here. */
     get pagesSettingsUrl(): string { return `https://github.com/${s.owner.trim()}/${s.repo.trim()}/settings/pages`; },
     /** Whether the [I did it — recheck] button is offered (the recheck seam is wired). */
@@ -719,12 +740,20 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       return q === "" ? s.repoList : s.repoList.filter((r) => r.toLowerCase().includes(q));
     },
 
+    /** What the next publish takes away from the place on the screen; null when that is not known. */
+    get going(): RemovedEntry[] | null { return s.going; },
+    /** Changes when the screen names another place. Not the token: this is safe to show. */
+    get place(): string {
+      const p = placeOnScreen();
+      return p ? `${p.owner}/${p.repo}@${p.branch}` : "";
+    },
+
     // --- advanced (token) form ---
 
-    get advOwner(): string { return s.advanced.owner; },
-    set advOwner(v: string) { s.advanced.owner = v; },
-    get advRepo(): string { return s.advanced.repo; },
-    set advRepo(v: string) { s.advanced.repo = v; },
+    get advAddress(): string { return s.advanced.address; },
+    set advAddress(v: string) { s.advanced.address = v; },
+    get advOwner(): string { return tokenPlace()?.owner ?? ""; },
+    get advRepo(): string { return tokenPlace()?.repo ?? ""; },
     get advBranch(): string { return s.advanced.branch; },
     set advBranch(v: string) { s.advanced.branch = v; },
     get advToken(): string { return s.advanced.token; },
@@ -736,33 +765,28 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     get advPagesUrl(): string { return s.advanced.pagesUrl; },
     get advPagesEnabled(): boolean { return s.advanced.pagesEnabled; },
     get advErrorMsg(): string { return s.advanced.error; },
-    /** Validation for the token form's Owner + Repository fields — BOTH are bare GitHub names, so the
-     *  drifted pre-Task-10 `/[/\s]/` check collapses onto the one name-site validator (the empty case
-     *  is not an error here either; the Publish button is separately disabled). */
-    get advNameError(): string {
-      const ownerMsg = validateSiteName(s.advanced.owner);
-      if (ownerMsg !== "") return ownerMsg;
-      return validateSiteName(s.advanced.repo);
+    /** "" while the field is empty: the button says that the address is missing. */
+    get advAddressError(): string {
+      return s.advanced.address.trim() && !tokenPlace() ? "This is not the address of a repository. It looks like https://github.com/your-name/my-library." : "";
     },
     /** Why the token form cannot publish now, in words for the person; "" when it can. The form shows it
      *  beside the button. A blocker comes first, because nothing in the form can repair it. */
     get advWhyNot(): string {
-      const { owner, repo, token } = s.advanced;
       if (deps.publishBlocked?.()) return "Publishing is off until the files above are replaced.";
-      if (this.advNameError !== "") return "Correct the repository first.";
-      if (!owner.trim() || !repo.trim()) return "Add the repository to publish to.";
-      if (!token.trim()) return "Paste an access token to publish.";
+      if (this.advAddressError !== "") return "Correct the address of the repository first.";
+      if (!tokenPlace()) return "Paste the address of the repository first.";
+      if (!s.advanced.token.trim()) return "Paste the access token to publish.";
       return deps.checking ? "Checking the size of your library…" : "";
     },
     get advCanPublish(): boolean { return s.advanced.phase !== "publishing" && this.advWhyNot === ""; },
     /** The site's address, once both names are in. */
     get advSiteUrl(): string {
-      const owner = s.advanced.owner.trim(), repo = s.advanced.repo.trim();
-      return owner && repo && this.advNameError === "" ? pagesUrlFor(owner, repo) : "";
+      const at = tokenPlace();
+      return at ? pagesUrlFor(at.owner, at.repo) : "";
     },
     /** Where the author flips Pages on if the token couldn't (private repo / token without Pages scope). */
     get advPagesSettingsUrl(): string {
-      return `https://github.com/${s.advanced.owner.trim()}/${s.advanced.repo.trim()}/settings/pages`;
+      return `https://github.com/${this.advOwner}/${this.advRepo}/settings/pages`;
     },
     /** The steps of a publish with a token. The upload says what it SKIPS as well: a publish that sends 3 of
      *  4,132 files and one that sends all of them look the same without it (Archie-53e3). */
@@ -782,6 +806,8 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     retryAuth,
     openAdvanced,
     backToIntro,
+    forgetPlace,
+    lookAtPlace,
     publishAdvanced,
     resetAdvanced,
     publish,
@@ -794,7 +820,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     updateExisting,
     openPicker,
     chooseRepo,
-    publishElsewhere,
     signOut: doSignOut,
     recheck,
     dismissResult,

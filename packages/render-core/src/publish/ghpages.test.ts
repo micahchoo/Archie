@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { buildGitTree, publishToGitHub, pagesUrlFor, ensureRepo, enablePagesFor, GitHubPublishError, SiteChangedError } from "./ghpages.js";
+import { buildGitTree, publishToGitHub, pagesUrlFor, whatPublishRemoves, ensureRepo, enablePagesFor, GitHubPublishError, SiteChangedError } from "./ghpages.js";
 import { collectFiles, type FileContent } from "./snapshot.js";
 import { localBlobShas } from "./push-delta.js";
-import { publishLibrary } from "./site.js";
+import { publishLibrary, SITE_ENTRIES } from "./site.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { seedWritableFs } from "../fs/conformance.js";
 import { appendNew } from "../spine/log.js";
@@ -344,6 +344,36 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
 });
 
 // A new repository on GitHub has no commit. GitHub then answers 409 to every request about branches and files.
+describe("whatPublishRemoves — what goes from the branch, asked before anything is sent", () => {
+  const target = { owner: "u", repo: "lib", token: "t" };
+  const at = "/repos/u/lib/git/trees/gh-pages";
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("names what the new site does not have, and leaves out the site's own files and the web address", async () => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, { ...library, metadata: [{ property: "dcterms:creator", value: "Ada" }] }, () => logA, {
+      baseUrl: base, notFoundPage: true, fixity: true, getViewerBundle: async () => new Map([["archie-viewer.js", "/*! Archie reader */"]]),
+    });
+    const written = new Set(Object.keys(await collectFiles(await fs.root())).map((p) => p.split("/")[0]!));
+    expect([...written].sort()).toEqual([...SITE_ENTRIES, "a"].sort());
+    const tree = [...written, "CNAME", "old-exhibit", "README.md"].map((path) => ({ path, type: path === "old-exhibit" ? "tree" : "blob", sha: "s" }));
+    stub([{ match: at, json: { tree, truncated: false } }]);
+    expect(await whatPublishRemoves(target, ["a"])).toEqual([{ name: "old-exhibit", folder: true }, { name: "README.md", folder: false }]);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([404, 409])("has nothing to name when GitHub answers %i", async (status) => {
+    stub([{ match: at, status }]);
+    expect(await whatPublishRemoves(target, ["a"])).toEqual([]);
+  });
+
+  it.each([{ status: 401 }, { status: 500 }, { json: { tree: [], truncated: true } }, { json: {} }])("throws when it could not look: %j", async (answer) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stub([{ match: at, ...answer }]);
+    await expect(whatPublishRemoves(target, ["a"])).rejects.toThrow(GitHubPublishError);
+  });
+});
+
 describe("publishToGitHub — a repository with nothing in it", () => {
   afterEach(() => vi.unstubAllGlobals());
 

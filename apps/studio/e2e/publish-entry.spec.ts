@@ -32,22 +32,23 @@ test("the two entries are independent — each visit honours the button that ope
   // pass any assertion about the dialog merely being open.
   await expect(dialog.locator("[data-destination]")).toHaveCount(0);
 
-  // The two readers sit in one group, so an author whose library is too big for one file sees the route
-  // that works.
-  await expect(dialog.locator(".pair [data-export]")).toHaveCount(2);
+  // Grouped by what a copy is for. The two readers are in one group, so an author whose library is too big for
+  // one file sees the route that works.
+  await expect(dialog.locator('[data-purpose="give"] [data-export]')).toHaveCount(3);
+  await expect(dialog.locator('[data-purpose="keep"] [data-export]')).toHaveCount(2);
   // The single-file row is never pre-greyed: a probe measures the published tree and the export's guard
   // measures raw asset bytes, so only the guard can refuse. The row states the cap up front.
-  const single = dialog.locator('.pair [data-export="single-file"]');
+  const single = dialog.locator('[data-export="single-file"]');
   await expect(single).toHaveAttribute("data-available", "true");
   await expect(single).toBeEnabled();
   await expect(single).toContainText(/50 MB/);
-  await expect(dialog.locator('.pair [data-export="folder-viewer"]')).toHaveAttribute("data-available", "true"); // Chromium has the picker
+  await expect(dialog.locator('[data-export="folder-viewer"]')).toHaveAttribute("data-available", "true"); // Chromium has the picker
 
   await dialog.getByRole("button", { name: /^Cancel$|^← Back$/ }).first().click();
   await page.keyboard.press("Escape");
 
   await page.locator("button.publish-signal").click();
-  await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "What do you want to do?" })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await openExport(page);
@@ -70,7 +71,7 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
     await expect(page.getByRole("button", { name: onScreen })).toBeVisible();
     // No question about a name comes first, although this person never gave one.
     await publish.click();
-    await expect(surface.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
+    await expect(surface.getByRole("heading", { name: "What do you want to do?" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(publish).toBeFocused();
     await openExport(page);
