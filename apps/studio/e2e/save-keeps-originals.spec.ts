@@ -111,6 +111,5 @@ test("a linked folder holds the photo until its item is removed", async ({ page 
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByRole("button", { name: /^1 turned$/ }).click();
   await page.getByRole("button", { name: "Remove 1" }).click();
-  await page.getByRole("button", { name: /Confirm — remove 1 item/ }).click();
   await expect.poll(() => originals(page, FOLDER), { timeout: 20_000 }).toEqual([]);
 });

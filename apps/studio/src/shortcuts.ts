@@ -14,7 +14,7 @@ export interface Shortcut {
 export const SHORTCUTS: Shortcut[] = [
   { keys: "?", label: "Show or hide this shortcuts help", group: "Anywhere" },
   { keys: "⌘S", label: "Save the library", group: "Anywhere" },
-  { keys: "⌘Z", label: "Undo the last note change", group: "Anywhere" },
+  { keys: "⌘Z", label: "Undo the last note change or removal", group: "Anywhere" },
   { keys: "⇧⌘Z", label: "Redo a note change you undid", group: "Anywhere" },
   { keys: "Esc", label: "Close what's open — palette, then the note, then framing, then step back out", group: "Anywhere" },
   { keys: "⌘A", label: "Select all media items (on the exhibit overview)", group: "Organizing" },

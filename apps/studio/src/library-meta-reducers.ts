@@ -77,17 +77,6 @@ export function addExhibitIn(meta: LibraryMeta, ex: ExhibitMeta): LibraryMeta {
   return { ...meta, exhibits: [...meta.exhibits, ex] };
 }
 
-/** Remove one object (matched by id) from one exhibit (matched by slug); others keep identity.
- *  Removing the last object → empty `objects[]` (a valid empty exhibit, post-Archie-e5c0). */
-export function removeObjectIn(meta: LibraryMeta, slug: string, objId: string): LibraryMeta {
-  return {
-    ...meta,
-    exhibits: meta.exhibits.map((e) =>
-      e.slug === slug ? { ...e, objects: e.objects.filter((o) => o.id !== objId) } : e,
-    ),
-  };
-}
-
 /** Remove a SET of objects from one exhibit in one pass (bulk delete, Phase 2). Survivors keep their
  *  canonical relative order; other exhibits keep identity. One filter over `ids` (a Set) so a large
  *  selection is O(objects), not O(objects × ids). */

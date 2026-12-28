@@ -184,3 +184,40 @@ describe("production action grouping", () => {
    wire.undo(); wire.undo(); wire.redo(); wire.redo(); wire.undo();
    expect(wire.notes().map(n => n.logicalId)).toEqual([first]);
  });
+
+describe("removeNotes — the notes of an item that goes", () => {
+  it("comes back in the log with its text, editor and time, and leaves the note history alone", () => {
+    const mine = { type: "TextualBody" as const, value: "by Bea", purpose: "commenting" as const };
+    const bea = new AnnotationSession(asClientId("bea"));
+    const id = bea.createNote({ target: rect, body: [mine], reading: "r1" });
+    const was = bea.notes()[0]!;
+    const session = new AnnotationSession(alice, bea.entries);
+    const wire = createUndoWire(() => session, vi.fn());
+
+    const bringBack = wire.removeNotes([id]);
+    expect(session.notes()).toHaveLength(0);
+    expect(wire.canUndo).toBe(false); // the item's own Undo owns this act
+
+    bringBack();
+    const { rev, version, parent, ...now } = session.notes()[0]!;
+    const { rev: _r, version: _v, parent: _p, ...before } = was;
+    expect(now).toEqual(before);
+    expect(version).toBe(3);
+    expect(session.entries.find((r) => r.rev === parent)!.deleted).toBe(true);
+    expect(rev).not.toBe(was.rev);
+    bringBack(); // twice changes nothing
+    expect(session.entries).toHaveLength(3);
+  });
+
+  it("removes a note that an undo hides, and the undo still hides it after", () => {
+    const session = new AnnotationSession(alice);
+    const wire = createUndoWire(() => session, vi.fn());
+    const id = wire.createNote({ target: rect });
+    wire.undo();
+    const bringBack = wire.removeNotes([id]);
+    bringBack();
+    expect(wire.notes()).toHaveLength(0);
+    wire.redo();
+    expect(wire.notes()).toHaveLength(1);
+  });
+});
