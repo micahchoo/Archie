@@ -53,6 +53,25 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText("Old image 1").first()).toBeVisible();
 });
 
+test("All images shows the pictures of the library in this browser", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "All images" }).click();
+  const mine = page.locator("a.tile", { hasText: "Old exhibit" });
+  await expect(mine).toHaveCount(3);
+  for (let i = 0; i < 3; i++) await expect(mine.nth(i).locator("img")).toHaveJSProperty("naturalWidth", 300);
+});
+
+test("a picture in All images that did not load gets another try when the library is read again", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "All images" }).click();
+  const first = page.locator("a.tile", { hasText: "Old image 1" });
+  // A scroll while the library is read again asks for a picture whose address has just ended.
+  await first.locator("img").evaluate((img) => img.dispatchEvent(new Event("error")));
+  await expect(first).toContainText("Couldn’t load this image");
+  await page.evaluate(() => new BroadcastChannel("archie:live").postMessage({ type: "library-changed" }));
+  await expect(first.locator("img")).toHaveJSProperty("naturalWidth", 300);
+});
+
 test("an open exhibit opens again at the same image when another library takes its place", async ({ page }) => {
   await store(page, { dir: "lib-new", slug: "mine", tag: "New", replaces: "lib-old" });
   await expect(page.getByText("Another library was opened in Studio")).toBeVisible();

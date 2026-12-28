@@ -15,7 +15,7 @@ import {
   // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
-  assetUrlAgainst, mapObjectAssets,
+  assetUrlAgainst, mapObjectAssets, mimeFromName,
   type ExhibitsJson, type Filesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { BASE } from "./published-base.js";
@@ -108,6 +108,7 @@ let portableRevoke: (() => void) | null = null;
 // await resolution: a load captures the seq before its await and, if superseded on resume, frees its OWN
 // blobs instead of clobbering the live revoke handle (which would leak the live exhibit's blob URLs).
 let portableSeq = 0;
+const portablePictures: PictureUrls = new Map(); // of its gallery
 
 /** Enter portable mode, reading from `fs` (an opened `.archie.zip`). Frees any prior portable state. */
 export function openPortableLibrary(fs: Filesystem): void {
@@ -121,6 +122,7 @@ export function closePortableLibrary(): void {
   portableRevoke?.();
   portableRevoke = null;
   portableFs = null;
+  revokePictures(portablePictures);
 }
 
 /** True when a `.archie.zip` is open (portable mode); hosted otherwise. */
@@ -147,24 +149,21 @@ let liveFs: MemoryFilesystem | null = null;
 let liveStore: string | null = null; // the directory of the library in `liveFs`
 let openStore: string | null | undefined; // the one of the live exhibit on the screen; undefined = none is
 
-// Archie-f34b: a LIVE (OPFS-fronted) exhibit's gallery cover and wall thumbnails are TREE-RELATIVE
-// refs (`{slug}/assets-thumb/{name}`) into `liveFs`, an in-memory tree that no server hosts. The
-// gallery ran them through `publishedAssetUrl`, which resolves a relative ref against the PUBLISHED
-// root — so a live exhibit asked the network for a file that only exists in this tab's memory, and
-// rendered the broken-cover fallback. `publishedAssetUrl`'s own doc asserted the opposite ("a
-// live/OPFS-fronted exhibit already hands us a usable URL"); measured, it does not.
+// Archie-f34b: a gallery cover and a wall picture are TREE-RELATIVE refs (`{slug}/assets-thumb/{name}`).
+// The tree of an opened zip and the live tree are in memory, and no server hosts them, so each ref becomes
+// a blob URL before the gallery sees it. `publishedAssetUrl` would look for the file on this site.
 //
-// Minting reads the small baked thumbnail and nothing else; the decode happens only when an <img>
-// actually loads one. That is why this is a plain cache rather than the observer-bounded pattern
-// Studio's GalleryThumb needs.
-const liveAssetUrls = new Map<string, string>();
-function revokeLiveAssetUrls(): void {
-  for (const u of liveAssetUrls.values()) URL.revokeObjectURL(u);
-  liveAssetUrls.clear();
+// To make a URL reads nothing; an <img> reads its picture when it loads it. That is why this is a plain
+// cache rather than the observer-bounded pattern Studio's GalleryThumb needs.
+type PictureUrls = Map<string, string>;
+const livePictures: PictureUrls = new Map();
+function revokePictures(urls: PictureUrls): void {
+  for (const u of urls.values()) URL.revokeObjectURL(u);
+  urls.clear();
 }
 /**
  * A usable `src` for a tree-relative ref into an in-memory tree: mint (and cache) a blob URL for the
- * bytes. An ABSOLUTE ref of any kind — scheme, protocol-relative, or root-absolute — is returned
+ * file. An ABSOLUTE ref of any kind — scheme, protocol-relative, or root-absolute — is returned
  * untouched, because a remote IIIF cover needs no help and a root-absolute path is already servable.
  * `undefined` when the bytes aren't in the tree, so the caller's own fallback still fires.
  *
@@ -183,15 +182,32 @@ export async function treeAssetBlobUrl(
     const parts = ref.split("/");
     let dir = await fs.root();
     for (let i = 0; i < parts.length - 1; i++) dir = await dir.getDirectory(parts[i]!);
-    const bytes = await (await dir.getFile(parts[parts.length - 1]!)).readable();
-    const url = URL.createObjectURL(new Blob([bytes]));
+    const name = parts[parts.length - 1]!;
+    const file = await (await dir.getFile(name)).getFile();
+    const url = URL.createObjectURL(file.slice(0, file.size, mimeFromName(name))); // an <img> needs the type of an SVG
     cache.set(ref, url);
     return url;
   } catch {
     return undefined; // absent in the live tree — let the caller's own fallback fire
   }
 }
-const liveAssetUrl = (ref: string | undefined): Promise<string | undefined> => treeAssetBlobUrl(liveFs, ref, liveAssetUrls);
+/** The gallery of an in-memory tree, with covers that load. A cover that is not in the tree is left out. */
+async function loadTreeGallery(fs: Filesystem, urls: PictureUrls): Promise<ExhibitsJson> {
+  const gallery = await loadPortableGallery(fs);
+  const exhibits = await Promise.all(gallery.exhibits.map(async ({ cover: ref, ...card }) => {
+    const cover = await treeAssetBlobUrl(fs, ref, urls);
+    return cover === undefined ? card : { ...card, cover };
+  }));
+  return { ...gallery, exhibits };
+}
+/** The image index of an in-memory tree, with pictures that load. Null when the tree has none. */
+async function loadTreeImageIndex(fs: Filesystem, urls: PictureUrls): Promise<ImageIndex | null> {
+  const index = await fsJsonSource(fs).getOptional<ImageIndex>("images.json");
+  return index && { images: await Promise.all(index.images.map(async (image) => {
+    const thumbnail = await treeAssetBlobUrl(fs, image.thumbnail, urls);
+    return thumbnail === undefined ? image : { ...image, thumbnail };
+  })) };
+}
 let liveSlugs: ReadonlySet<string> = new Set();
 let liveRevoke: (() => void) | null = null;
 let liveSeq = 0; // mirrors portableSeq — guards the live-source revoke handle against the same load race
@@ -206,7 +222,7 @@ function clearLiveSource(): void {
   liveSeq++;
   liveRevoke?.();
   liveRevoke = null;
-  revokeLiveAssetUrls();
+  revokePictures(livePictures);
   liveFs = null;
   liveSlugs = new Set();
 }
@@ -248,7 +264,7 @@ export async function initLiveSource(): Promise<boolean> {
   try {
     const tree = await readLiveTree();
     if (!tree) { clearLiveSource(); return false; }
-    revokeLiveAssetUrls(); // a re-probe replaces the tree; the old tree's blob URLs are now dead
+    revokePictures(livePictures); // a re-probe replaces the tree; the old tree's blob URLs are now dead
     liveFs = tree.fs;
     liveSlugs = tree.slugs;
     liveStore = tree.store;
@@ -432,7 +448,7 @@ export function mergeGalleries(live: ExhibitsJson, hosted: ExhibitsJson | null):
  *  Live (Q-3): the working-store projection merges over hosted — and carries the hall alone when
  *  no baked tree exists (a clone authoring locally before any publish). */
 export async function loadGallery(): Promise<ExhibitsJson> {
-  if (portableFs) return loadPortableGallery(portableFs);
+  if (portableFs) return loadTreeGallery(portableFs, portablePictures);
   // ADR-0020 schema gate on the HOSTED tree — the SAME `assertArchieTreeMarker` the embed uses (READPOLICY
   // rp2). Was the gap: the hosted apps/viewer never read `archie.json`, so a wrong-version/foreign published
   // tree rendered garbage instead of refusing cleanly. Lenient-on-absent (a 404 marker → no throw, so a
@@ -456,16 +472,7 @@ export async function loadGallery(): Promise<ExhibitsJson> {
     if (hosted) return hosted;
     throw hostedErr;
   }
-  // Archie-f34b: rewrite the LIVE cards' covers to blob URLs before they reach the gallery, so a
-  // tree-relative ref into the in-memory tree never reaches `publishedAssetUrl` (which would resolve
-  // it against the published root — a file that does not exist for a live-only exhibit). Bounded by
-  // exhibit COUNT, not object count.
-  const live = await loadPortableGallery(liveFs);
-  const liveCards = await Promise.all(live.exhibits.map(async (e) => {
-    const cover = await liveAssetUrl(e.cover);
-    return cover === e.cover ? e : cover === undefined ? (({ cover: _drop, ...rest }) => rest)(e) : { ...e, cover };
-  }));
-  return mergeGalleries({ ...live, exhibits: liveCards }, hosted);
+  return mergeGalleries(await loadTreeGallery(liveFs, livePictures), hosted);
 }
 
 /** The library-level image index (ADR-0023) — the Gallery wall's ONE-fetch source. Returns null when the
@@ -474,7 +481,7 @@ export async function loadGallery(): Promise<ExhibitsJson> {
  *  Portable (.archie.zip): read from the opened zip; live-only working store: no baked index → null. */
 export async function loadImageIndex(): Promise<ImageIndex | null> {
   try {
-    if (portableFs) return await fsJsonSource(portableFs).getOptional<ImageIndex>("images.json");
+    if (portableFs) return await loadTreeImageIndex(portableFs, portablePictures);
     // `getOptional` keeps a missing index SILENT (404 → null = the expected ADR-0023 degradation); a
     // FAILED read (5xx / torn body) throws `FailedReadError` → the outer catch degrades the wall to null
     // (a broken index safely hides the wall, cards still work). An absent index must NOT log a
@@ -486,20 +493,7 @@ export async function loadImageIndex(): Promise<ImageIndex | null> {
     // stale hosted object id — the dead-link mergeGalleries left open). The live projection wrote its own
     // images.json (publishLibrary), so read it from the in-memory tree; no baked index there → null → the
     // hosted wall stands alone.
-    if (liveFs) {
-      const live = await fsJsonSource(liveFs).getOptional<ImageIndex>("images.json");
-      // Archie-f34b, same rule one level down: the wall's per-object thumbnails are tree-relative into
-      // the live tree. Minting is per-entry and lazy in COST (a URL entry over a Blob already in
-      // memory), so a large working library pays URL-table entries, not decodes.
-      if (live) {
-        live.images = await Promise.all(live.images.map(async (im) => {
-          const thumb = await liveAssetUrl(im.thumbnail);
-          return thumb === im.thumbnail ? im : { ...im, ...(thumb !== undefined ? { thumbnail: thumb } : {}) };
-        }));
-      }
-      return mergeImageIndex(live, hosted, liveSlugs);
-    }
-    return hosted;
+    return liveFs ? mergeImageIndex(await loadTreeImageIndex(liveFs, livePictures), hosted, liveSlugs) : hosted;
   } catch {
     return null; // fetch reject / corrupt JSON → degrade: no wall, cards only
   }
@@ -541,16 +535,14 @@ function syncHostedGeneration(generation: string | null): void {
  *
  * `exhibits.json` covers and `images.json` thumbnails are EITHER an absolute URL (a remote IIIF
  * derivative — how most seeded exhibits get their cover) OR a path relative to the published root
- * (`screenshots/assets/o1-e1-embed.png` — how a baked local asset is referenced). The gallery rendered
+ * (`screenshots/assets-thumb/o1-e1-embed.png` — how a local file is referenced). The gallery rendered
  * both raw, so the relative ones resolved against the PAGE and 404'd: the file was on disk the whole
  * time, the URL just never carried `${PUBLISHED}/`. The symptom was an exhibit that looked like it had
  * no cover at all.
  *
  * Absolute URLs (any scheme, protocol-relative, `blob:`, `data:`) and root-absolute paths pass through
- * untouched — a live/OPFS-fronted exhibit already hands us a usable URL. Empty/undefined → undefined,
- * so the caller's own fallback still fires.
- *
- * NOT applied in portable mode, where assets are blob URLs minted by `loadPortableExhibit` (ADR-0010).
+ * untouched: the pictures of a library that is in memory are blob URLs by now (`treeAssetBlobUrl`).
+ * Empty/undefined → undefined, so the caller's own fallback still fires.
  *
  * The rule is core's `assetUrlAgainst`, shared with the embed; this binds it to this app's base.
  */

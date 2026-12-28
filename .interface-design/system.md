@@ -79,7 +79,7 @@ Shallow. Elevation is conveyed through:
 ## Typography
 
 **Display:** Cormorant Garamond or Georgia — exhibit titles, section headings. Serif, sharp, scholarly but warm.
-**Body:** Crimson Text or Georgia — note bodies, prose, long-form reading. Serif, high legibility at text sizes.
+**Body:** Crimson Text or Georgia — note bodies, prose, long-form reading, the names of items and files in a grid. Serif, high legibility at text sizes.
 **UI:** Work Sans or system-ui — buttons, labels, chrome, form fields. Sans-serif, clear at small sizes.
 **Mono:** JetBrains Mono or ui-monospace — tags, technical identifiers, revision hashes.
 
