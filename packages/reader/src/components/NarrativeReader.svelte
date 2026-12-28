@@ -454,6 +454,7 @@
           <Canvas
             source={activeObject.source}
             tileSource={activeObject.tileSource}
+            small={reader.thumbWidths.small(slug, activeObject)}
             annotations={canvasNotes}
             styleOf={activeStyleOf}
             frame={canvasFrame}

@@ -17,7 +17,7 @@ import { createReadOnlyOverlay, type StyleFor } from "./read-overlay.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
 import { createNavigatorDots } from "./navigator-dots.js";
-import { watchPicture } from "./picture.js";
+import { followSmall, watchPicture, type SmallPicture } from "./picture.js";
 import { createView, type View } from "./view.js";
 import { guardImageDimensions, MAX_DECODE_DIM, type ImageGuardResult } from "./image-cap.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
@@ -47,6 +47,12 @@ export interface ReadOnlyMountOptions {
   *  has failed. (A later part can still arrive.) The open comes earlier than both: a tiled source opens
   *  on its description alone, with nothing yet to draw. */
  onPicture?: (arrived: boolean) => void;
+ /** A small copy of the picture, shown in its place until it is drawn. The mount then resolves at once, and what
+  *  goes wrong with the picture later is `onPicture(false)`. Not for a map. */
+ small?: SmallPicture;
+ /** The small copy can be seen (true), or was taken away because the picture has another size (false): then draw
+  *  the notes and move the camera again. */
+ onSmall?: (here: boolean) => void;
 }
 
 /** The parts the wiring drives — minimal, so the seam is unit-tested with fakes, never a live OSD. */
@@ -183,7 +189,19 @@ export async function createReadOnlyMount(
  // sources (dzi/xyz/iiif) are pyramids and are never capped (image-cap.ts).
  const tiled = ts.kind !== "image";
 
- const { viewer } = await openOsdViewer(container, ts, {
+ // Decode-cap guard: once OSD reports the source dims, reject an oversized non-tiled bitmap
+ // BEFORE it is decoded for display — degrade to an error rather than crashing the webview.
+ const fits = (item: OpenedSourceLike): boolean => {
+  const guard = guardOpenedImageSource(item, tiled);
+  if (!guard.ok) {
+   console.error(
+    `[@render/mount] read-only source exceeds decode cap (${guard.declared.width}×${guard.declared.height} > ${MAX_DECODE_DIM}px); skipping.`,
+   );
+  }
+  return guard.ok;
+ };
+
+ const { viewer, tileSources } = await openOsdViewer(container, ts, {
   ...(opts.signal ? { signal: opts.signal } : {}),
   // OSD 5 CanvasDrawer (not the default WebGL drawer): each WebGL drawer holds a scarce WebGL
   // context, and several embeds on one page exhaust the browser's context cap ("WebGL context lost"
@@ -191,21 +209,11 @@ export async function createReadOnlyMount(
   // frame are DOM addOverlay layers (drawer-independent), so they still position over the canvas.
   drawer: "canvas",
   ...(opts.locator ? { locator: true } : {}),
+  ...(opts.small ? { small: opts.small } : {}),
   logPrefix: "[@render/mount] read-only",
-  // Decode-cap guard: once OSD reports the source dims, reject an oversized non-tiled bitmap
-  // BEFORE it is decoded for display — degrade to an error rather than crashing the webview.
   onOpen(viewer, reject) {
    const item = viewer.world.getItemAt(0) as unknown as OpenedSourceLike | undefined;
-   if (item) {
-    const guard = guardOpenedImageSource(item, tiled);
-    if (!guard.ok) {
-     console.error(
-      `[@render/mount] read-only source exceeds decode cap (${guard.declared.width}×${guard.declared.height} > ${MAX_DECODE_DIM}px); skipping.`,
-     );
-     reject(new Error("Couldn't load this media item."));
-     return;
-    }
-   }
+   if (item && !fits(item)) reject(new Error("Couldn't load this media item."));
   },
  });
 
@@ -214,7 +222,9 @@ export async function createReadOnlyMount(
   opts.signal.throwIfAborted();
  }
 
- if (opts.onPicture) watchPicture(viewer, opts.onPicture);
+ if (opts.small) {
+  followSmall(viewer, tileSources as Parameters<typeof followSmall>[1], { fits, onPicture: opts.onPicture ?? (() => {}), onSmall: opts.onSmall ?? (() => {}) });
+ } else if (opts.onPicture) watchPicture(viewer, opts.onPicture);
 
  const view = createView(viewer, container, ts);
  const overlay = createReadOnlyOverlay(

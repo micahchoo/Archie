@@ -103,14 +103,12 @@
   // surface resolves only after the (often remote IIIF) image `open` completes, which for the seed's
   // Yale folios routinely outlasts the ~1.4s pulse — firing at mount would decay the whole sweep
   // before setStyle can ever apply it (the reveal would be invisible on exactly the app's primary
-  // content). So each object landing ARMS the pulse, and Canvas's first `onzoom` after mount — which
-  // fires once the surface is ready and marks are drawn — DISARMS it and starts the sweep.
+  // content). So each object landing ARMS the pulse, and Canvas's `onpicture` — there is a picture to
+  // see, small or not, with the marks on it — DISARMS it and starts the sweep.
   let armArrival = false;
   function onCanvasZoom(r: number) {
-    onsettled?.();
     zoomRatio = r;
     onzoom?.(r);
-    if (armArrival) { armArrival = false; pulseMarks(); }
   }
 
   // Scale-aware weight (Archie-c1d9 inherited decision): the coarse zoom band, memoized BY VALUE so it
@@ -217,7 +215,7 @@
   <main bind:this={mainEl} tabindex="-1">
     <!-- The viewer opens its picture once, so another item needs a new one. -->
     {#key canvasId}
-      {#if reader.resources.offline && isRemoteSource(object)}<Status text={OFFLINE_ITEM} />{:else}<Canvas source={object.source} tileSource={object.tileSource} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} onfail={() => onsettled?.()} />{/if}
+      {#if reader.resources.offline && isRemoteSource(object)}<Status text={OFFLINE_ITEM} />{:else}<Canvas source={object.source} tileSource={object.tileSource} small={reader.thumbWidths.small(slug, object)} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} {onsettled} onpicture={(here) => { if (here && armArrival) { armArrival = false; pulseMarks(); } }} />{/if}
     {/key}
   </main>
   <Panel {slug} label="notes" note={surface.selected} steps={items} {onhidden}>

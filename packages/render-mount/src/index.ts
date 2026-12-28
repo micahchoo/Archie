@@ -35,3 +35,4 @@ export { zoomBand, type ZoomBand } from "@render/core";
 // Marker dots (Archie-c1d9): the pure geometry behind the far-band dot layer, which Canvas plots from
 // markerScreenRects + rectCenter.
 export { rectCenter, type ScreenRect } from "./marker-dots.js";
+export type { SmallPicture } from "./picture.js";

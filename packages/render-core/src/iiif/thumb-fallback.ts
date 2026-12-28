@@ -57,3 +57,17 @@ export function thumbnailCandidates(object: ThumbnailSource, width = 480): strin
   if (typeof src === "string" && !/\/info\.json(\?.*)?$/i.test(src)) push(src);
   return out;
 }
+
+/**
+ * The small copy of an object's picture, to look at while the picture itself is on its way: the grid's first
+ * candidate at the same `width`, so the browser has it already. `width` and `height` are those of the picture: they
+ * say where it goes. Undefined when there is nothing smaller than the picture, when its size is unknown, and for a map.
+ */
+export function smallPicture(
+  object: ThumbnailSource & { width?: number | undefined; height?: number | undefined },
+  width: number,
+): { url: string; width: number; height: number } | undefined {
+  if (!object.width || !object.height || object.tileSource?.kind === "xyz") return undefined;
+  const url = thumbnailCandidates(object, width)[0]!;
+  return url === object.source ? undefined : { url, width: object.width, height: object.height };
+}
