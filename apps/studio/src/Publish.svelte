@@ -377,6 +377,9 @@
         console.error("Publish: archive probe failed", e);
       });
     });
+    // However the surface closes (its own Close, or the browser's Back, which App handles), the token is dropped
+    // and a finished or failed token publish does not come back on the next visit.
+    return () => machine.resetAdvanced();
   });
   // Tick the device-code countdown once a second while it's showing AND the surface is open — no point
   // ticking a countdown nobody can see, and it keeps this effect quiet while the surface is closed.
@@ -504,9 +507,6 @@
     menuPhase = "choose";
     destErrorMsg = "";
     zipUrl = ""; copiedKey = null;
-    // The token-secret lifecycle lives in the machine: closing drops the advanced form's secret and
-    // resets its phase (a finished/failed attempt must not re-appear on the next visit).
-    machine.resetAdvanced();
     onclose();
   }
   /** Dismiss a FINISHED wizard attempt (Done on success / Cancel on error) — unlike `close()`, this
