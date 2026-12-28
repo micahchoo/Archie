@@ -6,9 +6,10 @@
 - **Exhibit** — a curated set of media objects with a reading order and an optional narrative. Identified by a stable **slug**.
 - **Object** — one media item (image, map, AV) inside an exhibit. Identified by a stable object id. Objects are exhibit-nested (ADR-0001).
   A visitor reads **item**.
-- **Page** — a part of an exhibit that a visitor can go to by a link in the bar: **Items** (what is in the exhibit)
-  and **Narrative** (its sections, in order). A page with nothing on it is not shown. An open item is not a page: it
-  opens from one, and leads back to it.
+- **Page** — a part of an exhibit that a visitor can go to by a link in the bar: **Items** (what is in the exhibit),
+  **Notes** (all its notes in one list), **Narrative** (its sections, in order) and **About** (its description, credit,
+  rights and facts). A page with nothing on it is not shown. An open item is not a page: it opens from one, and leads
+  back to it.
 - **Panel** — the one column beside a picture or a recording, with its notes and then its facts, or with the sections
   of the narrative. An open note is read there.
 

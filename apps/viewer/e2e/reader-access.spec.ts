@@ -16,7 +16,7 @@ async function faults(page: Page): Promise<string[]> {
   });
 }
 
-test("an item, a narrative and the notes in it have no fault that axe finds", async ({ page }) => {
+test("an item, a narrative, Notes and About have no fault that axe finds", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 }); // with the column of items
   await goOffline(page);
   await page.goto("./#/screenshots/o/o4");
@@ -27,6 +27,11 @@ test("an item, a narrative and the notes in it have no fault that axe finds", as
   await page.goto("./#/screenshots");
   await expect(page.locator(".sections")).toBeVisible();
   expect(await faults(page)).toEqual([]);
+  for (const list of ["notes", "about"]) {
+    await page.goto(`./#/screenshots/${list}`);
+    await expect(page.locator(`.${list}-page`)).toBeVisible();
+    expect(await faults(page)).toEqual([]);
+  }
 });
 
 test("the width of the panel is told, and changes by a key", async ({ page }) => {

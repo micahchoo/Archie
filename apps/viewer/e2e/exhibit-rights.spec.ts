@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { goOffline } from "./offline.js";
 
-// Archie-36e6 — the exhibit's credit, licence and metadata MUST be on screen in every reader.
+// Archie-36e6 — the credit, licence and metadata of the exhibit and of the item MUST each be on screen: the item's under
+// it, the exhibit's on its About page, which every exhibit with a credit has.
 //
 // The defect: the exhibit's metadata was shown only in `ObjectGrid`, and a single-object exhibit routes
 // straight past the grid to the Reader. So `voynich-rosettes` — one object, carrying an exhibit
@@ -18,43 +19,25 @@ import { goOffline } from "./offline.js";
 // Offline throughout — the credit block comes from the local manifest. If it ever needed a tile to
 // appear, that would itself be the regression.
 
-/** The exhibit-level attribution, wherever it is rendered. */
-const exhibitLine = ".credit .line[data-level='exhibit']";
-const objectLine = ".credit .line[data-level='object']";
+test("an item has its own credit and licence under it, and the exhibit's are on About", async ({ page }) => {
+  await goOffline(page);
+  // voynich-rosettes: one object, so the exhibit opens on it and has no page of items.
+  await page.goto("./#/voynich-rosettes");
+  await expect(page.locator(".reader")).toBeVisible();
+  await expect(page.locator("button.object")).toHaveCount(0);
 
-test.describe("exhibit-level rights reach every reader (Archie-36e6)", () => {
-  test("a SINGLE-object exhibit shows the exhibit credit and licence, and its metadata in the fold", async ({ page }) => {
-    await goOffline(page);
-    // voynich-rosettes: one object ⇒ resolveLayout picks `single` ⇒ straight to the Reader, no grid.
-    await page.goto("./#/voynich-rosettes");
+  const credit = page.locator(".credit");
+  await expect(credit).toHaveCount(1);
+  await expect(credit).toContainText("MS 408 (public domain)");
+  await expect(credit).not.toContainText("Voynich folios courtesy of");
+  await expect(credit.getByRole("link", { name: "Public Domain Mark 1.0" })).toHaveAttribute("href", "http://creativecommons.org/publicdomain/mark/1.0/");
+  const facts = page.locator(".reader details.facts");
+  await expect(facts.locator("dl").first()).toBeHidden();
+  await facts.locator("summary").click();
+  await expect(facts.locator("dl dt").first()).toBeVisible();
 
-    // Precondition: this really is the single layout. If the fixture ever grows a second object the
-    // test would silently start proving the GRID case, which was never broken.
-    await expect(page.locator(".reader")).toBeVisible();
-    await expect(page.locator("button.object")).toHaveCount(0);
-
-    // 1. The exhibit credit is on screen — the MUST-display obligation.
-    await expect(page.locator(exhibitLine)).toHaveCount(1);
-    await expect(page.locator(exhibitLine)).toContainText("Beinecke");
-
-    // 2. Its licence rides the same line (the placement decision: named levels, always visible).
-    const licence = page.locator(exhibitLine).getByRole("link", { name: "Public Domain Mark 1.0" });
-    await expect(licence).toHaveAttribute("href", "http://creativecommons.org/publicdomain/mark/1.0/");
-
-    // 3. The exhibit metadata run renders its rows. This is the count the ticket measured at ZERO.
-    // They are folded (they are not MUST-display, and the notes come first), so the heading is what is on screen.
-    const facts = page.locator(".reader details.facts");
-    await expect(facts.locator("dl").first()).toBeHidden();
-    await facts.locator("summary").click();
-    await expect(facts.locator("h3")).toHaveText(["This image", "Exhibit"]);
-    await expect(facts.locator("h3:last-of-type + dl dt").first()).toBeVisible();
-    // 4. The object has its own credit. Both lines say which level they are, and they are not the same
-    // sentence: an unnamed pair reads as one credit printed twice.
-    await expect(page.locator(objectLine)).toHaveCount(1);
-    await expect(page.locator(`${exhibitLine} .lvl`)).toHaveText("Exhibit");
-    await expect(page.locator(`${objectLine} .lvl`)).toHaveText(/This /);
-    const ex = ((await page.locator(exhibitLine).textContent()) ?? "").trim();
-    const ob = ((await page.locator(objectLine).textContent()) ?? "").trim();
-    expect(ex).not.toBe(ob);
-  });
+  await page.getByRole("link", { name: "About", exact: true }).click();
+  await expect(page.locator(".about-page .credit")).toContainText("Voynich folios courtesy of");
+  await expect(page.locator(".about-page .credit").getByRole("link", { name: "Public Domain Mark 1.0" })).toBeVisible();
+  await expect(page.locator(".about-page dl .row")).toHaveCount(3);
 });
