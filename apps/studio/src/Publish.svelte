@@ -67,6 +67,7 @@
   // anywhere public, share one link into the canonical Viewer instance (ADR-0009). ONE config source
   // (ADR-0013 amendment): archie.config.json — build-gh-pages.sh reads the same file via node -p.
   import archieConfig from "../../../archie.config.json";
+  import DialogHead from "./DialogHead.svelte";
   import ZipExportFields from "./ZipExportFields.svelte";
   import { allSelected, baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
   // The artifact half of the surface (Q-15): "give me a file of this shape", kept off the destination
@@ -459,6 +460,11 @@
     void menuPhase; void machine.state; void machine.advPhase;
     if (dialogEl) dialogEl.scrollTop = 0;
   });
+  // A press that opens the next screen takes its own button away, and the focus with it.
+  $effect(() => {
+    void menuPhase; void machine.state;
+    if (open) void tick().then(() => { if (!dialogEl?.contains(document.activeElement)) dialogEl?.focus(); });
+  });
   // The token form, its progress and its result replace each other, and the button that had the focus goes
   // with them. Go to the first field that is still empty, or to the dialog when there is none to fill. The
   // three steps of a first publish also start at the dialog: a field would scroll what is above it away.
@@ -721,6 +727,10 @@
     {#if items.length > 5}<li class="more">…and {items.length - 5} more</li>{/if}
   </ul>
 {/snippet}
+<!-- The system can give the file another name, and does not say so. -->
+{#snippet savedAs(name: string)}
+  <p class="line">The file is <strong>{name}</strong>, if you did not choose another name. A second file of the same name can get a number.</p>
+{/snippet}
 {#snippet keptNotice()}
   {#if dead}
     <div class="broken report" role="status">
@@ -923,18 +933,12 @@
            fresh install (examples only) published an empty gallery and reported success. The working-copy
            panel was already unreachable here (its export button disables on an empty selection) but gave
            no reason, so this screen is also that missing explanation. -->
-      <header>
-        <p class="eyebrow">Publish</p>
-        <h2>There's nothing to publish yet</h2>
-        <p class="lede">The examples Archie ships with are a playground, not your content — publishing leaves them out. Right now that would build an empty site, so Archie won't build one.</p>
-      </header>
-      <p class="empty-note">Two ways on: start an exhibit of your own, or open an example and press <strong>Keep a copy</strong>. A copy belongs to you, and it publishes.</p>
-      <div class="actions">
-        <button type="button" class="ghost" onclick={close}>Close</button>
-      </div>
+      <DialogHead title="There's nothing to publish yet" onclose={close} />
+      <p class="lede">The examples Archie ships with are a playground, not your content — publishing leaves them out. Right now that would build an empty site, so Archie won't build one.</p>
+      <p class="line">Start an exhibit of your own with <strong>New exhibit</strong>, or open an example and press <strong>Keep a copy</strong>. A copy belongs to you, and it publishes.</p>
 
     {:else if menuPhase === "start"}
-      <PublishStart onweb={() => (menuPhase = "choose")} ongive={() => openCopies("give")} onkeep={() => openCopies("keep")} oncancel={close} />
+      <PublishStart onweb={() => (menuPhase = "choose")} ongive={() => openCopies("give")} onkeep={() => openCopies("keep")} onclose={close} />
 
     {:else if menuPhase === "choose" && home}
       <!-- THE RETURN VISIT (Q-15): the destination was decided once and remembered, so this states
@@ -950,6 +954,7 @@
         onchangehome={changeHome}
         onpreview={previewtree ? () => (menuPhase = "preview") : undefined}
         onback={() => (menuPhase = "start")}
+        onclose={close}
       />
 
     {:else if menuPhase === "choose"}
@@ -971,6 +976,7 @@
         onconfirm={publishChosen}
         onpreview={previewtree ? () => (menuPhase = "preview") : undefined}
         onback={leavePlaces}
+        onclose={close}
       />
 
     {:else if menuPhase === "export"}
@@ -990,17 +996,15 @@
         ondeposit={ondeposit ? deposit : undefined}
         onsave={onsave ? () => { close(); onsave(); } : undefined}
         onback={() => (menuPhase = "start")}
+        onclose={close}
       />
 
     {:else if menuPhase === "preview" && previewtree}
       <ViewerPreview {previewtree} onback={backToChooser} />
 
     {:else if menuPhase === "zip-options"}
-      <header>
-        <p class="eyebrow">Export</p>
-        <h2>Share a working copy</h2>
-        <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe}: about {humanBytes(probe.tiers.archival.zipBytes)} for the whole library, without your original photos{/if}.</p>
-      </header>
+      <DialogHead title="Share a working copy" onback={() => (menuPhase = "export")} onclose={close} />
+      <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe}: about {humanBytes(probe.tiers.archival.zipBytes)} for the whole library, without your original photos{/if}.</p>
       <div class="body">
         <ZipExportFields {exhibits} bind:name={exportBase} bind:selected={exportSel}
           subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy.">
@@ -1014,23 +1018,18 @@
           {#snippet actions()}
             {#if destErrorMsg}<p class="err"><Icon of={icon.alert} /> {destErrorMsg}</p>{/if}
             <div class="actions">
-              <button type="button" class="ghost" onclick={() => (menuPhase = "export")}><Icon of={icon.arrowLeft} /> Back</button>
               <!-- Stay here until the save actually happens (the OS picker is modal anyway) — done-download
                    must never claim a save the user cancelled. -->
-              <button class="primary" disabled={exporting || !canExportNow} onclick={saveWorkingCopy}>{exporting ? "Saving…" : "Save copy"}</button>
+              <button class="btn btn-primary" disabled={exporting || !canExportNow} onclick={saveWorkingCopy}>{exporting ? "Saving…" : "Save copy"}</button>
             </div>
           {/snippet}
         </ZipExportFields>
       </div>
 
     {:else if menuPhase === "done-download"}
-      <header>
-        <p class="eyebrow">Export</p>
-        <h2>Share a working copy</h2>
-        <p class="lede">A copy of your library, ready to hand off — someone else can open it, add their own notes, and send it back to you.</p>
-      </header>
+      <DialogHead title="Your working copy is saved." onclose={close} />
       <div class="result">
-        <p class="ok">Downloaded your <code>.archie.zip</code>.</p>
+        {@render savedAs(`${exportBase.trim()}.archie.zip`)}
         {@render placeNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.")}
         {@render linksNotice()}
@@ -1042,7 +1041,7 @@
           <p class="line">For your own backup, use Save. It also holds your original photos, with the private data that this copy leaves out.</p>
         {/if}
         <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL below. Anyone with the link can also get the earlier versions and deleted notes in the file.</p>
-        <input class="share-url" type="url" placeholder="https://…/my-library.archie.zip" bind:value={zipUrl} aria-label="Public URL of the uploaded .archie.zip" />
+        <input type="url" placeholder="https://…/my-library.archie.zip" bind:value={zipUrl} aria-label="Public URL of the uploaded .archie.zip" />
         {#if shareLink}
           <pre class="cmd"><code>{shareLink}</code></pre>
           <p class="line">Or embed the exhibit in a blog, LMS page, or site. Two ways:</p>
@@ -1052,43 +1051,35 @@
           <pre class="cmd"><code>{embedSnippet}</code></pre>
           {#if canCopy}
             <div class="share-actions">
-              <button type="button" class="ghost" onclick={() => copyText("shareLink")}>{copiedKey === "shareLink" ? "Copied" : "Copy link"}</button>
-              <button type="button" class="ghost" onclick={() => copyText("wc")}>{copiedKey === "wc" ? "Copied" : "Copy Web Component"}</button>
-              <button type="button" class="ghost" onclick={() => copyText("embed")}>{copiedKey === "embed" ? "Copied" : "Copy iframe"}</button>
+              <button type="button" class="btn btn-ghost" onclick={() => copyText("shareLink")}>{copiedKey === "shareLink" ? "Copied" : "Copy link"}</button>
+              <button type="button" class="btn btn-ghost" onclick={() => copyText("wc")}>{copiedKey === "wc" ? "Copied" : "Copy Web Component"}</button>
+              <button type="button" class="btn btn-ghost" onclick={() => copyText("embed")}>{copiedKey === "embed" ? "Copied" : "Copy iframe"}</button>
             </div>
           {:else}
             <p class="line muted">Select the link or embed code above to copy it.</p>
           {/if}
         {/if}
         <p class="line muted">This link depends on two things staying online: the place you uploaded the zip, and the Archie viewer at <code>{CANONICAL_HOST}</code>. If either moves or goes away, the link stops working — so it's best for sharing a draft, not for a permanent citation. To publish something that stands on its own, use “Put it on the web” in Publish.</p>
-        <div class="actions"><button class="primary" onclick={close}>Done</button></div>
+        <div class="actions"><button class="btn btn-primary" onclick={close}>Done</button></div>
       </div>
 
     {:else if menuPhase === "done-html"}
-      <header>
-        <p class="eyebrow">Export</p>
-        <h2>Share one file to read</h2>
-        <p class="lede">Your library and a reader together. It opens by double-click.</p>
-      </header>
+      <DialogHead title="Your file to read is saved." onclose={close} />
       <div class="result">
-        <p class="ok">Downloaded your library as one <code>.html</code> file.</p>
-        {#if !isTauriEnv}<p class="line">Your browser saved it as <code>{htmlName}</code>, or a similar name if you already had one.</p>{/if}
+        {@render savedAs(htmlName)}
+        <p class="line">It holds your library and a reader together, and opens by double-click.</p>
         {@render keptNotice()}
         {@render placeNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the file will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then export again.")}
         {@render linksNotice()}
         <p class="line">It is for reading only. To let someone add notes and send them back, export a working copy instead. For a backup, use Save.</p>
-        <div class="actions"><button class="primary" onclick={close}>Done</button></div>
+        <div class="actions"><button class="btn btn-primary" onclick={close}>Done</button></div>
       </div>
 
     {:else if menuPhase === "done-folder"}
-      <header>
-        <p class="eyebrow">Publish</p>
-        <h2>Your site is in <code>{folderName}</code>.</h2>
-        <p class="lede">A finished website, with no server needed to build it.</p>
-      </header>
+      <DialogHead title={`Your site is in ${folderName}.`} onclose={close} />
+      <p class="lede">A finished website, with no server needed to build it.</p>
       <div class="result">
-        <p class="ok">Written.</p>
         {@render leftNotice("put the site online")}
         {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
         {@render linksNotice()}
@@ -1102,7 +1093,7 @@
           <pre class="cmd"><code>python3 -m http.server 8000</code></pre>
           <p>Then open <code>http://localhost:8000</code>.</p>
         </details>
-        <div class="actions"><button class="primary" onclick={close}>Done</button></div>
+        <div class="actions"><button class="btn btn-primary" onclick={close}>Done</button></div>
       </div>
 
     {:else if menuPhase === "done-object"}
@@ -1110,11 +1101,8 @@
            holds a credential on any platform — no S3 client, no keyring, not even on desktop where
            Tauri's native HTTP would have made it easy. That was decided, and this panel is the whole
            of what Archie does about it. -->
-      <header>
-        <p class="eyebrow">Publish</p>
-        <h2>Your site is ready to upload.</h2>
-        <p class="lede">Archie wrote it into <code>{folderName}</code>. Two commands send it to your bucket — Archie never sees your keys.</p>
-      </header>
+      <DialogHead title="Your site is ready to upload." onclose={close} />
+      <p class="lede">Archie wrote it into <code>{folderName}</code>. Two commands send it to your bucket — Archie never sees your keys.</p>
       <div class="result">
         {@render leftNotice("run the commands")}
         {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
@@ -1122,7 +1110,7 @@
         {@render keptNotice()}
         {@render placeNotice()}
         <label class="field-head">Your bucket
-          <input class="filter" bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
+          <input bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
             autocomplete="off" spellcheck="false" aria-label="Your rclone remote and bucket" />
         </label>
         <p class="line">That's the remote name you set up in rclone, then a colon, then your bucket.</p>
@@ -1135,23 +1123,20 @@
         <p class="line muted">The second line is not optional. It sends the one small file that tells a reader the library is complete, and it has to arrive after everything else.</p>
         {#if canCopy}
           <div class="share-actions">
-            <button type="button" class="ghost" onclick={() => copyText("rclone")}>{copiedKey === "rclone" ? "Copied" : "Copy both commands"}</button>
+            <button type="button" class="btn btn-ghost" onclick={() => copyText("rclone")}>{copiedKey === "rclone" ? "Copied" : "Copy both commands"}</button>
           </div>
         {/if}
         <p class="line"><strong>One setting on the bucket.</strong> {BUCKET_CORS_NOTE}</p>
         <p class="line muted">Changed something later? Publish into the same folder and run the two commands again — rclone works out what actually moved and sends only that.</p>
         <p class="line muted">New to rclone? It's a free command-line tool for copying files to storage buckets. Its own docs walk through connecting a bucket once, after which these two lines are all you ever run.</p>
-        <div class="actions"><button class="primary" onclick={close}>Done</button></div>
+        <div class="actions"><button class="btn btn-primary" onclick={close}>Done</button></div>
       </div>
 
     {:else if menuPhase === "done-deposit"}
-      <header>
-        <p class="eyebrow">Publish</p>
-        <h2>Your deposit copy is saved.</h2>
-        <p class="lede">Your library, with a checksum recorded for every file in the copy.</p>
-      </header>
+      <DialogHead title="Your deposit copy is saved." onclose={close} />
+      <p class="lede">Your library, with a checksum recorded for every file in the copy.</p>
       <div class="result">
-        <p class="ok">Saved {depositName || "the deposit copy"}.</p>
+        {#if depositName}{@render savedAs(depositName)}{/if}
         {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}
         {@render linksNotice()}
         {@render placeNotice()}
@@ -1159,38 +1144,31 @@
         {#if depositFiles > 0}<p class="line">{depositFiles.toLocaleString()} files, each with its own SHA-256.</p>{/if}
         <p class="line">It's a <strong>BagIt bag</strong> — the layout most repositories ask for. Whoever receives it can check every file against its checksum and prove nothing changed on the way, years later.</p>
         <p class="line muted">Your files are under <code>data/</code>. <code>manifest-sha256.txt</code> holds the checksums and <code>bag-info.txt</code> says where it came from.</p>
-        <div class="actions"><button class="primary" onclick={close}>Done</button></div>
+        <div class="actions"><button class="btn btn-primary" onclick={close}>Done</button></div>
       </div>
 
     {:else if menuPhase === "wizard"}
       {#if machine.state === "intro-desktop"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Sign in to GitHub</h2>
-          <p class="lede">GitHub is a company that keeps files for people, and it makes free websites from them. Your site gets an address there. Signing in sends nothing: you see what goes, and where, before you send it.</p>
-        </header>
+        <DialogHead title="Sign in to GitHub" onback={backToChooser} onclose={close} />
+        <p class="lede">GitHub is a company that keeps files for people, and it makes free websites from them. Your site gets an address there. Signing in sends nothing: you see what goes, and where, before you send it.</p>
         <div class="stack">
           {#if machine.canContinueWithGitHub}
-            <button class="primary big" onclick={() => machine.continueWithGitHub()}>Continue with GitHub</button>
+            <button class="btn btn-primary" onclick={() => machine.continueWithGitHub()}>Continue with GitHub</button>
           {/if}
           <div class="quiet-links">
             <button type="button" class="text-link linkish" onclick={() => defaultOpenUrl(SIGN_UP)}>No GitHub account? Make one free</button>
             <button type="button" class="text-link linkish" onclick={() => machine.openAdvanced()}>Use an access token instead</button>
           </div>
         </div>
-        <div class="actions"><button type="button" class="ghost" onclick={backToChooser}><Icon of={icon.arrowLeft} /> Back</button></div>
 
       {:else if machine.state === "device-code"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>One quick step to connect.</h2>
-        </header>
+        <DialogHead title="One quick step to connect." onback={backToChooser} onclose={close} />
         <div class="stack">
           <div class="code-row">
             <span class="code" aria-label="Your one-time code">{machine.code?.userCode}</span>
-            <button type="button" class="ghost" onclick={() => machine.copyCode()}>Copy code</button>
+            <button type="button" class="btn btn-ghost" onclick={() => machine.copyCode()}>Copy code</button>
           </div>
-          <button class="primary" onclick={() => machine.openDevicePage()}>Open GitHub to enter it</button>
+          <button class="btn btn-primary" onclick={() => machine.openDevicePage()}>Open GitHub to enter it</button>
           <p class="note">Paste the code there and select Authorize. This lets Archie put your site in your GitHub account; Archie never sees your password. Then come back here: Archie goes on by itself.</p>
           <p class="waiting" role="status">
             <Spinner size={16} />
@@ -1205,53 +1183,34 @@
              untouched, matching Cancel's resumability. Cancel itself is a CLEAN, session-resumable cancel
              (Archie-7d9b): the machine keeps this pending code, and reopening lands right back on this
              screen with the same code — no warning needed. -->
-        <div class="actions">
-          <button type="button" class="ghost" onclick={backToChooser}><Icon of={icon.arrowLeft} /> Back</button>
-          <button type="button" class="ghost" onclick={close}>Cancel</button>
-        </div>
 
       {:else if machine.state === "auth-expired"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>That sign-in code expired.</h2>
-          <p class="lede">Start again to get a new one.</p>
-        </header>
+        <DialogHead title="That sign-in code expired." onback={backToChooser} onclose={finishWizard} />
+        <p class="lede">Start again to get a new one.</p>
         <div class="actions">
-          <button type="button" class="ghost" onclick={backToChooser}><Icon of={icon.arrowLeft} /> Back</button>
           <!-- The code is dead — nothing left here to resume, so Cancel ACKNOWLEDGES (finishWizard) rather
                than just closing, so the next open computes a fresh entry screen instead of re-showing this
                same dead-end sentinel forever. -->
-          <button type="button" class="ghost" onclick={finishWizard}>Cancel</button>
-          <button class="primary" onclick={() => machine.retryAuth()}>Start again</button>
+          <button class="btn btn-primary" onclick={() => machine.retryAuth()}>Start again</button>
         </div>
 
       {:else if machine.state === "auth-cancelled"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Sign-in was cancelled.</h2>
-          <p class="lede">No problem — try again when you're ready.</p>
-        </header>
+        <DialogHead title="Sign-in was cancelled." onclose={close} />
+        <p class="lede">No problem — try again when you're ready.</p>
         <div class="actions">
-          <button type="button" class="ghost" onclick={close}>Cancel</button>
-          <button class="primary" onclick={() => machine.retryAuth()}>Try again</button>
+          <button class="btn btn-primary" onclick={() => machine.retryAuth()}>Try again</button>
         </div>
 
       {:else if machine.state === "auth-config-error"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>GitHub sign-in isn't set up.</h2>
-          <p class="lede">{machine.errorCopy.message}</p>
-        </header>
+        <DialogHead title="GitHub sign-in isn't set up." onclose={close} />
+        <p class="lede">{machine.errorCopy.message}</p>
         <div class="actions">
-          <button type="button" class="ghost" onclick={close}>Cancel</button>
-          <button class="primary" onclick={() => machine.openAdvanced()}>Use an access token instead</button>
+          <button class="btn btn-primary" onclick={() => machine.openAdvanced()}>Use an access token instead</button>
         </div>
 
       {:else if machine.state === "name-site"}
-        <header>
-          <p class="eyebrow">Publish{#if machine.session}<span class="handle"> · @{machine.session.login}</span>{/if}</p>
-          <h2>Name your site.</h2>
-        </header>
+        <DialogHead title="Name your site." onclose={close} />
+        {#if machine.session}<p class="lede">Signed in to GitHub as @{machine.session.login}.</p>{/if}
         <div class="stack">
           <label class="field-head">Site name<input bind:value={machine.repo} autocomplete="off" spellcheck="false" /></label>
           {#if machine.nameError}
@@ -1275,30 +1234,23 @@
           {#if machine.sitePreview}{@render beforePublish(machine.sitePreview.url, machine.intent === "new")}{/if}
         </div>
         <div class="actions">
-          <button type="button" class="ghost" onclick={close}>Cancel</button>
-          <button class="primary" disabled={!machine.canPublish} onclick={() => machine.publish()}>Publish</button>
+          <button class="btn btn-primary" disabled={!machine.canPublish} onclick={() => machine.publish()}>Publish</button>
         </div>
 
       {:else if machine.state === "name-taken"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>You already have a site called {machine.repo}.</h2>
-          <p class="lede">Pick another name, or update the site that's already there with your latest changes.</p>
-        </header>
+        <DialogHead title={`You already have a site called ${machine.repo}.`} onclose={close} />
+        <p class="lede">Pick another name, or update the site that's already there with your latest changes.</p>
         {#if machine.sitePreview}{@render beforePublish(machine.sitePreview.url, false)}{/if}
         <div class="actions">
-          <button type="button" class="ghost" onclick={() => machine.useNewName()}>Use a new name</button>
-          <button class="primary" onclick={() => machine.updateExisting()}>Update the existing site</button>
+          <button type="button" class="btn btn-ghost" onclick={() => machine.useNewName()}>Use a new name</button>
+          <button class="btn btn-primary" onclick={() => machine.updateExisting()}>Update the existing site</button>
         </div>
 
       {:else if machine.state === "repo-picker"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Update an existing site.</h2>
-          <p class="lede">Pick one of your GitHub repositories to publish this library into.</p>
-        </header>
+        <DialogHead title="Update an existing site." onback={() => machine.useNewName()} onclose={close} />
+        <p class="lede">Pick one of your GitHub repositories to publish this library into.</p>
         <div class="stack">
-          <input class="filter" placeholder="Search your repositories…" bind:value={machine.repoFilter} autocomplete="off" />
+          <input placeholder="Search your repositories…" bind:value={machine.repoFilter} autocomplete="off" />
           <ul class="repo-list">
             {#each machine.filteredRepos as name}
               <li><button type="button" class="repo-item" onclick={() => machine.chooseRepo(name)}>{name}</button></li>
@@ -1307,26 +1259,18 @@
             {/each}
           </ul>
         </div>
-        <div class="actions"><button type="button" class="ghost" onclick={() => machine.useNewName()}><Icon of={icon.arrowLeft} /> Back</button></div>
 
       {:else if machine.state === "publishing"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Publishing…</h2>
-        </header>
+        <DialogHead title="Publishing…" onclose={close} />
         <PublishSteps steps={machine.steps} back="Publish library" />
-        <div class="actions"><button type="button" class="ghost" onclick={close}>Close</button></div>
 
       {:else if machine.state === "success"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Your site is live.</h2>
-        </header>
+        <DialogHead title="Your site is live." onclose={finishWizard} />
         <div class="stack">
           <a class="text-link hero-url" href={machine.result?.url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.result?.url)}>{machine.result?.url}</a>
           <div class="hero-actions">
-            <button class="primary" onclick={() => machine.openSite()}>Open my site</button>
-            <button type="button" class="ghost" onclick={() => machine.copyLink()}>Copy link</button>
+            <button class="btn btn-primary" onclick={() => machine.openSite()}>Open my site</button>
+            <button type="button" class="btn btn-ghost" onclick={() => machine.copyLink()}>Copy link</button>
           </div>
           {@render notThereYet(machine.pagesSettingsUrl, "gh-pages")}
           {@render historyNotice()}
@@ -1344,7 +1288,7 @@
                 <pre class="cmd"><code>{sitEmbedSnippet}</code></pre>
                 {#if canCopy}
                   <div class="share-actions">
-                    <button type="button" class="ghost" onclick={() => copyText("siteEmbed")}>{copiedKey === "siteEmbed" ? "Copied" : "Copy embed code"}</button>
+                    <button type="button" class="btn btn-ghost" onclick={() => copyText("siteEmbed")}>{copiedKey === "siteEmbed" ? "Copied" : "Copy embed code"}</button>
                   </div>
                 {:else}
                   <p class="note muted">Select the code above to copy it.</p>
@@ -1371,14 +1315,10 @@
         </div>
         <!-- Done ACKNOWLEDGES this result (finishWizard, not close) — the next open recomputes the normal
              entry screen (a return-visit lands on update-confirm) instead of re-showing this success screen. -->
-        <div class="actions"><button type="button" class="ghost" onclick={finishWizard}>Done</button></div>
 
       {:else if machine.state === "manual-pages"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Almost done — one quick switch on GitHub.</h2>
-          <p class="lede">Your library is uploaded. GitHub couldn't turn the site on automatically for this repository, so flip it on yourself — it takes about thirty seconds.</p>
-        </header>
+        <DialogHead title="Almost done — one quick switch on GitHub." onclose={close} />
+        <p class="lede">Your library is uploaded. GitHub couldn't turn the site on automatically for this repository, so flip it on yourself — it takes about thirty seconds.</p>
         <div class="stack">
           <ol class="steps">
             <li>Open <a href={machine.pagesSettingsUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.pagesSettingsUrl)}>your repository's Settings › Pages</a>.</li>
@@ -1397,46 +1337,35 @@
         <div class="actions">
           <!-- "Later" is a plain close (stays resumable) — the site IS live, but Pages isn't flipped on
                yet, so reopening should remind the author, not silently drop them into a fresh entry. -->
-          <button type="button" class="ghost" onclick={close}>I'll do it later</button>
+          <button type="button" class="btn btn-ghost" onclick={close}>I'll do it later</button>
           {#if machine.canRecheck}
-            <button class="primary" disabled={machine.recheckPending} onclick={() => machine.recheck()}>{machine.recheckPending ? "Checking…" : "I did it — recheck"}</button>
+            <button class="btn btn-primary" disabled={machine.recheckPending} onclick={() => machine.recheck()}>{machine.recheckPending ? "Checking…" : "I did it — recheck"}</button>
           {/if}
         </div>
 
       {:else if machine.state === "error"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Something went wrong.</h2>
-          <p class="lede">{machine.errorCopy.message}</p>
-        </header>
+        <DialogHead title="Something went wrong." onclose={finishWizard} />
+        <p class="lede">{machine.errorCopy.message}</p>
         {@render blockerCards()}
         <div class="actions">
-          <button type="button" class="ghost" onclick={finishWizard}>Cancel</button>
           {#if machine.errorCopy.offerSignInAgain}
-            <button class="primary" onclick={() => machine.signInAgain()}>Sign in again</button>
+            <button class="btn btn-primary" onclick={() => machine.signInAgain()}>Sign in again</button>
           {:else}
-            <button class="primary" onclick={() => machine.retryPublish()}>Try again</button>
+            <button class="btn btn-primary" onclick={() => machine.retryPublish()}>Try again</button>
           {/if}
         </div>
 
       {:else if machine.state === "advanced"}
         {#if machine.advPhase === "publishing"}
-          <header>
-            <p class="eyebrow">Publish</p>
-            <h2>Publishing…</h2>
-            <p class="lede">To {machine.advSiteUrl}</p>
-          </header>
+          <DialogHead title="Publishing…" onclose={close} />
+          <p class="lede">To {machine.advSiteUrl}</p>
           <PublishSteps steps={machine.advSteps} back="Publish library" />
-          <div class="actions"><button type="button" class="ghost" onclick={close}>Close</button></div>
         {:else if machine.advPhase === "done"}
-          <header>
-            <p class="eyebrow">Publish</p>
-            <h2>Published to GitHub Pages.</h2>
-          </header>
+          <DialogHead title="Published to GitHub Pages." onclose={close} />
           <div class="result">
             {#if machine.advPagesEnabled}
               <a class="text-link hero-url" href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>
-              {#if canCopy}<div class="share-actions"><button type="button" class="ghost" onclick={() => copyText("site")}>{copiedKey === "site" ? "Copied" : "Copy the address"}</button></div>{/if}
+              {#if canCopy}<div class="share-actions"><button type="button" class="btn btn-ghost" onclick={() => copyText("site")}>{copiedKey === "site" ? "Copied" : "Copy the address"}</button></div>{/if}
               <p class="line">Send this address to anybody. They can read the site, but not change it. When you change something here, publish again: it goes to the same address.</p>
               {@render notThereYet(machine.advPagesSettingsUrl, machine.advBranch)}
             {:else}
@@ -1448,19 +1377,15 @@
             {@render keptNotice()}
             <p class="line muted"><a href={machine.advCommitUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advCommitUrl)}>See what changed, on GitHub</a></p>
             {@render openFailedNote()}
-            <div class="actions"><button class="primary" onclick={close}>Done</button></div>
+            <div class="actions"><button class="btn btn-primary" onclick={close}>Done</button></div>
           </div>
         {:else}
-          <header>
-            <p class="eyebrow">Publish</p>
+          <DialogHead title={placeIsKnown ? "Publish your changes" : "Put your site on GitHub"} onback={leaveTokenForm} onclose={close} />
             {#if placeIsKnown}
-              <h2>Publish your changes</h2>
               <p class="lede">Your site is at <a class="text-link" href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>. <button type="button" class="text-link linkish inline" onclick={() => (placeIsKnown = false)}>Publish to another place…</button></p>
             {:else}
-              <h2>Put your site on GitHub</h2>
               <p class="lede">You need three things, and you do the first two only once. Nothing is sent until you press Publish at the end.</p>
             {/if}
-          </header>
           <form onsubmit={(e) => { e.preventDefault(); if (machine.advCanPublish) void publishWithToken(); }}>
             {#if machine.advPhase === "error"}<p class="err" role="alert">{machine.advErrorMsg}</p>{/if}
             {#if blockers.length > 0}{@render blockerCards()}{:else if !checking}{@render publishLosses()}{/if}
@@ -1505,8 +1430,7 @@
             <div class="actions">
               <!-- The account above can be scrolled out of view when the button turns on. -->
               <p class="why-not" id="why-not">{#if machine.advWhyNot}{machine.advWhyNot}{:else}Goes to {machine.advSiteUrl}{#if machine.going?.length}. <strong>{machine.going.length} {machine.going.length === 1 ? "thing" : "things"} there will go away</strong>: see “What it replaces”{/if}.{/if}</p>
-              <button type="button" class="ghost" onclick={leaveTokenForm}><Icon of={icon.arrowLeft} /> Back</button>
-              <button type="submit" class="primary" disabled={!machine.advCanPublish} aria-describedby="why-not">Publish</button>
+              <button type="submit" class="btn btn-primary" disabled={!machine.advCanPublish} aria-describedby="why-not">Publish</button>
             </div>
           </form>
         {/if}
@@ -1514,18 +1438,12 @@
 
     {:else}
       <!-- menuPhase: working | error. -->
-      <header>
-        <p class="eyebrow">Publish</p>
-        <h2>{menuPhase === "working" ? workingOn : "That didn't work."}</h2>
-      </header>
+      <DialogHead title={menuPhase === "working" ? workingOn : "That didn't work."} onback={menuPhase === "working" ? undefined : () => (menuPhase = workingFrom)} onclose={menuPhase === "working" ? undefined : close} />
       <div class="body">
         {#if menuPhase === "working"}
           <PublishSteps steps={[{ label: "Writing the files", status: "active", ...(building ? { count: { ...building, of: "items" } } : {}) }]} />
         {:else}
           <p class="err"><Icon of={icon.alert} /> {destErrorMsg}</p>
-          <div class="actions">
-            <button type="button" class="ghost" onclick={() => (menuPhase = workingFrom)}><Icon of={icon.arrowLeft} /> Back</button>
-          </div>
         {/if}
       </div>
     {/if}
@@ -1533,34 +1451,15 @@
 {/if}
 
 <style>
-  /* Soft Static: warm paper modal floating on a warm-charcoal scrim, soft lift shadow, generous rounded
-     corners, no hard border. The single publish action carries the rationed signal-orange; everything
-     else stays quiet. */
   .dialog { width: min(34rem, calc(100vw - var(--space-8))); }
-  .eyebrow { color: var(--ink-paper-muted); }
-  .handle { color: var(--ink-paper-secondary); }
-
-  /* The nothing-to-publish screen's one paragraph: the way FORWARD, held apart from the lede (which
-     says why there's nothing) so the reader's next action isn't buried in the explanation. */
-  .empty-note {
-    font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; margin: 0;
-    color: var(--ink-paper-primary);
-    padding: var(--space-4) var(--space-5);
-    border: 1px solid var(--border-paper); border-radius: var(--radius-lg);
-    background: var(--surface-paper-hover);
-  }
 
   .body, .result { display: flex; flex-direction: column; gap: var(--space-3); }
   .result a { color: var(--accent-2); }
-  .share-url {
-    width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: var(--text-ui-xs);
-  }
   .share-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
   .line { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; overflow-wrap: anywhere; }
   .line.muted { color: var(--ink-paper-muted); font-size: var(--text-ui-xs); }
   code { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); }
   .cmd { margin: 0; padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); white-space: pre-wrap; word-break: break-all; }
-  .ok { font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.5rem; font-weight: 400; color: var(--semantic-success); margin: 0; }
   .err { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--semantic-error); margin: 0; }
 
   /* Vertical stack used by the wizard states (intro / device-code / name-site / success / web). */
@@ -1582,9 +1481,6 @@
   .preview-tip { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-muted); }
 
   /* repo picker — a filterable list of the author's existing sites. */
-  .filter {
-    width: 100%; box-sizing: border-box; font-family: var(--font-ui); font-size: var(--text-note);
-  }
   .repo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); max-height: 16rem; overflow-y: auto; }
   .repo-item {
     width: 100%; text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: var(--text-ui-sm);
@@ -1616,7 +1512,7 @@
   .note a { color: var(--accent-2); }
   /* Checkbox rows (stay-signed-in + citation opt-in). */
   .cb { flex-direction: row; align-items: flex-start; gap: var(--space-2); }
-  .cb input { margin-top: 2px; accent-color: var(--accent-2); }
+  .cb input { margin-top: 2px; }
   .cb-text { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); }
   .cb-sub { color: var(--ink-paper-secondary); }
   .own-name { margin-bottom: var(--space-4); }
@@ -1630,17 +1526,11 @@
   .step .line a { color: var(--accent-2); }
   form { display: flex; flex-direction: column; gap: var(--space-3); }
   label { display: flex; flex-direction: column; gap: var(--space-1); }
-  input {
-    font-family: var(--font-ui); font-size: var(--text-note); padding: var(--space-2) var(--space-3);
-    background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: 1px solid var(--border-control); border-radius: var(--radius-sm);
-  }
-  input:focus { outline: none; border-color: var(--accent-2); }
 
   /* A finding that needs no action: one line until it is opened. */
   .tip { border-top: 1px solid var(--border-paper); padding-top: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
   .tip + .tip { margin-top: calc(-1 * var(--space-1)); }
-  .tip summary { cursor: pointer; color: var(--ink-paper-primary); border-radius: var(--radius-sm); }
+  .tip summary { color: var(--ink-paper-primary); border-radius: var(--radius-sm); }
   .tip summary:hover { text-decoration: underline; text-underline-offset: 3px; }
   .tip p { margin: var(--space-1) 0; }
   .tip ul { margin: 0; padding-left: var(--space-4); }
@@ -1663,25 +1553,6 @@
   .broken.blocker { border-left-color: var(--semantic-error); }
   .broken.blocker .b-head { font-size: var(--text-note); color: var(--ink-paper-primary); }
   .broken.report { border-left-color: var(--ink-paper-muted); }
-
-  /* The ONE focal action → rationed signal-orange, soft rounded, signal glow. */
-  .primary {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600;
-    padding: var(--space-2) var(--space-5); border-radius: var(--radius-sm); cursor: pointer;
-    background: var(--accent); color: var(--ink-on-accent); border: none;
-    transition: background 160ms ease, box-shadow 160ms ease;
-  }
-  .primary.big { padding: var(--space-3) var(--space-5); font-size: var(--text-note); }
-  .primary:hover { background: var(--accent-hover); }
-  .primary:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); box-shadow: none; cursor: default; }
-  /* Quiet secondary → warm paper, soft border, ink text (the .soft-btn shape). */
-  .ghost {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500;
-    padding: var(--space-2) var(--space-5); border-radius: var(--radius-sm); cursor: pointer;
-    background: var(--surface-paper-card); color: var(--ink-paper-primary); border: 1px solid var(--border-canvas);
-    transition: background 160ms ease, border-color 160ms ease;
-  }
-  .ghost:hover { background: var(--surface-paper-hover); border-color: var(--border-canvas-emphasis); }
 
   .muted { color: var(--ink-paper-muted); }
 </style>

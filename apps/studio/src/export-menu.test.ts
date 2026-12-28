@@ -10,7 +10,7 @@ const probe = { tiers: { archival: { zipBytes: 300 * MB, publishedBytes: 310 * M
 const nothing = () => {};
 
 it.each(["archival", "web"] as const)("the working copy is at full quality, and says its size and what it holds, with %s chosen", (tier) => {
-  const { body } = render(ExportMenu, { props: { probe, tier, onselecttier: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing } });
+  const { body } = render(ExportMenu, { props: { probe, tier, onselecttier: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing, onclose: nothing } });
   expect(/class="x-facts[^>]*>([^<]*)/.exec(body)?.[1]).toBe("about 300 MB");
   expect(body).toContain("it holds earlier versions and deleted notes too");
   // The choice is for the copies to read, so it comes before this row.
@@ -18,7 +18,7 @@ it.each(["archival", "web"] as const)("the working copy is at full quality, and 
 });
 
 it("the deposit copy says what it holds, because an archive may make it public", () => {
-  const { body } = render(ExportMenu, { props: { probe, tier: "archival", ondeposit: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing } });
+  const { body } = render(ExportMenu, { props: { probe, tier: "archival", ondeposit: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing, onclose: nothing } });
   expect(body.slice(body.indexOf('data-export="deposit"'))).toContain("It holds earlier versions and deleted notes too, and an archive may make them public.");
 });
 

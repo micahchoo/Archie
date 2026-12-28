@@ -647,7 +647,7 @@ function folderVerdict(t: TierEstimate, supported: boolean): DestinationVerdict 
         fits: false,
         // Decision 11 (Archie-34a2) / Archie-c85f: state the reason, never hide it and never silently
         // swap in the zip. The fallback collision is what c367 exists to kill.
-        reason: "not available in this browser — writing to a folder needs the desktop app or Chrome",
+        reason: "Not available in this browser: writing to a folder needs the desktop app or Chrome.",
       };
 }
 
@@ -669,7 +669,7 @@ function objectStorageVerdict(t: TierEstimate, pricing: StoragePricing, folderSi
       fits: false,
       // Archie never touches credentials (decision 11), so the route is "write a folder, then rclone
       // sync it" — which means no folder sink is no object-storage route either.
-      reason: "not available in this browser — Archie writes the files to a folder for you to upload, and that needs the desktop app or Chrome",
+      reason: "Not available in this browser: Archie writes the files to a folder for you to upload, and that needs the desktop app or Chrome.",
     };
   }
   return { ...base, fits: true, reason: `${price} on ${pricing.label} for ${humanBytes(t.publishedBytes)}, uploaded with a command Archie writes for you` };

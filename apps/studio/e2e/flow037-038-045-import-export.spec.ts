@@ -60,8 +60,8 @@ test("FLOW-045 downloads a single HTML file that opens and contains the library 
   ]);
   // The screen names the file that was saved, which is not the working copy.
   expect(download.suggestedFilename()).toMatch(/\.html$/);
-  await expect(dialog.locator(".ok")).toContainText(".html");
-  await expect(dialog.getByText(`Your browser saved it as ${download.suggestedFilename()}, or a similar name`)).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Your file to read is saved." })).toBeVisible();
+  await expect(dialog.getByText(`The file is ${download.suggestedFilename()}`)).toBeVisible();
   await expect(dialog).not.toContainText(".archie.zip");
   // Playwright's own temp path has no extension, so Chromium would show the source instead of the page.
   const path = testInfo.outputPath("library.html");

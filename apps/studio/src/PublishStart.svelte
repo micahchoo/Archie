@@ -5,14 +5,13 @@
   // Prior art: excalidraw's export dialog puts "Save to disk" beside "Shareable link", each with one sentence
   // that says what you get (locales/en.json, exportDialog). Archie adds that nothing has been sent yet, because a
   // first-time author could not tell if "Publish library" sends at once.
-  let { onweb, ongive, onkeep, oncancel }: { onweb: () => void; ongive: () => void; onkeep: () => void; oncancel: () => void } = $props();
+  import DialogHead from "./DialogHead.svelte";
+
+  let { onweb, ongive, onkeep, onclose }: { onweb: () => void; ongive: () => void; onkeep: () => void; onclose: () => void } = $props();
 </script>
 
-<header>
-  <p class="eyebrow">Publish</p>
-  <h2>What do you want to do?</h2>
-  <p class="lede">Nothing is sent yet. You see what goes, and where, before you send it.</p>
-</header>
+<DialogHead title="What do you want to do?" {onclose} />
+<p class="lede">Nothing is sent yet. You see what goes, and where, before you send it.</p>
 
 <div class="ways">
   <button type="button" data-way="web" onclick={onweb}>
@@ -28,8 +27,6 @@
     <span class="blurb">A backup for you, or a copy for an archive that keeps things for many years.</span>
   </button>
 </div>
-
-<div class="actions"><button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button></div>
 
 <style>
   .ways { display: flex; flex-direction: column; gap: var(--space-3); }

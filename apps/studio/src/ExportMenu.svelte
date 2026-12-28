@@ -13,9 +13,8 @@
   //
   // This component only chooses; publish-flows does the work (downloadProjectZip / exportSelfContained /
   // writeToFolder / depositBag).
+  import DialogHead from "./DialogHead.svelte";
   import { DEPOSIT_HOLDS, FILES_LOSE } from "./export-surface.js";
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
   import { humanBytes } from "./archive-probe.js";
   import type { ArchiveProbe, QualityTier } from "./archive-probe.js";
   import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";
@@ -38,6 +37,7 @@
     ondeposit,
     onsave,
     onback,
+    onclose,
   }: {
     /** The one group to show. Absent: both. */
     purpose?: "give" | "keep" | undefined;
@@ -59,6 +59,7 @@
     /** Studio's own Save: the only copy that holds everything. */
     onsave?: () => void;
     onback: () => void;
+    onclose: () => void;
   } = $props();
 
   /* WHY THE SINGLE-FILE ROW IS NEVER PRE-GREYED.
@@ -83,12 +84,9 @@
   const totalBytes = $derived(probe?.tiers?.archival?.zipBytes ?? null);
 </script>
 
-<header>
-  <p class="eyebrow">{purpose ? "Publish" : "Export"}</p>
-  <h2>{purpose === "give" ? "Give it to somebody" : purpose === "keep" ? "Keep a copy" : "Export a copy"}</h2>
-  <p class="lede">Archie makes the copy on this computer and sends it nowhere. None of these changes your website.</p>
+<DialogHead title={purpose === "give" ? "Give it to somebody" : purpose === "keep" ? "Keep a copy" : "Export a copy"} {onback} {onclose} />
+<p class="lede">Archie makes the copy on this computer and sends it nowhere. None of these changes your website.</p>
   <p class="lede">{FILES_LOSE}{#if purpose !== "give" && onsave}{" "}A backup keeps everything.{/if}</p>
-</header>
 
 {#if purpose !== "keep"}
   <div class="rows" data-purpose="give">
@@ -104,7 +102,7 @@
       <span class="x-title">To put online themselves: a folder with the reader built in</span>
       <span class="x-desc">The finished website as files, with no size limit. For a person who has a web host: it can't be opened with a double-click.</span>
       {#if !canFolder}
-        <span class="x-reason">Not available in this browser — writing to a folder needs the desktop app or Chrome.</span>
+        <span class="x-reason">Not available in this browser: writing to a folder needs the desktop app or Chrome.</span>
       {/if}
     </button>
     {#if probe && onselecttier}<QualityChoice {probe} {tier} {onselecttier} />{/if}
@@ -134,10 +132,6 @@
   </div>
 {/if}
 
-<div class="actions">
-  <button type="button" class="btn btn-ghost" onclick={onback}><Icon of={icon.arrowLeft} /> Back</button>
-</div>
-
 <style>
   /* Tokens match Publish.svelte's paper surface — this component draws inside that scrim. */
   .rows { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -145,12 +139,12 @@
   h3 { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-paper-muted); margin: 0; }
   .x-btn { display: flex; flex-direction: column; gap: var(--space-1); text-align: left; cursor: pointer; padding: var(--space-3) var(--space-4); background: transparent; border: 1px solid var(--border-paper); border-radius: var(--radius-md); }
   .x-btn:hover:not(:disabled) { background: var(--surface-paper-hover); }
-  .x-btn:disabled { cursor: default; }
+  .x-btn:disabled { cursor: default; opacity: 1; }
   /* Unavailable stays VISIBLE and QUIET — muted, never red, never shouting (spec LD5). The reason is
      the row's own sentence, so an author who cannot take a route still learns what it was. */
-  .x-btn.unavailable { opacity: 0.6; }
+  .unavailable > :not(.x-reason) { opacity: 0.6; }
   .x-title { font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-primary); }
   .x-desc { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }
   .x-facts { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
-  .x-reason { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.45; color: var(--ink-paper-muted); }
+  .x-reason { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.45; color: var(--ink-paper-primary); }
 </style>
