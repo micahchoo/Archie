@@ -20,30 +20,36 @@ the site.
 | The file | Write | Delete |
 | --- | --- | --- |
 | On the list, with the same size | Yes | Yes |
-| On the list, with another size: a person replaced it | Yes. An old page could show what they deleted in Archie since | No |
-| Not on the list | No, unless it holds the same bytes | No |
+| On the list, with another size: a person changed it | Yes, and they get its name. An old page could show what they deleted in Archie since | No |
+| Not on the list | No | No |
 
 `publishLibrary` writes and deletes through one Filesystem, `OwnFiles` (`publish/own-files.ts`), which asks for the
 proof. A new call cannot forget it.
 
-- **Order.** Before the first write, the old list goes there with `writing: true`. The new list comes after the last
-  deletion, and `archie.json` after that.
-- **When the list is worth less.** It is not there (an older Archie), it says `writing` (a write that stopped), or its
-  `generation` is not that of `archie.json` (an older Archie wrote since). Then these are a proof too: a name that
-  begins with an id that Archie made, data that holds its own address, and a page with Archie's mark. A picture that
-  the last manifest names can be replaced, but not deleted.
+- **A write that stops.** While a write runs, a second list, `archie-files-new.json`, says what it is about to make: the
+  path and the size of each file, before the file is made. So after a stop, each half-written file is known by its exact
+  path, and no name has to be guessed. A file that was about to be replaced has both sizes. The next write puts the
+  second list into the first one. A good write deletes it, after `archie.json`.
+- **Order.** The second list, the content, the deletions, the new list, `archie.json`. The files that wait at the same
+  moment go into the second list together. After 300 names they go into the first list, so the second one stays small.
+- **A tree without a good list.** An older Archie made it, or wrote to it since: then `archie.json` does not name the
+  list, or has another `generation`. The first write makes a list from the exact names in the tree's own data: the
+  manifest of each exhibit, the index of each history, the page of the reader. All else stays. A name that only begins
+  with an id of Archie's is no proof, because a file manager gives a copy such a name.
 - **The folder of an exhibit.** It is Archie's when the list has it, when `exhibits.json` of a tree with Archie's marker
   has it, or when it has a manifest of Archie's with at least one item. A folder with other files is not taken: the
   exhibit is left out of that copy, and the rest is written. A linked save then stays "not saved", says which folder to
   rename, and does not try again by itself. A new exhibit gets another address when the linked folder has that name.
 - **What stays is said.** The finished screen of a website names the files in Archie's directories that have no proof,
-  because they go online too: the first three, and how many more.
+  because they go online too. It also names the files that the person had changed and that Archie wrote again. For a
+  linked save, the library page says that.
 - **The list is public in a website.** So it names only what is in that website, and not the files without a proof.
 
 ## Prior art
 
 - `dpkg` keeps `/var/lib/dpkg/info/<package>.list` and removes only what is on it. It compares the checksum of a
   settings file before it replaces it.
+- SQLite writes a journal beside the database before it changes a page, and reads it after a stop.
 - `npm` keeps `node_modules/.package-lock.json`, and ignores it when another program changed the tree.
 - `rsync --delete-after` deletes when all is copied. What a person wants to keep needs a filter, so they must know it.
 - Hugo's `--cleanDestinationDir` deletes everything that it did not write. It is off unless the person asks for it.
@@ -54,9 +60,12 @@ proof. A new call cannot forget it.
   would not be the library.
 - **A checksum for each file.** It would read each film again at each publish. A person's file with Archie's name and
   the same number of bytes is not found. This is accepted.
+- **Ids in names as a proof.** This was the first form of this decision, for trees without a good list. It deleted
+  `<id>-photo copy.jpg`, which a person had made.
 - **Ask before each deletion.** A linked save writes when nobody looks.
 
 ## Consequences
 
-- Leftovers of a site from an older Archie stay when their names do not begin with an id. The finished screen names them.
+- Leftovers of an older Archie that its last manifest does not name stay. The finished screen of a site names them.
+- In a tree without a list, a file that a person changed under Archie's exact name counts as Archie's.
 - A copy into which a person put a file of their own under a name that Archie needs is not complete. Archie says so.

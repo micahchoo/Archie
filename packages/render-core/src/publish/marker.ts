@@ -25,6 +25,8 @@ export interface ArchieMarker {
   /** The copy holds only the present version of each note (ADR-0028). Absent: it holds the earlier versions too, or an
    *  Archie from before that decision wrote it. The next publish to GitHub reads this. */
   history?: "present";
+  /** The list of the files that this Archie wrote (publish/own-files.ts). Absent: one that makes no list wrote last. */
+  files?: string;
 }
 
 /** The marker publishLibrary stamps into every published tree (the current-schema constant). */

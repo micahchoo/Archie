@@ -1,419 +1,487 @@
 // Archie deletes or replaces only a file that it can prove it made (ADR-0029). A site or a save lies in a folder
 // that the person chose, and the person can have files of their own in every directory of it.
 //
-// The proof is a list in the tree itself: the path and the size of each file that Archie wrote. dpkg (`/var/lib/dpkg/
-// info/*.list`) and `rsync --delete` with filters work like this. Hugo's `--cleanDestinationDir` and Eleventy do not
-// ask, and people lose files to the first of them.
+// The proof is a list in the tree itself: the path and the size of each file that Archie wrote. While a write runs, a
+// second list says what it is about to make, before it makes each file. So after a stop everything is still known by
+// its exact path. (dpkg keeps such a list for each package; SQLite writes a journal beside its database.)
 //
-// Everything that publishLibrary writes or deletes goes through this Filesystem, so no call can forget to ask:
-//   - a file of ours can be written again. It has Archie's name, and a page that stays as the person changed it could
-//     show what they deleted in Archie since.
-//   - a file of ours is deleted only while it has the size that Archie gave it. Else somebody put another one there.
-//   - what cannot be proven stays, and the caller gets its name.
-// A tree without a good list (from an older Archie, or a write that stopped half-way) has less proof: the names that
-// only Archie makes, and what is in the file itself. ("Loose" below.)
-import { isNotFound, type Filesystem, type FsDirectory, type FsFile } from "../fs/seam.js";
+// publishLibrary writes and deletes only through this Filesystem, so no call can forget to ask:
+//   - what is on the list is written again, also when the person changed it: a page that stays could show what they
+//     deleted in Archie since. The caller gets its name.
+//   - what is on the list is deleted only while it has a size that Archie gave it. Else somebody put another one there.
+//   - every other file stays, and the caller gets its name.
+import { isNotFound, type Filesystem, type FsDirectory, type FsFile, type FsWritable } from "../fs/seam.js";
+import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
+import { dziPyramid } from "../geometry/dzi.js";
+import { objectsFromManifest } from "../iiif/manifest.js";
 import type { IIIFManifest } from "../iiif/presentation.js";
 import { isOwnCitationFile } from "../cite/citation.js";
 import { parseFixityManifest } from "./fixity.js";
 import { classifyArchieMarker, type ArchieMarker } from "./marker.js";
-import { NOT_FOUND_PAGE, PUBLISHED_WITH, TREE_VIEWER_DIR, TREE_VIEWER_MARK, TREE_VIEWER_PAGE, isOwnNotFoundPage } from "./static-pages.js";
+import { readerFontFiles, READER_FONTS_CSS } from "./reader-fonts.js";
+import { NOT_FOUND_PAGE, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_MARK, TREE_VIEWER_PAGE, isOwnNotFoundPage } from "./static-pages.js";
 
 /** At the top of each tree. In a website it is public, so it has only the names of files that are public there too. */
 export const OWN_LIST_FILE = "archie-files.json";
-const MARKER = "archie.json";
-
+/** Beside it while a write runs, and after a write that stopped. */
+const NEW_LIST_FILE = "archie-files-new.json";
+const MARKER = "archie.json", CITATION = "CITATION.cff", FIXITY = "manifest-sha256.txt";
 /** Everything Archie writes at the top of a site, besides a folder for each exhibit. */
 export const SITE_ENTRIES: ReadonlySet<string> = new Set([
-  ".nojekyll", MARKER, OWN_LIST_FILE, "CITATION.cff", "collection.json", "exhibits.json", "manifest-sha256.txt", "images.json",
+  ".nojekyll", MARKER, OWN_LIST_FILE, CITATION, "collection.json", "exhibits.json", FIXITY, "images.json",
   "index.html", NOT_FOUND_PAGE, "sitemap.txt", "sitemap.xml", TREE_VIEWER_DIR, TREE_VIEWER_PAGE,
 ]);
 
-/** The tiles of one picture: the last column and row of each level. A list of each tile would be larger than the site. */
-interface Pyramid { path: string; ext: string; levels: Record<string, [number, number]> }
+/** The last column and row of each level of a picture's tiles. A list of each tile would be larger than the site. */
+type Grid = Record<string, [number, number]>;
 interface OwnList {
   format: "archie-files";
   version: 1;
-  /** The content that it belongs to, as in `archie.json`. Another one there: another program wrote the tree since. */
+  /** The content that it belongs to, as in `archie.json`. Another one there: an older Archie wrote the tree since. */
   generation?: string;
-  /** A write began and did not end, so files are here that the list does not have. */
-  writing?: true;
   /** The folders of exhibits that Archie made. */
   exhibits: string[];
-  files: Record<string, number>;
-  tiles: Record<string, Omit<Pyramid, "path">>;
+  /** Path → size. More than one: a write was about to replace it. */
+  files: Record<string, number | number[]>;
+  /** `a/photo.jpg_files/*.jpeg` → its tiles. */
+  tiles: Record<string, Grid>;
+  /** Written over by a write that stopped, so the next one says it. */
+  changed?: string[];
 }
 
 /** As most disks compare names: one can keep the old spelling of a new file. */
 export const asDiskCompares = (name: string): string => name.normalize("NFC").toLowerCase();
 const SYSTEM_FILE = /^(?:\.ds_store|thumbs\.db|desktop\.ini|\._.*)$/i;
-const ID = "[0-9A-HJKMNP-TV-Z]{26}(?=[-._/]|$)";
-/** Names inside an exhibit that only Archie makes: each begins with the id of an item, a note or a reading. */
-const ONLY_OURS = new RegExp(`^(?:(?:assets|assets-thumb|assets-original)/${ID}[^/]*|canvas/${ID}/annotations(?:-[^/]+)?\\.json|(?:annotations|structure)/(?:history|readings)/${ID}\\.json|${ID}[^/]*_files/\\d+/\\d+_\\d+\\.\\w+)$`);
-/** The directories in `{slug}/` that Archie makes, and the files that it puts in them. */
+/** The places in `{slug}/` where Archie puts files, besides the pages at its top. */
 const OWN_DIRECTORY = /^(?:assets|assets-thumb|assets-original|canvas(?:\/[^/]+)?|(?:annotations|structure)(?:\/(?:history|readings))?|[^/]+_files(?:\/\d+)?)$/;
 const OWN_PLACE = /^(?:(?:assets|assets-thumb|assets-original|canvas(?:\/[^/]+)?|(?:annotations|structure)(?:\/(?:history|readings))?)\/[^/]+|[^/]+_files\/\d+\/\d+_\d+\.\w+|(?:readings|section-prose)\.json)$/;
-const TILE = /^(.+_files)\/(\d+)\/(\d+)_(\d+)\.(\w+)$/;
+const UNSAFE = /(?:^|\/)\.{0,2}(?:\/|$)|\\/;
+/** The second list is written again and again, so it stays small: after so many names, they go to the first one. */
+const NEW_MAX = 300;
+/** Written after the list, so not on it. They say themselves what they are. */
+const AFTER_LIST: ReadonlySet<string> = new Set([MARKER, FIXITY]);
 
-const child = async (dir: FsDirectory, name: string): Promise<FsDirectory | null> => {
-  try { return await dir.getDirectory(name); } catch (e) { if (isNotFound(e)) return null; throw e; }
-};
+const absent = (e: unknown): null => { if (isNotFound(e)) return null; throw e; };
 const textOf = async (file: FsFile): Promise<string> => new TextDecoder().decode(await file.readable());
 const sizeOf = (data: string | Blob | ArrayBuffer): number =>
   typeof data === "string" ? new TextEncoder().encode(data).byteLength : data instanceof Blob ? data.size : data.byteLength;
 
 /** Is this the manifest of an exhibit that Archie wrote in the folder `slug`? Another program can have made one there
  *  too. Ours has the addresses that Archie makes. One without items says too little: its own address can be a chance. */
-export function isOwnManifest(manifest: IIIFManifest | null, slug: string): manifest is IIIFManifest {
+function isOwnManifest(manifest: IIIFManifest | null, slug: string): manifest is IIIFManifest {
   if (!manifest || typeof manifest.id !== "string" || !manifest.id.endsWith(`${slug}/manifest.json`) || !Array.isArray(manifest.items) || manifest.items.length === 0) return false;
   const canvases = `${manifest.id.slice(0, -"manifest.json".length)}canvas/`;
   return manifest.items.every((canvas) => typeof canvas?.id === "string" && canvas.id.startsWith(canvases));
 }
-
-/** A list of checksums of a whole tree. The person's own bag has a file of this name too, for other files. */
+const SAYS_OURS: Record<string, (text: string) => boolean> = { [CITATION]: isOwnCitationFile, [NOT_FOUND_PAGE]: isOwnNotFoundPage };
+/** Checksums of a whole tree. The person's own bag has a file of this name too, for other files. */
 const isOwnFixityManifest = (text: string): boolean => { try { return parseFixityManifest(text).some((e) => e.path === "exhibits.json"); } catch { return false; } };
-/** Does the text of a file at the top of the tree say that Archie wrote it? */
-export function saysItIsOurs(name: string, text: string): boolean {
-  if (name === "CITATION.cff") return isOwnCitationFile(text);
-  if (name === NOT_FOUND_PAGE) return isOwnNotFoundPage(text);
-  if (name === "manifest-sha256.txt") return isOwnFixityManifest(text);
-  return name.startsWith(`${TREE_VIEWER_DIR}/`) && text.startsWith(TREE_VIEWER_MARK);
-}
 
-const COMPARE_MAX = 64 << 20;
-/** Is `data` the whole of `file`? Both are read into memory (a file of the desktop app cannot be read in pieces), so a
- *  larger one is not compared: then it is not proven. */
-async function isExactly(file: FsFile, data: string | Blob | ArrayBuffer): Promise<boolean> {
-  const size = sizeOf(data);
-  if (size > COMPARE_MAX || size !== await file.size()) return false;
-  const here = new Uint8Array(typeof data === "string" ? new TextEncoder().encode(data) : data instanceof Blob ? await data.arrayBuffer() : data);
-  const there = new Uint8Array(await file.readable());
-  return here.every((byte, i) => byte === there[i]);
+/** `a/x_files/3/1_2.jpeg` → its pyramid, and where it is in that. */
+function asTile(path: string): { pyramid: string; grid: Grid } | null {
+  const [, dir, level, col, row, ext] = /^(.+_files)\/(\d+)\/(\d+)_(\d+)\.(\w+)$/.exec(path) ?? [];
+  return dir === undefined ? null : { pyramid: `${dir}/*.${ext}`, grid: { [level!]: [Number(col), Number(row)] } };
 }
+const inGrid = (tile: Grid, grid: Grid | undefined): boolean => Object.entries(tile).every(([l, [c, r]]) => c <= (grid?.[l]?.[0] ?? -1) && r <= (grid?.[l]?.[1] ?? -1));
+const joined = (a: Grid = {}, b: Grid): Grid => ({ ...a, ...Object.fromEntries(Object.entries(b).map(([l, [c, r]]) => [l, [Math.max(c, a[l]?.[0] ?? 0), Math.max(r, a[l]?.[1] ?? 0)]])) });
+
+/** One entry of the list. `path` is as Archie wrote it; the key of the map is as {@link asDiskCompares} gives it. */
+type Sizes = Map<string, { path: string; sizes: number[] }>;
+type Grids = Map<string, { path: string; grid: Grid }>;
+type Entry = { name: string; kind: "file" | "directory" };
 
 export class OwnFiles implements Filesystem {
-  /** Paths that Archie did not write over, because another file is there. */
+  /** Not written, because another file is there that Archie did not make. */
   readonly inTheWay: string[] = [];
-  /** Files in Archie's own directories that nobody asked for and that Archie cannot prove to be its own. */
+  /** Written, and before that it was not as Archie had left it. */
+  readonly changed = new Set<string>();
+  /** In Archie's own directories, not part of the tree, and not proven. */
   readonly unproven = new Set<string>();
 
-  private readonly before = new Map<string, { path: string; size: number }>();
-  private readonly tilesBefore = new Map<string, Pyramid>();
-  private readonly now = new Map<string, { path: string; size: number }>();
-  private readonly tilesNow = new Map<string, Pyramid>();
-  private readonly made = new Set<string>(); // this run made it, or proved it
+  private readonly sizes: Sizes = new Map();
+  private readonly grids: Grids = new Map();
+  /** The folders of exhibits. One stays while it exists: a deleted exhibit can come back to it. */
   private readonly folders = new Map<string, string>();
-  /** The folders of exhibits with a manifest of ours and no good list: the text of that manifest says what is in them. */
-  private readonly loose = new Map<string, string>();
-  private readonly isNew = new Map<string, Promise<boolean>>();
-  private allLoose = false;
-  private rootIsOurs = false;
-  private listIsTheirs = false; // another program's file has the name of the list
-  private listed: ReadonlySet<unknown> = new Set();
+  private readonly dirs = new Set<string>(); // with something of the list in them
+  private readonly now = new Set<string>();
+  private readonly gridsNow: Grids = new Map();
+  private readonly isNew = new Map<string, Promise<boolean>>(); // nobody else's file can be in a new directory
+  private generation: string | undefined;
+  private readonly generations = new Set<string | undefined>(); // of the lists that were there
+  private isToSave = false; // the last write stopped, or made no list, so the list on the disk is not that of the tree
+  /** An older Archie wrote since the list was made, so another size says nothing about the person. */
+  private stale = false;
+  private listIsTheirs = false;
+  private journal: boolean;
 
-  private constructor(private readonly inner: Filesystem, private readonly top: FsDirectory) {}
+  private constructor(private readonly top: FsDirectory, private readonly disk: FsDirectory, once: boolean) { this.journal = !once; }
 
-  static async open(inner: Filesystem): Promise<OwnFiles> {
-    const top = await inner.root();
-    const own = new OwnFiles(inner, top);
+  /** `sink` is the tree itself, and `fs` the same one with the layers that see what is written. The second list goes to
+   *  `sink`, because it is not part of the tree. */
+  static async open(fs: Filesystem, sink: Filesystem): Promise<OwnFiles> {
+    const own = new OwnFiles(await fs.root(), await sink.root(), sink.writeOnce === true);
     let empty = true;
-    for await (const { name } of top.entries()) if (!SYSTEM_FILE.test(name)) { empty = false; break; }
+    for await (const { name } of own.top.entries()) if (!SYSTEM_FILE.test(name)) { empty = false; break; }
     own.isNew.set("", Promise.resolve(empty));
     if (empty) return own;
-
-    const json = async (name: string): Promise<unknown> => { // undefined = not there, null = torn
-      let file: FsFile;
-      try { file = await top.getFile(name); } catch (e) { if (isNotFound(e)) return undefined; throw e; }
-      const text = await textOf(file);
-      try { return JSON.parse(text); } catch { return null; }
-    };
-    const marker = await json(MARKER) as Partial<ArchieMarker> | null | undefined;
-    const list = await json(OWN_LIST_FILE) as Partial<OwnList> | null | undefined;
-    const good = list?.format === "archie-files" && list.version === 1 && Array.isArray(list.exhibits) && typeof list.files === "object" && list.files !== null;
-    const ofArchie = marker === null || (marker !== undefined && /^(?:current|older|malformed)/.test(classifyArchieMarker(marker).kind));
-    own.rootIsOurs = good || ofArchie;
-    own.listIsTheirs = !good && !!list;
-    own.allLoose = !good || list.writing === true || list.generation !== marker?.generation;
-    if (good) {
-      for (const slug of list.exhibits!) if (typeof slug === "string") own.folders.set(asDiskCompares(slug), slug);
-      for (const [path, size] of Object.entries(list.files!)) {
-        const key = asDiskCompares(path);
-        own.before.set(key, { path, size });
-        own.isNew.set(key.slice(0, Math.max(key.lastIndexOf("/"), 0)), Promise.resolve(false)); // saves a look at each directory
-      }
-      for (const [path, p] of Object.entries(list.tiles ?? {})) own.tilesBefore.set(asDiskCompares(path), { path, ...p });
-    }
-    if (own.allLoose && ofArchie) {
-      const cards = (await json("exhibits.json") as { exhibits?: { slug?: unknown }[] } | null | undefined)?.exhibits;
-      if (Array.isArray(cards)) own.listed = new Set(cards.map((c) => c?.slug));
-    }
+    const marker = await own.json(MARKER) as Partial<ArchieMarker> | null | undefined;
+    const ofArchie = marker !== undefined && (marker === null || classifyArchieMarker(marker).kind !== "foreign");
+    const list = await own.readList(OWN_LIST_FILE), next = await own.readList(NEW_LIST_FILE);
+    own.stale = ofArchie && own.generations.size > 0 && !(marker?.files === OWN_LIST_FILE && own.generations.has(marker.generation));
+    const adopts = ofArchie && (list !== "good" || next === "torn" || own.stale);
+    if (adopts) await own.adopt();
+    own.generation = marker?.generation;
+    own.isToSave = adopts || next === "good";
+    if (ofArchie) await own.add(MARKER);
+    await own.add(FIXITY, isOwnFixityManifest);
     return own;
+  }
+  private async readList(name: string): Promise<"good" | "none" | "torn"> {
+    const file = await this.find(name);
+    if (!file) return "none";
+    const text = await textOf(file);
+    let list: Partial<OwnList> | null = null;
+    try { list = JSON.parse(text) as Partial<OwnList> | null; } catch { if (text === "" || text.startsWith('{\n "format": "archie-files"')) return "torn"; }
+    if (list?.format !== "archie-files" || list.version !== 1) { // another program's file
+      if (name === OWN_LIST_FILE) this.listIsTheirs = true;
+      this.journal = false;
+      return "none";
+    }
+    const entries = (of: unknown): [string, unknown][] => (typeof of === "object" && of !== null ? Object.entries(of).filter(([path]) => !UNSAFE.test(path)) : []);
+    this.generations.add(list.generation);
+    for (const slug of Array.isArray(list.exhibits) ? list.exhibits : []) if (typeof slug === "string" && !UNSAFE.test(slug)) this.folders.set(asDiskCompares(slug), slug);
+    for (const [path, size] of entries(list.files)) this.put(path, [size].flat().filter((n) => typeof n === "number"));
+    for (const [pyramid, grid] of entries(list.tiles)) {
+      this.putGrid(this.grids, pyramid, Object.fromEntries(entries(grid).filter((l): l is [string, [number, number]] => Array.isArray(l[1]) && l[1].length === 2 && l[1].every((n) => typeof n === "number"))));
+    }
+    for (const path of Array.isArray(list.changed) ? list.changed : []) if (typeof path === "string") this.changed.add(path);
+    return "good";
+  }
+
+  /** A tree without a good list: the exact names that its own data has come on the list. Every other file stays, also one
+   *  with a name like Archie's own, because a person's copy of a picture has that. */
+  private async adopt(): Promise<void> {
+    for (const name of SITE_ENTRIES) if (name !== TREE_VIEWER_DIR && name !== FIXITY && name !== OWN_LIST_FILE) await this.add(name, SAYS_OURS[name]);
+    const viewer = await this.top.getDirectory(TREE_VIEWER_DIR).catch(absent);
+    if (viewer) {
+      const page = await this.find(TREE_VIEWER_PAGE), scripts: string[] = [], names: string[] = [];
+      for await (const { name, kind } of viewer.entries()) if (kind === "file") names.push(name);
+      const marked = (text: string) => text.startsWith(TREE_VIEWER_MARK);
+      for (const name of names) if (name.endsWith(".js")) scripts.push(await textOf(await viewer.getFile(name)).catch(() => ""));
+      // The page and the scripts have the names of the parts. Not fonts.css: a person can have put a font of theirs there.
+      const says = [page ? await textOf(page) : "", ...scripts.filter(marked)].join("\n");
+      const fixed = new Set([READER_FONTS_CSS, TREE_VIEWER_ENTRY, ...readerFontFiles("")]);
+      for (const name of names) if (fixed.has(name) || says.includes(`/${name}`)) await this.add(`${TREE_VIEWER_DIR}/${name}`, /\.(?:js|css)$/.test(name) ? marked : undefined);
+    }
+    const cards = (await this.json("exhibits.json") as { exhibits?: { slug?: unknown }[] } | null | undefined)?.exhibits;
+    const listed = new Set(Array.isArray(cards) ? cards.map((c) => c?.slug) : []), folders: string[] = [];
+    for await (const { name, kind } of this.top.entries()) if (kind === "directory") folders.push(name);
+    await mapLimit(folders, PUBLISH_CONCURRENCY, async (slug) => {
+      const manifest = await this.json(`${slug}/manifest.json`) as IIIFManifest | null | undefined ?? null;
+      if (!isOwnManifest(manifest, slug) && !listed.has(slug) && !this.folders.has(asDiskCompares(slug))) return;
+      this.folders.set(asDiskCompares(slug), slug);
+      const names = new Set(["manifest.json", "index.html"]);
+      if (isOwnManifest(manifest, slug)) {
+        const base = manifest.id.slice(0, -"manifest.json".length);
+        JSON.stringify(manifest, (key, value: unknown) => { if (key === "id" && typeof value === "string" && value.startsWith(base)) names.add(value.slice(base.length)); return value; });
+        for (const { originalName, tileSource: t } of objectsFromManifest(manifest)) {
+          if (originalName !== undefined) names.add(`assets-original/${originalName}`);
+          if (t?.kind !== "dzi" || !t.filesPath.startsWith(base) || !(t.width > 0 && t.height > 0 && t.tileSize > 0)) continue;
+          this.putGrid(this.grids, `${slug}/${t.filesPath.slice(base.length)}/*.${t.format}`, Object.fromEntries(dziPyramid(t.width, t.height, t.tileSize, t.overlap).levels.map((l) => [l.level, [l.cols - 1, l.rows - 1]])));
+        }
+        if ([...names].some((name) => name.startsWith("annotations/readings/"))) names.add("readings.json");
+        if (manifest.structures?.length) names.add("section-prose.json");
+      }
+      for (const dir of ["annotations/history", "structure/history"]) {
+        const pages = Object.entries(await this.json(`${slug}/${dir}/index.json`) ?? {});
+        if (pages.every(([id, url]) => typeof url === "string" && url.endsWith(`${dir}/${id}.json`))) for (const id of ["index", ...pages.map(([id]) => id)]) names.add(`${dir}/${id}.json`);
+      }
+      for (const name of names) if (!UNSAFE.test(name) && /\.\w+$/.test(name)) await this.add(`${slug}/${name}`);
+    });
+  }
+  /** Put a file that is there on the list, as it is now. */
+  private async add(path: string, proves?: (text: string) => boolean): Promise<void> {
+    const known = this.sizes.get(asDiskCompares(path)), file = known && !this.stale ? null : await this.find(path);
+    if (file && (!proves || proves(await textOf(file).catch(() => "")))) this.put(path, [...known?.sizes ?? [], await file.size()]);
   }
 
   async root(): Promise<FsDirectory> { return this.dir(this.top, ""); }
 
-  /** May the exhibit have the folder `slug`? "free": nothing is in it. "ours": Archie made it. "taken": it has files, and
-   *  nothing proves that. Ask before the first write to it, because that puts a manifest there. */
-  async claim(slug: string): Promise<"free" | "ours" | "taken"> {
+  /** May the exhibit have the folder `slug`? Not when it has files and nothing says that Archie made it. */
+  async claim(slug: string): Promise<boolean> {
     const key = asDiskCompares(slug);
-    if (await this.isNew.get("")) { this.folders.set(key, slug); return "free"; }
-    for await (const e of this.top.entries()) if (e.kind === "file" && asDiskCompares(e.name) === key) return "taken";
-    const dir = await child(this.top, slug);
-    if (!dir) { this.folders.set(key, slug); return "free"; }
-    const known = this.folders.has(key);
-    if (this.loose.has(key) || (known && !this.allLoose)) return "ours";
-    let text = "", manifest: IIIFManifest | null = null;
-    try {
-      text = await textOf(await dir.getFile("manifest.json"));
-      manifest = JSON.parse(text) as IIIFManifest;
-    } catch (e) { if (!isNotFound(e) && !(e instanceof SyntaxError)) throw e; }
-    if (known || this.listed.has(slug) || isOwnManifest(manifest, slug)) {
-      this.folders.set(key, slug);
-      this.loose.set(key, text);
-      return "ours";
+    if (!this.folders.has(key) && !await this.isNew.get("")) {
+      for await (const { name, kind } of this.top.entries()) if (asDiskCompares(name) === key && (kind === "file" || await hasFiles(await this.top.getDirectory(name)))) return false;
     }
-    if (await this.hasFiles(dir)) return "taken";
     this.folders.set(key, slug);
-    return "free";
+    return true;
   }
-  private async hasFiles(dir: FsDirectory): Promise<boolean> {
-    for await (const { name, kind } of dir.entries()) {
-      if (kind === "file" ? !SYSTEM_FILE.test(name) : await this.hasFiles(await dir.getDirectory(name))) return true;
-    }
-    return false;
+  /** Before the first write or removal. The second list is there from now on, so the next run knows if this one stopped. */
+  async begin(): Promise<void> {
+    if (!this.journal) return;
+    if (this.isToSave) await this.writeList(OWN_LIST_FILE, this.sizes, this.grids); // else what the last second list had is lost
+    await this.announce();
   }
 
-  /** A file that something else proves, such as the fonts that Archie's own stylesheet names. */
-  vouchFor(path: string): void { this.made.add(asDiskCompares(path)); }
+  /** Say what is about to be made, all at once: else each file waits for its own turn on the second list. */
+  async willWrite(dir: string, contents: Iterable<[string, string | Blob]>): Promise<void> {
+    const isOld = await this.findDir(dir.split("/")) !== null;
+    let news = false;
+    for (const [name, data] of contents) {
+      const path = `${dir}/${name}`, size = sizeOf(data);
+      if (isOld && !this.knows(path)) continue; // perhaps the person's: the write of this one looks
+      if (!this.knows(path, size)) { this.plan(path, size); news = true; }
+    }
+    if (news) await this.announce();
+  }
+  /** May `name`, which people also make or change themselves, be written or deleted? CITATION.cff asks them to take its
+   *  first line away when they want to keep it, so while it has that line, Archie writes over it. */
+  async mayPut(name: string, to: "write" | "delete"): Promise<boolean> {
+    const file = await this.find(name);
+    return !file || await this.mayDelete(name, file) || (to === "write" && name === CITATION && isOwnCitationFile(await textOf(file)));
+  }
+  /** What this run wrote in the folder of an exhibit: files, and a pyramid as one line. */
+  writtenIn(slug: string): string[] {
+    const inside = `${asDiskCompares(slug)}/`;
+    return [...this.now, ...this.gridsNow.keys()].flatMap((key) => (key.startsWith(inside) ? key.slice(inside.length) : []));
+  }
+  /** The folders of exhibits that the library has not, with something of Archie's still in them. It also takes
+   *  what is gone from the tree off the list. */
+  async leftFolders(slugs: readonly string[]): Promise<string[]> {
+    const others = new Map(this.folders);
+    for (const slug of slugs) others.delete(asDiskCompares(slug));
+    await this.forgetWhatIsGone();
+    return [...others].flatMap(([key, slug]) => (this.dirs.has(key) ? slug : [])).sort();
+  }
 
-  /** Before the first write. A write that stops half-way leaves this list, so the next one knows that it has less proof. */
-  begin(): Promise<void> {
-    return this.write({ writing: true, files: new Map(this.before), tiles: new Map(this.tilesBefore) });
+  /** The list of the tree as it is now. A website had {@link leftFolders} before, so its list, which is public, has nothing
+   *  that is gone. A save looks only when the last write stopped. */
+  async finish(generation: string, isSite: boolean): Promise<void> {
+    if (!isSite && this.isToSave) await this.forgetWhatIsGone();
+    for (const [key, pyramid] of this.gridsNow) if (isSite) this.grids.set(key, pyramid);
+    for (const [key, slug] of this.folders) if (!await this.findDir([slug])) this.folders.delete(key);
+    this.generation = generation;
+    if (!this.listIsTheirs) await this.writeList(OWN_LIST_FILE, this.sizes, this.grids);
   }
-  /** The list of the tree as it is now. `check`: look if each file that this run did not write is still there, because a
-   *  website must not name what is gone from it. */
-  async finish(generation: string, check: boolean): Promise<void> {
-    if (!check) for (const slug of this.loose.keys()) await this.adopt(slug);
-    const files = new Map([...this.before, ...this.now]), tiles = new Map(this.tilesBefore);
-    for (const [key, p] of this.tilesNow) {
-      const old = tiles.get(key), levels = { ...p.levels };
-      // Tiles of an earlier write can be left where nobody asked for them to go.
-      if (old?.ext === p.ext && !check) for (const [l, [c, r]] of Object.entries(old.levels)) levels[l] = [Math.max(c, levels[l]?.[0] ?? 0), Math.max(r, levels[l]?.[1] ?? 0)];
-      tiles.set(key, { ...p, levels });
+  /** After the marker: the write is complete. */
+  async done(): Promise<void> {
+    await this.writing;
+    if (this.journal) await this.disk.remove(NEW_LIST_FILE).catch(absent);
+  }
+  private async forgetWhatIsGone(): Promise<void> {
+    await mapLimit([...this.sizes].filter(([key]) => !this.now.has(key)), PUBLISH_CONCURRENCY, async ([key, { path }]) => { if (!await this.find(path)) this.sizes.delete(key); });
+    for (const [key, { path }] of this.grids) if (!this.gridsNow.has(key) && !await this.findDir(path.split("/").slice(0, -1))) this.grids.delete(key);
+    this.dirs.clear();
+    for (const key of [...this.sizes.keys(), ...this.grids.keys()]) this.addDirs(key);
+  }
+
+  // ——— The list ———
+
+  private put(path: string, sizes: number[]): void { this.sizes.set(asDiskCompares(path), { path, sizes }); this.addDirs(asDiskCompares(path)); }
+  private putGrid(to: Grids, pyramid: string, grid: Grid): void {
+    const key = asDiskCompares(pyramid);
+    to.set(key, { path: pyramid, grid: joined(to.get(key)?.grid, grid) });
+    this.addDirs(key);
+  }
+  private addDirs(key: string): void {
+    for (let i = key.lastIndexOf("/"); i > 0 && !this.dirs.has(key.slice(0, i)); i = key.lastIndexOf("/", i - 1)) this.dirs.add(key.slice(0, i));
+  }
+  private knows(path: string, size?: number): boolean {
+    const key = asDiskCompares(path), tile = asTile(key), entry = this.sizes.get(key);
+    return tile ? inGrid(tile.grid, this.grids.get(tile.pyramid)?.grid) : entry !== undefined && (size === undefined || entry.sizes.includes(size));
+  }
+  private isNow(path: string): boolean {
+    const key = asDiskCompares(path), tile = asTile(key);
+    return tile ? inGrid(tile.grid, this.gridsNow.get(tile.pyramid)?.grid) : this.now.has(key);
+  }
+  /** An empty one is what a write that stopped can leave. */
+  private async mayDelete(path: string, file: FsFile): Promise<boolean> {
+    if (!this.knows(path)) return false;
+    const size = asTile(path) ? 0 : await file.size();
+    return size === 0 || this.knows(path, size);
+  }
+
+  private readonly newSizes: Sizes = new Map();
+  private readonly newGrids: Grids = new Map();
+  private writing: Promise<unknown> = Promise.resolve();
+  private waiting: Promise<void> | null = null;
+  private plan(path: string, size: number): void {
+    const tile = asTile(path), key = asDiskCompares(path);
+    if (tile) {
+      this.putGrid(this.grids, tile.pyramid, tile.grid);
+      this.putGrid(this.newGrids, tile.pyramid, tile.grid);
+    } else {
+      this.put(path, [...this.sizes.get(key)?.sizes ?? [], size]);
+      this.newSizes.set(key, this.sizes.get(key)!);
     }
-    const there = async (path: string, kind: "file" | "directory"): Promise<boolean> => {
-      let dir: FsDirectory | null = this.top;
-      const names = path.split("/"), last = names.pop()!;
-      for (const name of names) if (!(dir = await child(dir, name))) return false;
-      return kind === "directory" ? await child(dir, last) !== null : dir.getFile(last).then(() => true, (e: unknown) => { if (isNotFound(e)) return false; throw e; });
-    };
-    if (check) {
-      for (const [key, { path }] of files) if (!this.now.has(key) && !await there(path, "file")) files.delete(key);
-      for (const [key, { path }] of tiles) if (!this.tilesNow.has(key) && !await there(path, "directory")) tiles.delete(key);
+  }
+  /** Resolves when all that is planned is on the disk. One write of the second list serves all that wait for it. */
+  private announce(): Promise<void> {
+    if (!this.journal) return Promise.resolve();
+    if (!this.waiting) {
+      const waiting = this.waiting = this.writing.then(async () => {
+        this.waiting = null;
+        if (this.newSizes.size + this.newGrids.size > NEW_MAX) {
+          const names = [...this.newSizes.keys()], pyramids = [...this.newGrids.keys()];
+          await this.writeList(OWN_LIST_FILE, this.sizes, this.grids);
+          for (const name of names) this.newSizes.delete(name);
+          for (const pyramid of pyramids) this.newGrids.delete(pyramid);
+        }
+        await this.writeList(NEW_LIST_FILE, this.newSizes, this.newGrids);
+      });
+      this.writing = waiting.catch(() => {}); // those that wait for it get the error
     }
-    for (const [key, slug] of this.folders) if (!await child(this.top, slug)) this.folders.delete(key);
-    await this.write({ generation, files, tiles });
+    return this.waiting;
   }
-  /** A save into a tree without a good list leaves files as they are. Those with a name that only Archie makes come on the
-   *  list now, because the next write has a good list and does not go by names. */
-  private async adopt(key: string): Promise<void> {
-    const slug = this.folders.get(key), walk = async (dir: FsDirectory, inside: string): Promise<void> => {
-      for await (const { name, kind } of dir.entries()) {
-        const at = inside + name, path = `${slug}/${at}`;
-        if (kind === "directory") { if (OWN_DIRECTORY.test(at)) await walk(await dir.getDirectory(name), `${at}/`); }
-        else if (ONLY_OURS.test(at) && !this.now.has(asDiskCompares(path)) && !this.before.has(asDiskCompares(path))) this.wrote(path, TILE.test(path) ? 0 : await (await dir.getFile(name)).size());
-      }
-    };
-    const dir = slug === undefined ? null : await child(this.top, slug);
-    if (dir) await walk(dir, "");
-  }
-  private async write({ files, tiles, ...state }: { writing?: true; generation?: string; files: Map<string, { path: string; size: number }>; tiles: Map<string, Pyramid> }): Promise<void> {
-    if (this.listIsTheirs) return;
-    const sorted = <T extends { path: string }>(all: Map<string, T>) => [...all.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
+  private async writeList(name: string, sizes: Sizes, grids: Grids): Promise<void> {
+    const sorted = <T>(all: [string, T][]) => Object.fromEntries(all.sort(([a], [b]) => (a < b ? -1 : 1)));
     const list: OwnList = {
-      format: "archie-files", version: 1, ...state,
+      format: "archie-files", version: 1, ...(this.generation !== undefined ? { generation: this.generation } : {}),
       exhibits: [...this.folders.values()].sort(),
-      files: Object.fromEntries(sorted(files).map(({ path, size }) => [path, size])),
-      tiles: Object.fromEntries(sorted(tiles).map(({ path, ...p }) => [path, p])),
+      files: sorted([...sizes.values()].filter(({ path }) => !AFTER_LIST.has(path)).map(({ path, sizes }) => [path, sizes.length === 1 ? sizes[0]! : sizes])),
+      tiles: sorted([...grids.values()].map(({ path, grid }) => [path, grid])),
+      ...(name === NEW_LIST_FILE && this.changed.size > 0 ? { changed: [...this.changed] } : {}),
     };
-    const w = await (await this.top.getFile(OWN_LIST_FILE, { create: true })).writable();
+    const w = await (await (name === NEW_LIST_FILE ? this.disk : this.top).getFile(name, { create: true })).writable();
     await w.write(JSON.stringify(list, null, 1));
     await w.close();
   }
 
-  /** Delete the exhibit that Archie wrote in `slug`. The manifest goes last, so that a removal that stopped part-way is
-   *  recognised and finished by the next one. The folder goes when nothing else is in it. */
+  // ——— Deleting ———
+
+  /** Delete the exhibit that Archie wrote in `slug`. The folder goes when nothing else is in it. */
   async removeExhibit(slug: string): Promise<void> {
-    const dir = await child(this.top, slug);
-    if (!dir || await this.claim(slug) !== "ours") return;
-    const names: { name: string; kind: "file" | "directory" }[] = [];
-    for await (const e of dir.entries()) names.push(e);
-    names.sort((a, b) => Number(a.name === "manifest.json") - Number(b.name === "manifest.json"));
-    for (const { name, kind } of names) await this.remove(dir, `${slug}/`, name, kind);
-    for await (const _ of dir.entries()) return; // still Archie's folder: the exhibit can come back to it (Undo)
-    await this.drop(this.top, "", slug);
-    this.folders.delete(asDiskCompares(slug));
+    if (this.folders.has(asDiskCompares(slug))) await this.dir(this.top, "").remove(slug).catch(absent);
   }
-
-  /** Delete what an earlier write left in the exhibit's folder and the exhibit has no more. `stays`: is this path, inside
-   *  the exhibit, part of it now? What is in Archie's own directories without a proof stays, and is in {@link unproven}. */
-  async sweepExhibit(slug: string, stays: (path: string) => boolean): Promise<void> {
-    const dir = await child(this.top, slug);
-    if (dir) await this.clear(dir, `${slug}/`, stays, slug.length + 1);
+  /** Delete the files of the list in `slug` that `is` names. It looks at no other file, so a save can afford it. */
+  async removeListed(slug: string, is: (path: string) => boolean): Promise<void> {
+    for (const { path } of [...this.sizes.values()]) {
+      if (!path.startsWith(`${slug}/`) || !is(path.slice(slug.length + 1))) continue;
+      const names = path.split("/"), name = names.pop()!, dir = await this.findDir(names);
+      if (dir) await this.dir(dir, `${names.join("/")}/`).remove(name);
+    }
   }
-
-  /** True = nothing is left in `dir`, and then the caller deletes it as a whole: a pyramid can have thousands of tiles.
-   *  `inside`: the length of the exhibit's folder in `path`, for a sweep, which looks only at places of Archie's own. */
-  private async clear(dir: FsDirectory, path: string, stays: (path: string) => boolean, inside?: number): Promise<boolean> {
-    const entries: { name: string; kind: "file" | "directory" }[] = [], gone: string[] = [];
+  /** Delete what an earlier write left in `slug` and this one has not. `stays`: is this path, inside it, part of the tree? */
+  async sweep(slug: string, stays: (path: string) => boolean): Promise<void> {
+    const dir = await this.findDir([slug]), inside = slug.length + 1, isViewer = slug === TREE_VIEWER_DIR;
+    if (dir) await this.clear(dir, `${slug}/`, (path) => this.isNow(path) || stays(path.slice(inside)),
+      (path, kind) => isViewer || (kind === "file" ? OWN_PLACE : OWN_DIRECTORY).test(path.slice(inside)));
+  }
+  /** `isPlace`: does Archie put files there? Only such a file is named when it stays without a proof. True = `dir` has only
+   *  tiles, which all must go, and the caller deletes it as a whole: there can be thousands. All else goes one by one, so
+   *  a file that somebody puts there meanwhile stays. */
+  private async clear(dir: FsDirectory, path: string, stays: (path: string) => boolean, isPlace: (path: string, kind: Entry["kind"]) => boolean): Promise<boolean> {
+    const entries: Entry[] = [], gone: string[] = [];
     for await (const e of dir.entries()) entries.push(e);
     for (const { name, kind } of entries) {
-      const at = path + name, within = inside === undefined ? "" : at.slice(inside);
+      const at = path + name;
       if (kind === "directory") {
-        if (inside !== undefined && !OWN_DIRECTORY.test(within)) continue;
-        // `canvas` marks an exhibit of ours, also while it has no item.
-        if (await this.clear(await dir.getDirectory(name), `${at}/`, stays, inside) && within !== "canvas") gone.push(name);
-      } else if (!SYSTEM_FILE.test(name) && !(inside !== undefined && stays(within))) {
-        if (inside !== undefined && !OWN_PLACE.test(within) && !this.before.has(asDiskCompares(at))) continue;
-        if (await this.isOurs(at, await dir.getFile(name), "delete")) gone.push(name);
-        else if (inside !== undefined) this.unproven.add(at);
+        if (!this.dirs.has(asDiskCompares(at)) && !isPlace(at, kind)) continue;
+        const inner = await dir.getDirectory(name);
+        if (!await this.clear(inner, `${at}/`, stays, isPlace) && !await isEmpty(inner)) continue;
+        await dir.remove(name).catch(absent);
+        if (name.endsWith("_files")) for (const key of this.grids.keys()) if (key.startsWith(`${asDiskCompares(at)}/`)) this.grids.delete(key);
+      } else if (!SYSTEM_FILE.test(name) && !stays(at)) {
+        if (await dir.getFile(name).then((file) => this.mayDelete(at, file), absent)) gone.push(name);
+        else if (this.knows(at) || isPlace(at, kind)) this.unproven.add(at);
       }
     }
-    if (gone.length === entries.length && !(inside !== undefined && path.length === inside)) return true;
-    for (const name of gone) await this.drop(dir, path, name);
-    return false;
-  }
-  private async drop(dir: FsDirectory, path: string, name: string): Promise<void> {
-    try { await dir.remove(name); } catch (e) { if (!isNotFound(e)) throw e; }
-    const key = asDiskCompares(path + name);
-    for (const map of [this.before, this.now, this.tilesBefore, this.tilesNow]) {
-      map.delete(key);
-      for (const other of map.keys()) if (other.startsWith(`${key}/`)) map.delete(other);
+    if (gone.length === entries.length && gone.length > 0 && gone.every((name) => asTile(path + name))) return true;
+    for (const name of gone) {
+      await dir.remove(name).catch(absent);
+      this.sizes.delete(asDiskCompares(path + name));
     }
-  }
-  private async remove(dir: FsDirectory, path: string, name: string, kind: "file" | "directory"): Promise<void> {
-    if (kind === "directory" ? await this.clear(await dir.getDirectory(name), `${path}${name}/`, () => false)
-      : await this.isOurs(path + name, await dir.getFile(name), "delete")) await this.drop(dir, path, name);
-  }
-
-  private async isOurs(path: string, file: FsFile, to: "replace" | "delete"): Promise<boolean> {
-    const key = asDiskCompares(path);
-    if (this.made.has(key) || (path === MARKER && this.rootIsOurs)) return true;
-    const before = this.before.get(key);
-    if (before && (to === "replace" || await file.size() === before.size)) return true;
-    if (this.isListedTile(key)) return true;
-    const slash = path.indexOf("/"), slug = asDiskCompares(path.slice(0, Math.max(slash, 0)));
-    if (slash === -1 || !this.folders.has(slug)) {
-      if (to === "replace" && this.rootIsOurs && this.allLoose && SITE_ENTRIES.has(slash === -1 ? path : path.slice(0, slash)) && !["CITATION.cff", NOT_FOUND_PAGE].includes(path)) return true;
-      return this.rootIsOurs && saysItIsOurs(path, await textOf(file));
-    }
-    if (before && !this.allLoose) return false; // it has Archie's name, and it is another file now
-    const inside = path.slice(slash + 1), manifest = this.loose.get(slug);
-    if (manifest !== undefined) {
-      if (ONLY_OURS.test(inside)) return true;
-      if (to === "replace" && this.nameIsIn(manifest, inside)) return true;
-      if (inside === "index.html" && (to === "replace" || (await textOf(file)).includes(PUBLISHED_WITH))) return true;
-      if (to === "replace" && inside === "manifest.json") return true;
-    }
-    return inside.endsWith(".json") && this.namesItself(path, inside, await textOf(file), manifest);
-  }
-  private isListedTile(key: string): boolean {
-    const [, pyramid, level, col, row, ext] = TILE.exec(key) ?? [];
-    const p = pyramid === undefined ? undefined : this.tilesBefore.get(pyramid) ?? this.tilesNow.get(pyramid);
-    const last = p?.levels[level!];
-    return last !== undefined && p!.ext.toLowerCase() === ext && Number(col) <= last[0] && Number(row) <= last[1];
-  }
-  /** A picture that the last manifest names, in any quality: each has a file name with another ending. */
-  private nameIsIn(manifest: string, inside: string): boolean {
-    const name = /^(?:assets|assets-thumb|assets-original)\/([^/]+)$/.exec(inside)?.[1] ?? /^([^/]+)_files\//.exec(inside)?.[1];
-    const stem = name?.replace(/\.[^.]*$/, "");
-    return !!stem && manifest.includes(`/${stem}.`);
-  }
-  /** Data that Archie writes holds its own address, or the names of the files beside it. */
-  private namesItself(path: string, inside: string, text: string, manifest: string | undefined): boolean {
-    let data: unknown;
-    try { data = JSON.parse(text); } catch { return false; }
-    if (typeof data !== "object" || data === null) return false;
-    const id = (data as { id?: unknown }).id;
-    if (typeof id === "string" && id.endsWith(".json") && (id === path || id.endsWith(`/${path}`) || path.endsWith(`/${id}`))) return inside !== "manifest.json" || manifest !== undefined;
-    if (/^(?:annotations|structure)\/history\/index\.json$/.test(inside)) {
-      return Object.entries(data).every(([key, url]) => typeof url === "string" && url.endsWith(`${inside.slice(0, -"index.json".length)}${key}.json`));
-    }
-    if (manifest === undefined) return false;
-    if (inside === "readings.json") return Array.isArray(data) && data.length > 0 && data.every((r: { id?: unknown } | null) => typeof r?.id === "string" && manifest.includes(`/annotations/readings/${r.id}.json`));
-    if (inside === "section-prose.json") return Object.entries(data).every(([key, prose]) => typeof prose === "string" && manifest.includes(key));
     return false;
   }
 
+  // ——— The tree as publishLibrary sees it ———
+
+  private async findDir(names: readonly string[]): Promise<FsDirectory | null> {
+    let dir: FsDirectory | null = this.top;
+    for (const name of names) if (!(dir = await dir.getDirectory(name).catch(absent))) return null;
+    return dir;
+  }
+  private async find(path: string): Promise<FsFile | null> {
+    const names = path.split("/"), last = names.pop()!;
+    return (await this.findDir(names))?.getFile(last).catch(absent) ?? null;
+  }
+  /** `undefined`: not there. `null`: it cannot be read as JSON. */
+  private async json(path: string): Promise<unknown> {
+    const file = await this.find(path);
+    if (!file) return undefined;
+    const text = await textOf(file);
+    try { return JSON.parse(text); } catch { return null; }
+  }
   private dir(inner: FsDirectory, path: string): FsDirectory {
-    const at = (name: string) => path + name;
-    /** Nothing was in this directory before this run, so there is nobody else's file to look for. */
-    const isNew = (name: string): Promise<boolean> => {
-      const key = asDiskCompares(at(name));
-      let found = this.isNew.get(key);
-      if (!found) this.isNew.set(key, found = (async () => await this.isNew.get(asDiskCompares(path.slice(0, -1))) === true || await child(inner, name) === null)());
-      return found;
-    };
+    const here = asDiskCompares(path.slice(0, -1));
     return {
+      entries: () => inner.entries(),
       getDirectory: async (name, opts) => {
-        if (opts?.create) await isNew(name);
-        return this.dir(await inner.getDirectory(name, opts), `${at(name)}/`);
+        const key = asDiskCompares(path + name);
+        if (opts?.create && !this.dirs.has(key) && !this.isNew.has(key)) {
+          this.isNew.set(key, (async () => await this.isNew.get(here) === true || await inner.getDirectory(name).catch(absent) === null)());
+          await this.isNew.get(key);
+        }
+        return this.dir(await inner.getDirectory(name, opts), `${path}${name}/`);
       },
       getFile: async (name, opts) => {
-        if (!opts?.create) return this.file(await inner.getFile(name), at(name));
-        const key = asDiskCompares(at(name));
-        // One that is on the list can be replaced, so nobody has to look at it.
-        if (this.made.has(key) || this.before.has(key) || this.isListedTile(key)) return this.file(await inner.getFile(name, opts), at(name), true);
-        const there = await this.isNew.get(asDiskCompares(path.slice(0, -1))) === true ? null
-          : await inner.getFile(name).catch((e: unknown) => { if (isNotFound(e)) return null; throw e; });
-        // An empty file is a write that stopped. Any other one waits for the proof, and is not touched before that.
-        if (there && await there.size() > 0) return this.file(there, at(name));
-        this.made.add(key);
-        return this.file(await inner.getFile(name, opts), at(name), true);
+        const at = path + name;
+        if (!opts?.create) return this.file(await inner.getFile(name), at);
+        const there = this.knows(at) || await this.isNew.get(here) ? null : await inner.getFile(name).catch(absent);
+        return this.file(there, at, () => inner.getFile(name, opts));
       },
       remove: async (name) => {
-        let kind: "file" | "directory" | undefined;
-        for await (const e of inner.entries()) if (e.name === name || (!kind && asDiskCompares(e.name) === asDiskCompares(name))) { kind = e.kind; if (e.name === name) break; }
-        if (!kind) throw new Error(`no such file: ${name}`);
-        await this.remove(inner, path, name, kind);
+        const key = asDiskCompares(name);
+        await this.clear(only(inner, (e) => asDiskCompares(e.name) === key), path, () => false, () => true);
       },
-      entries: () => inner.entries(),
     };
   }
-  /** `ours`: known already. Else the first write to it asks. A file with the very bytes that go there is ours too: a write
-   *  that stopped, or a copy that came from elsewhere. */
-  private file(inner: FsFile, path: string, ours = false): FsFile {
+  /** `there`: a file that perhaps is not Archie's. `make`: opens the file, or makes it. */
+  private file(there: FsFile | null, path: string, make = async (): Promise<FsFile> => there!): FsFile {
+    const open = async () => there ?? await make();
     return {
-      ...(inner.resolveUrl ? { resolveUrl: () => inner.resolveUrl!() } : {}), // callers look if it is there
-      readable: () => inner.readable(),
-      getFile: () => inner.getFile(),
-      size: () => inner.size(),
+      ...(there?.resolveUrl ? { resolveUrl: () => there.resolveUrl!() } : {}), // callers look if it is there
+      readable: async () => (await open()).readable(),
+      getFile: async () => (await open()).getFile(),
+      size: async () => (await open()).size(),
       writable: async () => {
-        const to = ours || await this.isOurs(path, inner, "replace") ? await inner.writable() : null;
-        let size = 0, same = false;
+        if (there && !this.knows(path) && await there.size() > 0) {
+          this.inTheWay.push(path);
+          return { write: async () => {}, close: async () => {} };
+        }
+        let to: FsWritable | null = null, size = 0;
+        const start = async (first: number): Promise<FsWritable> => {
+          const known = this.knows(path) ? await open() : null;
+          const isChanged = known && !this.stale && !this.isNow(path) && !await this.mayDelete(path, known);
+          if (isChanged) this.changed.add(path);
+          if (isChanged || !this.knows(path, first)) { this.plan(path, first); if (!AFTER_LIST.has(path)) await this.announce(); }
+          return (known ?? await open()).writable();
+        };
         return {
-          write: async (data) => {
-            size += sizeOf(data);
-            if (to) await to.write(data);
-            else same = await isExactly(inner, data);
-          },
+          write: async (data) => { to ??= await start(sizeOf(data)); size += sizeOf(data); await to.write(data); },
           close: async () => {
-            await to?.close();
-            if (to || (same && size === await inner.size())) this.wrote(path, size);
-            else this.inTheWay.push(path);
+            to ??= await start(0);
+            await to.close();
+            const tile = asTile(path);
+            if (tile) return this.putGrid(this.gridsNow, tile.pyramid, tile.grid);
+            this.put(path, [size]);
+            this.now.add(asDiskCompares(path));
           },
         };
       },
     };
   }
-  private wrote(path: string, size: number): void {
-    this.made.add(asDiskCompares(path));
-    const [, pyramid, level, col, row, ext] = TILE.exec(path) ?? [];
-    if (pyramid === undefined) { this.now.set(asDiskCompares(path), { path, size }); return; }
-    const key = asDiskCompares(pyramid);
-    let p = this.tilesNow.get(key);
-    if (!p || p.ext !== ext) this.tilesNow.set(key, p = { path: pyramid, ext: ext!, levels: {} });
-    const last = p.levels[level!] ?? [0, 0];
-    p.levels[level!] = [Math.max(last[0], Number(col)), Math.max(last[1], Number(row))];
-  }
+}
+
+async function isEmpty(dir: FsDirectory): Promise<boolean> { for await (const _ of dir.entries()) return false; return true; }
+async function hasFiles(dir: FsDirectory): Promise<boolean> {
+  for await (const { name, kind } of dir.entries()) if (kind === "file" ? !SYSTEM_FILE.test(name) : await hasFiles(await dir.getDirectory(name))) return true;
+  return false;
+}
+/** The directory with only some of its entries. */
+function only(dir: FsDirectory, keep: (e: Entry) => boolean): FsDirectory {
+  return {
+    getDirectory: (name, opts) => dir.getDirectory(name, opts), getFile: (name, opts) => dir.getFile(name, opts), remove: (name) => dir.remove(name),
+    async *entries() { for await (const e of dir.entries()) if (keep(e)) yield e; },
+  };
 }
