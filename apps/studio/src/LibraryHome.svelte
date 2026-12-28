@@ -809,10 +809,6 @@
 
   /* Your-name field (Archie-2bf1) — DetailsEditor's field idiom, one level up (library scope, not a form). */
   .identity-field { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-paper); }
-  .identity-field .field-head {
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs, 0.7rem); font-weight: 500;
-    text-transform: uppercase; letter-spacing: 0.18em; color: var(--ink-paper-muted, var(--ink-paper-secondary)); opacity: 0.6;
-  }
   .identity-field input {
     font-family: var(--font-body), serif; font-size: 0.85rem; color: var(--ink-paper-primary);
     background: var(--surface-paper-card); border: 1px solid var(--border-paper);
@@ -872,17 +868,13 @@
     transition: background 160ms ease, transform 160ms ease;
   }
   .card:hover { background: var(--surface-canvas-overlay); transform: translateY(-2px); }
-  /* Per-card pencil (Archie-79be): a quiet glyph button over the card's top-right corner. Faint at rest so
-     the grid stays calm (and still visible on touch, where there's no hover), brightening on hover/focus. */
+  /* Per-card pencil (Archie-79be): a quiet glyph button over the card's top-right corner. */
   .card-wrap { position: relative; }
-  /* Position + idle-visibility only — the pencil's own look (size/color/border/shadow/hover/focus) is
+  /* Position only — the pencil's own look (size/color/border/shadow/hover/focus) is
      the shared .details-pencil (atmosphere.css), so it's identical to every other Details pencil. */
   .edit-meta {
     position: absolute; top: var(--space-3); right: var(--space-3); z-index: 1;
-    opacity: 0.5;
   }
-  .card-wrap:hover .edit-meta, .card-wrap:focus-within .edit-meta { opacity: 1; }
-  .edit-meta:focus-visible { opacity: 1; }
   /* Two lines at most, like the overview's plate titles, so one long title does not open a hole in its row. */
   .title { font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; line-height: 1.2; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   /* With no cover the title is at the top, so it keeps clear of the pencil there. */

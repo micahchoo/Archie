@@ -1181,14 +1181,11 @@
      column always pairs with a shorter estimate. content-visibility also clips at the wrapper's edge; the
      clip margin lets the plate's selection ring, focus ring and drop bar show. */
   .plate-wrap { position: relative; width: var(--plate-w, 12.5rem); content-visibility: auto; contain-intrinsic-size: auto var(--plate-intrinsic, 15.5rem); overflow-clip-margin: 4px; }
-  /* Position + idle-visibility only — the pencil's own look is the shared .details-pencil
+  /* Position only — the pencil's own look is the shared .details-pencil
      (atmosphere.css), so it's identical to the LibraryHome card pencil and the list-row pencil below. */
   .plate-edit {
     position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1;
-    opacity: 0.5;
   }
-  .plate-wrap:hover .plate-edit, .plate-wrap:focus-within .plate-edit { opacity: 1; }
-  .plate-edit:focus-visible { opacity: 1; }
   .plate.add.over { border-color: var(--accent); border-style: solid; color: var(--accent); }
   /* Leading "insert before first" drop zone (grid): it lies in the grid's left padding, and its negative
      margins cancel its width and its gap, so no plate moves for it. Shows the same accent insert bar as a

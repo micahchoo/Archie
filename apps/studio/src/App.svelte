@@ -3248,7 +3248,6 @@
   .conflict-badge { font-family: var(--font-ui); font-size: 0.65rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--semantic-error); }
   /* Filter-by-editor lens (Archie-90f1) — DetailsEditor's field idiom, one row, sits under Readings. */
   .editor-filter { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; }
-  .editor-filter .field-head { font-family: var(--font-ui); font-size: 0.7rem; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); }
   .editor-filter select {
     font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-paper-primary);
     background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-sm);
