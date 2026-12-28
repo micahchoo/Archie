@@ -8,6 +8,7 @@ import { addSection, passageOf, sectionAct, sections, stage, titleOf, titles, to
 import { CORE_URL } from './persisted-targets.js';
 import { expectStored, readStored } from './stored-text.js';
 import { trackErrors } from './track-errors.js';
+import { ASTRONOMICAL, serveYale } from './local-rosettes.js';
 import { makeWav } from './wav.js';
 
 const pasteInto = (field: Locator, type: string, data: string) => field.evaluate((el, [type, data]) => {
@@ -104,7 +105,8 @@ test('the notes of an item are off beside the text, and the view of a section is
 
 test('the frame of a view waits for the picture, and does not lie over what the canvas says', async ({ page }) => {
   let answer = false;
-  await page.route(/\.(jpe?g|png|webp)(\?|$)/, (route) => (answer ? route.continue() : route.abort()));
+  await serveYale(page, ASTRONOMICAL); // or a slow server there keeps the page at "Loading the image…"
+  await page.route(/\.(jpe?g|png|webp)(\?|$)/, (route) => (answer ? route.fallback() : route.abort()));
   await page.goto('/studio/#/voynich-reading/s/s2');
   await expect(stage(page)).toContainText('Part of the image, in the frame');
   const again = stage(page).getByRole('button', { name: 'Try again' });

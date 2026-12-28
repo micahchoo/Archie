@@ -31,6 +31,7 @@ import type { AnnotationRecord, W3CAnnotation } from "../wadm/types.js";
 import type { LogicalId } from "../wadm/brand.js";
 import type { AnnotationSession, NewNote, NoteEdit } from "./session.js";
 import { emptyDiff, isEmptyDiff, reverseRecordsDiff, squashRecordDiffsMutable, type RecordsDiff } from "./records-diff.js";
+import { putBack } from "../spine/put-back.js";
 import { cmpRecord } from "../spine/compare.js";
 import { recordsToWorking } from "../spine/serialize.js";
 
@@ -112,7 +113,7 @@ export class AnnotationUndoManager {
   editNote(logicalId: LogicalId, changes: NoteEdit): void {
     const from = this.shownHead(logicalId);
     if (!from) throw new Error(`cannot edit a hidden note: ${logicalId}`);
-    this.session.editNote(logicalId, changes, from.rev);
+    this.session.editNote(logicalId, changes, from);
     this.selfRevisions += 1; // an edit appends exactly one version (C2)
     const to = this.headOf(logicalId)!;
     this.overlay.delete(logicalId);
@@ -170,6 +171,42 @@ export class AnnotationUndoManager {
     });
   }
 
+  // ── Beside the history ──
+  // An act that has an Undo of its own is no step here, or it could be taken back twice. The steps that are here
+  // stay right all the same: `applyDiff` takes back only what a step changed.
+
+  // A note that an undo hides changes too, in the log, and stays hidden.
+
+  /** Edit the note as it is shown. Returns the change, for `putBack`. */
+  editBeside(logicalId: LogicalId, changes: NoteEdit): { was: AnnotationRecord; wrote: AnnotationRecord } {
+    const was = this.shownHead(logicalId) ?? this.headOf(logicalId)!;
+    this.session.editNote(logicalId, changes, was);
+    this.stored(logicalId);
+    return { was, wrote: this.headOf(logicalId)! };
+  }
+
+  /** Delete the note. Returns what was there. */
+  deleteBeside(logicalId: LogicalId): AnnotationRecord {
+    const head = this.headOf(logicalId)!, was = this.shownHead(logicalId) ?? head;
+    if (!head.deleted) this.session.deleteNote(logicalId);
+    this.stored(logicalId, head.deleted ? 0 : 1);
+    return was;
+  }
+
+  /** Store the note as it is in `was`: a change or a delete beside the history is taken back. No edit, so editor and
+   *  time are those of `was`. */
+  restoreBeside(logicalId: LogicalId, was: AnnotationRecord): void {
+    this.session.restoreNote(logicalId, was);
+    this.stored(logicalId);
+  }
+
+  /** The log has the version to show now, but a hidden note stays hidden. */
+  private stored(logicalId: LogicalId, versions = 1): void {
+    this.selfRevisions += versions;
+    if (this.overlay.get(logicalId)?.present) this.overlay.delete(logicalId);
+    this.composed = null;
+  }
+
   // ── History ──
 
   /** Name a stopping point. Flushes what has accumulated since the last mark as ONE undo entry.
@@ -198,8 +235,8 @@ export class AnnotationUndoManager {
     const diff = this.redos.pop();
     if (diff === undefined) return;
     this.mark("redo");
-    this.applyDiff(diff);
-    this.pushUndo({ type: "diff", diff });
+    const done = this.applyDiff(diff);
+    if (!isEmptyDiff(done)) this.pushUndo({ type: "diff", diff: done });
   }
 
   /** Re-baseline the bypass tripwire after a legitimate LOG-LEVEL mutation that by design does
@@ -310,6 +347,13 @@ export class AnnotationUndoManager {
     return head?.deleted ? undefined : head;
   }
 
+  /** What is shown, for a step of this history. Of two competing heads neither is it, so then the step decides for
+   *  the whole note, from its own record. */
+  private shownOr(logicalId: LogicalId, own: AnnotationRecord): AnnotationRecord | undefined {
+    const inConflict = !this.overlay.has(logicalId) && this.session.conflictHeads(logicalId).length > 1;
+    return inConflict ? own : this.shownHead(logicalId);
+  }
+
   /** Record one mutation. A new edit invalidates the redo stack (tldraw's `Recording` mode). */
   private accumulate(diff: NoteDiff): void {
     squashRecordDiffsMutable(this.pending, [diff]);
@@ -328,7 +372,7 @@ export class AnnotationUndoManager {
    * if nothing was undone.
    */
   private popAndReverse(): NoteDiff | null {
-    const forward: NoteDiff = emptyDiff();
+    let forward: NoteDiff = emptyDiff();
     let touched = false;
     while (this.undos.length > 0) {
       const entry = this.undos.pop()!;
@@ -339,19 +383,44 @@ export class AnnotationUndoManager {
         if (touched) break;
         continue;
       }
-      this.applyDiff(reverseRecordsDiff(entry.diff));
-      squashRecordDiffsMutable(forward, [entry.diff]);
+      const undone = this.applyDiff(reverseRecordsDiff(entry.diff));
+      if (isEmptyDiff(undone)) continue; // nothing of this step is left, so the press is for the one before it
+      const redo: NoteDiff = emptyDiff();
+      squashRecordDiffsMutable(redo, [reverseRecordsDiff(undone), forward]); // the older step comes first again
+      forward = redo;
       touched = true;
     }
     return touched ? forward : null;
   }
 
-  /** Move the overlay by one diff. Never touches the log. */
-  private applyDiff(diff: NoteDiff): void {
-    for (const k in diff.added) this.setOverlay(k as LogicalId, { present: true, record: diff.added[k as LogicalId]! });
-    for (const k in diff.updated) this.setOverlay(k as LogicalId, { present: true, record: diff.updated[k as LogicalId]![1] });
-    for (const k in diff.removed) this.setOverlay(k as LogicalId, { present: false });
+  /** Move the overlay by one diff, and return what that changed. Never touches the log. A note can have changed
+   *  beside this history since the diff was made, so an update puts back its own fields only (`putBack`), and the
+   *  returned diff has the records that were really shown: the way back must not lose the other change either. */
+  private applyDiff(diff: NoteDiff): NoteDiff {
+    const done: NoteDiff = emptyDiff();
+    for (const k in diff.added) {
+      const id = k as LogicalId, record = diff.added[id]!;
+      if (this.shownHead(id)) continue; // it is back already
+      this.setOverlay(id, { present: true, record });
+      done.added[id] = record;
+    }
+    for (const k in diff.updated) {
+      const id = k as LogicalId, [wrote, was] = diff.updated[id]!;
+      const now = this.shownOr(id, wrote);
+      if (!now) continue; // deleted since
+      const next = putBack(now, wrote, was);
+      if (next === now) continue;
+      this.setOverlay(id, { present: true, record: next });
+      done.updated[id] = [now, next];
+    }
+    for (const k in diff.removed) {
+      const id = k as LogicalId, now = this.shownOr(id, diff.removed[id]!);
+      if (!now) continue;
+      this.setOverlay(id, { present: false });
+      done.removed[id] = now;
+    }
     this.composed = null;
+    return done;
   }
 
   /** Write one overlay decision — or DROP it when it already agrees with what the session projects,

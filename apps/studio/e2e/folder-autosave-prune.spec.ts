@@ -3,6 +3,7 @@
 // shows whether the plan reaches the writer and the result comes back.
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
+import { toPage } from "./exhibit-pages.js";
 
 const FOLDER = "picked-folder";
 
@@ -82,7 +83,7 @@ test("a new exhibit title reaches the folder without writing the images again, a
   const isImage = (path: string) => path.startsWith(`${slug}/assets`);
   const images = async () => Object.fromEntries(Object.entries(await folderTimes(page)).filter(([path]) => isImage(path)));
 
-  await page.getByRole("button", { name: "Details — voynich" }).click();
+  await toPage(page, "About");
   const saved = await folderTimes(page);
   const savedImages = await images();
   expect(Object.keys(savedImages).length).toBeGreaterThanOrEqual(5);

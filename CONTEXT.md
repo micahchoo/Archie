@@ -51,7 +51,8 @@
 ## Navigation
 
 - **Place** — a user's addressable position in Studio: the library, an exhibit's
-  overview, its narrative (or one section of it), or one object's editor. A place is
+  overview, its notes, its narrative (or one section of it), its facts (the About
+  page), or one object's editor. A place is
   named by at most (exhibit slug, object id or section id). The hierarchy is strict:
   every exhibit has a reachable Overview regardless of object count — no level is ever skipped. Places are *personal* — a place URL carries no library content and
   is only meaningful on the machine/profile that holds the library. Sharing is

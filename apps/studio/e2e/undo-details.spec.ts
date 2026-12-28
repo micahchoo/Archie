@@ -3,6 +3,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { expectStored } from "./stored-text.js";
+import { backToLibrary, openAbout } from "./exhibit-pages.js";
 
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
 const plates = (page: Page) => page.locator("[data-plate-id]");
@@ -134,9 +135,15 @@ test("in the library: the rights of many exhibits, and the details of one", asyn
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
   const card = page.locator("main > .grid [data-exhibit]");
   const title = (await card.locator(".title").textContent())!;
-  await openDetails(page, title);
-  await page.getByRole("textbox", { name: "Title" }).fill("Renamed");
-  await page.keyboard.press("Escape");
+  await openAbout(page, title);
+  const field = page.getByRole("textbox", { name: "Title" });
+  await field.fill("Renamed");
+  await page.keyboard.press("Tab");
+  await expect(page.getByText(`Changed the title of “${title}”.`)).toBeVisible();
+  await undo(page).click();
+  await expect(field).toHaveValue(title);
+  await field.fill("Renamed");
+  await backToLibrary(page);
   await expect(page.getByText(`Changed the title of “${title}”.`)).toBeVisible();
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByRole("button", { name: /^Select all/ }).click();
@@ -153,6 +160,6 @@ test("in the library: the rights of many exhibits, and the details of one", asyn
   await expect(card.locator(".title")).toHaveText(title);
   await expect(undo(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Done", exact: true }).click(); // a card has no pencil while cards are chosen
-  await openDetails(page, title);
+  await openAbout(page, title);
   await expect(credit(page)).toHaveValue("");
 });

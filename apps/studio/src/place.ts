@@ -1,5 +1,5 @@
 // Place-addressable navigation model for Studio (ADR-0024). A *place* is a user's
-// addressable position: the library, an exhibit's overview, its narrative, or one object's editor
+// addressable position: the library, one of an exhibit's four pages, or one object's editor
 // (CONTEXT.md → Navigation). Selected notes, panels, viewports and toggles are NEVER a
 // place — those are transient screen state.
 //
@@ -12,6 +12,10 @@ export type Place =
   | { kind: "library" }
   | { kind: "overview"; slug: string }
   | { kind: "editor"; slug: string; objectId: string }
+  /** All notes of the exhibit. */
+  | { kind: "notes"; slug: string }
+  /** The facts of the exhibit: title, description, credit, license, metadata. */
+  | { kind: "about"; slug: string }
   /** The exhibit's narrative, at one section when it is named. */
   | { kind: "narrative"; slug: string; sectionId?: string };
 
@@ -26,7 +30,9 @@ export type Missing =
 // --- URL grammar (hash-based; see docs/research/routing-mechanism.md) ---
 //   library   #/
 //   overview  #/{slug}                 (the Exhibit rung)
-//   narrative #/{slug}/narrative       (a page of the exhibit; the published viewer has no such address)
+//   notes     #/{slug}/notes           (pages of the exhibit; the published viewer has no such addresses)
+//   about     #/{slug}/about
+//   narrative #/{slug}/narrative
 //             #/{slug}/s/{sectionId}   (the Section rung)
 //   editor    #/{slug}/o/{objectId}    (the Object rung)
 // This mirrors the established `<archie-viewer>` target cite-ladder (ADR-0021: Exhibit `#/{slug}`,
@@ -44,6 +50,7 @@ export function serializePlace(p: Place): string {
   if (p.kind === "library") return "#/";
   const slug = encodeURIComponent(p.slug);
   if (p.kind === "overview") return `#/${slug}`;
+  if (p.kind === "notes" || p.kind === "about") return `#/${slug}/${p.kind}`;
   if (p.kind === "editor") return `#/${slug}/o/${encodeURIComponent(p.objectId)}`;
   return p.sectionId === undefined ? `#/${slug}/narrative` : `#/${slug}/s/${encodeURIComponent(p.sectionId)}`;
 }
@@ -55,11 +62,11 @@ export function parsePlace(hash: string): Place {
   const segs = h.split("/").filter((s) => s.length > 0).map(decodeSegment);
   if (segs.length === 0) return { kind: "library" };
   const slug = segs[0]!;
-  // Anything else at slug-depth (a bare `{slug}`, or the viewer's `/a/` note, which Studio doesn't address)
-  // degrades UP to the exhibit overview.
+  // Anything else at slug-depth (a bare `{slug}`, a page that is unknown, or the viewer's `/a/` note, which Studio
+  // doesn't address) degrades UP to the exhibit overview.
   if (segs.length >= 3 && segs[1] === "o") return { kind: "editor", slug, objectId: segs[2]! };
   if (segs.length >= 3 && segs[1] === "s") return { kind: "narrative", slug, sectionId: segs[2]! };
-  if (segs[1] === "narrative") return { kind: "narrative", slug };
+  if (segs[1] === "narrative" || segs[1] === "notes" || segs[1] === "about") return { kind: segs[1], slug };
   return { kind: "overview", slug };
 }
 
@@ -86,7 +93,7 @@ export function resolvePlace(target: Place, lib: LibrarySnapshot): Resolution {
   if (!lib.hasExhibit(target.slug)) {
     return { place: LIBRARY, missing: { kind: "exhibit", slug: target.slug }, degraded: true };
   }
-  if (target.kind === "overview") return { place: target, missing: null, degraded: false };
+  if (target.kind === "overview" || target.kind === "notes" || target.kind === "about") return { place: target, missing: null, degraded: false };
   if (target.kind === "narrative") {
     const { slug, sectionId } = target;
     if (sectionId === undefined || lib.hasSection(slug, sectionId)) return { place: target, missing: null, degraded: false };

@@ -15,7 +15,7 @@
 
   let { readings, removed, onchange, onremove, onundoremove, onadd, onclose }: {
     readings: Reading[];
-    removed: { reading: Reading; at: number; noteIds: readonly string[] } | null;
+    removed: { reading: Reading; at: number; notes: { ids: readonly string[] } } | null;
     onremove: (reading: Reading) => void;
     onundoremove: () => void;
     onchange: (next: Reading[]) => void;

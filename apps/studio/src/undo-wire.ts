@@ -7,6 +7,7 @@
 import {
   AnnotationUndoManager,
   inListedReading,
+  putBack,
   type AnnotationSession,
   type AnnotationLog,
   type AnnotationRecord,
@@ -23,6 +24,16 @@ import { matches, typingInField } from "./shortcuts.js";
  *  re-declared. */
 export type ResolveChoice = Parameters<AnnotationSession["resolve"]>[1];
 
+/** What an act did to several notes. */
+export interface NotesChange {
+  /** The notes that changed. */
+  ids: readonly LogicalId[];
+  /** Is anything of it still there to take back? */
+  isLeft(): boolean;
+  /** Take back what the act wrote and nobody changed since, in storage too. */
+  undo(): void;
+}
+
 export interface UndoWire {
   /** Group synchronous mutations (a completed import or composite gesture) as one action. */
   batch<T>(action: () => T): T;
@@ -31,16 +42,17 @@ export interface UndoWire {
   startWith(notes: readonly NewNote[]): void;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  /** Move the notes of one reading to another; `null` is general notes. With `only`, no other note moves.
-   *  Returns the notes that moved. This is part of a change to the readings, which brings its own Undo,
-   *  so note history does not hold it: undo there would name a reading that is gone. A note with two
-   *  competing versions stays until the conflict is settled. */
-  moveReading(from: string | null, to: string | null, only?: readonly LogicalId[]): LogicalId[];
+  /** Make the notes of a reading that goes general notes. This is part of a change to the readings, which has its own
+   *  Undo. A note with two competing versions stays until the conflict is settled. */
+  clearReading(reading: string): NotesChange;
+  /** Change several notes as one act that has its own Undo, so this history does not hold it. `change` gets the note
+   *  as the author sees it; null = leave it. A note with two competing versions stays as it is. */
+  changeNotes(logicalIds: readonly LogicalId[], change: (note: AnnotationRecord) => NoteEdit | null): NotesChange;
   createNote(input: NewNote): LogicalId;
   editNote(logicalId: LogicalId, changes: NoteEdit): void;
   deleteNote(logicalId: LogicalId): void;
-  /** Delete the live notes of an item that goes. It is part of removing the item, so it is no note change and
-   *  adds nothing to this history. Returns the act that brings them back, in storage and not only on screen. */
+  /** Delete several notes: all those of an item that goes, or those that an author selected. The act has its own Undo,
+   *  so it adds nothing to this history. Returns the act that brings them back, in storage and not only on screen. */
   removeNotes(logicalIds: readonly LogicalId[]): () => void;
   /** Resolve a conflict through the undo history (the `session.resolve(...)` call shape MergeReview uses). */
   resolve(logicalId: LogicalId, choice?: ResolveChoice): void;
@@ -104,13 +116,45 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     if (depth === 0) notify();
     return result;
   }
-  /** Change the notes in the session itself. What undo shows or hides stays as it is. */
-  function past(action: (session: AnnotationSession) => void): void {
-    const mgr = manager();
+  /** An act beside the history: it has its own Undo. */
+  function beside(action: (mgr: AnnotationUndoManager) => void): void {
     typing = null;
-    action(getSession());
-    mgr.resyncLog();
+    action(manager());
     notify();
+  }
+  /** The notes on the screen. An undo hides or shows a version over what is stored. */
+  const shownNotes = () => new Map(notes().map((r) => [r.logicalId, r]));
+  const hasOneVersion = (id: LogicalId) => getSession().conflictHeads(id).length === 1;
+  /** As it may be stored: a reading can be removed between an act and its Undo. */
+  const listed = (r: AnnotationRecord) => (isGone(r.reading) ? inListedReading(r, readings!()) : r);
+  /** A note that an undo hides, or a deleted one. */
+  const hidden = (id: LogicalId) => listed(getSession().conflictHeads(id)[0]!);
+  function changeNotes(ids: readonly LogicalId[], change: (note: AnnotationRecord) => NoteEdit | null): NotesChange {
+    const shown = shownNotes(), changes = new Map<LogicalId, { was: AnnotationRecord; wrote: AnnotationRecord }>();
+    beside((mgr) => {
+      for (const id of ids) {
+        if (!hasOneVersion(id)) continue;
+        const note = shown.get(id) ?? hidden(id);
+        const edit = note.deleted ? null : change(note);
+        if (edit) changes.set(id, mgr.editBeside(id, { reading: note.reading ?? null, ...edit }));
+      }
+    });
+    const back = (now: AnnotationRecord) => {
+      const change = now.deleted ? undefined : changes.get(now.logicalId);
+      const next = change ? putBack(now, change.wrote, change.was) : now;
+      return next === now ? undefined : next;
+    };
+    return {
+      ids: [...changes.keys()],
+      isLeft: () => changes.size > 0 && notes().some((r) => back(r) !== undefined),
+      undo: () => beside((mgr) => {
+        const now = shownNotes();
+        for (const id of changes.keys()) {
+          const next = hasOneVersion(id) ? back(now.get(id) ?? hidden(id)) : undefined;
+          if (next) mgr.restoreBeside(id, listed(next));
+        }
+      }),
+    };
   }
   const resolve = (id: LogicalId, choice: ResolveChoice = {}) => perform(m => { m.resolveNote(id, choice); settle(m, id); });
   return {
@@ -132,19 +176,11 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
       current = null; // the next read makes a manager whose history starts here
       notify();
     },
-    moveReading(from, to, only) {
-      const session = getSession();
-      const mgr = manager();
-      typing = null;
-      mgr.mark(`readings:${++sequence}`);
-      const among = only && new Set(only);
-      const ids = session.notes()
-        .filter((r) => (r.reading ?? null) === from && (!among || among.has(r.logicalId)) && session.conflictHeads(r.logicalId).length === 1)
-        .map((r) => r.logicalId);
-      for (const id of ids) session.editNote(id, { reading: to });
-      mgr.resyncLog();
-      notify();
-      return ids;
+    clearReading(reading) {
+      // Also what an undo hides, and what it covers with a version in another reading: the log must not name it either.
+      const stored = new Map(getSession().notes().map((r) => [r.logicalId, r]));
+      const all = new Set([...stored.keys(), ...notes().map((r) => r.logicalId)]);
+      return changeNotes([...all], (r) => (r.reading === reading ? { reading: null } : stored.get(r.logicalId)?.reading === reading ? {} : null));
     },
     get canUndo() { return manager().canUndo; },
     get canRedo() { return manager().canRedo; },
@@ -152,14 +188,15 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     editNote: (id, changes) => perform(m => { m.editNote(id, changes); settle(m, id); },
       Object.keys(changes).length === 1 && changes.body !== undefined ? id : undefined),
     deleteNote: id => perform(m => m.deleteNote(id)),
+    changeNotes,
     removeNotes(ids) {
-      const gone = ids.map((id) => ({ id, rev: getSession().conflictHeads(id)[0]!.rev }));
-      past((session) => { for (const { id } of gone) session.deleteNote(id); });
-      return () => past((session) => {
-        for (const { id, rev } of gone) {
-          const heads = session.conflictHeads(id);
+      const gone = new Map<LogicalId, AnnotationRecord>();
+      beside((mgr) => { for (const id of ids) gone.set(id, mgr.deleteBeside(id)); });
+      return () => beside((mgr) => {
+        for (const [id, was] of gone) {
+          const heads = getSession().conflictHeads(id);
           // A colleague's copy can have brought it back, or made a conflict of it, in the meantime.
-          if (heads.length === 1 && heads[0]!.deleted) session.restoreNote(id, rev);
+          if (heads.length === 1 && heads[0]!.deleted) mgr.restoreBeside(id, listed(was));
         }
       });
     },

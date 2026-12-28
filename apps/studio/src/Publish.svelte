@@ -773,7 +773,7 @@
          to assert. It says what is missing and gets out of the way. -->
     <details class="tip">
       <summary>No credit or licence for {levelsText(rightsGap.levels)}</summary>
-      <p>Visitors see nothing there about who made it or how they may use it. You can add both in the details of an item, an exhibit or the library.</p>
+      <p>Visitors see nothing there about who made it or how they may use it. You can add both on the About page of an exhibit, or in the details of an item or the library.</p>
       <ul>
         {#each rightsGap.examples as e}<li>{e}</li>{/each}
         {#if rightsGap.count > rightsGap.examples.length}<li class="more">…and {rightsGap.count - rightsGap.examples.length} more</li>{/if}

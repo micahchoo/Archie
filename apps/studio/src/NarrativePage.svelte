@@ -26,11 +26,12 @@
   import { modality } from "./modality.svelte";
   import { matches } from "./shortcuts.js";
 
-  let { slug, title, sections, objects, sectionId, onsection, store, media, thumbFor, canWrite, conflictedIds, hasNotes, onpicknote, onrequestcite, onback, safety, actions, banner, status }: {
+  let { slug, title, sections, objects, noteCount, sectionId, onsection, store, media, thumbFor, canWrite, conflictedIds, hasNotes, onpicknote, onrequestcite, onback, safety, actions, banner, status }: {
     slug: string;
     title: string;
     sections: readonly Section[];
     objects: readonly ObjectMeta[];
+    noteCount: number;
     /** The section that the address names, or null. */
     sectionId: string | null;
     onsection: (sectionId: string | null) => void;
@@ -247,7 +248,7 @@
 
 <div class="page">
   <div class="behind" inert={stageOver}>
-    <ExhibitHeader page="narrative" {slug} {title} itemCount={objects.length} sectionCount={sections.length} {onback} {safety} {actions} />
+    <ExhibitHeader page="narrative" {slug} {title} itemCount={objects.length} {noteCount} sectionCount={sections.length} {onback} {safety} {actions} />
     {@render banner?.()}
   </div>
   {#if status}<div class="status" role="status">{@render status()}</div>{/if}

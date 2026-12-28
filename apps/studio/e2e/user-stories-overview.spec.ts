@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { expectStored, storedExhibits } from './stored-text.js';
 import { chooseFolder } from './from-computer.js';
 import { toNarrative, writeSection } from './narrative-page.js';
+import { toPage } from './exhibit-pages.js';
 
 async function local(page: import('@playwright/test').Page) {
   await page.goto('/studio/');
@@ -271,11 +272,17 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
   };
 
   await local(page);
-  await page.getByRole('button', { name: /^Details — voynich/i }).click();
-  const details = page.getByRole('dialog', { name: 'Exhibit details' });
-  await details.getByPlaceholder('Name this exhibit').fill(LONG);
-  await details.getByRole('button', { name: 'Close' }).click();
+  await toPage(page, 'About');
+  await page.getByPlaceholder('Name this exhibit').fill(LONG);
   await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+
+  for (const name of ['About', 'Notes'] as const) {
+    await toPage(page, name);
+    for (const size of [{ width: 390, height: 844 }, { width: 720, height: 450 }]) {
+      await page.setViewportSize(size);
+      await fits();
+    }
+  }
 
   // A section that shows the first item, so that its removal asks.
   await toNarrative(page);

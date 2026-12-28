@@ -164,13 +164,13 @@ describe("a reading that is removed", () => {
 
   it("moves its notes to general notes in the saved log, and back again with the reading", () => {
     const { session, wire, a, b, err, setReadings } = withSceptic();
-    const moved = wire.moveReading("sceptic", null);
+    const moved = wire.clearReading("sceptic");
     setReadings([]);
-    expect(moved.sort()).toEqual([a, b].sort());
+    expect([...moved.ids].sort()).toEqual([a, b].sort());
     expect(session.notes().map((n) => n.reading)).toEqual([undefined, undefined, undefined]);
 
     setReadings([sceptic]);
-    wire.moveReading(null, "sceptic", moved);
+    moved.undo();
     expect(session.notes().filter((n) => n.reading === "sceptic").map((n) => n.logicalId).sort()).toEqual([a, b].sort());
     wire.notes();
     expect(err).not.toHaveBeenCalled(); // the move is not reported as a mutation that skipped the wire
@@ -180,7 +180,7 @@ describe("a reading that is removed", () => {
   it("note undo does not bring the removed reading back, in the list or in what is saved", () => {
     const { session, wire, a, err, setReadings } = withSceptic();
     wire.editNote(a, { body: text("second") });
-    wire.moveReading("sceptic", null);
+    wire.clearReading("sceptic");
     setReadings([]);
 
     wire.undo(); // the text edit: the older version named Sceptic
@@ -275,5 +275,108 @@ describe("removeNotes — the notes of an item that goes", () => {
     expect(wire.notes()).toHaveLength(0);
     wire.redo();
     expect(wire.notes()).toHaveLength(1);
+  });
+});
+
+describe("an act beside the note history", () => {
+  const cipher = { id: "cipher", name: "Cipher" }, hoax = { id: "hoax", name: "Hoax" };
+  const comment = (value: string) => ({ type: "TextualBody" as const, value, purpose: "commenting" as const });
+  const tag = (value: string) => ({ type: "TextualBody" as const, value, purpose: "tagging" as const });
+  function setUp() {
+    let editor = "alice", readings = [cipher, hoax];
+    const session = new AnnotationSession(() => asClientId(editor));
+    const wire = createUndoWire(() => session, () => {}, () => readings);
+    const x = wire.createNote({ target: rect, body: [comment("one")], reading: "cipher" });
+    const y = wire.createNote({ target: rect, body: [comment("other")] });
+    return {
+      session, wire, x, y,
+      shown: () => wire.notes().find((n) => n.logicalId === x)!, stored: () => session.notes().find((n) => n.logicalId === x)!,
+      addTag: () => wire.changeNotes([x], (r) => ({ body: [...(r.body as any[]), tag("boat")] })),
+      as: (who: string) => { editor = who; }, setReadings: (next: typeof readings) => { readings = next; },
+    };
+  }
+
+  it("⌘Z over an older edit keeps the tag, and the next edit stores it", () => {
+    const { wire, x, y, shown, stored, addTag } = setUp();
+    wire.editNote(x, { body: [comment("two")] });
+    addTag();
+    wire.editNote(y, { body: [comment("other, edited")] });
+    wire.undo();
+    wire.undo();
+    expect(shown().body).toEqual([comment("one"), tag("boat")]);
+    wire.redo();
+    expect(shown().body).toEqual([comment("two"), tag("boat")]);
+    wire.undo();
+    wire.editNote(x, { emphasis: "strong" });
+    expect(stored()).toMatchObject({ body: [comment("one"), tag("boat")], emphasis: "strong" });
+  });
+
+  it("⌘Z over an older edit keeps the reading that the note was moved to", () => {
+    const { wire, x, shown, stored } = setUp();
+    wire.editNote(x, { body: [comment("two")] });
+    wire.changeNotes([x], () => ({ reading: "hoax" }));
+    wire.undo();
+    expect(shown()).toMatchObject({ body: [comment("one")], reading: "hoax" });
+    wire.editNote(x, { emphasis: "strong" });
+    expect(stored().reading).toBe("hoax");
+  });
+
+  it("⌘Z over an older edit does not bring back a note that was deleted beside it", () => {
+    const { wire, x, shown } = setUp();
+    wire.editNote(x, { body: [comment("two")] });
+    const bringBack = wire.removeNotes([x]);
+    wire.undo();
+    expect(shown()).toBeUndefined();
+    bringBack();
+    expect(shown().body).toEqual([comment("two")]);
+  });
+
+  it("its Undo keeps the editor and the time, as the Undo of a delete does", () => {
+    const { wire, x, stored, addTag, as } = setUp();
+    const { modifiedAt, lastEditor } = stored();
+    as("bea");
+    const act = addTag();
+    expect(stored().lastEditor).toBe("bea");
+    act.undo();
+    expect(stored()).toMatchObject({ body: [comment("one")], modifiedAt, lastEditor });
+    // After a later edit they are of that edit.
+    const again = addTag();
+    as("cem");
+    wire.editNote(x, { emphasis: "strong" });
+    again.undo();
+    expect(stored()).toMatchObject({ body: [comment("one")], emphasis: "strong", lastEditor: "cem" });
+    expect(again.isLeft()).toBe(false);
+  });
+
+  it.each(["move", "delete"])("the Undo of a %s stores no reading that was removed in the meantime", (kind) => {
+    const { wire, x, stored, setReadings } = setUp();
+    const undo = kind === "move" ? wire.changeNotes([x], () => ({ reading: "hoax" })).undo : wire.removeNotes([x]);
+    wire.clearReading("cipher");
+    setReadings([hoax]);
+    undo();
+    expect(stored()).toBeDefined();
+    expect(stored().reading).toBeUndefined();
+    setReadings([hoax, cipher]); // a new one with the old name
+    expect(wire.notes().filter((n) => n.reading === "cipher")).toEqual([]);
+  });
+
+  it("an act on a note whose reading is gone stores it as the general note that it is", () => {
+    const { stored, addTag, setReadings } = setUp();
+    setReadings([hoax]);
+    addTag();
+    expect(stored().reading).toBeUndefined();
+  });
+
+  it("a removed reading leaves the log also where an undo covers the note", () => {
+    const { wire, x, session, shown, setReadings } = setUp();
+    wire.editNote(x, { reading: null });
+    wire.editNote(x, { reading: "cipher" });
+    wire.undo(); // general on the screen, cipher in the log
+    const cleared = wire.clearReading("cipher");
+    setReadings([hoax]);
+    expect(session.notes().map((n) => n.reading)).toEqual([undefined, undefined]);
+    setReadings([hoax, cipher]);
+    cleared.undo();
+    expect(shown().reading).toBeUndefined();
   });
 });
