@@ -292,6 +292,9 @@ Author all copy in **curator voice** (name the action + what it produces; no med
     It names what goes, and its button says how many. It never opens under the pointer's second click, and Cancel has
     the focus. The Undo line is at the foot of the library, also while other exhibits are opened. It ends with the page
     or the library, which is why the question stays.
+  - **Details: Undo, on the same line.** A spreadsheet import, the rights of many (exhibits or media items) and each
+    field of a details form are one act each. Typing is one act, offered when the author leaves the field, so the line
+    never comes while they write. Undo puts back only what nobody changed since.
   - **Object removal tombstones its notes** via `session.deleteNote` (append-only, ADR-0003 — recoverable
     through history; orphaned tombstones simply don't project). NOT a hard drop; `clearExhibitAnnotations`
     is per-exhibit, too broad. Removing an exhibit = `clearExhibitAnnotations(slug)` + drop from `exhibits[]`.

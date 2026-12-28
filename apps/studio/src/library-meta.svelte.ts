@@ -6,7 +6,7 @@
 // live across modules. `persist` is injected with `onAfterPersist` (the App's `touchBinding`) so the
 // binding seam stays on the App side — the store owns persistence, not binding state.
 import { saveLibraryMeta, type LibraryMeta, type ExhibitMeta, type ObjectMeta } from "./store";
-import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn, type ExhibitMetaPatch } from "./library-meta-reducers";
+import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectsIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn, type ExhibitMetaPatch, type ObjectMetaPatch } from "./library-meta-reducers";
 import { parkLibrary, unparkLibrary } from "./parked-library";
 import { enqueueSave, saveStatus } from "./save-queue.svelte";
 import { LIVE_CHANNEL } from "@render/core";
@@ -75,25 +75,15 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
     // instant); the library.json write coalesces across a burst of keystrokes.
     patchLibrary(fields: Partial<LibraryMeta>) { s.meta = patchLibraryIn(s.meta, fields); opts.onDirty?.({ kind: "library" }); schedulePersist(); },
     patchExhibit(slug: string, fields: Partial<ExhibitMeta>) { s.meta = patchExhibitIn(s.meta, slug, fields); opts.onDirty?.({ kind: "exhibit", slug }); schedulePersist(); },
-    /** Bulk rights edit (collection-import Phase 2, plan §9 / Archie-d2cc) — apply ONE rights patch (license
-     *  + credit) to N exhibits in ONE meta mutation + ONE persist + per-slug onDirty, never N sequential
-     *  writes. onDirty fires the SAME `{ kind: "exhibit", slug }` dirt the singular patchExhibit emits — its
-     *  consumer (App.svelte onDirty → bnd.markExhibitDirty, the `else` rung) is per-slug, so a plural dirty
-     *  kind would buy only an internal loop. Only slugs actually PRESENT emit dirt (a patch is a no-op on an
-     *  absent slug — its `{slug}/` mirror mustn't be flagged). Metadata-only, so NO signalLibraryChanged: a
-     *  live Viewer refreshes on STRUCTURE change (add/remove), not on a rights edit — cf. patchExhibit /
-     *  patchLibrary, which likewise don't signal. Persists IMMEDIATELY (not debounced like patchExhibit —
-     *  a bulk action is a discrete commit, not a keystroke burst) via the shared save queue; `async` for
-     *  callers that want to await, but App fires it unawaited (`void lib.patchExhibits(...)`) and the dialog
-     *  closes synchronously — the write's success/failure surfaces through saveStatus / SafetyState like
-     *  every other save, so the UI never blocks on the disk. */
-    async patchExhibits(slugs: string[], fields: ExhibitMetaPatch) {
-      const present = new Set(s.meta.exhibits.map((e) => e.slug));
-      s.meta = patchExhibitsIn(s.meta, slugs, fields);
-      for (const slug of slugs) if (present.has(slug)) opts.onDirty?.({ kind: "exhibit", slug });
-      await persist();
+    /** Many exhibits in one change and one write, each with its own patch, by slug. No signalLibraryChanged: a live
+     *  Viewer refreshes when exhibits come or go, not when their details change. */
+    patchExhibits(patches: ReadonlyMap<string, ExhibitMetaPatch>) {
+      s.meta = patchExhibitsIn(s.meta, patches);
+      for (const e of s.meta.exhibits) if (patches.has(e.slug)) opts.onDirty?.({ kind: "exhibit", slug: e.slug });
+      schedulePersist();
     },
-    patchObject(slug: string, objId: string, fields: Partial<ObjectMeta>) { s.meta = patchObjectIn(s.meta, slug, objId, fields); opts.onDirty?.({ kind: "exhibit", slug }); schedulePersist(); },
+    /** The same for the objects of one exhibit, by object id. */
+    patchObjects(slug: string, patches: ReadonlyMap<string, ObjectMetaPatch>) { s.meta = patchObjectsIn(s.meta, slug, patches); opts.onDirty?.({ kind: "exhibit", slug }); schedulePersist(); },
 
     // Awaitable — for the sites that `await persistLibrary()` before navigating. The adding ones throw
     // NotStoredError when the write failed. Added media stays on screen: it may carry notes by then, and the

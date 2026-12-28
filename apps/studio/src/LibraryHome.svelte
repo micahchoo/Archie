@@ -89,7 +89,7 @@
     onpatchexhibit,
     onbulkrights,
     ondelete,
-    deleted,
+    undoNote,
     ontutorial,
     onshortcuts,
     onabout,
@@ -165,13 +165,13 @@
     /** Per-card pencil CRUD (Archie-79be): patch any exhibit's metadata without opening it. */
     onpatchexhibit: (slug: string, fields: Partial<ExhibitMeta>) => void;
     /** Bulk rights edit (Phase 2, §9): apply ONE license/credit patch to the selected exhibits at once.
-     *  Only the gated fields are in the patch (see bulk-rights.ts) — App threads it to lib.patchExhibits. */
+     *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. */
     onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => void;
     /** Ask to delete these exhibits (App: the question, the teardown and the Undo). Never a template: those are
      *  not selectable (selectableSlugs), and their drawer has no Delete. */
     ondelete: (slugs: string[]) => void;
-    /** What was just deleted, with its Undo. */
-    deleted?: Snippet | undefined;
+    /** What was just deleted or changed, with its Undo. */
+    undoNote?: Snippet | undefined;
     /** Help menu actions (threaded from App): open the onboarding tutorial / the shortcuts cheat-sheet / About this app. */
     ontutorial: () => void;
     onshortcuts: () => void;
@@ -471,7 +471,7 @@
              "Details" per the copy rule, then names the scope it opens; aria-label mirrors it in the
              APG label-in-name shape (starts with the visible word, then names the library) so it reads
              distinctly from the per-card pencils' accessible names below. -->
-        <button class="librights" class:set={hasRights} onclick={() => (rightsOpen = true)}
+        <button class="librights" data-own-details class:set={hasRights} onclick={() => (rightsOpen = true)}
           title="Details — title, description, credit & license for the whole library"
           aria-label={`Details — ${libTitle && libTitle.trim() ? libTitle : "Library"}`}
           >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
@@ -710,10 +710,11 @@
   {/if}
 
   <!-- Bulk rights dialog (Phase 2, §9). Scoped to the current selection; selection persists after apply
-       (the modality helper closes/returns focus; onbulkrights → App → lib.patchExhibits does the one write). -->
+       (the modality helper closes/returns focus; onbulkrights → App does the one write and offers its Undo). -->
   {#if bulkRightsOpen && BulkRightsDialogLazy.current}
     <BulkRightsDialogLazy.current
       selected={selectedRights}
+      noun="exhibit"
       onapply={applyBulkRights}
       onclose={() => (bulkRightsOpen = false)}
     />
@@ -774,7 +775,7 @@
   {/if}
 
   <!-- At the foot of the window, because a delete can start at any depth of a long library. -->
-  <div class="deleted" role="status">{#if deleted && !opening}<div class="deleted-note">{@render deleted()}</div>{/if}</div>
+  <div class="undo-line" role="status">{#if undoNote && !opening}<div class="undo-card">{@render undoNote()}</div>{/if}</div>
 </main>
 
 <style>
@@ -847,8 +848,8 @@
   .forget { cursor: pointer; padding: 0 var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-canvas-muted); border: none; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; transition: color 160ms ease; }
   .forget:hover { color: var(--semantic-error); }
 
-  .deleted { position: fixed; inset: auto var(--space-4) var(--space-4); z-index: 21; display: flex; justify-content: center; pointer-events: none; }
-  .deleted-note { pointer-events: auto; padding: var(--space-3) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); }
+  .undo-line { position: fixed; inset: auto var(--space-4) var(--space-4); z-index: 21; display: flex; justify-content: center; pointer-events: none; }
+  .undo-card { pointer-events: auto; padding: var(--space-3) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); }
 
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-5); }
 

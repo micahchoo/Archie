@@ -379,7 +379,7 @@ export interface MetadataImportContext {
  * Plan an import: parse, match every row, and compute one MINIMAL keyed patch per matched object.
  *
  * The plan is data, not an effect — the dialog previews `updates[0..5]` before anything is written, and
- * the host then applies each `patch` through `lib.patchObject`. Nothing here touches the store, which is
+ * the host then applies each `patch` through `lib.patchObjects`. Nothing here touches the store, which is
  * what makes preview-before-commit (Archie-3754, required) a property of the design rather than a promise.
  */
 export function planMetadataImport(text: string, mapping: ColumnMapping, ctx: MetadataImportContext): MetadataImportPlan {
