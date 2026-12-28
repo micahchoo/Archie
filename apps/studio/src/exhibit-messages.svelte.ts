@@ -29,7 +29,7 @@ export function createExhibitMessages(onScreen: () => string | null) {
     entry.missed = onScreen() !== slug;
   }
   const activityOf = ({ runs, status, notes }: Entry): IngestActivity | null => ingestActivityOf(runs, status,
-    notes.length > 0 ? { message: notes.map((n) => n.message).join(" "), ok: notes.every((n) => n.ok), full: notes.some((n) => n.full) } : null);
+    notes.length > 0 ? { message: notes.map((n) => n.message).join(" "), ok: notes.every((n) => n.ok), full: notes.some((n) => n.full), ...(notes.length === 1 && notes[0]!.item ? { item: notes[0]!.item } : {}) } : null);
 
   return {
     /** What to show in this exhibit. */

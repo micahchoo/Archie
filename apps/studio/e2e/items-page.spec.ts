@@ -150,13 +150,19 @@ test("a folder of scans gets its names one after another", async ({ page }) => {
 });
 
 test("what an item lacks is on the item, and the page can show only those", async ({ page }) => {
-  await page.route("https://example.test/**", (route) => route.abort());
+  let there = true; // a link to nothing is not added, so this picture goes away later
+  await page.route("https://example.test/**", (route) => there
+    ? route.fulfill({ path: resolve(process.cwd(), "public/voynich/script.jpg"), headers: { "Cache-Control": "no-store" } })
+    : route.abort());
   await exhibitOf(page, 3);
   await page.getByRole("button", { name: "Add media" }).click();
   await page.getByText("From a link", { exact: true }).click();
   await page.locator("#linkUrl").fill("https://example.test/lost.jpg");
   await page.getByRole("dialog").getByRole("button", { name: "Add to exhibit", exact: true }).click();
   await expect(items(page)).toHaveCount(4, { timeout: 20_000 });
+  await expect(page.getByText(/^Added “/)).toBeVisible();
+  there = false;
+  await page.reload();
   const lost = page.locator("main [data-row]").nth(3);
   await expect(lost).toContainText("No name");
   await expect(lost).toContainText("No notes");

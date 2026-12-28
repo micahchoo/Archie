@@ -39,6 +39,7 @@ import { planWadmImport } from "./wadm-import.js";
 import { createImportRunTracker, type ImportTone, type IngestStatus } from "./ingest-activity.js";
 import { collabBreakdown, collabSummaryText } from "./collab.js";
 import { someNames } from "./file-names.js";
+import { cannotPlay, didNotPlay, playsNowhere } from "./cannot-play.js";
 import { recordImportFreshness } from "./import-freshness.js";
 import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
 import { rectSel } from "./seed-data.js";
@@ -144,6 +145,16 @@ export type CollectionImportOutcome = {
   inOpenLibrary: () => boolean;
 };
 
+/** The result of a folder that became several exhibits. Like CollectionImportOutcome, and for the same dialog. */
+export type FolderImportOutcome = Pick<CollectionImportOutcome, "createdSlugs" | "cancelled" | "fatal" | "inOpenLibrary"> & {
+  /** How many files the exhibits have now. */
+  files: number;
+  /** One sentence for each kind of thing that went wrong. */
+  troubles: string[];
+  /** The exhibit that was being filled when the person stopped the import. */
+  cut: { title: string; added: number; of: number } | null;
+};
+
 // Binary-asset persistence routes through the save-queue (ISSUES.md Issue 26 / docs/state/ASSETQ.md): the
 // queue header promises "NO failure is silent," but the OPFS asset writers (store.ts saveAssetFile /
 // saveOriginalFile / saveThumbFile) were called directly, so nobody heard of a failed write.
@@ -162,7 +173,8 @@ export type CollectionImportOutcome = {
  *  collapses the cause to a boolean and the read-only flag is library-wide rather than per-job, so that
  *  split is genuinely unknowable here — the copy stays honest about it instead of naming a cause. */
 type AddFileRefusal = "unsupported" | "unreadable" | "undecodable" | "storage";
-type AddFileResult = { added: boolean; note?: string; reason?: AddFileRefusal };
+/** `mute`: it was added, but this browser refused to play it. */
+type AddFileResult = { added: boolean; note?: string; reason?: AddFileRefusal; mute?: boolean };
 
 // What the two note imports say when nothing came of a file.
 const NONE_ADDED = "No notes were added.";
@@ -219,6 +231,22 @@ async function persistAsset(slug: string, write: () => Promise<void>): Promise<b
 const STOPPED_EARLY = (n: number) =>
   `The remaining ${n} file${n === 1 ? " was" : "s were"} not attempted.`;
 
+/** What came of a run of files, and what there is to say about it. */
+type Tally = { added: number; unexplained: number; notAttempted: number; refusals: { reason: AddFileRefusal; name: string }[]; advice: string[]; unplayable: string[]; mute: string[] };
+const newTally = (): Tally => ({ added: 0, unexplained: 0, notAttempted: 0, refusals: [], advice: [], unplayable: [], mute: [] });
+/** One sentence for each kind of loss, with its cause. Only a failure that nothing could classify is a bare count. */
+function troublesOf(t: Tally): string[] {
+  const film = cannotPlay(t.unplayable), mute = didNotPlay(t.mute);
+  return [
+    ...refusalSentences(t.refusals),
+    ...(t.notAttempted > 0 ? [STOPPED_EARLY(t.notAttempted)] : []),
+    ...(t.unexplained > 0 ? [`${t.unexplained} file${t.unexplained === 1 ? "" : "s"} couldn't be added, for no reason Archie could identify.`] : []),
+    ...(film ? [`${film.heading}. ${film.what}`] : []),
+    ...(mute ? [mute] : []),
+  ];
+}
+const filesWord = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
+
 /** The library that the import wrote to is gone, so a count of files in it would mislead. */
 const LIBRARY_REPLACED = "Another library was opened, so the import stopped. Your last library had only a part of the files.";
 
@@ -258,8 +286,9 @@ export interface IngestContext {
    *  reports a REFUSAL or a failure, so the overview's ingest band can pick its glyph honestly. Proven
    *  necessary by driving the real app: a browser without OPFS refused an import, and a band deriving
    *  tone from "did the promise reject?" painted the refusal with a ✓ — these flows compose a failure
-   *  note and RESOLVE, so rejection is not the signal. Only the producer knows. */
-  setImportNote: (s: string, tone?: ImportTone) => void;
+   *  note and RESOLVE, so rejection is not the signal. Only the producer knows. `item`: the id of the one item
+   *  that the message is about, so that it can lead there. */
+  setImportNote: (s: string, tone?: ImportTone, item?: string) => void;
   /** Stage coordinate-free CSV rows for "Place on image" (Archie-79c0 sub-cycle B). Returns how many
    *  were NEWLY staged after dedup, so importNotesCsv can report all three buckets (placed/pending/skipped). */
   addPendingNotes: (notes: CsvPendingNote[]) => number;
@@ -306,7 +335,12 @@ export function createIngestFlows(ctx: IngestContext) {
   // to a same-origin blob: URL and probe THAT. Local / blob: / data: sources and the web build (no fetcher)
   // take the plain <img> path unchanged; a native-fetch throw also falls back to it, so it's never worse.
   // `shownNext`: the page is about to show this picture, so its download goes on, and the page joins it.
-  async function imageDims(src: string, shownNext = false): Promise<{ w: number; h: number } | null> {
+  const imageDims = async (src: string, shownNext = false): Promise<{ w: number; h: number } | null> => {
+    const seen = await probeImage(src, shownNext);
+    return typeof seen === "string" ? null : seen;
+  };
+  /** "none": there is no picture that a browser can show. "slow": nobody knows, because the server did not answer. */
+  async function probeImage(src: string, shownNext: boolean): Promise<{ w: number; h: number } | "none" | "slow"> {
     let probeSrc = src;
     let blobUrl: string | null = null;
     if (ctx.fetchRemoteAsBlobUrl && /^https?:\/\//i.test(src)) {
@@ -318,10 +352,10 @@ export function createIngestFlows(ctx: IngestContext) {
       }
     }
     try {
-      return await new Promise<{ w: number; h: number } | null>((resolve) => {
+      return await new Promise<{ w: number; h: number } | "none" | "slow">((resolve) => {
         const img = new Image();
         const size = () => ({ w: img.naturalWidth, h: img.naturalHeight });
-        const settle = (dims: { w: number; h: number } | null) => {
+        const settle = (dims: { w: number; h: number } | "none" | "slow") => {
           clearInterval(watch);
           clearTimeout(limit);
           img.onload = img.onerror = null;
@@ -336,17 +370,20 @@ export function createIngestFlows(ctx: IngestContext) {
         // A server can take the question and never answer. The item is then added without its size, as for an
         // image that does not load. Waiting on would add nothing, and hold back the links after it.
         const limit = setTimeout(() => {
-          settle(null);
+          settle("slow");
           img.src = "";
         }, IMAGE_SIZE_TIMEOUT_MS);
         img.onload = () => settle(size());
-        img.onerror = () => settle(null);
+        img.onerror = () => settle("none");
         img.src = probeSrc;
       });
     } finally {
       if (blobUrl) URL.revokeObjectURL(blobUrl); // release the native-fetched probe bytes (dims already read)
     }
   }
+  /** The picture of a new item, for the pages of the open exhibit. Another exhibit makes its own when it opens, and
+   *  nothing would let go of these before that. */
+  const plate = (slug: string, id: string, picture: Blob): void => { if (slug === ctx.currentSlug()) ctx.setPlate(id, URL.createObjectURL(picture)); };
   /** Ask it later: is the library still the one that is open now? An import belongs to the library in which it
    *  began, and the next library can have an exhibit at the same address. */
   const pinLibrary = (): (() => boolean) => { const at = openLibraryId(); return () => at === openLibraryId(); };
@@ -470,13 +507,23 @@ export function createIngestFlows(ctx: IngestContext) {
     const ex = exhibit();
     if (!ex) return;
     const id = mintObjectId(); // library-global ULID — unique regardless of live meta, so no cross-flow collision (Archie-9ea8)
+    const file = src.split(/[?#]/)[0]!.split("/").pop()!;
+    if (playsNowhere(file)) {
+      ctx.setImportNote(`Nothing was added: no browser plays “${file}”. Give the address of an MP4 (MP3 for sound).`, "problem");
+      return;
+    }
     const mt = mediaTypeFromSource(src); // .mp3/.mp4/… → sound/video; else image (OSD)
     const stays = pinExhibit(ex.slug);
-    const dims = mt === "image" ? await imageDims(src, true) : null; // dimension-probe only makes sense for images
+    const seen = mt === "image" ? await probeImage(src, true) : "slow"; // only an image is looked at before it is added
     if (!stays()) return;
+    // What the browser cannot show here, the item could not show either. A slow server gets the benefit of the doubt.
+    if (seen === "none") {
+      ctx.setImportNote(`Nothing was added: there is no picture at ${src}. A web page cannot be an item. Give the address of the picture itself; it often ends in .jpg or .png. For sound or film, it ends in .mp3 or .mp4.`, "problem");
+      return;
+    }
     const name = label.trim() || "Untitled object";
-    await appendObject({ id, source: src, label: name, ...(dims ? { width: dims.w, height: dims.h } : {}), ...(mt !== "image" ? { mediaType: mt } : {}) }, undefined, ex.slug);
-    if (ctx.itemOpen()) ctx.setImportNote(`Added “${name}” to “${ex.title}”.`); // it is not on screen, so say so
+    await appendObject({ id, source: src, label: name, ...(seen === "slow" ? {} : { width: seen.w, height: seen.h }), ...(mt !== "image" ? { mediaType: mt } : {}) }, undefined, ex.slug);
+    ctx.setImportNote(`Added “${name}” to “${ex.title}”.`, "ok", id);
   }
   // Add MANY remote-URL objects in one run — the folder-by-URL confirm (CreateExhibitDialog's folder
   // picker → selectedLinks). Each entry lands exactly as addObject would store it (a zero-copy remote
@@ -563,7 +610,6 @@ export function createIngestFlows(ctx: IngestContext) {
   // `turn` (a multi-file caller, see addInTurn): until it resolves, the file may be read and decoded, but nothing
   // of it may be written.
   async function addObjectFromFile(file: File, targetSlug: string = ctx.currentSlug(), batch?: AppendBatch, turn?: Promise<void>): Promise<AddFileResult> {
-    if (!ctx.storeReady()) return { added: false }; // OPFS unavailable — caller surfaces this once
     const slug = targetSlug;
     const stays = batch?.stays ?? pinExhibit(slug);
     if (!stays()) return { added: false };
@@ -606,7 +652,7 @@ export function createIngestFlows(ctx: IngestContext) {
       const probe = await probeAvFile(file, mediaType === "video" ? "video" : "audio");
       if (probe.poster && !(await store(() => saveThumbFile(slug, avName, probe.poster!)))) {
         avThumb = `${THUMB_PREFIX}${avName}`;
-        ctx.setPlate(id, URL.createObjectURL(probe.poster));
+        plate(slug, id, probe.poster);
       }
       if (!stays()) return { added: false };
       await place({
@@ -618,9 +664,11 @@ export function createIngestFlows(ctx: IngestContext) {
         ...(probe.width !== undefined && probe.height !== undefined ? { width: probe.width, height: probe.height } : {}),
         ...(avThumb ? { thumbnail: avThumb } : {}),
       }, URL.createObjectURL(file));
-      return file.size > LARGE_MEDIA_BYTES
-        ? { added: true, note: `“${file.name}” is large (${Math.round(file.size / (1024 * 1024))} MB). For very large recordings, paste a link instead — it keeps your library small.` }
-        : { added: true };
+      return {
+        added: true,
+        ...(probe.refused ? { mute: true } : {}),
+        ...(file.size > LARGE_MEDIA_BYTES ? { note: `“${file.name}” is large (${Math.round(file.size / (1024 * 1024))} MB). For very large recordings, paste a link instead — it keeps your library small.` } : {}),
+      };
     }
     if (!file.type.startsWith("image/")) {
       return { added: false, reason: "unsupported" };
@@ -730,7 +778,7 @@ export function createIngestFlows(ctx: IngestContext) {
     if (!stays()) return { added: false };
     // Register the plate under a SEPARATE blob URL from the master slot: the slot is revoked on the next
     // object switch, but the grid plate must survive until the exhibit is left (masters-on-demand, 1.2).
-    ctx.setPlate(id, URL.createObjectURL(plateBlob));
+    plate(slug, id, plateBlob);
     await place(
       { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", width: dims.w, height: dims.h, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
       URL.createObjectURL(master),
@@ -753,6 +801,34 @@ export function createIngestFlows(ctx: IngestContext) {
       begun[i]!.go();
       return begun[i]!.result;
     };
+  }
+  /** Add `files` to one exhibit, and count what came of each. A file that fails does not end the run: a corrupt scan must
+   *  not cost the rest of a folder. A full device does (STOPPED_EARLY), and so does another library that was opened.
+   *  Every file that landed is stored when this returns. `stop` is asked before each file but the first, so that no
+   *  exhibit stays empty. */
+  async function addAll(files: readonly File[], slug: string, tick: (i: number) => void, stop: () => boolean = () => false): Promise<Tally> {
+    const t = newTally(), batch = beginBatch(slug), sameLibrary = pinLibrary(), addFile = addInTurn(files, slug, batch);
+    for (let i = 0; i < files.length && sameLibrary() && (i === 0 || !stop()); i++) {
+      const name = files[i]!.name;
+      tick(i);
+      try {
+        const r = await addFile(i);
+        if (r.added) t.added++;
+        else if (r.reason) t.refusals.push({ reason: r.reason, name });
+        else t.unexplained++; // the exhibit is gone
+        if (r.added && playsNowhere(name)) t.unplayable.push(name);
+        else if (r.mute) t.mute.push(name);
+        if (r.note) t.advice.push(r.note); // on a file that was added: it is very large
+        if (r.reason === "storage") { t.notAttempted = files.length - (i + 1); break; }
+      } catch (e) {
+        // addObjectFromFile classifies its own throws, so this is something else. The console is its only record.
+        console.error(`[ingest] unclassified failure adding ${name}`, e);
+        t.unexplained++;
+      }
+      await batch.flushIfFull();
+    }
+    await batch.flush();
+    return t;
   }
   // Accepts a FileList (drag-drop / file-input) OR a File[] (the create dialog's folder path in
   // add-to-exhibit scope, Archie-56cf — folder files add straight INTO the current exhibit, no
@@ -778,76 +854,27 @@ export function createIngestFlows(ctx: IngestContext) {
     // same mid-flow-interruption exposure as the folder/manifest loops below — without this, switching
     // exhibits partway through a drop would silently redirect the remaining files.
     const targetSlug = opened.slug;
-    // Batch the library.json appends (scale-fix): one persist per IMPORT_PERSIST_CHUNK files, not per file.
-    // Per-file asset byte-writes (inside addObjectFromFile) and the per-file progress status are unchanged.
-    const batch = beginBatch(targetSlug);
-    let added = 0, unexplained = 0, notAttempted = 0;
-    const notes: string[] = [];
-    const refusals: { reason: AddFileRefusal; name: string }[] = [];
     const run = importRuns.begin();
-    const sameLibrary = pinLibrary(), addFile = addInTurn(list, targetSlug, batch);
+    const sameLibrary = pinLibrary();
+    let t: Tally;
     try {
-      for (let i = 0; i < list.length && sameLibrary(); i++) {
-        run.tick({ name: list[i]!.name, index: i + 1, total: list.length });
-        // Skip-and-tally (code-review defect 1): addObjectFromFile can THROW — bakeDisplayMaster /
-        // downscaleIfNeeded reject on a corrupt/undecodable image (createImageBitmap), realistic in a big
-        // drop. An escaping throw would skip the trailing flush and LOSE the successfully-processed files
-        // still in batch.pending (their asset bytes already written → orphaned). Swallow, tally, keep going —
-        // exactly what the sibling newExhibitFromFolder loop does; the flush below still commits the survivors.
-        try {
-          const r = await addFile(i);
-          if (r.added) added++;
-          // A refusal now carries WHY. Note the old shape double-counted: a file refused WITH a note both
-          // incremented `failed` AND pushed the note, so one storage failure read "Couldn't store that on
-          // this device… 1 couldn't be added." — the same event reported twice, the second time blankly.
-          else if (r.reason) refusals.push({ reason: r.reason, name: list[i]!.name });
-          else unexplained++; // storeReady/exhibit-gone: the caller already surfaced those up front
-          if (r.note) notes.push(r.note); // advisories on a SUCCESSFUL add (the large-AV nudge)
-          // A storage refusal is TERMINAL for the batch (no-preflight contract, header comment at
-          // STOPPED_EARLY): the device is actually full, so every remaining write is doomed — stop,
-          // count what wasn't attempted, and let the flush commit the survivors.
-          if (r.reason === "storage") { notAttempted = list.length - (i + 1); break; }
-        } catch (e) {
-          // addObjectFromFile classifies its own throws now, so reaching here means something outside the
-          // read/decode phases failed. Log it — an unexplained tally the console can't explain either is
-          // the hole this whole change exists to close.
-          console.error(`[ingest] unclassified failure adding ${list[i]!.name}`, e);
-          unexplained++;
-        }
-        await batch.flushIfFull();
-      }
-      await batch.flush(); // durable-before-return: the batch's tail is committed before we compose the summary
+      t = await addAll(list, targetSlug, (i) => run.tick({ name: list[i]!.name, index: i + 1, total: list.length }));
     } finally {
       run.end();
     }
     if (!sameLibrary()) { ctx.setImportNote(LIBRARY_REPLACED, "problem"); return; }
-    // Confirm the add AND name where it landed (reuses the importNote idiom that already confirms cites).
-    // Compose one message so a mixed batch (some added, some unreadable) reads cleanly.
+    // Confirm the add AND name where it landed. Successes first, then what went wrong.
     const where = exhibitBySlug(targetSlug)?.title ?? "this exhibit";
-    const parts: string[] = [];
-    if (added > 0) parts.push(`Added ${added} file${added === 1 ? "" : "s"} to “${where}”.`);
-    parts.push(...notes);
-    // Successes first, then the caveats — the house order (mirrors the CSV/WADM summaries). Each refusal
-    // clause names its CAUSE, so "1 couldn't be added." is gone in favour of what actually went wrong.
-    parts.push(...refusalSentences(refusals));
-    if (notAttempted > 0) parts.push(STOPPED_EARLY(notAttempted));
-    // Only a failure nothing could classify falls back to a bare count — and it says so, rather than
-    // implying a reason exists that we simply declined to give.
-    if (unexplained > 0) parts.push(`${unexplained} file${unexplained === 1 ? "" : "s"} couldn't be added, for no reason Archie could identify.`);
-    // A batch that lost files is NOT a clean success, even when most of them landed: the overview band's
-    // glyph is the loudest thing in it and the first thing scanned, so a partial loss must not wear a ✓.
-    const lost = refusals.length + unexplained + notAttempted;
-    if (parts.length > 0) ctx.setImportNote(parts.join(" "), lost > 0 ? lostTone(refusals) : "ok");
+    const troubles = troublesOf(t);
+    const parts = [...(t.added > 0 ? [`Added ${filesWord(t.added)} to “${where}”.`] : []), ...t.advice, ...troubles];
+    // A batch that lost files is NOT a clean success, even when most of them landed: the glyph is scanned first.
+    if (parts.length > 0) ctx.setImportNote(parts.join(" "), troubles.length > 0 ? lostTone(t.refusals) : "ok");
   }
 
-  // Folder → exhibit in one gesture (contributor-broadening ① sub-cycle A, Archie-e1d6): the folder
-  // names the exhibit; its media files become objects in reading order. Each file goes through the
-  // SAME ingest as a hand-picked one (addObjectFromFile: EXIF bake, OPFS, AV branch) — no second path.
-  // `title` (Archie-46bf, restoring the create dialog's editable-title path) is the dialog's optional
-  // override — it only ever arrives non-blank when the folder produced exactly ONE group (the dialog's
-  // title field is hidden in the "per-subfolder" multi-group branch), so it's applied only then; a
-  // multi-group import always names each exhibit from its own subfolder, override or not.
-  async function newExhibitFromFolder(files: File[], title?: string) {
+  // Folder → exhibit in one gesture (Archie-e1d6): the folder names the exhibit; its media files become objects in
+  // reading order. Each file goes through the SAME ingest as a hand-picked one (addAll) — no second path.
+  /** What a picked folder holds: one group of files for each exhibit, ready for addObjectFromFile. */
+  async function readFolder(files: readonly File[]) {
     // EXIF pre-pass (⑫): capture date per image so photo folders sort by SHOT time; only the
     // first 128 KB is read (APP1 sits at the front), only for image-MIME files. Chunked at 8 (review r9).
     const picked: { name: string; relativePath: string; type: string; capturedAt: number | null; file: File }[] = [];
@@ -860,95 +887,86 @@ export function createIngestFlows(ctx: IngestContext) {
         return { name: file.name, relativePath: file.webkitRelativePath || file.name, type: file.type, capturedAt, file };
       }))));
     }
-    // One exhibit per first-level subfolder (slice B, user-decided); loose files = a root exhibit.
-    const groups = planFolderImportGroups(picked);
+    // Re-wrap typeless files (.tiff, .avif on some platforms) with the inferred MIME the
+    // plan admitted them under — addObjectFromFile branches on File.type.
+    const typed = (p: (typeof picked)[number]) => p.file.type ? p.file : new File([p.file], p.file.name, { type: inferredMime(p) });
+    return {
+      groups: planFolderImportGroups(picked).map((g) => ({ name: g.name, files: g.files.map(typed) })),
+      leftOut: leftOutOf(picked).map((name) => ({ reason: "unsupported" as const, name })),
+    };
+  }
+  /** A folder as ONE exhibit, which opens. A folder of folders is newExhibitsFromFolder. `title` is what the person typed
+   *  in the dialog (Archie-46bf); without it the folder gives the name. */
+  async function newExhibitFromFolder(files: File[], title?: string) {
+    const { groups, leftOut } = await readFolder(files);
     if (groups.length === 0) {
       ctx.alert("No images, audio, or video found in that folder.");
       return;
     }
-    const titleOverride = groups.length === 1 && title && title.trim() !== "" ? title.trim() : undefined;
-    let failed = 0, imported = 0, notAttempted = 0, exhibitsMade = 0;
-    const refusals: { reason: AddFileRefusal; name: string }[] = leftOutOf(picked).map((name) => ({ reason: "unsupported", name }));
+    const all = groups.flatMap((g) => g.files);
     const run = importRuns.begin();
     const sameLibrary = pinLibrary();
+    let t = newTally();
     try {
-      // No whole-folder quota preflight (no-preflight contract, header comment at STOPPED_EARLY): the
-      // estimate() headroom is a ~10 GiB privacy constant, so gating on it refused folders the device
-      // could hold. The storage-refusal break below is the honest replacement — it stops before minting
-      // further titled-but-empty exhibits, which is the trail the old preflight existed to prevent.
-      groupLoop: for (let gi = 0; gi < groups.length; gi++) {
-        const g = groups[gi]!;
-        await ctx.newExhibit(titleOverride ?? g.name);
-        if (!sameLibrary()) break; // the current exhibit is one of the new library
-        exhibitsMade++;
-        // Pin THIS group's exhibit slug right after creating it (tend Issue 7, docs/state/NEGSPACE.md):
-        // the per-file loop below has awaits the user can act during, and a multi-folder import
-        // navigates through several exhibits in turn — without pinning, switching exhibits mid-group
-        // would silently redirect that group's remaining files onto whatever's now current.
-        const targetSlug = ctx.currentSlug();
-        // storeReady is PER-EXHIBIT state — openExhibit (inside newExhibit) just set it. Without
-        // it, addObjectFromFile would no-op per file = titled, silently-empty exhibits; stop loudly.
+      await ctx.newExhibit(title?.trim() || groups[0]!.name);
+      if (sameLibrary()) { // or the current exhibit is one of the new library
+        // storeReady is PER-EXHIBIT state — openExhibit (inside newExhibit) just set it.
         if (!ctx.storeReady()) {
           ctx.alert("Made the exhibit, but this browser can't store files — open a normal window to add them.");
           return;
         }
-        // One batch per group (scale-fix): this group's files commit to library.json in ONE persist per
-        // chunk, not per file. Per-file asset writes + per-file progress are unchanged.
-        const batch = beginBatch(targetSlug);
-        // Re-wrap typeless files (.tiff, .avif on some platforms) with the inferred MIME the
-        // plan admitted them under — addObjectFromFile branches on File.type.
-        const typed = g.files.map((p) => p.file.type ? p.file : new File([p.file], p.file.name, { type: inferredMime(p) }));
-        const addFile = addInTurn(typed, targetSlug, batch);
-        for (let i = 0; i < typed.length; i++) {
-          const file = typed[i]!;
-          run.tick({ name: g.files[i]!.name, index: i + 1, total: typed.length });
-          try {
-            const r = await addFile(i);
-            if (!sameLibrary()) break groupLoop;
-            if (r.added) imported++;
-            else if (r.reason) refusals.push({ reason: r.reason, name: file.name });
-            else failed++;
-            if (r.note) ctx.setImportNote(r.note); // large-AV nudge; the end-of-import summary overrides it if any
-            // Terminal storage refusal — same contract as addFiles: the device is full, every later
-            // write is doomed. Count the rest of THIS group plus every whole later group, flush this
-            // group's survivors, and stop before minting the next (empty) exhibit.
-            if (r.reason === "storage") {
-              notAttempted = g.files.length - (i + 1)
-                + groups.slice(gi + 1).reduce((n, later) => n + later.files.length, 0);
-              await batch.flush();
-              break groupLoop;
-            }
-          } catch (e) {
-            console.error(`[ingest] unclassified failure adding ${file.name}`, e);
-            failed++; // skip-and-tally: one corrupt scan must not abort the rest of the folder
-          }
-          await batch.flushIfFull();
-        }
-        await batch.flush(); // commit this group's tail before minting the next group's exhibit
+        t = await addAll(all, ctx.currentSlug(), (i) => run.tick({ name: all[i]!.name, index: i + 1, total: all.length }));
       }
     } finally {
       run.end();
     }
     if (!sameLibrary()) { ctx.setImportNote(LIBRARY_REPLACED, "problem"); return; }
-    // Same shape as addFiles': the head, then a clause per refusal REASON, then the unclassifiable
-    // remainder as a bare count that admits it is one.
-    const tail = [
-      ...refusalSentences(refusals),
-      ...(notAttempted > 0 ? [STOPPED_EARLY(notAttempted)] : []),
-      ...(failed > 0 ? [`${failed} file${failed === 1 ? "" : "s"} couldn't be added, for no reason Archie could identify.`] : []),
-    ];
-    // `exhibitsMade`, not `groups.length` — a storage stop mid-folder means later groups never got
-    // their exhibits, and the summary must not claim they did.
-    const summary = [`Added ${imported} file${imported === 1 ? "" : "s"} to ${exhibitsMade} exhibit${exhibitsMade === 1 ? "" : "s"}.`, ...tail].join(" ");
-    const lost = refusals.length + failed + notAttempted;
-    if (groups.length > 1) {
-      // Several new exhibits — surface the summary via the app's dialog chrome (the rail's importNote
-      // isn't rendered at the Library scale). NB: the caller navigates back to the Library separately.
-      ctx.alert(summary);
-    } else if (lost > 0) {
-      ctx.setImportNote(summary, lostTone(refusals)); // this branch fires ONLY on a partial loss — never a clean ✓
+    t.refusals.unshift(...leftOut);
+    // The new exhibit is on screen with its files in it, so only a loss has to be told.
+    const troubles = troublesOf(t);
+    if (troubles.length > 0) ctx.setImportNote([`Added ${filesWord(t.added)} to 1 exhibit.`, ...troubles].join(" "), lostTone(t.refusals));
+    else if (t.advice.length > 0) ctx.setImportNote(t.advice.join(" "));
+    return { groups: 1 };
+  }
+  /** A folder of folders: one exhibit for each. It opens none of them, so the person stays on the library page, and the
+   *  dialog that asked shows how far it is. The rules are those of newExhibitsFromCollection: a stop and a full device
+   *  keep what is there, and it never throws. */
+  async function newExhibitsFromFolder(files: File[], { signal, onProgress }: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {}): Promise<FolderImportOutcome> {
+    const sameLibrary = pinLibrary(), createdSlugs: string[] = [], sum = newTally();
+    let cut: FolderImportOutcome["cut"] = null, fatal: string | null = null, cancelled = false;
+    const stopped = () => signal?.aborted === true;
+    try {
+      const { groups, leftOut } = await readFolder(files);
+      sum.refusals.push(...leftOut);
+      for (let gi = 0; gi < groups.length; gi++) {
+        const g = groups[gi]!;
+        onProgress?.(gi, groups.length);
+        if (!sameLibrary()) break;
+        if (stopped()) { cancelled = true; break; }
+        const slug = await ctx.newExhibitInLibrary(g.name, {});
+        createdSlugs.push(slug);
+        const t = await addAll(g.files, slug, () => {}, stopped);
+        sum.added += t.added;
+        sum.unexplained += t.unexplained;
+        sum.refusals.push(...t.refusals);
+        sum.unplayable.push(...t.unplayable);
+        sum.mute.push(...t.mute);
+        if (t.refusals.some((r) => r.reason === "storage")) {
+          sum.notAttempted = t.notAttempted + groups.slice(gi + 1).reduce((n, later) => n + later.files.length, 0);
+          break;
+        }
+        if (stopped() && t.added + t.refusals.length + t.unexplained < g.files.length) {
+          cancelled = true;
+          cut = { title: g.name, added: t.added, of: g.files.length };
+          break;
+        }
+        if (gi === groups.length - 1) onProgress?.(groups.length, groups.length);
+      }
+    } catch (e) {
+      console.error("[ingest] a folder of folders stopped", e);
+      fatal = e instanceof Error ? e.message : String(e);
     }
-    return { groups: groups.length };
+    return { createdSlugs: sameLibrary() ? createdSlugs : [], files: sum.added, troubles: troublesOf(sum), cut, cancelled, fatal, inOpenLibrary: sameLibrary };
   }
   // Fetch + cap + parse a IIIF manifest into a plan — the SHARED head of both manifest flows (new
   // exhibit vs. add into the current one, Archie-56cf). ONE definition of the fetch/cap/parse so the
@@ -1420,7 +1438,7 @@ export function createIngestFlows(ctx: IngestContext) {
 
   return {
     imageDims, appendObject, addObject, addUrlObjects, addMapObject, addObjectFromFile, addFiles,
-    newExhibitFromFolder, newExhibitFromManifest, addManifestToExhibit, fetchManifestPlan, fetchCollectionPreview, newExhibitsFromCollection,
+    newExhibitFromFolder, newExhibitsFromFolder, newExhibitFromManifest, addManifestToExhibit, fetchManifestPlan, fetchCollectionPreview, newExhibitsFromCollection,
     importNotesCsv, importNotesWadm, replaceProjectFrom, openZip,
   };
 }

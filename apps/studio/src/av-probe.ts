@@ -19,6 +19,8 @@ export interface AvProbe {
   duration?: number;
   width?: number;
   height?: number;
+  /** The browser said that it cannot play the file. Not set when it only took too long to answer. */
+  refused?: true;
   /** A single decoded frame, ready for the thumbnail path. Video only. */
   poster?: Blob;
 }
@@ -110,7 +112,7 @@ export async function probeAvFile(
     el.muted = true;
     el.src = url;
 
-    if (!(await once(el, "loadedmetadata", METADATA_TIMEOUT_MS))) return {};
+    if (!(await once(el, "loadedmetadata", METADATA_TIMEOUT_MS))) return el.error ? { refused: true } : {};
 
     const out: AvProbe = {};
     // Infinity/NaN are real answers from the platform for streams and some VBR files. Storing either

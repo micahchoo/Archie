@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  surfaceTitle, createActionLabel, offersStartEmpty, offersMap, offersLink, pickedFromFiles,
+  summarizeFolderImport, surfaceTitle, createActionLabel, offersStartEmpty, offersMap, offersLink, pickedFromFiles,
   emptyPathValid, folderPathValid, iiifPathValid, looksLikeUrl, previewManifest,
   folderTitleFieldApplies, iiifTitleFieldApplies, prefillTitle, linkPathValid,
   routeCollectionPreview, buildPickerRows, checkedCount, selectedRefs, setAllChecked,
@@ -16,6 +16,7 @@ describe("CreateSurfaceScope copy (Archie-beb6's prop-level parameter)", () => {
   it("titles + labels the new-exhibit scope", () => {
     expect(surfaceTitle({ kind: "new-exhibit" })).toBe("New exhibit");
     expect(createActionLabel({ kind: "new-exhibit" })).toBe("Create exhibit");
+    expect(createActionLabel({ kind: "new-exhibit" }, 60)).toBe("Create 60 exhibits");
     expect(offersStartEmpty({ kind: "new-exhibit" })).toBe(true);
   });
   it("the add-to-exhibit scope resolves its copy + offers the Map path, not Start-empty (Archie-56cf)", () => {
@@ -405,7 +406,7 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
     for (const o of [{ createdSlugs: ["a", "b"] }, { cancelled: true }, { fatal: "quota", skipped }]) {
       const s = summarizeImport(outcome({ ...o, inOpenLibrary: () => false }), 5);
       expect(s).toMatchObject({ title: "Another library is open", createdCount: 0, failures: [], leftOut: null });
-      expect(s.headline).toBe("You opened another library, which replaced the one that this import was adding to. The imported exhibits went with it. The library that is open now was not changed. To add the exhibits here, choose “Back to the list” and import again.");
+      expect(s.headline).toBe("You opened another library, which replaced the one that this import was adding to. The imported exhibits went with it. The library that is open now was not changed. To add the exhibits here, choose “Back” and import again.");
     }
   });
 
@@ -454,10 +455,10 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
     expect(s.headline).toContain("14 couldn't be imported");
   });
 
-  it("cancelled reads 'Imported X of N before cancelling' and keeps the committed prefix", () => {
+  it("cancelled reads 'Imported X of N before you stopped it' and keeps the committed prefix", () => {
     const s = summarizeImport(outcome({ createdSlugs: ["a", "b"], cancelled: true }), 10);
     expect(s.tone).toBe("cancelled");
-    expect(s.headline).toBe("Imported 2 of 10 exhibits before cancelling.");
+    expect(s.headline).toBe("Imported 2 of 10 exhibits before you stopped it.");
     expect(s.createdCount).toBe(2);
   });
 
@@ -535,5 +536,20 @@ describe("folder picker helpers (folder-by-URL — same picker grammar as the co
     expect(folderSkipNote({ skippedDirs: 2, skippedFiles: 3 })).toBe(
       "2 subfolders not included (Archie lists one level) · 3 non-image files skipped",
     );
+  });
+});
+
+describe("summarizeFolderImport", () => {
+  const done = (over: Partial<Parameters<typeof summarizeFolderImport>[0]> = {}) =>
+    summarizeFolderImport({ createdSlugs: ["a", "b"], files: 9, troubles: [], cut: null, cancelled: false, fatal: null, inOpenLibrary: () => true, ...over }, 60);
+  it("a clean import is one line", () => {
+    expect(done()).toMatchObject({ tone: "success", headline: "Added 9 files to 2 exhibits.", createdCount: 2 });
+  });
+  it("a stop says how far it came, and which exhibit has only a part", () => {
+    expect(done({ cancelled: true, cut: { title: "Harbour", added: 3, of: 120 } })).toMatchObject({ tone: "cancelled", headline: "Added 9 files to 2 of 60 exhibits. “Harbour” has 3 of its 120 files." });
+  });
+  it("what went wrong is listed", () => {
+    expect(done({ troubles: ["one", "two"] })).toMatchObject({ tone: "partial", failures: ["one", "two"] });
+    expect(done({ createdSlugs: [], files: 0, fatal: "disk full" }).headline).toBe("Couldn't save to this device, so the import stopped. Nothing was added.");
   });
 });
