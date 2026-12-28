@@ -49,8 +49,8 @@ test("an item comes back with its place, its note and its section", async ({ pag
   await expect(page.getByText(`Removed “${before[1]}” and its note.`)).toBeVisible();
   await expect(rail).toHaveCount(4);
   await expect(page.locator("[data-obj-id][aria-current=true]")).toHaveAttribute("title", before[2]!); // the next one, not the first
-  await expect(page.getByText("Its media item was removed.")).toBeVisible();
-  await expect(page.getByRole("button", { name: `Show ${before[2]} instead` })).toBeVisible();
+  await expect(sections(page)).toContainText("Media item removed");
+  await expect(page.getByRole("button", { name: "Choose an item" })).toBeVisible();
 
   await expect(undo(page)).toBeFocused();
   await page.keyboard.press("Enter");

@@ -7,7 +7,8 @@ the region or moment that the visitor sees.
 To start a narrative:
 
 1. Open the object that introduces your story.
-2. Select **Add a section** in the narrative panel.
+2. Select **Add a section** in the narrative panel. The button names the object that
+   the section will show.
 3. Enter the section title and text.
 4. Set its framing on the object.
 5. Add further sections on this object or another object.
@@ -18,6 +19,11 @@ and framing into a new section.
 The section you work on is open; the others are one row each. Select a row to open
 it. To change the order, drag a row by its ⠿ handle. With the keyboard, press Enter
 on the handle, move with the arrow keys, Home or End, and press Enter again.
+
+To show another object with a section, open the section and select **Change**. The
+new object is shown whole, because the old framing belongs to the old object. In the
+same way, **Choose an item** repairs a section whose object was removed. In the
+overview, each object says which sections show it.
 
 Sections make narrative the leading reading mode. Without sections, the media
 objects determine the initial presentation. You do not need to select a narrative

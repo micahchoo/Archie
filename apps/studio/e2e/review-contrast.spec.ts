@@ -78,7 +78,7 @@ test("a section can be read when another media item is in view", async ({ page }
   await expect(page.getByText(/^A section is one passage/)).toBeVisible();
   expect(await contrastFailures(page, ".spine")).toEqual([]);
 
-  await page.getByTitle("Add a new section to this exhibit's narrative").click();
+  await page.getByRole("button", { name: "Add a section" }).click();
   await page.getByRole("textbox", { name: "Section title" }).fill("Letters from the coast");
   expect(await contrastFailures(page, ".spine")).toEqual([]);
 

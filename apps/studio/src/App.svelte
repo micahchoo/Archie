@@ -844,8 +844,8 @@
   // A Section's camera (`start`) is set by FRAMING it on the editor canvas — the same gesture as a note's
   // geometry — not by typing a fragment. "Frame camera" on a section rail-JUMPS to that section's object
   // (an explicit, visible move — never an implicit rebind), then arms the canvas draw; the next drawn box
-  // (or AV in-out) becomes the camera instead of creating a note. A section is bound to its object at
-  // creation; navigating between objects (navigateToSection) WALKS the spine, it never rebinds.
+  // (or AV in-out) becomes the camera instead of creating a note. Navigating between objects (navigateToSection)
+  // WALKS the spine: only "Change" in the open section changes the object that the section shows.
   let framingSectionId = $state<string | null>(null);
   function startFraming(sectionId: string) {
     const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
@@ -878,6 +878,12 @@
     focusSectionIsNew = isNew;
     focusSectionId = sectionId; // set AFTER switchObject → drives the canvas focus fragment + the open section
   }
+  /** "Go to" in the open section asks for the canvas, which is out of view where the parts stack. */
+  let mainEl = $state<HTMLElement | null>(null);
+  function showSection(sectionId: string) {
+    navigateToSection(sectionId);
+    void tick().then(() => mainEl?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }
   // --- Spine deep link (Archie-696d, decision Archie-da38): each read-only overview spine row is a beat
   // link — "editor at the beat's object with the Narrative panel scrolled to that section". ADR-0024 #1
   // ("selected notes/panels/scroll are never in the URL") rules out a new URL rung for the section, so the
@@ -885,11 +891,8 @@
   // that's already in history — no special-casing needed). WHICH section to focus is transient screen state,
   // carried through the same focusSectionId channel the in-editor "Go to" card control already drives
   // (navigateToSection, above) — NarrativeEditor turns a focusSectionId change into scroll and opens
-  // that section. ExhibitOverview only renders a row as a link when the beat's object still exists
-  // (degraded rows never call this), so the guard below is belt-and-suspenders against a stale click.
+  // that section. A section whose object was removed opens too, because there the author gives it another one.
   function openBeat(sectionId: string) {
-    const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
-    if (!s || !vs.OBJECTS.some((o) => o.id === s.objectId)) return;
     goOn();
     editingObjectId = null;
     vs.view = "editor";
@@ -1013,6 +1016,8 @@
     setSections([...secs, { id, title: `Section ${secs.length + 1}`, ...seed }]);
     navigateToSection(id, true);
   }
+  // The new section shows the item in view, so the button says which one it is when there is a choice.
+  const addSectionLabel = $derived(vs.OBJECTS.length > 1 && vs.current ? `Add a section with ${vs.current.label}` : "Add a section");
   function addSection() {
     if (vs.currentObjectId) appendSection({ objectId: vs.currentObjectId });
   }
@@ -1374,7 +1379,11 @@
   let railEl = $state<HTMLElement | null>(null);
   $effect(() => {
     void vs.currentObjectId;
-    railEl?.querySelector(".obj.on")?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    const tile = railEl?.querySelector(".obj.on")?.getBoundingClientRect();
+    if (!railEl || !tile) return;
+    // Not scrollIntoView: that scrolls the page too where the parts stack, away from the section at work.
+    const rail = railEl.getBoundingClientRect();
+    railEl.scrollBy({ left: tile.left + tile.width / 2 - rail.left - rail.width / 2, behavior: "smooth" });
   });
 
   // --- Filmstrip rail roving tabindex + aria-current (Archie-f260 §2, docs/research/a11y-interactions.md §2).
@@ -2530,6 +2539,7 @@
           {#if narrativeOpen}
             {#if NarrativeEditorLazy.current}
               <NarrativeEditorLazy.current
+                slug={vs.currentSlug}
                 sections={vs.currentExhibit?.sections ?? []}
                 objects={vs.OBJECTS}
                 currentObjectId={vs.currentObjectId}
@@ -2542,12 +2552,13 @@
                 onframe={startFraming}
                 oncancelframe={cancelFraming}
                 onnavigate={navigateToSection}
+                onshow={showSection}
                 onrequestcite={requestCite}
               />
             {/if}
             <!-- Held at the foot of the view, so section 26 needs no scroll. -->
             <div class="panel-create">
-              <button type="button" class="create-add" onclick={addSection} disabled={vs.OBJECTS.length === 0} title="Add a new section to this exhibit's narrative"><span aria-hidden="true">＋</span> Add a section</button>
+              <button type="button" class="create-add" onclick={addSection} disabled={vs.OBJECTS.length === 0} title={addSectionLabel}><span aria-hidden="true">＋</span> {addSectionLabel}</button>
               {#if narrativeNotes.length > 0}
                 <select class="from-note" aria-label="Add a section from an existing note" title="Turn an existing note into a new section"
                   onchange={(e) => { const el = e.currentTarget as HTMLSelectElement; const n = narrativeNotes.find((x) => x.id === el.value); if (n) addSectionFromNote(n); el.selectedIndex = 0; }}>
@@ -2655,7 +2666,7 @@
       </section>
     </aside>
     <ResizeDivider side="left" label="sidebar" min={260} max={760} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={persistAside} />
-    <main
+    <main bind:this={mainEl}
       class:drawing={drawArmed}
       class:drag-over={dragOver}
       ondrop={onDrop}
@@ -3161,8 +3172,8 @@
   .panel-title-row:first-child { margin-top: 0; }
   .panel-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; line-height: 1; color: var(--ink-paper-primary); }
   .panel-note { margin-left: auto; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); letter-spacing: 0.04em; color: var(--ink-paper-muted); }
-  .panel-create { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) calc(-1 * var(--space-5)) 0; padding: var(--space-2) var(--space-5); background: var(--surface-paper); border-top: 1px solid var(--border-paper); }
-  .panel-create .create-add { flex: none; box-shadow: none; }
+  .panel-create { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) calc(-1 * var(--space-5)) 0; padding: var(--space-2) var(--space-5); background: var(--surface-paper); border-top: 1px solid var(--border-paper); }
+  .panel-create .create-add { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: none; }
 
   /* Readings panel — a quiet legend in the object zone: visibility checkbox + swatch + name +
      count + the new-notes radio; retired the floating canvas rail. Rows are compact so it reads as SECONDARY. */
@@ -3339,7 +3350,7 @@
     padding: 0 var(--space-5); /* none above or below: a held row stops at it, and the list would show in the gap */
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
-    scroll-padding: 9rem 0 4.5rem; /* a field that takes the focus, or the line being typed, clears the held header and Add row */
+    scroll-padding: 9rem 0 7rem; /* a field that takes the focus, or the line being typed, clears the held header and Add row, which takes two lines when there are notes */
     position: relative; /* holds the hidden reading radios; without it they make the page taller than the window */
   }
   /* Collapsed = give the canvas the whole width (image-first). The divider stays (anti-trap: always expandable). */
@@ -3353,7 +3364,7 @@
     main { flex: none; height: max(24rem, 60vh); }
     .inspector, .sidebar, .sidebar.collapsed { width: auto; padding: var(--space-4) var(--space-5); border-left: 0; border-top: 1px solid var(--border-canvas); overflow: visible; }
     .sidebar { order: 1; }
-    :global(html:has(.inspector-head)) { scroll-padding: 6rem 0 4.5rem; } /* the page scrolls here, so it does the job of both panels' scroll-padding */
+    :global(html:has(.inspector-head)) { scroll-padding: 6rem 0 7rem; } /* the page scrolls here, so it does the job of both panels' scroll-padding */
     .inspector { padding-top: 0; } /* its held head brings it */
   }
   ul { list-style: none; margin: 0; padding: 0; }

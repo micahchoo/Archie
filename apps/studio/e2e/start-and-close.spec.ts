@@ -119,7 +119,7 @@ test("a library name and description typed just before the page closes are kept"
 test("section text still being typed when the page closes is kept, and the next edit does not undo it", async ({ page, context }) => {
   await openLocalArticle(page);
   await page.getByText("Narrative", { exact: true }).click().catch(() => {});
-  await page.getByRole("button", { name: "Add a new section to this exhibit's narrative" }).or(page.locator('button[title^="Add a new section"]')).first().click();
+  await page.getByRole("button", { name: "Add a section" }).click();
   await expectStored(page, "Section 1");
   const hash = new URL(page.url()).hash;
   await stopClock(page);
