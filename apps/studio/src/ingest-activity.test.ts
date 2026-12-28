@@ -43,8 +43,7 @@ describe("ingestActivityOf", () => {
   });
 
   it("suppresses a stale note while a new run is in flight", () => {
-    // Not every flow start clears importNote, so without this precedence a previous import's summary
-    // would sit beside the new run's bar.
+    // Without this precedence a previous import's summary would sit beside the new run's bar.
     const stale = { message: "Added 3 images.", ok: true };
     expect(ingestActivityOf(1, null, stale)).toEqual({ kind: "preparing" });
     expect(ingestActivityOf(1, { name: "a.jpg", index: 2, total: 9 }, stale)).toMatchObject({ kind: "running" });

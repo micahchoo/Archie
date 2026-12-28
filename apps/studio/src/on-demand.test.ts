@@ -11,9 +11,15 @@ describe("onDemand", () => {
     expect(loads).toBe(1);
   });
 
-  it("gives the caller the failure of the load", async () => {
-    const { calls, preload } = onDemand<{ add: () => Promise<number> }>(async () => { throw new Error("offline"); });
+  it("gives the caller the failure of the load, and tries again at the next call", async () => {
+    let online = false;
+    const { calls, preload } = onDemand(async () => {
+      if (!online) throw new Error("offline");
+      return { add: async (a: number, b: number) => a + b };
+    });
     preload();
-    await expect(calls.add()).rejects.toThrow("offline");
+    await expect(calls.add(1, 2)).rejects.toThrow("offline");
+    online = true;
+    expect(await calls.add(1, 2)).toBe(3);
   });
 });
