@@ -14,7 +14,8 @@ To annotate a time range:
 6. Enter the note text.
 
 You can also drag across an audio waveform to mark a range. A marked range opens
-its note for editing. **Whole recording** creates a note without a time range.
+its note, with the cursor in the text. While the cursor is there, the letters go into
+the note and are no shortcuts. **Whole recording** creates a note without a time range.
 
 For video, a box on the picture adds a spatial region to the time range.
 

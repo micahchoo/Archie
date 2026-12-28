@@ -56,6 +56,20 @@ describe("acts on other things than notes are in the same list", () => {
     expect([texts(), undo.newest]).toEqual([[], null]);
   });
 
+  it("says which notes Undo and Redo change next, and none for another act", () => {
+    const { undo } = fresh();
+    const [a, b] = [undo.createNote({ target: canvas }), undo.createNote({ target: canvas })];
+    undo.mark();
+    undo.editNote(b, { body: text("two") });
+    expect([undo.undoes, undo.redoes]).toEqual([[b], []]);
+    void undo.undo();
+    expect([undo.undoes, undo.redoes]).toEqual([[a, b], [b]]);
+    void undo.undo();
+    expect([undo.undoes, undo.redoes]).toEqual([[], [a, b]]);
+    undo.offer(other("other", []));
+    expect(undo.undoes).toEqual([]);
+  });
+
   it("one that did not work stays in its place; one with its own button goes alone", async () => {
     const { session, undo } = fresh(), done: string[] = [];
     const first = other("first", done), fails = other("fails", done);

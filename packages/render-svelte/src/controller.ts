@@ -155,6 +155,8 @@ export function createDotLayer(
 
 /** How far the pin of the open note stands from its corner, which has a handle. */
 const BESIDE_HANDLE = 20;
+/** From a corner of the open note, so far that a number leaves its handle free. */
+const CLEAR_OF_HANDLE = { x: 14, y: 28 };
 
 /**
  * Where each pin stands in the frame: at the top left corner of its mark, or, when that is outside the frame, at the
@@ -168,6 +170,8 @@ export function pinPlaces(
 ): Map<string, Point> {
   const places = new Map<string, Point>();
   const before: { at: Point; shape: string }[] = [];
+  const mark = open === null ? null : rects[open];
+  const corners = !mark ? [] : [mark.left, mark.right].flatMap((x) => [mark.top, mark.bottom].map((y) => ({ x: x - origin.left, y: y - origin.top })));
   const start = (from: number, to: number) => (from < PIN_RADIUS && to > 2 * PIN_RADIUS ? PIN_RADIUS + 2 : from);
   for (const { id, pin } of pins) {
     const r = rects[id];
@@ -177,9 +181,16 @@ export function pinPlaces(
       x: start(r.left - origin.left - beside, r.right - origin.left),
       y: start(r.top - origin.top - beside, r.bottom - origin.top),
     };
+    // The number of another note must not lie on a handle of the open one: the author could not take it.
+    const covered = id === open ? undefined : corners.find((c) => Math.hypot(c.x - at.x, c.y - at.y) < CLEAR_OF_HANDLE.y);
+    if (covered) {
+      at.x = covered.x + CLEAR_OF_HANDLE.x;
+      at.y = covered.y - CLEAR_OF_HANDLE.y;
+      if (at.y < PIN_RADIUS) at.y = covered.y + CLEAR_OF_HANDLE.y;
+    }
     // Two readings of one place: their pins stand side by side. Within ONE reading a far camera piles many pins up,
     // and a row of them would lead away from their marks, so those stay.
-    while (before.some((b) => b.shape !== pin.shape && Math.hypot(b.at.x - at.x, b.at.y - at.y) < PIN_RADIUS)) at.x += 2 * PIN_RADIUS + 2;
+    while (before.some((b) => (covered !== undefined || b.shape !== pin.shape) && Math.hypot(b.at.x - at.x, b.at.y - at.y) < (covered ? 2 * PIN_RADIUS : PIN_RADIUS))) at.x += 2 * PIN_RADIUS + 2;
     before.push({ at, shape: pin.shape });
     places.set(id, at);
   }

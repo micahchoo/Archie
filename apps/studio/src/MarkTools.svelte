@@ -8,7 +8,7 @@
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import { BASE } from "./reading-state.svelte.js";
 
-  let { medium, tool, redrawing, readings, into, zoom, history, ontool, onwhole, oninto }: {
+  let { medium, tool, redrawing, readings, into, zoom, history, ontool, onwhole, onfit, oninto }: {
     medium: "image" | "map";
     /** The tool in the author's hand. Null: a press on the picture chooses a note. */
     tool: DrawTool | null;
@@ -22,6 +22,8 @@
     history: Snippet;
     ontool: (tool: DrawTool | null) => void;
     onwhole: () => void;
+    /** Show the whole picture again. */
+    onfit: () => void;
     oninto: (reading: string) => void;
   } = $props();
 
@@ -50,6 +52,7 @@
     <span class="rest">
       {@render history()}
       <span class="zoom" aria-live="polite">Zoom {formatZoomRatio(zoom)}</span>
+      <button type="button" disabled={Math.abs(zoom - 1) < 0.05} onclick={onfit} title={`Show the whole ${medium} again`}>Fit</button>
     </span>
   {/if}
 </div>

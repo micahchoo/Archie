@@ -10,7 +10,7 @@
   // that they scroll to. No section is opened or closed, so there is nothing to finish.
   import { tick, untrack, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import type { Section } from "@render/core";
+  import { shownKeys, type Section } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import type { NarrativeNote } from "./narrative-note.js";
   import ExhibitHeader from "./ExhibitHeader.svelte";
@@ -292,7 +292,7 @@
           <div class="n">
             <p><span>{i + 1}</span> {item?.label ?? "Media item removed"}</p>
             {#if !locked && !none}
-              <button type="button" class="cite" onclick={() => passages[s.id]?.cite()} title="Link to a note, an item or an exhibit (⌘K)">Cite <kbd>⌘K</kbd></button>
+              <button type="button" class="cite" onclick={() => passages[s.id]?.cite()} title={`Link to a note, an item or an exhibit (${shownKeys("⌘K")})`}>Cite <kbd>{shownKeys("⌘K")}</kbd></button>
               <Menu label={`Section ${i + 1}: move or remove`} class="section-menu" acts={actsOn(s, i)}><span aria-hidden="true">⋯</span></Menu>
             {/if}
           </div>

@@ -108,6 +108,11 @@ export interface OpenOsdOptions {
   onOpen?: (viewer: OpenOsdViewerLike, reject: (error: Error) => void) => void;
 }
 
+/** The keys of the picture: those that its name and Studio's help tell. OpenSeadragon has more. "f" mirrors the picture
+ *  and "r" turns it, and nothing here says how to get back; w, a, s and d move it while somebody means to type. */
+const PICTURE_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "=", "-", "_", "0"]);
+export const isPictureKey = (key: string): boolean => PICTURE_KEYS.has(key);
+
 /**
  * Construct an OSD deep-zoom viewer over `container` and resolve once the image has opened — the
  * ONE construction + open-await both mounts share. Builds the tile source from the classified
@@ -204,5 +209,8 @@ export async function openOsdViewer(
     throw e;
   }
 
+  viewer.addHandler("canvas-key", (e) => {
+    if (!isPictureKey((e.originalEvent as KeyboardEvent).key)) e.preventDefaultAction = true;
+  });
   return { viewer, ownedBlobUrl, tileSources };
 }

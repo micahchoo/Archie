@@ -257,6 +257,12 @@ describe("pinPlaces — where the number of each note stands", () => {
     expect(places.get("b")!.x).toBeLessThan(300);
     expect(places.get("b")!.y).toBeLessThan(300);
   });
+  it("of another note leaves the corners of the open note free, also when three notes have one place", () => {
+    const places = pinPlaces([pin("a"), pin("open", "square"), pin("b")], { a: rect(200, 150), open: rect(200, 150), b: rect(202, 151) }, at, "open");
+    const spots = [...places.values()];
+    for (const { x, y } of spots) expect(Math.hypot(x - 100, y - 100)).toBeGreaterThanOrEqual(28);
+    for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(22);
+  });
   it("stays in sight while a part of a large mark does", () => {
     const { x, y } = pinPlaces([pin("a")], { a: rect(-500, -500, 600, 600) }, at, null).get("a")!;
     expect(Math.min(x, y)).toBeGreaterThan(0);

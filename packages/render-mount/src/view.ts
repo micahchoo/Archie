@@ -9,6 +9,8 @@ import type { ScreenRect } from "./marker-dots.js";
 export interface View {
   /** Current zoom / home zoom: the ratio that `zoomBand` bands. NaN is possible before the first layout. */
   zoomRatio(): number;
+  /** Show the whole media. */
+  fitAll(): void;
   /** Fit the mark of one note. A note without a region moves nothing. */
   fitNote(annotations: readonly AnnotationLike[], id: string): void;
   /** Fit a region fragment that is not a note. A temporal `t=` moves nothing. */
@@ -24,7 +26,7 @@ export interface View {
 /** The visitor asked for no motion. Asked at each move: the choice can change while a picture is open. */
 const still = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement, ts: TileSource): View {
+export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement, ts: TileSource, noteMargin?: number): View {
   const viewport = viewer.viewport;
 
   // Bounded Map extent (ADR-0015, Option A): the tile source is the whole world; constrain the VIEWPORT to
@@ -32,9 +34,9 @@ export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement,
   // bounds-independent, so annotation pixel selectors never move when the extent changes.
   // In VIEWPORT coords (null = unbounded image/world map → plain fit). A fit gets the same region, so a note
   // lands inside it in one motion; the settle clamp alone used to pull the camera off a note just fitted.
-  let mapRegion: Box | null = null;
+  let mapRegion: Box | null = null, mapPixels: Box | null = null;
   if (ts.kind === "xyz" && ts.bounds) {
-    const r = regionPixelRect(ts); // region rectangle in WORLD image pixels
+    const r = mapPixels = regionPixelRect(ts); // region rectangle in WORLD image pixels
     const rect = viewport.imageToViewportRectangle(new OpenSeadragon.Rect(r.x, r.y, r.w, r.h));
     const region = mapRegion = { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
     viewport.fitBounds(rect, true); // open framed on the region
@@ -56,6 +58,11 @@ export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement,
   viewer.addHandler("zoom", updateZoomBand);
   updateZoomBand();
 
+  const fitAll = (): void => {
+    if (mapRegion) viewport.fitBounds(new OpenSeadragon.Rect(mapRegion.x, mapRegion.y, mapRegion.w, mapRegion.h), still());
+    else viewport.goHome(still());
+  };
+
   // Quick path to fit (zoom level 0): five consecutive zoom-OUT wheel notches snap the viewport home.
   // OSD's canvas-scroll `scroll` is the wheel delta (positive = zoom in, negative = zoom out; it normalizes
   // rapid devices via minScrollDeltaTime, so one event ≈ one notch). A zoom-IN notch breaks the streak, so
@@ -65,8 +72,7 @@ export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement,
     if ((e.scroll ?? 0) >= 0) { outNotches = 0; return; } // zoom-in (or a no-op) resets the streak
     if (++outNotches < 5) return;
     outNotches = 0;
-    if (mapRegion) viewport.fitBounds(new OpenSeadragon.Rect(mapRegion.x, mapRegion.y, mapRegion.w, mapRegion.h), still());
-    else viewport.goHome(still());
+    fitAll();
   });
 
   // A bounded map keeps the view inside its region, edge to edge; an image keeps it inside the image itself.
@@ -76,11 +82,17 @@ export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement,
 
   return {
     zoomRatio,
+    fitAll,
     fitNote(annotations, id) {
-      dispatchFitBounds(target, annotations, id, ...fitArgs());
+      const [how, content] = fitArgs();
+      dispatchFitBounds(target, annotations, id, noteMargin === undefined ? how : { ...how, margin: noteMargin }, content);
     },
     fitRegion(fragment) {
-      applyFitBounds(target, { type: "FragmentSelector", value: fragment } as W3CSelector, ...fitArgs());
+      const selector = { type: "FragmentSelector", value: fragment } as W3CSelector, box = selectorBBox(selector), m = mapPixels;
+      // A region larger than the map is all of it. An image is cut to its size for that; on a map the middle of such a
+      // region is a place that does not exist, and what an author marks there is stored with it.
+      if (box && m && box.x <= m.x && box.y <= m.y && box.x + box.w >= m.x + m.w && box.y + box.h >= m.y + m.h) return fitAll();
+      applyFitBounds(target, selector, ...fitArgs());
     },
     viewRegion() {
       const content = openedContentSize(viewer);

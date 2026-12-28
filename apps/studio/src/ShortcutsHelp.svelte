@@ -7,6 +7,7 @@
  */
   // The `?` cheat-sheet — a read-only overlay GENERATED from the shortcut registry (never hand-maintained,
   // so it can't drift from the wired handlers). Curator voice; "curator's study" paper card over a dark scrim.
+  import { shownKeys } from "@render/core";
   import { SHORTCUTS, SHORTCUT_GROUPS, type Shortcut } from "./shortcuts.js";
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return. Esc
   // itself arrives through App's global keydown → modality.handleEsc (the ? key also toggles it there).
@@ -16,7 +17,7 @@
 
   const byGroup = (g: Shortcut["group"]) => SHORTCUTS.filter((s) => s.group === g);
   // Split a display string ("[ ]", "← →", "⌘S") into its individual key caps.
-  const caps = (keys: string) => keys.split(" ").filter(Boolean);
+  const caps = (keys: string) => shownKeys(keys).split(" ").filter(Boolean);
 </script>
 
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>

@@ -14,7 +14,7 @@
  // its commit-on-close can read the live value / caret. The reader helpers (commentOf/tagsOf/timeOf)
  // and the mutating actions arrive as props — this component is presentation, the logic stays in App.
  import { tick } from "svelte";
- import { formatClock } from "@render/core";
+ import { formatClock, shownKeys } from "@render/core";
  import type {
   AnnotationRecord,
   Reading,
@@ -85,10 +85,11 @@
   newReading,
  }: Props = $props();
 
- // After a bad draw the cursor is in an empty box, where the browser has no text to undo: ⌘Z is then for the note.
+ // The cursor is in the text as soon as the note opens. Until the author types, the browser has nothing to undo there:
+ // ⌘Z is then for the note.
  let typed = false;
  function onCommentKey(e: KeyboardEvent) {
-  if (typed || comment || !matches(e, "⌘Z")) return;
+  if (typed || !matches(e, "⌘Z")) return;
   e.preventDefault();
   undo();
   void tick().then(() => commentEl?.focus()); // it is a new field
@@ -231,7 +232,7 @@
  <div class="row" role="group" aria-label="Place">
   <span>Place</span>
   <span class="place">
-   <span title={isRegion && !recording ? "Drag a corner of the outline to correct it" : undefined}
+   <span title={isRegion && !recording ? "Drag the outline to move it, or a corner to correct it" : undefined}
     >{isRegion ? (place ?? (recording ? "A part of the recording" : "A part of the " + medium)) : "The whole " + medium}</span
    >
    {#if recording && !isRegion}
@@ -247,7 +248,7 @@
  <div class="row">
   <span>Link</span>
   <!-- It puts a link in the text where the cursor is. -->
-  <span class="place"><button type="button" class="text-link" onclick={() => void requestCite(citeIntoComment)}>Cite a note, item or exhibit <kbd>⌘K</kbd></button></span>
+  <span class="place"><button type="button" class="text-link" onclick={() => void requestCite(citeIntoComment)}>Cite a note, item or exhibit <kbd>{shownKeys("⌘K")}</kbd></button></span>
  </div>
  <div class="wadm-actions">
   <!-- The press leaves the focus in the field. Otherwise the field gives its text on the press, a

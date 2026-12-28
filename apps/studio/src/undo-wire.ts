@@ -68,6 +68,9 @@ export interface UndoWire {
   forgetOthers(): void;
   /** What `undo` takes back now. */
   readonly newest: OtherAct | "notes" | null;
+  /** The notes that `undo` and `redo` change now: the host shows them, or the change is out of sight. */
+  readonly undoes: readonly LogicalId[];
+  readonly redoes: readonly LogicalId[];
   // ── What the editor reads (the shape editor-model's deps accept) ──
   /** The stored notes, each in a reading that exists. */
   notes(): AnnotationRecord[];
@@ -212,6 +215,8 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     others: () => manager().others(),
     forgetOthers() { manager().forgetOthers(); notify(); },
     get newest() { return manager().newest; },
+    get undoes() { return manager().undoes; },
+    get redoes() { return manager().redoes; },
     redo() { typing = null; manager().redo(); notify(); },
     notes,
     workingAnnotations: () => recordsToWorking(notes()),

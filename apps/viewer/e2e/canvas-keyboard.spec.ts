@@ -87,6 +87,16 @@ test.describe("the canvas is a named, reachable keyboard stop (V90/V25)", () => 
       .poll(async () => (await canvasShot(page)) !== before, { timeout: 10_000, message: "ArrowRight did not pan the canvas" })
       .toBe(true);
   });
+
+  test("the keys that OpenSeadragon has and Archie does not name do nothing", async ({ page }) => {
+    await goOffline(page);
+    await openPaintedNarrative(page);
+    await page.locator(CANVAS).first().focus();
+    const before = await canvasShot(page);
+    for (const key of ["f", "r", "Shift+R", "w", "a"]) await page.keyboard.press(key); // mirror, turn, turn back, move
+    await page.waitForTimeout(1500); // a turn takes 1.2 s
+    expect(await canvasShot(page) === before, "a letter changed the picture").toBe(true);
+  });
 });
 
 test.describe("Escape is a ladder, not one binding (V26/V25)", () => {

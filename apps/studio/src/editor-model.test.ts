@@ -67,6 +67,7 @@ function makeModel() {
     zoomRatio: () => 1,
     srcOf,
     commentOf: () => "",
+    open: (id) => { vs.selected = id; },
   });
   return { session, vs, model };
 }

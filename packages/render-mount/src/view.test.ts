@@ -7,7 +7,7 @@ import type { AnnotationLike, TileSource } from "@render/core";
 const image: TileSource = { kind: "image", url: "blob:x" };
 const map = { kind: "xyz", template: "https://t/{z}/{x}/{y}.png", maxZoom: 2, bounds: [-90, -40, 90, 40] } as unknown as TileSource;
 
-function setup(ts: TileSource, zoom = 1) {
+function setup(ts: TileSource, zoom = 1, noteMargin?: number) {
   const handlers = new Map<string, (e: unknown) => void>();
   const fits: Array<{ x: number; y: number; width?: number; w?: number; height?: number; h?: number }> = [];
   const viewport = {
@@ -28,7 +28,7 @@ function setup(ts: TileSource, zoom = 1) {
     addHandler: (name: string, cb: (e: unknown) => void) => handlers.set(name, cb),
     removeHandler: (name: string) => handlers.delete(name),
   } as unknown as OpenSeadragon.Viewer;
-  const view = createView(viewer, element, ts);
+  const view = createView(viewer, element, ts, noteMargin);
   return { view, viewport, element, fits, scroll: (n: number) => handlers.get("canvas-scroll")!({ scroll: n }) };
 }
 
@@ -47,6 +47,14 @@ describe("fitRegion", () => {
     view.fitRegion("t=12.5,30");
     expect(fits).toHaveLength(0);
   });
+});
+
+it("a note takes a third of an author's view, so that the surroundings stay in it, and Fit shows the whole picture", () => {
+  const { view, viewport, fits } = setup(image, 1, 2);
+  view.fitNote([{ id: "n", target: { source: "c", selector: { type: "FragmentSelector", conformsTo: "x", value: "xywh=pixel:400,400,50,40" } } }], "n");
+  expect(fits).toEqual([{ x: 350, y: 360, w: 150, h: 120 }]);
+  view.fitAll();
+  expect(viewport.goHome).toHaveBeenCalledOnce();
 });
 
 describe("a visitor who asked for no motion", () => {
@@ -79,6 +87,12 @@ describe("the way back to the whole picture", () => {
     expect(viewport.goHome).not.toHaveBeenCalled();
     expect(fits[1]).toMatchObject({ x: fits[0]!.x, y: fits[0]!.y, width: fits[0]!.width, height: fits[0]!.height });
   });
+});
+
+it("a region larger than a bounded map shows the map, not a place outside it", () => {
+  const { view, fits } = setup(map);
+  view.fitRegion("xywh=0,0,1000000000,1000000000");
+  expect(fits[1]).toMatchObject({ x: fits[0]!.x, y: fits[0]!.y, width: fits[0]!.width, height: fits[0]!.height });
 });
 
 describe("what a host reads", () => {

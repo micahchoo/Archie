@@ -54,6 +54,8 @@ export interface EditorModelDeps {
   zoomRatio: () => number;
   /** W3C target → source IRI (App-owned; also used by the canvas lifecycle handlers). */
   srcOf: (t: unknown) => string | undefined;
+  /** Open a note to write in it. */
+  open: (id: string) => void;
   /** The note's comment text (App-owned WADM helper; also feeds the NoteEditor form). */
   commentOf: (r: AnnotationRecord) => string;
 }
@@ -68,7 +70,7 @@ export const selHasSelector = (r: AnnotationRecord | undefined): boolean =>
   !!r && typeof r.target !== "string" && r.target.selector != null;
 
 export function createEditorModel(deps: EditorModelDeps) {
-  const { session, vs, rdg, structure, rev, currentReadings, isAvCurrent, zoomRatio, srcOf, commentOf } = deps;
+  const { session, vs, rdg, structure, rev, currentReadings, isAvCurrent, zoomRatio, srcOf, commentOf, open } = deps;
 
   // Mutable view-model state: the editor-filter lens + the soloed reading. One `$state` container, never reassigned —
   // the get/set accessors on the returned model keep the same reactivity App's bare `let`s had
@@ -216,13 +218,13 @@ export function createEditorModel(deps: EditorModelDeps) {
   // a bare-IRI note (no selector) or a ≥75%/override region note. Mirrors the viewer's ExhibitView.frameFor
   // so a created/converted whole-object note is VISIBLE while authoring (it has no marker of its own). AV
   // objects have no OSD canvas, so no frame there (their whole-track band lives in the viewer's MediaPlayer).
-  const frameMark = $derived.by<{ markId: string; colour: string } | null>(() => {
+  const frameMark = $derived.by<{ markId: string; colour: string; hasPlace: boolean } | null>(() => {
     if (isAvCurrent()) return null;
     const w = vs.current?.width, h = vs.current?.height;
     for (const a of annotations) {
       if (!a.id) continue;
       if (isWholeObjectFor(selectorOf(a), w ?? 0, h ?? 0, wholeObjectFlagOf(a))) {
-        return { markId: a.id, colour: colourOf(readingIdOf(a)) };
+        return { markId: a.id, colour: colourOf(readingIdOf(a)), hasPlace: selectorOf(a) !== null };
       }
     }
     return null;
@@ -230,12 +232,14 @@ export function createEditorModel(deps: EditorModelDeps) {
   // The OSD frame overlay; its corners activate (select) the framed note, like a marker click.
   // Structurally identical to @render/mount's FrameOverlay ({colour, onActivate}) — see the import
   // note at the top of this file for why the mount type isn't referenced here.
+  const isOpen = (id: string | undefined): boolean => id !== undefined && (id === vs.selected || id === vs.editing);
   const studioFrame = $derived<{ colour: string; onActivate: () => void } | null>(
-    frameMark ? { colour: frameMark.colour, onActivate: () => (vs.selected = frameMark.markId) } : null,
+    frameMark && !(frameMark.hasPlace && isOpen(frameMark.markId)) ? { colour: frameMark.colour, onActivate: () => open(frameMark.markId) } : null,
   );
   // Drop the framed note's own rect from the canvas array (a ≥75% region note would otherwise draw rect +
   // frame); a bare-IRI whole-object note has no rect, so this is a no-op for the common case.
-  const canvasAnnotations = $derived(frameMark ? annotations.filter((a) => a.id !== frameMark!.markId) : annotations);
+  // The open note is never dropped: its outline has the corners that the author corrects.
+  const canvasAnnotations = $derived(frameMark ? annotations.filter((a) => a.id !== frameMark.markId || isOpen(a.id)) : annotations);
 
   return {
     // — conflict surface (the status strip's summary + every edit gate read these) —

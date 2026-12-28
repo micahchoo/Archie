@@ -643,7 +643,6 @@
   .eyebrow { margin: 0; }
   h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .safety :global(.btn) { min-height: 1.9rem; }
-  .safety { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
   /* Your-name field (Archie-2bf1) — DetailsEditor's field idiom, one level up (library scope, not a form). */
   .identity-field { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-paper); }
@@ -730,6 +729,7 @@
     .titles { flex-basis: 0; }
     h1 { margin: 0; font-size: 1.5rem; -webkit-line-clamp: 1; line-clamp: 1; }
     .safety { order: 1; flex: 1 0 100%; padding: var(--space-1) 0; }
+    .safety :global(.save-state) { width: 100%; justify-content: flex-start; }
     /* One narrow column: the picture beside the words, so that a screen shows seven exhibits and not two. */
     .comfortable { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
     .comfortable .card { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: var(--space-3); }

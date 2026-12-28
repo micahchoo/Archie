@@ -43,11 +43,14 @@
   .backdrop { position: fixed; inset: 0; z-index: 60; }
   .narrow.open { position: absolute; top: 3.5rem; right: var(--space-3); z-index: 61; box-sizing: border-box; width: min(20rem, calc(100vw - 2 * var(--space-3))); padding: var(--space-4); background: var(--surface-canvas-raised); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); }
   .narrow.open, .narrow.open > :global(.library-actions) { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: var(--space-2); }
+  .narrow.open > :global(.save-state) { width: auto; flex-wrap: wrap; justify-content: flex-start; }
+  .narrow.open > :global(.save-state .safety-state) { white-space: normal; }
   .narrow.open :global(button) { min-height: 44px; min-width: 44px; justify-content: center; }
-  .narrow:not(.open) > :global(:not(.safety-state, .safety-state + .btn)) { display: none; }
-  @media (max-width: 600px) {
+  .narrow:not(.open) > :global(:not(.save-state)) { display: none; }
+  @media (max-width: 760px) { /* no room beside the links; the exhibit header wraps here too */
     .narrow:not(.open) { display: none; }
     /* Work that is not safe is said without a press, in a row of its own. */
-    .narrow:not(.open):has(:global(:is(.safety-state.failed, .safety-state.behind))) { display: flex; flex: 1 0 100%; order: 1; }
+    .narrow:not(.open):has(:global(:is(.safety-state.failed, .safety-state.behind))) { display: flex; flex: 1 0 100%; order: 3; } /* under the links, which stay in place */
+    .narrow:not(.open) > :global(.save-state) { width: 100%; justify-content: flex-start; }
   }
 </style>
