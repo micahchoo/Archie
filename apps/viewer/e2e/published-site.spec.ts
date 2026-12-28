@@ -47,3 +47,18 @@ test("a link cannot put another library in the site", async ({ page }) => {
   await expect(page.locator("button.object").first()).toBeVisible();
   expect(asked.filter((url) => url.startsWith("https://elsewhere.example/"))).toEqual([]);
 });
+
+test("its letters have the sizes of the Viewer", async ({ page }) => {
+  const sizes = async () => {
+    await expect(page.locator("a.card").first()).toBeVisible();
+    return page.evaluate(() => {
+      const root = document.querySelector("archie-viewer")?.shadowRoot ?? document;
+      return ["h1", ".c-title", ".desc", ".views button"].map((s) => getComputedStyle(root.querySelector(`.gallery ${s}`)!).fontSize);
+    });
+  };
+  await openSite(page);
+  const site = await sizes();
+  await page.goto("./");
+  expect(site).toEqual(await sizes());
+  expect(site[0]).toBe("32px");
+});
