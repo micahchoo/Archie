@@ -166,7 +166,6 @@
   .tile { min-width: 0; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: none; border-radius: var(--radius-sm); cursor: pointer; }
   .tile .label { margin-top: var(--space-1); font-size: var(--text-ui-sm); }
   .tile:hover { background: var(--surface-canvas-overlay); }
-  .tile:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
   .empty, .more { margin: 0; padding: var(--space-4) var(--space-2); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
   @media (max-width: 600px) { .veil { padding-top: var(--space-4); } .drawer { max-height: calc(100dvh - 2 * var(--space-4)); padding-inline: var(--space-4); } }

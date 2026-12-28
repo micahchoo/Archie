@@ -270,8 +270,8 @@
   .stepper { display: inline-flex; align-items: center; margin-left: calc(-1 * var(--space-2)); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); white-space: nowrap; }
   .stepper button { width: 32px; height: 32px; padding: 0; background: none; border: none; border-radius: var(--radius-sm); cursor: pointer; font-size: 1.1rem; color: var(--ink-paper-primary); }
   .stepper button:hover:not(:disabled) { background: var(--surface-paper-hover); }
-  .stepper button:disabled { opacity: 0.32; cursor: default; }
-  .stepper button:focus-visible, .chip:focus-within, .note-opt:focus-visible, h2:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  /* Within the row, whose list would cut the ring; and a chip shows the ring of the choice that it holds. */
+  .chip:focus-within, .note-opt:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
   h2 { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary); }
   h2:focus { outline: none; }
 

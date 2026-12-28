@@ -71,8 +71,6 @@
   .lead { flex: none; margin-right: var(--space-1); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   button { flex: none; min-height: 32px; padding: 0 var(--space-2); font: inherit; white-space: nowrap; color: inherit; background: none; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; }
   button:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
-  button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
-  button:disabled { opacity: 0.32; cursor: default; }
   .tool { font-weight: 600; }
   /* In the hand. The darker amber carries the light text at AA. */
   .tool[aria-pressed="true"], .tool[aria-pressed="true"]:hover { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); }

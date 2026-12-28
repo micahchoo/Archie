@@ -105,7 +105,7 @@
   .bar.labelled { padding: 0 var(--space-2); }
   .bar:hover { background: color-mix(in srgb, var(--note) 45%, var(--surface-canvas-raised)); }
   .bar.sel { background: color-mix(in srgb, var(--note) 45%, var(--surface-canvas-raised)); border: 2px solid var(--ink-canvas-primary); z-index: 2; }
-  .bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 3; }
+  .bar:focus-visible { z-index: 3; }
 
   /* Drawn over every row, so a stretch of time reads down from the waveform to the notes. */
   .marks { position: absolute; inset: 0; pointer-events: none; }

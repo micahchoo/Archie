@@ -519,7 +519,6 @@
   .transport .play, .media-state button { cursor: pointer; font-family: var(--font-ui); font-weight: 500; font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
   .transport .play:hover:not(:disabled), .media-state button:hover { background: var(--surface-canvas-overlay); }
   .transport .play { min-width: 5.75rem; }
-  .play:disabled, .markbar button:disabled { cursor: default; opacity: 0.5; }
   .time { font-family: var(--font-ui); font-size: var(--text-note); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
   .clock { color: var(--ink-canvas-primary); }
   .line { flex: 1 1 12rem; min-width: 0; text-align: right; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -67,7 +67,7 @@ test.describe("bulk metadata import", () => {
 test.describe("the list, however a person has it", () => {
   const shot = async (page: Page, name: string) => { if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${name}.png` }); };
   const real = (name: string) => resolve(import.meta.dirname, "title-list", name);
-  const updated = (page: Page) => expect(page.getByText("Updated 4 media items from your spreadsheet.")).toBeVisible();
+  const updated = (page: Page) => expect(page.getByText("Updated 4 items from your spreadsheet.")).toBeVisible();
   async function openDialog(page: Page) {
     await openLocalArticle(page);
     await page.getByRole("link", { name: /^Items/ }).click();

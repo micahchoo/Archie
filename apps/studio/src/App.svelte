@@ -29,10 +29,8 @@
   import type { MenuAct } from "./Menu.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import HeaderActions from "./HeaderActions.svelte";
-  // About this app's diagnostics — the pool width and fallback counter come from the modules
-  // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
-  import { bakePoolSize, bakeFallbackCount } from "./bake-async.js";
-  import { poolAvailable } from "./dzi-slice-pool.js";
+  // For About this app: how many pictures took the slow way in.
+  import { bakeFallbackCount } from "./bake-async.js";
   import { matches, typingInField } from "./shortcuts.js";
   import { createTypedText } from "./typed-text.js";
   import { catchFirstLetters } from "./first-letters.js";
@@ -51,7 +49,7 @@
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, importTranscript, smallPicture, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
-    DZI_TILE_SIZE, shownKeys,
+    shownKeys,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import type { DrawTool } from "@render/mount";
@@ -1548,7 +1546,7 @@
   let metadataImportOpen = $state(false);
   function applyMetadataImport(updates: import("./metadata-import.js").PlannedUpdate[]) {
     const n = updates.length;
-    details.many(mediaDetails(), new Map(updates.map((u) => [u.objectId, u.patch])), `Updated ${n} media item${n === 1 ? "" : "s"} from your spreadsheet.`);
+    details.many(mediaDetails(), new Map(updates.map((u) => [u.objectId, u.patch])), `Updated ${n} item${n === 1 ? "" : "s"} from your spreadsheet.`);
   }
   function goToObject(objId: string) {
     if (objId !== vs.currentObjectId) goOn();
@@ -1653,7 +1651,7 @@
   function mediaDetails(): DetailsOf {
     const slug = vs.currentSlug;
     return {
-      many: "media items",
+      many: "items",
       now: () => new Map(lib.meta.exhibits.find((e) => e.slug === slug)?.objects.map((o) => [o.id, o])),
       put: (patches) => lib.patchObjects(slug, patches),
       offer: offerUndoHere(),
@@ -1971,7 +1969,7 @@
   }
   let helpOpen = $state(false); // the `?` shortcuts cheat-sheet
   let tutorialOpen = $state(false); // the onboarding tutorial modal (embeds the learn decks)
-  let aboutOpen = $state(false); // About this app (door: the HelpMenu)
+  let aboutOpen = $state(false); // About this app (door: LibraryActions)
   let freeing = $state.raw<UnusedMedia | null>(null); // the unused media that the open question is about
   const librarySpace: LibrarySpace = {
     store: async () => { if (saveStatus.unstored === null) await flushAuthoring().catch(() => {}); }, // a failed save waits for the author's "Try again"
@@ -1986,10 +1984,7 @@
   // bakeFallbackCount in particular is a plain module counter, not reactive state.
   function appDiagnostics() {
     return {
-      bakeWorkers: bakePoolSize(),
       bakeFallbacks: bakeFallbackCount(),
-      tilePoolAvailable: poolAvailable(),
-      dziTileSize: DZI_TILE_SIZE,
     };
   }
   // Global + image-editor keyboard shortcuts (registry-driven; AV shortcuts live in AvEditor, palette in CmdK).
@@ -2525,7 +2520,7 @@
       />
     {/if}
     <!-- Bulk metadata import (Archie-3754) — the catalogue-spreadsheet door, at the EXHIBIT level because
-         one sheet describes many media items. Its trigger is in the Add media dialog; the notes CSV on-ramp stays in the inspector beside the notes it makes. -->
+         one sheet describes many items. Its trigger is in the Add media dialog; the notes CSV on-ramp stays in the inspector beside the notes it makes. -->
     {#if metadataImportOpen && MetadataImportLazy.current}
     <MetadataImportLazy.current
       open={metadataImportOpen}

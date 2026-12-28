@@ -67,5 +67,4 @@
  .name { color: var(--ink-paper-primary); }
  button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; }
  button:hover { color: var(--ink-paper-primary); background: var(--surface-paper-card); }
- button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 </style>

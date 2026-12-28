@@ -309,7 +309,6 @@
  }
  /* The text is what the author came for: it has the size of a visitor's note, and grows with its words up to 40vh. */
  textarea { width: 100%; field-sizing: content; min-height: 6.5rem; max-height: 40vh; margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3); resize: vertical; font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.5; }
- textarea:focus, select:focus, input:focus { outline: none; border-color: var(--accent-2); }
  /* One quiet row each: what it is, then what it says now. The edge says that it can be changed. */
  .row { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; min-height: 36px; }
  .row > span:first-child { font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
@@ -330,6 +329,5 @@
  .save:hover { background: var(--accent-hover); }
  .del { min-height: 32px; padding: 0 var(--space-2); cursor: pointer; font: inherit; font-size: var(--text-ui-sm); background: none; color: var(--semantic-error); border: 1px solid transparent; border-radius: var(--radius-sm); }
  .del:hover { border-color: var(--semantic-error); }
- .save:focus-visible, .del:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
  @media (max-height: 560px) { textarea { min-height: 4.5rem; } }
 </style>
