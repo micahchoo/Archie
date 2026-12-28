@@ -712,7 +712,7 @@
     return (act) => { if (vs.currentSlug === slug && libraryTurn === turn) offerUndo(act); };
   }
   function undoAct() {
-    void exhibitActs.undo();
+    void exhibitActs.undo().then(followHistory);
     notesAtAct = epochTick;
   }
   /** Move the keyboard, once the screen shows the change. */
@@ -1286,13 +1286,24 @@
   // exported like an edit. notify = resync: some calls change only what can be undone. What can be undone is
   // remembered for this visit to the exhibit (Archie-69a6): the wire mints a FRESH manager per session instance.
   const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings);
+  /** The words of a field are also kept apart from the store (typing-keep.ts). Without this, words that were taken back
+   *  come back at the next start. */
+  const followHistory = () => typed.follow((field) => {
+    const [kind, id, part] = field.split(" ");
+    if (kind === "item") return vs.OBJECTS.find((o) => o.id === id)?.label ?? null;
+    if (kind !== "note") return undefined;
+    const note = undoWire.notes().find((n) => n.logicalId === id);
+    return note ? (part === "tags" ? tagsOf(note).join(", ") : commentOf(note)) : null;
+  });
+  const undoNotes = () => { undoWire.undo(); followHistory(); };
+  const redoNotes = () => { undoWire.redo(); followHistory(); };
   const actIsNewest = () => exhibitActs.canUndo && notesAtAct === epochTick;
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). For notes in the editor view only — the library/overview screens
   // have no notes on screen, and inside a text field the browser's own text undo must win (the installer
   // skips typing targets). The effect returns the installer's detach as its cleanup.
   $effect(() => installUndoKeyboard({
-    undo: () => { if (vs.view === "library") void libraryActs.undo(); else if (actIsNewest()) undoAct(); else undoWire.undo(); },
-    redo: () => undoWire.redo(),
+    undo: () => { if (vs.view === "library") void libraryActs.undo(); else if (actIsNewest()) undoAct(); else undoNotes(); },
+    redo: redoNotes,
     enabled: () => vs.view === "editor" || (!modality.hasScrim && (vs.view === "library" ? libraryActs.canUndo : actIsNewest())),
   }));
   // Reactive gates for the affordance: the epoch tick makes the manager's plain-array state visible
@@ -2470,7 +2481,7 @@
       {#if EditorParts.current}
       <EditorParts.current.NoteEditor sel={model.sel!} editing={vs.editing!} recording={isAvCurrent} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
-        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={() => undoWire.undo()}
+        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={undoNotes}
         coLocatedIndex={model.coLocatedIndex} coLocatedCount={model.coLocated.length} cycleCoLocated={model.cycleCoLocated} />
       {:else}
         {@render loading(EditorParts)}
@@ -2635,7 +2646,7 @@
                without it stealing focus; formatZoomRatio (the SAME formatter the viewer reader uses)
                is the one place "3.2×" gets built, so the two surfaces read the number identically.
                Note undo/redo (Archie-9da0) shares the row's right edge. -->
-          {#if EditorParts.current}<EditorParts.current.UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={() => undoWire.undo()} onredo={() => undoWire.redo()} />{/if}
+          {#if EditorParts.current}<EditorParts.current.UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={undoNotes} onredo={redoNotes} />{/if}
           <span class="ts-zoom" aria-live="polite">Zoom {formatZoomRatio(zoomRatio)}</span>
         </div></div>
       {/if}

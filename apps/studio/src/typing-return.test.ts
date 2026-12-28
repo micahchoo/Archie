@@ -185,6 +185,35 @@ it("words that were taken back to the stored text make no edit", async () => {
   expect([opfs.text(FILE), lost()]).toEqual([undefined, []]);
 });
 
+it("words that the author took back with Undo stay away; the same words, typed again after it, come back", async () => {
+  await store();
+  const id = await note("One", ["red"]), field = `note ${id} comment`;
+  const edit = async (comment: string, tags: string[]) => {
+    const session = await notes();
+    session.editNote(id, { body: [{ type: "TextualBody", value: comment, purpose: "commenting" }, ...tags.map((value) => ({ type: "TextualBody" as const, value, purpose: "tagging" as const }))] });
+    await session.save((await openExhibitAnnotationsDir("a"))!);
+  };
+  const text = async () => { const [head] = (await notes()).conflictHeads(id); return [commentTextOf(head!), tagsOf(head!)]; };
+  await edit("One", ["red"]);
+  const typedAt = Date.now();
+  await edit("One wrong", ["red"]);
+  await edit("One wrong", ["red", "blue"]);
+  await edit("One", ["red"]); // Undo stores it so
+  const { length } = (await notes()).entries;
+  keep(draft(field, "One", "One wrong", { at: typedAt }), draft(`note ${id} tags`, "red", "red,blue", { at: typedAt }));
+  await start();
+  expect([(await notes()).entries.length, opfs.text(FILE), lost()]).toEqual([length, undefined, []]);
+
+  await edit("Zero", ["red"]); // a second Undo: these words were typed over a text that is gone too
+  keep(draft(field, "One", "One wrong", { at: typedAt }));
+  await start();
+  expect([await text(), lost()]).toEqual([["Zero", ["red"]], []]);
+
+  keep(draft(field, "Zero", "One wrong", { at: Date.now() + 1000 }));
+  await start();
+  expect([await text(), lost()]).toEqual([["One wrong", ["red"]], []]);
+});
+
 it("a note with Windows line ends, which a field gives back without them, gets its words", async () => {
   await store();
   const id = await note("One\r\ntwo");

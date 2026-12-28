@@ -5,11 +5,13 @@
 // closes the page, asks for the text first. Prior art: the closing page did this alone (App's parkPending).
 
 import { typing } from "./typing-draft.svelte.js";
-import type { DraftDeps, keepDrafts } from "./typing-keep.js";
+import type { DraftDeps, keepDrafts, TextOf } from "./typing-keep.js";
 
 export interface TypedText {
   /** Give the text of the field to its owner now. The field keeps the focus, so an author can type on. */
   commit(): void;
+  /** After Undo or Redo: what is kept of the fields that were left becomes what they have now. */
+  follow(textOf: TextOf): void;
   /** Drop it: its owner is gone, and what is in its place must not get the text. */
   forget(): void;
   /** The message about words of the last visit that have no place now, or null. */
@@ -45,5 +47,5 @@ export function createTypedText(page: EventTarget, drafts?: DraftDeps): TypedTex
     if (give) from.dispatchEvent(new Event("change", { bubbles: true }));
     settled.add(from);
   }
-  return { commit: () => take(true), forget: () => { kept?.forget(); take(false); }, get Notice() { return typing.Notice; } };
+  return { commit: () => take(true), follow: (textOf) => kept?.follow(textOf), forget: () => { kept?.forget(); take(false); }, get Notice() { return typing.Notice; } };
 }

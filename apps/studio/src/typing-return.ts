@@ -16,6 +16,8 @@ const lines = (text: string): string => text.replace(/\r\n?/g, "\n");
 /** The store has all of the words. */
 const holds = (stored: string, d: Draft, part: string): boolean =>
   part === "tags" ? tagList(d.text).every((t) => tagList(stored).includes(t)) : stored.includes(d.text.trim());
+/** Two times of one act: typing-keep.ts counts on by 1 ms where the clock stands still. */
+const SAME_ACT_MS = 100;
 const isOver = (stored: string, d: Draft): boolean => d.over.some((o) => o.trim() === stored.trim());
 
 /** True: the words are in their place, or were there already. */
@@ -30,8 +32,12 @@ async function toNote(d: Draft, id: LogicalId, part: string): Promise<boolean> {
   if (!head) return false;
   // The author deleted it with these words in it.
   if (heads.every((h) => h.deleted)) return session.entries.some((r) => r.logicalId === id && holds(text(r), d, part));
+  // They were stored after they were typed, and an Undo or a later edit took them away. The same words can also be typed
+  // again after an Undo: then they are newer than every version that has them.
+  const words = part === "tags" ? tagList(d.text).join(", ") : d.text.trim();
+  if (heads.length === 1 && session.versionsOf(id).some((v) => text(v).trim() === words && Date.parse(v.modifiedAt) >= d.at! - SAME_ACT_MS)) return true;
   if (heads.length > 1 || !isOver(text(head), d)) return heads.some((h) => holds(text(h), d, part));
-  if (text(head).trim() === (part === "tags" ? tagList(d.text).join(", ") : d.text.trim())) return true; // typed, and taken back
+  if (text(head).trim() === words) return true; // typed, and taken back
   const known = new Set(session.entries.map((r) => r.rev));
   const body: W3CBody[] = [
     { type: "TextualBody", value: part === "tags" ? commentTextOf(head) ?? "" : d.text, purpose: "commenting" },
