@@ -64,3 +64,32 @@ for (const leaving of ['reloads', 'closes'] as const) test(`a note finished just
   await expect(notes.getByText('Last words')).toHaveCount(1); // merged, not doubled
   await expect.poll(() => storedPlace(page, 'Last words'), { intervals: [100] }).toMatchObject({ type: 'bbox' });
 });
+
+test('adding a map asks for no basemap, uses one that needs no key, and shows its credit', async ({ page }) => {
+  const hosts = new Set<string>();
+  await page.route(/\/\d+\/\d+\/\d+\.png$/, (route) => {
+    hosts.add(new URL(route.request().url()).host);
+    return route.abort();
+  });
+  await openOwnedOverview(page);
+  await page.getByRole('button', { name: 'Add media' }).first().click();
+  await page.getByText('A map', { exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('#mapName')).toBeFocused();
+  await expect(dialog.getByRole('combobox')).toHaveCount(0); // one basemap, so there is no wrong choice
+  const credit = dialog.getByText('© OpenStreetMap contributors');
+  await expect(credit).toBeVisible();
+  // The credit lies on the map: a drag that starts on it still moves the map.
+  await credit.scrollIntoViewIfNeeded();
+  const spot = (await credit.boundingBox())!;
+  const firstTile = dialog.locator('.tiles img').first();
+  const before = await firstTile.getAttribute('style');
+  await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(spot.x + spot.width / 2 + 20, spot.y - 20, { steps: 3 });
+  await page.mouse.up();
+  await expect(firstTile).not.toHaveAttribute('style', before!);
+  await dialog.getByRole('button', { name: 'Add to exhibit', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Box', exact: true })).toBeVisible({ timeout: 15000 });
+  await expect.poll(() => [...hosts]).toEqual(['tile.openstreetmap.org']);
+});

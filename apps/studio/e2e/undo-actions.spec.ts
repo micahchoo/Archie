@@ -61,6 +61,22 @@ test("two completed note creations undo and redo separately", async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test("undo never takes away the notes that came with a kept copy", async ({ page }) => {
+  await savedEditor(page);
+  const rows = notes(page).locator(".note-opt");
+  const count = await rows.count(); // savedEditor waited for the first note
+  // Nothing has been changed in the copy yet, so there is nothing to undo.
+  await expect(undo(page)).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(rows).toHaveCount(count);
+
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  await expect(rows).toHaveCount(count + 1);
+  await undo(page).click();
+  await expect(rows).toHaveCount(count);
+  await expect(undo(page)).toBeDisabled();
+});
+
 test("an edit after undo, and an edit to a note that undo brought back, are both saved", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));

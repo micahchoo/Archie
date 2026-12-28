@@ -5,21 +5,17 @@
  * @variants open, closed
  * @constraint popover is NOT a modal — dismiss on click-away, no focus trap
  */
-  // The ? help affordance — a round button that drops a small menu (Tutorial / Shortcuts).
+  // The ? help affordance — a round button that drops a small menu (Tutorial / Shortcuts / About).
   // Moored in a header; used in BOTH the editor chrome and the library home so they never drift.
   // Owns only its own open state; the actions are delegated to the parent.
   // The dropdown is a FLOATER, not a scrimmed surface (CONTEXT.md → Surfaces): it leaves the page usable,
   // so it takes NO focus trap — only `use:floating`, which registers it on the shared dismissal ladder so
   // Esc closes it first (the ladder's top rung, ahead of any scrimmed surface). Archie-5968.
   import { floating } from "./modality.svelte";
-  // `onsettings` is OPTIONAL so a host that has no settings surface offers no item, rather than a
-  // dead one — the same shape as Publish's `previewtree`/`onexportselfcontained`. Only the
-  // editor chrome passes it today; the library home does not, so the item is absent there. (CmdK alone
-  // would be undiscoverable; a new chrome control would be a second thing to find.)
-  let { ontutorial, onshortcuts, onsettings }: {
+  let { ontutorial, onshortcuts, onabout }: {
     ontutorial: () => void;
     onshortcuts: () => void;
-    onsettings?: () => void;
+    onabout: () => void;
   } = $props();
   let open = $state(false);
   let helpButton: HTMLButtonElement;
@@ -31,6 +27,10 @@
     helpButton?.focus();
     action();
   }
+  // The menu opens to the left. On a phone the button is at the left edge, and most of the menu was off the screen.
+  function keepOnScreen(menu: HTMLElement): void {
+    if (menu.getBoundingClientRect().left < 0) { menu.style.right = "auto"; menu.style.left = "0"; }
+  }
 </script>
 
 <div class="help-wrap">
@@ -38,13 +38,10 @@
     aria-label="Help" aria-haspopup="menu" aria-expanded={open}>?</button>
   {#if open}
     <div class="help-backdrop" role="presentation" onclick={() => (open = false)}></div>
-    <div class="help-menu" role="menu" use:floating={{ onClose: () => (open = false) }}>
+    <div class="help-menu" role="menu" use:keepOnScreen use:floating={{ onClose: () => (open = false) }}>
       <button role="menuitem" onclick={() => launch(ontutorial)}>Start the tutorial</button>
       <button role="menuitem" onclick={() => launch(onshortcuts)}>Keyboard shortcuts <kbd>?</kbd></button>
-      {#if onsettings}
-        {@const openSettings = onsettings}
-        <button role="menuitem" onclick={() => launch(openSettings)}>Settings</button>
-      {/if}
+      <button role="menuitem" onclick={() => launch(onabout)}>About this app</button>
     </div>
   {/if}
 </div>

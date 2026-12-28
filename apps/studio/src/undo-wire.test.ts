@@ -77,6 +77,30 @@ describe("createUndoWire — routing", () => {
   });
 });
 
+describe("createUndoWire — notes a new exhibit starts with", () => {
+  it("are live and in the log, but undo stops at them", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const session = new AnnotationSession(alice);
+    const notify = vi.fn();
+    const wire = createUndoWire(() => session, notify);
+    wire.notes(); // the editor has already read the empty exhibit
+
+    wire.startWith([{ target: rect }, { target: rect }]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(session.entries).toHaveLength(2);
+    expect(wire.canUndo).toBe(false);
+    wire.undo();
+    expect(wire.notes()).toHaveLength(2);
+
+    wire.createNote({ target: rect });
+    wire.undo();
+    expect(wire.notes()).toHaveLength(2);
+    expect(wire.canUndo).toBe(false);
+    expect(err).not.toHaveBeenCalled(); // not reported as a mutation that skipped the wire
+    err.mockRestore();
+  });
+});
+
 describe("createUndoWire — the importChanges re-baseline", () => {
   it("a colleague's merge does NOT trip the bypass report", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});

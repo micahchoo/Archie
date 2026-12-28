@@ -1,15 +1,15 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { parseCues } from "@render/core";
 import { expectNoteSaved } from "./persisted-targets.js";
 import { makeWav } from "./wav.js";
 import { chooseFolder } from "./from-computer.js";
+import { outputFolder } from "./output-folder.js";
 
 const VTT = "WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHello there\n\n00:00:02.000 --> 00:00:03.000\nGoodbye now\n";
 
 test("FLOW-049 imported captions survive a reload, and leave as .vtt and .srt with the corrections made in Studio", async ({ page }) => {
-  const dir = mkdtempSync(`${tmpdir()}/archie-captions-`);
+  const dir = outputFolder("captions");
   writeFileSync(`${dir}/clip.wav`, makeWav(32_000));
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();

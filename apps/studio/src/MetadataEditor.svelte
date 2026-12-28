@@ -258,7 +258,7 @@
                 }}
               />
             {:else}
-              <span class="label" id="{uid}-lbl-{row.id}" title={row.property ?? "A field of your own naming"}>{label}</span>
+              <span class="field-head label" id="{uid}-lbl-{row.id}" title={row.property ?? "A field of your own naming"}>{label}</span>
               {#if isRelabelled(row)}
                 <span class="spine">
                   {row.property}
@@ -389,16 +389,14 @@
     color: var(--ink-paper-muted, var(--ink-paper-secondary));
   }
 
-  .rows { display: flex; flex-direction: column; gap: var(--space-1); }
+  .rows { display: flex; flex-direction: column; gap: var(--space-2); }
   /* Row = label above value, so the value keeps the drawer's full width (a two-column row at 380px
      leaves the value nowhere to breathe). */
   .mrow { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 
   .labelcell { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
   .label {
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs, 0.7rem); font-weight: 500;
-    text-transform: uppercase; letter-spacing: 0.18em; color: var(--ink-paper-muted, var(--ink-paper-secondary));
-    opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   /* The spine mark: the real dcterms property, shown ONLY while the display label departs from it —
      an amber state indicator, not decoration. */
@@ -420,8 +418,8 @@
   }
   .value:focus, .label-input:focus, .picker-search:focus { outline: none; border-color: var(--accent); }
   .label-input {
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs, 0.7rem);
-    letter-spacing: 0.08em; padding: 2px var(--space-2);
+    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm);
+    padding: 2px var(--space-2);
   }
 
   /* Quiet until wanted: the actions fade in on hover or when anything in the row takes focus, so the
@@ -492,7 +490,7 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .picker-list button.active .pi-label { color: var(--accent); }
-  .pi-term { font-family: var(--font-ui), sans-serif; font-size: 0.62rem; color: var(--ink-paper-muted, var(--ink-paper-secondary)); opacity: 0.7; }
+  .pi-term { font-family: var(--font-ui), sans-serif; font-size: 0.62rem; color: var(--ink-paper-muted, var(--ink-paper-secondary)); }
   .pi-comment {
     grid-column: 1 / -1;
     font-family: var(--font-body), serif; font-size: 0.7rem; line-height: 1.5;

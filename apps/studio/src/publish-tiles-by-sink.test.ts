@@ -1,0 +1,126 @@
+// What each kind of copy holds of a large photo.
+//
+// Tiles are asked for by address. A website answers; a zip, a preview and a single file do not, so a large
+// photo that is only reachable through tiles does not show there. These tests pin which copies carry tiles,
+// one call site each. Only the browser's own steps (stored bytes, decode, slice, pickers) are stubbed.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  MemoryFilesystem, ZipFilesystem, collectFiles, loadLibrary, asLibraryId, asExhibitId, asObjectId,
+  type FileContent, type Filesystem, type Library,
+} from "@render/core";
+
+const h = vi.hoisted(() => ({
+  zip: null as Filesystem | null,
+  bag: null as Filesystem | null,
+  single: null as Uint8Array | null,
+  picked: null as MemoryFilesystem | null,
+  pushed: null as Record<string, FileContent> | null,
+}));
+
+vi.mock("@render/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@render/core")>()),
+  publishToGitHub: async (files: Record<string, FileContent>) => {
+    h.pushed = files;
+    return { commitUrl: "https://github.com/o/r/commit/dead", pagesUrl: "https://o.github.io/r/", pagesEnabled: true };
+  },
+}));
+vi.mock("./store.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./store.js")>()),
+  openExhibitStructureDirIfExists: async () => null,
+  assetSize: async () => 5,
+  readAssetBlob: async () => new Blob(["photo"], { type: "image/jpeg" }),
+  readThumbBytes: async () => null,
+}));
+vi.mock("./bake-async.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./bake-async.js")>()),
+  bakeDisplayMasterAsync: async () => { throw new Error("no memory"); },
+}));
+vi.mock("./dzi-slice-pool.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./dzi-slice-pool.js")>()),
+  sliceToDziAuto: async (_blob: Blob, width: number, height: number, filesPath: string) => ({
+    descriptor: { kind: "dzi", width, height, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath },
+    tiles: new Map([["0/0_0.jpg", new Blob(["tile"])]]),
+  }),
+}));
+vi.mock("./binding.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./binding.js")>()),
+  supportsStreamingZipSave: () => false,
+  saveZipToDisk: async (fs: Filesystem, name: string) => { h.zip = fs; return { name }; },
+  saveBagZip: async (bytes: Uint8Array, name: string) => { h.bag = ZipFilesystem.fromZip(bytes); return name; },
+  downloadHtml: () => {},
+}));
+vi.mock("./single-file-export.js", () => ({
+  buildSingleFileHtml: ({ libraryBytes }: { libraryBytes: Uint8Array }) => { h.single = libraryBytes; return ""; },
+}));
+vi.mock("./folder-backend.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./folder-backend.js")>()),
+  pickFolderBinding: async () => ({ fs: (h.picked = new MemoryFilesystem()), name: "site" }),
+}));
+
+import { createPublishFlows } from "./publish-flows.svelte.js";
+import { publishDeps } from "./fake-publish-deps.js";
+
+const library: Library = {
+  id: asLibraryId("lib"), title: "L",
+  exhibits: [{ id: asExhibitId("ex"), slug: "ex", title: "E", objects: [{ id: asObjectId("o1"), source: "/assets/big.jpg", label: "Big", width: 6000, height: 4000 }] }],
+};
+type Flows = ReturnType<typeof createPublishFlows>;
+const flowsFor = (lib: Library): Flows => {
+  const flows = createPublishFlows(publishDeps(() => lib));
+  flows.setTier("archival");
+  return flows;
+};
+const filesOf = async (fs: Filesystem | null) => Object.keys(await collectFiles(await fs!.root()));
+
+/** What a copy holds of the photo: its own file always, its tiles only where they can load. */
+function partsOf(paths: string[]) {
+  return { photo: paths.some((p) => p.endsWith("ex/assets/big.jpg")), tiles: paths.some((p) => p.includes("ex/big.jpg_files/")) };
+}
+
+beforeEach(() => {
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 6000, height: 4000, close() {} }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const WITHOUT: [string, (f: Flows) => Promise<string[]>][] = [
+  ["the preview", async (f) => filesOf((await f.previewTree()).fs)],
+  ["a shared .archie.zip", async (f) => { await f.download(); return filesOf(h.zip); }],
+  ["a saved .archie.zip", async (f) => { await f.downloadProjectZip(); return filesOf(h.zip); }],
+  ["the single .html", async (f) => { await f.exportSelfContained(); return filesOf(ZipFilesystem.fromZip(h.single!)); }],
+];
+const WITH: [string, (f: Flows) => Promise<string[]>][] = [
+  ["the website folder", async (f) => { await f.localPublishFolder(); return filesOf(h.picked); }],
+  ["the GitHub push", async (f) => { await f.publish({ owner: "o", repo: "r", branch: "gh-pages", token: "t" }); return Object.keys(h.pushed!); }],
+  ["the desktop deploy", async (f) => filesOf(await f.projectSiteFs())],
+  ["the bound folder", async (f) => { const fs = new MemoryFilesystem(); await f.writeToFolder(fs); return filesOf(fs); }],
+  ["the deposit copy", async (f) => { await f.depositBag(); return filesOf(h.bag); }],
+];
+
+describe("a large photo at full quality", () => {
+  it.each(WITHOUT)("%s holds the photo and no tiles", async (_name, write) => {
+    expect(partsOf(await write(flowsFor(library)))).toEqual({ photo: true, tiles: false });
+  });
+
+  it.each(WITH)("%s holds the photo and its tiles", async (_name, write) => {
+    expect(partsOf(await write(flowsFor(library)))).toEqual({ photo: true, tiles: true });
+  });
+
+  it("a website made from a zip that has no tiles gets them", async () => {
+    await flowsFor(library).download();
+    const reopened = (await loadLibrary(h.zip!)).library;
+    await flowsFor(reopened).localPublishFolder();
+    expect(partsOf(await filesOf(h.picked))).toEqual({ photo: true, tiles: true });
+  });
+});
+
+// The two saves of the author's own copy are always at full quality, so nothing is converted there.
+describe("a large photo that cannot be converted to Web quality", () => {
+  const OWN = ["a saved .archie.zip", "the bound folder"];
+  it.each([...WITHOUT.map((s) => [...s, false] as const), ...WITH.map((s) => [...s, true] as const)].filter(([name]) => !OWN.includes(name)))("%s holds it under its stored name", async (_name, write, tiles) => {
+    const flows = flowsFor(library);
+    flows.setTier("web");
+    const paths = await write(flows);
+    expect(partsOf(paths)).toEqual({ photo: true, tiles });
+    expect(paths.filter((p) => p.includes(".webp"))).toEqual([]);
+  });
+});

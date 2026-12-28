@@ -296,13 +296,19 @@
     if (sortMode === "recent") return [...filtered].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // MAX modifiedAt desc; "" (none) sorts last
     return filtered; // reading order = canonical
   });
+  const searching = $derived(search.trim() !== "");
+  let searchInput = $state<HTMLInputElement>();
+  function clearSearch() { search = ""; searchInput?.focus(); } // the button that was pressed goes away
+  // The search field is hidden when the exhibit has no media, so a search must not outlive the last item.
+  $effect(() => { if (objects.length === 0) search = ""; });
+  const noMatch = $derived(searching && displayObjects.length === 0);
   // Keep App's copy of the visible order current (drives shift-range + ⌘A over what's actually on screen).
   // Report ONLY on a real change: onvisible is a fresh arrow each App render, so an unguarded call would
   // loop (report → App re-render → new arrow → effect re-runs → report …). The id-equality guard stops it.
-  let lastReported: string[] = [];
+  let lastReported: string[] | null = null; // null: an exhibit with no media still makes its first report
   $effect(() => {
     const ids = displayObjects.map((o) => o.id);
-    if (ids.length === lastReported.length && ids.every((id, i) => id === lastReported[i])) return;
+    if (lastReported && ids.length === lastReported.length && ids.every((id, i) => id === lastReported![i])) return;
     lastReported = ids;
     onvisible(ids);
   });
@@ -590,30 +596,27 @@
        DOM always (text-toggled, never {#if}-mounted) so AT reliably announces each change (some AT only
        announce a CHANGE to existing content, not a region that appears already-populated). Visually hidden. -->
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
-  <!-- Exhibit-scale header: where you are + the exhibit's reading-intent + the grid/list switch. -->
+  <!-- Exhibit-scale header: where you are + the exhibit's reading-intent. -->
   <header>
     <button class="back" onclick={onback}><span aria-hidden="true">←</span> Exhibits</button>
     <div class="titles">
       <p class="eyebrow">Exhibit · {objects.length} {objects.length === 1 ? "media item" : "media items"} · {sortEyebrow}</p>
-      <h1>{title}</h1>
+      <h1 {title}>{title}</h1>
       <p class="intent">{LAYOUT_INTENT[layout]}</p>
     </div>
-    <span class="spacer"></span>
     <!-- The one save UI (Archie-0b7b / Archie-c76d) — the SAME SafetyState the editor + library headers
          mount, threaded in as a snippet so App keeps the save/binding wiring. Its ⌘S handler is live while
          the overview shows, so ⌘S flushes here too. -->
-    {@render safety?.()}
-    <!-- The ONE "Details" affordance (decision Archie-3e0a, ticket Archie-ebf4): word + ✎, never the
-         retired ⓘ. Title leads with "Details" per the copy rule, then names the scope it opens;
-         aria-label mirrors it (label-in-name: starts with "Details", then the exhibit) so it doesn't
-         collapse to the same accessible name as the per-plate/row pencils elsewhere on this page. -->
-    <button class="chip rights" class:set={hasRights} onclick={() => (rightsOpen = true)}
-      title="Details — title, description, credit & license for this exhibit"
-      aria-label={`Details — ${title && title.trim() ? title : "Exhibit"}`}
-      >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
-    <div class="viewtoggle" role="group" aria-label="Overview mode">
-      <button class:on={mode === "grid"} onclick={() => viewPrefs.setOverviewMode("grid")} title="Scrollable grid">Grid</button>
-      <button class:on={mode === "list"} onclick={() => viewPrefs.setOverviewMode("list")} title="Plain list">List</button>
+    <div class="hdr-actions">
+      {@render safety?.()}
+      <!-- The ONE "Details" affordance (decision Archie-3e0a, ticket Archie-ebf4): word + ✎, never the
+           retired ⓘ. Title leads with "Details" per the copy rule, then names the scope it opens;
+           aria-label mirrors it (label-in-name: starts with "Details", then the exhibit) so it doesn't
+           collapse to the same accessible name as the per-plate/row pencils elsewhere on this page. -->
+      <button class="chip rights" class:set={hasRights} onclick={() => (rightsOpen = true)}
+        title="Details — title, description, credit & license for this exhibit"
+        aria-label={`Details — ${title && title.trim() ? title : "Exhibit"}`}
+        >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
     </div>
   </header>
 
@@ -624,18 +627,22 @@
     <DetailsEditor title={title} summary={summary ?? ""} rights={rights} scope="exhibit" ontitle={ontitle} onsummary={onsummary} onrights={onrights} {onmetadata} {unlisted} {onunlisted} onremove={canWrite ? onremove : undefined} readonly={!canWrite} />
   </PropsDrawer>
 
-  <!-- Organizing toolbar (Phase 2): find (search titles) · sort (a VIEW, never a reorder) · density (grid
-       mode only) · select-mode toggle. When something's selected, a distinct tray carries the bulk actions.
+  <!-- Organizing toolbar (Phase 2): find (search titles) · sort (a VIEW, never a reorder) · grid or list · density
+       (grid mode only) · select-mode toggle. When something's selected, a distinct tray carries the bulk actions.
        The density toggle is the 2-step Comfortable/Compact control (SCALE-GALLERY, mirroring the viewer
        gallery wall) that replaced Archie-a9fc's removed "Size" slider — a discrete choice, not a slider. -->
   {#if objects.length > 0}
     <div class="toolbar">
-      <label class="tb-search">
-        <span class="glass" aria-hidden="true">⌕</span>
-        <input type="search" placeholder="Search titles" bind:value={search} aria-label="Search media titles" />
-      </label>
-      <label class="tb-field">
-        <span class="tb-lbl">Sort</span>
+      <div class="tb-search">
+        <label>
+          <span class="glass" aria-hidden="true">⌕</span>
+          <input type="search" placeholder="Search titles" bind:this={searchInput} bind:value={search} aria-label="Search media titles" />
+        </label>
+        <span class="tb-count" role="status">{searching ? `${displayObjects.length} of ${objects.length}` : ""}</span>
+        {#if search}<button type="button" class="tb-clear" onclick={clearSearch} aria-label="Clear search" title="Clear search">✕</button>{/if}
+      </div>
+      <label class="sort-field">
+        <span>Sort</span>
         <select bind:value={sortMode} aria-label="Sort media items">
           <option value="reading">Reading order</option>
           <option value="name">Name</option>
@@ -656,11 +663,15 @@
           onclick={commitSortAsReadingOrder}
         >Set as reading order</button>
       {/if}
+      <div class="tb-seg" role="group" aria-label="Overview mode">
+        <button type="button" class:on={mode === "grid"} aria-pressed={mode === "grid"} onclick={() => viewPrefs.setOverviewMode("grid")} title="Scrollable grid">Grid</button>
+        <button type="button" class:on={mode === "list"} aria-pressed={mode === "list"} onclick={() => viewPrefs.setOverviewMode("list")} title="Plain list">List</button>
+      </div>
       {#if mode === "grid"}
         <!-- Density (grid only): a per-device preference driving the plate min-width AND the virtualization
              intrinsic-size in lockstep (view-prefs overviewDensityMetrics). List mode keeps one fixed row
              height, so it hides this control (same as the viewer wall showing density only in wall view). -->
-        <div class="tb-density" role="group" aria-label="Grid density">
+        <div class="tb-seg" role="group" aria-label="Grid density">
           <button type="button" class:on={density === "comfortable"} aria-pressed={density === "comfortable"} onclick={() => viewPrefs.setOverviewDensity("comfortable")}>Comfortable</button>
           <button type="button" class:on={density === "compact"} aria-pressed={density === "compact"} onclick={() => viewPrefs.setOverviewDensity("compact")}>Compact</button>
         </div>
@@ -737,7 +748,8 @@
       {:else}
         <!-- Settled. The band PERSISTS rather than vanishing: importStatus alone has no terminal state, so
              a bar that simply disappeared would leave someone who looked away during a 400-file import
-             with no idea whether it worked. Dismissed by hand, like the status strip's note (App's .ss-note-x). -->
+             with no idea whether it worked. Dismissed by hand, like the status strip's note (App's .ss-note-x);
+             a success also leaves when the author goes on (App's goOn). -->
         <p class="ib-line" role="status">
           <span class="ib-glyph" class:warn={!ingest.ok} aria-hidden="true">{ingest.ok ? "✓" : "⚠"}</span>
           <span class="ib-what">{ingest.message}</span>
@@ -796,11 +808,13 @@
     {/if}
   {/if}
 
+  <!-- One standing line above the media: the search found nothing, or why reordering is off, or how to reorder. -->
+  {#if noMatch}
+    <p class="grid-hint no-match">No titles match “{search.trim()}”. <button type="button" onclick={clearSearch}>Clear search</button></p>
+  {:else}
+    <p class="grid-hint">{reorderMessage || (hasNarrative ? "Visitors follow your section order — dragging here sets the fallback grid order." : mode === "grid" ? "Drag a media item to set the reading order." : "Drag a row by its ⠿ handle to set the reading order.")}</p>
+  {/if}
   {#if mode === "grid"}
-    <!-- Reorderability guidance (mirrors .list-hint): the accurate reason drag is blocked (search/sort), or
-         the drag instruction. Always-relevant, so it's a standing line, not first-use chrome — the retired
-         canvas's dismissible pan/zoom legend + separate reorder-state box collapse into this one line. -->
-    <p class="grid-hint">{reorderMessage || (hasNarrative ? "Visitors follow your section order — dragging here sets the fallback grid order." : "Drag a media item to set the reading order.")}</p>
     <!-- Scrollable, virtualized grid (SCALE-GALLERY): a normal overflow-y scroll region, NOT a pan/zoom
          viewport. The container carries only the marquee pointer handlers (select-mode background
          rubber-band) + the scroll-position report; the roving-tabindex keydown lives on the plate BUTTONS
@@ -876,15 +890,17 @@
               onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); oneditobject(o.id); }}>✎</button>
           </div>
         {/each}
-        <button class="plate add" class:over={overId === END} class:ro={!canWrite}
-          aria-disabled={!canWrite || undefined} title={canWrite ? undefined : READ_ONLY_MSG}
-          ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }}
-          ondrop={(e) => { e.preventDefault(); commit(END); }}
-          ondragleave={() => { if (overId === END) overId = null; }}
-          onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (canWrite) onaddobject(); }}>
-          <span class="frame add-frame"><span class="glyph" aria-hidden="true">{dragId ? "↧" : "+"}</span></span>
-          <span class="caption"><span class="lbl">{dragId ? "Move to end" : "Add media"}</span></span>
-        </button>
+        {#if !searching}
+          <button class="plate add" class:over={overId === END} class:ro={!canWrite}
+            aria-disabled={!canWrite || undefined} title={canWrite ? undefined : READ_ONLY_MSG}
+            ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }}
+            ondrop={(e) => { e.preventDefault(); commit(END); }}
+            ondragleave={() => { if (overId === END) overId = null; }}
+            onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (canWrite) onaddobject(); }}>
+            <span class="frame add-frame"><span class="glyph" aria-hidden="true">{dragId ? "↧" : "+"}</span></span>
+            <span class="caption"><span class="lbl">{dragId ? "Move to end" : "Add media"}</span></span>
+          </button>
+        {/if}
       </div>
 
       <!-- Marquee rubber-band (select-mode background drag). Content-space coords (scrolls with the plates);
@@ -895,13 +911,12 @@
     </div>
     <!-- First-use "click to open" hint (canvas-first-use.ts): teaches the open gesture once, then hides
          permanently after the first plate open. A sibling under the scroll region so it stays visible. -->
-    {#if showHint}
+    {#if showHint && !noMatch}
       <p class="hint">Click a media item to open and add notes</p>
     {/if}
-  {:else}
+  {:else if !noMatch}
     <!-- List mode: the same media in a single vertical column — the most legible place to set sequence, and
          the home of the keyboard move-mode grip. Same drag-to-reorder as the grid. -->
-    <p class="list-hint">{reorderMessage || (hasNarrative ? "Visitors follow your section order — dragging here sets the fallback grid order." : "Drag a row by its ⠿ handle to set the reading order.")}</p>
     <!-- The honest APG Grid triple (docs/research/a11y-interactions.md §1): rows-with-interactive-children
          are a Grid, not a Listbox — this container is role="grid", each media row is role="row", and its
          grip / open-button / pencil sit in role="gridcell" cells. It's a <div> (not <ul>): svelte-a11y
@@ -971,13 +986,15 @@
       <!-- Trailing "add / move-to-end" affordance — a real grid row (role=row > gridcell) rather than a
            role=presentation div holding a focusable button as a direct grid child, so the grid's owned
            structure stays honest (review S3). It doubles as the END drop target for pointer reorder. -->
-      <div class="end" role="row" tabindex="-1" class:over={overId === END} ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }} ondrop={(e) => { e.preventDefault(); commit(END); }} ondragleave={() => { if (overId === END) overId = null; }}>
-        <span role="gridcell" class="cell-main">
-          <button class="li-add" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
-            title={canWrite ? undefined : READ_ONLY_MSG}
-            onclick={() => { if (canWrite) onaddobject(); }}>{#if dragId}<span aria-hidden="true">↧</span> Move to end{:else}<span aria-hidden="true">+</span> Add media{/if}</button>
-        </span>
-      </div>
+      {#if !searching}
+        <div class="end" role="row" tabindex="-1" class:over={overId === END} ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }} ondrop={(e) => { e.preventDefault(); commit(END); }} ondragleave={() => { if (overId === END) overId = null; }}>
+          <span role="gridcell" class="cell-main">
+            <button class="li-add" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
+              title={canWrite ? undefined : READ_ONLY_MSG}
+              onclick={() => { if (canWrite) onaddobject(); }}>{#if dragId}<span aria-hidden="true">↧</span> Move to end{:else}<span aria-hidden="true">+</span> Add media{/if}</button>
+          </span>
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -1016,7 +1033,9 @@
 <style>
   /* The exhibit at the overview scale — plates as soft warm paper on the atmospheric ground (Soft Static). */
   /* Full-width band, vertically centred by .overview-stage (App). */
-  .overview { display: flex; flex-direction: column; height: 92vh; min-height: 36rem; width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
+  /* A minimum, not a height: where the bars above the media take most of a small screen, the media keep 18rem
+     (.grid-scroll, .list) and the page scrolls. */
+  .overview { display: flex; flex-direction: column; min-height: max(92vh, 36rem); width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
 
   /* Ingest band — a pinned chrome band in the same family as .narrative-strip / .toolbar: full-bleed,
      --space-6 gutter, one hairline separator. min-height is set to the TALLEST state (the two-row running
@@ -1080,26 +1099,24 @@
   .ns-beat-gone:hover { background: transparent; border-left-color: transparent; }
   .ns-beat-gone .ns-with { font-style: italic; }
 
-  header { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
+  /* The title takes the room that the controls leave. When that is less than its basis, the row wraps. */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
   /* One quiet chip family; the saturated CTA stays rationed to "Start the narrative". */
   .back, .chip, .tb-add { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
   .back:hover, .chip:hover, .tb-add:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
+  .back { white-space: nowrap; }
+  .titles { flex: 1 1 24rem; min-width: 0; }
   .titles .eyebrow { margin: 0; }
-  .titles h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); }
+  .titles h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .titles .intent { margin: 4px 0 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-canvas-muted); }
-  .spacer { flex: 1; }
+  .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
   .chip.rights { display: inline-flex; align-items: center; gap: var(--space-1); }
   .chip.rights.set { border-color: var(--accent-2-muted); }
   .chip.rights .dot { color: var(--accent-2); font-size: 0.55rem; }
-  .viewtoggle { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
-  .viewtoggle button { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: 6px var(--space-3); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; } /* 6px v-pad -> 25px hit box (Fitts) */
-  .viewtoggle button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
-
-  /* Density toggle (grid only) — the 2-step Comfortable/Compact segmented control, matching the .viewtoggle
-     look so the toolbar reads as one family. */
-  .tb-density { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
-  .tb-density button { font-family: var(--font-ui); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.12em; cursor: pointer; padding: 6px var(--space-3); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; }
-  .tb-density button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
+  /* The two-step segmented control of the toolbar: Grid/List and Comfortable/Compact. */
+  .tb-seg { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
+  .tb-seg button { font-family: var(--font-ui); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.12em; cursor: pointer; padding: 6px var(--space-3); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; }
+  .tb-seg button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
 
   /* Grid mode: a plain scrollable region (NOT a pan/zoom viewport) holding plates that flow, wrap, and
      scroll vertically. content-visibility per plate (below) virtualizes off-screen plates so large exhibits
@@ -1111,20 +1128,22 @@
   /* No --focal-bloom here (O10): the raw green radial painted through the card gaps, tinting central
      plates as a false selection/freshness signal that also drifted with scroll — decorative gradients
      don't pass through content cards. The .overview surface shows through instead. */
-  .grid-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: var(--space-6); }
+  .grid-scroll { position: relative; flex: 1 1 0px; min-height: 18rem; overflow-y: auto; overflow-anchor: none; padding: var(--space-6); }
   /* Flex-wrap of fixed-width plates; --plate-w (density) sets the width, so a Compact column packs more per
      row. flex-start (not centre) reads as a browsable grid, not a small centred cluster. */
   .grid { display: flex; flex-wrap: wrap; gap: var(--space-6); align-content: flex-start; }
-  /* Reorder guidance — a quiet standing line above the grid (mirrors .list-hint); the accurate blocked
+  /* Reorder guidance — a quiet standing line above the grid or the list; the accurate blocked
      reason (search/sort/read-only) or the drag instruction. Replaces the retired canvas legend +
      reorder-state box. INSTRUCTION voice (O8): sentence case in body face, a step up from the caps
      metadata-label voice (eyebrows, counts) — guidance styled as a label doesn't get read. */
   .grid-hint { max-width: 100%; margin: var(--space-4) var(--space-6) 0; padding: 0; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .no-match { color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
+  .no-match button { margin-left: var(--space-2); padding: var(--space-1) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
 
-  .plate { position: relative; display: flex; flex-direction: column; gap: var(--space-2); width: var(--plate-w, 12.5rem); cursor: pointer; text-align: left; padding: var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-md); transition: transform 180ms ease; }
+  .plate { position: relative; display: flex; flex-direction: column; gap: var(--space-2); width: var(--plate-w, 12.5rem); cursor: pointer; text-align: left; padding: var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-md); transition: background 160ms ease; }
   /* No lift: a plate sits ON the overview, it does not float. The raised fill separates it at rest;
-     the 2px rise is the hover affordance. (Archie-1244 / 5c1d Option C) */
-  .plate:hover { transform: translateY(-2px); }
+     a darker fill is the hover affordance. (Archie-1244 / 5c1d Option C) */
+  .plate:hover { background: var(--surface-canvas-overlay); }
   .plate .order { font-family: var(--font-mono); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-canvas-muted); }
   .frame { position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-canvas-overlay); display: flex; align-items: center; justify-content: center; }
   /* A real <img> (gap 8, was a background-image span): absolute inset + explicit 100% fill because an
@@ -1159,31 +1178,29 @@
      the same treatment the list rows and GalleryWall's `.wall > li` use. Explicit width (from --plate-w) keeps
      wrapping stable while skipped; contain-intrinsic-size reserves the plate height (--plate-intrinsic) so the
      scrollbar never jumps. Both come from the density metrics IN LOCKSTEP (view-prefs), so a narrower Compact
-     column always pairs with a shorter estimate. */
-  .plate-wrap { position: relative; width: var(--plate-w, 12.5rem); content-visibility: auto; contain-intrinsic-size: auto var(--plate-intrinsic, 15.5rem); }
-  /* Position + idle-visibility only — the pencil's own look is the shared .details-pencil
+     column always pairs with a shorter estimate. content-visibility also clips at the wrapper's edge; the
+     clip margin lets the plate's selection ring, focus ring and drop bar show. */
+  .plate-wrap { position: relative; width: var(--plate-w, 12.5rem); content-visibility: auto; contain-intrinsic-size: auto var(--plate-intrinsic, 15.5rem); overflow-clip-margin: 4px; }
+  /* Position only — the pencil's own look is the shared .details-pencil
      (atmosphere.css), so it's identical to the LibraryHome card pencil and the list-row pencil below. */
   .plate-edit {
     position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1;
-    opacity: 0.5;
   }
-  .plate-wrap:hover .plate-edit, .plate-wrap:focus-within .plate-edit { opacity: 1; }
-  .plate-edit:focus-visible { opacity: 1; }
   .plate.add.over { border-color: var(--accent); border-style: solid; color: var(--accent); }
-  /* Leading "insert before first" drop zone (grid): a thin column that only takes space while armed; shows
-     the same accent insert bar as a plate's .over state. Not virtualized (no content-visibility) — a
-     reserved-height sentinel would break the insert-line. */
-  .dropstart { width: 0; align-self: stretch; border-radius: var(--radius-sm); transition: width 120ms ease; }
-  .dropstart.armed { width: 1.5rem; border: 1px dashed var(--border-canvas-emphasis); }
-  .dropstart.over { border-color: var(--accent); border-style: solid; box-shadow: 4px 0 0 var(--accent); }
+  /* Leading "insert before first" drop zone (grid): it lies in the grid's left padding, and its negative
+     margins cancel its width and its gap, so no plate moves for it. Shows the same accent insert bar as a
+     plate's .over state. Not virtualized (no content-visibility) — a reserved-height sentinel would break
+     the insert-line. */
+  .dropstart { width: var(--space-6); margin-inline: calc(-1 * var(--space-6)); box-sizing: border-box; border-radius: var(--radius-sm); }
+  .dropstart.armed { border: 1px dashed var(--border-canvas-emphasis); }
+  .dropstart.over { border-color: var(--accent); border-style: solid; box-shadow: inset -4px 0 0 var(--accent); }
 
   /* First-use "click to open" hint — a quiet line under the grid (in normal flow, always visible).
      Instruction voice (O8), same treatment as .grid-hint. */
   .hint { margin: var(--space-3) var(--space-6) var(--space-5); font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); pointer-events: none; }
 
-  /* List mode. Hint in the instruction voice (O8), mirroring .grid-hint. */
-  .list-hint { max-width: 48rem; margin: var(--space-6) auto 0; padding: 0 var(--space-6); font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
-  .list { list-style: none; margin: 0; padding: var(--space-4) var(--space-6) var(--space-6); overflow-y: auto; flex: 1; max-width: 48rem; }
+  /* List mode. */
+  .list { list-style: none; margin: 0; padding: var(--space-4) var(--space-6) var(--space-6); overflow-y: auto; flex: 1 1 0px; min-height: 18rem; max-width: 48rem; }
   .list > div { position: relative; display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); } /* relative: anchors the overlaid .cell-edit (O9) */
   /* PERF (SCALE-GALLERY Phase 1.3): skip layout/paint/decode of off-screen rows in a large list — the
      same treatment the Viewer's ObjectGrid uses (ObjectGrid.svelte). `auto` remembers each row's real
@@ -1192,7 +1209,7 @@
      would break the insert-line affordance. */
   /* One fixed row height (Archie-a9fc chrome trim retired the density slider that used to feed this via
      --row-h; 3.3rem is the former slider's midpoint value). */
-  .list > div:not(.dropstart-row):not(.end) { content-visibility: auto; contain-intrinsic-size: auto 3.3rem; }
+  .list > div:not(.dropstart-row):not(.end) { content-visibility: auto; contain-intrinsic-size: auto 3.3rem; overflow-clip-margin: 4px; }
   /* :not(.row-edit) — the row-open button gets the fixed row height, but the trailing Details pencil
      must stay the shared .details-pencil 1.85rem square (review fix: min-height was beating its height). */
   .list > div:not(.dropstart-row):not(.end) button:not(.row-edit) { min-height: 3.3rem; box-sizing: border-box; }
@@ -1246,25 +1263,28 @@
 
   /* --- Organizing toolbar (Phase 2) — one quiet row under the header: find · sort · select. --- */
   .toolbar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); flex-wrap: wrap; }
-  .tb-search { display: inline-flex; align-items: center; gap: var(--space-2); padding: 4px var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
+  .tb-search { display: inline-flex; align-items: center; gap: var(--space-2); width: 17rem; box-sizing: border-box; padding: 4px var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); } /* fixed width: the count and Clear come and go without moving the controls beside it */
+  .tb-search label { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--space-2); }
   .tb-search .glass { color: var(--ink-canvas-muted); font-size: 0.9rem; }
-  .tb-search input { background: none; border: none; outline: none; color: var(--ink-canvas-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); width: 11rem; }
+  .tb-search input { background: none; border: none; outline: none; color: var(--ink-canvas-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); flex: 1; min-width: 0; }
+  .tb-search input::-webkit-search-cancel-button { display: none; } /* it goes away with the focus; .tb-clear stays */
+  .tb-count { flex: none; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
+  .tb-clear { position: relative; flex: none; cursor: pointer; background: none; border: none; padding: 0 var(--space-1); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
+  .tb-clear::after { content: ""; position: absolute; inset: -0.6rem; } /* a larger target than the glyph (O9) */
+  .tb-clear:hover { color: var(--ink-canvas-primary); }
   .tb-search input::placeholder { color: var(--ink-canvas-muted); }
-  .tb-field { display: inline-flex; align-items: center; gap: var(--space-2); }
   /* Archie-3b9f: same visual weight as the toolbar's other controls — this is a deliberate action, not
      a primary call to action, so it must not out-shout the sort it sits beside. */
   .tb-commit { font: inherit; padding: var(--space-1) var(--space-3); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); cursor: pointer; white-space: nowrap; }
   .tb-commit:hover:not(:disabled) { background: var(--surface-canvas); }
   .tb-commit:disabled { opacity: 0.5; cursor: not-allowed; }
-  .tb-lbl { font-family: var(--font-ui); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-canvas-muted); }
-  .tb-field select { background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); padding: 4px var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; }
   .tb-select { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease, background 160ms ease; }
   .tb-select:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .tb-select.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
 
   /* Selection tray: a real flex child of .overview, NOT an absolute overlay. .grid-scroll/.list are flex:1,
      so its height comes out of their share; an earlier overlay version covered the last plate row. */
-  .selection-tray { align-self: center; display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
+  .selection-tray { position: sticky; bottom: var(--space-3); z-index: 21; /* above the storage chip */ align-self: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
   @keyframes tray-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   .tray-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-canvas-secondary); white-space: nowrap; }
   /* Bulk delete — quiet at rest, warms to the semantic-error fill on the armed second-click guard (DetailsEditor idiom); same two-step semantics as before, just relocated off the toolbar. */

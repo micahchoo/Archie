@@ -19,7 +19,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   MemoryFilesystem, collectFiles, asLibraryId, asExhibitId, asObjectId, asClientId, appendNew,
-  type Library, type FileContent, type GitHubTarget,
+  type Filesystem, type Library, type FileContent, type GitHubTarget,
 } from "@render/core";
 
 const h = vi.hoisted(() => ({
@@ -29,6 +29,8 @@ const h = vi.hoisted(() => ({
   assetReads: [] as string[],
   /** Set true to make the injected WebP encode throw, exercising the counted fallback. */
   encodeThrows: false,
+  /** The one stored image that cannot be converted. */
+  unconvertible: "",
   encodeCalls: 0,
   /** The one stored image whose bytes are gone. */
   absent: "",
@@ -71,7 +73,7 @@ vi.mock("./bake-async.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./bake-async.js")>()),
   bakeDisplayMasterAsync: async (src: Blob) => {
     h.encodeCalls++;
-    if (h.encodeThrows) throw new Error("no canvas");
+    if (h.encodeThrows || (h.unconvertible && (await src.text()).endsWith(h.unconvertible))) throw new Error("no canvas");
     return { blob: new Blob([`WEBP(${await src.text()})`], { type: "image/webp" }), width: 2400, height: 1600 };
   },
 }));
@@ -146,6 +148,7 @@ beforeEach(() => {
   h.pushed = null;
   h.assetReads = [];
   h.encodeThrows = false;
+  h.unconvertible = "";
   h.encodeCalls = 0;
   h.absent = "";
 });
@@ -277,10 +280,10 @@ describe("a web-tier fallback is COUNTED and reaches the surface — never silen
     flows.setTier("web");
     const fs = await flows.projectSiteFs();
     const files = await collectFiles(await fs.root());
-    // 2 images that failed to encode + 1 thumbnail + 1 audio with no encoder.
-    expect(flows.tierFallbacks).toBe(4);
-    // The publish did not fail, and the archival bytes shipped in place of the encode.
-    expect(textAt(files, `${SLUG}/assets/folio.webp`)).toBe("RAW:folio.tif");
+    // 2 images that failed to encode + 1 audio with no encoder. The thumbnail of a failed image is not tried.
+    expect(flows.tierFallbacks).toBe(3);
+    // The publish did not fail, and the archival bytes shipped in place of the encode, under their own name.
+    expect(textAt(files, `${SLUG}/assets/folio.tif`)).toBe("RAW:folio.tif");
   });
 
   it("an ARCHIVAL publish reports zero of both — the counters belong to the tier that ran", async () => {
@@ -326,6 +329,40 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     const manifest = JSON.parse(textAt(files, `${SLUG}/manifest.json`)) as { items: Array<{ id: string; width: number; height: number }> };
     const o1 = manifest.items.find((c) => c.id.endsWith("/canvas/o1"))!;
     expect([o1.width, o1.height]).toEqual([2400, 1600]);
+  });
+
+  // A failed photo is served at the size its notes were drawn on, so its notes must not move either.
+  it.each<[string, (f: ReturnType<typeof createPublishFlows>) => Promise<Filesystem>]>([
+    ["a folder", publishedFolder],
+    ["a preview", async (f) => (await f.previewTree()).fs],
+    ["the desktop deploy", (f) => f.projectSiteFs()],
+  ])("%s: a photo that cannot be converted is published as what it is", async (_name, run) => {
+    h.unconvertible = "folio.tif";
+    const flows = createPublishFlows(annotatedDeps());
+    flows.setTier("web");
+    const files = await collectFiles(await (await run(flows)).root());
+
+    expect(citedAssetPaths(files)).toEqual([`${SLUG}/assets-thumb/folio.tif`, `${SLUG}/assets/folio.tif`, `${SLUG}/assets/plate.webp`, `${SLUG}/assets/talk.wav`]);
+    expect(citedAssetPaths(files).filter((p) => !(p in files))).toEqual([]);
+    expect(Object.entries(files).filter(([path, c]) => path.includes("folio.webp") || ("text" in c && c.text.includes("folio.webp"))).map(([path]) => path)).toEqual([]);
+    expect(textAt(files, `${SLUG}/assets/folio.tif`)).toBe("RAW:folio.tif");
+    expect(textAt(files, `${SLUG}/assets-thumb/folio.tif`)).toBe("THUMB:folio.tif");
+    const { items } = JSON.parse(textAt(files, `${SLUG}/manifest.json`)) as { items: { width: number; height: number; items: { items: { body: { format: string } }[] }[] }[] };
+    const [failed, good] = items.map((c) => [c.width, c.height, c.items[0]!.items[0]!.body.format]);
+    expect(failed).toEqual([6000, 4000, "image/tiff"]);
+    expect(good).toEqual([1200, 900, "image/webp"]);
+    expect(publishedSelectors(files, "o1")).toEqual(["xywh=pixel:1200,800,600,400", `<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`].sort());
+    expect(JSON.parse(textAt(files, "exhibits.json")).exhibits[0].cover).toBe(`${SLUG}/assets-thumb/folio.tif`);
+  });
+
+  it("a photo that could not be converted is reported as kept, and not as smaller", async () => {
+    h.unconvertible = "folio.tif";
+    const flows = createPublishFlows(deps());
+    flows.setTier("web");
+    await flows.openPublish();
+    await flows.publish({ owner: "o", repo: "r", token: "t" } as GitHubTarget);
+    expect(flows.tierFallbackReasons).toEqual({ "image-encode-failed": 1, "no-audio-encoder": 1 });
+    expect(flows.tierRescaled).toEqual([]);
   });
 
   it("the object that did NOT move keeps its authored coordinates", async () => {

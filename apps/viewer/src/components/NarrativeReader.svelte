@@ -18,6 +18,7 @@
   import ProseCites from "./ProseCites.svelte";
   import type { MarkerStyle, FrameOverlay } from "@render/svelte";
   import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
+  import { stacked } from "../stacked.js";
   import { untrack } from "svelte";
   import { commentOfAnnotation as commentOf, metadataRows, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { ownerObjectOf, arrivalSectionIndex } from "../narrative-landing.js";
@@ -127,6 +128,8 @@
   // mounted narrative (the shell re-keys ExhibitView per route), so this seeds once and the toggle owns
   // it from there.
   let asideCollapsed = $state<boolean>(loadSessionCollapsed(scopedKey(ASIDE_COLLAPSED_KEY, slug)));
+  // Stacked, the panel has no divider to bring it back, so a collapse chosen on a wide screen waits.
+  const asideHidden = $derived(asideCollapsed && !stacked.current);
   function setCollapsed(v: boolean) {
     asideCollapsed = v;
     saveSessionCollapsed(scopedKey(ASIDE_COLLAPSED_KEY, slug), v);
@@ -216,13 +219,15 @@
     observe: () => resyncObserver?.(),
   });
 
-  /** The scrollTop that puts `li` on the column's centre line, clamped to what the column can reach.
+  /** The scrollTop that puts `li` across the column's centre line, clamped to what the column can reach.
    *  Read from live rects rather than `offsetTop`: the `<li>`'s offsetParent is `.narrative` (the aside
    *  is not positioned), so `offsetTop` is measured against the wrong box entirely. */
   function centreTopFor(el: HTMLElement, li: HTMLElement): number {
     const c = el.getBoundingClientRect();
     const b = li.getBoundingClientRect();
-    const delta = b.top + b.height / 2 - (c.top + c.height / 2);
+    // A beat taller than the column starts under the pinned toggle: centred, its first lines are cut off.
+    const bar = el.querySelector(".pane-toggle")?.getBoundingClientRect().height ?? 0;
+    const delta = b.height > c.height - bar ? b.top - (c.top + bar) : b.top + b.height / 2 - (c.top + c.height / 2);
     return Math.max(0, Math.min(el.scrollTop + delta, el.scrollHeight - el.clientHeight));
   }
 
@@ -395,7 +400,7 @@
     const root = asideEl;
     const pane = asidePane;
     const n = sections.length;
-    const collapsed = asideCollapsed;
+    const collapsed = asideHidden;
     if (!root || pane !== "sections" || collapsed || n === 0) return;
 
     const io = new IntersectionObserver((entries) => {
@@ -508,7 +513,7 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="narrative">
+<div class="narrative" class:stacked={stacked.current}>
   <!-- THE STAGE (ADR-0019 layout row) — canvas chrome bar · canvas · the open note, as ROWS. Same shape
        as Reader.svelte's; see the head comment there. -->
   <div class="stage">
@@ -537,7 +542,7 @@
           prevLabel={sections[activeIndex - 1]?.title} nextLabel={sections[activeIndex + 1]?.title}
           onstep={(delta) => goToSection(activeIndex + delta)} />
       {/if}
-      {#if asideCollapsed && sections.length > 0}
+      {#if asideHidden && sections.length > 0}
         <!-- Archie-c5cb — the collapsed spine's visible, NAMED way back.
              The ResizeDivider stays a sibling of the collapsed aside (Archie-3d55's anti-trap idiom, and
              re-measured here: its collapse disc is `opacity: 1` while `.collapsed`, so the state is
@@ -622,7 +627,9 @@
   <!-- The two halves of this state persist differently now (Archie-c5cb): width globally in
        localStorage, collapsed per-exhibit in sessionStorage. `setCollapsed` rather than a raw write
        so the divider's chevron and the canvas-chrome "Show sections" button commit identically. -->
+  {#if !stacked.current}
   <ResizeDivider side="right" label="narrative" min={360} max={620} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={(s: AsideState) => { saveAsideWidth(ASIDE_W_KEY, s.width); setCollapsed(s.collapsed); }} />
+  {/if}
   <!-- Collapsed = give the canvas the page. Section nav survives the collapse now (it is canvas chrome —
        Archie-01a6), so `inert` drops the clipped spine out of the a11y tree + tab order without taking
        the reader's only way through the narrative with it. The ResizeDivider is a sibling, so
@@ -631,7 +638,7 @@
        root and the surface whose arrival at the target ends a programmatic scroll's intent
        (Archie-0d6c). Its scroll and input listeners are attached by that effect, not here — see
        the comment there. -->
-  <aside bind:this={asideEl} class="spine" class:collapsed={asideCollapsed} inert={asideCollapsed} style:--narr-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
+  <aside bind:this={asideEl} class="spine" class:collapsed={asideHidden} inert={asideHidden} style:--narr-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
     <p class="eyebrow">Narrative · {sections.length} {sections.length === 1 ? "section" : "sections"}
       {#if sections.length > 1}<span class="spine-pos">· {navPosition(activeIndex, sections.length, "section")}</span>{/if}</p>
     <h1>{title}</h1>
@@ -744,12 +751,13 @@
   /* STICKY, because this column is the scroll container (`aside { overflow: auto }`) and the toggle is
      the only way to reach an item's notes. Before Archie-1474 it scrolled away with the header, so the
      further a reader got into a narrative the more unreachable the Notes pane became — the reported
-     defect. `top: 0` pins it to the scrollport's top edge; the aside's own top padding scrolls beneath.
+     defect. A sticky inset counts from inside the padding, so the negative `top` is what pins it to the
+     scrollport's edge.
      The negative horizontal margin bleeds the bar into that padding so section cards passing underneath
      cannot peek at its left and right edges, and the padding puts the buttons back where they were. */
   .pane-toggle {
     display: flex; gap: var(--space-2);
-    position: sticky; top: 0; z-index: 2;
+    position: sticky; top: calc(var(--space-5) * -1); z-index: 2;
     margin: 0 calc(var(--space-5) * -1) var(--space-4);
     padding: var(--space-3) var(--space-5);
     background: var(--surface-paper);

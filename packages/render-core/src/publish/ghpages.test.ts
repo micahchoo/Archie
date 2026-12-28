@@ -322,6 +322,69 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
   });
 });
 
+// A new repository on GitHub has no commit. GitHub then answers 409 to every request about branches and files.
+describe("publishToGitHub — a repository with nothing in it", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A GitHub that answers 409 until a file is put in the repository. */
+  function newRepo({ branches = [] as unknown, listing = 200, put = 201, defaultBranch = "main" } = {}) {
+    const calls: { call: string; body: any }[] = [];
+    let begun = false;
+    const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      const path = url.split("/repos/alice/exhibit")[1]!, call = `${init.method ?? "GET"} ${path}`;
+      calls.push({ call, body: init.body && JSON.parse(String(init.body)) });
+      if (call.startsWith("GET /branches")) return json(listing, branches);
+      if (call === "PUT /contents/README.md") { begun = put === 201; return json(put, {}); }
+      if (path.startsWith("/git/") && !begun) return json(409, { message: "Git Repository is empty." });
+      if (call.startsWith("GET /git/ref/heads/")) return call.endsWith(`/${defaultBranch}`) ? json(200, { object: { sha: "first" } }) : json(404, {});
+      if (call.startsWith("GET /git/commits/")) return json(200, { tree: { sha: "t0" } });
+      if (call.startsWith("GET /git/trees/")) return json(200, { tree: [], truncated: false });
+      if (call === "GET /pages") return json(404, {});
+      return json(201, { sha: "c1", html_url: "commit" });
+    });
+    return calls;
+  }
+  const publish = (branch?: string) => publishToGitHub({ "index.json": { text: "{}" } }, { owner: "alice", repo: "exhibit", token: "t", ...(branch ? { branch } : {}) });
+  const writes = (calls: { call: string }[]) => calls.map((c) => c.call).filter((c) => !c.startsWith("GET"));
+
+  it("starts the repository with one file, then publishes", async () => {
+    const calls = newRepo();
+    await expect(publish()).resolves.toMatchObject({ commitUrl: "commit", pagesEnabled: true });
+    expect(writes(calls)).toEqual(["PUT /contents/README.md", "POST /git/trees", "POST /git/commits", "POST /git/refs", "POST /pages"]);
+    const { body } = calls.find((c) => c.call.startsWith("PUT"))!;
+    expect(body).not.toHaveProperty("sha"); // with a sha GitHub replaces a file that is there
+    expect(atob(body.content)).toContain("Archie");
+  });
+
+  it("builds on the first commit when it publishes to the branch that the file started", async () => {
+    const calls = newRepo();
+    await publish("main");
+    expect(calls.find((c) => c.call === "POST /git/commits")!.body.parents).toEqual(["first"]);
+  });
+
+  it.each([
+    ["has a branch", { branches: [{ name: "main" }] }],
+    ["cannot be read", { listing: 500 }],
+    ["gives an unexpected answer", { branches: { message: "?" } }],
+  ])("writes nothing to a repository that %s, and says what to do", async (_name, github) => {
+    const calls = newRepo(github);
+    await expect(publish()).rejects.toThrow(/isn't ready.*README/);
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("says what to do when GitHub does not take the first file", async () => {
+    const calls = newRepo({ put: 409 });
+    await expect(publish()).rejects.toThrow(/isn't ready.*README/);
+    expect(writes(calls)).toEqual(["PUT /contents/README.md"]);
+  });
+
+  it("names the token when it may not write", async () => {
+    newRepo({ put: 403 });
+    await expect(publish()).rejects.toThrow(/token/);
+  });
+});
+
 describe("publishToGitHub — another publish to the same branch at the same time", () => {
   afterEach(() => vi.unstubAllGlobals());
 

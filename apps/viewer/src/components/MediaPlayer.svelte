@@ -26,6 +26,7 @@
   import { mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, transcriptTextOf, wholeTrackNotesOf, metadataRows, stripMarkdown, type Reading, type RightsFields, type W3CAnnotation, type TimeRange } from "@render/core";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import { loadAsideWidth, saveAsideWidth, type AsideState } from "../aside-persistence.js";
+  import { stacked } from "../stacked.js";
   import { readingColourOf } from "../reading-colour.js";
   import Credit from "./Credit.svelte";
   import MetadataRun from "./MetadataRun.svelte";
@@ -331,6 +332,9 @@
     currentTime = at;
     appliedInitialSeek = initialSeek;
   });
+  // A recording with nothing written about it is the player alone.
+  const hasPanel = $derived(isVideo || cues.length > 0 || wholeTrackNotes.length > 0 || exhibitMeta.length > 0 || !!objectNav
+    || [rights, exhibitRights].some((r) => r?.requiredStatement?.value || r?.rights));
   // V29 — a video that loads fine and shows nothing.
   //
   // `<video onerror>` is the only guard this plate had, and for this failure it CANNOT fire: the
@@ -358,17 +362,17 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="player" class:video={isVideo}>
-  <!-- Escape-out (ADR-0016 §137/§223): an AV object opened from the narrative index returns to that
-       index. Canvas-relative chrome, sibling to the OSD Reader's .to-read/.to-index escapes — present
-       only when the caller wires onback (single AV / AV-in-grid carry their own nav and pass none). -->
-  {#if onback}
-    <button class="to-index" onclick={() => onback?.()}>
-      <span class="back-mark" aria-hidden="true">‹</span>Back to the index
-    </button>
-  {/if}
-
+<div class="player" class:video={isVideo} class:stacked={stacked.current}>
   <main>
+    <!-- Escape-out (ADR-0016 §137/§223): an AV object opened from the narrative index returns to that
+         index. A row of the media column, present only when the caller wires onback (single AV /
+         AV-in-grid carry their own nav and pass none). -->
+    {#if onback}
+      <button class="to-index" onclick={() => onback?.()}>
+        <span class="back-mark" aria-hidden="true">‹</span>Back to the index
+      </button>
+    {/if}
+
     <!-- THE READING LEGEND (Archie-4524) — the media column's leading ROW, which is the same seat the
          image reader gives it (`Reader.svelte`'s `.canvas-dock`). Deliberately in `main` and not
          in the aside: the ticket's Watch says a legend must not push the transcript toward collapse,
@@ -484,8 +488,11 @@
   <!-- min/max are the aside's own floor and ceiling (see its `width` below), so a drag can't escape the
        designed reading measure. `collapsible={false}`: this aside holds the AV object nav — see the
        ASIDE_W_KEY block in the script for why collapsing it would re-create V65. -->
+  {#if hasPanel}
+  {#if !stacked.current}
   <ResizeDivider side="right" label="transcript" min={320} max={560} collapsible={false}
     bind:width={asideWidth} oncommit={(s: AsideState) => saveAsideWidth(ASIDE_W_KEY, s.width)} />
+  {/if}
 
   <aside style:--av-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
     {#if wholeTrackNotes.length > 0}
@@ -509,14 +516,12 @@
         {/each}
       </div>
     {/if}
-    <p class="eyebrow">Transcript · {cues.length} {cues.length === 1 ? "line" : "lines"}</p>
+    {#if cues.length > 0}<p class="eyebrow">Transcript · {cues.length} {cues.length === 1 ? "line" : "lines"}</p>{/if}
     {#if isVideo}<h1 class="vid-label">{object.label}</h1>{/if}
-    <p class="hint">Select any line to jump there in the recording and open its note. As it plays, the line being spoken lights up.</p>
+    {#if cues.length > 0}<p class="hint">Select any line to jump there in the recording and open its note. As it plays, the line being spoken lights up.</p>{/if}
     <p class="credit-row"><Credit {rights} {exhibitRights} objectLevelLabel="This recording" tone="paper" /></p>
     <MetadataRun rows={exhibitMeta} tone="paper" />
-    {#if cues.length === 0}
-      <p class="empty">No transcript for this recording.</p>
-    {:else}
+    {#if cues.length > 0}
       <!-- `.active` = the line being SPOKEN (playhead), `aria-current`/`.open` = the note the reader
            OPENED. Two different states on purpose (see `selected` in the script).
 
@@ -560,6 +565,7 @@
       <SidebarObjectNav {siblings} {currentId} onstep={(id) => onstep?.(id)} onoverview={() => onoverview?.()} />
     {/if}
   </aside>
+  {/if}
 
   <NoteOverlays {surface} />
 </div>
@@ -603,12 +609,11 @@
   .note-slot.hidden-behind-sheet { display: none; }
 
   /* Escape-out from an index-opened AV recording (ADR-0016 §137 precision-in/escape-out, §223 anti-trap):
-     a quiet step back to the index grid, at the top-left of the media column. There is no fixed top bar
-     to clear any more, so no `--topbar-h`; and a listening station has no image for it to obscure.
+     a quiet step back to the index grid, the first row of the media column.
      Mirrors the sibling escapes' language — transparent chrome, canvas inks, amber (--accent-2)
      hover keeps the rationed emerald free. */
   .to-index {
-    position: absolute; z-index: 20; top: var(--space-3); left: var(--space-5);
+    flex: none; align-self: flex-start; margin: var(--space-2) var(--space-5) 0;
     display: inline-flex; align-items: center; gap: var(--space-1);
     background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-1);
     color: var(--ink-canvas-secondary);
@@ -626,7 +631,8 @@
     gap: var(--space-4); padding: var(--space-2) var(--space-5);
     background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas);
   }
-  .media-region { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-6) var(--space-8) var(--space-8); }
+  /* In a short window the media scrolls in its own row, so it cannot run under the rows below it. */
+  .media-region { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; align-items: safe center; justify-content: center; padding: var(--space-6) var(--space-8) var(--space-8); }
   /* Loading veil (#10) — the shell's breathing-dot idiom over the stage until metadata arrives. */
   .media-loading { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-3); background: var(--surface-canvas); color: var(--ink-canvas-secondary); font-family: var(--font-ui), sans-serif; font-size: 0.8125rem; letter-spacing: 0.16em; text-transform: uppercase; }
   .media-loading .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: media-pulse 1.4s ease-in-out infinite; }
@@ -707,5 +713,4 @@
   /* 3-line clamp — the documented scan contract (system.md §Craft Notes), and what keeps the spine a
      spine once a note runs long. The whole note is one click away in the card. */
   .line { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.6; color: var(--ink-paper-primary); }
-  .empty { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-4); background: var(--surface-paper-card); border: none; border-radius: var(--radius-md); box-shadow: var(--shadow-inset-fog); }
 </style>

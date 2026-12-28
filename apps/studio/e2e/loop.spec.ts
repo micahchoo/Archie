@@ -1,9 +1,10 @@
 import { test, expect, type Page, type Download } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { trackErrors } from "./track-errors.js";
+import { outputFolder } from "./output-folder.js";
 
 // Core-loop gate (Archie-c9ac). Drives the REAL Studio App through a real browser to prove the
 // author's central path end-to-end: CREATE a note → PUBLISH locally → the published ARTIFACT carries
@@ -177,7 +178,7 @@ test.describe("Studio core loop: create → publish (Archie-c9ac)", () => {
 /** Save the captured download, unzip it, and return which entries (and which .html entries) contain
  *  the authored note body. Uses the system `unzip` (present in this environment) — no bundler dep. */
 async function extractAndFind(download: Download, body: string) {
-  const dir = mkdtempSync(join(tmpdir(), "archie-loop-"));
+  const dir = outputFolder("loop");
   const zipPath = join(dir, "published.archie.zip");
   await download.saveAs(zipPath);
   const outDir = join(dir, "out");
