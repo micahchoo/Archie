@@ -15,6 +15,7 @@
   import { VIEWER_ADDRESS } from "../viewer-address-context.js";
   import { stepObjectId } from "../exhibit-nav.js";
   import CanvasStepper from "./CanvasStepper.svelte";
+  import type { NavUnit } from "../product-copy.js";
   import Gallery from "./Gallery.svelte";
   import { galleryStart } from "../gallery-view.js";
   // ExhibitView is imported LAZILY in the exhibit-route block below — its subtree (Reader/NarrativeReader →
@@ -56,11 +57,12 @@
   // multi-object exhibit. Object selection is component-local (un-routed by design), so the exhibit
   // crumb can't navigate by hash (it'd point at the current hash → no hashchange → no-op). ExhibitView
   // hands up a reset callback instead; present only while an object is open within a multi-object exhibit.
-  type CarouselNav = { siblings: { id: string; label: string }[]; currentId: string; navigate: (id: string) => void; toOverview?: () => void };
+  type CarouselNav = { unit: NavUnit; siblings: { id: string; label: string }[]; currentId: string; navigate: (id: string) => void; toOverview?: () => void };
   let carousel = $state<CarouselNav | null>(null);
 
   let galleryPlace = $state(galleryStart());
   let routeElement = $state<HTMLElement>();
+  let exhibit = $state<{ goTo: (next: ViewerRoute) => boolean }>();
   /** Call before anything takes the gallery off the page: after that, its scroll position is gone. */
   function keepGalleryScroll() {
     if (phase === "ready" && route.view === "gallery" && !choosing && routeElement) galleryPlace.scrollTop = routeElement.scrollTop;
@@ -71,6 +73,8 @@
     // A source change replaces the entire library session. Reload also cancels all old readers
     // and makes browser Back use exactly the same path as a copied address.
     if (next.src !== activeSource) { location.reload(); return; }
+    degradeNotice = ""; // a fresh navigation supersedes any previous degrade announcement
+    if (exhibit?.goTo(next)) return;
     keepGalleryScroll();
     route = next;
     // V2: any navigation — including browser Back — dismisses the chooser. Without this the hash changed
@@ -78,7 +82,6 @@
     // library open", and only a reload reconciled them. Guarded on `ready` so a genuine empty state (no
     // library at all) still shows the hall after a hashchange.
     if (phase === "ready") choosing = false;
-    degradeNotice = ""; // a fresh navigation supersedes any previous degrade announcement
   }
 
   // Cold-arrival (§96): a deep-link to an exhibit/note landed, but no library is open here.
@@ -364,8 +367,8 @@
       {/if}
     </div>
     {#if carousel && itemIdx >= 0}
-      {@const { siblings, currentId, navigate } = carousel}
-      <CanvasStepper unit="item" index={itemIdx} total={siblings.length}
+      {@const { unit, siblings, currentId, navigate } = carousel}
+      <CanvasStepper {unit} index={itemIdx} total={siblings.length}
         prevLabel={siblings[itemIdx - 1]?.label} nextLabel={siblings[itemIdx + 1]?.label}
         onstep={(delta) => { const id = stepObjectId(siblings, currentId, delta); if (id) navigate(id); }} />
     {:else if !showCrumbs}
@@ -408,11 +411,12 @@
          reaches the canvas / MediaPlayer — was dropped here, stranding deep-links at the object's default
          camera/playhead (Phase 3 / 4.2).
          The key is the arrival, not the address: `sync` assigns a new route for every link followed, and
-         each one must land. Moving inside an exhibit rewrites the address with replaceState and leaves
-         `route` alone, so a key made of the route's parts reads "no change" when the reader follows the
-         same link again from somewhere else. -->
+         each one must land. Moving inside an exhibit rewrites the address with replaceState, or goes
+         through its `goTo`, and leaves `route` alone, so a key made of the route's parts reads "no change"
+         when the reader follows the same link again from somewhere else. -->
     {#key route}
       <ExhibitView
+        bind:this={exhibit}
         slug={route.slug}
         noteId={route.noteId}
         objectId={route.objectId}

@@ -68,7 +68,7 @@ test.describe("the address follows the reader (V101)", () => {
     expect(await hash(page)).toBe(written);
   });
 
-  test("selection uses replaceState — Back leaves the exhibit, it does not walk notes", async ({ page }) => {
+  test("selection uses replaceState — Back goes up to the grid, it does not walk notes", async ({ page }) => {
     // The explicit decision on this ticket. Escape and Back both already mean "up a level"; a history
     // entry per selection would silently redefine Back as "the previous note", which is a worse
     // contract and impossible to undo once readers rely on it.
@@ -92,9 +92,11 @@ test.describe("the address follows the reader (V101)", () => {
     }
 
     await page.goBack();
-    // ONE step back is the gallery. If selections had pushed, this would still be inside voynich. Assert
-    // the place, not "the address names no note": the exhibit reloads on Back, and while it does, its
-    // address names no note either.
+    // ONE step back is the grid that the item was opened from, and the next is the gallery. If selections had
+    // pushed, this would still be inside the item.
+    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect.poll(() => hash(page)).toBe("#/voynich");
+    await page.goBack();
     await expect(page.locator("a.card").first()).toBeVisible();
     expect(await hash(page)).not.toContain("voynich");
   });
