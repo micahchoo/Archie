@@ -68,13 +68,24 @@ it("a site replaces the last site of this library, and never its working folder"
 
 it("a website and a saved library never share a folder: earlier versions would go online, or be lost", async () => {
   const mine = library("Marsh"), site = new MemoryFilesystem(), save = new MemoryFilesystem();
-  await publish(site, mine); await put(site, "viewer.html", "<!doctype html>");
+  await publishLibrary(site, mine, () => [], { presentOnly: true }); await put(site, "viewer.html", "<!doctype html>");
   await publish(save, mine);
   await expect(placeInside(site, mine, "library", "Docs")).rejects.toThrow("“Docs” is a website that Archie made");
   await expect(placeInside(site, library("Hill"), "library", "Docs")).rejects.toThrow(WrongFolderError); // a folder inside goes online with it
   await expect(placeInside(save, mine, "site", "Docs")).rejects.toThrow("“Docs” holds a saved Archie library");
   expect(await placeInside(site, mine, "site", "Docs")).toBeNull();
   expect(await placeInside(save, mine, "library", "Docs")).toBeNull();
+});
+
+it("a website goes only where a website is for certain: an older Archie could put one over a save", async () => {
+  const mine = library("Marsh"), older = new MemoryFilesystem(), both = new MemoryFilesystem();
+  await publish(older, mine); await put(older, "viewer.html", "<!doctype html>"); // with its history, and no mark of a website
+  await expect(placeInside(older, mine, "site", "Docs")).rejects.toThrow("“Docs” has a website from an older Archie, and it may hold your saved library too");
+  await publishLibrary(both, mine, () => [], { presentOnly: true }); await put(both, "viewer.html", "<!doctype html>");
+  await writeMirrorToken(both, "t");
+  await expect(placeInside(both, mine, "site", "Docs")).rejects.toThrow("“Docs” holds a saved Archie library");
+  const fails = { root: async () => { const d = await both.root(); return { getDirectory: d.getDirectory.bind(d), remove: d.remove.bind(d), entries: () => d.entries(), getFile: async (n: string) => { if (n.startsWith(".archie")) throw new Error("the disk did not answer"); return d.getFile(n); } }; } };
+  await expect(placeInside(fails, mine, "site", "Docs")).rejects.toThrow("the disk did not answer"); // not the same as no save
 });
 
 it("a title becomes a name that every system takes", () => {

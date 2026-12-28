@@ -57,8 +57,11 @@ export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor
   for await (const { name } of root.entries()) if (!UNSEEN.test(name)) taken.add(same(name));
   if (taken.size === 0) return null;
   if (await isCopyOf(root, library)) {
-    if (as === "library" || !(await holdsSavedLibrary(fs))) return null;
-    throw new WrongFolderError(`Nothing was written. “${folder}” holds a saved Archie library, and the website would replace it. Choose another folder for the website.`);
+    const saved = as === "library" ? "no" : await holdsSavedLibrary(fs);
+    if (saved === "no") return null;
+    throw new WrongFolderError(saved === "yes"
+      ? `Nothing was written. “${folder}” holds a saved Archie library, and the website would replace it. Choose another folder for the website.`
+      : `Nothing was written. “${folder}” has a website from an older Archie, and it may hold your saved library too, with its earlier versions. Choose an empty folder for the website.`);
   }
   if (await versionOf(root) === "newer") return null; // the writer refuses it, and says to update Archie
   const base = folderNameFor(library.title ?? "") + (as === "site" ? " website" : "");
