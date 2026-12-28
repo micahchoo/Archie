@@ -1872,8 +1872,8 @@
     store: async () => { if (saveStatus.unstored === null) await flushAuthoring().catch(() => {}); }, // a failed save waits for the author's "Try again"
     onScreen: () => [lib.meta, sess.session.entries, pendingNotes],
     openExhibit: () => sess.openSlug ?? null,
-    state: () => ({ readOnly: !writerLock.canWrite, importing: messages.importing || runningFlows.calls > 0, busy: bnd.busy }),
-    endUndo: () => { libraryActs.clear(); exhibitActs.clear(); },
+    state: () => ({ readOnly: !writerLock.canWrite, tookOver: takeOver === "asked", importing: messages.importing || runningFlows.calls > 0, copying: pub?.readsMedia ?? false, busy: bnd.busy }),
+    endUndo: () => { libraryActs.clear(); exhibitActs.clear(); removedReading = null; },
   };
   // Runtime facts About this app READS (diagnostics, never knobs). Passed as a thunk so the
   // panel reads them when it opens rather than this component re-deriving them on every tick;

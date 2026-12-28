@@ -204,6 +204,13 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // Counts the runs that report to the author. `openPublish` leaves one in the background, and it may report
   // only while it is the latest: otherwise it would put an older library, or another run's findings, back.
   let reportingRuns = 0;
+  // The runs that read the library and its media and have not ended. A closed window does not end one. What a run
+  // names is fixed when it begins, so an item that is deleted after that can still be needed.
+  let readers = 0;
+  const countsAsReader = <A extends unknown[], R>(run: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+    readers++;
+    try { return await run(...args); } finally { readers--; }
+  };
 
   // The imported-asset byte reads (`readAssetBlob`) and the baked grid/overview thumbnails
   // (`readThumbBytes`) are BOTH wired through `tierRun` below rather than passed straight to
@@ -640,7 +647,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   }
   // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
   // uses — different sink. withOriginals (opt-in) re-projects with preserved source files included.
-  async function projectSite(withOriginals: boolean, tier: QualityTier, baseOverride?: string, asSite = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; placeDoubts: PlaceDoubt[] }> {
+  const projectSite = countsAsReader(async (withOriginals: boolean, tier: QualityTier, baseOverride?: string, asSite = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; placeDoubts: PlaceDoubt[] }> => {
     // Torn-store advisory (Archie-a690): the annotation findings come back from the loadAllLogs pass
     // (which just warned on them); the structure findings are collected as publishLibrary reads each
     // exhibit's section log via this per-run `collect` sink. Combined, they feed the dialog advisory.
@@ -664,7 +671,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     if (danglingRefs.length > 0) console.warn(`Publish: ${danglingRefs.length} manifest ref(s) point at files the published tree does not contain — this is a publisher bug, please report it (Archie-19d7)`, danglingRefs);
     warnTier(run.rescaled(), unscaledSelectors);
     return { fs, brokenLinks, incompleteCanvases, missingAssets, corruptLogs: [...annotationCorruption, ...structureCorruption], tierRescaled: run.rescaled(), unscaledSelectors, tierFallbacks: tierFallbackCount(), tierFallbackReasons: run.tierFallbackReasons(), placeDoubts: run.placeDoubts() };
-  }
+  });
   /** The web tier's console readout for every sink — the dialog only sees the two paths that go
    *  through `projectSite`, and a folder/zip publish deserves the same lines.
    *
@@ -746,14 +753,14 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // Publish the library into ANY Filesystem sink (a folder, a streaming zip target OR an eager
   // ZipFilesystem); returns the advisories. `extra` = one sink's own options, over the shared ones, made
   // from this write's own run.
-  async function publishInto(fs: Filesystem, kind: CopyKind, slugs?: string[], extra: (run: Awaited<ReturnType<typeof tierRun>>) => Partial<PublishOptions> = () => ({})): Promise<SinkResult> {
+  const publishInto = countsAsReader(async (fs: Filesystem, kind: CopyKind, slugs?: string[], extra: (run: Awaited<ReturnType<typeof tierRun>>) => Partial<PublishOptions> = () => ({})): Promise<SinkResult> => {
     const logs = await deps.loadAllLogs();
     const run = await tierRun(kind, libraryForZip(slugs));
     const result = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { ...publishOpts(run), ...extra(run) });
     await assertLibraryStays(); // or images, notes and section history may be missing from it
     warnTier(run.rescaled(), result.unscaledSelectors);
     return { ...result, ...reportOf(run) };
-  }
+  });
   const reportOf = (run: Awaited<ReturnType<typeof tierRun>>) => ({ tierFallbackReasons: run.tierFallbackReasons(), failedSteps: run.failedSteps(), placeDoubts: run.placeDoubts() });
   /** The originals, for a sink that carries them. One that cannot be read must not stop a save of all the
    *  other work, so it reads as absent here: the writer reports it, and leaves a copy that the sink has. */
@@ -779,7 +786,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // publish advisories.
   // `opts` comes from the dialog's working-copy chooser: a custom file name (the OS dialog remains the
   // final arbiter) and/or a subset of exhibits; absent = the current name, the whole library.
-  async function saveProjectZip(kind: CopyKind, opts: ZipExportOpts = {}): Promise<{ saved: false } | { saved: true; name: string; result: SinkResult }> {
+  const saveProjectZip = countsAsReader(async (kind: CopyKind, opts: ZipExportOpts = {}): Promise<{ saved: false } | { saved: true; name: string; result: SinkResult }> => {
     const name = opts.name?.trim() || deps.currentZipName();
     if (supportsStreamingZipSave()) {
       const target = await openStreamingZipSave(name); // picker; null = dismissed. First: it needs the click
@@ -802,7 +809,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const { fs, result } = await buildZipFs(kind, opts.slugs, originals);
     const res = await saveZipToDisk(fs, name);
     return { saved: true, name: res.name, result };
-  }
+  });
   // The binding store's folder writer (Save + autosave), always at full quality. Takes the Filesystem
   // seam directly (FSA or Tauri), so the caller owns capability selection (folder-backend). It leaves the
   // reader out: this is the author's working copy, and 959 KB per full write buys nothing there.
@@ -846,6 +853,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   return {
     // — reactive chrome state —
     get open(): boolean { return s.open; },
+    /** A copy, a preview or a publish that has not ended can still read any media that the library had when it began. */
+    get readsMedia(): boolean { return readers > 0; },
     /** Which half the entry point asked for — the surface opens on the export menu for "export" and
      *  on the home card / setup flow for "publish". Read on OPEN only; the surface navigates freely
      *  afterwards. */
@@ -960,7 +969,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      *
      * Returns whether a save happened — a cancelled picker or a declined guard is not a deposit.
      */
-    async depositBag(opts: ZipExportOpts = {}): Promise<{ saved: boolean; name?: string; oxum?: string; payloadFiles?: number }> {
+    depositBag: countsAsReader(async (opts: ZipExportOpts = {}): Promise<{ saved: boolean; name?: string; oxum?: string; payloadFiles?: number }> => {
       if (!(await zipSizeOk(opts.slugs))) return { saved: false };
       await deps.flushExhibit();
       const logs = await deps.loadAllLogs();
@@ -978,7 +987,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (name === null) return { saved: false };
       report({ ...result, ...reportOf(run) });
       return { saved: true, name, oxum: result.oxum, payloadFiles: result.payloadFiles };
-    },
+    }),
     openMenu(intent: PublishIntent = "publish") {
       s.intent = intent;
       // The library may have changed since a finding blocked a publish. Keeping it would hold the button off
@@ -1022,7 +1031,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      * Returns `too-large` with the size when the library is at or over SINGLE_FILE_MAX_BYTES; the
      * caller must tell the author.
      */
-    async exportSelfContained(opts?: ZipExportOpts): Promise<SelfContainedResult> {
+    exportSelfContained: countsAsReader(async (opts?: ZipExportOpts): Promise<SelfContainedResult> => {
       // HARD cap, not a confirm — see SINGLE_FILE_MAX_BYTES.
       const bytes = await estimateLibraryBytes(opts?.slugs);
       if (bytes >= SINGLE_FILE_MAX_BYTES) {
@@ -1043,7 +1052,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       downloadHtml(html, (opts?.name ?? deps.currentZipName()).replace(/\.archie\.zip$/, "") || "library");
       report(result);
       return { ok: true };
-    },
+    }),
 
     /** Save the library into the bound folder (FSA or Tauri), at full quality. The `receipt` is null when
      *  the tree has something to repair, so the next write must be full. */
@@ -1064,12 +1073,12 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      *  deploy already does (`deploy-flows.svelte.ts` computes the same URL before it stages). Without
      *  this the push shipped whatever `openPublish` had cached before the author typed a repo name.
      *  (Archie-19c5 / Archie-3504.) */
-    async publish(target: GitHubTarget, opts?: { includeOriginals?: boolean }, onProgress?: (p: PublishProgress) => void) {
+    publish: countsAsReader(async (target: GitHubTarget, opts?: { includeOriginals?: boolean }, onProgress?: (p: PublishProgress) => void) => {
       const library = openLibrarySiteId(); // another library can be opened before the push ends
       const result = await publishToGitHub(await collectSiteFiles(opts?.includeOriginals ?? false, pagesUrlFor(target.owner, target.repo)), target, onProgress);
       rememberTokenRepo(library, target);
       return result;
-    },
+    }),
     /** What a publish of this library takes away from a place on GitHub. It only reads. */
     whatGoes: (target: GitHubTarget) => whatPublishRemoves(target, deps.buildFullLibrary().exhibits.map((e) => e.slug)),
     /** The projected static-site tree for the desktop one-motion deploy (Task 13). The SAME projection
