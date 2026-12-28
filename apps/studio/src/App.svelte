@@ -472,7 +472,7 @@
   }
   /** Once the first page is idle, fetch what was left out of it, so that it is here if the connection goes. */
   function fetchAhead() {
-    const fetch = () => { EditorParts.preload(); void import("./library-tree.js").catch(() => {}); };
+    const fetch = () => { CanvasLazy.preload(); EditorParts.preload(); void import("./library-tree.js").catch(() => {}); };
     if ("requestIdleCallback" in window) requestIdleCallback(fetch, { timeout: 5000 });
     else setTimeout(fetch, 1000);
   }
