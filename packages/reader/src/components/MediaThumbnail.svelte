@@ -7,6 +7,8 @@
   // error fallback an actual broken image gets. Type is read off the object in lib/media-thumb.ts:
   // xyz tileSource ⇒ map, else mediaType — a `dzi` tileSource is a baked pyramid of an ordinary IMAGE
   // (publish-time tiling stamps it on photos), so it stays on the image path and shows its raster.
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import { thumbnailCandidates, type MediaType, type ThumbnailSource } from "@render/core";
   import { thumbKind } from "../lib/media-thumb.js";
   import { useReader } from "../reader.svelte.js";
@@ -51,10 +53,10 @@
         <path fill-rule="evenodd" d="M3 0h42a3 3 0 0 1 3 3v30a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3zM4 4v4h4V4zm0 8v4h4v-4zm0 8v4h4v-4zm0 8v4h4v-4zM40 4v4h4V4zm0 8v4h4v-4zm0 8v4h4v-4zm0 8v4h4v-4zM19 10v16l13-8z" />
       </svg>
     {/if}
-    <span class="badge"><span class="glyph" aria-hidden="true">▶</span>Video</span>
+    <span class="badge"><span class="glyph" aria-hidden="true"><Icon of={icon.play} /></span>Video</span>
   {:else if kind === "sound"}
     <span class="wave" aria-hidden="true">{#each bars as h}<span style={`height:${h}%`}></span>{/each}</span>
-    <span class="badge"><span class="glyph" aria-hidden="true">♪</span>Audio</span>
+    <span class="badge"><span class="glyph" aria-hidden="true"><Icon of={icon.music} /></span>Audio</span>
   {:else}
     <!-- map: a faint graticule (coordinate grid) with a located pin — "a place", on warm paper. -->
     <span class="graticule" aria-hidden="true"></span>
@@ -62,7 +64,7 @@
       <path d="M12 2.5c-3.6 0-6.5 2.8-6.5 6.4 0 4.6 6.5 12.6 6.5 12.6s6.5-8 6.5-12.6c0-3.6-2.9-6.4-6.5-6.4z" />
       <circle cx="12" cy="9" r="2.7" />
     </svg>
-    <span class="badge"><span class="glyph" aria-hidden="true">⌖</span>Map</span>
+    <span class="badge"><span class="glyph" aria-hidden="true"><Icon of={icon.mapPin} /></span>Map</span>
   {/if}
 </div>
 
@@ -106,8 +108,7 @@
     position: absolute; bottom: var(--space-2); right: var(--space-2);
     display: inline-flex; align-items: center; gap: 5px;
     padding: 3px var(--space-2); border-radius: var(--radius-sm);
-    font-family: var(--font-ui), monospace; font-size: var(--text-ui-xs); font-weight: 500;
-    letter-spacing: 0.12em; text-transform: uppercase;
+    font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500;
     background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary);
     /* KEPT (Archie-1244): this badge is absolutely positioned OVER image pixels it cannot
        predict, so its solid fill can coincide with the photo's own tones. Same category as
@@ -115,5 +116,5 @@
        where a surface sits over content it does not control, not merely because it is a card. */
     box-shadow: var(--shadow-lift-low);
   }
-  .badge .glyph { font-size: 0.85rem; letter-spacing: 0; color: var(--accent-3); }
+  .badge .glyph { font-size: 0.85rem; color: var(--accent-3); }
 </style>

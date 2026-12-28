@@ -78,7 +78,7 @@
   .note-row {
     display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; box-sizing: border-box; padding: var(--space-2);
     border: none; background: none; cursor: pointer; text-align: left;
-    font-family: var(--font-body); font-size: 1rem; line-height: 1.45; color: var(--ink-paper-primary);
+    font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.45; color: var(--ink-paper-primary);
   }
   .note-row:hover { background: var(--surface-paper-hover); }
   .note-row:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }

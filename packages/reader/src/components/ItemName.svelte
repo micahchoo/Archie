@@ -9,6 +9,6 @@
 <span class="name" class:title={/\s/.test(name.trim())} title={name} dir="auto">{#each words as word}{word}<wbr />{/each}</span>
 
 <style>
-  .name { font-family: var(--font-body); font-size: 1rem; line-height: 1.3; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
+  .name { font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.3; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
   .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 </style>

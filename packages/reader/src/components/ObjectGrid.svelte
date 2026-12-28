@@ -90,7 +90,6 @@
 
 <main class="overview" bind:this={scroller} use:natural>
   <header>
-    <p class="eyebrow">Exhibit · {objects.length} {objects.length === 1 ? "item" : "items"}</p>
     <h1 dir="auto">{title}</h1>
     {#if summary}<p class="summary" dir="auto">{summary}</p>{/if}
     <p class="credit-row"><Credit {rights} tone="canvas" /></p>
@@ -131,15 +130,14 @@
 </main>
 
 <style>
-  /* Cards elevate by warming (surface-shift, no shadows) per system.md depth strategy. */
   .overview { height: 100%; overflow-y: auto; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); --page-gutter: var(--space-8); padding: 0 var(--page-gutter) var(--space-12); }
   /* The top space is the header's, not the scroller's: the sticky toolbar would stop below it, with cards above. */
   header { max-width: 60rem; margin: 0 auto var(--space-6); padding-top: var(--space-6); }
-  h1 { font-family: var(--font-display); font-weight: 300; font-size: clamp(2rem, 7cqw, 3rem); line-height: 1.1; margin: var(--space-2) 0 var(--space-3); color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
-  .summary { font-family: var(--font-body); font-size: var(--text-lede); line-height: 1.6; color: var(--ink-canvas-secondary); margin: 0; max-width: 48rem; }
+  h1 { font-family: var(--font-title); font-weight: 400; font-size: var(--text-title); line-height: 1.15; margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+  .summary { font-family: var(--font-reading); font-size: var(--text-lede); line-height: 1.6; color: var(--ink-canvas-secondary); margin: 0; max-width: 48rem; }
 
   .items { max-width: 60rem; margin: 0 auto; }
-  .found { font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
+  .found { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
 
   /* --grid-min / --grid-intrinsic are set per density (Phase 4); the fallbacks are the Comfortable
      defaults (SSR / before onMount reads the preference). */
@@ -152,23 +150,22 @@
 
   .object {
     display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; cursor: pointer; text-align: left;
-    background: var(--surface-canvas-raised); color: inherit;
-    border: none; border-radius: var(--radius-md); overflow: hidden;
-    transition: transform 200ms ease;
+    background: none; color: inherit; border: none; border-radius: var(--radius);
   }
-  .object:hover { transform: translateY(-3px); }
+  .object:hover :global(.name) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
   /* Inside the card: `content-visibility` clips what is drawn outside it. */
   .object:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
   /* The plate (image · video poster · audio waveform · map motif) lives in MediaThumbnail — it owns the
-     4/3 box, contain/cover, and the type badge; the card just clips it to the corner radius. */
-  .caption { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3); }
-  .count { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-canvas-muted); }
+     4/3 box, contain/cover, and the type badge; the card adds the name. */
+  .caption { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) 2px var(--space-1); }
+  .count { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
 
-  /* Empty state on warm paper */
-  .empty { max-width: 60rem; margin: 0 auto; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); padding: var(--space-6); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-inset-fog); }
+  .empty { max-width: 60rem; margin: 0 auto; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); line-height: 1.6; color: var(--ink-canvas-secondary); padding: var(--space-6) 0; }
 
   @container reader (max-width: 600px) {
+    .overview { --page-gutter: var(--space-4); }
+    h1 { font-size: 1.75rem; }
     .grid.compact { gap: var(--space-3); }
   }
 </style>

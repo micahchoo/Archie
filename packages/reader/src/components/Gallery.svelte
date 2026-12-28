@@ -210,7 +210,7 @@
   .gallery { max-width: 75rem; box-sizing: border-box; margin: 0 auto; --page-gutter: var(--space-6); padding: var(--space-8) var(--page-gutter) var(--space-12); }
   .intro { margin-bottom: var(--space-6); max-width: 40rem; }
   .intro h1 { font-family: var(--font-title); font-weight: 400; font-size: var(--text-title); line-height: calc(1em + 4px); margin: 0 0 var(--space-2); color: var(--ink-paper-primary); overflow-wrap: anywhere; }
-  .blurb { font-family: var(--font-reading); font-size: var(--text-lede); line-height: 1.5; color: var(--ink-paper-secondary); margin: 0; }
+  .blurb { font-family: var(--font-ui); font-size: var(--text-lede); line-height: 1.5; color: var(--ink-paper-secondary); margin: 0; }
   .credit-row { margin: var(--space-3) 0 0; }
   .saved { margin: var(--space-3) 0 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .summary-toggle { display: none; }
@@ -220,15 +220,15 @@
   .card, .tile { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; text-decoration: none; border-radius: var(--radius); }
   .card:hover .c-title, .tile:hover :global(.name) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
   .card:focus-visible, .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  .group-head { margin: 0 0 var(--space-4); font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary); }
+  .group-head { margin: 0 0 var(--space-4); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary); }
   .results .group-head:not(:first-child) { margin-top: var(--space-8); }
 
   .cover { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background-color: var(--surface-canvas-overlay); border-radius: var(--radius); }
-  .cover-fallback { display: flex; align-items: center; justify-content: center; padding: var(--space-4); box-sizing: border-box; text-align: center; overflow-wrap: anywhere; font-family: var(--font-heading); font-size: var(--text-lede); line-height: 1.2; color: var(--ink-canvas-secondary); }
+  .cover-fallback { display: flex; align-items: center; justify-content: center; padding: var(--space-4); box-sizing: border-box; text-align: center; overflow-wrap: anywhere; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); line-height: 1.2; color: var(--ink-canvas-secondary); }
   .caption, .t-caption { display: flex; flex-direction: column; gap: var(--space-1); }
   /* LARAZ has one weight and narrow spaces. */
   .c-title { font-family: var(--font-heading); font-size: var(--text-lede); font-weight: 400; word-spacing: 0.08em; line-height: 1.2; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
-  .mark { display: block; margin-top: var(--space-1); font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs); word-spacing: 0; color: var(--ink-paper-secondary); }
+  .mark { display: block; margin-top: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-xs); word-spacing: 0; color: var(--ink-paper-secondary); }
   .desc { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
   /* All images: the plate and the name of an exhibit's items, so that the captions line up and a tile's

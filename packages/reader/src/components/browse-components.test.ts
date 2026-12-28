@@ -64,7 +64,7 @@ describe("All images", () => {
       ] },
     });
     click(all(".views button")[1]!);
-    expect(all("a.tile").map((t) => [t.querySelector("img")?.getAttribute("src") ?? t.querySelector(".badge")?.textContent?.slice(1), t.querySelector(".name")?.textContent])).toEqual([
+    expect(all("a.tile").map((t) => [t.querySelector("img")?.getAttribute("src") ?? t.querySelector(".badge")?.textContent?.trim(), t.querySelector(".name")?.textContent])).toEqual([
       ["https://example.org/photo.jpg", "Photo"], ["Audio", "Talk"], ["Video", "Clip"], ["Map", "Place"],
     ]);
   });

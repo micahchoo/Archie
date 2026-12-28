@@ -41,10 +41,12 @@
 <div class="toolbar" class:stays={search} class:opening bind:this={bar}>
   {@render children?.()}
   {#if !searchActive(query)}
-    <div class="switch density" role="group" aria-label="Grid density">
-      <button type="button" class:on={density === "comfortable"} aria-pressed={density === "comfortable"} onclick={() => setDensity("comfortable")}>Comfortable</button>
-      <button type="button" class:on={density === "compact"} aria-pressed={density === "compact"} onclick={() => setDensity("compact")}>Compact</button>
-    </div>
+    <span class="density">
+      <select aria-label="Grid density" value={density} onchange={(e) => setDensity(e.currentTarget.value as Density)}>
+        <option value="comfortable">Comfortable</option>
+        <option value="compact">Compact</option>
+      </select>
+    </span>
   {/if}
   {#if search}
     <input class="search" type="search" bind:value={query} oninput={showFromStart} placeholder={search.placeholder} aria-label={search.label} />
@@ -69,27 +71,29 @@
   .opening > :global(*) { visibility: hidden; }
   .opening > .wait { position: absolute; inset: 0; margin: 0; visibility: visible; }
   .search {
+    background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius);
     flex: 0 1 20rem; box-sizing: border-box; min-width: 0; height: var(--control); margin: 2px 0 2px auto; padding: 0 var(--space-3);
     font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary);
   }
 
-  /* One height with the field and without, so that nothing moves when a switch comes or goes.
-     What the grid shows: the caller's switch is a row of tabs, as in Studio. How large: plain words. */
-  .toolbar :global(.switch) { display: inline-flex; align-items: center; gap: var(--space-4); }
+  /* One height with the field and without, so that nothing moves when a control comes or goes.
+     What the grid shows is a row of tabs, and how large is a menu after them, as in Studio. */
+  .toolbar :global(.switch) { display: inline-flex; align-items: center; gap: var(--space-5); }
   .toolbar :global(.switch button) {
     height: 40px; padding: 0; white-space: nowrap; cursor: pointer; background: none; border: 0; border-block: 2px solid transparent;
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary);
+    font-family: var(--font-heading); font-size: var(--text-note); word-spacing: 0.08em; color: var(--ink-canvas-secondary);
   }
   .toolbar :global(.switch button:is(:hover, .on)) { color: var(--ink-paper-primary); }
-  .density .on { font-weight: 600; }
-  .toolbar :global(.switch:not(.density)) { gap: var(--space-5); }
-  .toolbar :global(.switch:not(.density) button) { font-family: var(--font-heading); font-size: var(--text-note); word-spacing: 0.08em; }
-  .toolbar :global(.switch:not(.density) button.on) { border-bottom-color: var(--accent); }
+  .toolbar :global(.switch button.on) { border-bottom-color: var(--accent); }
+  .density { display: inline-flex; align-items: center; height: 40px; }
+  .density select {
+    box-sizing: border-box; height: 2rem; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary);
+    background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius);
+  }
 
   @container reader (max-width: 600px) {
     .toolbar { justify-content: space-between; column-gap: var(--space-3); padding-top: var(--space-2); }
     .search { order: -1; flex-basis: 100%; }
-    .toolbar :global(.switch) { gap: var(--space-2); }
-    .toolbar :global(.switch:not(.density)) { gap: var(--space-3); }
+    .toolbar :global(.switch) { gap: var(--space-3); }
   }
 </style>
