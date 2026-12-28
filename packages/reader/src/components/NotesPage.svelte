@@ -2,13 +2,12 @@
   // All notes of the exhibit in one list, whatever item they are on: to find one, and to read it on its item. Studio's
   // Notes page has the same row and the same way back.
   import { onMount, untrack } from "svelte";
-  import type { AObject, Reading } from "@render/core";
+  import { readingLook, type AObject, type Reading } from "@render/core";
   import type { NotesPlace } from "../exhibit-place.js";
   import { foundRows, noteRows, type NoteRow } from "../note-page.js";
   import type { NoteTreeData } from "../note-tree.js";
-  import { readingLook } from "../reading-colour.js";
   import { useReader } from "../reader.svelte.js";
-  import NoteMark from "./NoteMark.svelte";
+  import NoteMark from "@render/svelte/NoteMark.svelte";
   import NotePicture from "./NotePicture.svelte";
 
   let { data, objects, readings, thumbWidth, place, hrefOf, onkeep, onopen }: {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createCanvasController, createDotLayer, type DotLayerSolved } from "./controller.js";
+import { createCanvasController, createDotLayer, pinPlaces, type DotLayerSolved } from "./controller.js";
 import type { ReadSurface, ScreenRect, SelectionId } from "@render/mount/read";
 
 // The adapter's binding LOGIC (the spike module-1 inversion), as plain TS so it is testable
@@ -243,5 +243,27 @@ describe("createDotLayer — the far-band dot solver (Archie-c1d9), headless", (
     layer.requestSolve();
     sched.flush();
     expect(solved).toEqual([]);
+  });
+});
+
+describe("pinPlaces — where the number of each note stands", () => {
+  const rect = (left: number, top: number, right = left + 80, bottom = top + 80) => ({ left, top, right, bottom });
+  const pin = (id: string, shape: "circle" | "square" = "circle") => ({ id, pin: { text: "1", shape } });
+  const at = { left: 100, top: 50 };
+
+  it("is the top left corner of the mark, in the frame, and beside the handle of an open note", () => {
+    const places = pinPlaces([pin("a"), pin("b")], { a: rect(200, 150), b: rect(400, 350) }, at, "b");
+    expect(places.get("a")).toEqual({ x: 100, y: 100 });
+    expect(places.get("b")!.x).toBeLessThan(300);
+    expect(places.get("b")!.y).toBeLessThan(300);
+  });
+  it("stays in sight while a part of a large mark does", () => {
+    const { x, y } = pinPlaces([pin("a")], { a: rect(-500, -500, 600, 600) }, at, null).get("a")!;
+    expect(Math.min(x, y)).toBeGreaterThan(0);
+  });
+  it("two readings of one place stand side by side; notes without a number or without a mark have none", () => {
+    const places = pinPlaces([pin("a"), pin("b", "square"), { id: "c" }, pin("d")], { a: rect(200, 150), b: rect(200, 150), c: rect(1, 1), d: null }, at, null);
+    expect(places.get("b")!.x - places.get("a")!.x).toBeGreaterThan(20);
+    expect([...places.keys()]).toEqual(["a", "b"]);
   });
 });

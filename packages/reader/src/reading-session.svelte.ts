@@ -1,9 +1,8 @@
 // The exhibit's reading state (ADR-0007/0016): what the readers and the readings row need.
 // ExhibitView constructs one session per exhibit.
-import { overlay, colourByAnnotationId, readingMarkerStyle, emphasisOf, selectorOf, isWholeObjectFor, wholeObjectFlagOf, type Reading, type W3CAnnotation } from "@render/core";
+import { BASE_MARKER, hasNumber, noteLook, overlay, colourByAnnotationId, readingMarkerStyle, emphasisOf, readingIdOf, selectorOf, isWholeObjectFor, wholeObjectFlagOf, type Reading, type W3CAnnotation } from "@render/core";
 import type { MarkerStyle } from "@render/svelte";
-import { hasNumber, noteGroups } from "./note-list.js";
-import { BASE_COLOUR, noteLook } from "./reading-colour.js";
+import { noteGroups } from "./note-list.js";
 
 /** What the session reads off the published exhibit — a structural subset (ExhibitView passes the
  *  full PublishedExhibit; tests pass a minimal fixture). */
@@ -100,12 +99,12 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
     const hovered = hoverNote; // captured per mint — the read that re-mints identity
     return (id) => {
       const note = annBy[id];
-      if (!note) return readingMarkerStyle(BASE_COLOUR, "normal");
+      if (!note) return readingMarkerStyle(BASE_MARKER, "normal");
       const { colour, shape } = noteLook(note, readings);
       // Outlines only: a colour over the picture hides what the note is about, and a note on a whole leaf tints all of
       // it. The note that the pointer is on in the list has a very light one.
       const style = { ...readingMarkerStyle(colour, emphasisOf(note), { highlighted: hovered === id }), fillOpacity: hovered === id ? 0.08 : 0 };
-      return hasNumber(note, notes.length) ? { ...style, pin: { text: String(number.get(id)), shape } } : style;
+      return hasNumber(!!readingIdOf(note), notes.length) ? { ...style, pin: { text: String(number.get(id)), shape } } : style;
     };
   }
 
@@ -118,7 +117,7 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
     for (const a of annotationsOf(objectId)) {
       if (!a.id) continue;
       if (isWholeObjectFor(selectorOf(a), w ?? 0, h ?? 0, wholeObjectFlagOf(a))) {
-        return { markId: a.id, colour: colourBy[a.id] ?? BASE_COLOUR };
+        return { markId: a.id, colour: colourBy[a.id] ?? BASE_MARKER };
       }
     }
     return null;

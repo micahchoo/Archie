@@ -1,6 +1,6 @@
 // The view-state store (worklist 0.3 cut 3 out of App.svelte). Owns the editor's canonical VIEW STATE —
 // the "where am I / what's selected" cursor: the view triple (view / currentSlug / currentObjectId) plus
-// the selection cursor (selected / editing / creating) and the per-note hover the marginalia rail drives
+// the selection cursor (selected / editing / creating) and the note under the pointer in the list
 // (hoverNote). With it ride the derivations that are a PURE FUNCTION of that cursor + the library meta —
 // currentExhibit / OBJECTS / current / currentObjectIndex / canvasId — and currentPlace, which ADR-0024
 // defines as "a pure function of the view triple".
@@ -16,10 +16,8 @@
 // factory preserves the memoized identity App's inline `$derived` gave these values (a plain getter would
 // re-allocate the `?? []` / place object per access and re-key every `{#each OBJECTS}`).
 //
-// NOT here: the marginalia/dot ITEM lists (marginaliaItems / dotItems / marginaliaRectIds). They read NO
-// view-state atom — they are pure projections of `notes` + `currentReadings` — so folding them in would
-// only drag the whole notes-derivation chain into this store for zero coupling gain. What the marginalia
-// rail actually couples to is `selected` / `hoverNote` (it DRIVES them), and those live here.
+// NOT here: the marks (the model's `dotItems`). They read NO view-state atom — they are pure projections of `notes` +
+// `currentReadings` — so folding them in would only drag the whole notes-derivation chain into this store.
 import { untrack } from "svelte";
 import { canvasIdFor } from "@render/core";
 import type { ExhibitMeta } from "./store.js";
@@ -53,7 +51,7 @@ export function createViewState(deps: ViewStateDeps) {
     editing: string | null; // FOLLOWS `selected` on real selections, held across Annotorious' null churn (P2-5)
     creating: DrawTool | null; // the shape the next draw makes (null = not drawing)
     redrawing: string | null; // the note whose region that draw replaces (null = it makes a NEW note)
-    hoverNote: string | null; // per-note solo: the note momentarily lit on the canvas (list / marginalia hover)
+    hoverNote: string | null; // per-note solo: the note momentarily lit on the canvas (hover in the list)
   }>({
     view: "library",
     currentSlug: deps.initialSlug,
@@ -116,7 +114,7 @@ export function createViewState(deps: ViewStateDeps) {
     set currentObjectId(v: string) { move("currentObjectId", v); },
     get sectionId(): string | null { return s.sectionId; },
     set sectionId(v: string | null) { s.sectionId = v; },
-    // — selection cursor (selected + hoverNote are `bind:`/handler-driven from Canvas, AvEditor, Marginalia) —
+    // — selection cursor (selected + hoverNote are `bind:`/handler-driven from Canvas, AvEditor, ItemPanel) —
     get selected(): string | null { return s.selected; },
     set selected(v: string | null) { move("selected", v); },
     get editing(): string | null { return s.editing; },

@@ -1,14 +1,13 @@
 <script lang="ts">
   // The notes of one item, for a picture, a recording and a narrative. A note opens in its own row, at full length,
   // so its words never take height from the picture.
-  import { formatClock, mediaFragmentOfAnnotation, readingIdOf, stripMarkdown, type Reading, type W3CAnnotation } from "@render/core";
-  import { hasNumber, opensTogether, type NoteGroup } from "../note-list.js";
+  import { formatClock, hasNumber, mediaFragmentOfAnnotation, noteLook, readingIdOf, stripMarkdown, type Reading, type W3CAnnotation } from "@render/core";
+  import { opensTogether, type NoteGroup } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import { bringIntoPane } from "../lib/bring-into-pane.js";
   import { focusedIn } from "../lib/focus.js";
   import { navPosition } from "../product-copy.js";
-  import { noteLook } from "../reading-colour.js";
-  import NoteMark from "./NoteMark.svelte";
+  import NoteMark from "@render/svelte/NoteMark.svelte";
   import OpenNote from "./OpenNote.svelte";
 
   let { groups, surface, readings, pins = false, now = null, onnotehover }: {
@@ -55,7 +54,7 @@
         <button type="button" class="note-row" aria-expanded={open} aria-current={open ? "true" : undefined}
           onclick={() => (open ? surface.close() : surface.open(note.id))}
           onfocus={() => onnotehover?.(note.id)} onblur={() => onnotehover?.(null)}>
-          <NoteMark look={noteLook(note, readings)} text={pins && hasNumber(note, total) ? String(group.start + i + 1) : ""} />
+          <NoteMark look={noteLook(note, readings)} text={pins && hasNumber(!!readingIdOf(note), total) ? String(group.start + i + 1) : ""} />
           {#if open}
             <span class="place" dir={who ? "auto" : undefined}>{who || navPosition(group.start + i, total, "note")}{#if time}{" · "}{time}{/if}</span><span class="shut">Close</span>
           {:else}

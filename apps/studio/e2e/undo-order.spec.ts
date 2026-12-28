@@ -10,8 +10,8 @@ test.beforeEach(async ({ page }) => {
 const button = (page: Page) => page.getByRole("button", { name: /^Undo( note change|: )/ });
 const comment = (page: Page) => page.locator(".note-editor-region").getByRole("textbox").first();
 const description = (page: Page) => page.getByRole("textbox", { name: "Description" });
-const cards = (page: Page) => page.getByRole("list", { name: "Notes on this object" }).locator(".note-opt");
-const item = (page: Page, at: number) => page.getByRole("navigation", { name: "Exhibit objects" }).locator("[data-obj-id]").nth(at);
+const cards = (page: Page) => page.getByRole("list", { name: "Notes on this item" }).locator(".note-opt");
+const item = (page: Page, at: number) => page.getByRole("navigation", { name: "All items" }).locator("[data-obj-id]").nth(at);
 const newNote = (page: Page) => page.getByRole("button", { name: /Whole image/ }).click();
 
 async function write(page: Page, text: string) {
@@ -119,7 +119,7 @@ test("a reading that was removed after a note change comes back first", async ({
 test("⌘Z in a field, after Undo and Redo outside it, does not mix in a text that is gone", async ({ page }) => {
   await newNote(page);
   await write(page, "n0");
-  const name = page.getByRole("textbox", { name: "Object label" }), was = await name.inputValue();
+  const name = page.getByRole("textbox", { name: "Item name" }), was = await name.inputValue();
   for (const [field, first, redone] of [[comment(page), "n0", true], [name, was, false], [description(page), "", false]] as const) {
     await field.fill("");
     await field.pressSequentially("typed one");

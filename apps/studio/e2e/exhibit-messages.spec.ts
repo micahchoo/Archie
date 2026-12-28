@@ -78,8 +78,10 @@ test("in the editor a loss has a warning sign, and an addition has a tick", asyn
   await opened(page, "Field notes");
   await addFolder(page, await halfGoodFolder(info));
   await expect(said(page, TORN)).toContainText("⚠");
+  await addFolder(page, await halfGoodFolder(info)); // two items, and with them the column that adds more
+  await expect(page.locator("[data-plate-id]")).toHaveCount(2);
   await page.getByRole("button", { name: /^1 / }).first().click();
-  await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
+  await expect(page.getByLabel("This item and its notes")).toBeVisible();
   await expect(said(page, TORN)).toContainText("⚠");
   await addFolder(page, resolve(PHOTOS));
   await expect(said(page, /Added 5 files to “Field notes”\./)).toContainText("✓");

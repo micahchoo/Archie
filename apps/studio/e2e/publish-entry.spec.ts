@@ -64,7 +64,7 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
   for (const [place, onScreen, readerHeading] of [
     ["#/", "Open a library…", "Archie Library"],
     ["#/voynich-rosettes-copy", "Exhibits", "The Rosettes"],
-    ["#/voynich-rosettes-copy/o/ex-voynich.o9", "Overview", "The Rosettes"],
+    ["#/voynich-rosettes-copy/o/ex-voynich.o9", "Exhibits", "The Rosettes"],
   ] as const) {
     await page.goto(`/studio/${place}`);
     await expect(page.getByRole("button", { name: onScreen })).toBeVisible();

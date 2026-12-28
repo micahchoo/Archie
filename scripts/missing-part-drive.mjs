@@ -40,7 +40,7 @@ page.setDefaultTimeout(30_000);
 
 const alert = (text) => page.getByRole("alert").filter({ hasText: text });
 const reload = page.getByRole("alert").getByRole("button", { name: "Reload" });
-const title = page.getByRole("textbox", { name: "Object label" });
+const title = page.getByRole("textbox", { name: "Item name" });
 /** True until the page is replaced, so it tells a reload from a page that stayed. */
 const markPage = () => page.evaluate(() => { window.__samePage = true; });
 const samePage = () => page.evaluate(() => window.__samePage === true);
@@ -92,7 +92,7 @@ try {
   await title.waitFor();
   assert.equal(await samePage(), false);
   assert.equal(await title.inputValue(), "Renamed just before the reload");
-  await page.getByRole("list", { name: "Notes on this object" }).getByText("Written just before the reload").waitFor();
+  await page.getByRole("list", { name: "Notes on this item" }).getByText("Written just before the reload").waitFor();
   await page.getByRole("button", { name: "Publish library", exact: true }).click();
   await page.getByRole("dialog", { name: "Publish" }).waitFor();
   console.log("  [PASS] Reload keeps the edits, returns to the same place, and Publish opens");
@@ -108,8 +108,7 @@ try {
   const bare = await (await browser.newContext()).newPage();
   await bare.goto(`${studio}#/voynich-rosettes/o/ex-voynich.o9`);
   await bare.getByRole("alert").filter({ hasText: "Part of Archie didn't load. Reload to continue." }).waitFor();
-  await bare.getByRole("button", { name: /Whole image/ }).click();
-  await bare.locator(".note-editor-region, .inspector").getByText("This part of Archie didn't load. Reload to try again.").waitFor();
+  await bare.getByLabel("This item and its notes").getByText("This part of Archie didn't load. Reload to try again.").waitFor();
   console.log("  [PASS] without the editor's part, the item opens and says that a part did not load");
 } finally {
   await browser.close();

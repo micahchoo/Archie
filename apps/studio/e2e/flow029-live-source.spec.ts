@@ -10,11 +10,11 @@ test.setTimeout(90_000);
 test("FLOW-029 shows saved Studio work in the same-origin Viewer live source", async ({ page, context }) => {
   const note = `Live source note ${Date.now()}`;
   await page.goto(`${FRONT_DOOR}/studio/#/voynich-rosettes/o/ex-voynich.o9`);
-  await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
+  await expect(page.getByLabel("This item and its notes")).toBeVisible();
   await page.getByRole("button", { name: "Keep a copy" }).click();
   await expect(page).toHaveURL(/voynich-rosettes-copy/);
   await page.goto(`${FRONT_DOOR}/studio/#/voynich-rosettes-copy/o/ex-voynich.o9`);
-  await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
+  await expect(page.getByLabel("This item and its notes")).toBeVisible();
   await page.getByRole("button", { name: /Whole image/ }).click();
   const comment = page.locator(".note-editor-region").getByRole("textbox").first();
   await expect(comment).toBeVisible();
@@ -27,7 +27,7 @@ test("FLOW-029 shows saved Studio work in the same-origin Viewer live source", a
   await page.waitForTimeout(1_500); // stored
   await page.getByRole("button", { name: "Undo note change" }).click();
   await expect(comment).toHaveValue(note);
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
   await page.waitForTimeout(2_000);
 

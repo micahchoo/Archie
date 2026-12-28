@@ -5,7 +5,7 @@ import { expectNoteSaved } from "./persisted-targets.js";
 // create command as a drawn region without depending on remote IIIF tiles or pointer geometry.
 const objectId = "ex-voynich.o9";
 const copySlug = "voynich-rosettes-copy";
-const notes = (page: Page) => page.getByRole("list", { name: "Notes on this object" });
+const notes = (page: Page) => page.getByRole("list", { name: "Notes on this item" });
 const comment = (page: Page) => page.locator(".note-editor-region textarea").first();
 const undo = (page: Page) => page.getByRole("group", { name: "Edit history" }).getByRole("button", { name: "Undo note change", exact: true });
 const redo = (page: Page) => page.getByRole("group", { name: "Edit history" }).getByRole("button", { name: "Redo note change", exact: true });
@@ -30,7 +30,7 @@ async function editComment(page: Page, text: string) {
 async function reopenSaved(page: Page) {
   // Leaving the editor awaits its save. Reopening and reloading then read what is stored, and no form that is
   // still on the screen.
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await page.locator(`[data-plate-id="${objectId}"]`).click();
   await page.reload();
   await expect(notes(page).locator(".note-opt").first()).toBeVisible();

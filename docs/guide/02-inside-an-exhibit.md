@@ -19,8 +19,8 @@ The overview also supports selection of several objects for changes as a group.
 Object order controls the media sequence. Narrative sections have a separate order.
 
 To annotate an object, select its image or list row. The editor opens that object.
-**Overview** returns to the exhibit so you can choose another object or arrange its
-contents.
+To go to another object, select it in the column at the left, or use the arrows beside
+**Item 1 of 5**. **Items** returns to all of them.
 
 An exhibit has four pages, and their names are above the content:
 

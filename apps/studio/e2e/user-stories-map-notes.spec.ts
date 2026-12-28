@@ -17,7 +17,7 @@ async function openOwnedMap(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: 'Greater London' }).click();
   await page.locator('.dialog').getByRole('button', { name: 'Add to exhibit', exact: true }).click();
   // Adding a map opens it. Its tile on the overview is on screen only until then.
-  await expect(page.getByRole('textbox', { name: 'Object label' })).toHaveValue('Map note probe', { timeout: 15000 });
+  await expect(page.getByRole('textbox', { name: 'Item name' })).toHaveValue('Map note probe', { timeout: 15000 });
   await expect(page.getByRole('button', { name: 'Box', exact: true })).toBeVisible();
 }
 
@@ -37,8 +37,8 @@ test('STU-ANN-015B map Outline note persists with geo region', async ({ page }) 
   await editor.getByRole('button', { name: 'Done' }).click();
   await expectStored(page, 'Map Outline note');
   await page.reload();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Map Outline note');
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('📍'); // an outline shows it from its stored place only
+  await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Map Outline note');
+  await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('📍'); // an outline shows it from its stored place only
 });
 
 for (const leaving of ['reloads', 'closes'] as const) test(`a note finished just before the page ${leaving} is kept`, async ({ context }) => {
@@ -59,7 +59,7 @@ for (const leaving of ['reloads', 'closes'] as const) test(`a note finished just
     page = await context.newPage();
     await page.goto(url);
   }
-  const notes = page.getByRole('list', { name: 'Notes on this object' });
+  const notes = page.getByRole('list', { name: 'Notes on this item' });
   await expect(notes).toContainText('Last words', { timeout: 15000 });
   await expect(notes.getByText('Last words')).toHaveCount(1); // merged, not doubled
   await expect.poll(() => storedPlace(page, 'Last words'), { intervals: [100] }).toMatchObject({ type: 'bbox' });
@@ -92,4 +92,22 @@ test('adding a map asks for no basemap, uses one that needs no key, and shows it
   await dialog.getByRole('button', { name: 'Add to exhibit', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Box', exact: true })).toBeVisible({ timeout: 15000 });
   await expect.poll(() => [...hosts]).toEqual(['tile.openstreetmap.org']);
+});
+
+test("a corner of an outline that is moved on a map changes the stored place too", async ({ page }) => {
+  await openOwnedMap(page);
+  await page.getByRole("button", { name: "Box", exact: true }).click();
+  const plate = (await page.locator(".canvas-plate").boundingBox())!;
+  await drawBox(page, [plate.x + plate.width * 0.4, plate.y + plate.height * 0.4], [plate.x + plate.width * 0.5, plate.y + plate.height * 0.5]);
+  await page.locator(".note-editor-region").getByRole("textbox").first().fill("Moved on the map");
+  await page.keyboard.press("Tab"); // the text is stored when the author leaves it
+  await expectStored(page, "Moved on the map");
+  const before = await storedPlace(page, "Moved on the map");
+  expect(before).toBeTruthy();
+  const corner = page.getByRole("button", { name: /^Corner 3 of 4/ });
+  await corner.hover();
+  const at = (await corner.boundingBox())!;
+  await drawBox(page, [at.x + at.width / 2, at.y + at.height / 2], [at.x + at.width / 2 + 60, at.y + at.height / 2 + 40]);
+  await expect.poll(async () => JSON.stringify(await storedPlace(page, "Moved on the map"))).not.toBe(JSON.stringify(before));
+  expect(await storedPlace(page, "Moved on the map")).toBeTruthy();
 });

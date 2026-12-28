@@ -10,14 +10,14 @@ const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: tru
 const plates = (page: Page) => page.locator("[data-plate-id]").evaluateAll((all) => all.map((p) => p.getAttribute("title")));
 /** The overview comes after a save, so a reload right after the click would open the item again. */
 async function reloadInOverview(page: Page) {
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await expect(page).not.toHaveURL(/\/o\//);
   await page.reload();
 }
 
 test("an item comes back with its place, its note and its section", async ({ page }) => {
   await openLocalArticle(page);
-  const rail = page.getByRole("navigation", { name: "Exhibit objects" }).locator("[data-obj-id]");
+  const rail = page.getByRole("navigation", { name: "All items" }).locator("[data-obj-id]");
   const order = () => rail.evaluateAll((all) => all.map((o) => o.getAttribute("title")));
   await rail.nth(1).click();
   const before = await order();
@@ -47,8 +47,8 @@ test("an item comes back with its place, its note and its section", async ({ pag
   await expect(page.locator("[data-obj-id][aria-current=true]")).toHaveAttribute("title", before[1]!);
   await expect(page.locator("[data-obj-id][aria-current=true]")).toBeFocused();
   await expect(undo(page)).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText("The bath is green");
-  await expect(page.locator(".sidebar").getByRole("link", { name: "Section 1" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Notes on this item" })).toContainText("The bath is green");
+  await expect(page.getByLabel("This item and its notes").getByRole("link", { name: "Section 1" })).toBeVisible();
 
   await expectNoteSaved(page, "The bath is green");
   await reloadInOverview(page);
@@ -58,7 +58,7 @@ test("an item comes back with its place, its note and its section", async ({ pag
   await expect(stage(page)).toContainText(before[1]!);
   await page.goBack();
   await page.locator("[data-plate-id]").nth(1).click();
-  await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText("The bath is green");
+  await expect(page.getByRole("list", { name: "Notes on this item" })).toContainText("The bath is green");
 });
 
 test("many items come back at once, also in the linked folder", async ({ page }) => {
@@ -77,7 +77,7 @@ test("many items come back at once, also in the linked folder", async ({ page })
     return out.filter((p) => /\/(assets[^/]*|canvas)\//.test(p)).sort();
   }, FOLDER);
   await openLocalArticle(page);
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await page.keyboard.press("Control+s");
   await expect.poll(async () => (await files()).filter((p) => p.includes("/assets/")).length, { timeout: 20_000 }).toBe(5);
   await expect(page.getByText("Saved", { exact: false }).first()).toBeVisible();
@@ -126,7 +126,7 @@ test("a removal in one exhibit offers no Undo in the next", async ({ page }) => 
   await openLocalArticle(page);
   await page.getByRole("button", { name: "Remove from exhibit" }).click();
   await expect(undo(page)).toBeVisible();
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await expect(undo(page)).toBeVisible(); // the same exhibit
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
   await createLocalArticle(page, "Another");
@@ -152,17 +152,17 @@ test("the keyboard goes to Undo after each removal, and at no other time", async
   await expect(undo(page)).toBeVisible();
   await expect(undo(page)).not.toBeFocused();
   await page.locator("[data-plate-id]").first().click();
-  await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
+  await expect(page.getByLabel("This item and its notes")).toBeVisible();
   await expect(undo(page)).toBeVisible();
   await expect(undo(page)).not.toBeFocused();
 });
 
 test("after the last item goes, the overview has the keyboard on Undo", async ({ page }) => {
   await openLocalArticle(page);
-  const rail = page.getByRole("navigation", { name: "Exhibit objects" }).locator("[data-obj-id]");
+  const rail = page.getByRole("navigation", { name: "All items" }).locator("[data-obj-id]");
   for (let left = 4; left > 0; left--) {
     await page.getByRole("button", { name: "Remove from exhibit" }).click();
-    await expect(rail).toHaveCount(left);
+    await expect(rail).toHaveCount(left > 1 ? left : 0); // one item has no column
   }
   await page.getByRole("button", { name: "Remove from exhibit" }).click();
   await expect(page).not.toHaveURL(/\/o\//);

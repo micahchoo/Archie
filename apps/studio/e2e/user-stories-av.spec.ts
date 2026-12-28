@@ -51,8 +51,8 @@ test('STU-ANN-013B audio range note saves and reopens', async ({ page }) => {
   await editor.getByRole('button', { name: 'Done' }).click();
   await expectNoteSaved(page, 'Audio range note');
   await page.reload();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Audio range note');
-  await page.getByRole('list', { name: 'Notes on this object' }).getByRole('button', { name: /^Audio range note/ }).click();
+  await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Audio range note');
+  await page.getByRole('list', { name: 'Notes on this item' }).getByRole('button', { name: /^Audio range note/ }).click();
   const values = await page.locator('fieldset.time input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
   const [start, end] = values.map(seconds);
   expect(start).toBeGreaterThanOrEqual(0);
@@ -114,7 +114,7 @@ test('STU-ANN-014A/B/C video plays, seeks on its timeline, and takes an interval
   await editor.getByRole('button', { name: 'Done' }).click();
   await expectNoteSaved(page, 'Video spatiotemporal note');
   await page.reload();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Video spatiotemporal note');
+  await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Video spatiotemporal note');
   const notes = await persistedTargets(page);
   const selector = notes[0]?.target?.selector?.value;
   expect(selector).toMatch(/^t=\d+(\.\d+)?,\d+(\.\d+)?&xywh=percent:/);
@@ -186,7 +186,7 @@ test('a recording still plays when it is opened again and again from the overvie
   await openAv(page, 'audio');
   await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
   for (let i = 0; i < 2; i++) { // from the second time on, the waveform comes from the store
-    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await page.getByRole('link', { name: /^Items/ }).click();
     await page.getByRole('button', { name: /^1 clip$/ }).click();
     await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
   }
@@ -223,15 +223,14 @@ test('every new note on a recording goes to the reading in use, and the player s
   await page.getByRole('textbox', { name: 'New reading' }).fill('Oral history');
   await page.getByRole('dialog').getByRole('button', { name: /Add/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('radio', { name: /Oral history/ }).check();
-  await expect(page.locator('.markbar')).toContainText(/filing into.*Oral history/);
+  await expect(page.locator('.markbar').getByRole('combobox', { name: 'New notes go to' }).locator('option:checked')).toHaveText('Oral history');
 
   await page.getByRole('button', { name: /Add note/ }).click();
   await editorOf(page).getByRole('textbox').first().fill('A moment');
   await editorOf(page).getByRole('button', { name: 'Done' }).click();
   await page.locator('.import input[type="file"]').setInputFiles({ name: 'clip.vtt', mimeType: 'text/vtt', buffer: Buffer.from('WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHello there\n') });
   await expect(page.getByText('Added 1 note from your captions to “Oral history”.')).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Notes on this object' }).getByText(/Oral history/)).toHaveCount(2);
+  await expect(page.getByRole('list', { name: 'Notes on this item' }).getByText(/Oral history/)).toHaveCount(2);
 });
 
 test('a wrong time is refused with a reason, and the note keeps its time', async ({ page }) => {
@@ -282,7 +281,7 @@ test('a video note keeps its box when its time changes, and its place is never a
   await editorOf(page).getByLabel('End').press('Tab');
   await expect.poll(() => selectors(page)).toEqual([`t=0,1&${box}`]);
 
-  await expect(editorOf(page).getByRole('button', { name: /Redraw|Draw a region/ })).toHaveCount(0);
+  await expect(editorOf(page).getByRole('button', { name: /Draw it again|Draw a place/ })).toHaveCount(0);
   await editorOf(page).getByRole('button', { name: 'Use the whole recording' }).click();
   await expect(editorOf(page).getByLabel('Start')).toHaveCount(0);
   await editorOf(page).getByRole('button', { name: 'Give it a time' }).click();

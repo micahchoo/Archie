@@ -27,7 +27,7 @@ const status = (page: Page) => page.locator(".safety-state");
 const problem = (page: Page) => page.getByRole("alert").filter({ hasText: "couldn't be stored" });
 const tryAgain = (page: Page) => page.getByRole("button", { name: "Try again", exact: true });
 const toLibrary = async (page: Page) => {
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await page.getByRole("button", { name: "Exhibits", exact: true }).click();
 };
 async function addNote(page: Page, text: string): Promise<void> {
@@ -92,7 +92,7 @@ test("a note that could not be stored is there when the author comes back to the
   await page.locator('[data-exhibit="voynich-rosettes"]').click();
   await expect(page).toHaveURL(/voynich-rosettes/);
   await page.evaluate((url) => { location.hash = new URL(url).hash; }, place);
-  const notes = page.getByRole("list", { name: "Notes on this object" });
+  const notes = page.getByRole("list", { name: "Notes on this item" });
   await expect(notes.getByText("Written on a full disk")).toBeVisible();
   await expect(problem(page)).toHaveCount(1);
   await page.reload(); // which also gives the device its space back

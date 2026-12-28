@@ -87,6 +87,9 @@ export interface ReadSurface {
 export interface MountSurface extends ReadSurface {
   /** Toggle drawing mode (off = pan/select). */
   setDrawingEnabled(enabled: boolean): void;
+  /** Whether the corners of the selected note's outline can be moved. A move comes out through `onUpdate`. Off until
+   *  the host asks for it. */
+  setOutlineEditable(on: boolean): void;
   /** Pick the active drawing tool (rect or polygon — the v1 vocab). */
   setDrawingTool(tool: DrawTool): void;
   /** Subscribe to a newly-drawn annotation (the create path). Returns unsubscribe. */

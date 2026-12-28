@@ -8,14 +8,14 @@
   // All notes of the exhibit, whatever item they are on: to find one, and to do the same thing to several.
   import { tick, untrack, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { BASE_MARKER, type AnnotationRecord, type LogicalId, type Reading } from "@render/core";
+  import { pictureOf, placeIn, readingLook, type AnnotationRecord, type LogicalId, type Reading } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import Menu from "./Menu.svelte";
-  import { listedRows, noteRows, pictureOf, sizeOf, type NoteRow, type NotesLook } from "./note-rows.js";
+  import { listedRows, noteRows, sizeOf, type NoteRow, type NotesLook } from "./note-rows.js";
   import { createNoteActs, type NoteActsDeps } from "./note-acts.js";
   import { applyClick, type SelectionState } from "./overview-selection.js";
-  import { readingBadge } from "./reading-index.js";
+  import NoteMark from "@render/svelte/NoteMark.svelte";
   import { modality } from "./modality.svelte";
   import { matches } from "./shortcuts.js";
   import { serializePlace } from "./place.js";
@@ -53,9 +53,8 @@
   const rows = $derived(noteRows(notes, objects, canvasIdOf));
   const listed = $derived(listedRows(rows, look));
   const filtered = $derived(!!(look.search.trim() || look.reading || look.itemId));
-  const readingIds = $derived(readings.map((r) => r.id));
-  const kinds = $derived(new Map([{ id: "base", name: "General notes", colour: BASE_MARKER }, ...readings]
-    .map((r) => [r.id, { name: r.name, colour: r.colour ?? BASE_MARKER, badge: readingBadge(r.id, readingIds) }])));
+  const kinds = $derived(new Map([{ id: "base", name: "General notes" }, ...readings]
+    .map((r) => [r.id, { name: r.name, look: readingLook(r.id, readings) }])));
   const withNotes = $derived(new Set(rows.map((r) => r.object.id)));
   // A reading or an item can go while the list is filtered by it, and then the filter would hide all with no way to see why.
   $effect(() => {
@@ -129,7 +128,7 @@
       ((next && rowOf(next.id)) ?? document.querySelector<HTMLElement>("[data-notes-rest]"))?.focus();
     });
   }
-  const moves = $derived([...kinds].map(([id, k]) => ({ label: `${k.badge} ${k.name}`, run: () => move(readings.find((r) => r.id === id) ?? null) })));
+  const moves = $derived([...kinds].map(([id, k]) => ({ label: k.name, run: () => move(readings.find((r) => r.id === id) ?? null) })));
   $effect(() => { if (!canWrite && selecting) untrack(() => select(false)); });
 
   function onKey(e: KeyboardEvent) {
@@ -148,7 +147,7 @@
 
 {#snippet kindOf(id: string)}
   {@const kind = kinds.get(id)}
-  {#if kind}<span class="kind"><span class="dot" style:background={kind.colour} aria-hidden="true"></span><span aria-hidden="true">{kind.badge}</span> <span class="name">{kind.name}</span></span>{/if}
+  {#if kind}<span class="kind"><NoteMark look={kind.look} /><span class="name">{kind.name}</span></span>{/if}
 {/snippet}
 
 <main class="page">
@@ -174,7 +173,7 @@
           {#if readings.length > 0}
             <select bind:value={look.reading} onchange={fromTop} aria-label="Show notes of">
               <option value="">{narrow.current ? "Readings" : "All readings"}</option>
-              {#each kinds as [id, k] (id)}<option value={id}>{k.badge} {k.name}</option>{/each}
+              {#each kinds as [id, k] (id)}<option value={id}>{k.name}</option>{/each}
             </select>
           {/if}
           {#if withNotes.size > 1}
@@ -206,8 +205,8 @@
         <li>
           <button type="button" class="row" class:on data-note-id={r.id} aria-pressed={selecting ? on : undefined} aria-disabled={(selecting && held) || undefined} onclick={(e) => press(r, e)}>
             <span class="picture" aria-hidden="true">
-              {#if thumb}<img class:whole={!picture} src={thumb} alt="" loading="lazy" decoding="async" draggable="false" style={picture?.image} />
-                {#if picture?.mark}<span class="mark" style={picture.mark}></span>{/if}
+              {#if thumb}<img class:whole={!picture} src={thumb} alt="" loading="lazy" decoding="async" draggable="false" style={picture && placeIn(picture.image)} />
+                {#if picture?.mark}<span class="mark" style={placeIn(picture.mark)}></span>{/if}
               {:else}<span class="glyph">{glyphOf(r.object)}</span>{/if}
               {#if selecting && !held}<span class="check" class:on></span>{/if}
             </span>
@@ -283,7 +282,7 @@
   .item { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
   .kind { min-width: 0; display: flex; align-items: center; gap: var(--space-1); color: var(--ink-canvas-secondary); }
   .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--border-canvas-emphasis); }
+  .kind :global(.note-mark) { width: 18px; height: 19px; }
 
   .foot { flex: none; position: sticky; bottom: 0; z-index: 20; background: var(--surface-canvas-raised); }
   .status, .tray { padding: var(--space-2) var(--space-6); border-top: 1px solid var(--border-canvas); }

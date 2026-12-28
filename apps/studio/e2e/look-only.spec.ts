@@ -8,7 +8,7 @@ test.setTimeout(120_000);
 
 const state = (page: Page) => page.locator(".safety-state").first();
 const exhibits = (page: Page) => page.getByRole("button", { name: /Exhibits/ }).first();
-const overview = (page: Page) => page.getByRole("button", { name: "Overview", exact: true });
+const overview = (page: Page) => page.getByRole("link", { name: /^Items/ });
 const plates = (page: Page) => page.getByRole("group", { name: "Media items — reading order" });
 const noteText = (page: Page) => page.locator(".note-editor-region").getByRole("textbox").first();
 
@@ -39,7 +39,7 @@ const count = (page: Page) => page.evaluate(() => ({ files: (window as any).outs
 /** Open the item that has the note. A click while the import still runs can have put it on another item. */
 const look = async (page: Page) => {
   await plates(page).getByRole("button", { name: /1 note$/ }).click();
-  const card = page.getByRole("list", { name: "Notes on this object" }).locator(".note-opt").first();
+  const card = page.getByRole("list", { name: "Notes on this item" }).locator(".note-opt").first();
   if (await card.getAttribute("aria-expanded") === "false") await card.click(); // a note left open is open again
   await expect(noteText(page)).toBeVisible();
 };

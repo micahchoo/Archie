@@ -23,6 +23,7 @@
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
   import LibraryActions from "./LibraryActions.svelte";
+  import ExhibitHeader from "./ExhibitHeader.svelte";
   import HeaderActions from "./HeaderActions.svelte";
   // About this app's diagnostics — the pool width and fallback counter come from the modules
   // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
@@ -42,13 +43,12 @@
   import type { CorruptLogFinding } from "./publish-warnings.js";
   import {
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
-    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, matchesTitle, importTranscript, thumbnailUrl,
+    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
-    BASE_MARKER,
     DZI_TILE_SIZE,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
-  import { formatZoomRatio, type DrawTool } from "@render/mount";
+  import type { DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore, NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
   import { ReadOnlyTabError, enqueueSave, forgetFailedSaves, holdSaves, retryFailedSaves, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
@@ -70,11 +70,9 @@
   // createPublishFlows is imported DYNAMICALLY (ensurePub below) so its fflate + dompurify + GitHub-publish
   // deps stay OUT of the startup bundle — publishing is a deliberate action, never needed at boot.
   import { createReadingState } from "./reading-state.svelte.js";
-  import { readingBadge, readingNumber } from "./reading-index.js";
-  import { editorLabel, attributionChip } from "./collab-attribution.js";
   import { loadImportFreshness, freshnessBadgeText } from "./import-freshness.js";
-  // The editor view-model (Archie P8): the notes/annotations derivation cluster + marginalia rail + LOD
-  // dots + co-located-note stack — ONE factory over App's reactive primitives (constructed below, after
+  // The editor view-model (Archie P8): the notes/annotations derivation cluster + the
+  // numbered marks — ONE factory over App's reactive primitives (constructed below, after
   // commentOf). The pure helpers it owns and App still calls directly are imported from the same module.
   import { createEditorModel, oneTarget, selHasSelector } from "./editor-model.svelte.js";
   // Note undo/redo (Archie-9da0): the ONE mutation seam — every sess.session note mutation routes
@@ -85,8 +83,7 @@
   import type { NotesLook } from "./note-rows.js";
   import { bindingLocationLabel, type LibraryPlace } from "./library-home.js";
   import { hasRealWorkIn } from "./safety-state.svelte.js";
-  // Persisted editor-chrome view preferences (Archie-c7ef): the filmstrip's collapsed state + the
-  // inspector panel's width. Same module the overview Grid/List + library lens live in.
+  // Persisted view preferences (Archie-c7ef): the width of the editor's panel. Same module the overview Grid/List + library lens live in.
   import { viewPrefs } from "./view-prefs.svelte.js";
   import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
   import UndoNote from "./UndoNote.svelte";
@@ -198,7 +195,7 @@
     Object.fromEntries(lib.meta.exhibits.map((e) => [e.slug, freshnessBadgeText(loadImportFreshness(e.slug))])),
   );
 
-  const typed = createTypedText(window, { exhibit: () => (isTemplate(vs.currentSlug) ? null : vs.currentExhibit), item: () => vs.currentObjectId, library: () => lib.meta, stored: () => !lib.unsaved && !(sess.storeReady && sess.dirty) }); // the text of the field in use, for whoever moves the cursor or stores the library
+  const typed = createTypedText(window, { exhibit: () => (isTemplate(vs.currentSlug) ? null : vs.currentExhibit), library: () => lib.meta, stored: () => !lib.unsaved && !(sess.storeReady && sess.dirty) }); // the text of the field in use, for whoever moves the cursor or stores the library
   // --- The canonical VIEW STATE (worklist 0.3 cut 3 — view-state.svelte.ts): the view triple
   // (view / currentSlug / currentObjectId), the selection cursor (selected / editing / creating +
   // hoverNote), and the derivations riding them (currentExhibit / OBJECTS / current / canvasId /
@@ -452,8 +449,7 @@
     });
   }
   let zipInputEl = $state<HTMLInputElement | null>(null); // hidden picker for "Open" on non-Chromium
-  let csvEl = $state<HTMLInputElement | null>(null); // hidden picker for the notes-CSV import (⑥)
-  let wadmEl = $state<HTMLInputElement | null>(null); // hidden picker for the WADM/JSON import (⑦)
+
   // Until the start is done, the startup screen stays in place of the app. The library in memory is still the
   // built-in one, and the start chooses the first screen last, so whatever a person did before then would be lost.
   let started = $state(false);
@@ -640,7 +636,7 @@
     if (!rdg.noteVisible(note)) rdg.toggle(note.reading ?? "base");
     model.editorFilter = "all";
     vs.selected = id;
-    focusOn(`[data-note-id="${CSS.escape(id)}"]`);
+    void EditorParts.ready().then(() => focusOn(`[data-note-id="${CSS.escape(id)}"]`)); // the list of notes is in it
   }
   // Library-Gallery wall click-through (Phase 3.2): open an object in ITS exhibit's editor. ALWAYS
   // openExhibit first — `currentSlug` is a cursor, NOT a "this exhibit is loaded" flag: after
@@ -988,46 +984,19 @@
     void applyPlace(place, "silent");
   }
 
-  // --- Inspector panel (Archie-d48e navigator/inspector split; supersedes the Archie-b671 dock): the RIGHT
-  // panel is "what is selected" — the object's notes list, with the selected note expanding IN PLACE into the
-  // WADM form (no separate dock, no cross-canvas twin of the selected note). Selecting a note in the list OR a
-  // canvas marker populates it; Esc deselects (the existing Esc ladder); its width is a persisted view pref. ---
-  // Inspector width: a px OVERRIDE of the CSS clamp() default (null ⇒ default ~320px), persisted via
-  // view-prefs (Archie-c7ef). Local $state mirrors the pref so ResizeDivider can bind it; oncommit writes back.
+  // --- The panel at the right: what is written about the item in view (ItemPanel). A note opens in its own row there,
+  // whether it is chosen in the list or at its mark. ---
+  // Its width: a px OVERRIDE of the CSS default (null ⇒ default), persisted via view-prefs (Archie-c7ef). Local $state
+  // mirrors the pref so ResizeDivider can bind it; oncommit writes back.
   let inspectorWidth = $state<number | null>(viewPrefs.inspectorWidth);
-  async function showReadings() {
-    asideCollapsed = false;
-    await tick();
-    document.getElementById(`new-notes-${rdg.active}`)?.focus();
+  /** The editor stays above an on-screen keyboard. Loaded with the editor's other parts. */
+  function fitScreen(body: HTMLElement) {
+    let fit: { destroy(): void } | undefined, gone = false;
+    void EditorParts.ready().then(() => { if (!gone) fit = EditorParts.current?.aboveKeyboard(body.parentElement!); });
+    return { destroy() { gone = true; fit?.destroy(); body.parentElement?.style.removeProperty("--seen-h"); } };
   }
 
-  // Resizable / collapsible sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE
-  // of the responsive clamp() default (null ⇒ default); persisted per the archie.*.v1 metadata idiom
-  // (same as IDENTITY_KEY). The drag math is headless-tested in @render/core; ResizeDivider is the handle.
-  const ASIDE_W_KEY = "archie.notesAsideWidth.v1";
-  const ASIDE_COLLAPSED_KEY = "archie.notesAsideCollapsed.v1";
-  const asideCollapsedFlag = persistedFlag(ASIDE_COLLAPSED_KEY);
-  let asideWidth = $state<number | null>(Number(safeGet(ASIDE_W_KEY)) || null);
-  // Between this width and the stacked layout, two open panels leave the image about a third of the window. There the
-  // sidebar starts as its edge tab, until the author opens or hides it: that choice is stored, and it wins.
-  const twoPanelsCrowd = window.matchMedia("(max-width: 1199.98px)");
-  let asideCollapsed = $state<boolean>(safeGet(ASIDE_COLLAPSED_KEY) === null ? twoPanelsCrowd.matches : asideCollapsedFlag.get());
-  twoPanelsCrowd.onchange = (e) => { if (safeGet(ASIDE_COLLAPSED_KEY) === null) asideCollapsed = e.matches; };
-  let asideEl = $state<HTMLElement | null>(null);
-  let asideTab = $state<HTMLElement | null>(null);
-  function persistAside(s: { width: number | null; collapsed: boolean }) {
-    if (s.width == null) safeRemove(ASIDE_W_KEY); else safeSet(ASIDE_W_KEY, String(Math.round(s.width)));
-    asideCollapsedFlag.set(s.collapsed);
-    if (s.collapsed) void tick().then(() => asideTab?.focus()); // the button that hid it is gone
-  }
-  async function openAside() {
-    asideCollapsed = false;
-    asideCollapsedFlag.set(false);
-    await tick();
-    asideEl?.focus();
-  }
-
-  // "Done" on the note editor: deselect → the note's inspector card collapses back to its header. The cursor
+  // "Done" on the note editor: deselect → the note's row folds again. The cursor
   // takes the typed text as it leaves (view-state's onLeave).
   function closeNote() {
     vs.selected = null;
@@ -1335,8 +1304,7 @@
   const drawArmed = $derived(vs.creating !== null || placingPendingId !== null); // canvas in draw mode while any gesture is live
   const drawShape = $derived<DrawTool>(vs.creating ?? "rectangle"); // a placement always draws a box
   // P-2 (archie-ux Q-2): reading DISPLAY state — visible SET + active pen, never conflated.
-  // The Readings panel in the navigator's "This object" zone is the one home (Archie-b671 / Archie-d48e);
-  // the floating canvas rail and the old dropdown are both retired.
+  // ItemPanel shows the first and changes it; the second is at the tools, because it is about the next note.
   const rdg = createReadingState();
   $effect(() => { rdg.reconcile(currentReadings); });
   // The unified Readings modal: name+colour+description in ONE place, the concept explained in its
@@ -1354,6 +1322,7 @@
   // Canvas. The pin tool + lng/lat readout are gated on this.
   const currentTileSource = $derived(vs.current?.tileSource);
   const isMapCurrent = $derived(!!vs.current?.tileSource);
+  const medium = $derived(isAvCurrent ? "recording" as const : isMapCurrent ? "map" as const : "image" as const);
   const xyzSource = $derived(currentTileSource?.kind === "xyz" ? currentTileSource : undefined);
   const geoOf = (a: W3CAnnotation) => geoForTarget(oneTarget(a.target), xyzSource);
   // The image URL the Canvas mounts: imported (/assets) objects resolve to their on-demand master blob;
@@ -1372,13 +1341,6 @@
     : isAsset(o.source) ? assets.thumbFor(o.id) : thumbnailUrl(o.source, 240)
   );
   // --- pending notes (coordinate-free imports → "Place on image"; Archie-79c0 sub-cycle B) ---
-  // This item's own, then the rest as counts per item. A note whose item was removed waits everywhere, so
-  // that its text is never out of reach.
-  const notesToPlace = $derived(pendingNotes.filter((p) => (p.objectId === vs.currentObjectId || !vs.OBJECTS.some((o) => o.id === p.objectId))
-    && (p.id === placingPendingId || filterFinds(p.comment, p.tags))));
-  const toPlaceElsewhere = $derived(vs.OBJECTS.filter((o) => o.id !== vs.currentObjectId)
-    .map((o) => ({ id: o.id, label: o.label, count: pendingNotes.filter((p) => p.objectId === o.id).length }))
-    .filter((o) => o.count > 0));
   const newPendingId = () => `p-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
   // Persist the current exhibit's pending list into the slug-keyed sidecar (whole-map I/O; single writer).
   // Routed through the save queue (SILENCE row 1, tend Issue 4): a direct OPFS write here had no catch
@@ -1402,7 +1364,6 @@
   }
   function removePending(id: string) {
     pendingNotes = pendingNotes.filter((p) => p.id !== id);
-    // The "To place" group lives inside the always-visible Notes zone now; it simply disappears at 0.
     void persistPending(vs.currentSlug, [...pendingNotes]);
   }
   // "Place on image": arm the draw; onCreate consumes the next box.
@@ -1448,7 +1409,7 @@
     if (objId !== vs.currentObjectId) goOn();
     vs.switchObject(objId);
   }
-  // Step to the previous/next object on the rail ([ / ] shortcuts).
+  // Step to the previous/next item ([ / ] and the panel).
   function stepObject(dir: -1 | 1) {
     if (vs.OBJECTS.length < 2) return;
     const i = vs.OBJECTS.findIndex((o) => o.id === vs.currentObjectId);
@@ -1469,15 +1430,7 @@
   const currentLayout = $derived<LayoutType>(
     vs.currentExhibit ? resolveLayoutType(vs.currentExhibit.objects, vs.currentExhibit.sections) : "single",
   );
-  /** The sections that show the item in view, for the one line about them in the editor. */
-  const shownIn = $derived((vs.currentExhibit?.sections ?? []).map((s, i) => ({ id: s.id, title: s.title, number: i + 1, objectId: s.objectId })).filter((s) => s.objectId === vs.currentObjectId));
   const currentReadings = $derived<Reading[]>(vs.currentExhibit?.readings ?? []);
-  // Reading identity is no longer colour-only (W25 / Archie-f260 §3, WCAG 1.4.1): a shared NUMBER — base is
-  // ①, each reading follows in registry order — labels the reading in the readings panel, the notes-list
-  // layer chip, the note editor's picker, the filing cue, AND the keyboard note-selection announcement, so a
-  // reader who can't tell the hues apart still reads which reading a mark belongs to. reading-index.ts derives
-  // it from THIS id order (the same order the panel/legend iterate) — no model/persist change.
-  const readingIds = $derived(currentReadings.map((r) => r.id));
   /** The cursor names an exhibit before its notes are read. */
   const notesAreHere = $derived.by(() => { void sess.session; return sess.openSlug === vs.currentSlug; });
   const noteCount = $derived(vs.OBJECTS.reduce((n, o) => n + model.noteCountOf(o.id), 0));
@@ -1522,6 +1475,21 @@
     void undoWire.undoOther(removedHere.act);
     followHistory();
     removedReading = null;
+  }
+  let readingsOpenFor: string | null = null; // the note whose author asked for a new reading: it goes there
+  function newReadingFor(noteId: string) {
+    readingsOpenFor = noteId;
+    readingsOpen = true;
+  }
+  function onNewReading(id: string) {
+    rdg.setActive(id);
+    if (readingsOpenFor === null) return;
+    undoWire.editNote(readingsOpenFor as LogicalId, { reading: id });
+    closeReadings();
+  }
+  function closeReadings() {
+    readingsOpen = false;
+    readingsOpenFor = null;
   }
   function setNoteReading(reading: string | null) {
     if (!vs.editing) return;
@@ -1575,25 +1543,6 @@
   const creditAndLicense = (next: RightsFields) => ({ rights: next.rights, requiredStatement: next.requiredStatement });
 
   let mergeReviewOpen = $state(false);
-  // --- Notes-panel DISCLOSURE surface (Archie-f260 §4 obligation, re-derived for Archie-d48e).
-  // The WebGL/PixiJS marks have no per-marker DOM node a screen reader can reach (confirmed: no marker-level
-  // ARIA is possible), so the inspector's notes list IS the accessible parallel structure standing in for the
-  // marks. Under Archie-d48e, selecting a note EXPANDS it into the edit form in place — so this is a DISCLOSURE
-  // (accordion), not a listbox: each note is a native <button aria-expanded> (real focus + native Enter/Space
-  // activation), and activating it drives `selected` — the SAME channel a canvas-marker click uses
-  // (bind:selected on the Canvas). Selection is DELIBERATE (activation), never selection-follows-focus: because
-  // selecting now opens a heavy edit form, arrowing must not silently open one. The old roving/listbox
-  // machinery (roving tabindex, arrow-nav, spoken position) retired WITH the listbox role it served — a native
-  // button needs none of it (it's a real tab stop, natively activatable, and carries its own expanded state). ---
-  let notesListEl = $state<HTMLElement | null>(null);
-  // Marker-follow (Archie-d48e): selecting a note on the CANVAS expands its card IN PLACE in the inspector
-  // list — bring that card into view when it might be off-screen (the list can be taller than the panel).
-  // Runs post-DOM on `editing` change so the expanded form is already laid out; a no-op when already visible.
-  $effect(() => {
-    const id = vs.editing;
-    if (!id) return;
-    notesListEl?.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(id)}"]`)?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  });
   // A note made with one press (whole item, or this moment) that nobody wrote in leaves with its form. A drawn
   // region stays: the outline is work too, and its text can come later.
   let onePressNote: { id: string; place: string } | null = null;
@@ -1671,7 +1620,7 @@
     } else if (isAvCurrent) {
       if (avEditor) applyTime(avEditor.moment());
     } else {
-      // "Draw a region" (whole→region) OR "Redraw bounds" (replace a region): arm a draw that re-targets
+      // "Draw a place" (whole→region) OR "Draw it again" (replace a region): arm a draw that re-targets
       // THIS note. Default to a box; the toolbar can switch to Outline before drawing (the redraw persists).
       vs.redraw(vs.editing);
     }
@@ -1762,21 +1711,6 @@
     commentOf,
   });
 
-  // --- The note filter: narrows the LIST, and the notes to place, by text and tags, per item. The marks stay on the canvas. ---
-  const FILTER_FROM = 8; // fewer notes than this fit on the screen
-  let noteFilter = $state("");
-  let toPlaceEl = $state<HTMLElement | null>(null);
-  $effect.pre(() => { void vs.canvasId; noteFilter = ""; });
-  const filterFinds = (comment: string, tags: string[]) => matchesTitle([comment, ...tags.map((t) => `#${t}`)].join(" "), noteFilter);
-  // The open note stays, or it would close under the author's hands when its new text no longer matches.
-  const listedNotes = $derived(model.notes.filter((r) => r.logicalId === vs.editing || r.logicalId === vs.selected
-    || filterFinds(stripMarkdown(commentOf(r)), tagsOf(r))));
-  // The pressed line leaves the list, so focus goes on to the first note to place there.
-  async function goToNotesToPlace(objId: string) {
-    goToObject(objId);
-    await tick();
-    toPlaceEl?.querySelector<HTMLElement>(".np-actions button")?.focus();
-  }
   const placeLabelOf = (r: AnnotationRecord): string | null => placeLabel(r, vs.current);
 
   function applyForm(comment: string, tagsCsv: string) {
@@ -2442,243 +2376,100 @@
     {@render loading(AboutPageLazy)}
   {/if}
 {:else}
-  <header>
-    <button class="exhibit-back" onclick={() => { goOn(); void leaveItem(); }}><span aria-hidden="true">←</span> <span class="to">{cameFromNotes ? "Notes" : "Overview"}</span></button>
-    <!-- Breadcrumb: Exhibit › Object — surfaces the two scales (the spine lives at the exhibit level, notes
-         at the object level; the crumb names where you are). -->
-    <div class="place"><h1 class="wordmark" title={vs.currentExhibit?.title}>{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb" title={vs.current.label}>› {vs.current.label}</span>{/if}</div>
-    <!-- ADR-0011: no persistent tool palette. Selection is ambient; drawing arms only from a CREATE act
-         ("New note" in the notes pane). -->
-    <HeaderActions>
-      {@render safetyState()}
-      {@render libraryActions()}
-    </HeaderActions>
-  </header>
+  <ExhibitHeader page={null} up={{ label: cameFromNotes ? "Notes" : "Items", go: () => { goOn(); void leaveItem(); } }} slug={vs.currentSlug} title={vs.currentExhibit?.title ?? ""}
+    itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit?.sections?.length ?? 0} onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions} />
 
   {#if readingsOpen && ReadingsModalLazy.current}
-    <ReadingsModalLazy.current readings={currentReadings} removed={removedHere} onchange={setReadings} onremove={removeReading} onundoremove={undoRemoveReading} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
+    <ReadingsModalLazy.current readings={currentReadings} removed={removedHere} onchange={setReadings} onremove={removeReading} onundoremove={undoRemoveReading} onadd={onNewReading} onclose={closeReadings} />
   {/if}
 
   {@render exampleBanner()}
 
-  {#if EditorParts.current}
-    <EditorParts.current.Filmstrip items={vs.OBJECTS} currentId={vs.currentObjectId} collapsed={viewPrefs.railCollapsed} thumbFor={thumbSrc}
-      countOf={model.noteCountOf} onopen={goToObject} onstep={stepObject} oncollapse={viewPrefs.setRailCollapsed} />
-  {/if}
-
-  <!-- reading-flow: on a narrow screen the parts are stacked in another order; Tab follows it. Here, because the
-       CSS check does not know the property yet. -->
-  <div class="body" style:reading-flow="flex-visual">
-    <!-- Where new notes go. It leads to the choice in the Readings panel, which can be hidden or far down. -->
-    {#snippet readingInUse()}
-      <button type="button" class="ts-rd" style={`border-color:${model.activeReadingColour}`} onclick={() => void showReadings()}
-        title={`New notes go to ${model.activeReadingLabel}. Choose another reading`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> <span class="ts-rd-name">{model.activeReadingLabel}</span></button>
-    {/snippet}
-    {#snippet filingInto()}
-      <span class="ts-into">filing into {@render readingInUse()}</span>
-    {/snippet}
-    <!-- ONE WADM form definition (ADR-0006) — never forked. The inspector's selected note card expands in
-         place by {@render}-ing this snippet (Archie-d48e). Declared at .body scope so the inspector site can
-         reach it; a single definition keeps the edit form identical wherever it hosts. -->
+  <div class="body" use:fitScreen>
+    <!-- ONE WADM form definition (ADR-0006) — never forked. The panel opens it in the row of the note. -->
     {#snippet noteForm()}
       {#if EditorParts.current}
-      <EditorParts.current.NoteEditor sel={model.sel!} editing={vs.editing!} recording={isAvCurrent} {currentReadings} bind:commentEl
+      <EditorParts.current.NoteEditor sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
-        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={undoNewest}
-        coLocatedIndex={model.coLocatedIndex} coLocatedCount={model.coLocated.length} cycleCoLocated={model.cycleCoLocated} />
+        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
       {:else}
         {@render loading(EditorParts)}
       {/if}
     {/snippet}
-    <!-- Two-zone sidebar (Archie-5e96): a labeled "Exhibit" scope zone (the exhibit, and where its narrative shows
-         this item) over a "This object" scope zone (readings, notes, detail). Sticky zone headers hold
-         the boundary while the object zone scrolls; the object zone re-labels with the active object.
-         Resizable / collapsible via the left ResizeDivider (unchanged). -->
-    <aside class="sidebar" bind:this={asideEl} tabindex="-1" class:collapsed={asideCollapsed} style:--studio-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
-
-      <!-- ── ZONE 1 · EXHIBIT — spans EVERY item; persists across rail switches. -->
-      <section class="zone zone-exhibit">
-        <header class="zone-header">
-          <span class="zone-kicker">Exhibit</span>
-          <span class="zone-name">{vs.currentExhibit?.title}</span>
-          <!-- ONE "bring something in" affordance (Archie-beb6 / Archie-56cf): the split +Media / +Map
-               pair is retired for a single "+ Add media" that opens the scoped chooser (folder / IIIF /
-               Map) in add-to-exhibit scope — the same dialog the overview plate opens. Adding media grows
-               the EXHIBIT's collection, so it lives in the Exhibit zone, not the object nav. -->
-          <div class="obj-add">
-            <button type="button" class="add-obj-toggle" onclick={() => (addMediaOpen = true)}><span aria-hidden="true">+</span> Add media</button>
-          </div>
-        </header>
-        {#if shownIn.length > 0}
-          <p class="shown-in">Shown in the narrative:
-            {#each shownIn as s, i (s.id)}{i > 0 ? ", " : ""}<a class="text-link" href={serializePlace({ kind: "narrative", slug: vs.currentSlug, sectionId: s.id })} title={s.title}>Section {s.number}</a>{/each}
-          </p>
-        {/if}
-      </section>
-
-      <!-- ── ZONE 2 · THIS OBJECT — object-LOCAL "what is this object": readings (visibility) and detail
-           belong to the one media item in view and SWAP as you switch objects on the rail (unlike the
-           exhibit-wide spine above). The notes list + new-note tools left for the inspector / canvas strip
-           (Archie-d48e); this zone is navigator-only now. -->
-      <section class="zone zone-object">
-        <header class="zone-header">
-          <span class="zone-kicker">This object</span>
-          {#if vs.current}
-            <!-- THE object title — editable in place (Enter or blur commits via renameObject). Was doubled:
-                 this header span + a big .object-title input above the note list; the input had no edit
-                 affordance and clipped long labels with no ellipsis (usability pass 2026-07-18). The ✎ is
-                 the affordance; title= carries the full label when it ellipsizes. -->
-            {#key undone.turn}
-            <input class="zone-name-edit" value={vs.current.label} title={vs.current.label}
-              onchange={(e) => renameObject(vs.currentObjectId, (e.currentTarget as HTMLInputElement).value)}
-              onkeydown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }}
-              aria-label="Object label" />
-            {/key}
-            <span class="zone-name-pen" aria-hidden="true">✎</span>
-          {:else}
-            <span class="zone-name">No media yet</span>
-          {/if}
-        </header>
-        <div class="zone-body">
-          <!-- Readings (Archie-d48e) — the navigator's "what's visible" control, PRIMARY in the object zone
-               now that the notes list moved to the inspector: a visibility checkbox + colour swatch + name +
-               this-object count + a radio for where new notes go. "Manage readings…" opens the existing
-               ReadingsModal. (Amends Archie-b671, where Readings sat subordinate under a Notes header.) -->
-          {#if vs.current}
-            <div class="panel-title-row">
-              <h3 class="panel-title">Readings</h3>
-              {#if currentReadings.length > 0}<span class="panel-note">New notes go to</span>{/if}
-            </div>
-            <section class="readings-panel" aria-label="Readings">
-              <div class="readings-rows">
-                {#each [{ id: "base", name: "General notes", colour: BASE_MARKER }, ...currentReadings] as r (r.id)}
-                  <div class="reading-row" class:active-reading={rdg.active === r.id}
-                    onmouseenter={() => (model.soloReading = r.id)} onmouseleave={() => (model.soloReading = null)} role="group" aria-label={`${r.name} — reading ${readingNumber(r.id, readingIds)}`}>
-                    <input type="checkbox" class="rd-vis" checked={rdg.isVisible(r.id)} onchange={() => rdg.toggle(r.id)} aria-label={`Show ${r.name} notes`} title={`Show “${r.name}” notes on the image`} />
-                    <!-- Colour-independent identifier (Archie-f260 §3): a small circled number paired with the
-                         swatch, so the reading is legible without perceiving the hue. aria-hidden — the reading
-                         name + the group's "reading N" label already carry identity for AT. -->
-                    <span class="reading-num" aria-hidden="true">{readingBadge(r.id, readingIds)}</span>
-                    <span class="reading-dot" style={`background:${r.colour ?? BASE_MARKER}`}></span>
-                    <label class="reading-name" for={`new-notes-${r.id}`}>{r.name}</label>
-                    <span class="reading-count">{r.id === "base" ? model.objNotes.filter((n) => !n.reading).length : model.objNotes.filter((n) => n.reading === r.id).length}</span>
-                    <!-- With no readings, every note is a general note: there is nothing to choose. -->
-                    {#if currentReadings.length > 0}
-                      <input type="radio" class="rd-into" id={`new-notes-${r.id}`} name="active-reading" value={r.id} checked={rdg.active === r.id} onchange={() => rdg.setActive(r.id)} aria-label={`New notes go to ${r.name}`} />
-                    {/if}
-                  </div>
-                {/each}
-              </div>
-              {#if !rdg.isVisible(rdg.active)}<p class="hint">New notes go to {model.activeReadingLabel}, which is hidden.</p>{/if}
-              <button type="button" class="readings-manage" onclick={() => (readingsOpen = true)}>{#if currentReadings.length === 0}<span aria-hidden="true">+</span> New reading{:else}Manage readings…{/if}</button>
-            </section>
-          {/if}
-          {#if model.showAttribution}
-            <!-- Filter-by-editor lens (Archie-90f1) — a visibility lens like the Readings toggles, so it
-                 stays in the navigator; it composes with them to narrow the inspector's notes list on the
-                 right (both are "which notes show"). Gated on ≥2 distinct editors so a solo exhibit never
-                 shows this control. -->
-            <label class="editor-filter">
-              <span class="field-head">Editor</span>
-              <select value={model.editorFilter} onchange={(e) => (model.editorFilter = (e.currentTarget as HTMLSelectElement).value)}>
-                <option value="all">All editors</option>
-                {#each model.editorOptions as e (e)}<option value={e}>{editorLabel(e, author)}</option>{/each}
-              </select>
-            </label>
-          {/if}
-
-          <!-- Details (this item) — the object's description + credit/licence (rights grill Q6). Always
-               visible in the object zone now (was a separate accordion panel). Label unified to "Details"
-               (decision Archie-3e0a, ticket Archie-ebf4) — same word the library/exhibit chips and the
-               card/plate/row pencils use for this same surface. -->
-          {#if vs.current && DetailsEditorLazy.current}
-            <div class="panel-title-row">
-              <h3 class="panel-title">Details</h3>
-              {#if vs.current.summary || vs.current.rights || vs.current.requiredStatement || vs.current.metadata?.length}<span class="panel-note" title="Description, credit, or metadata set for this item">Set</span>{/if}
-            </div>
-            <DetailsEditorLazy.current
-              showTitle={false}
-              summary={vs.current.summary ?? ""}
-              rights={rightsOf(vs.current)}
-              scope="object"
-              onsummary={(summary) => editObject(vs.currentObjectId, { summary })}
-              onrights={(next) => editObject(vs.currentObjectId, creditAndLicense(next))}
-              onmetadata={(metadata) => editObject(vs.currentObjectId, { metadata })}
-              removeWarning={sectionsLosingItems(new Set([vs.currentObjectId]))}
-              onremove={canWriteNow ? removeCurrentObject : undefined}
-              readonly={!canWriteNow}
-            />
-          {/if}
-        </div>
-      </section>
-    </aside>
-    {#if asideCollapsed}
-      <button type="button" class="aside-tab" bind:this={asideTab} onclick={() => void openAside()} aria-label="Show sidebar: Exhibit, readings, details"><span class="aside-tab-chev" aria-hidden="true">›</span> Exhibit, readings, details</button>
-    {:else}
-      <ResizeDivider side="left" label="sidebar" min={260} max={760} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={persistAside} />
+    <!-- For the player, which makes the notes of a recording. -->
+    {#snippet filingInto()}
+      <label class="into">in <select aria-label="New notes go to" value={rdg.active} onchange={(e) => rdg.setActive(e.currentTarget.value)}>
+        <option value="base">General notes</option>
+        {#each currentReadings as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+      </select></label>
+    {/snippet}
+    {#snippet itemName()}
+      <!-- Enter or leaving the field stores it. -->
+      {#key undone.turn}
+      <input class="item-name" data-draft={`item ${vs.currentObjectId} label`} value={vs.current?.label ?? ""} title={vs.current?.label} disabled={!vs.current || !canWriteNow}
+        onchange={(e) => renameObject(vs.currentObjectId, (e.currentTarget as HTMLInputElement).value)}
+        onkeydown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }}
+        aria-label="Item name" />
+      {/key}
+    {/snippet}
+    {#snippet itemDetails()}
+      {#if vs.current && DetailsEditorLazy.current}
+        <DetailsEditorLazy.current
+          showTitle={false}
+          inPlace
+          summary={vs.current.summary ?? ""}
+          rights={rightsOf(vs.current)}
+          scope="object"
+          onsummary={(summary) => editObject(vs.currentObjectId, { summary })}
+          onrights={(next) => editObject(vs.currentObjectId, creditAndLicense(next))}
+          onmetadata={(metadata) => editObject(vs.currentObjectId, { metadata })}
+          removeWarning={sectionsLosingItems(new Set([vs.currentObjectId]))}
+          onremove={canWriteNow ? removeCurrentObject : undefined}
+          readonly={!canWriteNow}
+        />
+      {:else if vs.current}
+        {@render loading(DetailsEditorLazy)}
+      {/if}
+    {/snippet}
+    {#if EditorParts.current && vs.OBJECTS.length > 1}
+      <EditorParts.current.ItemColumn items={vs.OBJECTS} currentId={vs.currentObjectId} thumbFor={thumbSrc} countOf={model.noteCountOf} onopen={goToObject} onadd={() => (addMediaOpen = true)} />
     {/if}
     <main
       class:drawing={drawArmed}
+      class:whole={zoomRatio < 1.05}
       class:drag-over={dragOver}
       ondrop={onDrop}
       ondragover={(e) => { e.preventDefault(); dragOver = true; }}
       ondragleave={(e) => { if (e.target === e.currentTarget) dragOver = false; }}
     >
-      <!-- New-note tool strip (Archie-d48e / Archie-a9fc) — chrome on the canvas's TOP EDGE, its own row,
-           NEVER floating over the image (it sits above .canvas-plate, not on it). The Box/Outline/Whole-image
-           create tools (ADR-0011: drawing arms only from a create act) + a read-only "filing into <reading>"
-           indicator echoing the pen set in the Readings panel. Image/Map objects only — AV creation is the
-           AvEditor's own transport. -->
+      <!-- ADR-0011: no tool is in the hand until it is taken. The row stands above the picture, never over it (Archie-a9fc). -->
       {#if vs.current && !isAvCurrent}
-        <div class="tool-strip"><div class="ts-row">
-          <!-- One sentence: a new note, in this reading, as a box, an outline or the whole image. -->
-          <span class="ts-dest" class:off={!!redrawn}>
-            <span class="ts-lead">New note{currentReadings.length > 0 ? " in" : ""}</span>
-            {#if currentReadings.length > 0}{@render readingInUse()}{/if}
-          </span>
-          <!-- Box / Outline ARM a draw mode (aria-pressed reflects it; click again to disarm); the armed tool
-               wears a filled amber state so "I'm drawing this shape" reads at a glance. Geo-annotations reuse
-               Box/Outline on a Map (no pin tool — 2026-06-18 grilling Q4); geo-truth is captured on draw. -->
-          <button type="button" class="ts-tool" class:armed={vs.creating === "rectangle"} aria-pressed={vs.creating === "rectangle"} onclick={() => (vs.creating = vs.creating === "rectangle" ? null : "rectangle")} title={isMapCurrent ? "Draw a rectangular region on the map" : "Draw a rectangular region"}><span class="ts-glyph" aria-hidden="true">▭</span> Box</button>
-          <button type="button" class="ts-tool" class:armed={vs.creating === "polygon"} aria-pressed={vs.creating === "polygon"} onclick={() => (vs.creating = vs.creating === "polygon" ? null : "polygon")} title={isMapCurrent ? "Trace an irregular region on the map" : "Trace an irregular outline"}><span class="ts-glyph" aria-hidden="true">⬠</span> Outline</button>
-          <!-- Whole-object Note (ADR-0018): no region — targets the bare canvas IRI, frames the whole object,
-               fires immediately (no armed draw mode). (Converting an EXISTING note is the Scope control in the
-               note form, not here.) -->
-          <button type="button" class="ts-tool" onclick={() => createWholeObjectNote()} title={isMapCurrent ? "Note on the whole map (no region)" : "Note on the whole image (no region)"}><span class="ts-glyph" aria-hidden="true">▣</span> Whole {isMapCurrent ? "map" : "image"}</button>
-          <!-- Scale cue (Archie-93fd): HOW FAR IN, the locator's missing companion. Quiet chrome ON
-               the tool strip's own row — never floating over the artefact (Archie-a9fc, same rule this
-               strip itself follows). aria-live so a screen-reader user can hear the zoom level change
-               without it stealing focus; formatZoomRatio (the SAME formatter the viewer reader uses)
-               is the one place "3.2×" gets built, so the two surfaces read the number identically.
-               Note undo/redo (Archie-9da0) shares the row's right edge. -->
-          {#if EditorParts.current}<EditorParts.current.UndoControls newest={newestAct === "notes" ? "note change" : newestAct?.message() ?? null} canRedo={notesRedoable} onundo={undoNewest} onredo={redoNotes} />{/if}
-          <span class="ts-zoom" aria-live="polite">Zoom {formatZoomRatio(zoomRatio)}</span>
-        </div></div>
+        {#if EditorParts.current}
+          {@const parts = EditorParts.current}
+          <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={vs.creating} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
+            ontool={(tool) => (vs.creating = tool)} onwhole={createWholeObjectNote} oninto={(id) => rdg.setActive(id)}>
+            {#snippet history()}<parts.UndoControls newest={newestAct === "notes" ? "note change" : newestAct?.message() ?? null} canRedo={notesRedoable} onundo={undoNewest} onredo={redoNotes} />{/snippet}
+          </parts.MarkTools>
+        {:else}
+          <div class="tools-place"></div>
+        {/if}
       {/if}
-      <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Below the tools, because it comes and goes:
-           above them it moved a tool between press and release, and the click was lost. The ONE slim bar for mode
-           banners (drawing), undo and import toasts, off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
-      {#if vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0}
+      <!-- What came of an act: ABSENT when there is nothing to say, or while a tool is in the hand, because it moves
+           the picture. Below the tools: above them it moved a tool between press and release, and the click was lost. -->
+      {#if !vs.creating && ((ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0)}
         <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
-          {#if vs.creating}
-            <span class="ss-msg">Draw {vs.creating === "rectangle" ? "a box" : "an outline"} on the {isMapCurrent ? "map" : "image"} for {redrawn ? `“${redrawnName}”` : "your new note"}.</span>
-            <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
-          {:else}
-            <!-- Only when nothing is being drawn: a second row would take room from the image, and move it when the drawing ends. -->
-            {@render exhibitUndo()}
-            {#if ingestActivity?.kind === "running"}
-              <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
-            {:else if ingestActivity?.kind === "done"}
-              <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />
-            {/if}
-            {#if model.noteConflicts.length > 0}
-              <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c): "am I done? what happened?"
-                   lives HERE now, not inside MergeReview — Review opens the scrimmed card-by-card surface. -->
-              <span class="ss-merge">
-                <span class="ss-msg">{model.noteConflicts.length} {model.noteConflicts.length === 1 ? "note needs" : "notes need"} a look.</span>
-                <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
-              </span>
-            {/if}
+          {@render exhibitUndo()}
+          {#if ingestActivity?.kind === "running"}
+            <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
+          {:else if ingestActivity?.kind === "done"}
+            <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />
+          {/if}
+          {#if model.noteConflicts.length > 0}
+            <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c); Review opens the card-by-card surface. -->
+            <span class="ss-merge">
+              <span class="ss-msg">{model.noteConflicts.length} {model.noteConflicts.length === 1 ? "note needs" : "notes need"} a look.</span>
+              <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
+            </span>
           {/if}
         </div>
       {/if}
@@ -2707,7 +2498,7 @@
               <!-- noteViewFraction 0.5: selecting a note frames it at HALF the view, not edge-to-edge —
                    an editing canvas needs the surrounding context and the shape's resize handles on
                    screen, and a full-bleed fit shoved the marker under the viewport edges. -->
-              <CanvasLazy.current source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator dots={model.dotItems} bind:selected={vs.selected} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} rectIds={model.marginaliaRectIds} onmarkerrects={(r) => (model.markerRects = r)} nativeFetch={nativeFetch} />
+              <CanvasLazy.current source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator editable={canWriteNow && !!model.sel} dots={model.dotItems} bind:selected={vs.selected} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} nativeFetch={nativeFetch} />
             {:else}
               {@render loading(CanvasLazy)}
             {/if}
@@ -2720,156 +2511,21 @@
         {:else if vs.current}
           <div class="no-canvas">Loading…</div>
         {:else}
-          <div class="no-canvas">Add media — drop an image here, or use “+ Add media” in the “Exhibit” panel.</div>
+          <div class="no-canvas"><p>This exhibit has no items. Drop an image here, or <button type="button" class="text-link" onclick={() => (addMediaOpen = true)}>add media</button>.</p></div>
         {/if}
       </div>
-      <!-- Nothing floats over the artefact (Archie-a9fc): the note editor is the INSPECTOR on the right, the
-           new-note tools are the strip on this canvas's TOP EDGE (above), readings live in the navigator, and
-           mode/toast messaging is the status strip. -->
     </main>
-    <!-- Marginalia rail (Archie-dff3, direction C) — a near-invisible density index BETWEEN the canvas
-         and the inspector (a layout column, never over the artefact — Archie-a9fc). Only for image/map
-         objects with notes: AV notes are temporal (no screen rect), and a note-less object gets no rail
-         at all. Sparse exhibits show only faint ticks (revealed on hover); crowded ones show counted
-         cluster chips + a heat band. Chips DRIVE selection/hover, they don't edit — the inspector on the
-         right is still where a note opens. -->
-    {#if vs.current && !isAvCurrent && model.marginaliaItems.length > 0 && EditorParts.current}
-      <EditorParts.current.Marginalia
-        items={model.marginaliaItems}
-        rects={model.markerRects}
-        selected={vs.selected}
-        onselect={(id) => (vs.selected = vs.selected === id ? null : id)}
-        onhover={(id) => (vs.hoverNote = id)}
-      />
-    {/if}
-    <!-- Inspector panel (Archie-d48e) — "what is selected", a STABLE right-edge element (layout, not a
-         floater): the object's notes list, where the selected card expands IN PLACE into the WADM form
-         (no dock, no cross-canvas twin). Selecting a note here OR a marker on the canvas expands it; Esc
-         deselects (the Esc ladder). Width is a persisted view preference, resizable via the ResizeDivider. -->
-    <ResizeDivider side="right" label="inspector" min={280} max={560} collapsible={false} bind:width={inspectorWidth} oncommit={(s) => viewPrefs.setInspectorWidth(s.width)} />
-    <aside class="inspector" style:--studio-inspector-w={inspectorWidth != null ? `${inspectorWidth}px` : null} aria-label="Notes inspector">
-      <div class="inspector-head">
-        <div class="panel-title-row">
-          <h3 class="panel-title">Notes</h3>
-          <span class="panel-note" role="status">{#if listedNotes.length < model.objNotes.length}{listedNotes.length} of {model.objNotes.length} shown{:else if listedNotes.length === 1}1 note{:else}{listedNotes.length} notes{#if listedNotes.length > 1}, {isAvCurrent ? "by time" : "oldest first"}{/if}{/if}</span>
-        </div>
-        {#if model.notes.length >= FILTER_FROM || noteFilter}
-          <input type="search" class="note-filter" bind:value={noteFilter} placeholder="Filter notes" aria-label="Filter notes" autocomplete="off"
-            onkeydown={(e) => { if (e.key === "Escape" && noteFilter) { e.preventDefault(); e.stopPropagation(); noteFilter = ""; } }} />
-        {/if}
-      </div>
-      <!-- Bulk on-ramps (⑥ CSV, ⑦ WADM) folded into ONE quiet disclosure — the import affordance travels with
-           the notes list to the inspector (Archie-d48e). Native <details>, the "To place" summary dress. -->
-      <details class="import-notes">
-        <summary>Import notes…</summary>
-        {#if vs.current && !isAvCurrent}
-          <!-- Bulk on-ramp for spreadsheet-first authors (⑥): regions are xywh, so image objects only. -->
-          <button type="button" class="text-link csv-import" onclick={() => csvEl?.click()} title="Import notes from a CSV. Columns: object, comment — x, y, w, h, tags, reading all optional, header row first. Rows with no x,y,w,h wait under “To place” until you draw their box. Use a media item’s label in the object column, or leave it blank for the current one. If your sheet doesn’t use these columns, Archie asks you to point each column at what it holds.">From a CSV</button>
-          <input bind:this={csvEl} type="file" accept=".csv,text/csv" style="display:none" aria-label="Add notes from a CSV file"
-            onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; el.value = ""; if (f) void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); }); }} />
-          <button type="button" class="text-link csv-import" onclick={downloadCsvTemplate} title="Download a starter CSV pre-filled with this exhibit's items. Fill in the blanks in Excel or Sheets, then add it back — rows without x,y,w,h wait under “To place”.">Download a starter CSV to fill in</button>
-        {/if}
-        <!-- WADM on-ramp (⑦): annotations exported by Archie, Recogito, or any W3C producer. -->
-        <button type="button" class="text-link csv-import" onclick={() => wadmEl?.click()} title="Import notes from Archie or another annotation tool.">From an annotation file</button>
-        <input bind:this={wadmEl} type="file" accept=".json,application/json,application/ld+json" style="display:none" aria-label="Add notes from a file"
-          onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) addNotes((flows) => flows.importNotesWadm(f)); el.value = ""; }} />
-      </details>
-
-      <!-- Notes that wait for a place (Archie-b671): this item's on top, because they are work to do here. The
-           rest is one line per item, which goes there. -->
-      {#if notesToPlace.length > 0}
-        <details class="to-place" open>
-          <summary>To place<span class="count-badge">{notesToPlace.length}</span></summary>
-          <ul bind:this={toPlaceEl} aria-label={`Notes to place on this ${isMapCurrent ? "map" : "image"}`}>
-            {#each notesToPlace as p (p.id)}
-              <li class="np-row" class:placing={p.id === placingPendingId}>
-                <p class="np-cmt">{p.comment}</p>
-                {#if p.tags.length}<div class="meta">{#each p.tags as t}<span class="tag">#{t}</span>{/each}</div>{/if}
-                <div class="np-actions">
-                  {#if p.id === placingPendingId}
-                    <span class="np-drawing">Draw its box on the {isMapCurrent ? "map" : "image"}</span>
-                    <button type="button" class="text-link np-del" onclick={cancelPlacing}>Cancel</button>
-                  {:else}
-                    {#if !isAvCurrent}<button type="button" class="np-set" onclick={() => startPlacing(p.id)}>Place on {isMapCurrent ? "map" : "image"}</button>{/if}
-                    <button type="button" class="text-link np-del" onclick={() => removePending(p.id)} title="Remove this imported note">Remove</button>
-                  {/if}
-                </div>
-              </li>
-            {/each}
-          </ul>
-        </details>
+    <ResizeDivider side="right" label="panel" min={300} max={620} collapsible={false} bind:width={inspectorWidth} oncommit={(s) => viewPrefs.setInspectorWidth(s.width)} />
+    <aside class="panel" style:--panel-w={inspectorWidth != null ? `${inspectorWidth}px` : null} aria-label="This item and its notes">
+      {#if EditorParts.current}
+        <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} drawing={drawArmed} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
+          name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onstep={stepObject} onreadings={() => (readingsOpen = true)}
+          onplace={startPlacing} onunplace={cancelPlacing} ondrop={removePending} onreview={() => (mergeReviewOpen = true)}
+          oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}
+          oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} />
+      {:else}
+        {@render loading(EditorParts)}
       {/if}
-      {#if toPlaceElsewhere.length > 0 && !noteFilter}
-        <details class="to-place" open={toPlaceElsewhere.length <= 3}>
-          <summary>To place on other items<span class="count-badge">{toPlaceElsewhere.reduce((n, o) => n + o.count, 0)}</span></summary>
-          <ul>
-            {#each toPlaceElsewhere as o (o.id)}<li><button type="button" class="text-link csv-import" onclick={() => void goToNotesToPlace(o.id)}>{o.count} on {o.label}</button></li>{/each}
-          </ul>
-        </details>
-      {/if}
-
-      <!-- What's on this item — the present-notes list (empty-state when none or all hidden). -->
-      {#if model.notes.length === 0}
-        <p class="empty">{isAvCurrent ? "No notes on this recording yet. Mark a moment, then add a note to pin it." : model.objNotes.length > 0 ? (model.editorFilter !== "all" ? "No notes here from that editor. Try “All editors”." : "This media item has notes, but they’re hidden. Turn on a reading to show them.") : "No notes on this media item yet. Pick Box or Outline on the canvas strip, then draw the region."}</p>
-      {:else if listedNotes.length === 0 && notesToPlace.length === 0}
-        <p class="empty">No notes match “{noteFilter.trim()}”.</p>
-      {/if}
-      <!-- Notes-panel DISCLOSURE (Archie-f260 §4 obligation, re-derived for Archie-d48e): the keyboard/AT
-           surface standing in for the un-focusable WebGL marks. Each note is a native <button aria-expanded>
-           (a real tab stop, natively activatable — no roving tabindex / arrow machinery to strand); activating
-           it selects the note (drives the canvas via the existing `selected` wire) AND expands it in place into
-           the edit form. Keyed by logicalId so a live edit (which appends a new rev) does NOT remount the row
-           and drop focus mid-interaction. The conflicted-selected note expands to the review gate instead. -->
-      <ul class="notes-list" aria-label="Notes on this object" bind:this={notesListEl}>
-        {#each listedNotes as r (r.logicalId)}
-          {@const showForm = vs.editing === r.logicalId && !drawArmed}
-          {@const showGate = vs.selected === r.logicalId && model.conflictedNoteIds.has(r.logicalId)}
-          {@const expanded = showForm || showGate}
-          {@const place = placeLabelOf(r)}
-          <li class="note-item">
-            <!-- Hovering a note solos its MARK on the canvas (the rail's hover affordance, per-note). Clicking
-                 selects+expands; clicking the already-open note collapses it (disclosure toggle). -->
-            <button type="button" class="note-opt" class:sel={vs.editing === r.logicalId}
-              data-note-id={r.logicalId}
-              aria-expanded={expanded}
-              aria-controls={expanded ? `note-editor-${r.logicalId}` : undefined}
-              onmouseenter={() => (vs.hoverNote = r.logicalId)} onmouseleave={() => (vs.hoverNote = null)}
-              onclick={() => (vs.selected = vs.selected === r.logicalId ? null : r.logicalId)}>
-              <!-- An open note has its text, tags and reading in the form, so its header says only what the note is on. -->
-              <span class="comment">{expanded ? `Note on ${selHasSelector(r) ? place ?? "a region" : `the whole ${isAvCurrent ? "recording" : isMapCurrent ? "map" : "image"}`}` : stripMarkdown(commentOf(r)) || "No text yet"}</span>
-              {#if !expanded || model.showAttribution}
-              <span class="meta">
-                {#if !expanded}
-                  {#if place}<span class="place" title={isMapCurrent ? "Longitude and latitude — the centre of this region on the map." : undefined}>{place}</span>{/if}
-                  {#each tagsOf(r) as t}<span class="tag">#{t}</span>{/each}
-                  <!-- border carries the reading colour; text stays ink so ANY user colour passes AA on paper (viewer Reader's border-only pattern).
-                       The circled reading number (Archie-f260 §3) leads the chip so the note's reading is identified without relying on the border colour. -->
-                  {#if r.reading}{@const rd = currentReadings.find((x) => x.id === r.reading)}<span class="layer" style={rd?.colour ? `border-color:${rd.colour}` : ""}><span class="layer-num" aria-hidden="true">{readingBadge(r.reading, readingIds)}</span> {rd?.name ?? r.reading}</span>{:else if currentReadings.length > 0}<span class="layer" style={`border-color:${BASE_MARKER}`}><span class="layer-num" aria-hidden="true">{readingBadge("base", readingIds)}</span> General notes</span>{/if}
-                {/if}
-                  <!-- Attribution chip (Archie-90f1) — "Meera · 2d ago", gated on ≥2 distinct editors. -->
-                  {#if model.showAttribution}<span class="attribution">{attributionChip(r, author)}</span>{/if}
-                  {#if model.conflictedNoteIds.has(r.logicalId)}<span class="conflict-badge" title="Two people edited this note — Review to resolve">Needs review</span>{/if}
-              </span>
-              {/if}
-            </button>
-            {#if showForm}
-              <!-- Selected note EXPANDS in place into the edit form (never forked — the same {@render noteForm()}
-                   the dock used to host). `!drawArmed` collapses it while a region is being (re)drawn. -->
-              <div class="note-editor-region" id={`note-editor-${r.logicalId}`}>
-                {@render noteForm()}
-              </div>
-            {:else if showGate}
-              <!-- Per-note edit gate (Archie-90f1): plural heads (merge contract C4) — edit actions would throw,
-                   so the expanded region points at Review instead of a form. -->
-              <div class="note-editor-region conflict" id={`note-editor-${r.logicalId}`}>
-                <p class="de-lead">Two people edited this note.</p>
-                <p class="de-sub">Resolve it in Review before editing — the other version stays in history either way.</p>
-                <button type="button" class="de-review" onclick={() => (mergeReviewOpen = true)}>Review</button>
-              </div>
-            {/if}
-          </li>
-        {/each}
-      </ul>
     </aside>
   </div>
 {/if}
@@ -3011,16 +2667,6 @@
     background: var(--surface-canvas-raised);
     border-bottom: 1px solid var(--border-canvas);
   }
-  /* Exhibit and object share the room that the controls leave. When that is less than the basis, the row wraps. */
-  .place { flex: 1 1 14rem; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .place h1 { display: inline; }
-  /* One line beside the panels: a rename is stored on the press of the next click, and a header that then loses a line
-     moves the tools from under the pointer. */
-  @media (min-width: 900px) {
-    .place { display: flex; align-items: baseline; }
-    .place > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .place h1 { flex: none; max-width: 60%; } /* a long item title must not squeeze out the exhibit's name */
-  }
   .hdr-actions { display: contents; }
   /* Wordmark / title → Fraunces, low weight, sentence case (no uppercase, no text-shadow) */
   .wordmark { font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--ink-canvas-primary); letter-spacing: 0; margin: 0; }
@@ -3028,18 +2674,9 @@
   .opening { position: fixed; left: 50%; bottom: var(--space-4); translate: -50% 0; z-index: 5; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
   .opening > span { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); animation: opening-late 0.2s 0.3s both; } /* most exhibits open sooner, with no flash of this */
   @keyframes opening-late { from { opacity: 0; } }
-  h1.wordmark { font-weight: 300; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
   .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); margin-right: auto; }
   .overview-stage { flex: none; min-height: 100vh; display: flex; background: var(--surface-canvas); }
-  .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
-  .exhibit-back:hover { color: var(--accent-2); }
-  @media (max-width: 600px) {
-    header { align-items: center; gap: 0 var(--space-2); padding: var(--space-1) var(--space-4); }
-    .place { flex-basis: 0; -webkit-line-clamp: 1; line-clamp: 1; }
-    .place .wordmark { font-size: 1.1rem; }
-    .exhibit-back { min-width: 44px; min-height: 44px; margin-left: calc(-1 * var(--space-3)); padding: 0; font-size: 1.25rem; }
-    .exhibit-back .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  }
+  @media (max-width: 600px) { header { align-items: center; gap: 0 var(--space-2); padding: var(--space-1) var(--space-4); } }
   .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
   /* Playground banner — honest ephemerality. Warm clay-tinted card; the keep action stays a
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
@@ -3067,130 +2704,30 @@
   .pg-keep:hover { background: var(--surface-canvas-overlay); }
   .pg-keep:disabled { opacity: 0.6; cursor: default; box-shadow: none; }
 
-  /* Breadcrumb crumb — the object level of "Exhibit › Object" (the spine is exhibit-level, notes object-level). */
-  .crumb { font-family: var(--font-display); font-size: 1.2rem; font-weight: 300; color: var(--ink-canvas-secondary); margin-left: var(--space-1); }
-  /* New-note tool strip (Archie-d48e / Archie-a9fc): its own row above .canvas-plate, never over the image, and ONE
-     row from 360px up, so the image keeps its height. What gives way when the row is narrow: the reading's name, then its words. */
-  .tool-strip { container: tool-strip / inline-size; border-bottom: 1px solid var(--border-canvas); background: var(--surface-canvas-raised); }
-  .ts-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-4); }
-  .ts-dest { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-  .ts-dest.off { visibility: hidden; } /* a redraw changes a note and makes none */
-  .ts-lead { flex: none; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
-  /* New-note tools are the strip's PRIMARY action group — a stronger amber resting affordance (fill tint +
-     amber border + weight, a comfortable hit area) than a plain ghost button, so they read as the thing to do
-     here. Amber (secondary accent), NOT emerald: the emerald signal stays rationed to Publish. TEXT is ink,
-     not amber (the amber lives in the border + tint fill) — the same ink-text-on-amber idiom the .layer chip
-     uses to pass AA: ink-on-tint ≈10:1, vs amber-on-tint's 3.3:1 which fails at this size. */
-  .tool-strip .ts-tool { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; letter-spacing: 0.04em; flex: none; min-height: 32px; box-sizing: border-box; padding: 0 var(--space-3); background: var(--accent-2-muted); color: var(--ink-canvas-primary); border: 1px solid var(--accent-2); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; transition: background 160ms ease, border-color 160ms ease; }
-  .tool-strip .ts-tool:hover { border-color: var(--accent-2-hover); }
-  .tool-strip .ts-tool:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-  /* Armed (Box/Outline mid-draw) — a filled amber state, clearly distinct from the outlined resting look, so
-     "I'm drawing this shape" reads at a glance. The DARKER amber (--accent-2-paper-hover) carries the parchment
-     text at AA (≈5:1; the base --accent-2 fill only reached 3.6:1). Reinforces the status strip's mode banner. */
-  .tool-strip .ts-tool.armed { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); border-color: var(--accent-2-paper-hover); }
-  .tool-strip .ts-tool.armed:hover { border-color: var(--accent-2); }
-  .ts-into { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
-  .ts-rd { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 2.25rem; max-width: 14rem; min-height: 28px; box-sizing: border-box; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-left-width: 3px; border-radius: var(--radius-sm); }
-  .ts-rd:hover { background: var(--surface-canvas-overlay); }
-  .ts-rd:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
-  .ts-rd-num { flex: none; font-family: var(--font-mono); color: var(--ink-canvas-secondary); }
-  .ts-rd-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Scale cue (Archie-93fd) — quiet: small mono figure, muted ink (not the strip's ink-primary text),
-     no border/fill/shadow. Deliberately the LEAST visually weighted thing on the strip — it answers a
-     question ("how far in?") nobody has to ask most of the time. */
-  .tool-strip .ts-zoom { flex: none; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-muted); white-space: nowrap; }
-  .tool-strip :global(.undo-controls) { margin-left: auto; }
-  @container tool-strip (max-width: 44rem) { .ts-glyph { display: none; } }
-  @container tool-strip (max-width: 40rem) { .tool-strip .ts-zoom { display: none; } }
-  @container tool-strip (max-width: 30rem) {
-    .ts-row { flex-wrap: wrap; gap: var(--space-1); padding-inline: var(--space-2); } /* a second row only where a tool would leave the screen */
-    .ts-dest { flex: none; }
-    .ts-lead, .ts-rd-name { position: absolute; clip-path: inset(50%); }
-    .ts-rd { justify-content: center; }
-  }
-  @container tool-strip (max-width: 24rem) { .tool-strip .ts-tool { padding-inline: var(--space-2); letter-spacing: 0; } }
+  /* Where the notes of a recording go, in the player's own row. */
+  .into { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
+  .into select { min-width: 2.5rem; max-width: 14rem; min-height: 32px; font: inherit; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
+  .into select:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+  .tools-place { flex: none; height: 40px; background: var(--surface-canvas-raised); }
 
-  /* Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. The ONE slim bar between the rail and the
-     canvas where the rail's non-nav cargo went: mode banners (drawing) + import toasts. Canvas-toned
+  /* Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. The ONE slim bar above the picture:
+     undo and import toasts, conflicts. Canvas-toned
      (it belongs to the canvas region), a soft accent left-rule marks it live. */
   .status-strip { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-1) var(--space-5); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
   .status-strip.problem { box-shadow: inset 3px 0 0 var(--semantic-warning); }
   .status-strip .ss-msg { flex: 0 1 auto; min-width: 0; color: var(--ink-canvas-primary); }
   .status-strip .ss-cancel { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); display: inline-flex; align-items: center; gap: var(--space-2); transition: background 160ms ease; }
   .status-strip .ss-cancel:hover { background: var(--surface-canvas-overlay); }
-  .status-strip .ss-cancel kbd { font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-canvas-muted); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
   .status-strip .ss-import { display: inline-flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
   .status-strip .ss-merge { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 
-  /* Two labeled SCOPE zones (Archie-5e96): "Exhibit" over "This object", each with a sticky header that
-     holds the boundary while the object zone scrolls. Full-bleed bands (negative margin cancels the aside
-     gutter). */
-  .zone { margin: 0 calc(-1 * var(--space-5)); }
-  .zone-object { border-top: 3px solid var(--surface-canvas); }
-  .zone-header { position: sticky; top: 0; z-index: 3; display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding: var(--space-3) var(--space-5); background: var(--surface-paper); border-bottom: 1px solid var(--border-paper); }
-  .zone-object .zone-header { background: var(--surface-paper-hover); }
-  .zone-kicker { flex-basis: 100%; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-paper-muted); }
-  .zone-object .zone-kicker { color: var(--accent-2); }
-  .zone-name { font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; line-height: 1.2; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
-  .zone-name-edit { flex: 1 1 auto; min-width: 0; margin: 0; font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; line-height: 1.2; color: var(--ink-paper-primary); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); padding: 0 var(--space-1); text-overflow: ellipsis; transition: background 160ms ease, box-shadow 160ms ease; }
-  .zone-name-edit:hover { background: var(--surface-paper-hover); }
-  .zone-name-edit:focus { outline: none; background: var(--surface-paper-card); box-shadow: 0 0 0 2px var(--accent); }
-  .zone-name-pen { align-self: center; font-size: 0.8rem; color: var(--ink-paper-muted); opacity: 0.55; transition: color 120ms ease, opacity 120ms ease; }
-  .zone-header:hover .zone-name-pen, .zone-header:focus-within .zone-name-pen { color: var(--accent-2); opacity: 1; }
-  .zone-body { padding: var(--space-3) var(--space-5) var(--space-4); }
-  /* The + Add media button, in the exhibit-zone header (adding media is an exhibit action). */
-  .obj-add { margin-left: auto; display: flex; gap: var(--space-2); }
-  /* Section title inside a zone body — a quiet eyebrow with an optional count/note on the right. */
-  .panel-title-row { display: flex; align-items: baseline; gap: var(--space-3); margin: var(--space-4) 0 var(--space-2); }
-  .panel-title-row:first-child { margin-top: 0; }
-  .panel-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; line-height: 1; color: var(--ink-paper-primary); }
-  .panel-note { margin-left: auto; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); letter-spacing: 0.04em; color: var(--ink-paper-muted); }
-
-  /* Readings panel — a quiet legend in the object zone: visibility checkbox + swatch + name +
-     count + the new-notes radio; retired the floating canvas rail. Rows are compact so it reads as SECONDARY. */
-  .readings-panel { margin-bottom: var(--space-3); }
-  .readings-rows { display: flex; flex-direction: column; gap: 1px; }
-  .reading-row { display: flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-1); border-radius: var(--radius-sm); transition: background 0.16s ease; }
-  .reading-row:hover { background: var(--surface-paper-hover); }
-  .reading-row.active-reading { background: var(--surface-paper-card); box-shadow: inset 2px 0 0 var(--accent); }
-  .reading-row .rd-vis { margin: 0; accent-color: var(--accent-2); cursor: pointer; }
-  .reading-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--border-paper); flex: none; }
-  /* Colour-independent reading number (Archie-f260 §3) — a small mono circled digit beside the swatch. */
-  .reading-num { flex: none; font-family: var(--font-mono); font-size: 0.8rem; line-height: 1; color: var(--ink-paper-secondary); }
-  .reading-name { flex: 1; min-width: 0; cursor: pointer; font-size: var(--text-ui-sm); color: var(--ink-paper-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .reading-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
-  .reading-row .rd-into { flex: none; width: 16px; height: 16px; margin: 4px; accent-color: var(--accent-2); cursor: pointer; }
-  .readings-manage { margin-top: var(--space-1); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-xs); letter-spacing: 0.12em; text-transform: uppercase; padding: var(--space-1) var(--space-2); background: none; color: var(--ink-paper-secondary); border: 1px solid var(--border-paper); border-radius: var(--radius-sm); transition: color 0.16s ease, border-color 0.16s ease; }
-  .readings-manage:hover { color: var(--accent-2); border-color: var(--accent-2); }
-
-  /* "To place" — a folded collapsible group inside Notes (Archie-b671), native <details>. The same
-     summary dress covers .import-notes (the folded bulk on-ramps, usability pass 2026-07-18). */
-  .to-place { margin: 0 0 var(--space-3); }
-  .import-notes { margin: 0; }
-  .import-notes .csv-import, .to-place .csv-import { display: block; padding: 4px 0 4px 1.05rem; } /* indent under the ▸ caret */
-  .to-place > summary, .import-notes > summary { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; list-style: none; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-paper-secondary); padding: var(--space-1) 0; }
-  .to-place > summary::-webkit-details-marker, .import-notes > summary::-webkit-details-marker { display: none; }
-  .to-place > summary::before, .import-notes > summary::before { content: "▸"; font-size: 0.7rem; color: var(--ink-paper-muted); transition: transform 0.16s ease; }
-  .to-place[open] > summary::before, .import-notes[open] > summary::before { content: "▾"; }
-  .to-place .count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.4rem; padding: 1px var(--space-2); font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-paper-emphasis); border-radius: 999px; }
-  .shown-in { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4); font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); }
-
-  /* The "+ Add media" affordance in the Exhibit zone header (opens the scoped chooser, Archie-56cf). */
-  .add-obj-toggle {
-    align-self: center; cursor: pointer; padding: var(--space-2) var(--space-3);
-    background: none; color: var(--ink-canvas-secondary);
-    border: 1px dashed var(--border-canvas-emphasis); border-radius: var(--radius-sm);
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
-  }
-  .add-obj-toggle:hover { color: var(--accent-2); border-color: var(--accent-2); background: var(--surface-canvas-overlay); }
   /* (The status strip's "Adding…" ring is the shared <Spinner> primitive — see Spinner.svelte.) */
 
+  /* The editor of one item is as high as the part of the screen that can be seen (above-keyboard.ts); the panel and the
+     column scroll, and the page does not. */
+  .app:has(> .body) { height: var(--seen-h, 100dvh); overflow: hidden; }
   .body { display: flex; flex: 1; min-height: 0; }
-  /* The canvas column is a flex COLUMN now (Archie-d48e): the new-note tool strip is its own chrome row on
-     the top edge, and .canvas-plate takes the rest — so nothing floats over the artefact (Archie-a9fc). */
   main { flex: 1; min-width: 0; background: var(--surface-canvas); display: flex; flex-direction: column; }
-  /* The image plate — the positioning context for the OSD canvas, its overlays, and the map attribution.
-     min-height:0 lets the canvas fill the space left by the tool strip in the column flex. */
   .canvas-plate { flex: 1; min-height: 0; position: relative; }
   /* Geo-annotation: basemap attribution credit (REQUIRED by the tile provider — DESIGN.md D6). Bottom-left
      so it clears the bottom-right OSD locator mini-map. Warm charcoal scrim keeps it legible over map tiles. */
@@ -3206,121 +2743,35 @@
   /* Drag-and-drop import feedback over the canvas */
   main.drag-over .canvas-plate { outline: 2px dashed var(--accent-2); outline-offset: -8px; border-radius: var(--radius-md); }
 
-  /* Inspector panel (Archie-d48e) — "what is selected", a STABLE right-edge element (layout, not a floater):
-     the notes list with the selected card expanding IN PLACE into the WADM form. Replaces the Archie-b671
-     dock. Width is a persisted view preference (--studio-inspector-w, set by the ResizeDivider). */
-  .inspector {
-    width: var(--studio-inspector-w, clamp(280px, 20vw, 420px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
-    padding: 0 var(--space-5); scroll-padding: 6rem 0 4rem; /* clear of the head, and of the form's row with Done */
-    background: var(--surface-paper); color: var(--ink-paper-primary);
-    border-left: 1px solid var(--border-canvas);
-  }
-  /* The count, the order and the filter stay while the list scrolls. The head brings the panel's top padding, to cover it. */
-  .inspector-head { position: sticky; top: 0; z-index: 1; padding: var(--space-4) 0 var(--space-2); background: var(--surface-paper); }
-  .inspector-head .panel-title-row { margin-bottom: 0; }
-  .note-filter { display: block; box-sizing: border-box; width: 100%; margin-top: var(--space-2); min-height: 32px; padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
-  /* The edit form / review gate revealed below the expanded note button (Archie-d48e disclosure): a quiet
-     paper card tucked under its header, tied to it by the same accent left-edge, so header + form read as one
-     open unit. The WADM form sheds its own top margin/border (the region IS the frame). */
-  .note-editor-region { margin: 0; padding: var(--space-3) var(--space-4); background: var(--surface-paper-card); border-left: 2px solid var(--accent); border-radius: 0 0 var(--radius-md) var(--radius-md); }
-  .note-editor-region :global(.wadm) { margin-top: 0; border-top: none; padding-top: 0; }
-  /* Per-note edit gate card (Archie-90f1) — the conflicted selected note expands to a review prompt, not a form. */
-  .note-editor-region.conflict { color: var(--ink-paper-muted); }
-  .note-editor-region .de-lead { margin: 0; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-paper-secondary); }
-  .note-editor-region .de-sub { margin: var(--space-2) 0 0; font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.5; }
-  .note-editor-region .de-review {
-    margin-top: var(--space-4); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em;
-    padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: background 160ms ease;
-  }
-  .note-editor-region .de-review:hover { background: var(--surface-canvas-overlay); }
+  /* A small map of the picture helps when a part of it is off the screen, and only then. */
+  main.whole :global(.navigator) { visibility: hidden; }
+  /* While a tool is in the hand a press on a number draws too. */
+  main.drawing :global(.marker-pin) { pointer-events: none; }
 
-  /* Sidebar — the two-zone notebook (warm paper) */
-  .sidebar {
-    /* Width = a token so it's responsive by default (clamp) AND drag-resizable (Phase 2 sets --studio-aside-w inline). */
-    width: var(--studio-aside-w, clamp(300px, 22vw, 420px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
-    padding: 0 var(--space-5); /* none above or below: a held row stops at it, and the list would show in the gap */
-    background: var(--surface-paper); color: var(--ink-paper-primary);
-    border-left: 1px solid var(--border-canvas);
-    scroll-padding: 9rem 0 1rem; /* a field that takes the focus, or the line being typed, clears the held header */
-    position: relative; /* holds the hidden reading radios; without it they make the page taller than the window */
+  /* The panel at the right: the width of the visitor's, or the author's own (ResizeDivider). */
+  .panel {
+    --panel-inset: var(--space-4);
+    flex: none; width: var(--panel-w, clamp(300px, 27vw, 420px)); box-sizing: border-box; overflow: auto; overscroll-behavior: contain;
+    padding: 0 var(--panel-inset); scroll-padding: 6rem 0 4rem; /* clear of the held head, and of the row with Done */
+    background: var(--surface-paper); color: var(--ink-paper-primary); border-left: 1px solid var(--border-canvas);
   }
-  /* Collapsed = give the canvas the whole width (image-first). An edge tab brings it back (system.md, Drawer: mini). */
-  .sidebar.collapsed { display: none; }
-  .sidebar:focus { outline: none; } /* it takes the focus only from its edge tab */
-  .aside-tab { flex: none; width: 28px; padding: var(--space-4) 0; writing-mode: vertical-lr; text-align: left; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-paper-secondary); background: var(--surface-paper); border: none; border-right: 1px solid var(--border-canvas); }
-  .aside-tab-chev { display: inline-block; rotate: -90deg; }
-  .aside-tab:hover { color: var(--ink-paper-primary); background: var(--surface-paper-hover); }
-  .aside-tab:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
-  /* The two panels take about 620px. Below 900px the picture between them would be the narrowest of the three,
-     so the parts stack: picture, notes, exhibit. The page scrolls. */
-  @media (max-width: 899.98px) {
-    .app:has(> .body) { height: auto; min-height: 100vh; }
+  /* The item's name reads as a title, and shows its field when it is wanted. */
+  .item-name { flex: 1 1 10rem; min-width: 0; box-sizing: border-box; min-height: 32px; margin-left: calc(-1 * var(--space-2)); padding: 0 var(--space-2); font-family: var(--font-body); font-size: 1.125rem; font-weight: 600; line-height: 1.35; color: var(--ink-paper-primary); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); text-overflow: ellipsis; }
+  .item-name:hover:not(:disabled) { border-color: var(--border-paper-emphasis); }
+  .item-name:focus { outline: none; background: var(--surface-paper-card); border-color: var(--accent-2); }
+  /* No room for a column: the panel has the way to the next item, and the Items page has them all. */
+  @media (max-width: 999.98px) { .body > :global(.item-column) { display: none; } }
+  /* The same rule as the visitor's page (reader.svelte.ts): the picture above, with a share of the height that an open
+     note does not change; the panel below it scrolls. */
+  @media (max-width: 559.98px), (max-width: 767.98px) and (orientation: portrait) {
     .body { flex-direction: column; }
-    .body > :global(:is(.resize-divider, .marginalia-rail, .aside-tab)) { display: none; }
-    main { flex: none; height: max(24rem, 60vh); }
-    .inspector, .sidebar, .sidebar.collapsed { display: block; width: auto; padding: var(--space-4) var(--space-5); border-left: 0; border-top: 1px solid var(--border-canvas); overflow: visible; }
-    .sidebar { order: 1; }
-    :global(html:has(.inspector-head)) { scroll-padding: 6rem 0 7rem; } /* the page scrolls here, so it does the job of both panels' scroll-padding */
-    .inspector { padding-top: 0; } /* its held head brings it */
+    .body > :global(.resize-divider) { display: none; }
+    main { flex: 0 0 auto; }
+    .canvas-plate { flex: none; height: calc(0.45 * var(--seen-h, 100dvh)); }
+    .panel { flex: 1 1 0; width: auto; min-height: 0; border-left: 0; border-top: 1px solid var(--border-canvas); }
   }
-  ul { list-style: none; margin: 0; padding: 0; }
-  /* The notes list lives in the inspector now (Archie-d48e), which scrolls as one column — so the list is
-     natural height (no nested 45vh scroll) and the expanded in-place editor is never boxed into a sub-pane. */
-  .notes-list { padding-bottom: var(--space-4); }
-  /* Each note is a disclosure item (Archie-d48e): the button header + (when open) its editor region. The li
-     carries the inter-item spacing so the header and its region stay flush. */
-  .note-item { margin-bottom: var(--space-2); }
-
-  /* Annotation note card — warm paper, soft rounded, separated by tone + shadow (no hard border). The card IS
-     the disclosure BUTTON now (Archie-d48e): a native <button aria-expanded> that selects + expands the note,
-     so the card styles live on .note-opt (the button itself). */
-  .note-opt {
-    display: block; width: 100%; text-align: left; cursor: pointer;
-    padding: var(--space-3) var(--space-4); margin: 0;
-    background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: none; border-left: 2px solid transparent;
-    border-radius: var(--radius-md);
-    transition: background 160ms ease;
+  /* The keyboard is on the screen, and a note is open: the picture with its mark, and the text. The rest waits. */
+  @media (max-width: 767.98px) and (max-height: 560px) {
+    .app:has(> .body :global(.wadm)) > :global(:is(header, .playground-banner)), .body:has(:global(.wadm)) :global(.mark-tools) { display: none; }
   }
-  .note-opt:hover { background: var(--surface-paper-hover); }
-  /* The disclosure button's focus ring (native button focus — a real tab stop). */
-  .note-opt:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-  /* Selected = a quiet signal: a soft accent left-edge + faint tint, never a loud fill. When expanded, the
-     header's bottom corners square so it joins flush to the editor region tucked directly beneath it. */
-  .note-opt.sel { border-left-color: var(--accent); background: var(--accent-muted); }
-  .note-opt.sel[aria-expanded="true"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-  .comment { font-family: var(--font-body); font-size: var(--text-note); line-height: 1.6; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-  .note-opt[aria-expanded="true"] .comment { font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-secondary); }
-  .meta { margin-top: var(--space-2); display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
-  .tag { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-2); }
-  /* Where the note sits: longitude and latitude on a map, the time on a recording. */
-  .place { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.02em; color: var(--ink-paper-secondary); }
-  .layer { font-family: var(--font-ui); font-size: 0.65rem; font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border: 1px solid var(--border-paper); padding: 2px var(--space-2); border-radius: var(--radius-sm); }
-  /* Reading number leading the layer chip (Archie-f260 §3) — mono, slightly brighter than the uppercase name. */
-  .layer .layer-num { font-family: var(--font-mono); letter-spacing: 0; color: var(--ink-paper-primary); }
-  /* Attribution chip (Archie-90f1) — "Meera · 2d ago", quiet, sits among the other meta chips. */
-  .attribution { font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.04em; color: var(--ink-paper-muted); }
-  /* Per-note conflict badge — same quiet weight as a tag, semantic-error tint so it reads as "needs attention". */
-  .conflict-badge { font-family: var(--font-ui); font-size: 0.65rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--semantic-error); }
-  /* Filter-by-editor lens (Archie-90f1) — DetailsEditor's field idiom, one row, sits under Readings. */
-  .editor-filter { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; }
-  .editor-filter select {
-    font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-paper-primary);
-    background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-sm);
-    padding: var(--space-1) var(--space-2);
-  }
-  /* Chrome comes from .text-link (atmosphere.css); only the layout + UI font are local. */
-  .csv-import { align-self: flex-start; padding: 6px 0; font-family: var(--font-ui); font-size: var(--text-ui-md); } /* 24px+ hit box */
-  /* A note that waits for a place looks like a note, but its text is never cut: it is read while drawing. */
-  .np-row { margin-bottom: var(--space-2); padding: var(--space-3) var(--space-4); border-left: 2px solid transparent; background: var(--surface-paper-card); border-radius: var(--radius-md); }
-  .np-row.placing { box-shadow: 0 0 0 1px var(--accent-2); }
-  .np-cmt { margin: 0; overflow-wrap: anywhere; font-family: var(--font-body); font-size: var(--text-note); line-height: 1.6; }
-  .np-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-md); }
-  .np-drawing { color: var(--accent-2); overflow-wrap: anywhere; }
-  .np-set { background: none; border: 1px solid var(--accent-2); border-radius: var(--radius-md); cursor: pointer; padding: 3px 10px; font: inherit; color: var(--accent-2); transition: filter 160ms ease; }
-  .np-set:hover { filter: brightness(1.2); }
-  /* Chrome comes from .text-link; keep only the hit-box padding. */
-  .np-del { padding: 3px 6px; }
-  .empty { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-4); border: 1px dashed var(--border-paper-emphasis); border-radius: var(--radius-md); }
 </style>

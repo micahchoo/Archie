@@ -1,8 +1,8 @@
 <script lang="ts">
-  // A note's number in its reading's shape and colour: the pin that stands at its mark on the picture
-  // (render-mount/src/pin.ts), here at its row, and without a number beside the reading's name.
-  import { PIN_PATH } from "@render/core";
-  import type { ReadingLook } from "../reading-colour.js";
+  // A note's number in its reading's shape and colour: at its mark on the picture and at its row in a list, and without
+  // a number beside the reading's name. A light plate with a rim in the reading's colour, because an author may pick any
+  // colour: the number stays dark on light whatever it is.
+  import { PIN_PATH, type ReadingLook } from "@render/core";
 
   let { look, text = "" }: { look: ReadingLook; text?: string } = $props();
 </script>
