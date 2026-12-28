@@ -31,13 +31,21 @@ describe("buildSingleFileHtml", () => {
     expect(Uint8Array.from(bin, (c) => c.charCodeAt(0))).toEqual(libraryBytes);
   });
 
+  it("holds a large library in parts that together are its bytes", () => {
+    const large = new Uint8Array(3 * 1024 * 1024 + 1).map((_, i) => i % 251);
+    const html = buildSingleFileHtml({ font, bundle, libraryBytes: large });
+    const parts = [...html.matchAll(/type="application\/vnd\.archie\.library\+base64">([^<]*)</g)].map((m) => Buffer.from(m[1]!, "base64"));
+    expect(parts.map((part) => part.length)).toEqual([3 * 1024 * 1024, 1]);
+    expect(Buffer.concat(parts).equals(large)).toBe(true);
+  });
+
   it("neutralizes </script> inside the bundle so the document cannot truncate", () => {
     // The HTML tokenizer ends a <script> at the first `</script` in raw text — it does not parse JS
     // string literals. Minified code carrying that sequence would cut the document mid-bundle.
     const html = buildSingleFileHtml({ font, bundle: 'var s = "</script>";', libraryBytes });
     expect(html).toContain(String.raw`var s = "<\/script>";`);
-    // Exactly three closing script tags: payload, bundle, boot — none smuggled in by the bundle text.
-    expect(html.match(/<\/script>/g)).toHaveLength(3);
+    // Exactly four closing script tags: the first words, payload, bundle, boot — none smuggled in by the bundle text.
+    expect(html.match(/<\/script>/g)).toHaveLength(4);
   });
 
   it("escapes the title rather than injecting it", () => {
@@ -58,11 +66,7 @@ describe("buildSingleFileHtml", () => {
   });
 });
 
-// The deposit-copy CAP (grill 2026-07-26). Measured in Chromium from file:// with the real bundle:
-// a 150 MB library is a 201 MB .html that opens after 6.3 s, and 300 MB takes 22.1 s — of BLANK
-// SCREEN, because the cost is document tokenization, which precedes every script in the file. No
-// spinner is possible. So this guard REFUSES where the sibling zip guards warn-and-proceed; those
-// can proceed because the browser's own download UI carries the wait, and this one has no such cover.
+// The export has a limit that REFUSES, where the zip's guards warn. SINGLE_FILE_MAX_BYTES of publish-flows.svelte.ts says why.
 describe("the deposit copy's size — the basis of the cap", () => {
   it("the document grows ~1.35x the library — the number the cap is set against", () => {
     // 4 bytes → 8 base64 chars is the format's floor; at scale the ratio is 4/3 plus the wrapper.

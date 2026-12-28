@@ -436,6 +436,49 @@ test.describe("where a page or a browser is strict", () => {
       await expect.poll(() => canvasInk(page)).toBeGreaterThan(50);
       expect(errors).toEqual([]);
       expect(remote).toEqual([pathToFileURL(join(dir, "export.html")).href]);
+      await expect(page.getByText("Opening the library…")).toHaveCount(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the one file says that it opens, that a download cut it off, and that its library is damaged", async ({ page }) => {
+    const dir = await mkdtemp(join(tmpdir(), "archie-element-"));
+    try {
+      const libraryBytes = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
+      const of = async (bytes: Uint8Array) => buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), font: await readFile(FONT), libraryBytes: bytes });
+      const open = async (html: string) => {
+        await writeFile(join(dir, "export.html"), html);
+        await page.goto(pathToFileURL(join(dir, "export.html")).href);
+      };
+      const whole = await of(libraryBytes);
+      const status = page.locator('p[role="status"]'); // of the file itself, and not of the reader in it
+      const library = whole.indexOf('type="application/vnd.archie.library+base64"');
+      for (const [where, at] of [["the library", library + 1000], ["the reader", whole.lastIndexOf("</script>", whole.lastIndexOf("</script>") - 1) - 1000], ["the last script", whole.lastIndexOf("</script>") - 1]] as const) {
+        await open(whole.slice(0, at));
+        await expect(status, `cut in ${where}`).toHaveText("This file is not complete. Get it again from where it came from.");
+        await expect(viewer(page)).toHaveCount(0); // it would ask for a file
+      }
+      // What it shows from the first moment until the library is there.
+      await page.addInitScript(() => {
+        const said = (window as unknown as { said: string[] }).said = [] as string[];
+        const look = () => {
+          const reader = document.querySelector("archie-viewer")?.shadowRoot;
+          const now = reader?.querySelector("a.card") ? "gallery" : /open a library/i.test(reader?.textContent ?? "") ? "asks for a file" : document.querySelector('p[role="status"]')?.textContent;
+          if (now && said.at(-1) !== now) said.push(now);
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await open(whole);
+      await expect(viewer(page).locator("a.card").first()).toBeVisible();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual(["Opening the library…", "gallery"]);
+      await expect(status).toHaveCount(0);
+
+      await open(await of(libraryBytes.slice(0, libraryBytes.length / 2))); // a whole page, with half a library in it
+      await expect(viewer(page).getByRole("button", { name: /open a library/i })).toBeVisible();
+      await expect(viewer(page).getByRole("alert")).toBeVisible();
+      await expect(status).toHaveCount(0);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
