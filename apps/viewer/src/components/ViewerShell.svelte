@@ -5,7 +5,7 @@
   // opened `.archie.zip`). Mode is detected at boot: try to load a library; on "no baked tree" (404)
   // show the empty hall; a `?src=` (ADR-0009) opens a hosted zip first. Hash routing = zero per-host config.
   import { onMount, setContext } from "svelte";
-  import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
+  import { parseRoute, routeToHash, breadcrumbFor, shouldRenderGalleryFromJson, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
   import {
     loadGallery, loadImageIndex, probeViewerMode, bootErrorMessage, openLibraryFromSrc, openLibraryFromFile, closePortableLibrary,
@@ -313,8 +313,8 @@
 
 <!-- The persistent top bar (dba2): ONE thin three-zone bar over the dark table — left = breadcrumb /
      "Back to Exhibit", center = object carousel (lifted out of Reader so it no longer occludes the image
-     top-center), right = "Open another library" (quiet escape so a single-exhibit collapse can't trap the
-     reader; shown whenever a library is loaded — hosted OR portable, reversed 2026-05-27 per ADR-0008). The
+     top-center), right = "Open another library" (the way out where nothing is above: the gallery, or the
+     exhibit that a library opens straight into — hosted OR portable, ADR-0008). The
      chrome recedes — the image is the star. -->
 <!-- Origin-drift badge renders UNGATED (review r8): the worst drift case — the old host gone,
      the library failing to load — is exactly when it must still surface. -->
@@ -335,6 +335,8 @@
                    OVERVIEW (its natural start). Selection is un-routed, so reset via the lifted callback
                    rather than an href that points at the current hash (which would no-op). -->
               <button type="button" class="text-link crumb-link" onclick={() => carousel?.toOverview?.()}>{c.label}</button>
+            {:else if c.hash === routeToHash(route)}
+              <span class="bar-title" aria-current="page">{c.label}</span>
             {:else}
               <a class="text-link" href={address(c.hash)}>{c.label}</a>
             {/if}
@@ -351,18 +353,19 @@
         {/if}
       {/if}
     </div>
-    <div class="zone center">
-      {#if carousel}
+    {#if carousel}
+      <div class="zone">
         <nav class="carousel" aria-label="Media in this exhibit">
           <button class="cnav" disabled={!cPrev} aria-label={cPrev ? `Previous: ${cPrev.label}` : "This is the first item"} onclick={() => { if (cPrev) carousel?.navigate(cPrev.id); }} title={cPrev ? `Previous: ${cPrev.label}` : "This is the first item"}>‹</button>
           <span class="cpos" aria-label={`Item ${cIdx >= 0 ? cIdx + 1 : "–"} of ${carousel.siblings.length}`}>{cIdx >= 0 ? cIdx + 1 : "–"} / {carousel.siblings.length}</span>
           <button class="cnav" disabled={!cNext} aria-label={cNext ? `Next: ${cNext.label}` : "This is the last item"} onclick={() => { if (cNext) carousel?.navigate(cNext.id); }} title={cNext ? `Next: ${cNext.label}` : "This is the last item"}>›</button>
         </nav>
-      {/if}
-    </div>
-    <div class="zone right">
-      <button class="text-link open-another" onclick={openAnother}>Open another library</button>
-    </div>
+      </div>
+    {:else if !showCrumbs}
+      <div class="zone">
+        <button class="text-link open-another" onclick={openAnother}>Open another library</button>
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -455,20 +458,24 @@
      an arbitrary image, because there is no image beneath it. */
   .topbar {
     flex: none;
-    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; align-items: center;
     padding: var(--space-3) var(--space-4); gap: var(--space-3);
     background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas);
     font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm);
   }
   .topbar.on-paper { background: var(--surface-paper); border-bottom-color: var(--border-paper); }
   .topbar .zone { display: flex; align-items: center; }
-  .topbar .left { justify-self: start; }
-  .topbar .center { justify-self: center; }
-  .topbar .right { justify-self: end; }
 
   /* Breadcrumb — understated; the way back up. Amber (--accent-2) hover (the secondary
      signal for links/up-nav) keeps the rationed emerald free for the one focal action. */
-  .crumbs { display: flex; align-items: center; gap: var(--space-2); }
+  .crumbs { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-2); }
+  /* One line each. The exhibit's name gives way first: the way up stays whole unless the library's own
+     name is very long. */
+  .topbar .left :is(a, button, .bar-title) {
+    min-width: 0; padding: var(--space-2) 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .crumbs > a:first-child { flex: none; max-width: 60%; }
   .crumbs .sep { color: var(--ink-canvas-muted); }
   /* The Exhibit crumb in a multi-object object view is a button (resets selection → overview); it and the
      anchor crumbs both carry .text-link so they read identically to each other AND differ from the inert
@@ -542,6 +549,16 @@
     font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs);
     text-transform: uppercase; letter-spacing: 0.14em;
     padding: var(--space-2) 0; /* 24px+ hit box (Fitts) */
+  }
+
+  @media (min-width: 768px) {
+    .topbar:has(.carousel) { grid-template-columns: minmax(0, 1fr) auto 1fr; } /* the carousel is centred */
+  }
+  /* A phone (the `narrow` break of stacked.ts): the way up reads as "back". */
+  @media (max-width: 767.98px) {
+    .crumbs > a:first-child::before { content: "‹ " / ""; }
+    .crumbs .sep { display: none; }
+    .crumbs { gap: var(--space-4); }
   }
 
   /* Over the gallery wall (light) the bar's canvas inks fail contrast (axe: 2.1) — swap the quiet
