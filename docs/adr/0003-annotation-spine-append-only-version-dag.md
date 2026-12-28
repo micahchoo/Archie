@@ -5,6 +5,8 @@ date: 2026-05-24
 
 # The annotation spine: append-only log → version-parent DAG → three-way merge without git → heads/history WADM serialization
 
+> **Replaced in part (2026-12-28):** a copy for the public holds only the present version of each note. See [ADR-0028](0028-public-copies-hold-no-history.md).
+
 **Context & decision.** This is one ADR, not three, because the pieces form a single argument and constitute a **data-model decision** (each piece looks like an implementation choice in isolation; together they are the model). Each Note carries `{logicalId, version:int, parent, modifiedAt, lastEditor:clientId}`. The annotation store is an **append-only log** — edits bump `version` and keep the prior version (the parent chain); deletes are tombstones; logical IDs and version IDs are never reused. This is locked for **both** scholarly citation integrity (provenance) **and** a genuine async multi-author zip-exchange workflow (the Review-Changes merge UI), accepted knowingly as v1 scope despite neither being maximally minimal.
 
 **The argument chain.** Append-only enables stable **logical IDs**; logical IDs + immutable versions form a **version-parent DAG**; the DAG yields **three-way-merge semantics without git** (the merge-base for any two heads is found by walking the parent chain); and a **heads-projection / history-sidecar** serialization preserves all of it for external WADM consumers.

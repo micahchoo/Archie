@@ -258,6 +258,7 @@ test("the embed snippet waits for a URL on the success panel, and a deposit copy
     expect(createHash("sha256").update(bytes).digest("hex"), `checksum for ${path}`).toBe(expected);
   }
 
+  await expect(dialog.getByText("It holds earlier versions and deleted notes too, and an archive may make them public.")).toBeVisible();
   // And the panel names the layout and the checksum, because "a deposit copy" alone does not tell an
   // author what a repository will do with it.
   await expect(dialog.getByRole("heading", { name: /deposit copy is saved/i })).toBeVisible();

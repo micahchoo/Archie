@@ -16,7 +16,7 @@
 // untouched (e.g. a git pull with the stamp git-ignored) — a full mtime scan would; that is deliberately
 // out of scope for a "cheap" check. The next full resync (source of truth = the OPFS working copy) still
 // self-heals the tree regardless.
-import type { Filesystem } from "@render/core";
+import { TREE_VIEWER_PAGE, type Filesystem } from "@render/core";
 
 /** The dotfile that holds the generation token, at the bound folder's root. */
 export const MIRROR_STAMP_FILE = ".archie-mirror.json";
@@ -44,6 +44,13 @@ export async function readFolderMarker(fs: Filesystem): Promise<string | null> {
   // `readable`, not `getFile().text()`: a desktop file's bytes are only behind the seam's own read.
   try { return new TextDecoder().decode(await (await (await fs.root()).getFile("archie.json")).readable()); } catch { return null; }
 }
+
+const hasFile = async (fs: Filesystem, name: string): Promise<boolean> =>
+  (await fs.root()).getFile(name).then(() => true, () => false);
+/** Is the folder a website that Archie made? Such a one carries a reader, and a save never does. */
+export const isWebsite = (fs: Filesystem): Promise<boolean> => hasFile(fs, TREE_VIEWER_PAGE);
+/** Is the folder a library that Archie saved, with its earlier versions? */
+export const holdsSavedLibrary = async (fs: Filesystem): Promise<boolean> => await hasFile(fs, "archie.json") && !(await isWebsite(fs));
 
 /** Write the generation token into the bound folder. False = the folder did not take it (a backend without a
  *  writable root file, or a transient); the mirror itself is unaffected, and the folder keeps its old token. */

@@ -326,49 +326,10 @@ describe("the next autosave is a full write when", () => {
     await expectOneFullWrite(w);
   });
 
-  it("the author published to the folder at Web quality", async () => {
+  it("another tab saved to the folder", async () => {
     const w = await savedFolder([exhibit("a", "1"), exhibit("b", "3")]);
-    w.flows.setTier("web");
-    await w.flows.localPublishFolder();
-    await expectOneFullWrite(w);
-  });
-
-  it("such a publish began while an autosave was writing, and ended after it", async () => {
-    const w = await savedFolder([exhibit("a", "1"), exhibit("b", "3")]);
-    // The autosave below starts first. Its own log read is where the publish starts, and the publish waits
-    // at ITS log read until the autosave has ended.
-    let release!: () => void;
-    const held = new Promise<void>((r) => { release = r; });
-    let publish!: Promise<unknown>;
-    h.duringWrite = () => { h.duringWrite = () => held; w.flows.setTier("web"); publish = w.flows.localPublishFolder(); return new Promise((r) => setTimeout(r, 5)); };
-    await w.editTitle("First");
-    release();
-    await publish;
-    await expectOneFullWrite(w);
-  });
-
-  it("an autosave ran start to end inside such a publish, which then failed", async () => {
-    const w = await savedFolder([exhibit("a", "1"), exhibit("b", "3")]);
-    let release!: () => void;
-    const held = new Promise<void>((r) => { release = r; });
-    h.duringWrite = () => held;
-    w.flows.setTier("web");
-    const publish = w.flows.localPublishFolder();
-    await new Promise((r) => setTimeout(r, 5));
-    await w.editTitle("First");
-    // It fails near its end, so every image is at Web quality and `archie.json` never says so.
-    w.fs.refuse = "sitemap.xml";
-    release();
-    await expect(publish).rejects.toThrow("disk full");
-    w.fs.refuse = null;
-    await expectOneFullWrite(w);
-  });
-
-  it("another tab published to the folder", async () => {
-    const w = await savedFolder([exhibit("a", "1"), exhibit("b", "3")]);
-    const otherTab = createPublishFlows(publishDeps(() => w.lib, { publishBase: () => w.site.base }));
-    otherTab.setTier("web");
-    await otherTab.localPublishFolder();
+    const otherTab = createPublishFlows(publishDeps(() => ({ ...w.lib, title: "As that tab has it" }), { publishBase: () => w.site.base }));
+    await otherTab.writeToFolder(w.fs);
     await expectOneFullWrite(w);
   });
 
@@ -465,4 +426,17 @@ it("the check for deleted files costs two file lookups per image, and grows with
   };
   const [at20, at40] = [await cost(20), await cost(40)];
   expect((at40 - at20) / 20).toBe(4); // source and thumbnail: the directory, then the file
+});
+
+// A website holds no earlier versions (ADR-0028). In this folder it would take them out of the author's save, and the
+// next save would put them all back, on the website.
+it("a website does not go into the folder that the library saves to, nor into any other saved library", async () => {
+  const w = await savedFolder([exhibit("a", "1")]);
+  const before = await tree(w.fs);
+  await expect(w.flows.localPublishFolder()).rejects.toThrow("“Docs” holds a saved Archie library");
+  const linked = createPublishFlows(publishDeps(() => w.lib, { isLinkedFolder: async (key) => key === "k" }));
+  h.picked = new MemoryFilesystem();
+  await expect(linked.localPublishFolder()).rejects.toThrow("“Docs” is the folder where Archie saves your library");
+  expect(await tree(h.picked as Filesystem)).toEqual({});
+  expect(await tree(w.fs)).toEqual(before);
 });

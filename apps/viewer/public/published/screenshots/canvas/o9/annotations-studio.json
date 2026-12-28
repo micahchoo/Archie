@@ -33,7 +33,6 @@
           "purpose": "tagging"
         }
       ],
-      "prov:wasRevisionOf": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPTRDG94NM4T6KSZZ6QEV7P/v1",
       "created": "2026-06-22T04:52:26.761Z",
       "archie:logicalId": "01KVPTRDG94NM4T6KSZZ6QEV7P",
       "archie:reading": "studio",
@@ -69,7 +68,6 @@
           "purpose": "tagging"
         }
       ],
-      "prov:wasRevisionOf": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPTRN8G5YTMAEFXQ6ANPP5Z/v1",
       "created": "2026-06-22T04:52:34.704Z",
       "archie:logicalId": "01KVPTRN8G5YTMAEFXQ6ANPP5Z",
       "archie:reading": "studio",

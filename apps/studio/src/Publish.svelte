@@ -38,13 +38,13 @@
   // publish that finishes while the surface is closed lands on success/manual-pages/error and is reflected
   // the moment the surface reopens (requirement 3).
   import { viewerShareLink, viewerEmbedSnippet } from "./share-link.js";
-  import type { GitHubTarget, BrokenLink, IncompleteCanvas, MissingAsset, GitHubPublishResult, PublishProgress, RemovedEntry, UnscaledSelector } from "@render/core";
+  import type { GitHubTarget, BrokenLink, IncompleteCanvas, LeftExhibit, MissingAsset, GitHubPublishResult, PublishProgress, RemovedEntry, UnscaledSelector } from "@render/core";
   // The export surface's option set (Archie-c367): ONE FLOW with the probe's recommendation
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
-  import type { ArchiveProbe, DestinationId, QualityTier } from "./archive-probe.js";
+  import { humanBytes, type ArchiveProbe, type DestinationId, type QualityTier } from "./archive-probe.js";
   import {
-    BUCKET_CORS_NOTE, RCLONE_REMOTE_PLACEHOLDER,
+    BUCKET_CORS_NOTE, DEPOSIT_HOLDS, leftExhibitsText, RCLONE_REMOTE_PLACEHOLDER,
     chooseInitial, isPublishable, rcloneCommands, rowsFor, SITE_DESTINATIONS,
   } from "./export-surface.js";
   import type { CorruptLogFinding } from "./publish-warnings.js";
@@ -123,6 +123,7 @@
     incompleteCanvases = [],
     corruptLogs = [],
     missingAssets = [],
+    leftExhibits = [],
     missingOriginals = [],
     placeDoubts = [],
     tierFallbackReasons = {},
@@ -215,6 +216,7 @@
     /** Imported images whose bytes the library's storage couldn't produce — the publish references
      *  them but doesn't contain them (the round-trip loss, 2026-07-19). Post-save advisory. */
     missingAssets?: MissingAsset[];
+    leftExhibits?: LeftExhibit[];
     /** Original photos that the last working copy was asked to carry, and that could not be read. */
     missingOriginals?: MissingAsset[];
     /** Files of the last publish or export that may still say where they were taken. */
@@ -669,6 +671,7 @@
       .catch(() => { copiedKey = null; });
   }
   // GitHub's own custom-domain walkthrough — we point at it rather than automating CNAME (PRFAQ item 5).
+  const REMOVE_FROM_HISTORY_DOCS = "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository";
   const CUSTOM_DOMAIN_DOCS = "https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages";
 
   // Display-only derivations of the advisory props, rendered by the token form and the result screens.
@@ -736,6 +739,17 @@
       <p class="b-head">{placeDoubts.length} {placeDoubts.length === 1 ? "file" : "files"} may show where {placeDoubts.length === 1 ? "it was" : "they were"} taken</p>
       <p class="b-sub">Archie takes that out of a photo or video before it leaves your library, but couldn't be sure here. If it matters, clear the location in another app and add the {placeDoubts.length === 1 ? "file" : "files"} again.</p>
       {@render cappedList(placeDoubts, placeDoubtRow)}
+    </div>
+  {/if}
+{/snippet}
+{#snippet leftNotice(before: string)}
+  {#if leftExhibits.length > 0}<div class="broken" role="status" data-left><p class="b-sub">{leftExhibitsText(leftExhibits, before)}</p></div>{/if}
+{/snippet}
+<!-- Archie does not change the Git history of a person's repository (ADR-0028), so it says what stays there. -->
+{#snippet historyNotice()}
+  {#if machine.historyGone}
+    <div class="broken" role="status" data-history-gone>
+      <p class="b-sub">Earlier versions and deleted notes are gone from your site. They are still in the repository's history on GitHub, where anyone can read them if the repository is public. <a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove them</a></p>
     </div>
   {/if}
 {/snippet}
@@ -957,7 +971,7 @@
       <header>
         <p class="eyebrow">Export</p>
         <h2>Share a working copy</h2>
-        <p class="lede">Name the file and choose what goes in it.</p>
+        <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe}: about {humanBytes(probe.tiers.archival.zipBytes)} for the whole library, without your original photos{/if}.</p>
       </header>
       <div class="body">
         <ZipExportFields {exhibits} bind:name={exportBase} bind:selected={exportSel}
@@ -989,7 +1003,6 @@
       </header>
       <div class="result">
         <p class="ok">Downloaded your <code>.archie.zip</code>.</p>
-        {@render keptNotice()}
         {@render placeNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.")}
         {@render linksNotice()}
@@ -1000,7 +1013,7 @@
         {:else}
           <p class="line">For your own backup, use Save. It also holds your original photos and the places where they were taken, which this copy leaves out.</p>
         {/if}
-        <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL:</p>
+        <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL below. Anyone with the link can also get the earlier versions and deleted notes in the file.</p>
         <input class="share-url" type="url" placeholder="https://…/my-library.archie.zip" bind:value={zipUrl} aria-label="Public URL of the uploaded .archie.zip" />
         {#if shareLink}
           <pre class="cmd"><code>{shareLink}</code></pre>
@@ -1048,12 +1061,13 @@
       </header>
       <div class="result">
         <p class="ok">Written.</p>
+        {@render leftNotice("put the site online")}
         {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
         {@render linksNotice()}
         {@render keptNotice()}
         {@render placeNotice()}
         <p class="line"><strong>It is not online yet.</strong> To put it online, upload the whole folder to a web host: a company or a person that keeps websites. If somebody helps you with a website, give them this folder.</p>
-        <p class="line">Re-publish here any time — Archie rewrites the site in place. One caveat: an exhibit you deleted stays in the folder until you remove it yourself (publishing to GitHub Pages does clear deleted ones out).</p>
+        <p class="line">Re-publish here any time — Archie rewrites the site in place.</p>
         <details class="tip">
           <summary>Look at the folder on this computer first</summary>
           <p>Preview shows the same site without this. To open the folder itself, serve it with any static file server. For example, from inside the folder:</p>
@@ -1074,6 +1088,7 @@
         <p class="lede">Archie wrote it into <code>{folderName}</code>. Two commands send it to your bucket — Archie never sees your keys.</p>
       </header>
       <div class="result">
+        {@render leftNotice("run the commands")}
         {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
         {@render linksNotice()}
         {@render keptNotice()}
@@ -1111,8 +1126,8 @@
         <p class="ok">Saved {depositName || "the deposit copy"}.</p>
         {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}
         {@render linksNotice()}
-        {@render keptNotice()}
         {@render placeNotice()}
+        <p class="line">{DEPOSIT_HOLDS}</p>
         {#if depositFiles > 0}<p class="line">{depositFiles.toLocaleString()} files, each with its own SHA-256.</p>{/if}
         <p class="line">It's a <strong>BagIt bag</strong> — the layout most repositories ask for. Whoever receives it can check every file against its checksum and prove nothing changed on the way, years later.</p>
         <p class="line muted">Your files are under <code>data/</code>. <code>manifest-sha256.txt</code> holds the checksums and <code>bag-info.txt</code> says where it came from.</p>
@@ -1286,6 +1301,7 @@
             <button type="button" class="ghost" onclick={() => machine.copyLink()}>Copy link</button>
           </div>
           {@render notThereYet(machine.pagesSettingsUrl, "gh-pages")}
+          {@render historyNotice()}
           {@render publishFindings()}
           {@render keptNotice()}
           <p class="note">Everybody who has the address can read it. When you change something, select <strong>Publish library</strong> again: it goes to the same address.</p>
@@ -1344,6 +1360,7 @@
           {#if machine.recheckSaysOff}
             <p class="note warn">GitHub still shows the site as off. Give it a moment after saving, then check again.</p>
           {/if}
+          {@render historyNotice()}
           {@render publishFindings()}
           {@render keptNotice()}
           <p class="note">Once you've saved, your site will live at <a href={machine.result?.url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.result?.url)}>{machine.result?.url}</a>.</p>
@@ -1398,6 +1415,7 @@
               <p class="line">Your files are on GitHub, on the <code>{machine.advBranch}</code> branch. One step is left: tell GitHub to show them as a website.</p>
               <p class="line">Open <a href={machine.advPagesSettingsUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesSettingsUrl)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, pick the <code>{machine.advBranch}</code> branch and <code>/ (root)</code>, then <strong>Save</strong>. In a few minutes your site is at <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>.</p>
             {/if}
+            {@render historyNotice()}
             {@render publishFindings()}
             {@render keptNotice()}
             <p class="line muted"><a href={machine.advCommitUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advCommitUrl)}>See what changed, on GitHub</a></p>

@@ -146,6 +146,7 @@ const fs = new MemoryFilesystem();
 const pubResult = await publishLibrary(fs, library, getLog, {
   baseUrl: BASE,
   viewerBase: VIEWER_BASE,
+  presentOnly: true, // the tree goes online (ADR-0028)
   ...(getAsset ? { getAsset } : {}),
   ...(getThumbnail ? { getThumbnail } : {}),
 });

@@ -25,7 +25,6 @@
           "purpose": "tagging"
         }
       ],
-      "prov:wasRevisionOf": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPPA22B8HQFH407D649MEZH/v2",
       "created": "2026-06-22T03:34:41.995Z",
       "archie:logicalId": "01KVPPA22B8HQFH407D649MEZH",
       "archie:reading": "power",
@@ -53,7 +52,6 @@
           "purpose": "tagging"
         }
       ],
-      "prov:wasRevisionOf": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPPA6R7M3P8RX7J8BV5XCJX/v1",
       "created": "2026-06-22T03:34:46.791Z",
       "archie:logicalId": "01KVPPA6R7M3P8RX7J8BV5XCJX",
       "archie:reading": "power",

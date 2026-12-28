@@ -109,6 +109,7 @@ async function main(): Promise<void> {
   const report = await publishLibrary(out, loaded.library, getLog, {
     baseUrl: BASE,
     publishedAt: PUBLISHED_AT,
+    presentOnly: true, // the tree goes online (ADR-0028)
     getAsset,
     getThumbnail,
     tileObject,
