@@ -51,13 +51,16 @@ test("a website that is written again", async ({ page }) => {
   await dialog.getByRole("button", { name: "Done" }).click();
 
   const mine = [...inEach("old-mill"), "letters/index.html", "letters/readings.json", "letters/assets/pic.jpg", "letters/annotations/notes.txt"];
-  await put(page, "site-out", mine);
+  await put(page, "site-out", [...mine, "old-mill/index.html"]); // the last one is Archie's, and they changed it
   await page.goto("/studio/");
   await createLocalArticle(page, "Letters");
   await writeSite();
   await expectMine(page, "site-out", mine);
   await expect(dialog.locator("[data-taken]")).toHaveText("“Letters” is not there, because the folder letters already has files that Archie did not make. Rename that folder, then make the site again.");
-  await expect(dialog.locator("[data-unproven]")).toHaveText("These files stay in the folder, because Archie can't tell if it made them: old-mill/annotations/history/old.json, old-mill/annotations/notes.txt, old-mill/annotations/readings/mine.json and 7 more. Delete what nobody should see before you put the site online.");
+  await expect(dialog.locator("[data-unproven] .b-sub")).toHaveText("These files stay in the folder, because Archie can't tell if it made them: old-mill/annotations/history/old.json, old-mill/annotations/notes.txt, old-mill/annotations/readings/mine.json and 7 more. Delete what nobody should see before you put the site online.");
+  await dialog.locator("[data-unproven] summary").click();
+  await expect(dialog.locator("[data-unproven] li")).toHaveText(inEach("old-mill").filter((path) => !path.includes("page_files")).sort()); // that is no place of Archie's
+  await expect(dialog.locator("[data-changed]")).toHaveText(/^You had changed old-mill\/index\.html\. Archie wrote it again/);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   expect(Object.keys(await files(page, "site-out")).filter((path) => path.startsWith("letters/")).sort()).toEqual(mine.filter((path) => path.startsWith("letters/")).sort());
 });

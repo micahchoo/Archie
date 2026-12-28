@@ -12,7 +12,7 @@ import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFo
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
 import { isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
-import { inTheWayText, takenFoldersText } from "./export-surface.js";
+import { changedText, inTheWayText, takenFoldersText } from "./export-surface.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
 export type LoadedLibrary = Awaited<ReturnType<typeof import("./library-tree.js").loadLibrary>>;
@@ -43,8 +43,8 @@ export interface BindingDeps {
    *  (spike-0002) carries the images it may leave alone + orphan removals; omitted (or removals-only) = full
    *  publish. Removals apply to full writes too, so a resync / Save still prunes. A null `receipt` =
    *  something in the tree needs repair, so the next write must be full. `taken`, `inTheWay`: what it does not
-   *  have, because something else in the folder has the name. */
-  writeToFolder: (fs: Filesystem, plan?: FolderWritePlan) => Promise<{ receipt: FolderReceipt | null } & Partial<Pick<PublishResult, "taken" | "inTheWay">>>;
+   *  have, because something else in the folder has the name. `changed`: what the person had changed there. */
+  writeToFolder: (fs: Filesystem, plan?: FolderWritePlan) => Promise<{ receipt: FolderReceipt | null } & Partial<Pick<PublishResult, "taken" | "inTheWay" | "changed">>>;
   /** Download the library as .archie.zip (size-guarded). False = the user declined/cancelled.
    *  `opts` = the Save dialog's custom name / exhibit subset (ZipExportFields); absent = bound
    *  name, whole library — what the automatic safety flushes always pass. */
@@ -225,6 +225,7 @@ export function createBindingStore(deps: BindingDeps) {
     m.owed = []; m.marker = marker;
     m.removals = m.removals.filter((r) => !removals.includes(r)); // what was deleted during the write waits for the next
     s.error = null; s.stopped = null;
+    if (written.changed?.length) deps.tell(changedText(written.changed), true); // on the library page: nothing has to be done
     const { taken = [], inTheWay = [] } = written, whole = taken.length + inTheWay.length === 0;
     settle(whole ? at : -1, stamped ? token : s.binding.mirrorToken);
     if (whole) return true;

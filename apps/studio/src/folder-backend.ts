@@ -58,15 +58,18 @@ export async function folderIn(parent: FolderBinding, name: string, create = fal
 }
 
 /** Where in the folder that the person chose the library, or its site, goes: in that folder itself, or in one of its
- *  own `inside` it, so that nothing of theirs is written over (folder-place.ts has the rule). Throws the reason. */
-export async function placeIn(chosen: FolderBinding, library: Library, as: PlaceFor): Promise<FolderBinding & { inside?: string }> {
+ *  own `inside` it, so that nothing of theirs is written over (folder-place.ts has the rule). `older`: a website beside
+ *  it that stays as it was. Throws the reason. */
+export async function placeIn(chosen: FolderBinding, library: Library, as: PlaceFor): Promise<FolderBinding & { inside?: string; older?: string }> {
   let name: string | null;
   try {
-    name = await (await import("./folder-place.js")).placeInside(chosen.fs, library, as, chosen.name);
+    const { olderSiteIn, placeInside } = await import("./folder-place.js");
+    name = await placeInside(chosen.fs, library, as, chosen.name);
     if (name === null) return chosen;
+    const older = as === "site" ? await olderSiteIn(chosen.fs, library) : null;
     const own = await folderIn(chosen, name, true);
     void forgetFolderBinding(chosen.key);
-    return { ...own, inside: chosen.name };
+    return { ...own, inside: chosen.name, ...(older !== null ? { older } : {}) };
   } catch (e) {
     if (e instanceof (await import("./folder-place.js")).WrongFolderError) { void forgetFolderBinding(chosen.key); throw e; }
     console.error("No place could be made in the chosen folder", e);

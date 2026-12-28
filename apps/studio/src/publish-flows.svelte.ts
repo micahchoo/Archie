@@ -159,7 +159,7 @@ export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large
 type SinkResult = PublishResult & { unplayable: string[]; tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
-  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; unproven: string[]; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
+  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
     brokenLinks: [], // intra-Library links that degrade to plain text on publish (dialog advisory)
@@ -167,7 +167,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     corruptLogs: [], // torn annotation/structure stores publishing under-represented (Archie-a690; dialog advisory)
     missingAssets: [], // imported-asset sources whose bytes the store couldn't produce — published dangling (round-trip loss advisory)
     missingOriginals: [], // originals that a shared copy was asked to carry, and the store could not give
-    taken: [], inTheWay: [], unproven: [], // see PublishResult
+    taken: [], inTheWay: [], changed: [], unproven: [], // see PublishResult
+    olderSite: null, // the folder of a website from an older Archie, beside the new one
     leftExhibits: [], // exhibits gone from the library whose folders are still in the site folder
     unplayable: [],
     placeDoubts: [], // files that went out and may still say where they were taken
@@ -765,7 +766,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     s.missingAssets = result.missingAssets;
     s.missingOriginals = result.missingOriginals;
     s.leftExhibits = result.leftExhibits;
-    s.taken = result.taken; s.inTheWay = result.inTheWay;
+    s.taken = result.taken; s.inTheWay = result.inTheWay; s.changed = result.changed;
+    s.olderSite = null;
     s.unproven = result.unproven.filter((path) => !result.inTheWay.includes(path));
     s.placeDoubts = result.placeDoubts;
     s.tierFallbackReasons = result.tierFallbackReasons;
@@ -905,6 +907,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     /** Exhibits and files that the last copy does not have, because the folder has something else with that name. */
     get taken(): LeftExhibit[] { return s.taken; },
     get inTheWay(): string[] { return s.inTheWay; },
+    get changed(): string[] { return s.changed; },
+    get olderSite(): string | null { return s.olderSite; },
     /** Files in Archie's own directories that stay, because nothing proves that Archie made them. */
     get unproven(): string[] { return s.unproven; },
     /** Files of the last publish or export that may still say where they were taken: damaged, or of a kind
@@ -1186,6 +1190,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (await deps.isLinkedFolder(chosen.key)) throw new Error(`Nothing was written. “${chosen.name}” is the folder where Archie saves your library. Choose another folder for the website.`);
       const fb = await placeIn(chosen, deps.buildFullLibrary(), "site");
       report(await publishInto(fb.fs, publicCopy(), undefined, (run) => ({ ...siteOpts, ...siteTiles(run), ...(leavingHome ? { baseUrl: "" } : {}) })));
+      s.olderSite = fb.older ?? null;
       return fb.inside === undefined ? fb.name : `${fb.inside}/${fb.name}`;
     },
   };
