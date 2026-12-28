@@ -171,7 +171,12 @@ test("a picture that is not as large as its manifest says ends where it always d
   answer();
   await expect.poll(async () => {
     const [{ sharp, small }, mark, stage] = await Promise.all([squares(page), marks(page).boundingBox(), page.locator(".archie-canvas-wrap").boundingBox()]);
-    return !!sharp && !small && Math.abs(mark!.x - stage!.x - sharp.left) < 5 && Math.abs(mark!.width - (sharp.right - sharp.left)) < 8 && mark!.width > 150;
+    if (!sharp || small || !mark || !stage) return false;
+    // The middle and the share, as above: the mark's line lies around the square, and it grows with the picture. A
+    // limit in pixels held only while the camera was on its way, so a slow computer never saw it.
+    const width = sharp.right - sharp.left;
+    return width > 400 && Math.abs(mark.x + mark.width / 2 - stage.x - (sharp.left + sharp.right) / 2) < 3
+      && Math.abs(mark.y + mark.height / 2 - stage.y - (sharp.top + sharp.bottom) / 2) < 3 && Math.abs(mark.width / width - 1) < 0.05;
   }, { message: "the mark is on the square, and the camera on the mark" }).toBe(true);
 });
 
