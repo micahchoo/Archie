@@ -18,22 +18,22 @@
 // index math stays in `exhibit-nav.ts` (`positionLabel`) — this module is its voice, not a second copy.
 import { positionLabel } from "./exhibit-nav.js";
 
-/** What a canvas-chrome stepper steps. The grid reader steps OBJECTS; the narrative steps SECTIONS. */
-export type NavUnit = "object" | "section";
+/** What a stepper steps, in the word a reader sees: items in the top bar, sections in a narrative. */
+export type NavUnit = "item" | "section";
 
-/** Title-case noun for a unit, as it leads a position label ("Object 2 of 12"). */
-const NOUN_CAP: Record<NavUnit, string> = { object: "Object", section: "Section" };
+/** Title-case noun for a unit, as it leads a position label ("Item 2 of 12"). */
+const NOUN_CAP: Record<NavUnit, string> = { item: "Item", section: "Section" };
 
-/** The stepper's VISIBLE position — "Object 2 of 12", "Section 3 of 6". Speaks the noun on purpose:
+/** The stepper's VISIBLE position — "Item 2 of 12", "Section 3 of 6". Speaks the noun on purpose:
  *  a bare "2 / 12" beside a filmstrip, a breadcrumb and a spine tells the reader a number and leaves
  *  them to guess which of the four things in view it counts (V23/V65). `index` is 0-based. */
 export function navPosition(index: number, total: number, unit: NavUnit): string {
   return positionLabel(index, total, NOUN_CAP[unit]);
 }
 
-/** The nav landmark's accessible name — "Objects in this exhibit" / "Sections in this narrative". */
+/** The nav landmark's accessible name — "Items in this exhibit" / "Sections in this narrative". */
 export function navRegionName(unit: NavUnit): string {
-  return unit === "object" ? "Objects in this exhibit" : "Sections in this narrative";
+  return unit === "item" ? "Items in this exhibit" : "Sections in this narrative";
 }
 
 /** Prev/next button name. `label` = the destination's own title; absent ⇒ this end is the end, and the

@@ -105,7 +105,10 @@ Font stack: `--font-display: "Cormorant Garamond", Georgia, serif; --font-body: 
 The Studio is a single SPA with two scales:
 
 ### Library Home
-`Library › exhibits grid` — card grid on gallery-wall background. Each card: cover thumbnail, title, object count, slug. New-exhibit affordance as a dashed tile.
+`Library › exhibits grid` — card grid on gallery-wall background. The author's own exhibits come first, then the examples. Each card: cover thumbnail, title (two lines at most), item count, and "Hidden from gallery" when that is so. One sticky bar above the grid: lens, Sort, View, Select, search, New exhibit. The page uses the window width, to 120rem. View (Comfortable by default, Compact, List) is there from two own exhibits up. A List row is 46px: small cover, title on one line in the body face, item count. Media names are in the body face too: a file name is an identifier, not a heading. New exhibit is one control: in the bar, or a dashed tile while the user has no exhibits.
+
+### Exhibit Overview
+The media start in the top quarter of the window: header, one toolbar, then one line of text (a hint that can be followed now, or the invitation to a narrative). A narrative adds one line of sections. **Add media** is the only filled button. An empty exhibit shows one dashed frame with that button, and no toolbar.
 
 ### Exhibit Workspace
 Three zones, left-to-right:
@@ -132,6 +135,8 @@ Three zones, left-to-right:
 │                                │  [Delete]             │
 └────────────────────────────────┴───────────────────────┘
 ```
+
+**Narrow screens** (below 900px, or a desktop window at 200% zoom): headers wrap, and the zones stack in one scrolling page — canvas, notes, then the exhibit sidebar. The page never scrolls sideways, because fixed dialogs are placed against the page width.
 
 **Header:** Breadcrumb back to Library, exhibit title (wordmark), tool palette (Select | Rect | Polygon), layer filter dropdown, save state + action buttons (Save, Import, Download, Publish).
 
@@ -270,8 +275,10 @@ Author all copy in **curator voice** (name the action + what it produces; no med
   warm-paper surface, dismissible-and-remembered.
 - **Viewer top bar** (seeds `Archie-dba2`). **Decided 2026-05-29 (grill): A — one three-zone bar, carousel
   moves IN.** A single thin persistent top bar (`ViewerShell` owns it; ADR-0008 one shell): **left** =
-  breadcrumb / "Back to Exhibit"; **center** = the object carousel (‹ prev · *i/n* · next ›); **right** =
-  "Open another library" (quiet chrome, per the Empty Hall note). The carousel **moves out of the canvas
+  breadcrumb / "Back to Exhibit"; **center** = the item stepper (‹ *Item i of n* ›), the only one, for every medium; **right** =
+  "Open another library" (quiet chrome, per the Empty Hall note), only where nothing is above:
+  the gallery, or the exhibit that a library opens straight into. When space runs out the exhibit's name is cut
+  with an ellipsis, never wrapped. The carousel **moves out of the canvas
   overlay** (today it floats top-center over the image in `Reader.svelte`, matching `.popup`/`.legend`)
   **into the bar** — one persistent home, more discoverable, and it stops occluding the image top-center.
 - **Remove from library / remove from exhibit** (seeds `Archie-3f4c`). **Decided 2026-05-29 (grill).**

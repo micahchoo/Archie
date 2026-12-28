@@ -1,23 +1,22 @@
 ---
 // DYNAMIC exhibit reader page (the published read-only exhibit). Reached from the Gallery (index).
 // ONE template for every per-exhibit page — getStaticPaths enumerates EVERY card in
-// public/published/exhibits.json and renders ExhibitView, the layout orchestrator (Grid overview ⇄
-// object Reader). This is the ALL-cards enumeration (Archie-77b2): an `unlisted` exhibit STILL gets its
-// page built (reachable by direct URL) even though it drops out of the hall + og-image's `exhibitSlugs`
+// public/published/exhibits.json. The page gives crawlers and link previews this exhibit's own words and
+// picture, then opens it in the same app as the gallery (ViewerApp).
+// This is the ALL-cards enumeration (Archie-77b2): an `unlisted` exhibit STILL gets its page built
+// (reachable by direct URL) even though it drops out of the hall + og-image's `exhibitSlugs`
 // (the LISTED enumeration sitemap.xml.ts routes from). So the two sources deliberately DIFFER: every
 // slug builds a page; only the listed subset is advertised in the hall and sitemap.
 // Per-slug copy (title / og / JSON-LD type+about+license) is carried as props from getStaticPaths;
 // slugs without authored copy default it from their exhibits.json card.
 import type { GetStaticPaths } from "astro";
 import exhibitsJson from "../../public/published/exhibits.json";
-import ExhibitView from "../components/ExhibitView.svelte";
+import ViewerApp from "../components/ViewerApp.astro";
 import "@render/core/tokens.css"; // the SHARED token layer (render-core = layer zero; the embed reads the same file)
-import "@annotorious/openseadragon/annotorious-openseadragon.css";
-import "@annotorious/plugin-tools/annotorious-plugin-tools.css";
-import "@render/core/markers.css"; // A2 + stroke-over-stroke marker styling — must load AFTER Annotorious CSS
 import "@render/core/atmosphere.css"; // the SHARED ground + grain + bloom
 import "../atmosphere.css"; // the Viewer's utility layer — must load LAST (wins source order)
-import { ogImageFor } from "../og-image.js";
+import "../stacked.css"; // the readers on a narrow screen
+import { CANONICAL_BASE, ogImageFor } from "../og-image.js";
 
 // Per-slug page metadata — the ONLY thing that differs per exhibit. JSON-LD
 // `description` defaults to the shared `description` unless a page authored a distinct one (the atlas).
@@ -140,6 +139,7 @@ const jsonLdDescription = meta.jsonLdDescription ?? meta.description;
     <title>{meta.title} — Archie</title>
     <!-- Shareability meta (GOAL §5: og-tags are table-stakes for exhibit publishers — mulch product-research). -->
     <meta name="description" content={meta.description} />
+    <link rel="canonical" href={`${CANONICAL_BASE}${slug}/`} />
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="Archie" />
     <meta property="og:title" content={meta.ogTitle} />
@@ -166,8 +166,8 @@ const jsonLdDescription = meta.jsonLdDescription ?? meta.description;
     <!-- V107 — the crawlable/no-JS body. `client:only` means the reader renders NOTHING server-side, so
          without this the page carried its title and nothing else: a search engine, a link preview, an
          archive crawler and a reader with JS off all saw an empty exhibit. This is the page BEFORE
-         hydration, so it is genuine progressive enhancement rather than hidden text — the inline script
-         below removes it once the reader has actually mounted. -->
+         hydration, so it is genuine progressive enhancement rather than hidden text — ViewerApp removes it
+         when the app is ready. -->
     <div id="static-exhibit">
       <h1>{meta.ogTitle}</h1>
       <p>{meta.description}</p>
@@ -177,30 +177,19 @@ const jsonLdDescription = meta.jsonLdDescription ?? meta.description;
           <ul>{objectLabels.map((l) => <li>{l}</li>)}</ul>
         </section>
       )}
-      <p><a href={base + "viewer/"}>All exhibits in this library</a></p>
+      <p><a href={base}>All exhibits in this library</a></p>
       <!-- V108 — an exhibit has TWO web faces: this app page and the ADR-0014 archival page under
            published/. The archival one already links here (static-pages.ts renders "Open this exhibit in
            the interactive viewer"); the reverse direction was missing, so the durable, no-JS,
            fully-crawlable copy of the same exhibit was unreachable from the face people actually land on. -->
-      <p><a href={base + "viewer/published/" + slug + "/index.html"}>Plain-text version of this exhibit (all notes on one page)</a></p>
+      <p><a href={base + "published/" + slug + "/index.html"}>Plain-text version of this exhibit (all notes on one page)</a></p>
       <noscript><p>This exhibit's deep-zoom reader needs JavaScript. The list above is what it holds.</p></noscript>
     </div>
-    <!-- client:only — OSD touches `document` at import, so the reader is browser-only (no SSR). -->
-    <ExhibitView client:only="svelte" slug={slug!} />
-    <script is:inline>
-      // Drop the static body once the island has actually put something on screen — watched rather than
-      // timed, so a slow bundle never flashes the reader over the fallback or removes it too early.
-      (function () {
-        var fallback = document.getElementById("static-exhibit");
-        var island = document.querySelector("astro-island");
-        if (!fallback || !island) return;
-        var done = function () {
-          if (island.childElementCount > 0) { fallback.remove(); obs.disconnect(); }
-        };
-        var obs = new MutationObserver(done);
-        obs.observe(island, { childList: true, subtree: true });
-        done();
-      })();
+    <script is:inline define:vars={{ base, slug }}>
+      // The app has one address for an exhibit and each place in it: the gallery's. Take it before the app
+      // starts, so that Cite, the way back and a reload are the same however the reader arrived.
+      history.replaceState(null, "", base + (location.hash.startsWith("#/") ? location.hash : "#/" + slug));
     </script>
+    <ViewerApp fallback="static-exhibit" />
   </body>
 </html>

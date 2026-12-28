@@ -5,39 +5,21 @@
  * @variants open
  * @constraint modal — focus trap + Esc, on the shared dismissal ladder
  */
-  // The Settings panel (spec: docs/superpowers/specs/2026-07-26-studio-settings-panel-design.md).
-  //
-  // ONE panel with TWO labelled sections (L1), because R7 is the whole point of the surface: an author
-  // must be able to tell a setting that travels with the LIBRARY from one that belongs to this app on
-  // this machine. Two separate surfaces would let that distinction rot; a single unlabelled list would
-  // never have made it.
-  //
-  // PHASE 1 ships the frame and the read-only half. What is deliberately NOT here yet:
-  //   • the autosave cadence control (L2/R5) — it mutates a live seam, so it lands with its own tests
-  //   • "Reclaim space" (L3/R3) — destructive, gated behind a typed confirm, lands last
-  // Both are named in the panel as "not yet" rather than omitted, so the surface does not read as
-  // finished when it isn't.
-  //
-  // NOT here at all, by decision:
-  //   • Flags (L5/R6, WITHDRAWN) — the one flag is a default-ON emergency kill-switch; a section for
-  //     it would advertise a lever the author must never pull.
-  //   • Layout state (L6) — pane widths are already directly draggable; a numeric mirror is decoration.
-  //   • Anything that writes AUTHORED content (L7) — no rights, no metadata, no readings. That is
-  //     what .claude/rules/metadata-rights-keyed-writebacks.md exists to protect, and the cheapest way
-  //     to never violate it here is to have no such control on this surface.
+  // What Archie reports about itself: the storage it uses and what it decided at runtime. It is not named
+  // Settings, because nothing here can be changed. Nothing here edits authored content either: rights and
+  // metadata stay on the library and exhibit screens.
   import { scrimmed, trapFocus } from "./modality.svelte";
+  import { storageQuota, formatBytes, refreshQuota } from "./storage-quota.svelte.js";
 
   let {
     onclose,
-    libraryName,
-    /** Diagnostics (L4): READ-ONLY in v1. These are what the app decided at runtime, not knobs.
+    /** Diagnostics: READ-ONLY. These are what the app decided at runtime, not knobs.
      *  A slider over `POOL_MAX` invites an author to tune something whose correct value is a
      *  hardware fact, and .claude/rules/perf-measure-the-flow.md is the record of what happens
      *  when a pool is sized against the wrong model. */
     diagnostics,
   }: {
     onclose: () => void;
-    libraryName: string;
     diagnostics: () => {
       /** Workers this machine will actually use for the ingest bake. */
       bakeWorkers: number;
@@ -54,19 +36,26 @@
   // Read once per open, not per render: these are runtime facts that only move when work runs, and a
   // live-polling readout would be a spinner pretending to be information.
   const d = $derived(diagnostics());
+  void refreshQuota(); // the figure is the size now, not at the last save
 </script>
 
 <div class="scrim" role="presentation" onclick={onclose}></div>
-<div class="dialog" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1"
+<div class="dialog" role="dialog" aria-modal="true" aria-label="About this app" tabindex="-1"
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-  <header>
-    <p class="eyebrow">Settings</p>
-    <h2>Settings</h2>
-  </header>
+  <h2>About this app</h2>
 
-  <section aria-labelledby="set-app">
-    <h3 id="set-app">This app</h3>
-    <p class="sec-note">Belongs to Archie on this machine. Doesn't travel with your library.</p>
+  <div class="rows">
+    <!-- No limit beside it: the limit a browser reports is not the real one
+         (docs/research/browser-storage-quota.md). No row when there is no figure, as in the desktop app. -->
+    {#if storageQuota.usage !== null}
+      <div class="row readonly">
+        <div class="r-label">
+          <span class="r-title">Stored on this device</span>
+          <span class="r-desc">Everything Archie keeps in this browser.</span>
+        </div>
+        <span class="r-value">{formatBytes(storageQuota.usage)}</span>
+      </div>
+    {/if}
 
     <div class="row readonly">
       <div class="r-label">
@@ -95,16 +84,7 @@
       </div>
       <span class="r-value">{d.tilePoolAvailable ? "In parallel" : "One at a time"}</span>
     </div>
-
-    <p class="pending">Saving cadence and reclaiming disk space aren't here yet.</p>
-  </section>
-
-  <section aria-labelledby="set-lib">
-    <h3 id="set-lib">This library <span class="lib-name">({libraryName})</span></h3>
-    <p class="sec-note">Travels with the library — anyone you send it to gets these.</p>
-    <p class="pending">Nothing here yet. Library-level rights and metadata stay where you author
-      them, on the library and exhibit screens; settings never edits your content.</p>
-  </section>
+  </div>
 
   <div class="actions">
     <button type="button" class="ghost" onclick={onclose}>Close</button>
@@ -124,14 +104,9 @@
        Any new dialog gets them from the start. */
     max-height: calc(100vh - var(--space-8)); overflow-y: auto; overscroll-behavior: contain;
   }
-  header { display: flex; flex-direction: column; gap: var(--space-1); }
-  .eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-paper-muted); margin: 0; }
   h2 { font-family: var(--font-display); font-size: 1.5rem; margin: 0; color: var(--ink-paper-primary); }
 
-  section { display: flex; flex-direction: column; gap: var(--space-3); }
-  h3 { font-family: var(--font-display); font-size: 1.05rem; margin: 0; color: var(--ink-paper-primary); }
-  .lib-name { font-family: var(--font-body); font-weight: 400; color: var(--ink-paper-secondary); }
-  .sec-note { font-family: var(--font-body); font-size: 0.9rem; color: var(--ink-paper-muted); margin: 0; }
+  .rows { display: flex; flex-direction: column; gap: var(--space-3); }
 
   .row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); }
   .r-label { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -139,11 +114,6 @@
   .r-desc { font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-paper-secondary); }
   .r-value { font-variant-numeric: tabular-nums; font-size: 0.98rem; color: var(--ink-paper-secondary); white-space: nowrap; }
   .r-value.warn { color: var(--ink-paper-primary); font-weight: 600; }
-
-  .pending {
-    font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; margin: 0;
-    color: var(--ink-paper-muted); font-style: italic;
-  }
 
   .actions { display: flex; justify-content: flex-end; gap: var(--space-3); }
   .ghost {

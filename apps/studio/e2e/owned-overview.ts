@@ -8,5 +8,5 @@ export async function openOwnedOverview(page: Page): Promise<void> {
   await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
   await page.getByRole("button", { name: "Keep a copy" }).click();
   await expect(page).toHaveURL(/voynich-rosettes-copy/);
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
 }

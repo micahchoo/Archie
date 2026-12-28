@@ -7,7 +7,7 @@
 //    (ADR-0010 seam). Both sources return the SAME shapes, so ViewerShell/ExhibitView are source-agnostic.
 import {
   FsaFilesystem, MemoryFilesystem, loadPortableExhibit, loadPortableGallery, readExhibitTree,
-  loadWorkingLibrary, publishLibrary, WORKING_IRI_BASE,
+  loadWorkingLibrary, WORKING_IRI_BASE,
   // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
   // redefine here (ISSUES.md Issue 5).
   openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
@@ -196,8 +196,8 @@ let liveSlugs: ReadonlySet<string> = new Set();
 let liveRevoke: (() => void) | null = null;
 let liveSeq = 0; // mirrors portableSeq — guards the live-source revoke handle against the same load race
 
-/** Is this slug served from the live working store? Drives the Gallery's "Browser" badge — browser =
- *  only you can see it, in this browser; PUBLISH is what puts it on the web (citable). */
+/** Is this slug served from the live working store? Drives what the Gallery says is saved only in this
+ *  browser: only you can see it, in this browser; PUBLISH is what puts it on the web (citable). */
 export function isLiveSlug(slug: string): boolean {
   return liveSlugs.has(slug);
 }
@@ -233,6 +233,7 @@ async function readLiveTree(): Promise<LiveTree | null> {
   // annotation (exposed by maps — only the live source carries them). This base sets IRIs/identifiers
   // only; the in-memory tree is read by relative path. (Decoupling these two bases fixed live notes —
   // they were equal-by-coincidence until the published base moved to the real origin.)
+  const { publishLibrary } = await import("./live-publish.js");
   await publishLibrary(fs, working.library, working.getLog, { baseUrl: WORKING_IRI_BASE, getAsset: working.getAsset, getThumbnail: working.getThumbnail });
   return { fs, slugs: new Set(working.library.exhibits.map((e) => e.slug)), store: working.store };
 }

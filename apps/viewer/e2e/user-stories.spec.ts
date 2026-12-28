@@ -107,31 +107,31 @@ test.describe("focused user-story baseline", () => {
     await goOffline(page);
     await page.goto("./");
     await page.locator('.views button', { hasText: "All images" }).click();
-    const comfortable = page.locator('.density[aria-label="Wall density"] button', { hasText: "Comfortable" });
+    const comfortable = page.locator('.density[aria-label="Grid density"] button', { hasText: "Comfortable" });
     // The wall opens compact: its job is to show everything at once (V20).
-    const chosen = page.locator('.density[aria-label="Wall density"] button.on');
+    const chosen = page.locator('.density[aria-label="Grid density"] button.on');
     await expect(chosen).toHaveText("Compact");
     await expect(chosen).toHaveAttribute("aria-pressed", "true");
     await comfortable.click();
     await expect(comfortable).toHaveAttribute("aria-pressed", "true");
     await page.locator("input.search").fill("ros");
-    await expect(page.locator('.density[aria-label="Wall density"]')).toHaveCount(0);
+    await expect(page.locator('.density[aria-label="Grid density"]')).toHaveCount(0);
     await page.locator("input.search").fill("");
     await page.reload();
     await page.locator('.views button', { hasText: "All images" }).click();
-    await expect(page.locator('.density[aria-label="Wall density"] button', { hasText: "Comfortable" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator('.density[aria-label="Grid density"] button', { hasText: "Comfortable" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("VIEW-058: keyboard arrows step the active object carousel", async ({ page }) => {
+  test("VIEW-058: keyboard arrows step the open item", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
     await page.locator("button.object").first().click();
-    const pos = page.locator(".carousel .cpos");
-    await expect(pos).toHaveText("1 / 12");
+    const pos = page.locator(".topbar .cn-pos");
+    await expect(pos).toHaveText("Item 1 of 12");
     await page.keyboard.press("ArrowRight");
-    await expect(pos).toHaveText("2 / 12");
+    await expect(pos).toHaveText("Item 2 of 12");
     await page.keyboard.press("ArrowLeft");
-    await expect(pos).toHaveText("1 / 12");
+    await expect(pos).toHaveText("Item 1 of 12");
   });
 
   test("VIEW-073: an exhibit with no objects gives a readable empty state", async ({ page }) => {
@@ -145,12 +145,10 @@ test.describe("focused user-story baseline", () => {
     await goOffline(page);
     await page.goto("./#/voynich/o/ex-voynich.o12");
     await expect(page.locator(".media-failed")).toContainText(/couldn.t be loaded/i, { timeout: 30_000 });
-    await expect(page.locator(".topbar, aside").first()).toBeVisible();
-    await expect(page.locator("button.open-another")).toBeVisible();
-    await page.locator("button.open-another").click();
-    await expect(page.locator("main.hall")).toBeVisible();
-    await page.locator("button.cancel").click();
-    await expect(page.locator(".media-failed")).toBeVisible();
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first().click();
+    await expect(page.locator("a.card").first()).toBeVisible();
+    await page.goBack();
+    await expect(page.locator(".media-failed")).toBeVisible({ timeout: 30_000 });
   });
 
   test("VIEW-040: delayed published data shows opening state before the gallery", async ({ page }) => {
@@ -189,15 +187,14 @@ test.describe("focused user-story baseline", () => {
       }));
     });
     await page.goto("./#/sampler");
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 2 of 2");
+    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 1 of 2");
     await expect(page.locator("audio")).toBeVisible();
+    await page.locator(".canvas-nav .cn-step").last().click();
+    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 2 of 2");
     await expect.poll(() => page.locator("audio").evaluate((el) => (el as HTMLMediaElement).currentTime), { timeout: 30_000 }).toBeCloseTo(45, 0);
     await page.locator(".canvas-nav .cn-step").first().click();
     await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 1 of 2");
     await expect.poll(() => page.locator("audio").evaluate((el) => (el as HTMLMediaElement).currentTime), { timeout: 30_000 }).toBeCloseTo(0, 0);
-    await page.locator(".canvas-nav .cn-step").last().click();
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 2 of 2");
-    await expect.poll(() => page.locator("audio").evaluate((el) => (el as HTMLMediaElement).currentTime), { timeout: 30_000 }).toBeCloseTo(45, 0);
     await expect(page.locator("audio")).toHaveJSProperty("paused", true);
   });
 

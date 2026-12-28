@@ -10,6 +10,8 @@ import ReadingLegend from "./ReadingLegend.svelte";
 import SearchOverlay from "./SearchOverlay.svelte";
 import { all, click, failToLoad, hide, one, show, type } from "./mounted.js";
 
+const live = vi.hoisted(() => new Set<string>());
+vi.mock("../published.js", async (actual) => ({ ...(await actual<object>()), isLiveSlug: (slug: string) => live.has(slug) }));
 vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
 
 afterEach(hide);
@@ -31,6 +33,25 @@ describe("a picture that does not load", () => {
     show(MediaThumbnail, { object: { id: asObjectId("o1"), label: "A plate", source: "https://example.org/plate.png" } });
     failToLoad("img.picture");
     expect(one(".thumb .broken").textContent).toBe("Couldn’t load this image");
+  });
+});
+
+describe("exhibits that are saved only in this browser", () => {
+  // Said once for the gallery. Only the smaller group is marked, and nothing is when all are the same.
+  it.each([
+    [[], undefined, []],
+    [["beta"], "1 of 3 exhibits is saved only in this browser.", ["beta This browser"]],
+    [["alpha", "beta"], "2 of 3 exhibits are saved only in this browser.", ["gamma On this site"]],
+    [["alpha", "beta", "gamma"], "All 3 exhibits are saved only in this browser.", []],
+  ])("%j", (here, sentence, marked) => {
+    live.clear();
+    for (const slug of here) live.add(slug);
+    show(Gallery, { gallery: {
+      library: { id: "L", title: "A library" },
+      exhibits: ["alpha", "beta", "gamma"].map((slug, order) => ({ id: slug, slug, title: slug, order })),
+    } as unknown as ExhibitsJson });
+    expect(document.querySelector("header .saved")?.textContent).toBe(sentence);
+    expect(all("a.card .c-title").map((t) => t.textContent!.trim()).filter((t) => t.includes(" "))).toEqual(marked);
   });
 });
 

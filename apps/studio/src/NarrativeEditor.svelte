@@ -2,7 +2,7 @@
 /**
  * @surface {paper}
  * @composes {Narrative spine editor}
- * @variants {empty (recessed), populated, framing, conflicted (plural rev-log heads)}
+ * @variants {empty, populated (one section open, the rest rows), framing, conflicted (plural rev-log heads)}
  * @constraint {paper surface: warm tokens (--surface-paper, --ink-paper-*); section is bound to its object at creation}
  */
   // The narrative SPINE, authored in the EDITOR sidebar beside the object-local notes — NOT a separate
@@ -13,16 +13,24 @@
   // (`start`) is FRAMED on the canvas (a drawn box → xywh / AV in-out → t=), the same gesture as a note's
   // geometry — so this panel asks App to enter "framing" mode (onframe) rather than taking a typed fragment.
   //
-  // SURFACE THE SCALE (the IA the rework exists for): this is the EXHIBIT-level spine — it PERSISTS as you
-  // switch objects on the rail, while the object-local notes SWAP. Each card NAMES its target object; the
-  // card(s) targeting the object you're viewing are lit, the rest dimmed — teaching that sections reach
-  // across the whole exhibit. The card is ALSO the navigation control (onnavigate): clicking its "Go to [object]"
-  // line jumps the rail to that section's object and FOCUSES its framed region on the canvas — the editor
-  // counterpart of the viewer's focus={activeSection.start} (NarrativeReader.svelte). A section is bound to
-  // its object at creation (add() uses currentObjectId); the spine is WALKED between objects, never rebound.
+  // This is the EXHIBIT-level spine: it PERSISTS as you switch objects on the rail. One section is OPEN with its
+  // fields; every other one is a single row that names its title and its item, so 25 of them can be scanned.
+  // A row is ALSO the navigation control (onnavigate): it opens the section, jumps the rail to its object and
+  // focuses its framed region on the canvas — the editor counterpart of the viewer's
+  // focus={activeSection.start} (NarrativeReader.svelte). A section is bound to its object at creation; the
+  // spine is WALKED between objects, never rebound.
+  //
+  // The list has no scroll of its own. The sidebar is the one scroll area, so the wheel does one thing.
+  import { tick, untrack } from "svelte";
   import { formatClock, parseTimeFragment } from "@render/core";
   import type { Section } from "@render/core";
   import { matches } from "./shortcuts.js";
+  import { END, moveBlock } from "./overview-selection.js";
+  import {
+    type MoveState,
+    liftRow, moveRow, moveRowTo, indexOfMoving,
+    liftAnnouncement, moveAnnouncement, boundaryAnnouncement, dropAnnouncement, cancelAnnouncement,
+  } from "./overview-move-mode.js";
 
   let {
     sections,
@@ -30,6 +38,7 @@
     currentObjectId,
     conflictedIds = new Set<string>(),
     activeSectionId = null,
+    activeIsNew = false,
     framingId = null,
     cleared = false,
     onchange,
@@ -40,16 +49,17 @@
   }: {
     sections: Section[];
     objects: ReadonlyArray<{ id: string; label: string; mediaType?: "image" | "sound" | "video" }>;
-    /** The object the editor canvas is currently showing — sections targeting it are lit, the rest dimmed. */
+    /** The object the editor canvas is currently showing. */
     currentObjectId: string;
     /** Section ids with UNRESOLVED concurrent edits (plural rev-log heads; archie.structureRevlog ON —
      *  Archie-42f3). Their cards gate every edit affordance until resolved (merge contract C4); the
      *  resolve flow itself is Studio-UX territory (Archie-d71c/90f1), not built here. Default empty
      *  (flag off / no conflicts) ⇒ nothing changes. */
     conflictedIds?: ReadonlySet<string>;
-    /** The section whose framed region is CURRENTLY shown on the canvas (App's focusSectionId) — this card is
-     *  lit "active", distinguishing the navigated-to section from its object-siblings (which also light via .here). */
+    /** The section whose framed region is CURRENTLY shown on the canvas (App's focusSectionId). It opens. */
     activeSectionId?: string | null;
+    /** The active section was just added, so its title takes the focus, ready to be typed over. */
+    activeIsNew?: boolean;
     /** The section whose camera is being framed right now (null = not framing). */
     framingId?: string | null;
     /** True when the narrative was JUST cleared (last beat removed) — swaps the empty-state copy to the
@@ -72,42 +82,43 @@
   // the right card's prose (the spine→note bridge — a Section references a Note via a prose link, never a
   // structural ref; ADR-0005).
   let proseEls = $state<Record<string, HTMLTextAreaElement | null>>({});
-  // Per-section card refs (Archie-696d): when activeSectionId lands on THIS card — whether from the overview
-  // spine deep link (App.openBeat) or the in-editor "Go to" control (onnavigate) — scroll it into view and
-  // move focus there, so a screen reader announces the section it landed on (tabindex="-1" — a one-shot
-  // focus target, not normally in the tab order). `pulseId` layers a TRANSIENT highlight on top of the
-  // already-persistent `.active` border: a fading outline ring, never persisted/restored on refresh (ADR-0024
-  // #1/#6 — this is screen state, not a place). Paired with the outline geometry (not just color) per the
-  // spec's "must not rely on color alone".
+  // The open section. It stays open when the rail moves to another object, because the author may only be
+  // looking something up. An only section is always open: a list of one row hides the one thing to do.
+  let lastActiveId = $state<string | null>(null);
+  const openId = $derived(sections.length === 1 ? sections[0]!.id : lastActiveId);
   let cardEls = $state<Record<string, HTMLLIElement | null>>({});
-  let pulseId = $state<string | null>(null);
-  // Checked once (not reactive to a live OS-setting flip mid-session — matches how the rest of the app
-  // treats this preference). The CSS `.card.pulse` media query is the belt to this suspenders: it alone
-  // is enough to kill the animation, this just also keeps the scroll itself from being a moving jump.
   const prefersReducedMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Arrival (Archie-696d) — from the overview spine, from a row, or from "Add a section": the section opens,
+  // comes into view and takes the focus, so a screen reader announces where it landed. "nearest" leaves a
+  // section that is in view where it is.
   $effect(() => {
     const id = activeSectionId;
+    const isNew = untrack(() => activeIsNew); // only an arrival moves the focus, not this flag going down
     if (!id) return;
-    const el = cardEls[id];
-    el?.scrollIntoView({ block: "center", behavior: prefersReducedMotion ? "auto" : "smooth" });
-    el?.focus();
-    pulseId = id;
-    const t = setTimeout(() => { pulseId = null; }, 1200);
-    return () => clearTimeout(t);
+    lastActiveId = id;
+    void tick().then(() => {
+      const card = cardEls[id];
+      if (!card) return;
+      const title = isNew ? card.querySelector<HTMLInputElement>(".title") : null;
+      (title ?? card).focus({ preventScroll: true });
+      title?.select();
+      card.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion ? "auto" : "smooth" });
+    });
   });
-  function citeInto(i: number, id: string) {
+  function citeInto(id: string) {
     const el = proseEls[id];
     if (!el) return;
     onrequestcite((md) => {
       const full = el.value;
       const start = el.selectionStart ?? full.length;
       const end = el.selectionEnd ?? full.length;
-      update(i, { prose: full.slice(0, start) + md + full.slice(end) });
+      update(id, { prose: full.slice(0, start) + md + full.slice(end) });
       requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start + md.length, start + md.length); });
     });
   }
 
-  const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? id;
+  const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? "Media item removed";
+  const sectionName = (s: Section) => s.title || "Untitled section";
   // AV-bound section → its camera is a MOMENT (`t=`), not a spatial region (`xywh=`).
   const avBound = (id: string) => { const m = objects.find((o) => o.id === id)?.mediaType; return m === "sound" || m === "video"; };
   // A human label for a section's framed camera. Empty string = not yet framed.
@@ -117,239 +128,278 @@
     return "area set";
   }
 
-  function update(i: number, patch: Partial<Section>) { onchange(sections.map((s, j) => (j === i ? { ...s, ...patch } : s))); }
-  function remove(i: number) { onchange(sections.filter((_, j) => j !== i)); }
-  function move(i: number, dir: -1 | 1) {
-    const j = i + dir;
-    if (j < 0 || j >= sections.length) return;
-    const next = sections.slice();
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    onchange(next);
+  // By id, not by place: while a row is lifted, its place in the list is not its place in `sections`.
+  function update(id: string, patch: Partial<Section>) { onchange(sections.map((s) => (s.id === id ? { ...s, ...patch } : s))); }
+  async function remove(id: string) {
+    const i = sections.findIndex((s) => s.id === id);
+    const next = sections[i + 1] ?? sections[i - 1];
+    onchange(sections.filter((s) => s.id !== id));
+    await tick();
+    if (next) cardEls[next.id]?.focus(); // the button that had the focus is gone with its section
   }
 
-  // Empty (0-beat) spine → render RECESSED: a quiet strip subordinate to the object Notes list below, so the
-  // not-yet-started narrative never buries the notes the author is actually working in (staging spec §2).
-  // Non-empty → full card weight. `cleared` swaps the strip to the reverse-cue copy (last beat just removed).
-  const isEmpty = $derived(sections.length === 0 && objects.length > 0);
-  // Item-switch cue (staging spec §5): the author is on an object with NO beats of its own, while the spine
-  // DOES hold beats (anchored to OTHER objects). All its cards are dimmed — teach that those beats belong to
-  // other items and stay in the spine, and how to bring one here. Only meaningful when the spine is non-empty.
-  const onBeatlessObject = $derived(
-    sections.length > 0 && !sections.some((s) => s.objectId === currentObjectId),
-  );
-  // Reorder path preview (staging spec §6): with ≥2 beats, name the walked path so the author grasps that
-  // reorder = the visitor's route. "Section 1 → 2 → 3" is the ordinals; "[A] → [B]" the DISTINCT objects in
-  // spine order (consecutive dupes collapsed — two beats on the same item are one stop on the walk).
+  // --- Reorder: the media list's grammar (ExhibitOverview), with the same reducer and announcements. Drag the
+  // ⠿ grip, or press Enter on it and use the arrows. The open section also has two step buttons, for a
+  // pointer that cannot drag (WCAG 2.5.7). ---
+  const ids = $derived(sections.map((s) => s.id));
   const canReorder = $derived(sections.length >= 2);
-  const sectionPath = $derived(sections.map((_, i) => i + 1).join(" → "));
-  const objectPath = $derived(
-    sections
-      .map((s) => objectLabel(s.objectId))
-      .filter((lbl, i, arr) => i === 0 || lbl !== arr[i - 1])
-      .join(" → "),
+  let announce = $state("");
+  function commitOrder(order: readonly string[]) {
+    if (order.every((id, i) => id === ids[i])) return;
+    onchange(order.map((id) => sections.find((s) => s.id === id)!));
+  }
+  /** Step button: a move of one place that is announced, and keeps the focus on a button that still works. */
+  async function step(id: string, delta: -1 | 1, button: HTMLButtonElement) {
+    const moved = moveRow(liftRow(ids, id)!, delta);
+    commitOrder(moved.order);
+    announce = moveAnnouncement(moved);
+    await tick();
+    const other = (delta < 0 ? button.nextElementSibling : button.previousElementSibling) as HTMLButtonElement;
+    (button.disabled ? other : button).focus();
+  }
+
+  let dragId = $state<string | null>(null);
+  let dropBefore = $state<string | null>(null); // a section id, or END
+  function onDragOver(e: DragEvent, i: number) {
+    if (!dragId) return;
+    e.preventDefault();
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    dropBefore = e.clientY < box.top + box.height / 2 ? ids[i]! : (ids[i + 1] ?? END);
+  }
+  function onDrop(e: DragEvent) {
+    if (!dragId || !dropBefore) return;
+    e.preventDefault();
+    commitOrder(moveBlock(ids, new Set([dragId]), dropBefore));
+    endDrag();
+  }
+  function endDrag() { dragId = null; dropBefore = null; }
+
+  // While a row is lifted the list shows the working order. Only a drop writes it, so Escape has nothing to undo.
+  let lifted = $state<MoveState | null>(null);
+  const rows = $derived(
+    lifted ? lifted.order.map((id) => sections.find((s) => s.id === id)).filter((s): s is Section => !!s) : sections,
   );
+  const nameOf = (id: string) => { const s = sections.find((x) => x.id === id); return s ? sectionName(s) : ""; };
+  async function keepOnGrip(id: string) {
+    await tick();
+    const grip = cardEls[id]?.querySelector<HTMLElement>(".grip");
+    grip?.focus();
+    grip?.scrollIntoView({ block: "nearest" });
+  }
+  function onGripKeyDown(e: KeyboardEvent, id: string) {
+    const press = e.key === " " || e.key === "Enter";
+    if (!lifted) {
+      if (!press) return;
+      lifted = liftRow(ids, id);
+      announce = liftAnnouncement(nameOf(id), lifted!);
+    } else if (press) {
+      announce = dropAnnouncement(nameOf(id), lifted);
+      commitOrder(lifted.order);
+      lifted = null;
+    } else if (e.key === "Escape") {
+      cancelLift();
+    } else {
+      const next = e.key === "ArrowUp" ? moveRow(lifted, -1)
+        : e.key === "ArrowDown" ? moveRow(lifted, 1)
+        : e.key === "Home" ? moveRowTo(lifted, 0)
+        : e.key === "End" ? moveRowTo(lifted, ids.length - 1)
+        : null;
+      if (!next) return;
+      announce = indexOfMoving(next) === indexOfMoving(lifted) ? boundaryAnnouncement(next) : moveAnnouncement(next);
+      lifted = next;
+    }
+    e.preventDefault();
+    e.stopPropagation(); // Escape must not also reach App's own Escape
+    void keepOnGrip(id);
+  }
+  // A row that moves in the page loses the focus for a moment and gets it back. When it does not come back, the
+  // author has left, and the lift is given up.
+  function onGripBlur(e: FocusEvent) {
+    const grip = e.currentTarget;
+    setTimeout(() => { if (document.activeElement !== grip) cancelLift(); });
+  }
+  function cancelLift() {
+    if (!lifted) return;
+    announce = cancelAnnouncement(nameOf(lifted.movingId), lifted);
+    lifted = null;
+  }
 </script>
 
-<section class="spine" class:recessed={isEmpty}>
-  {#if isEmpty}
-    <!-- Recessed empty state (staging spec §2): eyebrow + ONE teaching line (the add CTA now lives in App's
-         always-visible .panel-create, outside this collapsing body). Quiet, low weight, hairline frame. -->
-    <p class="eyebrow">Exhibit narrative</p>
-    {#if cleared}
+<section class="spine">
+  {#if sections.length === 0}
+    {#if objects.length === 0}
+      <p class="empty">Add a media item to the exhibit first — every section is shown with one.</p>
+    {:else if cleared}
       <p class="empty">Narrative cleared — visitors see the media grid again. Add a section to lead with your writing.</p>
     {:else}
       <p class="empty">A section is one passage in this exhibit's narrative, shown with one media item. Your first will be shown with {objectLabel(currentObjectId)}.</p>
     {/if}
   {:else}
-  <header>
-    <p class="eyebrow">Exhibit narrative</p>
-    <!-- Once the narrative is started the definition has been read — fold the lede behind a quiet
-         disclosure so section cards start higher (usability pass 2026-07-18). Empty state keeps the
-         full teaching line (that's where it's needed). -->
-    <details class="about">
-      <summary>What's a section?</summary>
-      <p class="lede">A section is one passage in this exhibit's narrative, shown with one media item. Sections flow in order, carrying the reader from one to the next — and stay put as you switch between media items.</p>
-    </details>
-  </header>
+  <!-- Once the narrative is started the definition has been read, so it folds (usability pass 2026-07-18). -->
+  <details class="about">
+    <summary>What's a section?</summary>
+    <p class="lede">A section is one passage in this exhibit's narrative, shown with one media item. Visitors read the sections in this order.</p>
+  </details>
+  <p class="sr-only" role="status">{announce}</p>
 
-  {#if objects.length === 0}
-    <p class="empty">Add a media item to the exhibit first — every section is shown with one.</p>
-  {:else if onBeatlessObject}
-    <!-- Item-switch cue (staging spec §5): every card below is dimmed because none belong to the item now in
-         view. Teach that the spine reaches across items, and how to bring a beat here. -->
-    <p class="item-switch-cue">These sections belong to other media items — click one to jump to it, or add a new one here.</p>
-  {/if}
-
-  <ol class="cards">
-    {#each sections as s, i (s.id)}
+  <ol class="cards" ondrop={onDrop}>
+    {#each rows as s, i (s.id)}
+      {@const open = openId === s.id}
       {@const here = s.objectId === currentObjectId}
+      {@const gone = !objects.some((o) => o.id === s.objectId)}
       {@const conflicted = conflictedIds.has(s.id)}
       {@const cam = cameraLabel(s)}
       {@const goLabel = here ? "Center the canvas on this section's framed view" : `Go to ${objectLabel(s.objectId)} and show this section's framed view`}
-      <!-- tabindex="-1" + bind:this: a one-shot focus TARGET for the deep-link jump (Archie-696d) — not
-           normally tabbable, but reachable via .focus() so a screen reader announces "Section N: title"
-           on arrival. aria-label carries that name since the <li> has no other accessible name. -->
-      <li class="card" class:here class:active={activeSectionId === s.id} class:framing={framingId === s.id}
-        class:pulse={pulseId === s.id} bind:this={cardEls[s.id]} tabindex="-1"
-        aria-label={`Section ${i + 1}${s.title ? `: ${s.title}` : ""}`}>
-        <div class="ord">
-          <span class="n">{i + 1}</span>
-          <!-- Reorder arrows are HIDDEN (not shown-disabled) until ≥2 beats — a single beat has no order to set
-               (staging spec §6). -->
+      <!-- tabindex="-1" + bind:this: a one-shot focus TARGET for an arrival (Archie-696d) — not normally
+           tabbable. aria-label carries the name, since the <li> has no other accessible name. -->
+      <li class="card" class:open class:dragging={dragId === s.id} class:moving={lifted?.movingId === s.id}
+        class:drop-before={dropBefore === s.id} class:drop-after={dropBefore === END && i === rows.length - 1}
+        bind:this={cardEls[s.id]} tabindex="-1" aria-label={`Section ${i + 1}: ${sectionName(s)}`}
+        ondragover={(e) => onDragOver(e, i)}>
+        <div class="head">
           {#if canReorder}
-            <div class="mv">
-              <button onclick={() => move(i, -1)} disabled={i === 0 || conflicted} aria-label="Move up" title="Move up">▲</button>
-              <button onclick={() => move(i, 1)} disabled={i === sections.length - 1 || conflicted} aria-label="Move down" title="Move down">▼</button>
-            </div>
+            <button type="button" class="grip" disabled={conflicted}
+              draggable={!lifted} ondragstart={(e) => { dragId = s.id; e.dataTransfer?.setData("text/plain", s.id); e.dataTransfer?.setDragImage(cardEls[s.id]!, 12, 12); }} ondragend={endDrag}
+              onkeydown={(e) => onGripKeyDown(e, s.id)} onblur={onGripBlur}
+              aria-pressed={lifted?.movingId === s.id}
+              title="Drag, or press Enter to move with the keyboard"
+              aria-label={lifted?.movingId === s.id
+                ? `Moving ${sectionName(s)} — arrow keys to move, Enter to drop, Escape to cancel`
+                : `Reorder ${sectionName(s)}`}>⠿</button>
+          {/if}
+          {#if open}
+            <span class="n">{i + 1}</span>
+            <input class="title" value={s.title} placeholder="Section title" aria-label="Section title" disabled={conflicted}
+              onchange={(e) => update(s.id, { title: (e.currentTarget as HTMLInputElement).value })} />
+            <button type="button" class="del" onclick={() => remove(s.id)} disabled={conflicted} aria-label="Remove section" title="Remove section">✕</button>
+          {:else}
+            <button type="button" class="row" aria-expanded="false" onclick={() => onnavigate(s.id)} title={`${sectionName(s)} · ${objectLabel(s.objectId)}`}>
+              <span class="n">{i + 1}</span>
+              <span class="row-title">{sectionName(s)}</span>
+              <span class="row-obj">{objectLabel(s.objectId)}</span>
+            </button>
           {/if}
         </div>
-        <div class="fields">
+        {#if open}
           {#if conflicted}
             <!-- Plural-head gate (Archie-42f3): this section was edited in two places at once — every edit
                  affordance below is disabled until the versions are reconciled (the resolve flow is the
                  Studio-UX map's Archie-d71c/90f1; this is data-honesty only, not conflict UI). -->
             <p class="conflict-note" role="status">Edited in two places at once — editing is paused until the versions are reconciled.</p>
           {/if}
-          <input class="title" value={s.title} placeholder="Section title" aria-label="Section title" disabled={conflicted}
-            onchange={(e) => update(i, { title: (e.currentTarget as HTMLInputElement).value })} />
-          <!-- The card's NAVIGATION control: clicking the "Go to [object]" / "Showing [object]" line jumps the rail to that
-               section's object and focuses its framed region on the canvas (onnavigate) — the editor
-               counterpart of the viewer's focus={activeSection.start}.
-               aria-current marks the section whose frame is currently shown; the action verb lives in the
-               accessible name (aria-label), not just the title (which screen readers announce unreliably). -->
-          <button type="button" class="go-to" class:here onclick={() => onnavigate(s.id)}
-            aria-current={activeSectionId === s.id ? "true" : undefined}
-            title={goLabel} aria-label={goLabel}>
-            <span class="go-glyph" aria-hidden="true">{here ? "◎" : "↗"}</span>
-            <span class="on-obj">{here ? "Showing" : "Go to"} {objectLabel(s.objectId)}</span>
-          </button>
-          <div class="prose-wrap">
-            <button type="button" class="cite" onclick={() => citeInto(i, s.id)} disabled={conflicted} title="Cite a note or exhibit (⌘K)"><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button>
-            <textarea class="prose" rows="2" bind:this={proseEls[s.id]} value={s.prose ?? ""} placeholder="Write this section…" aria-label="Section prose" disabled={conflicted}
-              onkeydown={(e) => { if (matches(e, "⌘K")) { e.preventDefault(); citeInto(i, s.id); } }}
-              onchange={(e) => update(i, { prose: (e.currentTarget as HTMLTextAreaElement).value })}></textarea>
+          <div class="line">
+            {#if gone}
+              <span class="on-obj">Media item removed</span>
+            {:else}
+              <!-- aria-current marks the section whose frame is currently shown; the action verb lives in the
+                   accessible name (aria-label), not just the title (which screen readers announce unreliably). -->
+              <button type="button" class="go-to" onclick={() => onnavigate(s.id)}
+                aria-current={activeSectionId === s.id ? "true" : undefined}
+                title={goLabel} aria-label={goLabel}>
+                <span aria-hidden="true">{here ? "◎" : "↗"}</span>
+                <span class="on-obj">{here ? "Showing" : "Go to"} {objectLabel(s.objectId)}</span>
+              </button>
+            {/if}
+            <button type="button" class="cite" onclick={() => citeInto(s.id)} disabled={conflicted} title="Cite a note or exhibit (⌘K)"><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button>
           </div>
-          <div class="camera">
+          <!-- The box is as tall as its text: a hidden copy of the text (data-text) shares its grid cell.
+               field-sizing: content would do it alone, but Firefox and the desktop webview do not have it. -->
+          <div class="prose-wrap" data-text={s.prose ?? ""}>
+            <textarea class="prose" rows="4" bind:this={proseEls[s.id]} value={s.prose ?? ""} placeholder="Write this section…" aria-label="Section prose" disabled={conflicted}
+              oninput={(e) => { e.currentTarget.parentElement!.dataset.text = e.currentTarget.value; }}
+              onkeydown={(e) => { if (matches(e, "⌘K")) { e.preventDefault(); citeInto(s.id); } }}
+              onchange={(e) => update(s.id, { prose: (e.currentTarget as HTMLTextAreaElement).value })}></textarea>
+          </div>
+          <div class="line">
             {#if framingId === s.id}
               <span class="framing-now">{avBound(s.objectId) ? "Set the moment on the recording" : "Set the area on the image"}</span>
-              <button class="cancel" onclick={oncancelframe}>Cancel</button>
+              <button type="button" class="cancel" onclick={oncancelframe}>Cancel</button>
             {:else}
               <span class="cam" class:set={!!cam}>{cam ? (avBound(s.objectId) ? `⏱ ${cam}` : `▭ ${cam}`) : "Whole item shown"}</span>
-              <button class="set-cam" onclick={() => onframe(s.id)} disabled={conflicted}>{cam ? "Change view" : avBound(s.objectId) ? "Set moment" : "Set area"}</button>
+              <button type="button" class="set-cam" onclick={() => onframe(s.id)} disabled={conflicted || gone}>{cam ? "Change view" : avBound(s.objectId) ? "Set moment" : "Set area"}</button>
+            {/if}
+            {#if canReorder}
+              <span class="mv">
+                <button type="button" onclick={(e) => step(s.id, -1, e.currentTarget)} disabled={i === 0 || conflicted} aria-label="Move up" title="Move up">▲</button>
+                <button type="button" onclick={(e) => step(s.id, 1, e.currentTarget)} disabled={i === sections.length - 1 || conflicted} aria-label="Move down" title="Move down">▼</button>
+              </span>
             {/if}
           </div>
-        </div>
-        <button class="del" onclick={() => remove(i)} disabled={conflicted} aria-label="Remove section" title="Remove section">✕</button>
+        {/if}
       </li>
     {/each}
   </ol>
-
-  {#if canReorder}
-    <!-- Path preview (staging spec §6): the reorder defines the visitor's WALKED route. Naming it teaches
-         that ▲/▼ aren't cosmetic ordering but the path through the exhibit. -->
-    <p class="path-preview">Reading order: Section {sectionPath}{#if objectPath}, across {objectPath}{/if}. This is the path visitors walk.</p>
-  {/if}
-
   {/if}
 </section>
 
 <style>
-  /* The spine reads as an EXHIBIT-level region inside the object-local paper notebook: a warm paper card
-     distinct from the per-object note list below it (Soft Static paper side). */
-  .spine { display: flex; flex-direction: column; gap: var(--space-3); margin: 0 0 var(--space-4); padding: var(--space-3); background: var(--surface-canvas-raised); border: none; border-radius: var(--radius-lg); }
-  /* Recessed (empty) spine: a quiet hairline strip with tighter padding,
-     so a not-yet-started narrative stays subordinate to the object Notes list below (staging spec §2). */
-  .spine.recessed { background: transparent; border: 1px solid var(--border-paper); padding: var(--space-2) var(--space-3); gap: var(--space-2); }
-  .spine.recessed .eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.55; color: var(--ink-paper-secondary); }
-  .spine.recessed .empty { font-size: 0.82rem; line-height: 1.55; opacity: 0.9; }
-  .spine > header .eyebrow { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.6; color: var(--ink-paper-secondary); }
-  .spine > header .lede { margin: var(--space-1) 0 0; font-family: var(--font-body); font-size: 0.85rem; line-height: 1.6; color: var(--ink-paper-secondary); }
-  /* The folded lede's disclosure (usability pass 2026-07-18) — quiet, eyebrow-adjacent dress. */
-  .about { margin: var(--space-1) 0 0; }
+  .spine { display: flex; flex-direction: column; gap: var(--space-2); }
+  .empty { margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); }
   .about > summary { cursor: pointer; list-style: none; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); letter-spacing: 0.06em; color: var(--ink-paper-muted); transition: color 120ms ease; }
   .about > summary:hover { color: var(--accent-2); }
   .about > summary::-webkit-details-marker { display: none; }
   .about > summary::before { content: "▸ "; font-size: 0.7rem; }
   .about[open] > summary::before { content: "▾ "; }
-  .empty { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; }
-  /* Item-switch cue — a quiet teaching line above the (all-dimmed) cards; reads as guidance, not an error.
-     The accent left-rule ties it to the spine without shouting. */
-  .item-switch-cue { margin: 0; padding: var(--space-2) var(--space-3); font-family: var(--font-body); font-size: 0.82rem; line-height: 1.55; color: var(--ink-paper-secondary); background: var(--surface-paper); border-left: 2px solid var(--accent-2); border-radius: var(--radius-sm); }
-  /* Path preview — a quiet caption under the cards naming the walked route; mono ordinals read as a sequence. */
-  .path-preview { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); line-height: 1.6; letter-spacing: 0.03em; color: var(--ink-paper-muted); }
+  .about .lede { margin: var(--space-1) 0 0; font-family: var(--font-body); font-size: 0.85rem; line-height: 1.6; color: var(--ink-paper-secondary); }
 
-  /* The spine scrolls inside the panel (max 50vh) so a long narrative never pushes the notes + WADM form
-     below the fold of the sidebar. */
-  .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); max-height: 50vh; overflow-y: auto; }
-  /* A beat dims when it targets another object; lights when it targets the one you're viewing (scale cue).
-     The lit state is a quiet signal: a subtle accent left-rule + full opacity, not a loud fill. */
-  .card { display: flex; gap: var(--space-2); padding: var(--space-2); background: var(--surface-paper); border: none; border-left: 2px solid transparent; border-radius: var(--radius-md); opacity: 0.55; transition: opacity 160ms ease, border-color 160ms ease; }
-  .card.here { opacity: 1; border-left-color: var(--accent); }
-  /* Active = the card whose frame is CURRENTLY shown on the canvas (App.focusSectionId). The amber (--accent-2)
-     rule (matching the nav glyph) marks the ONE navigated-to section apart from its object-siblings, which
-     also light via .here (emerald). Source-ordered after .here so it wins the left-rule colour when both apply. */
-  .card.active { opacity: 1; border-left-color: var(--accent-2); }
-  .card.framing { opacity: 1; border-left-color: var(--accent); }
-  /* A one-shot arrival pulse (Archie-696d): an expanding-then-fading outline RING on top of the persistent
-     .active left-rule — geometry (offset growing, width shrinking), not just color, per the "not color
-     alone" requirement. Never persisted; cleared 1.2s after landing (see NarrativeEditor's pulseId effect). */
-  .card.pulse { animation: section-pulse 1.2s ease-out; }
-  @keyframes section-pulse {
-    0% { outline: 3px solid var(--accent-2); outline-offset: 1px; }
-    100% { outline: 3px solid transparent; outline-offset: 8px; }
-  }
-  /* The pulse is decorative motion — kill it under prefers-reduced-motion. The card's
-     .active border-left + the focus-driven scroll/aria-label still land the reader on the right section. */
-  @media (prefers-reduced-motion: reduce) {
-    .card.pulse { animation: none; }
-  }
+  .cards { list-style: none; margin: 0; padding: 0; }
+  /* A folded section is a row in a list. Only the open one is a card, with the one stripe. */
+  .card { position: relative; border-left: 2px solid transparent; border-radius: var(--radius-md); }
+  .card:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+  .card.open { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-1) 0; padding: var(--space-2); background: var(--surface-paper-card); border-left-color: var(--accent-2); }
+  .card.dragging { opacity: 0.4; }
+  .card.moving { outline: 2px solid var(--accent); }
+  .card.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+  .card.drop-after { box-shadow: 0 3px 0 var(--accent); }
 
-  .ord { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
-  .ord .n { font-family: var(--font-display-2); font-weight: 700; font-size: 1.05rem; color: var(--accent-2); }
-  .mv { display: flex; flex-direction: column; gap: 2px; }
-  .mv button { cursor: pointer; font-size: 0.55rem; line-height: 1; padding: 2px 5px; background: none; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); color: var(--ink-paper-secondary); transition: color 120ms ease, border-color 120ms ease; }
-  .mv button:disabled { opacity: 0.3; cursor: default; }
-  .mv button:hover:not(:disabled) { color: var(--accent-2); border-color: var(--accent-2); }
+  .head { display: flex; align-items: center; }
+  .open .n { margin-right: var(--space-2); }
+  .grip { flex: none; width: 24px; height: 28px; padding: 0; cursor: grab; user-select: none; font-size: 1rem; line-height: 1; background: none; border: none; color: var(--ink-paper-muted); }
+  .grip:hover { color: var(--ink-paper-primary); }
+  .grip:active { cursor: grabbing; }
+  .grip[aria-pressed="true"] { color: var(--accent); }
+  .n { flex: none; min-width: 1.2rem; text-align: right; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); }
 
-  .fields { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-  .title { font-family: var(--font-display); font-size: 1.1rem; font-weight: 400; line-height: 1.3; padding: var(--space-1) var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-paper-primary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
-  /* The "Go to / Showing [object]" line is the card's NAVIGATION control: click → jump the rail to that section's
-     object and focus its framed region (onnavigate). A quiet full-width soft button — link-scent on hover
-     (amber, --accent-2), never the rationed emerald. The ◎/↗ glyph signals "show me this section's view / go there". */
-  .go-to { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0; margin: 0; padding: var(--space-1) var(--space-2); cursor: pointer; text-align: left; background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }
-  .go-to:hover { border-color: var(--accent-2); background: var(--surface-paper-hover); }
-  .go-to .go-glyph { font-size: 0.8rem; line-height: 1; color: var(--accent-2); opacity: 0.85; }
-  .go-to:hover .on-obj { color: var(--accent-2); opacity: 1; }
-  /* The object NAME is the descriptive content now (it leads the label), so render it natural-case — not the
-     shouting uppercase eyebrow treatment; a proper item name like "Folio 1r" must read as a name. The "Go to" /
-     "Showing" verb is sentence-case before it. Stays visually subordinate to the section Title above it. */
-  .on-obj { font-family: var(--font-ui); font-size: 0.78rem; font-weight: 500; letter-spacing: 0.01em; min-width: 0; overflow-wrap: anywhere; opacity: 0.7; color: var(--ink-paper-secondary); transition: color 120ms ease, opacity 120ms ease; }
-  .prose-wrap { display: flex; flex-direction: column; gap: var(--space-1); }
-  /* ¶ Cite — the SAME affordance the note Comment has; cites a note/exhibit into the prose (ADR-0005 bridge). */
-  .prose-wrap .cite { align-self: flex-end; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; background: none; border: none; padding: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; color: var(--accent-2); transition: opacity 120ms ease, color 120ms ease; }
-  .prose-wrap .cite:hover { opacity: 1; color: var(--accent-2); }
-  .prose-wrap .cite kbd { font-family: var(--font-mono); font-size: 0.6rem; color: var(--ink-paper-muted); background: var(--surface-paper-hover); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
-  .prose { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; padding: var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-paper-primary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); resize: vertical; }
+  .row { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); min-height: 34px; padding: 0 var(--space-1) 0 0; cursor: pointer; text-align: left; background: none; border: none; border-radius: var(--radius-sm); color: var(--ink-paper-primary); transition: background 120ms ease; }
+  .row:hover { background: var(--surface-paper-hover); }
+  .row-title, .row-obj { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .row-title { flex: 0 1 auto; font-family: var(--font-body); font-size: 0.9rem; }
+  .row-obj { flex: 0 1000 auto; min-width: 4rem; margin-left: auto; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); color: var(--ink-paper-muted); }
+
+  .title { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 1.1rem; font-weight: 400; line-height: 1.3; padding: var(--space-1) var(--space-2); }
+  .title, .prose { box-sizing: border-box; background: var(--surface-paper); color: var(--ink-paper-primary); border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
   .title:focus, .prose:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 3px var(--accent-2-muted); }
+  .prose-wrap { display: grid; }
+  .prose, .prose-wrap::after { grid-area: 1 / 1; min-width: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; padding: var(--space-2); }
+  .prose { resize: none; overflow: hidden; }
+  /* The space keeps a last empty line, which a line break at the very end would not show. */
+  .prose-wrap::after { content: attr(data-text) " "; visibility: hidden; white-space: pre-wrap; overflow-wrap: break-word; border: 1px solid transparent; }
 
-  .camera { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-  .cam { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.06em; opacity: 0.62; color: var(--ink-paper-muted); }
-  .cam.set { opacity: 1; color: var(--ink-paper-secondary); }
-  .framing-now { font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-2); }
+  .line { display: flex; align-items: center; gap: var(--space-2); }
+  .go-to { display: flex; align-items: center; gap: var(--space-1); min-width: 0; min-height: 24px; padding: 0; cursor: pointer; text-align: left; background: none; border: none; color: var(--accent-2); }
+  .on-obj { min-width: 0; font-family: var(--font-ui); font-size: 0.78rem; font-weight: 500; overflow-wrap: anywhere; color: var(--ink-paper-secondary); transition: color 120ms ease; }
+  .go-to:hover .on-obj { color: var(--accent-2); }
+  /* ¶ Cite — the SAME affordance the note Comment has; cites a note/exhibit into the prose (ADR-0005 bridge). */
+  .cite { flex: none; margin-left: auto; min-height: 24px; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; background: none; border: none; padding: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-2); }
+  .cite:hover { color: var(--accent-2-hover); }
+  .cite kbd { font-family: var(--font-mono); font-size: 0.6rem; color: var(--ink-paper-muted); background: var(--surface-paper-hover); border: 1px solid var(--border-paper); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
+
+  .cam { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.04em; color: var(--ink-paper-muted); }
+  .cam.set { color: var(--ink-paper-secondary); }
+  .framing-now { font-family: var(--font-ui); font-size: 0.78rem; font-weight: 500; color: var(--accent-2); }
   /* Frame / Cancel — both quiet secondary controls (the rationed emerald is reserved for Add). */
-  .set-cam, .cancel { cursor: pointer; font-family: var(--font-ui); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px var(--space-2); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease; }
-  .set-cam { background: var(--surface-canvas-raised); color: var(--accent-2); border: 1px solid var(--border-canvas); }
-  .set-cam:hover { border-color: var(--accent-2); color: var(--accent-2); }
-  .cancel { background: var(--surface-canvas-raised); color: var(--ink-paper-secondary); border: 1px solid var(--border-canvas); }
-  .cancel:hover { color: var(--ink-paper-primary); border-color: var(--ink-paper-secondary); }
+  .set-cam, .cancel { flex: none; cursor: pointer; min-height: 24px; font-family: var(--font-ui); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px var(--space-2); background: var(--surface-paper); border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); color: var(--ink-paper-secondary); transition: color 120ms ease, border-color 120ms ease; }
+  .set-cam { color: var(--accent-2); }
+  .set-cam:hover, .cancel:hover { border-color: currentColor; }
 
-  .del { align-self: flex-start; cursor: pointer; font-size: 0.8rem; padding: 2px var(--space-1); background: none; border: none; border-radius: var(--radius-sm); color: var(--ink-paper-muted); transition: color 120ms ease; }
-  .del:hover { color: var(--semantic-error); }
-  .del:disabled { opacity: 0.3; cursor: default; }
-  .del:disabled:hover { color: var(--ink-paper-muted); }
+  .mv { flex: none; margin-left: auto; display: flex; gap: var(--space-1); }
+  .mv button, .del { flex: none; width: 24px; height: 24px; padding: 0; cursor: pointer; font-size: 0.7rem; line-height: 1; background: none; border: none; border-radius: var(--radius-sm); color: var(--ink-paper-secondary); transition: color 120ms ease, background 120ms ease; }
+  .mv button:hover:not(:disabled) { color: var(--accent-2); background: var(--surface-paper-hover); }
+  .del { font-size: 0.8rem; }
+  .del:hover:not(:disabled) { color: var(--semantic-error); }
+  .mv button:disabled, .del:disabled, .grip:disabled { opacity: 0.3; cursor: default; }
 
   /* Plural-head gate (Archie-42f3): a quiet warning line above the disabled fields — reads as a
      pause, not an error (the semantic-error red is reserved for destructive/failed states). */
-  .conflict-note { margin: 0; padding: var(--space-1) var(--space-2); font-family: var(--font-body); font-size: 0.8rem; line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-left: 2px solid var(--ink-paper-muted); border-radius: var(--radius-sm); }
-
+  .conflict-note { margin: 0; padding: var(--space-1) var(--space-2); font-family: var(--font-body); font-size: 0.8rem; line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-radius: var(--radius-sm); }
 </style>
