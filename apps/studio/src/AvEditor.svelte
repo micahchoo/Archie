@@ -78,6 +78,7 @@
   let isPlaying = $state(false);
   let duration = $state(0); // 0 until it is known
   let status = $state<"loading" | "ready" | "failed">("loading");
+  let drawing = $state<"none" | "drawing" | "drawn" | "failed">("none"); // the waveform: a drag needs it, playing does not
   let attempt = $state(0); // "Try again" loads the recording again
 
   const isVideo = $derived(mediaType === "video");
@@ -93,6 +94,7 @@
     let blob: string | null = null;
     let cancelled = false;
     status = "loading";
+    drawing = "none";
     duration = 0;
     currentTime = 0;
     isPlaying = false;
@@ -275,10 +277,20 @@
           void instance.load(loadUrl).catch(() => {}); // the "error" handler below tells the author
         }, { once: true });
       }
+      // The first drawing of an hour of sound takes seconds. The player knows the length long before that.
+      if (!cached) {
+        audio.addEventListener("loadedmetadata", () => {
+          if (disposed || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+          duration = audio.duration;
+          drawing = "drawing";
+          status = "ready";
+        }, { once: true });
+      }
       instance.on("ready", () => {
         if (instance.getMediaElement().error) return; // the waveform was kept, but the recording cannot be played
         duration = instance.getDuration();
         status = "ready";
+        drawing = "drawn";
         // Just decoded → bank its peaks (1024 pts/channel is ample: the ~768px
         // waveform only paints ~256 bars). Fire-and-forget: a cache-write failure never blocks editing.
         if (canCache && decoded) {
@@ -291,7 +303,12 @@
         const enableDrag = () => regions.enableDragSelection({ color: "rgba(154, 123, 57, 0.28)" });
         disableDrag = $effect.root(() => { $effect(() => (marking ? enableDrag() : undefined)); });
       });
-      instance.on("error", (err: unknown) => { console.error("AV wavesurfer load failed:", err); if (!disposed) status = "failed"; });
+      instance.on("error", (err: unknown) => {
+        console.error("AV wavesurfer load failed:", err);
+        if (disposed) return;
+        if (status === "ready" && !audio.error) drawing = "failed"; // the recording plays all the same
+        else status = "failed";
+      });
       instance.on("timeupdate", (t: number) => { currentTime = t; });
       instance.on("play", () => (isPlaying = true));
       instance.on("pause", () => (isPlaying = false));
@@ -417,7 +434,11 @@
   {/if}
 
   {#snippet waveform()}
-    <div class="wave-row"><div class="wave" bind:this={waveformEl} bind:clientHeight={waveHeight}></div>{@render mediaState()}</div>
+    <div class="wave-row"><div class="wave" bind:this={waveformEl} bind:clientHeight={waveHeight}></div>
+      {#if drawing === "drawing" || drawing === "failed"}
+        <p class="wave-note" role="status">{drawing === "drawing" ? "Drawing the waveform…" : "The waveform could not be drawn. You can still play the recording and add notes."}</p>
+      {/if}
+      {@render mediaState()}</div>
   {/snippet}
   <AvTimeline {duration} {currentTime} notes={timedNotes} {selected} {marked} section={sectionStretch}
     onselect={selectNote} onseek={seek} {...isVideo ? {} : { waveform }} />
@@ -434,7 +455,7 @@
       <span class="chip" title="The note will cover this spot on the frame. Drag again to redraw.">box set<button class="x" title="Clear the frame box" aria-label="Clear the frame box" onclick={() => (draftBox = null)}>✕</button></span>
     {/if}
     {#if status === "ready"}
-      <span class="line" title={activeText}>{activeText || !marking ? activeText : (isVideo ? "Drag on the video to draw a box." : purpose === "moment" ? "Drag on the waveform over what this section plays." : "Drag on the waveform to note a stretch of time.")}</span>
+      <span class="line" title={activeText}>{activeText || !marking || (!isVideo && drawing !== "drawn") ? activeText : (isVideo ? "Drag on the video to draw a box." : purpose === "moment" ? "Drag on the waveform over what this section plays." : "Drag on the waveform to note a stretch of time.")}</span>
     {/if}
   </div>
 
@@ -479,6 +500,7 @@
   .wave-row { position: relative; flex: 1; min-height: 4rem; }
   .wave { position: absolute; inset: var(--space-2) 0; }
 
+  .wave-note { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; pointer-events: none; font-family: var(--font-body); font-size: var(--text-note); color: var(--ink-canvas-secondary); }
   .media-state { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); overflow: auto; text-align: center; text-wrap: balance; background: var(--surface-canvas-raised); font-family: var(--font-body); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
   .media-state p { margin: 0; max-width: 32rem; }
   .media-state .title { font-size: var(--text-lede); color: var(--semantic-error); }
