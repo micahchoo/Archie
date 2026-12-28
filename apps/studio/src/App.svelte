@@ -52,7 +52,7 @@
   import { formatZoomRatio, type DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore, NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
-  import { ReadOnlyTabError, enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
+  import { ReadOnlyTabError, enqueueSave, holdSaves, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import StorageBar from "./StorageBar.svelte";
   import { refreshQuota, storageQuota } from "./storage-quota.svelte.js";
   import { createWriterLock } from "./writer-lock.svelte.js";
@@ -759,13 +759,18 @@
         keepLogs: async (slug) => {
           if (slug === sess.openSlug) { await sess.save(slug); sess.parkUnstored(); } // a save that failed leaves notes
           await structure.flush(slug).catch(() => {}); // the exhibit's own `sections` hold what could not be stored
-          return keepExhibitLogs(slug);
+          const waiting = (await holdSaves(["pending-notes"], loadPendingNotes))[slug] ?? [];
+          const putLogsBack = await keepExhibitLogs(slug);
+          return async () => {
+            await putLogsBack();
+            if (waiting.length > 0 && !(await persistPending(slug, waiting))) throw new Error("The notes that wait for a place are not stored");
+          };
         },
         currentSlug: sess.openSlug ?? vs.currentSlug,
         forgetCurrentSession: () => sess.forgetCurrent(),
         forgetStructure: (slug) => structure.forget(slug),
         clearStructure: clearExhibitStructure,
-        clearAnnotations: clearExhibitAnnotations,
+        clearAnnotations: async (slug) => { await clearExhibitAnnotations(slug); await persistPending(slug, []); },
         removeMeta: (ss) => lib.removeExhibits(ss),
         revokeAssets: () => assets.revokeAll(),
       },
@@ -1139,7 +1144,7 @@
     if (!ex || !isTemplate(vs.currentSlug)) return;
     keeping = true;
     try {
-      const copy = copyOfExample(ex, sess.session.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
+      const copy = copyOfExample(ex, undoWire.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
       await lib.addExhibit(copy.exhibit);
       await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
       undoWire.startWith(copy.notes);
@@ -1426,7 +1431,7 @@
     railFocusId = id;
     railEl?.querySelector<HTMLElement>(`[data-obj-id="${CSS.escape(id)}"]`)?.focus();
   }
-  // --- pending notes (coordinate-free imports → "Set area" placement; Archie-79c0 sub-cycle B) ---
+  // --- pending notes (coordinate-free imports → "Place on image"; Archie-79c0 sub-cycle B) ---
   // This item's own, then the rest as counts per item. A note whose item was removed waits everywhere, so
   // that its text is never out of reach.
   const notesToPlace = $derived(pendingNotes.filter((p) => (p.objectId === vs.currentObjectId || !vs.OBJECTS.some((o) => o.id === p.objectId))
@@ -1438,8 +1443,8 @@
   // Persist the current exhibit's pending list into the slug-keyed sidecar (whole-map I/O; single writer).
   // Routed through the save queue (SILENCE row 1, tend Issue 4): a direct OPFS write here had no catch
   // anywhere in its call chain, so a quota/permission failure was an unhandled rejection — invisible.
-  async function persistPending(slug: string, notes: PendingNote[]) {
-    await persistPendingNotes({ load: loadPendingNotes, save: savePendingNotes, enqueue: enqueueSave }, slug, notes);
+  function persistPending(slug: string, notes: PendingNote[]): Promise<boolean> {
+    return persistPendingNotes({ load: loadPendingNotes, save: savePendingNotes, enqueue: enqueueSave }, slug, notes);
   }
   // IngestContext hook: stage coordinate-free CSV rows, deduped by (object, comment). Returns the NEW count.
   function addPendingNotes(incoming: CsvPendingNote[]): number {
@@ -1724,8 +1729,7 @@
       if (!selHasSelector(model.sel)) return; // already whole-object — no-op
       undoWire.editNote(vs.editing as LogicalId, { target: srcOf(model.sel!.target) ?? vs.canvasId, ...(isMapCurrent ? { geo: null } : {}) });
     } else if (isAvCurrent) {
-      const start = avEditor?.playhead() ?? 0;
-      applyTime({ start, end: start + MOMENT_SECONDS });
+      if (avEditor) applyTime(avEditor.moment());
     } else {
       // "Draw a region" (whole→region) OR "Redraw bounds" (replace a region): arm a draw that re-targets
       // THIS note. Default to a box; the toolbar can switch to Outline before drawing (the redraw persists).
@@ -1756,16 +1760,15 @@
     }
     undoWire.deleteNote(id as LogicalId); if (vs.selected === id) vs.selected = null; if (vs.editing === id) vs.editing = null;
   };
-  const MOMENT_SECONDS = 5;
   const recordingTarget = (value: string) => ({ type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) });
-  let avEditor = $state<{ playhead: () => number } | null>(null);
+  let avEditor = $state<{ moment: (at?: number) => { start: number; end: number }; length: () => number } | null>(null);
   // Hand-annotate AV: AvEditor marked a [start,end] region → create a supplementing time note, then
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
-  // Without an `end` the author marked no range: the note is about this moment, and gets five seconds.
+  // Without an `end` the author marked no range: the note is about this moment.
   function onCreateTime(start: number, end?: number, box?: { x: number; y: number; w: number; h: number }) {
-    const until = end ?? start + MOMENT_SECONDS;
+    const time = end === undefined ? avEditor!.moment(start) : { start, end };
     // A video region note is SPATIOTEMPORAL — `t=…&xywh=percent:…` (ADR-0006); audio/whole-frame stay `t=`.
-    const value = box ? mediaFragmentValue({ time: { start, end: until }, box, unit: "percent" }) : timeFragmentValue(start, until);
+    const value = box ? mediaFragmentValue({ time, box, unit: "percent" }) : timeFragmentValue(time.start, time.end);
     if (framingSectionId) {
       // Framing an AV-bound narrative camera: the moment (± region) becomes the section's `start`, not a note.
       setSectionStart(framingSectionId, value);
@@ -2524,7 +2527,7 @@
          reach it; a single definition keeps the edit form identical wherever it hosts. -->
     {#snippet noteForm()}
       <NoteEditor sel={model.sel!} editing={vs.editing!} recording={isAvCurrent} {currentReadings} bind:commentEl
-        {commentOf} {tagsOf} {timeOf}
+        {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
         {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={() => undoWire.undo()}
         coLocatedIndex={model.coLocatedIndex} coLocatedCount={model.coLocated.length} cycleCoLocated={model.cycleCoLocated} />
     {/snippet}

@@ -40,6 +40,8 @@
   commentOf: (r: AnnotationRecord) => string;
   tagsOf: (r: AnnotationRecord) => string[];
   timeOf: (r: AnnotationRecord) => TimeRange | null;
+  /** The length of the recording in seconds. 0 when it is not known. */
+  recordingLength: () => number;
   // Mutating actions (all route through the live session in App).
   applyForm: (comment: string, tagsCsv: string) => void;
   applyTime: (time: TimeRange) => void;
@@ -69,6 +71,7 @@
   commentOf,
   tagsOf,
   timeOf,
+  recordingLength,
   applyForm,
   applyTime,
   setNoteReading,
@@ -116,15 +119,18 @@
   const shown = formatClock(trange[edge] ?? trange.start);
   if (field.value === shown) return true; // also protects the part of a second that the field does not show
   const seconds = parseClock(field.value);
+  const length = recordingLength();
   const next = { ...trange, [edge]: seconds ?? 0 };
   const fault =
    seconds === null
     ? "Type minutes and seconds, like 1:30."
-    : next.end === undefined || next.start < next.end
-      ? ""
-      : edge === "end"
-        ? "The end must be after the start."
-        : "To start after the end, change the end first.";
+    : length > 0 && seconds > length
+      ? `The recording ends at ${formatClock(length)}.`
+      : next.end === undefined || next.start < next.end
+        ? ""
+        : edge === "end"
+          ? "The end must be after the start."
+          : "To start after the end, change the end first.";
   timeError = fault && `${fault} The ${edge} is still ${shown}.`;
   if (!fault) applyTime(next);
   field.value = fault ? shown : formatClock(seconds!);

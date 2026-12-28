@@ -166,3 +166,34 @@ test("a reload after a delete leaves no part of the exhibit behind for the next 
   await expect(page.getByRole("button", { name: /Whole image/ })).toBeVisible();
   await expect(page.getByText("The old note")).toHaveCount(0);
 });
+
+test("notes that wait for a place go with their exhibit, and come back only with it", async ({ page }) => {
+  await openLocalArticle(page);
+  const waiting = page.getByRole("list", { name: "Notes to place on this image" });
+  const remove = async () => {
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("button", { name: "Details — voynich" }).click();
+    await page.getByRole("button", { name: "Delete exhibit…" }).click();
+    await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
+    await expect(undo(page)).toBeVisible();
+  };
+  await page.getByLabel("Add notes from a CSV file").setInputFiles({
+    name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from("object,comment\narticle,Waits for its box\n"),
+  });
+  await expect(waiting).toContainText("Waits for its box");
+
+  await remove();
+  await undo(page).click();
+  await expect(own(page)).toHaveText(["voynich"]);
+  await page.reload();
+  await card(page, "voynich").click();
+  await page.locator("[data-plate-id]").first().click();
+  await expect(waiting).toContainText("Waits for its box");
+
+  await remove();
+  await createLocalArticle(page); // the same folder, so the same address
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Whole image/ })).toBeVisible();
+  await expect(page.getByText("No notes on this media item yet", { exact: false })).toBeVisible();
+  await expect(page.getByText("Waits for its box")).toHaveCount(0);
+});

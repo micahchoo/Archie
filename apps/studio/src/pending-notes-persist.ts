@@ -15,7 +15,8 @@ export function persistPendingNotes(
   return deps.enqueue("pending-notes", "Pending notes", async () => {
     const map = await deps.load();
     if (notes.length > 0) map[slug] = [...notes];
-    else delete map[slug];
+    else if (slug in map) delete map[slug];
+    else return;
     await deps.save(map);
   });
 }

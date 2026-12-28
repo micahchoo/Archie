@@ -59,3 +59,11 @@ export function projectHeads<R extends DagRecord<string>>(log: readonly R[]): R[
   }
   return out.sort(cmpRecord);
 }
+
+/** The record as it shows where only `readings` exist: with a reading that is not among them, it is a general
+ *  note. Studio shows it so, and publishing writes it so. */
+export function inListedReading<R extends { reading?: string }>(record: R, readings: readonly { id: string }[]): R {
+  if (record.reading === undefined || readings.some((r) => r.id === record.reading)) return record;
+  const { reading: _gone, ...rest } = record;
+  return rest as R;
+}

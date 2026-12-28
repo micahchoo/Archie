@@ -65,6 +65,25 @@ test("two completed note creations undo and redo separately", async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test("a kept copy holds the notes as the example showed them, without a change that was undone", async ({ page }) => {
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+  await page.goto(`/studio/#/voynich-rosettes/o/${objectId}`);
+  const rows = notes(page).locator(".note-opt");
+  await expect(rows.first()).toBeVisible();
+  const count = await rows.count();
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  await editComment(page, "I take this back");
+  await undo(page).click();
+  await undo(page).click();
+  await expect(rows).toHaveCount(count);
+
+  await page.getByRole("button", { name: "Keep a copy", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/${copySlug}$`));
+  await page.locator(`[data-plate-id="${objectId}"]`).click();
+  await expect(rows).toHaveCount(count);
+  await expect(notes(page)).not.toContainText("I take this back");
+});
+
 test("undo never takes away the notes that came with a kept copy", async ({ page }) => {
   await savedEditor(page);
   const rows = notes(page).locator(".note-opt");

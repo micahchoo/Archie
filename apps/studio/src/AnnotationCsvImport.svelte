@@ -101,7 +101,7 @@
     {:else if regionWarning}
       <p class="note">
         If you point a region column, point all four (x, y, w, h) — or none, and draw each box later
-        with “Set area”.
+        from the list “To place”.
       </p>
     {/if}
 
