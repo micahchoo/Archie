@@ -104,15 +104,13 @@ test("the grid of one exhibit does not decide for another", async ({ page }) => 
   expect(net.widths("iiif.archive.org")).toEqual([240]);
 });
 
-test("in a narrative, a closed strip does not decide before the index grid does", async ({ page }) => {
+test("from a narrative, the items page decides the size for the column", async ({ page }) => {
   const net = await routeImages(page);
   await page.goto("./#/voynich-reading");
-  await expect(page.locator(".filmstrip.collapsed")).toBeVisible();
-  await page.locator("button.to-index").first().click();
+  await page.getByRole("link", { name: "Items" }).click();
   await gridDrawn(page, 11);
   const before = [...net.urls];
   await page.locator("button.object").first().click();
-  await page.locator(".filmstrip .handle").click();
   await stripDrawn(page, 11);
   expect([...net.urls]).toEqual(before);
 });
@@ -216,14 +214,5 @@ test("a recording does not hold the strip, and an image opened after it does not
   await stripDrawn(page, 11);
   await page.locator("button.frame").nth(4).click();
   await expect(page.locator("button.frame").nth(4)).toHaveClass(/current/);
-  await stripDrawn(page, 11);
-});
-
-test("an image opened from a story does not hold the strip", async ({ page }) => {
-  await withoutTheLimit(page);
-  await routeImages(page);
-  await holdPicture(page);
-  await page.goto("./#/voynich-reading/o/ex-voynich.o3");
-  await page.locator(".filmstrip .handle").click();
   await stripDrawn(page, 11);
 });

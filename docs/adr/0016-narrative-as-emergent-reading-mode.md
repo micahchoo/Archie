@@ -59,3 +59,9 @@ Retire `LayoutType` as an author-facing arrangement choice. Concretely:
 - **New author-facing legibility lives in the always-present narrative card**, not a picker — its empty-state copy carries the discoverability that the removed picker used to. The keystone gets a **matched-pair cue**: a one-time, non-blocking "Visitors now see your sections first." on the 0→1 transition, and its reverse on removing the last beat. This is invented UX (comprehension-gated per UX philosophy #6) and ships behind the mechanical retirement above.
 - **Reducibility (drives the build phases).** *Phase 1 (mechanical, testable, low-risk):* narrow the union + reconcile `store.ts:83`; make `resolveLayout` always-derive; ungate `NarrativeEditor`; remove LayoutPicker + triggers; rewire routing predicates to sections-based; 1-object auto-open; audit the exhaustive maps; rewrite the tests asserting removed semantics (`layout.test.ts:14,21`; `model.test.ts:17`) + new fixtures. *Phase 2 (invented UX, comprehension-gated):* the matched-pair cues, recessed always-present card, overview invitation + spine surface, object-switcher, dimming explainer, reorder path preview, grid-index escape from inside the read, disambiguation + first-run copy.
 - **CONTEXT updated inline:** §50–52 (orthogonality now realized), §53 (avoid-list), §105 marked SUPERSEDED, §170–171 unchanged (orthogonality reaffirmed).
+
+## Amendment (2026-12-28): the items are a page, not a side trip
+
+The grid behind a narrative was reached by "All items" and left by "Back to the reading". It is now the page **Items**,
+beside the page **Narrative**, as two links in the bar. The narrative still leads, and an item that was opened from
+Items leads back there.

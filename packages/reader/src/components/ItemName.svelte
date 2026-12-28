@@ -6,7 +6,7 @@
   const words = $derived(name.split(/(?<=[_.-])/)); // a file name breaks where its parts end
 </script>
 
-<span class="name" class:title={/\s/.test(name.trim())} title={name}>{#each words as word}{word}<wbr />{/each}</span>
+<span class="name" class:title={/\s/.test(name.trim())} title={name} dir="auto">{#each words as word}{word}<wbr />{/each}</span>
 
 <style>
   .name { font-family: var(--font-body); font-size: 1rem; line-height: 1.3; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }

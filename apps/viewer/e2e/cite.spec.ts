@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { decodeContentState } from "@render/core";
 import { goOffline } from "./offline.js";
 
-// V102 / V106 — Archie-3ea1: the cite panel.
+// V102 / V106 — Archie-3ea1: the share panel.
 //
 // The audit's headline finding: for a tool whose purpose is citable annotation there was NO clipboard
 // or share affordance anywhere in the read surface. Every rung was addressable after Archie-99b1 and
@@ -16,20 +16,20 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 const clip = (page: Page): Promise<string> => page.evaluate(() => navigator.clipboard.readText());
 
-/** Open an object in voynich, then the cite panel over it. */
+/** Open an object in voynich, then the share panel over it. */
 async function openCiteOnObject(page: Page) {
   await goOffline(page);
   await page.goto("./#/voynich");
   await page.locator("button.object").first().click();
   await expect(page.locator("button.frame").first()).toBeVisible();
   await page.locator("button.cite-trigger").click();
-  await expect(page.locator('[role="dialog"][aria-label^="Cite"]')).toBeVisible();
+  await expect(page.locator('[role="dialog"][aria-label^="Share"]')).toBeVisible();
 }
 
 const grainCopy = (page: Page, name: string) =>
   page.getByRole("button", { name: `Copy ${name}` });
 
-test.describe("the cite panel (V102)", () => {
+test.describe("the share panel (V102)", () => {
   test("the LINK grain copies the current address, the CITATION grain the credit and the licence too", async ({ page }) => {
     await openCiteOnObject(page);
     const href = await page.evaluate(() => location.href);
@@ -53,7 +53,7 @@ test.describe("the cite panel (V102)", () => {
     await goOffline(page);
     await page.goto("./#/voynich");
     await expect(page.locator("button.object").first()).toBeVisible();
-    const dialog = page.locator('[role="dialog"][aria-label^="Cite"]');
+    const dialog = page.locator('[role="dialog"][aria-label^="Share"]');
     await page.locator("button.cite-trigger").click();
     await expect(dialog).toBeVisible();
     await expect(grainCopy(page, "link")).toBeVisible();
@@ -65,7 +65,7 @@ test.describe("the cite panel (V102)", () => {
     await page.locator("aside li button").first().click();
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/\/a\//);
     await page.locator("button.cite-trigger").click();
-    await expect(page.locator('[role="dialog"][aria-label^="Cite"]')).toBeVisible();
+    await expect(page.locator('[role="dialog"][aria-label^="Share"]')).toBeVisible();
 
     await grainCopy(page, "iiif content state").click();
     const encoded = await clip(page);
@@ -81,7 +81,7 @@ test.describe("the cite panel (V102)", () => {
     // Archie-40fe spent a whole ticket getting floating chrome off the canvas; this panel must be a
     // dialog, not a new persistent surface. Same assertions note.spec.ts makes of the other dialogs.
     await openCiteOnObject(page);
-    const dialog = page.locator('[role="dialog"][aria-label^="Cite"]');
+    const dialog = page.locator('[role="dialog"][aria-label^="Share"]');
     await expect(dialog).toHaveAttribute("aria-modal", "true");
 
     // focus moved INTO the dialog
@@ -107,17 +107,17 @@ test.describe("the cite panel (V102)", () => {
     await goOffline(page);
     await page.goto("./#/voynich");
     // The accessible name, exactly: what a screen reader says is what the eye reads.
-    await expect(cite).toHaveAccessibleName("Cite exhibit");
+    await expect(cite).toHaveAccessibleName("Share exhibit");
     await page.locator("button.object").first().click();
-    await expect(cite).toHaveAccessibleName("Cite image");
+    await expect(cite).toHaveAccessibleName("Share image");
     await page.locator("aside li button").first().click();
     await expect(page).toHaveURL(/\/a\//);
-    await expect(cite).toHaveAccessibleName("Cite note");
+    await expect(cite).toHaveAccessibleName("Share note");
 
     await page.goto("./#/sampler/o/ex-sampler.sa1");
-    await expect(cite).toHaveAccessibleName("Cite recording");
+    await expect(cite).toHaveAccessibleName("Share recording");
     await page.goto("./#/voynich-reading");
     await expect(page).toHaveURL(/\/s\//);
-    await expect(cite).toHaveAccessibleName("Cite section");
+    await expect(cite).toHaveAccessibleName("Share section");
   });
 });

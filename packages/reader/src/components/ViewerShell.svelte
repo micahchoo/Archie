@@ -13,9 +13,9 @@
   import type { GivenLibrary } from "../given-library.js";
   import type { ReaderHost } from "../reader-host.js";
   import { createReader, provideReader } from "../reader.svelte.js";
-  import { stepObjectId } from "../exhibit-nav.js";
   import CanvasStepper from "./CanvasStepper.svelte";
-  import type { NavUnit } from "../product-copy.js";
+  import Notice from "./Notice.svelte";
+  import ScaleCue from "./ScaleCue.svelte";
   import Gallery from "./Gallery.svelte";
   import { galleryStart } from "../gallery-view.js";
   // ExhibitView is imported LAZILY in the exhibit-route block below — its subtree (Reader/NarrativeReader →
@@ -65,24 +65,15 @@
   // where the hall is the whole app and there is nothing to cancel.
   const canCancelChoosing = $derived(choosing && phase === "ready");
   // The slug rung's degrade notice (audit V3). The object/note/section rungs announce themselves from
-  // inside ExhibitView (`arrivalMessage`), but a bad SLUG degrades to the Gallery — which ExhibitView never
+  // inside ExhibitView, but a bad SLUG degrades to the Gallery — which ExhibitView never
   // renders — so the notice for that rung has to live up here, or it can't be shown at all.
   let degradeNotice = $state("");
-
-  // Object-nav carousel snapshot lifted up from ExhibitView (dba2): the center zone of the persistent top
-  // bar. `selectedObjectId` stays owned by ExhibitView; this only reflects it + calls back to navigate.
-  // null whenever the carousel shouldn't show (gallery, grid overview, narrative, single object).
-  // `toOverview` (R2): the Exhibit breadcrumb's "natural start" is the OVERVIEW for a
-  // multi-object exhibit. Object selection is component-local (un-routed by design), so the exhibit
-  // crumb can't navigate by hash (it'd point at the current hash → no hashchange → no-op). ExhibitView
-  // hands up a reset callback instead; present only while an object is open within a multi-object exhibit.
-  type CarouselNav = { unit: NavUnit; siblings: { id: string; label: string }[]; currentId: string; navigate: (id: string) => void; toOverview?: () => void };
-  let carousel = $state<CarouselNav | null>(null);
 
   let galleryPlace = $state(galleryStart());
   let frame = $state<HTMLElement>();
   let routeElement = $state<HTMLElement>();
-  let exhibit = $state<{ goTo: (next: ViewerRoute) => boolean; openCanvas: () => string | null }>();
+  let exhibit = $state.raw<ReturnType<typeof import("./ExhibitView.svelte").default>>();
+  const bar = $derived(exhibit?.bar);
   /** Call before anything takes the gallery off the page: after that, its scroll position is gone. */
   function keepGalleryScroll() {
     if (phase === "ready" && route.view === "gallery" && !choosing && routeElement) galleryPlace.scrollTop = routeElement.scrollTop;
@@ -156,6 +147,7 @@
     // The same click can select what the link stands in, such as a section. Its address is written first, so
     // that Back returns to the link.
     flushSync();
+    exhibit?.leaving();
     host.push({ hash, state: null });
     sync();
   }
@@ -389,6 +381,8 @@
   const showCrumbs = $derived(
     phase === "ready" && route.view === "exhibit" && gallery !== null && shouldRenderGalleryFromJson(gallery),
   );
+  /** The way to another library, where nothing is above: the gallery, or the one exhibit of a library (ADR-0008). */
+  const canOpenAnother = $derived(!showCrumbs && !given?.fixed);
   const crumbs = $derived.by(() => {
     if (route.view !== "exhibit" || !gallery) return [];
     const slug = route.slug; // capture before the closure (TS won't narrow a mutable across it)
@@ -403,22 +397,14 @@
     if (phase !== "ready" || !gallery) return;
     const library = gallery.library.title ?? "Gallery";
     const here = crumbs[1]?.label;
-    host.title(here ? `${here} — ${library}` : library);
+    host.title([bar?.place, here, library].filter(Boolean).join(" — "));
   });
 
-  // The three-zone bar shows whenever a library is loaded (same gate as the old open-another chrome).
   // Hidden while the chooser is up: its "Open another library" button is the thing that opened it, and the
   // breadcrumb would offer navigation into a view the chooser is covering.
   const showBar = $derived(phase === "ready" && !choosing && (route.view === "exhibit" || !given?.fixed));
-  // Where the open item is among its siblings, for the bar's stepper. Below 0 there is nothing to step.
-  const itemIdx = $derived(carousel ? carousel.siblings.findIndex((s) => s.id === carousel!.currentId) : -1);
 </script>
 
-<!-- The persistent top bar (dba2): ONE thin three-zone bar over the dark table — left = breadcrumb /
-     "Back to Exhibit", center = object carousel (lifted out of Reader so it no longer occludes the image
-     top-center), right = "Open another library" (the way out where nothing is above: the gallery, or the
-     exhibit that a library opens straight into — hosted OR portable, ADR-0008). The
-     chrome recedes — the image is the star. -->
 <!-- Origin-drift badge renders UNGATED (review r8): the worst drift case — the old host gone,
      the library failing to load — is exactly when it must still surface. -->
 <div class="shell" bind:this={frame} use:reader.frame>
@@ -427,58 +413,46 @@
 {/if}
 
 {#if showBar}
-  <div class="topbar" class:on-paper={route.view !== "exhibit"}>
-    <div class="zone left">
-      {#if showCrumbs}
-        <nav class="crumbs" aria-label="Breadcrumb">
-          {#each crumbs as c, i (c.hash)}
-            {#if i > 0}<span class="sep">›</span>{/if}
-            {#if c.level === "exhibit" && carousel?.toOverview}
-              <!-- R2: in a multi-object exhibit viewing an object, the Exhibit crumb returns to the
-                   OVERVIEW (its natural start). Selection is un-routed, so reset via the lifted callback
-                   rather than an href that points at the current hash (which would no-op). -->
-              <button type="button" class="text-link crumb-link" onclick={() => carousel?.toOverview?.()}>{c.label}</button>
-            {:else if c.level === "exhibit"}
-              <!-- Not a test against the address: a hosted library adds ?src= to it, and an item link keeps
-                   its item after the reader goes up. -->
-              <span class="bar-title" aria-current="page">{c.label}</span>
-            {:else}
-              <a class="text-link" href={address(c.hash)}>{c.label}</a>
-            {/if}
-          {/each}
-        </nav>
-      {:else if route.view === "exhibit" && crumbs.length > 1}
-        <!-- Single-exhibit library: no breadcrumb (nothing above to return to), so the only overview route
-             lived inside the collapsible sidebar — collapse it and you were stranded on an object (#5). The
-             bar now guarantees it: in an object → "Back to Exhibit"; at the overview → the exhibit's name. -->
-        {#if carousel?.toOverview}
-          <button type="button" class="text-link crumb-link" onclick={() => carousel?.toOverview?.()}>← Back to Exhibit</button>
+  <!-- The one bar: where the visitor is, the pages of the exhibit, and what can be done from anywhere in it. -->
+  <div class="topbar" class:on-paper={route.view !== "exhibit"} class:in-item={!!bar?.up}>
+    {#if route.view === "exhibit"}
+      <nav class="crumbs" aria-label="Breadcrumb">
+        {#if showCrumbs}<a class="text-link" dir="auto" href={address(crumbs[0]!.hash)}>{crumbs[0]!.label}</a><span class="sep" aria-hidden="true">›</span>{/if}
+        {#if bar?.up}
+          <button type="button" class="text-link crumb-link" dir="auto" onclick={bar.up}>{crumbs[1]?.label}</button>
         {:else}
-          <span class="bar-title">{crumbs[1]?.label}</span>
+          <span class="bar-title" dir="auto" aria-current="page">{crumbs[1]?.label}</span>
         {/if}
+      </nav>
+      {#if bar?.ready}
+        {#if bar.pages.length > 0}
+          <nav class="pages" aria-label="Pages of this exhibit">
+            {#each bar.pages as page (page.label)}
+              <a href={page.href} aria-current={page.here} onclick={(e) => { if (page.back) { e.preventDefault(); page.back(); } }}>{page.label}</a>
+            {/each}
+          </nav>
+        {/if}
+        <div class="tools">
+          {#if bar.zoom !== null && !reader.narrow}<ScaleCue ratio={bar.zoom} />{/if}
+          {#if bar.hiddenPanel}
+            {#if bar.hiddenPanel.steps}<CanvasStepper {...bar.hiddenPanel.steps} />{/if}
+            <button type="button" class="text-link show-panel" onclick={bar.hiddenPanel.show}>Show {bar.hiddenPanel.label}</button>
+          {/if}
+          {#if bar.search}<button type="button" class="text-link finder-trigger" title="Search the notes (⌘K)" onclick={bar.search}>Search</button>{/if}
+          <button type="button" class="text-link cite-trigger" aria-label={`Share ${bar.citeKind}`} onclick={bar.cite}>Share</button>
+          {#if canOpenAnother && !bar.up}<button type="button" class="text-link open-another" onclick={openAnother}>Open another library</button>{/if}
+        </div>
       {/if}
-    </div>
-    {#if carousel && itemIdx >= 0}
-      {@const { unit, siblings, currentId, navigate } = carousel}
-      <CanvasStepper {unit} index={itemIdx} total={siblings.length}
-        prevLabel={siblings[itemIdx - 1]?.label} nextLabel={siblings[itemIdx + 1]?.label}
-        onstep={(delta) => { const id = stepObjectId(siblings, currentId, delta); if (id) navigate(id); }} />
-    {:else if !showCrumbs && !given?.fixed}
-      <div class="zone">
-        <button class="text-link open-another" onclick={openAnother}>Open another library</button>
-      </div>
+    {:else if canOpenAnother}
+      <div class="tools"><button type="button" class="text-link open-another" onclick={openAnother}>Open another library</button></div>
     {/if}
   </div>
 {/if}
 
-<!-- The slug rung's honest arrival line (V3). Mirrors ExhibitView's `arrivalMessage` chrome in wording and
-     dismissibility, but lives here because this rung lands on the Gallery, which ExhibitView never renders. -->
+<!-- The slug rung's honest arrival line (V3). It lives here because this rung lands on the Gallery, which
+     ExhibitView never renders. -->
 {#if degradeNotice && phase === "ready" && !choosing}
-  <div class="degrade" role="status">
-    <span class="seal" aria-hidden="true">⚐</span>
-    <span>{degradeNotice}</span>
-    <button type="button" class="text-link dismiss" onclick={() => (degradeNotice = "")}>Dismiss</button>
-  </div>
+  <Notice text={degradeNotice} ondismiss={() => (degradeNotice = "")} />
 {/if}
 
 <div class="route" bind:this={routeElement}>
@@ -513,12 +487,12 @@
       <ExhibitView
         bind:this={exhibit}
         slug={route.slug}
+        page={route.page}
         noteId={route.noteId}
         objectId={route.objectId}
         sectionId={route.sectionId}
         xywh={route.xywh}
         t={route.t}
-        onnav={(n) => (carousel = n)}
         ondegrade={degradeToGallery}
       />
     {/key}
@@ -562,57 +536,47 @@
      never reaches it. */
   .route { flex: 1 1 auto; min-height: 0; overflow: auto; }
 
-  /* Persistent top bar (dba2) — ONE thin three-zone bar; chrome recedes, the image is the star.
-     DOCKED (2026-07-26): it used to be `position: fixed` over the canvas, which is what made the
-     `--topbar-h` clearance token and the `--scrim-top` wash necessary. Both retired with it — a bar
-     that owns its own row needs no reservation from anything below it and no scrim to be legible over
-     an arbitrary image, because there is no image beneath it. */
   .topbar {
-    flex: none;
-    display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; align-items: center;
-    padding: var(--space-3) var(--space-4); gap: var(--space-3);
+    flex: none; display: flex; align-items: center; gap: 0 var(--space-6); box-sizing: border-box; min-height: 48px; padding: 0 var(--space-4);
     background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas);
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm);
+    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary);
   }
   .topbar.on-paper { background: var(--surface-paper); border-bottom-color: var(--border-paper); }
-  .topbar .zone { display: flex; align-items: center; }
-
-  /* Breadcrumb — understated; the way back up. Amber (--accent-2) hover (the secondary
-     signal for links/up-nav) keeps the rationed emerald free for the one focal action. */
-  .crumbs { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-2); }
+  .topbar :is(a, button) { min-height: 32px; padding: 0; white-space: nowrap; font-family: inherit; font-size: inherit; }
+  .topbar a { display: inline-flex; align-items: center; }
+  .crumbs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
   /* One line each. The exhibit's name gives way first: the way up stays whole unless the library's own
-     name is very long. */
-  .topbar .left :is(a, button, .bar-title) {
-    min-width: 0; padding: var(--space-2) 0;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .crumbs > a:first-child { flex: none; max-width: 60%; }
-  .crumbs .sep { color: var(--ink-canvas-muted); }
-  /* The Exhibit crumb in a multi-object object view is a button (resets selection → overview); it and the
-     anchor crumbs both carry .text-link so they read identically to each other AND differ from the inert
-     text beside them. They used to paint --ink-canvas-secondary — the same token as .bar-title below,
-     which is explicitly non-interactive and occupies the SAME slot in this bar. */
-  /* Single-exhibit orientation label where the breadcrumb would be — quiet, non-interactive (the name,
-     not a link, since there's nothing above to return to). */
-  .bar-title { color: var(--ink-canvas-secondary); font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); }
+     name is very long. The limit is a part of the bar and not of this row, which is only as wide as its words. */
+  .crumbs > * { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crumbs > a { display: block; flex: none; max-width: 40cqw; line-height: 32px; }
+  .crumbs > .sep { flex: none; }
+  .bar-title { color: var(--ink-canvas-primary); }
+  .pages { flex: none; display: flex; align-self: stretch; gap: var(--space-4); }
+  .pages a { border-block: 2px solid transparent; color: var(--ink-canvas-secondary); text-decoration: none; }
+  /* The system's colours make a transparent line visible, so every page would look like this one. */
+  @media (forced-colors: active) { .pages a { border-color: Canvas; } .pages a[aria-current] { border-bottom-color: Highlight; } }
+  .pages a:hover { color: var(--ink-canvas-primary); }
+  .pages a[aria-current] { border-bottom-color: var(--accent); color: var(--ink-canvas-primary); font-weight: 600; }
+  .tools { flex: none; display: flex; align-items: center; gap: var(--space-4); margin-left: auto; }
 
-  /* The slug rung's arrival line (V3). Shares the accent-2 left rule with ExhibitView's `.arrival`; takes
-     paper ink because it sits on the Gallery, not over a canvas. */
-  .degrade {
-    /* DOCKED (2026-07-26). It was `position: fixed` and had already been moved twice to dodge whatever
-       it landed on — first the "Archie Library" title, then the gallery's search field. That chase is
-       what a flow row ends: it takes its own strip under the bar and there is nothing left to collide
-       with, on either surface family. */
-    flex: none;
-    display: flex; align-items: center; gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: none; border-left: 3px solid var(--accent-2);
-    border-radius: var(--radius-md);
-    font-family: var(--font-body), sans-serif; font-size: 0.8125rem;
+  @container reader (max-height: 480px) { .topbar { min-height: 36px; } }
+  /* A phone (`narrow` in reader.svelte.ts): one step up, and the pages in a row of their own. An open item leaves
+     that row to the picture: its way up leads to the pages. */
+  @container reader (max-width: 767.98px) {
+    .topbar { flex-wrap: wrap; column-gap: var(--space-4); }
+    .crumbs { flex: 1 1 0; gap: var(--space-3); }
+    .crumbs .sep, .in-item .crumbs > a { display: none; }
+    .crumbs > a::before, .in-item .crumb-link::before { content: "‹" / ""; margin-right: 0.35em; }
+    .pages { order: 1; flex: 1 0 100%; }
+    .pages a { min-height: 36px; }
+    .in-item .pages { display: none; }
   }
-  .degrade .seal { color: var(--accent-2); }
-  .degrade .dismiss { font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.08em; }
+  /* A phone on its side, or 200 % zoom: the height is scarce, so all of it is one row. */
+  @container reader (min-width: 560px) and (max-width: 767.98px) and (max-height: 480px) {
+    .topbar { flex-wrap: nowrap; }
+    .pages { order: 0; flex: none; }
+    .pages a { min-height: 32px; }
+  }
 
   .unavailable { display: grid; place-items: center; box-sizing: border-box; min-height: 100%; padding: var(--space-6); text-align: center; font-family: var(--font-body), sans-serif; font-size: var(--text-lede); color: var(--ink-canvas-primary); background: var(--surface-canvas); }
   .unavailable p { margin: 0; }
@@ -631,38 +595,7 @@
     border-radius: var(--radius-sm);
     background: var(--surface-canvas-raised);
   }
-  /* Chrome + resting underline from .text-link. It kept the uppercase/0.14em eyebrow recipe — the same
-     one the INERT "GALLERY · N EXHIBITS" label uses — painted in --ink-canvas-secondary, so the only
-     action in this corner of the bar read as a caption. The tracking stays; the link ink is what tells
-     you it does something. */
-  .open-another {
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs);
-    text-transform: uppercase; letter-spacing: 0.14em;
-    padding: var(--space-2) 0; /* 24px+ hit box (Fitts) */
-  }
-
-  @container reader (min-width: 768px) {
-    .topbar:has(:global(.canvas-nav)) { grid-template-columns: minmax(0, 1fr) auto 1fr; } /* the stepper is centred */
-  }
-  /* A phone (the `narrow` break of reader.svelte.ts): the way up reads as "back". */
-  @container reader (max-width: 767.98px) {
-    .crumbs > a:first-child::before { content: "‹ " / ""; }
-    .crumbs .sep { display: none; }
-    .crumbs { gap: var(--space-4); }
-    .topbar :global(.canvas-nav) { gap: 0; padding-inline: 0; } /* room for the exhibit's name */
-  }
-
-  /* Over the gallery wall (light) the bar's canvas inks fail contrast (axe: 2.1) — swap the quiet
-     chrome to paper inks; the bar's own background is paper on the gallery and canvas on an exhibit, so
-     its ink follows. */
-  /* The LINKS keep link ink here (the paper-tuned amber), or this rule would out-specify .text-link and
-     silently undo the affordance on the gallery wall. Only the inert .bar-title takes the quiet ink. */
-  .topbar.on-paper .crumbs a,
-  .topbar.on-paper .crumbs .crumb-link,
+  /* The gallery's ground is the paper's, and the links on it take the ink that is tuned for it. */
   .topbar.on-paper .open-another { color: var(--accent-2-paper); }
-  .topbar.on-paper .crumbs a:hover,
-  .topbar.on-paper .crumbs .crumb-link:hover,
   .topbar.on-paper .open-another:hover { color: var(--accent-2-paper-hover); }
-  .topbar.on-paper .bar-title { color: var(--ink-paper-secondary); }
-  .topbar.on-paper .crumbs .sep { color: var(--ink-paper-muted); }
 </style>

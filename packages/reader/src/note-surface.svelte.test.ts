@@ -1,9 +1,5 @@
-// Headless tests for the ONE open-note state machine (note-surface.svelte.ts, Phase 5). The three
-// reading hosts' per-host copies are gone; the transitions they all shared are pinned here:
-// open/close, the expand affordance's text gate, the sheet→lightbox / sheet→finder REPLACE rule
-// (one modal at a time, Archie-dbbc), the object-change reset, and the per-host deps (text source,
-// eyebrow, tag gating, canvas-binding callback). Component-level wiring stays pinned by
-// note-surface-wiring.test.ts (AST) and the e2e suite (rendered behaviour).
+// The open note's state (note-surface.svelte.ts), without a component: open and close, the lightbox, the finder,
+// the change of item, and what each host gives.
 //
 // The `.svelte.test.ts` extension is load-bearing: `$state` here needs the Svelte compiler (the
 // svelte plugin in vitest.config.ts, studio's library-meta.svelte.ts precedent).
@@ -43,24 +39,22 @@ function make(over: Partial<NoteSurfaceDeps> = {}) {
 }
 
 describe("selection", () => {
-  it("open() selects the note and derives current/noteParts from the host's list", () => {
+  it("open() selects the note and derives the current note from the host's list", () => {
     const { surface } = make();
     expect(surface.selected).toBeNull();
     expect(surface.current).toBeNull();
     surface.open("n1");
     expect(surface.selected).toBe("n1");
     expect(surface.current?.id).toBe("n1");
-    expect(surface.noteParts.text).toContain("**prose**");
+    expect(surface.wordsOf(surface.current!).text).toContain("**prose**");
   });
 
-  it("close() clears the selection but not the sheet/lightbox flags", () => {
-    // The card's × is the only dismissal that clears selection; the sheet has its own × (sheetClose).
+  it("close() clears the selection", () => {
     const { surface } = make();
     surface.open("n1");
-    surface.expand();
     surface.close();
     expect(surface.selected).toBeNull();
-    expect(surface.readingSheet).toBe(true); // deliberately untouched — the sheet unmounts via `&& current`
+    expect(surface.current).toBeNull();
   });
 
   it("seeds from initialSelected (the deep-link contract)", () => {
@@ -86,68 +80,52 @@ describe("selection", () => {
   });
 });
 
-describe("expand — the reading sheet", () => {
-  it("opens the sheet when the note has text (NotePopup renders ⤢ only `{#if text}`)", () => {
-    const { surface } = make();
-    surface.open("n1");
-    surface.expand();
-    expect(surface.readingSheet).toBe(true);
-    expect(surface.lightbox).toBeNull();
-  });
-
-  it("is a no-op for a textless note — the expand affordance does not exist there", () => {
-    // NotePopup withholds ⤢ without text; expand() gates on text only.
-    const { surface } = make();
-    surface.open("n2");
-    surface.expand();
-    expect(surface.readingSheet).toBe(false);
-    expect(surface.lightbox).toBeNull();
-  });
-
-  it("sheetClose collapses back to the card and leaves the selection", () => {
-    const { surface } = make();
-    surface.open("n1");
-    surface.expand();
-    surface.sheetClose();
-    expect(surface.readingSheet).toBe(false);
-    expect(surface.selected).toBe("n1"); // "read less", not "dismiss the note"
-  });
-});
-
 describe("the lightbox", () => {
-  it("opens via a card media tile at the clicked index", () => {
+  it("opens via a media tile at the clicked index", () => {
     const { surface } = make();
     surface.open("n2");
-    surface.media(0);
+    surface.media(MEDIA_NOTE, 0);
     // The whole body IS a media embed, so splitNoteMedia yields the figure with empty prose — the
-    // lightbox gets the note's full content regardless, exactly as the note card would.
+    // lightbox gets the note's full content regardless.
     expect(surface.lightbox?.index).toBe(0);
     expect(surface.lightbox?.media.length).toBeGreaterThan(0);
-    expect(surface.readingSheet).toBe(false);
-  });
-
-  it("opens via a SHEET media tile by REPLACING the sheet — one modal at a time (Archie-dbbc)", () => {
-    const { surface } = make();
-    surface.open("n1");
-    surface.expand();
-    expect(surface.readingSheet).toBe(true);
-    surface.sheetMedia(0);
-    expect(surface.readingSheet).toBe(false); // the sheet is GONE
-    expect(surface.lightbox).not.toBeNull(); // the lightbox REPLACED it
   });
 
   it("closes via closeLightbox", () => {
     const { surface } = make();
     surface.open("n1");
-    surface.media(0);
+    surface.media(TEXT_NOTE, 0);
     surface.closeLightbox();
     expect(surface.lightbox).toBeNull();
     expect(surface.selected).toBe("n1"); // closing the lightbox is not dismissing the note
   });
 });
 
+describe("the name of who wrote a note", () => {
+  const named = (creator: unknown) => make().surface.wordsOf({ ...TEXT_NOTE, creator } as W3CAnnotation).author;
+  it("is the one that was given for it, and never an address or nothing", () => {
+    expect(named({ type: "Person", name: "Ada Lovelace" })).toBe("Ada Lovelace");
+    for (const none of [undefined, "https://example.org/people/1", { type: "Person" }, { type: "Person", name: " " }]) expect(named(none)).toBeNull();
+  });
+});
+
+describe("two notes that are compared", () => {
+  it("count and step as one, whichever of the two was chosen", () => {
+    const [a, b, c] = ["a", "b", "c"].map((id) => ann(id, id)) as [W3CAnnotation, W3CAnnotation, W3CAnnotation];
+    const { surface, setNotes } = make({ listed: () => [[a, b], [c]] });
+    setNotes([a, b, c]);
+    surface.open("b");
+    expect(surface.place).toEqual({ index: 0, total: 3, prevLabel: undefined, nextLabel: "c" });
+    surface.step(1);
+    expect(surface.selected).toBe("c");
+    expect(surface.place).toEqual({ index: 2, total: 3, prevLabel: "a", nextLabel: undefined });
+    surface.step(-1);
+    expect(surface.selected).toBe("a");
+  });
+});
+
 describe("the finder route", () => {
-  it("opens the finder from the card WITHOUT closing anything (the card is not modal)", () => {
+  it("opens the finder and leaves the note open", () => {
     const tags: string[] = [];
     const { surface } = make({ onopenfinder: (t) => tags.push(t) });
     surface.open("n1");
@@ -156,26 +134,16 @@ describe("the finder route", () => {
     expect(surface.selected).toBe("n1");
   });
 
-  it("opens the finder from the SHEET by REPLACING it — one modal at a time", () => {
-    const tags: string[] = [];
-    const { surface } = make({ onopenfinder: (t) => tags.push(t) });
-    surface.open("n1");
-    surface.expand();
-    surface.sheetFinder("cipher");
-    expect(tags).toEqual(["cipher"]);
-    expect(surface.readingSheet).toBe(false);
-  });
-
   it("renders NO tags when the host wires no finder (MediaPlayer's gating, made universal)", () => {
     const { surface } = make(); // no onopenfinder dep
     surface.open("n1");
-    expect(surface.tags).toEqual([]);
+    expect(surface.wordsOf(surface.current!).tags).toEqual([]);
   });
 
   it("renders tags only when the finder is wired — a dead tag button is worse than none", () => {
     const { surface } = make({ onopenfinder: () => {} });
     surface.open("n1");
-    expect(surface.tags.length).toBeGreaterThan(0);
+    expect(surface.wordsOf(surface.current!).tags.length).toBeGreaterThan(0);
   });
 });
 
@@ -189,25 +157,14 @@ describe("the eyebrow", () => {
   });
 });
 
-describe("reset — the object/section-change clear", () => {
-  it("clears selection, the sheet AND the lightbox together", () => {
+describe("reset — the item or the section changed", () => {
+  it("closes the note and the lightbox", () => {
     const { surface } = make();
     surface.open("n1");
-    surface.expand();
-    surface.sheetMedia(0); // sheet → lightbox
+    surface.media(TEXT_NOTE, 0);
     expect(surface.lightbox).not.toBeNull();
     surface.reset();
     expect(surface.selected).toBeNull();
-    expect(surface.readingSheet).toBe(false);
     expect(surface.lightbox).toBeNull();
-  });
-
-  it("is what makes the readingSheet-stuck bug impossible: after reset, a plain selection opens no sheet", () => {
-    const { surface } = make();
-    surface.open("n1");
-    surface.expand();
-    surface.reset(); // e.g. the carousel stepped to another object
-    surface.open("n2");
-    expect(surface.readingSheet).toBe(false); // no zombie flag → no sheet nobody asked for
   });
 });

@@ -3,7 +3,7 @@ import { goOffline } from "./offline.js";
 import { withRecording } from "./media-fixtures.js";
 
 /** On a phone each reader puts its stage on top at full width and its panel below it, and every control
- *  is on the screen. A list that scrolls sideways (readings, item strip) is measured by its frame. */
+ *  is on the screen. */
 
 const boxOf = async (page: Page, selector: string) => {
   const target = page.locator(selector).first();
@@ -13,8 +13,8 @@ const boxOf = async (page: Page, selector: string) => {
 
 /** Controls that lie, in part or in full, outside the window or under something else. */
 const unreachable = (page: Page) => page.evaluate(() =>
-  [...document.querySelectorAll<HTMLElement>(".canvas-dock button, .media-dock button, .chrome-dock button, audio")]
-    .filter((el) => el.getClientRects().length > 0 && !el.closest(".opts, .strip"))
+  [...document.querySelectorAll<HTMLElement>(".topbar :is(a, button), .panes button, .notes-head button, audio")]
+    .filter((el) => el.getClientRects().length > 0)
     .filter((el) => {
       const r = el.getBoundingClientRect();
       const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -47,17 +47,38 @@ test.describe("the readers on a phone", () => {
     await goOffline(page);
     await page.goto("./#/voynich");
     await page.locator("button.object").first().click();
-    const canvas = ".reader .stage > main";
-    await expectStacked(page, canvas, ".reader > aside");
+    const canvas = ".reader > main";
+    await expectStacked(page, canvas, ".reader .panel");
     const before = await boxOf(page, canvas);
     expect(before.height).toBeGreaterThan(300);
 
-    await page.locator(".reader > aside li button").first().click();
-    const note = await boxOf(page, ".note-pop");
+    await page.locator(".note-row").first().click();
+    const note = await boxOf(page, ".open-note");
     const after = await boxOf(page, canvas);
     expect(after).toEqual(before);
     expect(note.y).toBeGreaterThanOrEqual(after.y + after.height - 1);
-    expect(note.width).toBe(390);
+    expect(note.width).toBeGreaterThan(350);
+    expect(before.height).toBeGreaterThan(844 * 0.4); // the picture and the words share the height
+  });
+
+  test("the panel lands on a clean edge at every note", async ({ page }) => {
+    await goOffline(page);
+    await page.goto("./#/voynich");
+    await page.locator("button.object").nth(4).click();
+    await page.locator(".note-row").first().click();
+    /** The panel is at its start, or its first line is the head that stays there. Anything else cuts a line in two. */
+    const edge = () => page.locator(".reader .panel").evaluate((panel) => {
+      const top = panel.getBoundingClientRect().top, head = panel.querySelector(".notes-head")!.getBoundingClientRect();
+      const open = panel.querySelector("li.open")!.getBoundingClientRect();
+      const clean = panel.scrollTop === 0 || Math.abs(head.top - top) < 2;
+      return clean && open.top >= head.bottom - 2 && open.top < innerHeight - 100 ? "clean" : JSON.stringify({ scroll: panel.scrollTop, head: head.top - top, open: open.top });
+    });
+    const next = page.locator(".notes-head .cn-step").last();
+    for (const place of ["1 of 3", "2 of 3", "3 of 3"]) {
+      await expect(page.locator(".notes-head .cn-pos")).toHaveText(`Note ${place}`);
+      await expect.poll(edge, `note ${place}`).toBe("clean");
+      if (place !== "3 of 3") await next.click();
+    }
   });
 
   test("the bar keeps the way up on one line, and a long name does not cover it", async ({ page }) => {
@@ -86,47 +107,32 @@ test.describe("the readers on a phone", () => {
     await expect(bar.getByRole("button", { name: "Open another library" })).toBeVisible();
   });
 
-  test("the readings row shows that it goes on, and keeps the chosen reading in view", async ({ page }) => {
+  test("every reading is on the screen in full, without a scroll to the side", async ({ page }) => {
     await goOffline(page);
-    await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto("./#/voynich");
     await page.locator("button.object", { hasText: "f68r" }).click();
-    const row = page.getByRole("radiogroup", { name: "Readings of this source" });
-    // On a wide screen every reading is there in full, so nothing fades.
-    await expect(row.getByRole("radio")).toHaveCount(4);
-    await expect(row.getByRole("radio").last()).toBeInViewport({ ratio: 1 });
-    await expect(row).not.toHaveClass(/more-/);
-
-    await row.getByRole("radio").last().click();
-    await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
-    await page.setViewportSize({ width: 390, height: 844 });
-    const chosen = row.getByRole("radio", { checked: true });
-    await expect(chosen).toHaveText(/^Natural-language reading/);
-    // Its name starts inside the row. The end can be cut: this name is wider than a phone leaves for the row.
-    await expect.poll(() => chosen.evaluate((el) => {
-      const at = el.getBoundingClientRect().left - el.parentElement!.getBoundingClientRect().left;
-      return at >= 0 && at < 40;
-    })).toBe(true);
-    await expect(row).toHaveClass(/more-before/);
-
-    await row.evaluate((el) => el.scrollTo({ left: 0 }));
-    await expect(row).toHaveClass(/more-after/);
-    await expect(row).not.toHaveClass(/more-before/);
+    const readings = page.getByRole("radiogroup", { name: "Readings of this source" }).getByRole("radio");
+    await expect(readings).toHaveCount(4);
+    for (const reading of await readings.all()) {
+      const box = (await reading.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
   });
 
   test("a story keeps its image above the text, and a cited section starts at its first line", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich-reading");
-    await expectStacked(page, ".narrative .stage > main", ".narrative > aside");
+    await expectStacked(page, ".narrative > main", ".narrative .panel");
 
-    await page.locator(".canvas-nav .cn-step").last().click();
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 2 of 6");
+    await page.locator(".panes .cn-step").last().click();
+    await expect(page.locator(".panes .cn-pos")).toHaveText("Section 2 of 6");
     await expect.poll(async () => {
-      const bar = await boxOf(page, ".pane-toggle");
-      const label = await boxOf(page, ".sections button.active .beat-pos");
+      const bar = await boxOf(page, ".panes");
+      const label = await boxOf(page, '.sections [aria-current="true"]');
       return label.y >= bar.y + bar.height && label.y < 844;
     }).toBe(true);
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 2 of 6");
+    await expect(page.locator(".panes .cn-pos")).toHaveText("Section 2 of 6");
   });
 
   test("a recording shows its player above its transcript", async ({ page }) => {
@@ -134,7 +140,7 @@ test.describe("the readers on a phone", () => {
     await withRecording(page);
     await page.goto("./#/voynich");
     await openRecording(page);
-    await expectStacked(page, ".player audio", ".player > aside");
+    await expectStacked(page, ".player audio", ".player .panel");
   });
 
   test("a panel hidden on a wide screen comes back on a narrow one", async ({ page }) => {
@@ -142,11 +148,11 @@ test.describe("the readers on a phone", () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto("./#/geo-map");
     await page.getByRole("button", { name: "Hide notes" }).click();
-    await expect(page.locator(".reader > aside")).toHaveAttribute("inert");
+    await expect(page.locator(".reader .panel")).toHaveAttribute("inert");
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator(".reader > aside")).not.toHaveAttribute("inert");
-    await page.locator(".reader > aside li button").first().click();
-    await expect(page.locator(".note-pop")).toBeVisible();
+    await expect(page.locator(".reader .panel")).not.toHaveAttribute("inert");
+    await page.locator(".note-row").first().click();
+    await expect(page.locator(".open-note")).toBeVisible();
   });
 });
 
@@ -155,7 +161,7 @@ test("at 200% zoom on a small laptop the controls beside the panel stay on the s
   await goOffline(page);
   await withRecording(page);
   await page.goto("./#/voynich-reading");
-  await boxOf(page, ".narrative .stage > main");
+  await boxOf(page, ".narrative > main");
   expect(await unreachable(page)).toEqual([]);
   await page.goto("./#/voynich");
   await openRecording(page);
@@ -167,18 +173,15 @@ test("opening an image does not scroll a page that shows the Viewer in a frame",
   await goOffline(page);
   await page.route("**/host.html", (route) => route.fulfill({
     contentType: "text/html",
-    body: `<div style="height: 1500px"></div><iframe src="./#/voynich" width="1000" height="700"></iframe>`,
+    body: `<div style="height: 1500px"></div><iframe src="./#/voynich" width="1100" height="500"></iframe>`,
   }));
   await page.goto("./host.html");
   const viewer = page.frameLocator("iframe");
   // A click by a pointer would scroll the page itself.
   await viewer.locator("button.object", { hasText: "f68r" }).dispatchEvent("click");
-  const row = viewer.getByRole("radiogroup", { name: "Readings of this source" });
-  await expect(row).toHaveCount(1);
-  await row.getByRole("radio").last().dispatchEvent("click");
-  await viewer.getByRole("button", { name: "Enter reading →", exact: true }).dispatchEvent("click");
-  // The row has scrolled to the chosen reading, so the page had its chance to move.
-  await page.locator("iframe").evaluate((el) => { el.style.width = "390px"; });
-  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  // The column of items goes to the open one, and the panel to the open note: both had a chance to move the page.
+  await expect.poll(() => viewer.locator(".item-column").evaluate((el) => el.scrollTop).catch(() => 0)).toBeGreaterThan(0);
+  await viewer.locator(".note-row").last().dispatchEvent("click");
+  await expect(viewer.locator(".open-note")).toBeVisible();
   expect(await page.evaluate(() => scrollY)).toBe(0);
 });

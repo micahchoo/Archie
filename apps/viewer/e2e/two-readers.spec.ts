@@ -41,7 +41,7 @@ async function openBoth(page: Page, baseURL: string, places: Record<Side, string
 const here = (reader: Locator) => reader.getByRole("navigation", { name: "Breadcrumb" }).locator("[aria-current=page]");
 const card = (reader: Locator, title: string) => reader.locator("a.card", { hasText: title });
 const items = (reader: Locator) => reader.locator("button.object");
-const note = (reader: Locator) => reader.locator(".note-pop");
+const note = (reader: Locator) => reader.locator(".open-note");
 const finder = (reader: Locator) => reader.getByRole("dialog").filter({ has: reader.page().getByLabel("Search notes") });
 
 /** What a visitor can tell about a reader: all its words, what is open in it. */
@@ -97,7 +97,7 @@ test("each reader opens its own library, and what is done in one does not reach 
     });
 
     await test.step(`${side}: open a note`, async () => {
-      await reader.locator(".reader > aside li button").first().click();
+      await reader.locator(".reader aside li button").first().click();
       await expect(note(reader)).toBeVisible();
       await undisturbed();
     });
@@ -148,12 +148,12 @@ test("two images with an open note are two images: their marks and their ids do 
 
 test("a key goes to the reader that was used last, and to no reader before one was used", async ({ page, baseURL }) => {
   const { narrow, wide } = await openBoth(page, baseURL!, { narrow: "#/voynich/o/ex-voynich.o1", wide: "#/voynich/o/ex-voynich.o1" });
-  for (const reader of [narrow, wide]) await expect(reader.locator(".reader > aside li button").first()).toBeVisible();
+  for (const reader of [narrow, wide]) await expect(reader.locator(".reader aside li button").first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(narrow.locator(".reader")).toBeVisible();
   await expect(wide.locator(".reader")).toBeVisible();
 
-  await wide.locator(".reader > aside h2, .reader > aside header").first().click();
+  await wide.locator(".reader aside h2, .reader aside header").first().click();
   await page.keyboard.press("Escape");
   await expect(items(wide).first()).toBeVisible();
   await expect(narrow.locator(".reader")).toBeVisible();
@@ -162,8 +162,8 @@ test("a key goes to the reader that was used last, and to no reader before one w
 test("a reader 380 px wide on a wide page has the phone's layout, and its dialogs stay in it", async ({ page, baseURL }) => {
   const { narrow, wide } = await openBoth(page, baseURL!, { narrow: "#/voynich/o/ex-voynich.o1", wide: "#/voynich/o/ex-voynich.o1" });
   const parts = async (reader: Locator) => {
-    await expect(reader.locator(".reader > aside")).toBeVisible();
-    return { stage: (await reader.locator(".reader .stage > main").boundingBox())!, panel: (await reader.locator(".reader > aside").boundingBox())! };
+    await expect(reader.locator(".reader .panel")).toBeVisible();
+    return { stage: (await reader.locator(".reader > main").boundingBox())!, panel: (await reader.locator(".reader .panel").boundingBox())! };
   };
   const phone = await parts(narrow);
   expect(phone.stage.width).toBeGreaterThan(370);
@@ -175,7 +175,7 @@ test("a reader 380 px wide on a wide page has the phone's layout, and its dialog
   await expect(wide.getByRole("separator")).toHaveCount(1);
 
   for (const reader of [narrow, wide]) {
-    await reader.getByRole("button", { name: /^cite/i }).first().click();
+    await reader.getByRole("button", { name: /^share/i }).first().click();
     await expectInside(reader.getByRole("dialog"), reader);
     await page.keyboard.press("Escape");
     await expect(reader.getByRole("dialog")).toHaveCount(0);

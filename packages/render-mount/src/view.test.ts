@@ -14,10 +14,10 @@ function setup(ts: TileSource, zoom = 1) {
     imageToViewportRectangle: (x: { x: number; y: number; width: number; height: number } | number, y?: number, w?: number, h?: number) =>
       typeof x === "number" ? { x, y, w, h } : { ...x },
     imageToViewerElementCoordinates: (p: { x: number; y: number }) => ({ x: p.x * zoom, y: p.y * zoom }),
-    fitBounds: vi.fn((r) => { fits.push(r); }),
+    fitBounds: vi.fn((r, _still?: boolean) => { fits.push(r); }),
     getZoom: () => zoom,
     getHomeZoom: () => 1,
-    goHome: vi.fn(),
+    goHome: vi.fn((_still?: boolean) => {}),
     getAspectRatio: () => 1,
   };
   const element = document.createElement("div");
@@ -46,6 +46,20 @@ describe("fitRegion", () => {
     const { view, fits } = setup(image);
     view.fitRegion("t=12.5,30");
     expect(fits).toHaveLength(0);
+  });
+});
+
+describe("a visitor who asked for no motion", () => {
+  it("is at the note, and back at the whole picture, at once", () => {
+    const asked = vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    const { view, viewport, scroll } = setup(image);
+    view.fitRegion("xywh=pixel:100,100,50,50");
+    for (let n = 0; n < 5; n++) scroll(-1);
+    expect([viewport.fitBounds.mock.calls[0]![1], viewport.goHome.mock.calls[0]![0]]).toEqual([true, true]);
+    asked.mockReturnValue({ matches: false } as MediaQueryList); // the choice can change while the picture is open
+    view.fitRegion("xywh=pixel:100,100,50,50");
+    expect(viewport.fitBounds.mock.calls[1]![1]).toBe(false);
+    asked.mockRestore();
   });
 });
 

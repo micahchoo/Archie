@@ -160,17 +160,11 @@ export async function openFirstNote(page: Page): Promise<Locator> {
   await goOffline(page);
   await page.goto("./#/voynich");
   await page.locator("button.object").first().click();
-  const note = page.locator("aside li button").first();
+  const note = page.locator(".note-row").first();
   await expect(note).toBeVisible();
   await note.click();
-  await expect(page.locator(".note-pop")).toBeVisible();
+  await expect(page.locator(".open-note")).toBeVisible();
   return note;
-}
-
-/** Expand the open note card into the reading sheet. */
-export async function openSheet(page: Page): Promise<void> {
-  await page.locator(".note-pop button.expand").click();
-  await expect(page.locator(".sheet")).toBeVisible();
 }
 
 /** The committed single-file embed, resolved from here so it loads whatever directory Playwright runs in. */

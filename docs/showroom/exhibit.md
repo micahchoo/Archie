@@ -50,7 +50,7 @@ Refresh the snapshot after a fresh harness run with `bash sync-screenshots.sh`.
 | `V4 · AV & transcript` | viewer-av | `csv/v4-av.csv` |
 | `V5 · Search finder` | viewer-search (new) | `csv/v5-search.csv` |
 | `V6 · Note media lightbox` | viewer-lightbox (new) | `csv/v6-lightbox.csv` |
-| `V7 · Reading sheet, legend & cites` | viewer-sheet (new) | `csv/v7-sheet.csv` |
+| `V7 · reading panel, legend & cites` | viewer-sheet (new) | `csv/v7-sheet.csv` |
 
 ### Act 3 — Embed
 | label | source | CSV |

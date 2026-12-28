@@ -74,7 +74,7 @@
   }
 </script>
 
-<!-- Scrim + panel as SIBLINGS (NoteLightbox/ReadingSheet pattern): the scrim is a click-to-close
+<!-- Scrim + panel as SIBLINGS (NoteLightbox pattern): the scrim is a click-to-close
      backdrop; Esc is wired by the dialog a11y pass (Q-5). -->
 <div class="finder-scrim" role="presentation" onclick={onclose}></div>
 <!-- Dialog a11y (Q-5): role=dialog + aria-modal; `use:dialog` traps Tab inside the panel, moves focus
@@ -139,7 +139,7 @@
 </div>
 
 <style>
-  /* Warm dim + blur scrim, matching NoteLightbox/ReadingSheet — the finder floats over the read. */
+  /* Warm dim + blur scrim, matching NoteLightbox — the finder floats over the read. */
   .finder-scrim { position: fixed; inset: 0; background: var(--scrim-dim); backdrop-filter: blur(3px); z-index: 60; }
   .finder {
     position: fixed; z-index: 61; top: 12cqh; left: 50%; transform: translateX(-50%);

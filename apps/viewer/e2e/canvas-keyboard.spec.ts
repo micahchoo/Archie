@@ -98,12 +98,12 @@ test.describe("Escape is a ladder, not one binding (V26/V25)", () => {
     const note = await aHaloNote(baseURL!);
     await goOffline(page);
     await openPaintedNote(page, note.ulid);
-    await expect(page.locator(".note-pop")).toBeVisible();
+    await expect(page.locator(".open-note")).toBeVisible();
     await page.locator(CANVAS).first().focus();
 
     // Rung 1 — close the note. It must NOT also leave the object.
     await page.keyboard.press("Escape");
-    await expect(page.locator(".note-pop")).toHaveCount(0);
+    await expect(page.locator(".open-note")).toHaveCount(0);
     await expect(page.locator(".narrative")).toHaveCount(1);
     expect(await focusReport(page)).toMatchObject({ inCanvas: true });
 
@@ -117,13 +117,13 @@ test.describe("Escape is a ladder, not one binding (V26/V25)", () => {
     await expect(page.locator("button.object").first()).toBeVisible();
     await expect(page.locator(".narrative")).toHaveCount(0);
 
-    // Rung 4 — the top. The index has its own visible way back ("Back to the reading"); Escape must
+    // Rung 4 — the top. The way back is the link to the narrative; Escape must
     // not fall through it into the gallery, which would throw away the reader's place entirely.
     const index = await page.evaluate(() => location.hash);
     await page.keyboard.press("Escape");
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect(await page.evaluate(() => location.hash), "Escape left the index").toBe(index);
     await expect(page.locator("button.object").first()).toBeVisible();
-    await expect(page.locator("button.to-read")).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Narrative" })).toHaveCount(1);
   });
 });

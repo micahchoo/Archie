@@ -55,7 +55,7 @@ test.describe("the address follows the reader (V101)", () => {
     await page.locator("button.object").first().click();
     const note = page.locator("aside li button").first();
     await expect(note).toBeVisible();
-    const noteText = ((await note.textContent()) ?? "").trim().slice(0, 30);
+    const noteText = ((await note.locator(".words").textContent()) ?? "").trim().slice(0, 30);
     await note.click();
 
     // A ULID, not a full IRI — the grammar route.ts reads. Archie-67b6 is what makes this honest;

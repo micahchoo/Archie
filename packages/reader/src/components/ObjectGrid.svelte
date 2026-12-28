@@ -25,6 +25,7 @@
     query = $bindable(""),
     opened,
     last,
+    top,
   }: {
     title: string;
     summary?: string;
@@ -40,6 +41,8 @@
     opened?: { id: string; top: number } | undefined;
     /** And the item they saw last, after Previous and Next. Its card is in view and has the focus. */
     last?: string | undefined;
+    /** For a visitor who comes back from another page of the exhibit: how far the grid was scrolled. */
+    top?: number | undefined;
   } = $props();
 
   const { natural } = useReader();
@@ -50,12 +53,13 @@
   const metrics = $derived(densityMetrics(density));
 
   let scroller: HTMLElement | undefined = $state();
+  export const scrolled = (): number => scroller?.scrollTop ?? 0;
   const many = $derived(objects.length > MANY_ITEMS);
   const shown = $derived(foundItems(objects, query));
 
   const cards: Record<string, HTMLElement | null> = {};
   const topOf = (card: HTMLElement) => card.getBoundingClientRect().top - scroller!.getBoundingClientRect().top;
-  /** Not `scrollIntoView`, which also scrolls a page that shows the Viewer in a frame (as in ReadingLegend). */
+  /** Not `scrollIntoView`, which also scrolls a page that shows the Viewer in a frame. */
   function bringIntoView(card: HTMLElement) {
     const above = topOf(card) - parseFloat(getComputedStyle(card).scrollMarginTop); // clear of the toolbar
     const below = topOf(card) + card.offsetHeight - scroller!.clientHeight;
@@ -66,6 +70,11 @@
     await tick(); // the density, read by the toolbar, sets the height of the rows
     // The strip shows the whole exhibit, so the last item can be outside the search and have no card.
     const target = (last && cards[last]) || (opened && cards[opened.id]);
+    for (let pass = 0; !target && top && pass < 3; pass++) { // more than once, for the reason below
+      scroller!.scrollTop = top;
+      await new Promise(requestAnimationFrame);
+      if (!scroller) return;
+    }
     if (!target) return;
     // By the card, not by a scroll position: a row takes its real height only when it comes into view, so
     // each pass brings rows into view, and the next one corrects for them.
@@ -88,8 +97,8 @@
 <main class="overview" bind:this={scroller} use:natural>
   <header>
     <p class="eyebrow">Exhibit · {objects.length} {objects.length === 1 ? "item" : "items"}</p>
-    <h1>{title}</h1>
-    {#if summary}<p class="summary">{summary}</p>{/if}
+    <h1 dir="auto">{title}</h1>
+    {#if summary}<p class="summary" dir="auto">{summary}</p>{/if}
     <p class="credit-row"><Credit {rights} tone="canvas" /></p>
     <Facts heading="About this exhibit" groups={[{ name: "Exhibit", rows: exhibitMeta }]} />
   </header>

@@ -69,6 +69,7 @@ export * from "./av/time.js";
 // Tag reads over internal Note records (ADR-0007).
 export * from "./query/filter.js";
 export * from "./query/marker-style.js";
+export * from "./query/zoom-cue.js";
 // The overlay contrast gate + the reading swatches it guards (Archie-eec7).
 export * from "./query/marker-contrast.js";
 // Published-shape (W3CAnnotation) accessors — the canonical home for the viewer's body/reading/overlay reads.

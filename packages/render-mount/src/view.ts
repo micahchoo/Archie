@@ -21,6 +21,9 @@ export interface View {
   onChange(cb: () => void): () => void;
 }
 
+/** The visitor asked for no motion. Asked at each move: the choice can change while a picture is open. */
+const still = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement, ts: TileSource): View {
   const viewport = viewer.viewport;
 
@@ -62,13 +65,13 @@ export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement,
     if ((e.scroll ?? 0) >= 0) { outNotches = 0; return; } // zoom-in (or a no-op) resets the streak
     if (++outNotches < 5) return;
     outNotches = 0;
-    if (mapRegion) viewport.fitBounds(new OpenSeadragon.Rect(mapRegion.x, mapRegion.y, mapRegion.w, mapRegion.h), false);
-    else viewport.goHome(false);
+    if (mapRegion) viewport.fitBounds(new OpenSeadragon.Rect(mapRegion.x, mapRegion.y, mapRegion.w, mapRegion.h), still());
+    else viewport.goHome(still());
   });
 
   // A bounded map keeps the view inside its region, edge to edge; an image keeps it inside the image itself.
   const fitArgs = (): [FitOptions, ContentSize | undefined] =>
-    mapRegion ? [{ region: mapRegion, margin: 0 }, undefined] : [{}, openedContentSize(viewer)];
+    mapRegion ? [{ region: mapRegion, margin: 0, still: still() }, undefined] : [{ still: still() }, openedContentSize(viewer)];
   const target = viewport as unknown as ViewportLike;
 
   return {

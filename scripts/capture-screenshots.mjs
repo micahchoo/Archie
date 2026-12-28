@@ -112,34 +112,14 @@ async function captureViewer(browser, viewport) {
   await captureViewerStates(browser, viewport);
 }
 
-// Open a note popup with an expand control in the grid Reader. The grid index lists objects as
-// `button.object`; clicking one enters that object's reader, whose sidebar lists notes as
-// `aside li button`. Clicking a note card floats the NotePopup (`.note-pop`); notes with prose
-// expose the expand ⤢ (`button.np-icon.expand`). Returns true once expand is visible.
+// Enter the first object's reader from the grid and open its first note. True once the note is open.
 async function selectFirstViewerNote(page) {
-  // Enter the first object's reader (grid index → object).
-  const obj = page.locator("button.object").first();
-  if (await obj.count()) {
-    try { await obj.click({ timeout: 4000 }); await page.waitForTimeout(1500); } catch {}
-  }
-  const cards = page.locator("aside li button");
-  const n = await cards.count();
-  for (let i = 0; i < Math.min(n, 8); i++) {
-    try {
-      await cards.nth(i).click({ timeout: 3000 });
-      const popped = await page
-        .locator("button.np-icon.expand")
-        .first()
-        .waitFor({ state: "visible", timeout: 2000 })
-        .then(() => true)
-        .catch(() => false);
-      if (popped) return true;
-    } catch {}
-  }
-  return false;
+  await page.locator("button.object").first().click({ timeout: 4000 });
+  await page.locator(".note-row").first().click({ timeout: 4000 });
+  return page.locator(".open-note").waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false);
 }
 
-// ---- Viewer NEW states: narrative route + finder overlay + reading sheet ----
+// ---- Viewer NEW states: narrative route + finder overlay + open note ----
 async function captureViewerStates(browser, viewport) {
   // viewer-narrative — the NarrativeReader route (sections present ⇒ narrative layout).
   await onePage(browser, viewport, "viewer-narrative", `${VIEWER}/voynich-reading`, async (page) => {
@@ -159,19 +139,11 @@ async function captureViewerStates(browser, viewport) {
     await page.waitForTimeout(700);
   });
 
-  // viewer-sheet — the expanded ReadingSheet with the ReadingLegend visible. Use the GRID Reader
-  // route (/voynich) — its sidebar renders the `li > button` note list that selectFirstViewerNote
-  // targets (the narrative route uses NarrativeReader, a different list shape). The grid exhibit is
-  // multi-reading (cipher/hoax/abjad) ⇒ the legend renders. Select a note (popup floats), then click
-  // its expand control `button.np-icon.expand` (⤢).
+  // viewer-sheet — an open note at full length in the panel, with the choice of readings above it.
   await onePage(browser, viewport, "viewer-sheet", `${VIEWER}/voynich`, async (page) => {
     await settle(page, 1400);
     const ok = await selectFirstViewerNote(page);
     if (!ok) throw new Error("no selectable note in reader sidebar");
-    await page.waitForTimeout(600);
-    const expand = page.locator("button.np-icon.expand").first();
-    if (!(await expand.count())) throw new Error("note popup expand (⤢) not found");
-    await expand.click();
     await page.waitForTimeout(700);
   });
 

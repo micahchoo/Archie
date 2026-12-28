@@ -60,7 +60,7 @@
     /** Live zoom-magnitude readout (Archie-93fd scale cue) — fired once the surface is ready and again
      *  on every viewport change, with the SAME raw ratio (current zoom / home zoom) that zoomBand
      *  (@render/core) bands.
-     *  The host formats it with `formatZoomRatio` (@render/mount) and renders its own chrome — this
+     *  The host formats it with `formatZoomRatio` (@render/core) and renders its own chrome — this
      *  component stays free of app-specific chrome placement (studio's a9fc "nothing floats over the
      *  artefact" vs. the viewer's canvas-corner overlays are contradictory idioms; see App.svelte /
      *  Reader.svelte for where each surface actually renders the cue). */

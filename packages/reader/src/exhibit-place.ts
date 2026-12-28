@@ -7,6 +7,8 @@ import type { ReaderHost } from "./reader-host.js";
 /** The grid as the visitor left it. */
 export interface GridPlace {
   query: string;
+  /** How far it was scrolled, when they left it for another page of the exhibit. */
+  top?: number;
   /** The item they opened, and how far its card was from the top of the scrolling area. */
   opened?: { id: string; top: number };
 }

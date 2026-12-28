@@ -1,16 +1,11 @@
 <script lang="ts">
-  // The cite panel (V102/V106, Archie-3ea1) — the audit's headline finding: for a tool whose whole
-  // purpose is citable annotation, there was NO clipboard or share affordance anywhere in the read
-  // surface. Every rung was addressable (Archie-99b1) and none of them was copyable.
-  //
-  // THREE GRAINS SIDE BY SIDE, not a menu behind a default. They serve different readers — someone
-  // pasting into Slack wants the link, someone writing a paper wants the reference, someone feeding
-  // another IIIF viewer wants Content State — and hiding two of the three answers only the easiest
-  // case while making the other two feel unsupported.
+  // The share panel (V102/V106, Archie-3ea1): how to send somebody to what is open. The link comes first, because most
+  // who press Share want it. Below it, under their own names: the reference, for who writes a paper, and the IIIF
+  // Content State, for who feeds another viewer. All three are on the page: none hides behind the first.
   //
   // A DIALOG, NOT A FLOATING PANEL. Archie-40fe spent a whole ticket getting floating chrome OFF the
   // canvas (V22/V48/V71/V87); a cite panel parked over the image is V48 again under a new name. So
-  // this takes the ReadingSheet shape exactly: scrim + sheet as siblings, `use:dialog` for the focus
+  // this takes the NoteLightbox shape exactly: scrim + sheet as siblings, `use:dialog` for the focus
   // trap / initial focus / focus return, Escape delegated to the caller.
   import { dialog } from "../lib/dialog-a11y.js";
   import { useReader } from "../reader.svelte.js";
@@ -18,7 +13,7 @@
   const reader = useReader();
 
   let { label, link, citation, contentState, onclose }: {
-    /** What is being cited, in words — the dialog's accessible name and its heading. */
+    /** What is being shared, in words — the dialog's accessible name and its heading. */
     label: string;
     /** The address for the current rung. READ from the host by the caller, never re-derived
      *  here: two derivations of "where am I" drift, and then one of them is wrong. */
@@ -54,22 +49,22 @@
   }
 
   const grains = $derived([
-    ...(link ? [{ key: "link", title: "Link", hint: "Opens exactly this view.", value: link }] : []),
-    { key: "citation", title: "Citation", hint: "A formatted reference.", value: citation },
+    ...(link ? [{ key: "link", title: "Link", hint: "Send it to anyone. It opens exactly this view.", value: link }] : []),
+    { key: "citation", title: "Citation", hint: "A reference for a text, with the credit and the licence.", value: citation },
     ...(contentState
       ? [{ key: "state", title: "IIIF Content State", hint: "For other IIIF viewers.", value: contentState }]
       : []),
   ]);
 </script>
 
-<!-- Scrim + sheet as SIBLINGS (ReadingSheet/NoteLightbox pattern): clicks inside the sheet don't
+<!-- Scrim + sheet as SIBLINGS (NoteLightbox pattern): clicks inside the sheet don't
      reach the scrim, so no stopPropagation is needed. -->
 <div class="cite-scrim" role="presentation" onclick={onclose}></div>
-<div class="cite" role="dialog" aria-modal={reader.modal} aria-label={`Cite ${label}`} use:dialog={{ onclose }}>
+<div class="cite" role="dialog" aria-modal={reader.modal} aria-label={`Share ${label}`} use:dialog={{ onclose }}>
   <header>
-    <p class="eyebrow">Cite</p>
-    <h2>{label}</h2>
-    <button class="close" onclick={onclose} aria-label="Close cite panel">×</button>
+    <p class="eyebrow">Share</p>
+    <h2 dir="auto">{label}</h2>
+    <button class="close" onclick={onclose} aria-label="Close">×</button>
   </header>
 
   <ul class="grains">
@@ -82,7 +77,7 @@
         <!-- readonly, not disabled: a disabled field is unreadable to a screen reader and unselectable
              by someone who prefers to select-and-copy by hand. -->
         <textarea readonly rows={g.key === "citation" ? 3 : 2} value={g.value} aria-label={`${g.title} for ${label}`}></textarea>
-        <button class="copy" onclick={() => copy(g.key, g.value)} aria-label={`Copy ${g.title.toLowerCase()}`}>
+        <button class="copy" class:main={g.key === "link"} onclick={() => copy(g.key, g.value)} aria-label={`Copy ${g.title.toLowerCase()}`}>
           {copied === g.key ? "Copied" : "Copy"}
         </button>
       </li>
@@ -109,9 +104,8 @@
   h2 { margin: 0.25rem 0 0; font-weight: 300; font-size: 1.4rem; }
   .close { position: absolute; top: -0.25rem; right: -0.25rem; border: none; background: transparent; cursor: pointer; font-size: 1.4rem; line-height: 1; padding: 6px; color: var(--ink-paper-muted); }
   .close:hover { color: var(--accent); }
-  /* Equal weight, literally: one column each at the same width, so no grain reads as the default. */
   .grains { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
-  @container reader (min-width: 46rem) { .grains { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } }
+  .grains li:first-child:not(:only-child) { padding-bottom: var(--space-4); border-bottom: 1px solid var(--border-paper); }
   .grains li { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   .head { display: flex; flex-direction: column; gap: 2px; }
   .name { font-family: var(--font-ui), monospace; font-size: 0.68rem; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; }
@@ -123,6 +117,8 @@
     background: var(--surface-paper); color: var(--ink-paper-primary);
   }
   .copy { font: inherit; font-size: 0.78rem; padding: 0.35rem 0.9rem; border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); background: transparent; color: inherit; cursor: pointer; align-self: start; }
+  .copy.main { background: var(--accent); border-color: var(--accent); color: var(--ink-on-accent); font-weight: 600; }
+  .copy.main:hover { background: var(--accent-hover); color: var(--ink-on-accent); }
   .copy:hover { border-color: var(--accent); color: var(--accent); }
   .failed { margin: 0; font-size: 0.78rem; color: var(--accent-2); }
 </style>

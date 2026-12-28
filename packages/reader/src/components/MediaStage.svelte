@@ -1,0 +1,298 @@
+<script lang="ts">
+  // A recording and where its notes fall in it: the picture or the wave, the browser's own controls, and a strip with
+  // a mark for each note. The words are beside it, in the host's panel, and the two share one clock. The notes carry
+  // `t=start,end`, and a note on a video can carry a box too (ADR-0006).
+  import { mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { useReader } from "../reader.svelte.js";
+  import { isRemoteSource, releaseWithView } from "../resource-policy.js";
+  import { OFFLINE_ITEM } from "../status-copy.js";
+  import type { NoteSurface } from "../note-surface.svelte.js";
+  import Status from "@render/svelte/Status.svelte";
+
+  let { object, annotations = [], surface, initialSelected = null, initialSeek, now = $bindable(null), onlocus }: {
+    object: { source: string; label: string; mediaType?: "image" | "sound" | "video"; duration?: number };
+    annotations?: W3CAnnotation[];
+    surface: NoteSurface;
+    /** The note that a link or the finder leads to. The recording waits, unplayed, at its moment. */
+    initialSelected?: string | null | undefined;
+    /** The time in a link, or a section's start. The recording waits there: it must not start by itself. */
+    initialSeek?: string | undefined;
+    /** The note that the recording is at. */
+    now?: string | null;
+    /** The same note, for the address, with its start: a link lands where the moment begins, and the address does not
+     *  change with every frame. */
+    onlocus?: ((l: { noteId: string | null; t: string | null }) => void) | undefined;
+  } = $props();
+  const reader = useReader();
+
+  const blocked = $derived(reader.resources.offline && isRemoteSource(object));
+
+  let mediaEl = $state<HTMLMediaElement | null>(null);
+  let currentTime = $state(0);
+  let mediaDuration = $state(0); // actual length from `loadedmetadata`; the marker strip's denominator
+  let mediaError = $state(false); // the recording's file failed to load (missing / unsupported codec)
+  let mediaReady = $state(false); // metadata arrived — until then a heavy recording is a dead box (#10)
+  // The recording's length for positioning marks: the loaded media's own duration, else the published
+  // value (voynich.ts o12 = 296s) so the strip can lay out before the file's metadata arrives.
+  const dur = $derived(mediaDuration || object.duration || 0);
+
+
+  interface Cue { id: string; preview: string; range: TimeRange; box?: { x: number; y: number; w: number; h: number } }
+  // Notes carrying a temporal selector, sorted by start — the transcript spine. A video note may also carry
+  // a spatial box (`t=…&xywh=percent:…`, ADR-0006) read via parseMediaFragment.
+  const cues = $derived.by<Cue[]>(() => {
+    const out: Cue[] = [];
+    for (const a of annotations) {
+      const f = mediaFragmentOfAnnotation(a);
+      if (f.time) {
+        out.push({ id: a.id, preview: stripMarkdown(surface.textOf(a)), range: f.time, ...(f.box ? { box: f.box } : {}) });
+      }
+    }
+    return out.sort((x, y) => x.range.start - y.range.start);
+  });
+  // V51 — nothing is "being spoken" until the recording has actually started.
+  //
+  // `activeNoteIndex` answers a pure question: which range contains time t. At t=0, paused, never
+  // played, a cue starting at 0:00 legitimately contains 0 — so the first transcript line rendered
+  // already lit, claiming to be the line currently being spoken while nothing was playing. The
+  // predicate was right and the question was wrong.
+  //
+  // `started` is the missing precondition: the playhead has moved, or playback has begun. It is
+  // deliberately NOT `!paused` — a deep-link landing (`t=`) sets currentTime while staying paused,
+  // and there the reader WAS sent to that moment, so lighting the line is correct. Only the untouched
+  // head is silent.
+  let playing = $state(false);
+  const started = $derived(playing || currentTime > 0);
+  const activeIdx = $derived(started ? activeNoteIndex(cues.map((c) => c.range), currentTime) : -1);
+  $effect(() => {
+    const c = activeIdx >= 0 ? cues[activeIdx] : undefined;
+    now = c?.id ?? null;
+    onlocus?.({ noteId: c?.id ?? null, t: c ? String(c.range.start) : null });
+  });
+
+  // Spatiotemporal regions visible at the current moment — each box shows while currentTime ∈ its window;
+  // the active cue's box is emphasised. The read-side mirror of the Studio's frame-draw (ADR-0006).
+  const videoBoxes = $derived.by(() =>
+    cues
+      .filter((c) => c.box && currentTime >= c.range.start && currentTime <= (c.range.end ?? c.range.start))
+      .map((c) => ({ id: c.id, box: c.box!, active: cues[activeIdx]?.id === c.id })),
+  );
+
+  const isVideo = $derived(object.mediaType === "video");
+
+  // V50 (Archie-7b86): the audio object used to be an empty cream field with a browser-default
+  // scrubber. WaveSurfer draws the recording's shape and makes it click-to-seek.
+  //
+  // ATTACHED, NOT OWNING: `media: mediaEl` binds it to the <audio> element that is already here, so
+  // there is ONE media element and ONE clock — the existing `ontimeupdate`/`onplay` wiring, the
+  // transcript's `currentTime`, and the temporal map all keep working untouched. Letting WaveSurfer
+  // create its own element would have given the surface two clocks to disagree about.
+  //
+  // The import is dynamic on purpose: this component is already lazy, and a reader who never opens
+  // an AUDIO object should not pay for a waveform library. (It is still declared in the viewer's
+  // optimizeDeps.include — a lazy import is exactly the case that rule covers.)
+  //
+  // Failure is silent by design. A waveform is an enhancement over a working native player; if the
+  // decode fails or the library will not load, the reader still has the recording and its controls.
+  let waveformEl = $state<HTMLDivElement | null>(null);
+  let waveReady = $state(false);
+  $effect(() => {
+    if (isVideo || !waveformEl || !mediaEl || mediaError) return;
+    const container = waveformEl;
+    const token = (name: string) => getComputedStyle(container).getPropertyValue(name).trim();
+    const media = mediaEl;
+    let ws: { destroy: () => void } | null = null;
+    let disposed = false;
+    void (async () => {
+      try {
+        const { default: WaveSurfer } = await import("wavesurfer.js");
+        if (disposed) return;
+        const instance = WaveSurfer.create({
+          container,
+          media,
+          height: 96,
+          waveColor: token("--mist-blue"),
+          progressColor: token("--accent"),
+          cursorColor: token("--accent-2"),
+          cursorWidth: 2,
+          barWidth: 2,
+          barGap: 1,
+          barRadius: 2,
+          normalize: true,
+        });
+        ws = instance;
+        // It writes its styles into its markup. A page that forbids that (`style-src 'self'`) allows the same words as a sheet.
+        const drawn = instance.getWrapper().getRootNode() as ShadowRoot;
+        const style = drawn.querySelector("style");
+        if (style && !style.sheet) {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(style.textContent ?? "");
+          drawn.adoptedStyleSheets = [sheet];
+        }
+        instance.on("ready", () => { if (!disposed) waveReady = true; });
+        instance.on("error", () => { if (!disposed) waveReady = false; });
+      } catch (e) {
+        console.warn("archie: the waveform could not be drawn; the player is unaffected", e);
+      }
+    })();
+    return () => { disposed = true; waveReady = false; try { ws?.destroy(); } catch { /* teardown races a failed init */ } };
+  });
+
+
+  // Travel the recording to a moment and play from there — the one motion both read surfaces share
+  // (a transcript line, or a mark on the strip). Clamped so a stray click on the track can't overrun.
+  function seekTo(t: number) {
+    if (!mediaEl) return;
+    mediaEl.currentTime = Math.max(0, dur ? Math.min(dur, t) : t);
+    void mediaEl.play();
+  }
+  /** Go to a note's moment, and play. A note about the whole recording has none. */
+  export function playNote(id: string) {
+    const c = cues.find((x) => x.id === id);
+    if (c) seekTo(c.range.start);
+  }
+  const arrival = $derived.by(() => {
+    if (initialSeek) return initialSeek;
+    const range = cues.find((c) => c.id === initialSelected)?.range;
+    return range && `t=${range.start}`;
+  });
+  let appliedInitialSeek: string | undefined;
+  // Deep-link landing (4.7) and later narrative-section starts on the same mounted player: seek once
+  // metadata is in, clamped to the real duration, and LEAVE IT PAUSED. Do not call `seekTo`, which
+  // auto-plays.
+  $effect(() => {
+    if (!arrival) appliedInitialSeek = undefined;
+    if (!mediaEl || !mediaReady || !arrival || arrival === appliedInitialSeek) return;
+    const at = clampSeekStart(arrival, mediaDuration);
+    mediaEl.currentTime = at;
+    currentTime = at;
+    appliedInitialSeek = arrival;
+  });
+  // V29 — a video that loads fine and shows nothing.
+  //
+  // `<video onerror>` is the only guard this plate had, and for this failure it CANNOT fire: the
+  // resource loads, metadata arrives, no `error` event is raised — there simply is no decodable
+  // video track (an audio-only file served into a <video>, or a container whose video codec this
+  // browser won't render). The reader gets a black rectangle with working controls and no
+  // explanation, which is the one outcome worse than an honest failure.
+  //
+  // `videoWidth` is the signal `error` can't give: 0 before metadata, the true width after it for
+  // any real video track, and still 0 afterwards for a file that has none. Checked only once
+  // metadata is in, so it can't false-positive on the loading state.
+  let noVideoTrack = $state(false);
+  function onMeta() {
+    mediaDuration = mediaEl?.duration ?? 0;
+    mediaReady = true;
+    if (isVideo) noVideoTrack = (mediaEl as HTMLVideoElement | undefined)?.videoWidth === 0;
+  }
+  // Click the bare strip (not a mark) → travel to that point in the recording (scrub the time axis).
+  function trackSeek(e: MouseEvent, el: HTMLElement) {
+    if (!dur) return;
+    const r = el.getBoundingClientRect();
+    seekTo(((e.clientX - r.left) / r.width) * dur);
+  }
+</script>
+
+<div class="media-stage" class:video={isVideo} class:plays={!blocked && !mediaError}>
+    <div class="media-region">
+      <!-- Loading veil (#10): until metadata arrives a heavy recording is an indistinguishable-from-broken
+           dead box — say so, so that it reads as "loading", not "failed". -->
+      {#if !blocked && !mediaError && !mediaReady}
+        <div class="media-loading"><Status text="Loading the recording…" /></div>
+      {/if}
+      <!-- The media on --surface-canvas, the same surface as the image canvas, so sound/image read
+           as one kind of object. Controls are the native scrubber (read-only consumer). -->
+      {#if blocked}
+        <Status text={OFFLINE_ITEM} />
+      {:else if mediaError}
+        <Status error text="This recording couldn’t be loaded. The file may be missing, or this browser can’t play its format." action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
+      {:else if isVideo}
+        <div class="video-wrap">
+          <!-- V29: the recording plays but has no picture — say so, instead of leaving a black plate
+               that is indistinguishable from a broken one. The audio still works, so this is a notice
+               beside the media, not the `media-failed` replacement. -->
+          {#if noVideoTrack}
+            <p class="media-notice">This recording has no picture — only sound. The controls below still play it.</p>
+          {/if}
+          <!-- svelte-ignore a11y_media_has_caption -->
+          <video bind:this={mediaEl} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></video>
+          <!-- Spatiotemporal note regions (ADR-0006): the box appears on the frame during its time window. -->
+          <div class="box-overlay" aria-hidden="true">
+            {#each videoBoxes as b (b.id)}<div class="rbox" class:active={b.active} style={`left:${b.box.x}%;top:${b.box.y}%;width:${b.box.w}%;height:${b.box.h}%`}></div>{/each}
+          </div>
+        </div>
+      {:else}
+        <div class="audio-stage">
+          <!-- V50: the waveform. It ATTACHES to the <audio> below (WaveSurfer's `media` option) rather
+               than owning playback — one media element, one clock, and the native controls keep their
+               keyboard and assistive-tech behaviour. Purely additive: if it never loads, the stage is
+               exactly what it was. aria-hidden because it duplicates the scrubber's information in a
+               form a screen reader cannot use; the <audio> element remains the accessible control. -->
+          <div class="waveform" bind:this={waveformEl} aria-hidden="true" class:pending={!waveReady}></div>
+          <audio bind:this={mediaEl} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></audio>
+        </div>
+      {/if}
+
+    </div>
+
+    <!-- Temporal MAP: where each transcript note falls across the recording's length — a read-only
+         mirror of the Studio annotation timeline (HANDOFF "AV affordance pareto-hybrid"). The native
+         scrubber can't be marked (shadow DOM), so this sibling strip carries the marks. Click a mark to
+         travel there; the note now playing is inked (shared `activeIdx`); a quiet line tracks position. -->
+    {#if cues.length > 0 && !mediaError && dur > 0}
+      <div class="timeline">
+        <span class="tl-label">Where the notes fall in the recording</span>
+        <div class="tl-track" role="presentation" onclick={(e) => trackSeek(e, e.currentTarget)}>
+          {#each cues as c, i (c.id)}
+            <button type="button" class="tl-mark" class:active={i === activeIdx}
+              style={`left:${(c.range.start / dur) * 100}%; width:${Math.max(0.8, (((c.range.end ?? c.range.start) - c.range.start) / dur) * 100)}%`}
+              title={`${formatClock(c.range.start)} · ${c.preview}`}
+              aria-label={`Note at ${formatClock(c.range.start)}: ${c.preview}`}
+              onclick={(e) => { e.stopPropagation(); surface.open(c.id); }}></button>
+          {/each}
+          <div class="tl-cursor" style={`left:${(currentTime / dur) * 100}%`} aria-hidden="true"></div>
+        </div>
+      </div>
+    {/if}
+</div>
+
+<style>
+  .media-stage { flex: 1 1 auto; min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; background: var(--surface-canvas); }
+  /* The player and the map of its notes stand together: a sound at the top, under its name, and a film in the middle. */
+  .plays > .media-region { flex: 0 1 auto; }
+  .plays:not(.video) { max-width: 62rem; }
+  .plays.video { justify-content: safe center; }
+  /* In a short window the media scrolls in its own row, so it cannot run under the rows below it. */
+  .media-region { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; align-items: safe center; justify-content: center; padding: var(--space-4); }
+  /* Loading veil (#10) — over the stage until metadata arrives. */
+  .media-loading { position: absolute; inset: 0; z-index: 1; }
+
+  /* Temporal map: the recording's full length as a soft strip, each note a mark at its moment. A time
+     axis, not a scrubber overlay: its width is the media column, not the rendered frame, so a
+     letterboxed video still maps marks honestly. The note now playing is the one rationed signal. */
+  .timeline { flex-shrink: 0; padding: 0 var(--space-4) var(--space-4); }
+  .tl-label { display: block; margin-bottom: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
+  .tl-track { position: relative; height: 1.5rem; background: var(--surface-canvas-overlay); border: none; border-radius: var(--radius-sm); cursor: pointer; overflow: hidden; }
+  .tl-mark { position: absolute; top: 4px; bottom: 4px; min-width: 3px; box-sizing: border-box; padding: 0; cursor: pointer; background: var(--mist-blue); border: none; border-radius: 2px; transition: background 160ms ease, box-shadow 160ms ease; }
+  .tl-mark:hover { background: var(--accent-3); }
+  .tl-mark.active { background: var(--accent); }
+  .tl-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; z-index: 2; }
+  .tl-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-canvas-secondary); pointer-events: none; }
+
+  .audio-stage { width: 100%; max-width: 60rem; }
+  .audio-stage audio { width: 100%; margin-top: var(--space-2); }
+  /* Reserved height whether or not the waveform draws, so the stage does not jump when it arrives —
+     and so a failed load leaves a calm gap rather than a collapse. */
+  .waveform { width: 100%; min-height: 96px; }
+  .waveform.pending { opacity: 0; }
+  /* V29: a notice, not a failure — the recording still plays, it just has no picture. Sits above the
+     plate rather than replacing it, so the controls stay exactly where the reader expects them. */
+  .media-notice { margin: 0 0 var(--space-3); max-width: 32rem; font-family: var(--font-body); font-size: 0.9375rem; line-height: 1.5; color: var(--ink-canvas-secondary); text-align: center; }
+  /* The wrap hugs the rendered video so the overlay aligns with the frame (boxes are % of the frame). */
+  .video-wrap { position: relative; display: inline-block; max-width: 100%; max-height: 100%; line-height: 0; }
+  .video-wrap video { display: block; max-width: 100%; max-height: 78cqh; }
+  .box-overlay { position: absolute; inset: 0; pointer-events: none; }
+  .rbox { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent-3); background: var(--accent-3-muted); border-radius: var(--radius-sm); }
+  .rbox.active { border-color: var(--accent); background: var(--accent-muted); }
+
+</style>
