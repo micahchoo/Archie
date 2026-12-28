@@ -2434,37 +2434,6 @@
   <Filmstrip items={vs.OBJECTS} currentId={vs.currentObjectId} collapsed={viewPrefs.railCollapsed} thumbFor={thumbSrc}
     countOf={model.noteCountOf} onopen={goToObject} onstep={stepObject} oncollapse={viewPrefs.setRailCollapsed} />
 
-  <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Between the rail and the canvas: the ONE
-       slim bar the rail's non-nav cargo moved into — mode banners (framing / drawing) and import toasts,
-       off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
-  {#if framingSectionId || vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0}
-    <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
-      {#if framingSectionId}
-        <span class="ss-tag">Setting the view</span>
-        <span class="ss-msg">{isAvCurrent ? "Mark a moment on the recording to set where this section opens — the view, not a note." : "Draw a box to set what this section shows — the view, not a note."}</span>
-        <button type="button" class="ss-cancel" onclick={cancelFraming}>Cancel <kbd>Esc</kbd></button>
-      {:else if vs.creating}
-        <span class="ss-tag">{redrawn ? "Changing a note" : "New note"}</span>
-        <span class="ss-msg">Draw the {vs.creating === "rectangle" ? "box" : "outline"} on the {isMapCurrent ? "map" : "image"} — it becomes {redrawn ? `the new place of “${redrawnName}”` : "your new note’s place"}{isMapCurrent ? ", anchored to its longitude/latitude" : ""}. Drag pans again once you’ve drawn.</span>
-        <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
-      {/if}
-      {@render exhibitUndo()}
-      {#if ingestActivity?.kind === "running"}
-        <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
-      {:else if ingestActivity?.kind === "done"}
-        <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />
-      {/if}
-      {#if model.noteConflicts.length > 0}
-        <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c): "am I done? what happened?"
-             lives HERE now, not inside MergeReview — Review opens the scrimmed card-by-card surface. -->
-        <span class="ss-merge">
-          <span class="ss-msg">{model.noteConflicts.length} {model.noteConflicts.length === 1 ? "note needs" : "notes need"} a look.</span>
-          <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
-        </span>
-      {/if}
-    </div>
-  {/if}
-
   <!-- reading-flow: on a narrow screen the parts are stacked in another order; Tab follows it. Here, because the
        CSS check does not know the property yet. -->
   <div class="body" style:reading-flow="flex-visual">
@@ -2701,6 +2670,34 @@
           <UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={() => undoWire.undo()} onredo={() => undoWire.redo()} />
           <span class="ts-zoom" aria-live="polite">Zoom {formatZoomRatio(zoomRatio)}</span>
         </div></div>
+      {/if}
+      <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Below the tools, because it comes and goes:
+           above them it moved a tool between press and release, and the click was lost. The ONE slim bar for mode
+           banners (framing / drawing), undo and import toasts, off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
+      {#if framingSectionId || vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0}
+        <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
+          {#if framingSectionId}
+            <span class="ss-msg">{isAvCurrent ? "Mark the moment where this section opens." : "Draw a box around what this section shows."}</span>
+            <button type="button" class="ss-cancel" onclick={cancelFraming}>Cancel <kbd>Esc</kbd></button>
+          {:else if vs.creating}
+            <span class="ss-msg">Draw {vs.creating === "rectangle" ? "a box" : "an outline"} on the {isMapCurrent ? "map" : "image"} for {redrawn ? `“${redrawnName}”` : "your new note"}.</span>
+            <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
+          {/if}
+          {@render exhibitUndo()}
+          {#if ingestActivity?.kind === "running"}
+            <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
+          {:else if ingestActivity?.kind === "done"}
+            <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />
+          {/if}
+          {#if model.noteConflicts.length > 0}
+            <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c): "am I done? what happened?"
+                 lives HERE now, not inside MergeReview — Review opens the scrimmed card-by-card surface. -->
+            <span class="ss-merge">
+              <span class="ss-msg">{model.noteConflicts.length} {model.noteConflicts.length === 1 ? "note needs" : "notes need"} a look.</span>
+              <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
+            </span>
+          {/if}
+        </div>
       {/if}
       <div class="canvas-plate">
         <!-- {#key} forces a fresh mount when the object changes: Canvas reads `source` only in
@@ -3134,10 +3131,9 @@
   /* Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. The ONE slim bar between the rail and the
      canvas where the rail's non-nav cargo went: mode banners (framing / drawing) + import toasts. Canvas-toned
      (it belongs to the canvas region), a soft accent left-rule marks it live. */
-  .status-strip { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-5); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .status-strip { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-1) var(--space-5); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
   .status-strip.problem { box-shadow: inset 3px 0 0 var(--semantic-warning); }
-  .status-strip .ss-tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
-  .status-strip .ss-msg { color: var(--ink-canvas-primary); }
+  .status-strip .ss-msg { flex: 0 1 auto; min-width: 0; color: var(--ink-canvas-primary); }
   .status-strip .ss-cancel { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); display: inline-flex; align-items: center; gap: var(--space-2); transition: background 160ms ease; }
   .status-strip .ss-cancel:hover { background: var(--surface-canvas-overlay); }
   .status-strip .ss-cancel kbd { font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-canvas-muted); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); padding: 0 var(--space-1); }

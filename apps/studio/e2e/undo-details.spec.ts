@@ -152,6 +152,7 @@ test("in the library: the rights of many exhibits, and the details of one", asyn
   await undo(page).click();
   await expect(card.locator(".title")).toHaveText(title);
   await expect(undo(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Done", exact: true }).click(); // a card has no pencil while cards are chosen
   await openDetails(page, title);
   await expect(credit(page)).toHaveValue("");
 });
