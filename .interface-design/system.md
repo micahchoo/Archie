@@ -105,7 +105,7 @@ Font stack: `--font-display: "Cormorant Garamond", Georgia, serif; --font-body: 
 The Studio is a single SPA with two scales:
 
 ### Library Home
-`Library › exhibits grid` — card grid on gallery-wall background. The author's own exhibits come first, then the examples. Each card: cover thumbnail, title (two lines at most), item count, and "Hidden from gallery" when that is so. One sticky bar above the grid: view, Sort, Select, search, New exhibit. New exhibit is one control: in the bar, or a dashed tile while the user has no exhibits.
+`Library › exhibits grid` — card grid on gallery-wall background. The author's own exhibits come first, then the examples. Each card: cover thumbnail, title (two lines at most), item count, and "Hidden from gallery" when that is so. One sticky bar above the grid: lens, Sort, View, Select, search, New exhibit. The page uses the window width, to 120rem. View (Comfortable by default, Compact, List) is there from two own exhibits up. A List row is 46px: small cover, title on one line in the body face, item count. Media names are in the body face too: a file name is an identifier, not a heading. New exhibit is one control: in the bar, or a dashed tile while the user has no exhibits.
 
 ### Exhibit Overview
 The media start in the top quarter of the window: header, one toolbar, then one line of text (a hint that can be followed now, or the invitation to a narrative). A narrative adds one line of sections. **Add media** is the only filled button. An empty exhibit shows one dashed frame with that button, and no toolbar.
