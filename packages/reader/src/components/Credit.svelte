@@ -3,7 +3,7 @@
   // licence of the current view-level, in full and always on screen (Gallery = library · exhibit chrome =
   // exhibit · Reader = object). IIIF makes `requiredStatement` a MUST-display. The Viewer reads
   // ALREADY-RESOLVED values (the opt-in cascade collapses at publish) — it never re-runs inheritance.
-  import { DEFAULT_ATTRIBUTION_LABEL, licenseLabel, type RightsFields } from "@render/core";
+  import { DEFAULT_ATTRIBUTION_LABEL, isHttpUrl, licenseLabel, type RightsFields } from "@render/core";
   import LinkedText from "./LinkedText.svelte";
 
   let { rights, tone = "paper" }: { rights: RightsFields | undefined; tone?: "paper" | "canvas" } = $props();
@@ -15,7 +15,7 @@
     {#if credit?.value}{#if credit.label && credit.label !== DEFAULT_ATTRIBUTION_LABEL}{credit.label}{": "}{/if}<bdi><LinkedText text={credit.value} /></bdi>{/if}
     {#if credit?.value && rights?.rights}{"\u00a0· "}{/if}
     {#if rights?.rights}
-      {#if /^https?:/i.test(rights.rights)}<a class="licence text-link" rel="license noopener noreferrer" target="_blank" href={rights.rights}>{licenseLabel(rights.rights)}</a>{:else}{rights.rights}{/if}
+      {#if isHttpUrl(rights.rights)}<a class="licence text-link" rel="license noopener noreferrer" target="_blank" href={rights.rights}>{licenseLabel(rights.rights)}</a>{:else}{rights.rights}{/if}
     {/if}
   </span>
 {/if}

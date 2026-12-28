@@ -55,7 +55,7 @@ export function offersLink(scope: CreateSurfaceScope): boolean {
 /** Light validation for the "From a link" path (Archie-32e8): non-empty, http(s) scheme only. No
  *  fetch/sniff/dimension-probe preview here — that's what keeps this path cheap (addObject itself does
  *  the media-type sniff + best-effort image dimension probe once submitted; see ingest-flows.ts). */
-export { isHttpUrl as linkPathValid } from "./http-url.js";
+export { isHttpUrl as linkPathValid } from "@render/core";
 
 /** File → the {name, relativePath, type} shape the folder-import pure helpers read — the one place
  *  a real DOM File touches this module (a deterministic field read, not folder-walking; the actual

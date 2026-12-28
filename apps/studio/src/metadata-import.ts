@@ -43,6 +43,7 @@ import {
   matchDctermsProperty,
   type MetadataEntry,
   type RightsFields,
+  isHttpUrl,
 } from "@render/core";
 import { csvCell, parseCsv } from "./csv-import.js";
 import { sameEntries } from "./metadata-rows.js";
@@ -254,7 +255,7 @@ export function resolveLicense(cell: string): string | undefined {
   if (byUri) return byUri.uri;
   const byLabel = LICENSES.find((l) => l.uri !== "" && l.label.toLowerCase() === v.toLowerCase());
   if (byLabel) return byLabel.uri;
-  return /^https?:\/\/\S+$/i.test(v) ? v : undefined;
+  return isHttpUrl(v) && !/\s/.test(v) ? v : undefined;
 }
 
 /** The display name a preview/report uses for a target. These are the words the object's own editor

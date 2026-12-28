@@ -9,11 +9,12 @@ import {
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId, thumbFileName,
   preflightTree, rightsCoverageFinding, blocksPublish, writeBag, type PreflightFinding,
   type Filesystem, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult,
-  type SelectorScale, type UnscaledSelector, type ViewerBundleFiles, type PublishOptions,
+  type SelectorScale, type UnscaledSelector, type PublishOptions,
   resolveTileSource, iiifServiceBase, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
 import { probeArchive, TILE_MIN_EDGE, type ArchiveProbe } from "./archive-probe.js";
 import { headerEdge } from "./image-size.js";
+import { neededPart } from "./missing-part.svelte.js";
 import { readerFiles, readerFont } from "./reader-files.js";
 import { libraryInventory } from "./archive-inventory.js";
 import { folderSinkSupported, pickFolderBinding } from "./folder-backend.js";
@@ -432,23 +433,12 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
    * The deposit bag inherits the zip's opts and so is likewise lean, which is right — a bag is
    * payload for a repository, not a browsable site.
    *
-   * The files are read when a site is written, not when Studio starts.
+   * The files are read when a site is written, not when Studio starts. When one of them does not load, nothing is
+   * written or sent: a site without its reader is not what the author asked for.
    *
-   * Returning `null` on failure is the degradation `site.ts` documents: the tree then links to the
-   * hosted `viewerBase` exactly as if the callback had never been supplied, rather than shipping a
-   * `viewer.html` whose `_viewer/` is empty.
+   * `notFoundPage`: the page that a host shows for a wrong address.
    */
-  async function loadViewerBundle(): Promise<ViewerBundleFiles | null> {
-    try {
-      return await readerFiles();
-    } catch (e) {
-      console.warn("Publish: the embedded viewer bundle could not be loaded — the published tree will link to the hosted viewer instead", e);
-      return null;
-    }
-  }
-  /** What a tree that people visit has, and a working copy does not: its own reader, and the page a host
-   *  shows for a wrong address. */
-  const siteOpts = { getViewerBundle: loadViewerBundle, notFoundPage: true } as const;
+  const siteOpts = { getViewerBundle: readerFiles, notFoundPage: true } as const;
   /** The quality chosen on the publish surface (`setTier`, Archie-c367), or `DEFAULT_TIER` ("archival").
    *
    *  Only a publish or export sink may read this. Opening Publish can set it with no click from the author
@@ -556,7 +546,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const itemDone = forOthers ? countItems(lib) : () => {};
     const doubts = new Map<string, PlaceDoubt>(); // one entry per file, however often it is read
     // Loaded on the first publish: a save never needs it.
-    const withoutLocation = forOthers ? (await import("./location/without-location.js")).withoutLocation : null;
+    const withoutLocation = forOthers ? (await neededPart(import("./location/without-location.js"))).withoutLocation : null;
     const outgoing = async (file: Blob, slug: string, name: string): Promise<Blob> => withoutLocation
       ? withoutLocation(file, name, () => doubts.set(`${slug}/${name}`, { exhibitSlug: slug, name }))
       : file;
@@ -1053,8 +1043,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         return { ok: false, reason: "too-large", mb: Math.round(bytes / (1024 * 1024)) };
       }
       const [{ buildSingleFileHtml }, bundleMod, font, { fs, result }] = await Promise.all([
-        import("./single-file-export.js"),
-        import("@render/archie-viewer/single?raw"),
+        neededPart(import("./single-file-export.js")),
+        neededPart(import("@render/archie-viewer/single?raw")),
         readerFont(),
         buildZipFs(sharedCopy(), opts?.slugs),
       ]);

@@ -178,7 +178,8 @@ export interface PublishOptions {
    *
    * INJECTED, like `getAsset`/`tileObject`, for the same reason: core cannot read
    * `packages/archie-viewer/dist` (it has no filesystem in a browser, and no dependency on the
-   * embed package). The app supplies the bytes; core decides the layout.
+   * embed package). The app supplies the bytes; core decides the layout. It is asked
+   * before anything is written, and when it fails, so does the publish: a site without its reader is not a site.
    *
    * Returns the bundle's files keyed by the FLAT name they take under `{root}/_viewer/` — the
    * esbuild output is flat (`archie-viewer.js` plus `chunk-*.js` / `reader-*.js` siblings that the
@@ -186,11 +187,10 @@ export interface PublishOptions {
    * written somewhere unexpected. Must include {@link TREE_VIEWER_ENTRY}.
    *
    * ABSENT (the default) = byte-identical output to before: no `_viewer/`, no `viewer.html`, no
-   * `.nojekyll`, and `viewerBase` keeps its current meaning. Returning `null` / an empty map is the
-   * app saying "I could not load the bundle" and degrades the same way — the tree never links to a
-   * viewer page it did not write.
+   * `.nojekyll`, and `viewerBase` keeps its current meaning. That is for a tree that a viewer opens: a working
+   * folder, a `.archie.zip`, a deposit.
    */
-  getViewerBundle?: () => Promise<ViewerBundleFiles | null>;
+  getViewerBundle?: () => Promise<ViewerBundleFiles>;
   /** Write a `404.html` at the root, for a tree that will be a website. A page there that Archie did not
    *  write stays. Absent = no such file: it would be clutter in a working folder or a zip. */
   notFoundPage?: boolean;
@@ -445,8 +445,12 @@ async function writeTreeViewer(root: FsDirectory, files: ViewerBundleFiles, libr
   const old: string[] = [];
   for await (const e of dir.entries()) {
     if (e.kind !== "file" || !e.name.endsWith(".js") || files.has(e.name)) continue;
-    const text = new TextDecoder().decode(await (await dir.getFile(e.name)).readable());
-    if (text.startsWith(TREE_VIEWER_MARK)) old.push(e.name);
+    try {
+      const text = new TextDecoder().decode(await (await dir.getFile(e.name)).readable());
+      if (text.startsWith(TREE_VIEWER_MARK)) old.push(e.name);
+    } catch (err) {
+      console.warn(`[publish] ${TREE_VIEWER_DIR}/${e.name} could not be read, so it stays`, err); // no page asks for it
+    }
   }
   for (const name of old) await removeIfExists(dir, name);
 }
@@ -662,6 +666,18 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       "A newer version of Archie saved the library in this folder, so nothing was written to it. Update Archie, or reload the page, then save again.",
     );
   }
+  // Before the first write as well: the tree must never link to a `viewer.html` that it then does not get (Archie-e09d).
+  const viewerFiles = await opts.getViewerBundle?.();
+  if (viewerFiles) {
+    for (const name of viewerFiles.keys()) {
+      if (name.includes("/") || name.includes("\\") || name === "" || name === "." || name === "..") {
+        throw new Error(`getViewerBundle: "${name}" is not a flat file name — ${TREE_VIEWER_DIR}/ is one directory deep`);
+      }
+    }
+    if (!viewerFiles.has(TREE_VIEWER_ENTRY)) {
+      throw new Error(`getViewerBundle: the bundle must include "${TREE_VIEWER_ENTRY}" — ${TREE_VIEWER_PAGE} loads it by that name`);
+    }
+  }
   // Read the PRIOR manifest before the write pass overwrites it — the carry-forward source for an
   // incremental publish (mergeFixity). Absent (a first publish, a fresh zip sink) reads as no prior
   // entries; a torn/unreadable one degrades to the same, which is safe in the only direction that
@@ -702,26 +718,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const danglingRefs: DanglingRef[] = [];
   const instead = new Map<AObject, AObject>(); // the objects that `getAsset` gave in place of the library's
 
-  // SELF-REPLICATING PUBLISH (Archie-e09d). Resolved HERE, before the exhibit loop, because the
-  // per-exhibit pages below need to know which viewer they are linking to — and the tree must never
-  // link to a `viewer.html` it then fails to write. An app that supplies the callback but cannot
-  // produce the bytes (returns null / empty) degrades to the hosted `viewerBase` exactly as if it
-  // had never asked.
-  const viewerFiles = opts.getViewerBundle ? await opts.getViewerBundle() : null;
-  const treeViewer = viewerFiles !== null && viewerFiles.size > 0;
-  if (treeViewer) {
-    for (const name of viewerFiles!.keys()) {
-      if (name.includes("/") || name.includes("\\") || name === "" || name === "." || name === "..") {
-        throw new Error(`getViewerBundle: "${name}" is not a flat file name — ${TREE_VIEWER_DIR}/ is one directory deep`);
-      }
-    }
-    if (!viewerFiles!.has(TREE_VIEWER_ENTRY)) {
-      throw new Error(`getViewerBundle: the bundle must include "${TREE_VIEWER_ENTRY}" — ${TREE_VIEWER_PAGE} loads it by that name`);
-    }
-  }
   /** The viewer a page at `depth` links to: the tree's own when it carries one, else the hosted
    *  canonical instance (or nothing, which degrades every link to the static-archival anchor). */
-  const viewerBaseAt = (depth: number): string | undefined => (treeViewer ? treeViewerBase(depth) : opts.viewerBase);
+  const viewerBaseAt = (depth: number): string | undefined => (viewerFiles ? treeViewerBase(depth) : opts.viewerBase);
 
   // Orphan pruning (spike-0002) — BEFORE the write loop, so a remove-then-recreate in one publish deletes
   // the old tree first, then the loop rewrites the fresh exhibit (post-loop pruning would delete that write).
@@ -1152,7 +1151,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
 
   // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
   // cannot exist without it, and well before the archie.json commit marker.
-  if (treeViewer) await writeTreeViewer(root, viewerFiles!, library, generation);
+  if (viewerFiles) await writeTreeViewer(root, viewerFiles, library, generation);
   // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
   const libViewerBase = viewerBaseAt(0);
   await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...(libViewerBase !== undefined ? { viewerBase: libViewerBase } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));

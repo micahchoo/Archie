@@ -129,6 +129,7 @@ export * from "./url/deeplink.js";
 export * from "./url/route.js";
 export * from "./url/breadcrumb.js";
 export * from "./url/asset-url.js";
+export * from "./url/http-url.js";
 export * from "./note/media.js";
 // The MIME type a file name implies — the one table folder import, the asset store and the portable
 // reader share.

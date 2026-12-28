@@ -353,6 +353,13 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
     expect(h).toContain('<a rel="license" href="https://example.org/our-terms/">https://example.org/our-terms/</a>');
   });
 
+  it("prints a licence that is no web address as text: a library can come from a stranger", () => {
+    const own = { ...(exhibit as unknown as Record<string, unknown>), rights: "javascript:alert(1)", objects: [] } as unknown as Parameters<typeof exhibitPageHtml>[0];
+    const h = exhibitPageHtml(own, [], { baseUrl: "https://x/" });
+    expect(h).toContain('<p class="credit">License: javascript:alert(1)</p>');
+    expect(h).not.toContain('href="javascript:');
+  });
+
   it("goes through the metadataRows projection — repeats merge, excluded and blank entries drop", () => {
     const h = html();
     // Merged repeat, delimited (two stacked values read as one without it).
@@ -551,6 +558,18 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     expect(html).toContain("<archie-viewer whole-page>");
     // The bundle is loaded relative to the shell, so `_viewer/`'s sibling chunks resolve beside it.
     expect(html).toContain('src="./_viewer/archie-viewer.js"');
+  });
+
+  it("also tells the place to an old reader script, which does not know `whole-page`", () => {
+    const targetFor = (hash: string) => {
+      const set: Record<string, string> = {};
+      const document = { querySelector: () => ({ setAttribute: (name: string, value: string) => { set[name] = value; } }), createElement: () => ({}), head: { appendChild() {} } };
+      const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(shellLib))![1]!;
+      new Function("document", "location", script)(document, { href: `https://example.org/lib/viewer.html${hash}`, protocol: "https:", hash });
+      return set["target"];
+    };
+    expect(targetFor("#/voynich/o/x")).toBe("#/voynich/o/x");
+    expect(targetFor("")).toBeUndefined();
   });
 
   it("asks for the library's two files before the viewer's code has arrived", () => {

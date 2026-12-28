@@ -18,6 +18,17 @@ export function watchForMissingParts(): void {
   window.addEventListener("vite:preloadError", () => { missing = true; });
 }
 
+/** Wait for a part that a publish, an export or a preview cannot do without. When it does not load, the notice above
+ *  shows and the act stops with these words: they stand in a dialog, which covers the notice. */
+export async function neededPart<T>(loading: Promise<T>): Promise<T> {
+  try {
+    return await loading;
+  } catch (cause) {
+    missing = true;
+    throw new Error("Nothing was published or saved, because part of Archie didn't load. Close this window, then choose Reload at the top of the page. Your edits are kept. Then try again.", { cause });
+  }
+}
+
 /** Ask for the page. Null when it answers; otherwise the reason to show. Offline, a reload loses Studio. */
 export async function whyNoReload(): Promise<string | null> {
   try {

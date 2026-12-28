@@ -633,7 +633,7 @@
       title={data.title}
       summary={data.summary}
       objects={layout.objects}
-      countOf={(id) => reading.annotationsOf(id).length}
+      countOf={reading.noteCountOf}
       onselect={openItem}
       rights={exhibitRights}
       bind:query={() => itemQuery, search}

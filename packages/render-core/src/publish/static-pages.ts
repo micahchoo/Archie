@@ -12,6 +12,7 @@ import type { AnnotationRecord } from "../wadm/types.js";
 import { cslItemFor, citationText, apaText, bibtexText, type CslItem } from "../cite/citation.js";
 import { recordToAnnotation } from "../spine/serialize.js";
 import { targetSource } from "../spine/serialize.js";
+import { isHttpUrl } from "../url/http-url.js";
 import { commentOfAnnotation, tagsOfAnnotation } from "../query/published.js";
 import { metadataRows } from "../model/metadata-display.js";
 import { canvasIdFor } from "../iiif/canvasid.js";
@@ -88,7 +89,7 @@ function citationTags(item: CslItem | undefined): string[] {
   return out;
 }
 
-const abs = (u: string | undefined): string | undefined => (u && /^https?:\/\//.test(u) ? u : undefined);
+const abs = (u: string | undefined): string | undefined => (isHttpUrl(u) ? u : undefined);
 
 /** og:image for an exhibit: the cover if absolute, else the first object's absolute source, else NONE.
  *
@@ -174,11 +175,11 @@ function rightsHtml(fields: RightsFields | undefined): string {
   const rs = fields?.requiredStatement;
   if (rs) parts.push(`<p class="credit">${esc(rs.label)}: ${esc(rs.value)}</p>`);
   // `licenseLabel` returns the URI itself for a URI outside the approved list — forward-compatible, and
-  // still better to a reader than nothing. The href is always the raw URI.
+  // still better to a reader than nothing. A library can hold any text here, so only a web address is a link.
   const uri = fields?.rights;
   const licence = licenseLabel(uri);
   if (uri && licence) {
-    parts.push(`<p class="credit">License: <a rel="license" href="${esc(uri)}">${esc(licence)}</a></p>`);
+    parts.push(`<p class="credit">License: ${isHttpUrl(uri) ? `<a rel="license" href="${esc(uri.trim())}">${esc(licence)}</a>` : esc(licence)}</p>`);
   }
   // The SAME `metadataRows` projection the Viewer panel and the embed use — excluded properties, blank
   // values, credit echoes and repeat merging all resolve identically, so the three surfaces cannot
@@ -259,6 +260,8 @@ export const readerFontFace = (url: string): string =>
  * `whole-page` gives the reader the page's address, so `viewer.html#/{slug}` opens an exhibit, Back works, and each
  * place the visitor goes to can be copied from the address bar.
  *
+ * `target` repeats the address for an old reader script that a browser may still hold: it does not know `whole-page`.
+ *
  * The inline script is a CLASSIC (non-module) script at the end of the body, so it runs before the
  * deferred module bundle: `src` is already on the element when it upgrades.
  *
@@ -299,7 +302,9 @@ ${font ? `<link rel="preload" href="./${TREE_VIEWER_DIR}/${TREE_VIEWER_FONT}" as
     document.getElementById("from-disk").hidden = false;
     return;
   }
-  document.querySelector("archie-viewer").setAttribute("src", new URL(".", location.href).href);
+  var reader = document.querySelector("archie-viewer");
+  reader.setAttribute("src", new URL(".", location.href).href);
+  if (location.hash.length > 1) reader.setAttribute("target", location.hash);
   var slug = /^#\\/?([a-z0-9-]+)(?![^\\/?])/.exec(location.hash);
   if (slug) ["manifest.json", "readings.json"].forEach(function (f) {
     var l = document.createElement("link");
@@ -322,7 +327,7 @@ export const isOwnNotFoundPage = (html: string): boolean => html.includes(NOT_FO
 /** The host serves this page AT the address that was asked for, at any depth. So a tree-relative link, right
  *  on every other page here, would break: the link is the site's full address, or absent when that is unknown. */
 export function notFoundPageHtml(library: Library, baseUrl: string): string {
-  const link = /^https?:\/\//i.test(baseUrl) ? `\n<p><a href="${esc(baseUrl)}index.html">Go to ${esc(library.title ?? "the library")}</a></p>` : "";
+  const link = isHttpUrl(baseUrl) ? `\n<p><a href="${esc(baseUrl)}index.html">Go to ${esc(library.title ?? "the library")}</a></p>` : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
