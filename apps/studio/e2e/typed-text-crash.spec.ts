@@ -50,7 +50,7 @@ async function typeInto(field: Locator, text: string): Promise<void> {
   await expect(field).toBeFocused();
   await expect(status(field.page())).toHaveText("Saved · only in this browser");
 }
-const openNote = async (page: Page) => { await notes(page).locator(".note-opt").first().click(); return editor(page).getByRole("textbox").first(); };
+const openNote = async (page: Page) => { if (await editor(page).count() === 0) await notes(page).locator(".note-opt").first().click(); return editor(page).getByRole("textbox").first(); };
 const readingField = (name: string) => async (page: Page) => { if (await page.getByRole("dialog").count() === 0) await page.getByRole("button", { name: /Manage readings/i }).click(); return page.getByRole("textbox", { name, exact: true }); };
 
 async function addReading(page: Page): Promise<void> {

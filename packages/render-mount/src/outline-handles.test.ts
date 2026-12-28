@@ -14,12 +14,19 @@ function setup() {
   const v = fakeView();
   v.move({ scale: 0.5, x: 10, y: 0 });
   const change = vi.fn<(a: AnnotationLike) => void>(), move = vi.fn();
-  const h = createOutlineHandles({ ...v, toImage: (x, y) => ({ x: (x - 10) / 0.5, y: y / 0.5 }) }, { move, change });
-  const corners = () => [...v.element.querySelectorAll("button")];
+  const h = createOutlineHandles({ ...v, toImage: (x, y) => ({ x: (x - 10) / 0.5, y: y / 0.5 }), size: () => ({ width: 400, height: 300 }) }, { move, change });
+  const corners = () => [...v.element.querySelectorAll<HTMLElement>("button[aria-label^=Corner]")];
+  const mover = () => v.element.querySelector<HTMLElement>("button[aria-label^=The]"), line = () => v.element.querySelector<SVGElement>(".archie-outline-line");
+  const press = (on: Element, type: string, x: number, y: number, pointerType = "mouse") => {
+    const e = new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0, pointerType });
+    const stop = vi.spyOn(e, "stopPropagation");
+    on.dispatchEvent(e);
+    return stop.mock.calls.length > 0; // else the picture has it
+  };
   const key = (i: number, name: string) => corners()[i]!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
   const up = (i: number, name: string) => corners()[i]!.dispatchEvent(new KeyboardEvent("keyup", { key: name, bubbles: true }));
   const pointer = (i: number, type: string, x: number, y: number) => corners()[i]!.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0 }));
-  return { v, h, change, move, corners, key, up, pointer };
+  return { v, h, change, move, corners, key, up, pointer, mover, line, press };
 }
 
 describe("the handles of an outline", () => {
@@ -68,6 +75,64 @@ describe("the handles of an outline", () => {
     pointer(0, "pointerdown", 60, 25); pointer(0, "pointermove", 160, 25); pointer(0, "pointerup", 160, 25);
     expect(change).not.toHaveBeenCalled();
     expect(move).toHaveBeenLastCalledWith("n", { kind: "rect", box: { x: 100, y: 50, w: 200, h: 80 } });
+  });
+
+  it("moves as a whole by its line, tells it once, and stays in the picture", () => {
+    const { h, change, move, line, press } = setup();
+    h.show(box);
+    expect(line()!.getAttribute("points")).toBe("60,25 160,25 160,65 60,65");
+    expect([line()!.getAttribute("fill"), line()!.style.pointerEvents]).toEqual(["none", "stroke"]); // inside, the picture is taken
+    expect(press(line()!, "pointerdown", 100, 25)).toBe(true);
+    press(line()!, "pointermove", 102, 26); // the hand shakes: no move
+    expect(move).not.toHaveBeenCalled();
+    press(line()!, "pointermove", 110, 35);
+    expect(change).not.toHaveBeenCalled();
+    press(line()!, "pointerup", 110, 35);
+    expect(change.mock.calls.map(([a]) => valueOf(a))).toEqual(["xywh=pixel:120,70,200,80"]);
+    press(line()!, "pointerdown", 100, 25); press(line()!, "pointermove", 900, 900); press(line()!, "pointerup", 900, 900);
+    expect(valueOf(change.mock.calls[1]![0])).toBe("xywh=pixel:200,220,200,80");
+  });
+
+  it("a finger on the line moves the picture; the round button moves the outline", () => {
+    const { h, change, line, mover, press } = setup();
+    h.show(outline);
+    expect(press(line()!, "pointerdown", 30, 0, "touch")).toBe(false);
+    press(line()!, "pointermove", 60, 40, "touch"); press(line()!, "pointerup", 60, 40, "touch");
+    expect(change).not.toHaveBeenCalled();
+    expect(press(mover()!, "pointerdown", 35, 54, "touch")).toBe(true);
+    press(mover()!, "pointermove", 45, 64, "touch"); press(mover()!, "pointerup", 45, 64, "touch");
+    expect(valueOf(change.mock.calls[0]![0])).toBe('<svg><polygon points="20,20 120,20 70,100" /></svg>');
+    for (const type of ["keydown", "keyup"]) mover()!.dispatchEvent(new KeyboardEvent(type, { key: "ArrowRight", bubbles: true, cancelable: true }));
+    expect(valueOf(change.mock.calls[1]![0])).toBe('<svg><polygon points="28,20 128,20 78,100" /></svg>');
+    h.show({ id: "whole", target: "c" });
+    expect([line(), mover()]).toEqual([null, null]);
+  });
+
+  it("stores a move that a key still holds when the mark is painted again, when another note opens, and at the end", () => {
+    const { h, change, key } = setup();
+    h.show(box);
+    key(2, "ArrowRight");
+    h.show(box); // the pointer goes over a row, and the marks get another style
+    key(2, "ArrowRight");
+    h.show(outline);
+    expect(change.mock.calls.map(([a]) => valueOf(a))).toEqual(["xywh=pixel:100,50,216,80"]);
+    key(0, "ArrowRight");
+    h.destroy();
+    expect(change).toHaveBeenCalledTimes(2);
+  });
+
+  it("a corner stops at the edge of the picture; Backspace and Delete on it do nothing, and go no further", () => {
+    const { v, h, change, corners, pointer } = setup();
+    document.body.append(v.element);
+    h.show(box);
+    pointer(0, "pointerdown", 60, 25); pointer(0, "pointermove", -900, -900); pointer(0, "pointerup", -900, -900);
+    expect(valueOf(change.mock.calls[0]![0])).toBe("xywh=pixel:0,0,300,130");
+    const seen = vi.fn();
+    document.body.addEventListener("keydown", seen);
+    for (const name of ["Backspace", "Delete"]) corners()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+    expect(seen).not.toHaveBeenCalled();
+    document.body.removeEventListener("keydown", seen);
+    v.element.remove();
   });
 
   it("keeps its buttons, and so the focus, when the host stores the change and shows the note again", () => {

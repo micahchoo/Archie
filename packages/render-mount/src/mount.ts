@@ -14,7 +14,8 @@ import OpenSeadragon from "openseadragon";
 import { createOSDAnnotator, W3CImageFormat, UserSelectAction, type DrawingMode } from "@annotorious/openseadragon";
 import type { ImageAnnotation, W3CImageAnnotation, DrawingStyle, DrawingStyleExpression } from "@annotorious/openseadragon";
 import { mountPlugin } from "@annotorious/plugin-tools";
-import { resolveTileSource, isDegenerateSelectorValue } from "@render/core";
+import { resolveTileSource, isDegenerateSelectorValue, selectorOf } from "@render/core";
+import { openedContentSize } from "./fitbounds.js";
 import { createView } from "./view.js";
 import { watchPicture } from "./picture.js";
 import { openOsdViewer, type NativeFetch } from "./osd-open.js";
@@ -24,6 +25,7 @@ import type { OverlayViewerLike } from "./overlay-core.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
 import { createNavigatorDots } from "./navigator-dots.js";
+import { clipShape, isFlat, overlayShapeFor, valueOfShape } from "./overlay-shape.js";
 import { createOutlineHandles } from "./outline-handles.js";
 import type { TileSourceDescriptor, AnnotationLike } from "@render/core";
 import type { MountSurface, SelectionId, FrameOverlay, MarkerStyle } from "./surface.js";
@@ -69,6 +71,10 @@ export function selectorValue(a: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
 
+/** A note that is opened takes a third of the view, so that the author sees what is round it: to correct an outline is to
+ *  compare it with that. A visitor's view goes closer (FIT_MARGIN). */
+const NOTE_MARGIN = 2;
+
 /**
  * Mount an OSD deep-zoom surface with an Annotorious annotator over `container`. Resolves once
  * the image has opened. Returns the imperative MountSurface (fitBounds/setSelected/destroy/onSelect).
@@ -94,7 +100,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   });
 
   if (opts.onPicture) watchPicture(viewer, opts.onPicture);
-  const view = createView(viewer, container, ts);
+  const view = createView(viewer, container, ts, NOTE_MARGIN);
 
   const annotator = createOSDAnnotator<ImageAnnotation, W3CImageAnnotation>(viewer, {
     adapter: W3CImageFormat(sourceIRI),
@@ -129,19 +135,19 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   let drawnId: string | undefined;
   // The annotator also forgets its selection when the host replaces the set of notes, and reports that late. A note
   // that is in the new set too is still open. Do not select it again here: the annotator then reports an update,
-  // Studio writes it and replaces the set, and that does not end.
-  let droppedByReplace = false;
+  // Studio writes it and replaces the set, and that does not end. This is a count, not a flag: on a slow computer the
+  // reports about the drawn shape and about the note made from it wait together, and each is an empty one.
+  let emptiedByReplace = 0;
   // Then the note is open here, and the annotator has nothing to clear: it does not report a click on empty image.
   let openUnreported = false;
   annotator.on("selectionChanged", (selected: W3CImageAnnotation[]) => {
     const id = (selected[0] as { id?: string } | undefined)?.id ?? null;
-    const dropped = droppedByReplace;
-    // Late again: this is not what is selected now, so the host has selected another note, or one with no mark. When
-    // it names a note, the report about the replaced set is still to come.
-    const stale = id !== (annotator.getSelected()[0]?.id ?? null);
-    if (id === null || !stale) droppedByReplace = false;
-    if (stale) return;
-    openUnreported = id === null && dropped;
+    const byReplace = id === null && emptiedByReplace > 0;
+    if (byReplace) emptiedByReplace--;
+    const dropped = byReplace && selectedHaloId !== null && annotator.getAnnotationById(selectedHaloId) !== undefined;
+    // Late again: this is not what is selected now, so the host has selected another note, or one with no mark.
+    if (id !== (annotator.getSelected()[0]?.id ?? null)) return;
+    openUnreported = dropped;
     if (id === null ? selectedHasNoMark || dropped : id === drawnId) return;
     selectedHasNoMark = false;
     selectedHaloId = id;
@@ -156,11 +162,12 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     paintHalo(null);
     for (const l of selectL) l(null);
   });
-  annotator.on("createAnnotation", (a: W3CImageAnnotation) => {
-    const id = (a as { id?: string }).id;
-    const decision = guard.onCreate(id, isDegenerateSelectorValue(selectorValue(a)));
-    if (decision === "remove") {
-      console.warn("[@render/mount] removed degenerate draw (empty/NaN geometry)", a);
+  annotator.on("createAnnotation", (drawnAs: W3CImageAnnotation) => {
+    const a = onPicture(drawnAs);
+    const id = (a as { id?: string } | null)?.id ?? (drawnAs as { id?: string }).id;
+    const decision = guard.onCreate(id, a === null || isDegenerateSelectorValue(selectorValue(a)));
+    if (decision === "remove" || a === null) {
+      console.warn("[@render/mount] removed degenerate draw (empty/NaN geometry)", drawnAs);
       if (id !== undefined) annotator.removeAnnotation(id);
       return;
     }
@@ -186,6 +193,18 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     if (guard.onDelete(id) === "swallow") return; // the echo of our own degenerate-draw removal
     if (id !== undefined) for (const l of deleteL) l(id);
   });
+
+  /** What was drawn, without what is beside the picture. Null: all of it is. */
+  function onPicture(a: W3CImageAnnotation): W3CImageAnnotation | null {
+    const selector = selectorOf(a as unknown as AnnotationLike), shape = selector && overlayShapeFor(selector);
+    if (!shape) return a;
+    const clipped = clipShape(shape, openedContentSize(viewer)), value = valueOfShape(clipped);
+    if (value === valueOfShape(shape)) return a;
+    if (isFlat(clipped)) return null;
+    const target = a.target as unknown as { selector: unknown };
+    const own = Array.isArray(target.selector) ? target.selector[0] : target.selector;
+    return { ...a, target: { ...target, selector: { ...(own as object), value } } } as unknown as W3CImageAnnotation;
+  }
 
   const subscribe = <T>(set: Set<T>, cb: T): (() => void) => {
     set.add(cb);
@@ -213,12 +232,13 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   const halo = createSelectionHalo(viewer as unknown as OverlayViewerLike);
   let styleForFn: ((id: SelectionId) => MarkerStyle | undefined) | undefined;
   let selectedHaloId: SelectionId | null = null;
-  // The corners of the open note's outline can be moved (outline-handles.ts).
+  // The corners of the open note's outline can be moved and so can all of it (outline-handles.ts).
   let editable = false, drawing = false;
   const handles = createOutlineHandles({
     element: viewer.canvas as HTMLElement,
     toScreen: (x, y) => viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(x, y)),
     toImage: (x, y) => viewer.viewport.viewerElementToImageCoordinates(new OpenSeadragon.Point(x, y)),
+    size: () => openedContentSize(viewer),
     onChange: view.onChange,
   }, {
     move: (id, shape) => halo.show(shape, styleForFn?.(id)?.stroke),
@@ -253,9 +273,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       // omits optional fields is still a valid partial. Narrow to that instead of erasing the type.
       const wasSelected = annotator.getSelected().length > 0;
       annotator.setAnnotations(ok as Partial<W3CImageAnnotation>[], true);
-      // A second set can come before the late report about the first one. Then nothing is selected, and it is still late.
-      droppedByReplace = (wasSelected || droppedByReplace) && annotator.getSelected().length === 0
-        && selectedHaloId !== null && annotator.getAnnotationById(selectedHaloId) !== undefined;
+      if (wasSelected && annotator.getSelected().length === 0) emptiedByReplace++;
       navigatorDots.render(); // note positions may have moved — reconcile the navigator dots
       // The ring is anchored to a geometry that may have just been replaced or removed. Repaint
       // against the NEW list rather than leaving a halo floating over a mark that no longer exists.
@@ -277,6 +295,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       paintHalo(selectedHaloId);
     },
     fitBounds: (id) => view.fitNote(annotations(), id),
+    fitAll: view.fitAll,
     fitRegion: view.fitRegion,
     viewRegion: view.viewRegion,
     setSelected(id: SelectionId | null) {

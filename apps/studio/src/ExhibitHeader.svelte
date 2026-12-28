@@ -80,18 +80,26 @@
   .count { font-size: var(--text-ui-sm); font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
   .row { flex-wrap: nowrap; gap: var(--space-4); min-height: 48px; padding: 0 var(--space-4); }
   .row .back { padding: var(--space-1) var(--space-2); }
-  .row .titles { flex: 1 1 6rem; }
+  /* The links stand after the title, not after a space: what the controls do at the right does not move them. */
+  .row .titles { flex: 0 100 auto; min-width: 5rem; } /* a long title gives way first, then the words of the save state */
+  .row > :global(.actions) { flex: 0 1 auto; flex-wrap: nowrap; min-width: 10rem; margin-left: auto; }
+  .row > :global(.actions > .library-actions) { flex: none; flex-wrap: nowrap; }
   .row h1 { margin: 0; font-size: 1.25rem; -webkit-line-clamp: 1; line-clamp: 1; overflow-wrap: normal; }
   .row nav { order: 0; flex: none; gap: var(--space-4); }
   .row nav a { box-sizing: border-box; min-height: 48px; }
   @media (max-width: 1360px) { .row .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } } /* else the actions take a second row */
+  /* Here the controls are behind "More" (HeaderActions.svelte), and only work that is not safe takes a row of its own. */
+  @media (max-width: 760px) {
+    .row { flex-wrap: wrap; }
+    .row .titles { flex: 1 1 0; min-width: 0; }
+  }
   @media (max-width: 600px) {
     header { gap: 0 var(--space-2); padding: var(--space-1) var(--space-4) 0; }
     .back { min-width: 44px; min-height: 44px; margin-left: calc(-1 * var(--space-3)); font-size: 1.25rem; background: none; border: none; }
     .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .titles { flex-basis: 0; }
     .eyebrow { display: none; }
-    .row { flex-wrap: wrap; min-height: 44px; padding-top: 0; }
+    .row { min-height: 44px; padding-top: 0; }
     h1 { margin: 0; font-size: 1.25rem; -webkit-line-clamp: 1; line-clamp: 1; }
     nav { gap: var(--space-4); }
     nav a { gap: var(--space-1); }

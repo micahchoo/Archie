@@ -15,10 +15,12 @@ To create a note about a region:
 **Whole image** creates a note without a region. If you write nothing in it, it
 goes away when you close it. A drawn region stays, also without text. The panel at the right has the
 notes of this item. Each note has a number, which is also at its mark on the picture. Select the
-row or the number to open the note.
+row or the number to open the note. The cursor is then in its text. **Fit** shows the whole picture
+again.
 
-To correct a region, open its note and drag a corner of the outline. With the keyboard, move to
-a corner with Tab and press the arrow keys. **Draw it again** replaces the whole region. **Use the
+To correct a region, open its note. Drag the outline, or the round button under it, to move the
+region. Drag a corner to change its shape. A drag inside the outline moves the picture. With the
+keyboard, move to a corner or to the round button with Tab and press the arrow keys. **Draw it again** replaces the whole region. **Use the
 whole image** takes it off.
 
 A reading is one interpretation, such as a cipher reading or a hoax reading of a manuscript.

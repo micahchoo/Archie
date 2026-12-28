@@ -27,6 +27,8 @@
     assetName,
     annotations = [],
     selected = $bindable(null),
+    onopen,
+    history,
     oncreate,
     oncreatewhole,
     onimport,
@@ -47,6 +49,10 @@
     assetName?: string | null;
     annotations?: W3CAnnotation[];
     selected?: string | null;
+    /** The author pressed a note on the timeline, to write in it. Stepping with the keys only selects. */
+    onopen?: (id: string) => void;
+    /** Undo and Redo. */
+    history?: Snippet | undefined;
     /** Create a time note (audio/video), optionally with a spatial frame region (video → spatiotemporal). */
     oncreate: (start: number, end?: number, box?: Box) => void;
     /** Create a whole-object Note on this recording — no time range (bare canvas IRI, ADR-0018). */
@@ -441,7 +447,7 @@
       {@render mediaState()}</div>
   {/snippet}
   <AvTimeline {duration} {currentTime} notes={timedNotes} {selected} {marked} section={sectionStretch}
-    onselect={selectNote} onseek={seek} {...isVideo ? {} : { waveform }} />
+    onselect={(n) => { selectNote(n); onopen?.(n.id); }} onseek={seek} {...isVideo ? {} : { waveform }} />
 
   <!-- Where you are in the recording, and what the next note will cover. Copy is plain-language for a
        curator — no "in-point / playhead / frame" jargon. -->
@@ -478,6 +484,7 @@
       </span>
     {/if}
     {@render destination?.()}
+    {#if history}<span class="history">{@render history()}</span>{/if}
   </div>
   {/if}
 </div>
@@ -506,7 +513,9 @@
   .media-state .title { font-size: var(--text-lede); color: var(--semantic-error); }
 
   .transport, .markbar { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; padding: var(--space-1) var(--space-5); }
-  .markbar { padding-bottom: var(--space-3); }
+  /* A new line comes above the others: the player stands at the bottom, and a control that comes in (Download captions)
+     must not move the button that the author is pressing. */
+  .markbar { flex-wrap: wrap-reverse; padding-bottom: var(--space-3); }
   .transport .play, .media-state button { cursor: pointer; font-family: var(--font-ui); font-weight: 500; font-size: var(--text-ui-sm); letter-spacing: 0.02em; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
   .transport .play:hover:not(:disabled), .media-state button:hover { background: var(--surface-canvas-overlay); }
   .transport .play { min-width: 5.75rem; }
@@ -520,7 +529,7 @@
   .markbar button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease; }
   .markbar .mark { background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); font-family: var(--font-ui); letter-spacing: 0.02em; border: 1px solid var(--border-canvas); }
   .markbar .mark:hover:not(:disabled) { background: var(--surface-canvas-overlay); border-color: var(--border-canvas-emphasis); }
-  .markbar .add { background: var(--accent); color: var(--ink-on-accent); font-family: var(--font-ui); font-weight: 500; letter-spacing: 0.02em; border: none; min-width: 12.5rem; }
+  .markbar .add { background: var(--accent); color: var(--ink-on-accent); font-family: var(--font-ui); font-weight: 500; letter-spacing: 0.02em; border: none; min-width: 14rem; font-variant-numeric: tabular-nums; }
   .markbar .add:hover:not(:disabled) { background: var(--accent-hover); }
   .markbar .import { display: inline-flex; align-items: center; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); transition: border-color 0.18s ease, color 0.18s ease; }
   .markbar .import:hover { color: var(--accent-2); border-color: var(--accent-2); }
@@ -528,4 +537,5 @@
   .markbar .download { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; color: var(--ink-canvas-secondary); }
   .markbar .download button { color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); }
   .markbar .download button:hover { color: var(--accent-2); border-color: var(--accent-2); }
+  .history { margin-left: auto; }
 </style>

@@ -2,19 +2,26 @@
   // Undo and Redo in the editor. Undo takes back the newest act, on a note or on something else, and names it. What it
   // does is stored like any edit; what can still be undone is remembered for one visit only (Archie-69a6, 2026-07-28).
   // The limit is said where it is asked for, on the buttons and in the shortcuts help, not on the image's own row.
-  let { newest, canRedo, onundo, onredo }: {
+  import { shownKeys } from "@render/core";
+
+  let { newest, canRedo, undoAt = "", redoAt = "", onundo, onredo }: {
     /** The act that Undo takes back: "note change", or what was done, as a sentence. */
     newest: string | null;
     canRedo: boolean;
+    /** The item whose notes the press changes, when it is not the one on the screen. */
+    undoAt?: string;
+    redoAt?: string;
     onundo: () => void;
     onredo: () => void;
   } = $props();
-  const undoes = $derived(newest === null || newest === "note change" ? "Undo note change" : `Undo: ${newest}`);
+  const on = (item: string) => (item ? ` on “${item}”` : "");
+  const undoes = $derived(newest === null || newest === "note change" ? `Undo note change${on(undoAt)}` : `Undo: ${newest}`);
+  const redoes = $derived(`Redo note change${on(redoAt)}`);
 </script>
 
 <div class="undo-controls" role="group" aria-label="Edit history">
-  <button type="button" disabled={newest === null} onclick={onundo} aria-label={undoes} title={`${undoes} (⌘Z), until you reload Archie`}><span aria-hidden="true">↶</span></button>
-  <button type="button" disabled={!canRedo} onclick={onredo} aria-label="Redo note change" title="Redo a note change you undid (⇧⌘Z)"><span aria-hidden="true">↷</span></button>
+  <button type="button" disabled={newest === null} onclick={onundo} aria-label={undoes} title={`${undoes} (${shownKeys("⌘Z")}), until you reload Archie`}><span aria-hidden="true">↶</span></button>
+  <button type="button" disabled={!canRedo} onclick={onredo} aria-label={redoes} title={`${redoes} that you undid (${shownKeys("⇧⌘Z")})`}><span aria-hidden="true">↷</span></button>
 </div>
 
 <style>

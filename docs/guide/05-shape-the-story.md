@@ -29,7 +29,7 @@ To change what a section shows, use the buttons above the item:
 
 To use a note that you already wrote, select **＋** and then **From a note…**. The new section starts
 with the whole text of the note, its item and its place. To link to a note, an item or
-another exhibit from a passage, select **Cite** or press ⌘K (Ctrl+K).
+another exhibit from a passage, select **Cite** or press Ctrl+K (⌘K on a Mac).
 
 To change the order, drag a section by its ⠿ handle in the list on the left, or open its
 **⋯** menu and select **Move up** or **Move down**. The same menu removes a section. With the keyboard, press Enter on the

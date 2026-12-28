@@ -116,7 +116,7 @@ test("on a recording, an empty note at this moment leaves nothing, and a marked 
 
   await page.getByRole("button", { name: /Add note/ }).click();
   await expect(editor(page).getByLabel("End")).toHaveValue("0:05");
-  await expect(comment(page)).not.toBeFocused(); // the player keeps its keys
+  await expect(comment(page)).toBeFocused(); // else the words would be shortcuts of the player
   await done(page).click();
   await expect(cards(page)).toHaveCount(0);
 

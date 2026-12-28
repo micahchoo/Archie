@@ -14,7 +14,7 @@
   import { editorLabel, attributionChip } from "./collab-attribution.js";
 
   let { vs, model, rdg, readings, medium, author, drawing, pending, placing, commentOf, tagsOf, name, form, details,
-    onitem, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview }: {
+    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview }: {
     vs: ViewState;
     model: EditorModel;
     rdg: ReadingState;
@@ -35,6 +35,9 @@
     /** The fields about the item. */
     details: Snippet;
     onitem: (id: string) => void;
+    /** Open a note to write in it. */
+    onopen: (id: string) => void;
+    onclose: () => void;
     onstep: (dir: -1 | 1) => void;
     onreadings: () => void;
     onplace: (id: string) => void;
@@ -186,7 +189,7 @@
       <button type="button" class="note-opt" data-note-id={r.logicalId}
         aria-expanded={open} aria-controls={open ? `note-editor-${r.logicalId}` : undefined}
         onmouseenter={() => (vs.hoverNote = r.logicalId)} onmouseleave={() => (vs.hoverNote = null)}
-        onclick={() => (vs.selected = vs.selected === r.logicalId ? null : r.logicalId)}>
+        onclick={() => { if (open) onclose(); else onopen(r.logicalId); }}>
         <NoteMark look={readingLook(r.reading, readings)} text={medium === "recording" ? "" : marks.get(r.logicalId) ?? ""} />
         <span class="words">
           {#if open}
