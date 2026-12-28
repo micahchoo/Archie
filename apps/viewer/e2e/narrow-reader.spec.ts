@@ -53,6 +53,32 @@ test.describe("the readers on a phone", () => {
     expect(note.width).toBe(390);
   });
 
+  test("the bar keeps the way up on one line, and a long name does not cover it", async ({ page }) => {
+    await goOffline(page);
+    await page.goto("./#/geo-map");
+    const bar = page.locator(".topbar");
+    const crumbs = bar.getByRole("navigation", { name: "Breadcrumb" });
+    const up = crumbs.getByRole("link").first();
+    await expect(up).toBeVisible();
+    // Where the letters are, which is not where the boxes are: letters can leave a box that does not cut them.
+    const letters = await crumbs.evaluate((nav) => [...nav.children].filter((el) => el.getClientRects().length > 0).map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
+      const box = getComputedStyle(el).overflowX === "hidden" ? el.getBoundingClientRect() : text;
+      return { left: text.left, right: Math.min(text.right, box.right) };
+    }));
+    letters.slice(1).forEach((word, i) => expect(word.left).toBeGreaterThanOrEqual(letters[i]!.right));
+    expect(letters.at(-1)!.right).toBeLessThanOrEqual(390);
+    await expect(crumbs.locator("[aria-current=page]")).toHaveText(/^World map/);
+    await expect(crumbs.getByRole("link")).toHaveCount(1);
+    expect((await up.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    expect((await bar.boundingBox())!.height).toBeLessThan(64);
+
+    await up.click();
+    await expect(bar.getByRole("button", { name: "Open another library" })).toBeVisible();
+  });
+
   test("a story keeps its image above the text, and a cited section starts at its first line", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich-reading");

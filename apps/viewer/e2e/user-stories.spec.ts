@@ -145,12 +145,10 @@ test.describe("focused user-story baseline", () => {
     await goOffline(page);
     await page.goto("./#/voynich/o/ex-voynich.o12");
     await expect(page.locator(".media-failed")).toContainText(/couldn.t be loaded/i, { timeout: 30_000 });
-    await expect(page.locator(".topbar, aside").first()).toBeVisible();
-    await expect(page.locator("button.open-another")).toBeVisible();
-    await page.locator("button.open-another").click();
-    await expect(page.locator("main.hall")).toBeVisible();
-    await page.locator("button.cancel").click();
-    await expect(page.locator(".media-failed")).toBeVisible();
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first().click();
+    await expect(page.locator("a.card").first()).toBeVisible();
+    await page.goBack();
+    await expect(page.locator(".media-failed")).toBeVisible({ timeout: 30_000 });
   });
 
   test("VIEW-040: delayed published data shows opening state before the gallery", async ({ page }) => {

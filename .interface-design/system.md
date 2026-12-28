@@ -271,7 +271,9 @@ Author all copy in **curator voice** (name the action + what it produces; no med
 - **Viewer top bar** (seeds `Archie-dba2`). **Decided 2026-05-29 (grill): A — one three-zone bar, carousel
   moves IN.** A single thin persistent top bar (`ViewerShell` owns it; ADR-0008 one shell): **left** =
   breadcrumb / "Back to Exhibit"; **center** = the object carousel (‹ prev · *i/n* · next ›); **right** =
-  "Open another library" (quiet chrome, per the Empty Hall note). The carousel **moves out of the canvas
+  "Open another library" (quiet chrome, per the Empty Hall note), only where nothing is above:
+  the gallery, or the exhibit that a library opens straight into. When space runs out the exhibit's name is cut
+  with an ellipsis, never wrapped. The carousel **moves out of the canvas
   overlay** (today it floats top-center over the image in `Reader.svelte`, matching `.popup`/`.legend`)
   **into the bar** — one persistent home, more discoverable, and it stops occluding the image top-center.
 - **Remove from library / remove from exhibit** (seeds `Archie-3f4c`). **Decided 2026-05-29 (grill).**
