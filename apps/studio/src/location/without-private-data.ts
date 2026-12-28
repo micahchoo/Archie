@@ -4,8 +4,8 @@ import { mimeFromName } from "@render/core";
 import { blobSource, bytesSource, Findings, type Source } from "./bytes.js";
 import { walkFor } from "./containers.js";
 
-async function look(src: Source): Promise<Findings> {
-  const find = new Findings();
+/** Walk through a whole file. */
+export async function look(src: Source, find = new Findings()): Promise<Findings> {
   await find.attempt(async () => {
     const walk = walkFor(await src.read(0, 16));
     if (walk) await walk(src, find);
@@ -14,8 +14,13 @@ async function look(src: Source): Promise<Findings> {
   return find;
 }
 
+/** False for a file of the desktop app, which can only be read whole (fs/lazy-file.ts). */
+export function canSlice(file: Blob): boolean {
+  try { file.slice(0, 0); return true; } catch { return false; }
+}
+
 /** A file whose bytes come from `read` each time, like the one it replaces: see fs/lazy-file.ts in the core. */
-function readLater(name: string, size: number, read: () => Promise<Uint8Array<ArrayBuffer>>): File {
+export function readLater(name: string, size: number, read: () => Promise<Uint8Array<ArrayBuffer>>): File {
   const file = new File([], name);
   const methods = {
     size,
@@ -36,15 +41,12 @@ function readLater(name: string, size: number, read: () => Promise<Uint8Array<Ar
  * from the result, or while they are read.
  */
 export async function withoutPrivateData(file: Blob, name: string, onUnsure: () => void): Promise<Blob> {
-  let sliceable = true;
-  try { file.slice(0, 0); } catch { sliceable = false; }
-  if (sliceable) {
+  if (canSlice(file)) {
     const find = await look(blobSource(file));
     const parts = find.found ? find.parts<Blob>(file.size, (a, b) => file.slice(a, b)) : null;
     if (find.unsure) onUnsure();
     return parts ? new Blob(parts, { type: file.type }) : file;
   }
-  // The desktop app can only read a file whole (fs/lazy-file.ts).
   const read = async () => new Uint8Array(await file.arrayBuffer());
   if (/^(?:audio|video)\//.test(mimeFromName(name))) {
     // The writer reads a recording into memory once. Clean it there, and do not read it a second time.

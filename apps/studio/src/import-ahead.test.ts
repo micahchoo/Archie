@@ -10,6 +10,8 @@ import { resetSaveQueueForTests } from "./save-queue.svelte.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore, watchedFs } from "./stub-store.js";
 import type { ManifestPlan } from "./iiif-import.js";
+// The import loads this part when it first needs it, and `settle` below does not wait for a file to load.
+import "./location/credits.js";
 import { loadLibraryMeta, type LibraryMeta } from "./store.js";
 
 /** The photos that were sent to the decoder, in order, and those that still wait for its answer. */

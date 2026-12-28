@@ -7,7 +7,8 @@ import { createUndoWire } from "./undo-wire.js";
 import { AnnotationSession, asClientId } from "@render/core";
 import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
 import { saveThumbFile, type ExhibitMeta } from "./store.js";
-import { bakeThumbnail, downscaleIfNeeded } from "./bake.js";
+import { bakeDisplayMaster, bakeThumbnail, downscaleIfNeeded } from "./bake.js";
+import { count, DRAWN, fixture } from "./location/evidence.js";
 import type { ManifestPlan } from "./iiif-import.js";
 import type { DiscoveredManifest } from "./collection-import.js";
 
@@ -925,6 +926,38 @@ describe("TIFF ingest routes through the transcode (docs/research/browser-storag
 
     expect(exhibits.find((e) => e.slug === "scans")!.objects.length).toBe(0);
     expect(notes.at(-1)!).toContain("“damaged.tif” isn't a readable image");
+  });
+});
+
+describe("a picture that is drawn again at import keeps its credits", () => {
+  const LINES = ["KEEP creator", "KEEP rights", "KEEP credit", "KEEP caption", "https://KEEP.example/licence"];
+  it.each<[string, string, string, keyof typeof DRAWN]>([
+    ["a photo that is turned upright", "owner.jpg", "image/jpeg", "jpg"],
+    ["a picture over the size limit", "owner.png", "image/png", "png"],
+    ["a TIFF that becomes a WebP", "owner.tif", "image/tiff", "webp"],
+  ])("%s", async (_name, name, type, kind) => {
+    const { ctx, exhibits } = makeCtx();
+    await ctx.newExhibit("Photos");
+    const store = vi.mocked(await import("./store.js"));
+    store.saveAssetFile.mockClear();
+    store.saveOriginalFile.mockClear();
+    const drawn = { blob: new Blob([DRAWN[kind]]), width: 24, height: 32, thumb: null };
+    vi.mocked(bakeDisplayMaster).mockResolvedValueOnce(drawn);
+    if (kind === "png") vi.mocked(downscaleIfNeeded).mockResolvedValueOnce(drawn);
+    vi.mocked(await import("./tiff-transcode.js")).transcodeTiff.mockResolvedValueOnce(drawn);
+
+    const file = new File([fixture(name)], name, { type });
+    await createIngestFlows(ctx).addFiles([file]);
+
+    expect(exhibits.find((e) => e.slug === "photos")!.objects).toHaveLength(1);
+    const master = Buffer.from(await (store.saveAssetFile.mock.calls[0]![2] as Blob).arrayBuffer());
+    expect(LINES.filter((line) => count(fixture(name), line) > 0 && count(master, line) === 0)).toEqual([]);
+    expect(count(master, "KEEP")).toBeGreaterThan(5);
+    expect(count(master, "SECRET")).toBe(0);
+    // The photo from before the turn is stored as it came.
+    expect(store.saveOriginalFile.mock.calls.map((c) => c[2] === file)).toEqual(kind === "jpg" ? [true] : []);
+    vi.mocked(bakeDisplayMaster).mockReset().mockResolvedValue({ blob: new Blob([new Uint8Array([0])]), width: 10, height: 10 });
+    vi.mocked(await import("./tiff-transcode.js")).transcodeTiff.mockReset().mockResolvedValue({ blob: new Blob([new Uint8Array([1])], { type: "image/webp" }), width: 8, height: 8 });
   });
 });
 

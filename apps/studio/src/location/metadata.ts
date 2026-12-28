@@ -27,6 +27,7 @@ export const exif = (src: Source, find: Findings): Promise<void> => directories(
 export const tiff = (src: Source, find: Findings): Promise<void> => directories(src, find, true);
 
 async function directories(src: Source, find: Findings, pages: boolean): Promise<void> {
+  await find.onBlock?.("exif", src);
   const head = view(await src.read(0, 8));
   const le = head.getUint16(0) === 0x4949;
   if ((!le && head.getUint16(0) !== 0x4d4d) || head.getUint16(2, le) !== 42) { find.unsure = true; return; }
@@ -127,6 +128,7 @@ async function directories(src: Source, find: Findings, pages: boolean): Promise
 
 export async function xmp(src: Source, find: Findings): Promise<void> {
   if (src.size > MAX_BLOCK) { find.unsure = true; return; }
+  await find.onBlock?.("xmp", src);
   const text = latin1(await src.read(0, src.size));
   const blank = (from: number, to: number) => find.replace(src, from, new Uint8Array(to - from).fill(0x20));
   let left = "";
@@ -169,6 +171,7 @@ export async function xmp(src: Source, find: Findings): Promise<void> {
 // — IPTC, and the Photoshop block that holds it —
 
 export async function iptc(src: Source, find: Findings): Promise<void> {
+  await find.onBlock?.("iptc", src);
   const bytes = await src.read(0, src.size);
   const v = view(bytes);
   const kept = new Uint8Array(bytes.length); // zeros after the last field end the list
@@ -186,6 +189,7 @@ export async function iptc(src: Source, find: Findings): Promise<void> {
 }
 
 export async function photoshop(src: Source, find: Findings): Promise<void> {
+  await find.onBlock?.("photoshop", src);
   const inside: Record<number, (s: Source, f: Findings) => Promise<void>> = { 0x0404: iptc, 0x0422: exif, 0x0424: xmp };
   let at = 0;
   while (at + 12 <= src.size) {

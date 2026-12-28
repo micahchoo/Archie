@@ -690,6 +690,16 @@ export function createIngestFlows(ctx: IngestContext) {
       return { added: false, reason: "undecodable" };
     }
 
+    // Drawn again, so it has pixels only: put the credits back. For a TIFF and a picture over the size limit this is
+    // the only copy that Archie keeps.
+    if (master.size !== file.size) {
+      const drawn = master;
+      master = await import("./location/credits.js").then((m) => m.withCredits(drawn, file)).catch((e: unknown) => {
+        console.warn(`[ingest] the credits of ${file.name} stay behind`, e);
+        return drawn;
+      });
+    }
+
     // WRITE PHASE, from here on in the order of the files.
     if (!(await myTurn())) return { added: false };
     // Through the queue: a failed original write aborts the add (no provenance ref to absent bytes).
