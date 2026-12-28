@@ -48,7 +48,7 @@
 <style>
   .open-note { padding: 0 var(--space-2) var(--space-4) calc(28px + var(--space-3) + var(--space-2)); color: var(--ink-paper-primary); }
   .open-note:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
-  .note-body { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.6; }
+  .note-body { font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.6; }
   .note-body :global(strong) { font-weight: 600; }
   /* Caps images splitNoteMedia could not classify and left in the prose; the rest are NoteMedia tiles. */
   .note-body :global(img) { display: block; max-width: 100%; max-height: 180px; height: auto; margin-top: var(--space-2); }

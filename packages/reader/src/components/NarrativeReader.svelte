@@ -531,7 +531,7 @@
   main { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; background: var(--surface-canvas); }
   .missing { display: grid; place-items: center; height: 100%; margin: 0; padding: var(--space-6); box-sizing: border-box; text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
 
-  h1 { margin: 0; padding: var(--space-4) 0 var(--space-1); font-family: var(--font-body); font-size: 1.25rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  h1 { margin: 0; padding: var(--space-4) 0 var(--space-1); font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.25rem; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
   /* Always in view: without it, whoever has read far down cannot reach the notes (Archie-1474). */
   .panes {
     position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2);
@@ -555,15 +555,15 @@
   .sections li { margin: 0 calc(-1 * var(--panel-inset)); padding: var(--space-4) var(--panel-inset); border-left: 3px solid transparent; }
   .sections li.active { border-left-color: var(--accent); }
   h2 { margin: 0 0 var(--space-1); }
-  h2 button { min-height: 28px; padding: 0; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-body); font-size: 1.125rem; font-weight: 600; line-height: 1.35; color: inherit; }
+  h2 button { min-height: 28px; padding: 0; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); font-weight: 400; line-height: 1.35; color: inherit; }
   h2 button:hover { color: var(--accent-2-paper); }
   .number { font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); }
   .item { margin: 0 0 var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .on { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-1); }
   .on .item { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-  .prose { font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.65; }
+  .prose { font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.65; }
   .item-credit { margin: var(--space-2) 0 0; }
-  .none { margin: var(--space-3) 0; font-family: var(--font-body); color: var(--ink-paper-secondary); }
+  .none { margin: var(--space-3) 0; font-family: var(--font-ui); color: var(--ink-paper-secondary); }
   .facts-row { padding-top: var(--space-4); border-top: 1px solid var(--border-paper); }
   .credit-row { margin: 0 0 var(--space-3); }
 

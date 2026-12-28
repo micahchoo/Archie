@@ -36,7 +36,7 @@
     min-height: 24px; transition: color 160ms ease;
   }
   summary::-webkit-details-marker { display: none; }
-  summary::before { content: "▸"; font-size: 0.85em; transition: transform 160ms ease; }
+  summary::before { content: ""; width: 1em; height: 1em; background: currentColor; mask: var(--icon-chevron-right) center / contain no-repeat; transition: transform 160ms ease; }
   .facts[open] > summary::before { transform: rotate(90deg); }
   summary:hover { color: var(--ink-paper-primary); }
   summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: var(--radius-sm); }
