@@ -126,6 +126,23 @@ describe("the folder is not as Archie left it: what is there stays", () => {
     expect(await has("map/assets/THEIRS.jpg")).toBe(true);
   });
 
+  for (const when of ["before", "after"]) it(`the same in one visit, with the exhibit deleted ${when} the author is told`, async () => {
+    lock();
+    const page = await start(withoutMap);
+    if (when === "before") page.store.markExhibitRemoved("map"); else page.store.markLibraryDirty();
+    await page.store.autosaveToFolder();
+    await publish(folder, theirs);
+    await writeMirrorToken(folder, "theirs");
+    unlock();
+    await page.store.autosaveToFolder();
+    expect(page.store.stopped).toBe("changed");
+    expect(page.store.error).toContain("What you deleted here stays in the folder");
+    if (when === "after") page.store.markExhibitRemoved("map");
+    await page.store.saveProject();
+    expect(page.store.dirty).toBe(false);
+    expect(await has("map/assets/THEIRS.jpg")).toBe(true);
+  });
+
   it("another computer wrote it after a write of ours broke, and the author saves over it", async () => {
     await deleteMapWithoutAccess();
     unlock();
