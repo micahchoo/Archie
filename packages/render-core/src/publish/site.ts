@@ -54,8 +54,13 @@ export interface PublishOptions {
    * import). When given, publishLibrary writes the bytes into the published tree at
    * `{slug}/assets/{name}` and rewrites the canvas image URL to the published path. Without it,
    * `/assets/` sources are left as-is (the asset won't be served — see P2-X). Keyed by (slug, name).
+   *
+   * Only this read finds out whether a file could be converted. If the bytes are not what the library said, give
+   * them with the object that is true of them (its `/assets/` source, type and size): it is published in place of
+   * `obj`, so the names of the thumbnail and the tiles, and every index, follow from it. `scaleSelectors` is asked
+   * about an exhibit after all of its assets.
    */
-  getAsset?: (slug: string, name: string) => Promise<ArrayBuffer | Blob | null>;
+  getAsset?: (slug: string, name: string, obj: AObject) => Promise<ArrayBuffer | Blob | AssetInstead | null>;
   /**
    * Provide bytes for an object's PRESERVED ORIGINAL (the untouched pre-bake source).
    * When given, publishLibrary writes each object's `originalName` into `{slug}/assets-original/{name}`
@@ -230,6 +235,9 @@ export interface PublishOptions {
    */
   scaleSelectors?: (slug: string, objectId: string) => SelectorScale | null;
 }
+
+/** An answer of {@link PublishOptions.getAsset}: these bytes, and the object they are. */
+export interface AssetInstead { bytes: ArrayBuffer | Blob; object: AObject }
 
 /** The embed bundle's files for {@link PublishOptions.getViewerBundle}, keyed by flat filename. */
 export type ViewerBundleFiles = ReadonlyMap<string, string | ArrayBuffer | Blob>;
@@ -667,10 +675,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // completion marker. In-place republish retains the prior marker until this pass completes;
   // marker-last alone does not isolate readers from partially replaced existing content.
   await writeJson(root, "collection.json", toCollection(library, { baseUrl }));
-  // Stamp the Gallery source with the schema version so it stays migratable. Keep the
-  // object for the generation hash (below) so the generation id is a pure function of published content.
-  const exhibitsJson = stamp(toExhibitsJson(library));
-  await writeJson(root, "exhibits.json", exhibitsJson);
 
   // What a link can point at, over EVERY exhibit of this copy: a link in one exhibit may target a note in
   // another, so build it complete before rewriting any.
@@ -699,6 +703,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const missingOriginals: MissingAsset[] = [];
   const unscaledSelectors: UnscaledSelector[] = [];
   const danglingRefs: DanglingRef[] = [];
+  const instead = new Map<AObject, AObject>(); // the objects that `getAsset` gave in place of the library's
 
   // SELF-REPLICATING PUBLISH (Archie-e09d). Resolved HERE, before the exhibit loop, because the
   // per-exhibit pages below need to know which viewer they are linking to — and the tree must never
@@ -818,17 +823,20 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       const objects = await Promise.all(
         exhibit.objects.map(async (o) => {
           if (!o.source.startsWith(ASSET_PREFIX)) return o;
-          const name = o.source.slice(ASSET_PREFIX.length);
-          const bytes = await opts.getAsset!(exhibit.slug, name);
-          if (!bytes) {
+          const wanted = o.source.slice(ASSET_PREFIX.length);
+          const got = await opts.getAsset!(exhibit.slug, wanted, o);
+          if (!got) {
             // Bytes unavailable — the manifest keeps the raw /assets/ source (nothing better to
             // write), which IS dangling in the published tree. Report it so the publisher can say
             // so instead of shipping the loss silently.
-            missingAssets.push({ exhibitSlug: exhibit.slug, objectId: o.id, name });
+            missingAssets.push({ exhibitSlug: exhibit.slug, objectId: o.id, name: wanted });
             return o;
           }
+          const { bytes, object } = "object" in got ? got : { bytes: got, object: o };
+          if (object !== o) instead.set(o, object);
+          const name = object.source.slice(ASSET_PREFIX.length);
           await writeFile(assetsDir, name, bytes);
-          const next: AObject = { ...o, source: `${baseUrl}${exhibit.slug}/assets/${name}` };
+          const next: AObject = { ...object, source: `${baseUrl}${exhibit.slug}/assets/${name}` };
           // DZI tiling (Q-9): if the app supplies a slicer and it returns a pyramid for this asset, write
           // the tiles to {slug}/{name}_files/… and stamp tileSource (filesPath → the published pyramid) so
           // the viewer deep-zooms from fast local tiles. `source` stays a fallback (mount prefers tileSource).
@@ -838,8 +846,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           // its pixels are origin-independent) and filesPath is re-stamped at the NEW base. Authored dzi
           // descriptors (a desktop-tiled store's `assets-tiles/…_files/`, a remote DZI service) do not
           // match the bare `/{name}_files` suffix (isOwnPyramid) and are left untouched.
-          if (opts.tileObject && (!o.tileSource || isOwnPyramid(o.tileSource, name))) {
-            const sliced = await opts.tileObject(exhibit.slug, name, bytes, o);
+          if (opts.tileObject && (!object.tileSource || isOwnPyramid(object.tileSource, name))) {
+            const sliced = await opts.tileObject(exhibit.slug, name, bytes, object);
             if (sliced && sliced.tiles.size > 0) {
               const filesDirName = `${name}_files`;
               await writeTilePyramid(await exDir.getDirectory(filesDirName, { create: true }), sliced.tiles);
@@ -1118,6 +1126,13 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const exViewerBase = viewerBaseAt(1);
     await writeFile(exDir, "index.html", exhibitPageHtml(manifestExhibit, htmlRecords, { baseUrl, history: historyByLogical, ...(exViewerBase !== undefined ? { viewerBase: exViewerBase } : {}), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
   });
+  const served: Library = instead.size === 0 ? library
+    : { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map((o) => instead.get(o) ?? o) })) };
+  // After the exhibits, because a card's cover is an object's thumbnail. Stamp the Gallery source with the schema
+  // version so it stays migratable. Keep the object for the generation hash (below) so the generation id is a pure
+  // function of published content.
+  const exhibitsJson = stamp(toExhibitsJson(served));
+  await writeJson(root, "exhibits.json", exhibitsJson);
   // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
   // cannot exist without it, and well before the archie.json commit marker.
   if (treeViewer) await writeTreeViewer(root, viewerFiles!, viewerShellHtml(library), inc !== undefined);
@@ -1146,7 +1161,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // Hash authored content in bounded pieces: a note-only edit must change the default generation,
   // without allocating a second serialization of the entire version log.
   const generation = opts.generation ?? generationHash((function* () {
-    yield JSON.stringify(library);
+    yield JSON.stringify(served);
     yield JSON.stringify(exhibitsJson);
     yield JSON.stringify(imageIndex);
     yield opts.publishedAt ?? "";

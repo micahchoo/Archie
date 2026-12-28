@@ -571,9 +571,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     // an image and its thumbnail are two, and a second projection running at once resets them.
     const kept = new Map<string, TierFallbackReason>();
     // Published files this run re-encoded to WebP: at most WEB_TIER.maxDim, so never large enough to tile.
-    // False = an encode of that file failed and its original shipped; it stays false when two objects share
-    // the file. It lives in the run because the same name can carry the original in the next one.
-    const reencoded = new Map<string, boolean>();
+    // It lives in the run because the same name can carry the original in the next one.
+    const reencoded = new Set<string>();
+    const unconverted = new Set<string>(); // stored files that a conversion failed for in this run
     let failedSteps = 0;
     const read = (source: (slug: string, name: string) => Promise<Blob | null>, report: boolean) => async (slug: string, published: string): Promise<Blob | null> => {
       const stored = proj.stored.get(slug)?.get(published) ?? published;
@@ -582,7 +582,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // The poster of a video is already a small JPEG, and is published as one (`thumbFileName`). By the video's
       // name it would go to the video converter.
       const poster = !report && thumbFileName(stored) !== stored;
-      if (tier === "archival" || poster) return outgoing(src, slug, stored);
+      if (tier === "archival" || poster || (!report && unconverted.has(`${slug}/${stored}`))) return outgoing(src, slug, stored);
       // The stored name is the honest MIME source: `Blob.type` is "" for an OPFS read on some
       // backends, and the extension is what ingest itself agreed the file was (`assetMime`).
       const srcMime = assetMime(stored, src.type || undefined);
@@ -603,9 +603,24 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         return video;
       });
       const out = await applyTier(toWebp ? src : await outgoing(src, slug, stored), decision, encodeVideo ? { ...enc, encodeVideo } : enc, (reason) => { fell = true; if (report) kept.set(`${slug}/${stored}`, reason); });
-      const key = `${slug}/${published}`;
-      if (report && toWebp) reencoded.set(key, !fell && reencoded.get(key) !== false);
+      if (report && fell && decision.action !== "passthrough") unconverted.add(`${slug}/${stored}`);
+      else if (report && toWebp) reencoded.add(`${slug}/${published}`);
       return toWebp && fell ? outgoing(out, slug, stored) : out;
+    };
+    const objectKey = (slug: string, id: string) => `${slug}/${id}`; // an object id is only unique within its exhibit
+    const authored = new Map(lib.exhibits.flatMap((e) => e.objects.map((o) => [objectKey(e.slug, o.id), o] as const)));
+    const readMaster = read(readAssetBlob, true);
+    const reading = new Map<string, Promise<Blob | null>>(); // two objects of one file get one answer
+    /** The file as the tier made it. One that could not be converted is given as the object the author has:
+     *  stored name, type and size. So its notes stay where they were drawn. */
+    const getAsset: NonNullable<PublishOptions["getAsset"]> = async (slug, published, { id }) => {
+      const file = `${slug}/${published}`;
+      let job = reading.get(file);
+      if (!job) reading.set(file, job = readMaster(slug, published).finally(() => reading.delete(file)));
+      const bytes = await job;
+      if (!bytes || !unconverted.has(`${slug}/${proj.stored.get(slug)?.get(published) ?? published}`)) return bytes;
+      scales.delete(objectKey(slug, id));
+      return { bytes, object: authored.get(objectKey(slug, id))! };
     };
     const thumbnailNames = async (slug: string): Promise<ReadonlySet<string>> => {
       const have = await storedThumbNames(slug), storedAs = proj.stored.get(slug);
@@ -616,21 +631,21 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       return file && outgoing(file, slug, name);
     };
     const tileUnlessReencoded: NonNullable<PublishOptions["tileObject"]> = async (slug, name, bytes, o) =>
-      reencoded.get(`${slug}/${name}`) ? null : tileObject(name, bytes, o, () => { failedSteps++; });
+      reencoded.has(`${slug}/${name}`) ? null : tileObject(name, bytes, o, () => { failedSteps++; });
     // SELECTOR RESCALE (Archie-4b0a). The projection already knows, per object, how far the pixel
     // space moved — that report was the ticket's evidence that the web tier misplaced every note.
     // Handing it to `publishLibrary` as `scaleSelectors` is what turns the report into the fix: the
     // published heads pages and Range `start`s are projected into the SERVED image's pixel space, so
     // the manifest's canvas dimensions and the annotation coordinates agree by construction.
     //
-    // Keyed by slug AND object id because an object id is only unique within its exhibit. `null` for
+    // `getAsset` takes out an object whose image could not be converted. `null` for
     // an object that did not move is the contract render-core expects (and is what every object
     // returns at the archival tier, where `rescaled` is empty and the callback is a constant `null` —
     // byte-identical output, pinned by site-rescale.test.ts).
     const scales = new Map<string, SelectorScale>();
-    for (const r of proj.rescaled) scales.set(`${r.slug} ${r.objectId}`, selectorScaleOf(r));
-    const scaleSelectors = (slug: string, objectId: string): SelectorScale | null => scales.get(`${slug} ${objectId}`) ?? null;
-    return { library: proj.library, rescaled: proj.rescaled, scaleSelectors, getAsset: read(readAssetBlob, true), getThumbnail: read(readThumbBytes, false), thumbnailNames, getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), failedSteps: () => failedSteps };
+    for (const r of proj.rescaled) scales.set(objectKey(r.slug, r.objectId), selectorScaleOf(r));
+    const scaleSelectors = (slug: string, objectId: string): SelectorScale | null => scales.get(objectKey(slug, objectId)) ?? null;
+    return { library: proj.library, rescaled: () => proj.rescaled.filter((r) => scales.has(objectKey(r.slug, r.objectId))), scaleSelectors, getAsset, getThumbnail: read(readThumbBytes, false), thumbnailNames, getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), failedSteps: () => failedSteps };
   }
 
   /** A publish aims at the site of the library that was open when it began. The tree can hold the one opened since. */
@@ -661,8 +676,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     // report about the publisher rather than a task for the author. The console is where the defect was
     // originally reported from, so it is where the signal belongs until someone can act on it in the UI.
     if (danglingRefs.length > 0) console.warn(`Publish: ${danglingRefs.length} manifest ref(s) point at files the published tree does not contain — this is a publisher bug, please report it (Archie-19d7)`, danglingRefs);
-    warnTier(run.rescaled, unscaledSelectors);
-    return { fs, brokenLinks, incompleteCanvases, missingAssets, corruptLogs: [...annotationCorruption, ...structureCorruption], tierRescaled: run.rescaled, unscaledSelectors, tierFallbacks: tierFallbackCount(), tierFallbackReasons: run.tierFallbackReasons(), placeDoubts: run.placeDoubts() };
+    warnTier(run.rescaled(), unscaledSelectors);
+    return { fs, brokenLinks, incompleteCanvases, missingAssets, corruptLogs: [...annotationCorruption, ...structureCorruption], tierRescaled: run.rescaled(), unscaledSelectors, tierFallbacks: tierFallbackCount(), tierFallbackReasons: run.tierFallbackReasons(), placeDoubts: run.placeDoubts() };
   }
   /** The web tier's console readout for every sink — the dialog only sees the two paths that go
    *  through `projectSite`, and a folder/zip publish deserves the same lines.
@@ -750,7 +765,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const run = await tierRun(kind, libraryForZip(slugs));
     const result = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { ...publishOpts(run), ...extra(run) });
     await assertLibraryStays(); // or images, notes and section history may be missing from it
-    warnTier(run.rescaled, result.unscaledSelectors);
+    warnTier(run.rescaled(), result.unscaledSelectors);
     return { ...result, ...reportOf(run) };
   }
   const reportOf = (run: Awaited<ReturnType<typeof tierRun>>) => ({ tierFallbackReasons: run.tierFallbackReasons(), failedSteps: run.failedSteps(), placeDoubts: run.placeDoubts() });
@@ -973,7 +988,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         // is allowed to read the clock.
         baggingDate: new Date().toISOString().slice(0, 10),
       });
-      warnTier(run.rescaled, result.unscaledSelectors);
+      warnTier(run.rescaled(), result.unscaledSelectors);
       const base = (opts.name?.trim() || deps.currentZipName()).replace(/\.archie\.zip$/, "") || "library";
       const name = await saveBagZip(fs.toZip(), `${base}-bag`);
       if (name === null) return { saved: false };
