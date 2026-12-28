@@ -166,6 +166,7 @@
       dotLayer.requestSolve();
       status = "ready";
     } catch (e) {
+      if (destroyed) return; // the visitor left while it opened, and that took its file away: nothing failed
       console.error("Archie: the canvas could not open —", e);
       status = "error";
       onfail?.();
