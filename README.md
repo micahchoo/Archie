@@ -40,7 +40,7 @@ To put an exhibit inside an existing website, use the [`<archie-viewer>` embed g
 ## Development
 
 Archie is a pnpm workspace. The shared TypeScript core handles annotations, storage, and publication.
-Studio uses Vite and Svelte. Viewer uses Astro and Svelte. Shared logic lives in `packages/render-core`; the apps live in `apps/`.
+Studio uses Vite and Svelte. Viewer uses Astro and Svelte. Shared logic lives in `packages/render-core`, and the reader that Viewer shows lives in `packages/reader`; the apps live in `apps/`.
 
 ```bash
 pnpm typecheck

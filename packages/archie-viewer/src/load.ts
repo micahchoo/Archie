@@ -5,7 +5,7 @@
 // takes/returns its state explicitly, so each <archie-viewer> instance owns an independent library
 // (the Phase-4 per-element seam, realized here so the element never reaches for a module singleton).
 //
-// Donor: apps/viewer/src/published.ts (openZipBytes / openLibraryFromFile / openLibraryFromSrc /
+// Donor: packages/reader/src/published.ts (openZipBytes / openLibraryFromFile / openLibraryFromSrc /
 // loadGallery / loadPublishedExhibit) — but that file holds `portableFs`/`liveFs`/`portableRevoke` as
 // MODULE GLOBALS (one library per tab). We deliberately diverge: state lives on `LoadedLibrary`, passed
 // in, so two embeds on one page don't clobber each other.

@@ -305,6 +305,21 @@ and no open note pays nothing; the measured worst case is recorded in the slice'
   amendment. The estimate was never met and is not the budget — `bundle-size.json` is.) Lazy-loading as an explicit design pattern rather than an optimisation is
   universalviewer's posture too (`manual/ARCHITECTURE.md:42,60`).
 
+## The next element: the Viewer's own reader (amendment 2026-12-27)
+
+There are two readers. The element above is written by itself, and each feature of the Viewer had to be built in it
+again. `packages/reader` now holds the Viewer's reader, and `packages/archie-viewer/build-next.mjs` builds an element of
+the same name, attributes, methods and exports from it. It goes to `dist-next/` and `dist-single-next/`. Nothing ships
+it yet: the change of the published sites, the export and the CDN is a decision of its own.
+
+- **Styles are constructed stylesheets**, one for each component, shared by all elements on the page. So a page with
+  `style-src 'self'` shows it. Prior art: lit's `adoptStyles`. `rem` becomes a length of the element's own, because a
+  page can set the size of `html`. `all: initial` on one box inside stops what is inherited.
+- **Heights.** A page that gives a height gets that height. Without one, a list is as tall as its content, and a picture
+  takes 70% of the window (80% where the reader is narrow), as before.
+- **Two fonts are left out.** A shadow root cannot declare a font, and an element must not ask another site for one.
+- **Limits**: `bundle-size-next.json`, checked by `bundle:check`. The limits of the element above stay as they are.
+
 ## Alternatives rejected
 
 - **Native WordPress/Ghost plugins** (user's initial idea): server-side → breaks the no-server lock; no

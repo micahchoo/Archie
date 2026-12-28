@@ -11,7 +11,7 @@
 // style resolver is derived HERE from the caller's reading colours (reading-layer colourOf) +
 // BASE_MARK_COLOUR + render-core's readingMarkerStyle, the ONE source of the 0.18/0.95/2 numbers.
 
-import { ResourcePolicy } from "./resource-policy.js";
+import { ResourcePolicy } from "@render/reader/resource-policy";
 import { createReadOnlyMount, type ReadSurface } from "@render/mount/read";
 import { readingMarkerStyle, emphasisOf } from "@render/core";
 import type { AnnotationLike, W3CAnnotation } from "@render/core";

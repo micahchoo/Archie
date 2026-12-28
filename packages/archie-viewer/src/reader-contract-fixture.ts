@@ -51,6 +51,8 @@ export async function readerContractFixture() {
     type: "SpecificResource", source: `${baseUrl}long/canvas/overleaf`,
     selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: "xywh=450,360,100,80" },
   });
+  // On an item that no section shows.
+  const besideId = add("Beside the story", undefined, `${baseUrl}contracts/canvas/other`);
   const library: Library = {
     id: asLibraryId("contracts"), title: "Reader contracts",
     exhibits: [{
@@ -92,5 +94,5 @@ export async function readerContractFixture() {
   const writer = await galleryFile.writable();
   await writer.write(JSON.stringify(gallery));
   await writer.close();
-  return { fs, wholeId, readingId, mediaId, nearId, farId, layerId, earlyId, lateId, longIds, overleafId };
+  return { fs, wholeId, readingId, mediaId, nearId, farId, layerId, earlyId, lateId, longIds, overleafId, besideId };
 }

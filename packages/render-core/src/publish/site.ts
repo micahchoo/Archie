@@ -14,6 +14,7 @@ import { canRead } from "../fs/can-read.js";
 import { ZipFilesystem } from "../fs/zip.js";
 import type { Library } from "../model/model.js";
 import { sanitizeMetadataEntries } from "../model/model.js";
+import { readReadings } from "../model/colour.js";
 import type { AnnotationLog, AnnotationRecord, W3CAnnotation, W3CAnnotationPage } from "../wadm/types.js";
 import { buildLinkIndex, resolveViewerLink, validateLink, rewriteArchieLinks, type LinkTarget } from "../link/link.js";
 import { toCollection } from "../iiif/collection.js";
@@ -1365,7 +1366,7 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
     if (annotations.corrupt.length > 0) throw new AnnotationsCorruptError(annotations.corrupt, `exhibit "${card.slug}"`);
     logs[card.slug] = annotations.log;
     const sections = await authoredSections(src, card.slug, manifest);
-    const readings = (await src.getOptional<Reading[]>(`${card.slug}/readings.json`)) ?? [];
+    const readings = readReadings(await src.getOptional<Reading[]>(`${card.slug}/readings.json`));
     exhibits.push({
       id: asExhibitId(card.slug),
       slug: card.slug,

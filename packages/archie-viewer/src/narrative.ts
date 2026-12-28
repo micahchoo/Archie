@@ -14,7 +14,7 @@
 // title, then an ordered list of sections where each row is `title` + its prose. Ported structure,
 // not the component (ADR-0019: framework-free by design).
 
-import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
+import { ResourcePolicy, releaseMedia } from "@render/reader/resource-policy";
 import { renderMarkdown, type PortableExhibit } from "@render/core";
 import { injectStyle, positionLabel, revealRow } from "./reader-chrome.js";
 

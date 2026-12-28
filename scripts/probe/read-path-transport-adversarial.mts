@@ -527,7 +527,7 @@ try {
     );
 
     // Generation keying at the fetch boundary — mirrors the viewer's genFetch/applyGen
-    // (apps/viewer/src/published.ts): the ?g= cache key is appended AFTER the path, per fetch,
+    // (packages/reader/src/published.ts): the ?g= cache key is appended AFTER the path, per fetch,
     // never baked into the base.
     const genFetch = (g: string): typeof fetch => (input, init) => {
       const url = String(input);

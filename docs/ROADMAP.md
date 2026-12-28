@@ -7,7 +7,7 @@ Most of the hard parts exist already. This work connects parts that ship but do 
 
 | Track | Already in the code | The gap |
 | --- | --- | --- |
-| 1. Scale | DZI slicer in workers (`apps/studio/src/dzi-slicer.ts`), `images.json` (`iiif/image-index.ts`), per-exhibit MiniSearch (`apps/viewer/src/lib/search-index.ts`) | No library-wide search; no measured limit for image size or library size |
+| 1. Scale | DZI slicer in workers (`apps/studio/src/dzi-slicer.ts`), `images.json` (`iiif/image-index.ts`), per-exhibit MiniSearch (`packages/reader/src/lib/search-index.ts`) | No library-wide search; no measured limit for image size or library size |
 | 3. Cross-exhibit citation | Content State codec (`url/deeplink.ts`), `iiif-content` on the embed, `#note-<id>@v<n>` anchors, `citation_*` tags | A note cannot point at a region in someone else's exhibit |
 | 5. More media | Image, sound, video; a Manifest imports as an Exhibit, one canvas per Object | No paged Object, no synced comparison, no text or 3D |
 | 6. Archives | BagIt export (`publish/bag.ts`), fixity, CITATION tags | No deposit to Zenodo or the Internet Archive; no DOI written back |

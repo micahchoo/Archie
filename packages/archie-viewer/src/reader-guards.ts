@@ -15,8 +15,9 @@
 // canvas lives in reader.ts. A type-only import of reader.ts is always safe (erased); a value import
 // is the leak. reader.ts re-exports these, so its own importers (and reader.test.ts) are unaffected.
 
-import { ResourcePolicy } from "./resource-policy.js";
 import type { AObject, W3CAnnotation } from "@render/core";
+
+export { isRemoteSource } from "@render/reader/resource-policy";
 
 /** What the element hands the reader to open one object: the object (source/tileSource), its published
  *  head notes (rendered as overlay regions), and the offline flag. */
@@ -52,19 +53,4 @@ export class OfflineRemoteBlockedError extends Error {
     super("This item is hosted online and can't be shown while the viewer is offline.");
     this.name = "OfflineRemoteBlockedError";
   }
-}
-
-/** A source is REMOTE if it fetches over the network. `blob:` and `data:` are in-document (embedded
- *  assets the portable load minted) and are always allowed; everything else (http/https/IIIF info.json,
- *  protocol-relative) is remote. A structured tileSource is remote unless every URL in it is blob/data. */
-export function isRemoteSource(object: AObject): boolean {
-  const policy = new ResourcePolicy(true);
-  const local = (u: string): boolean => policy.allows(u);
-  // A structured xyz/dzi descriptor overrides the source string (model.ts): classify by its URLs.
-  const ts = object.tileSource as { url?: string; infoUrl?: string; template?: string; filesPath?: string } | undefined;
-  if (ts) {
-    const urls = [ts.url, ts.infoUrl, ts.template, ts.filesPath].filter((u): u is string => typeof u === "string");
-    return urls.length === 0 ? !local(object.source) : urls.some((u) => !local(u));
-  }
-  return !local(object.source);
 }

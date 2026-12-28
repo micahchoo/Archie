@@ -102,6 +102,9 @@ importers:
       '@render/core':
         specifier: workspace:*
         version: link:../../packages/render-core
+      '@render/reader':
+        specifier: workspace:*
+        version: link:../../packages/reader
       '@render/svelte':
         specifier: workspace:*
         version: link:../../packages/render-svelte
@@ -169,6 +172,9 @@ importers:
       '@render/mount':
         specifier: workspace:*
         version: link:../render-mount
+      '@render/reader':
+        specifier: workspace:*
+        version: link:../reader
     devDependencies:
       esbuild:
         specifier: ^0.27.3
@@ -176,6 +182,40 @@ importers:
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
+
+  packages/reader:
+    dependencies:
+      '@render/core':
+        specifier: workspace:*
+        version: link:../render-core
+      '@render/svelte':
+        specifier: workspace:*
+        version: link:../render-svelte
+      minisearch:
+        specifier: ^7.2.0
+        version: 7.2.0
+      wavesurfer.js:
+        specifier: ^7.12.7
+        version: 7.12.7
+    devDependencies:
+      '@sveltejs/vite-plugin-svelte':
+        specifier: ^6.0.0
+        version: 6.2.4(svelte@5.55.9)(vite@7.3.8(@types/node@25.9.1)(lightningcss@1.32.0)(yaml@2.9.0))
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+      svelte:
+        specifier: ^5.15.0
+        version: 5.55.9
+      svelte-check:
+        specifier: ^4.7.1
+        version: 4.7.1(picomatch@4.0.4)(svelte@5.55.9)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^7.3.8
+        version: 7.3.8(@types/node@25.9.1)(lightningcss@1.32.0)(yaml@2.9.0)
 
   packages/render-core:
     dependencies:

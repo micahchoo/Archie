@@ -8,7 +8,7 @@
 // THAT wiring is the only PARTIAL bit, reported honestly).
 //
 // Donor (conceptual, NOT imported — the element stays self-contained per the brief / ADR-0019):
-//   • apps/viewer/src/note-tree.ts     locate — note id → owning object (base + per-reading scan)
+//   • packages/reader/src/note-tree.ts     locate — note id → owning object (base + per-reading scan)
 //   • render-core model.ts Section     a section activates `objectId` at the media-fragment `start`
 //   • render-mount fitbounds.ts         clampToContentBounds — an off-image region degrades to whole-object
 //

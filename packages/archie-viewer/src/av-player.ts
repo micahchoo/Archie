@@ -1,5 +1,5 @@
 // AV PLAYER for the <archie-viewer> embed (ADR-0019 read-only) — the plain-DOM analogue of the full
-// viewer's MediaPlayer.svelte (apps/viewer/src/components/MediaPlayer.svelte). The embed carries NO
+// viewer's MediaPlayer.svelte (packages/reader/src/components/MediaPlayer.svelte). The embed carries NO
 // Svelte runtime, so this is a hand-rolled rewrite over the SAME render-core helpers:
 //   • mediaFragmentOfAnnotation — read a note's t= / xywh media fragment
 //   • activeNoteIndex     — which cue is "now playing" (highlight on timeupdate)
@@ -22,7 +22,7 @@
 // DOMPurify, with media lifted out by splitNoteMedia first), the
 // same sanitized pipeline the image note-card uses. Cue/whole-track LABELS use textContent, never HTML.
 
-import { ResourcePolicy, releaseMedia } from "./resource-policy.js";
+import { ResourcePolicy, releaseMedia } from "@render/reader/resource-policy";
 import {
   mediaFragmentOfAnnotation,
   activeNoteIndex,

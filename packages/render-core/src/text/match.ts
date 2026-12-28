@@ -1,7 +1,7 @@
 // Shared title-search primitive (SCALE-GALLERY spike-0004 §4 / spike-0003 §4). The Studio overview
 // toolbar, the Studio all-images wall, and the Viewer Gallery all filter by Object/Exhibit TITLE with ONE
 // definition — a case-insensitive, diacritic-insensitive substring test, so "muller" matches "Müller".
-// DISTINCT from the full-text annotation search (MiniSearch, apps/viewer/src/lib/search-index.ts): titles
+// DISTINCT from the full-text annotation search (MiniSearch, packages/reader/src/lib/search-index.ts): titles
 // are short, and substring is the right shape for them.
 
 /** NFKD-fold: decompose, strip combining marks, lowercase — so accent/case differences don't block a match. */

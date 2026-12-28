@@ -1,0 +1,46 @@
+{
+  "name": "@render/reader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The reader: every Svelte component and all logic that shows an open library to a visitor. apps/viewer is Archie's own page around it. It takes its address from a ReaderHost and never touches the page's own. (ADR-0008, ADR-0019)",
+  "license": "GPL-3.0-only",
+  "exports": {
+    "./ViewerShell.svelte": "./src/components/ViewerShell.svelte",
+    "./Gallery.svelte": "./src/components/Gallery.svelte",
+    "./reader": "./src/reader.svelte.ts",
+    "./host": "./src/reader-host.ts",
+    "./memory-host": "./src/memory-host.ts",
+    "./library": "./src/published.ts",
+    "./grid-density": "./src/grid-density.ts",
+    "./status-copy": "./src/status-copy.ts",
+    "./atmosphere.css": "./src/atmosphere.css",
+    "./stacked.css": "./src/stacked.css",
+    "./resource-policy": "./src/resource-policy.ts",
+    "./content-state": "./src/content-state.ts",
+    "./embed-autogrow": "./src/embed-autogrow.ts",
+    "./element": "./src/element/archie-viewer.svelte.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "check:svelte": "svelte-check --workspace . --fail-on-warnings"
+  },
+  "dependencies": {
+    "@render/core": "workspace:*",
+    "@render/svelte": "workspace:*",
+    "minisearch": "^7.2.0",
+    "wavesurfer.js": "^7.12.7"
+  },
+  "peerDependencies": {
+    "svelte": "^5.0.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.0.0",
+    "happy-dom": "^21.0.4",
+    "svelte": "^5.15.0",
+    "svelte-check": "^4.7.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}

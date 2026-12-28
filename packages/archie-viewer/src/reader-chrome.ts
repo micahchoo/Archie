@@ -81,7 +81,7 @@ export function injectStyle(anchor: Element, css: string, marker: string): HTMLS
   return style;
 }
 
-/** Same string the shell's stepper renders (`apps/viewer/src/exhibit-nav.ts` positionLabel). */
+/** Same string the shell's stepper renders (`packages/reader/src/exhibit-nav.ts` positionLabel). */
 export function positionLabel(index: number, total: number, unit: string): string {
   return `${unit} ${index + 1} of ${total}`;
 }
@@ -127,7 +127,7 @@ export interface NoteHit {
  * can keep exactly ("these notes contain what you typed"); fuzzy scoring without a relevance-ranked UI
  * is a promise it cannot.
  *
- * Scope mirrors the shell's `flattenNotes` (`apps/viewer/src/note-tree.ts`): base notes PLUS every
+ * Scope mirrors the shell's `flattenNotes` (`packages/reader/src/note-tree.ts`): base notes PLUS every
  * reading's notes, de-duped by id, first occurrence winning. The finder is mode-INDEPENDENT on
  * purpose — a note that lives only in a reading the visitor has not activated is still findable, or
  * the search quietly lies about what the exhibit contains.
